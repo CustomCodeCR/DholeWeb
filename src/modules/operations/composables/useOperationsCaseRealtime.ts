@@ -35,6 +35,7 @@ function useOperationsRealtime(
   let reconnect: ReturnType<typeof setTimeout> | null = null
   let ping: ReturnType<typeof setInterval> | null = null
   let attempt = 0
+  const canSubscribe = () => auth.hasScope('operations.case.read') && (dashboard || auth.hasScope('operations.realtime.read'))
 
   function clearTimers() {
     if (reconnect !== null) { clearTimeout(reconnect); reconnect = null }
@@ -54,7 +55,7 @@ function useOperationsRealtime(
     }
   }
   function schedule(id: string, expected: number) {
-    if (disposed || expected !== generation || !id || reconnect !== null) return
+    if (disposed || expected !== generation || !id || reconnect !== null || !canSubscribe()) return
     const delay = reconnectDelay(++attempt, Math.random())
     reconnect = setTimeout(() => {
       reconnect = null
@@ -63,7 +64,7 @@ function useOperationsRealtime(
     }, delay)
   }
   async function connect(id: string, expected: number) {
-    if (!id || disposed || expected !== generation) return
+    if (!id || disposed || expected !== generation || !canSubscribe()) return
     try {
       const token = await auth.ensureValidAccessToken()
       if (disposed || expected !== generation) return
@@ -159,7 +160,7 @@ function useOperationsRealtime(
     }
   }
   function resume() {
-    if (disposed || !caseId.value || !auth.userId || !navigator.onLine || document.visibilityState === 'hidden') return
+    if (disposed || !caseId.value || !auth.userId || !canSubscribe() || !navigator.onLine || document.visibilityState === 'hidden') return
     // Rejoin on online/foreground recovery; a stale socket may not emit close.
     stop()
     attempt = 0
@@ -167,11 +168,14 @@ function useOperationsRealtime(
   }
   window.addEventListener('online', resume)
   document.addEventListener('visibilitychange', resume)
-  const stopWatch = watch([caseId, () => auth.userId], ([id, userId]) => {
-    stop()
-    attempt = 0
-    if (id && userId) void connect(id, generation)
-  }, { immediate: true })
+  const stopWatch = watch([caseId, () => auth.userId, canSubscribe, () => auth.hasScope('operations.case.read')],
+    ([id, userId, permitted, caseRead], previous) => {
+      stop()
+      attempt = 0
+      if (id && userId && permitted) void connect(id, generation)
+      else if (!dashboard && id && userId && !caseRead && previous?.[3])
+        void Promise.resolve(onInvalidated(id, 'revoked')).catch(() => {})
+    }, { immediate: true })
 
   onScopeDispose(() => {
     disposed = true
