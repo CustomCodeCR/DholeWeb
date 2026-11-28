@@ -1355,7 +1355,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
           <div class="space-y-2">
             <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
             <p class="text-sm">{{ section.locationLabel }}</p>
-            <p class="text-sm text-[var(--dh-text-muted)]">Configuración operativa pendiente de aprobación. Se conservan las pantallas de país existentes.</p>
+            <template v-if="section.configurationState === 'APPROVED_METADATA'">
+              <DhBadge variant="neutral">Perfil de referencia · revisión {{ section.profileVersion }}</DhBadge>
+              <p v-for="field in section.fields" :key="field" class="text-sm text-[var(--dh-text-muted)]">{{ field }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Metadatos aprobados, sin formulario definitivo ni ejecución de requisitos.</p>
+            </template>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">Se conservan las pantallas de país existentes.</p>
           </div>
         </DhCard>
       </div>
