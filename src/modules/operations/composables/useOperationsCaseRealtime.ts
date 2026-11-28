@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
+import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason } from '../utils/realtimeReconciler'
 
 /**
  * Authorized SignalR JSON-protocol client for the Operations Hub.
@@ -11,20 +12,20 @@ import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
  */
 export function useOperationsCaseRealtime(
   caseId: Ref<string>,
-  onInvalidated: (id: string) => void,
+  onInvalidated: (id: string, reason: RealtimeReason) => void | Promise<void>,
 ): void {
   useOperationsRealtime(caseId, onInvalidated, false)
 }
 
 /** Subscribe to the authorized company dashboard, including cases created after mount. */
-export function useOperationsDashboardRealtime(onInvalidated: () => void): void {
+export function useOperationsDashboardRealtime(onInvalidated: () => void | Promise<void>): void {
   const auth = useAuthStore()
   useOperationsRealtime(computed(() => auth.userId ?? ''), onInvalidated, true)
 }
 
 function useOperationsRealtime(
   caseId: Readonly<Ref<string>>,
-  onInvalidated: (id: string) => void,
+  onInvalidated: (id: string, reason: RealtimeReason) => void | Promise<void>,
   dashboard: boolean,
 ): void {
   const auth = useAuthStore()
@@ -47,12 +48,14 @@ function useOperationsRealtime(
     if (current) {
       current.onclose = null
       current.onmessage = null
+      current.onopen = null
+      current.onerror = null
       current.close()
     }
   }
   function schedule(id: string, expected: number) {
     if (disposed || expected !== generation || !id || reconnect !== null) return
-    const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(++attempt, 5)))
+    const delay = reconnectDelay(++attempt, Math.random())
     reconnect = setTimeout(() => {
       reconnect = null
       if (navigator.onLine && document.visibilityState !== 'hidden') void connect(id, expected)
@@ -76,12 +79,29 @@ function useOperationsRealtime(
       let buffer = ''
       let handshaken = false
       let joined = false
+      let lastReceived = Date.now()
+      const gate = createOperationsRealtimeReconciler(reason => {
+        if (disposed || expected !== generation || socket !== ws) return
+        return onInvalidated(id, reason)
+      })
+      const revoke = () => {
+        gate.close()
+        if (!dashboard && expected === generation && socket === ws)
+          void Promise.resolve(onInvalidated(id, 'revoked')).catch(() => {})
+        ws.close()
+      }
+      ping = setInterval(() => {
+        if (expected !== generation || socket !== ws) { gate.close(); return }
+        if (Date.now() - lastReceived > 45000) { ws.close(); return }
+        if (handshaken && ws.readyState === WebSocket.OPEN) ws.send(frame({ type: 6 }))
+      }, 15000)
       const frame = (value: unknown) => JSON.stringify(value) + '\u001e'
       ws.onopen = () => {
         if (expected === generation) ws.send(frame({ protocol: 'json', version: 1 }))
       }
       ws.onmessage = event => {
-        if (expected !== generation || typeof event.data !== 'string') return
+        if (expected !== generation || socket !== ws || typeof event.data !== 'string') return
+        lastReceived = Date.now()
         buffer += event.data
         if (buffer.length > 256000) { ws.close(); return }
         let separator = buffer.indexOf('\u001e')
@@ -91,7 +111,7 @@ function useOperationsRealtime(
           if (packet) {
             try {
               const message = JSON.parse(packet) as {
-                type?: number; target?: string; arguments?: Array<{ caseId?: string }>
+                type?: number; target?: string; arguments?: Array<{ caseId?: string; eventId?: string }>
                 error?: string; invocationId?: string
               }
               if (!handshaken) {
@@ -99,22 +119,23 @@ function useOperationsRealtime(
                 handshaken = true
                 ws.send(frame({ type: 1, target: dashboard ? 'JoinDashboard' : 'JoinCase',
                   arguments: dashboard ? [] : [id], invocationId: '1' }))
-                ping = setInterval(() => {
-                  if (ws.readyState === WebSocket.OPEN) ws.send(frame({ type: 6 }))
-                }, 15000)
               } else if (message.type === 3 && message.invocationId === '1') {
-                if (message.error) { ws.close(); return }
+                if (message.error) { revoke(); return }
                 joined = true
                 attempt = 0
                 // Reconcile the REST snapshot after joining or reconnecting.
                 // A Pub/Sub invalidation may have been missed while offline.
-                onInvalidated(id)
+                void gate.invalidate('recovery')
               } else if (joined && dashboard && message.type === 1 &&
                          message.target?.toLowerCase() === 'operationsdashboardchanged') {
-                onInvalidated(id)
+                void gate.invalidate('change')
               } else if (joined && !dashboard && message.type === 1 && message.target?.toLowerCase() === 'operationsChanged'.toLowerCase() &&
                          message.arguments?.[0]?.caseId?.toLowerCase() === id.toLowerCase()) {
-                onInvalidated(id)
+                void gate.invalidate('change', message.arguments?.[0]?.eventId)
+              } else if (joined && !dashboard && message.type === 1 &&
+                         message.target?.toLowerCase() === 'operationsaccessrevoked') {
+                revoke()
+                return
               } else if (message.type === 7) {
                 ws.close()
               }
@@ -126,6 +147,8 @@ function useOperationsRealtime(
         }
       }
       ws.onclose = () => {
+        gate.close()
+        if (expected !== generation || socket !== ws) return
         if (ping !== null) { clearInterval(ping); ping = null }
         if (socket === ws) socket = null
         schedule(id, expected)
@@ -135,6 +158,15 @@ function useOperationsRealtime(
       schedule(id, expected)
     }
   }
+  function resume() {
+    if (disposed || !caseId.value || !auth.userId || !navigator.onLine || document.visibilityState === 'hidden') return
+    // Rejoin on online/foreground recovery; a stale socket may not emit close.
+    stop()
+    attempt = 0
+    void connect(caseId.value, generation)
+  }
+  window.addEventListener('online', resume)
+  document.addEventListener('visibilitychange', resume)
   const stopWatch = watch([caseId, () => auth.userId], ([id, userId]) => {
     stop()
     attempt = 0
@@ -144,6 +176,8 @@ function useOperationsRealtime(
   onScopeDispose(() => {
     disposed = true
     stopWatch()
+    window.removeEventListener('online', resume)
+    document.removeEventListener('visibilitychange', resume)
     stop()
   })
 }
