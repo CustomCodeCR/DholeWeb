@@ -190,6 +190,17 @@ export interface OperationsInternalNote {
   id: string; body: string; createdBy: string
   createdAtUtc: string; updatedAtUtc: string; version: number
 }
+export interface OperationsDocumentVersionV2 {
+  id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
+  uploadedBy: string; uploadedAtUtc: string; reviewStatus: string
+}
+export interface OperationsDocumentV2 {
+  id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string
+  status: string; version: number; createdAtUtc: string; versions: OperationsDocumentVersionV2[]
+}
+export interface OperationsDocumentsV2 {
+  caseId: string; enabled: boolean; items: OperationsDocumentV2[]
+}
 export interface OperationsOriginProfile {
   caseId: string
   version: number
@@ -325,6 +336,8 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs`),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),
+  caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
+    `/api/operations/cases/${id}/documents/v2`),
   caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
     `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
