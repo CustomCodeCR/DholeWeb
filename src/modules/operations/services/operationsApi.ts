@@ -201,6 +201,24 @@ export interface OperationsDocumentV2 {
 export interface OperationsDocumentsV2 {
   caseId: string; enabled: boolean; items: OperationsDocumentV2[]
 }
+export interface OperationsTransitionCheck {
+  code: string; requirement: 'REQUIRED' | 'BLOCKING' | 'PENDING_ALLOWED' | 'NOT_APPLICABLE'
+  state: 'CONFIRMED' | 'PENDING' | 'UNVERIFIED' | 'NOT_APPLICABLE'
+  source: string; reason: string; blocks: boolean
+}
+export interface OperationsOriginTransitionChecklist {
+  caseId: string; caseVersion: number; stageVersion: number
+  executionEnabled: boolean; canExecute: boolean
+  evaluation: {
+    state: 'READY' | 'BLOCKED' | 'NO_APPROVED_RULE' | 'RULE_CONFLICT' | 'INVALID_CONFIGURATION' | 'CONFIG_UNAVAILABLE' | 'LEG_UNRESOLVED'
+    ruleId: string | null; ruleVersion: number | null; ruleFingerprint: string | null
+    mode: 'MANUAL' | 'AUTOMATIC' | null; canTransfer: boolean; checks: OperationsTransitionCheck[]
+  }
+}
+export interface OperationsOriginTransferRequest {
+  requestId: string; expectedCaseVersion: number; expectedStageVersion: number
+  ruleId: string; ruleVersion: number; ruleFingerprint: string
+}
 export interface OperationsOriginProfile {
   caseId: string
   version: number
@@ -338,6 +356,11 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs/v2`),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
+  originTransitionChecklist: (id: string) => request<OperationsOriginTransitionChecklist>(
+    `/api/operations/cases/${id}/origin/transition-checklist`),
+  transferOrigin: (id: string, input: OperationsOriginTransferRequest) =>
+    request<{ transferId: string; caseVersion: number; duplicate: boolean }>(
+      `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
   caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
     `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
