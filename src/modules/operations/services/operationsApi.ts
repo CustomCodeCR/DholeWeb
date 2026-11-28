@@ -122,6 +122,14 @@ export interface OperationsDashboard {
 export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
 export type OperationsTabLevel = 'EDITABLE' | 'READ_ONLY' | 'LOCKED' | 'NOT_APPLICABLE'
 export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel }
+/** Additive navigation contract; existing workspace keeps using caseTabs until
+ * destination, documentation and resource-scoped costs are ready. */
+export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDINACION_ORIGEN' | 'TRANSITO' | 'DESTINO'
+export interface OperationsCaseTabsV2 {
+  caseId: string
+  contractVersion: 2
+  tabs: Array<{ code: OperationsTabCodeV2; accessLevel: OperationsTabLevel }>
+}
 export interface OperationsCaseWorkspace {
   caseId: string
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
@@ -286,6 +294,8 @@ export const operationsApi = {
         `/api/operations/cases/${id}/services`, 'POST', input),
   caseTabs: (id: string) => request<{ caseId: string; tabs: OperationsCaseTab[] }>(
     `/api/operations/cases/${id}/tabs`),
+  caseTabsV2: (id: string) => request<OperationsCaseTabsV2>(
+    `/api/operations/cases/${id}/tabs/v2`),
   caseWorkspace: (id: string) => request<OperationsCaseWorkspace>(
     `/api/operations/cases/${id}/workspace`),
   caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
