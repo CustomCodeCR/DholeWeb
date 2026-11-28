@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
@@ -30,6 +30,7 @@ import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperat
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
+import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
@@ -545,7 +546,44 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
     }
   } catch { /* A missing Auth display name must not hide the expediente. */ }
 }
-const selectedTab = ref<OperationsTabCode>('RESUMEN')
+type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
+const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+const itinerary = ref<OperationsItinerary | null>(null)
+const itineraryError = ref('')
+const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
+const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+const legDraft = ref<LegEstimateDraft | null>(null)
+const legSaving = ref(false)
+const legStale = ref(false)
+const legPatch = computed(() => legDraft.value && !legStale.value ? buildLegEstimatePatch(itineraryCurrent.value, legDraft.value) : null)
+const legDirty = computed(() => !!legDraft.value && (legDraft.value.etd !== legDraft.value.initialEtd || legDraft.value.eta !== legDraft.value.initialEta))
+function editLeg(leg: OperationsItineraryLeg) {
+  if (!itineraryCurrent.value || legDraft.value || legSaving.value || !leg.canEditEstimates) return
+  legDraft.value = estimateDraft(leg, itineraryCurrent.value.caseVersion)
+  legStale.value = false
+  itineraryError.value = ''
+}
+async function saveLegEstimates() {
+  const patch = legPatch.value
+  const draft = legDraft.value
+  const id = record.value?.id
+  const actor = auth.userId
+  if (!patch || !draft || !id || legSaving.value) return
+  legSaving.value = true
+  itineraryError.value = ''
+  try {
+    await operationsApi.updateLegEstimates(id, draft.legId, patch)
+    if (caseId.value !== id || auth.userId !== actor) return
+    legDraft.value = null
+    await load()
+    message.value = 'Estimaciones del tramo guardadas y auditadas.'
+  } catch {
+    if (caseId.value === id && auth.userId === actor) {
+      legStale.value = true
+      itineraryError.value = 'No se pudo guardar. Recarga el expediente y verifica la versión del tramo.'
+    }
+  } finally { if (caseId.value === id && auth.userId === actor) legSaving.value = false }
+}
 const protectedDocuments = ref<OperationsDocumentsV2 | null>(null)
 const protectedDocumentsError = ref(false)
 const protectedDownloadError = ref('')
@@ -572,12 +610,13 @@ const edit = ref<OperationsOpeningEdit>({
   expectedVersion: 0, modalityCode: 'FCL', priority: 1,
   complexityPoints: 1, originCountryCode: null, destinationCountryCode: null,
 })
-const tabs: Array<{ code: OperationsTabCode; label: string }> = [
+const tabs: Array<{ code: WorkspaceTabCode; label: string }> = [
   { code: 'RESUMEN', label: 'Resumen' },
   { code: 'QUO', label: 'QUO' },
   { code: 'COORDINACION_ORIGEN', label: 'Coordinación Origen' },
   { code: 'DOCUMENTACION', label: 'Documentación' },
   { code: 'TRANSITO', label: 'Tránsito' },
+  { code: 'DESTINO', label: 'Destino · itinerario' },
   { code: 'PANAMA', label: 'Panamá' },
   { code: 'COSTA_RICA', label: 'Costa Rica' },
   { code: 'FINANZAS', label: 'Finanzas' },
@@ -587,9 +626,9 @@ const modalityOptions = [
   { label: 'FTL', value: 'FTL' }, { label: 'LTL', value: 'LTL' },
   { label: 'Aéreo', value: 'AIR' }, { label: 'Multimodal', value: 'MULTIMODAL' },
 ]
-const level = (code: OperationsTabCode): OperationsTabLevel =>
-  access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
-const caseTabItems = computed(() => tabs.map(tab => ({
+const level = (code: WorkspaceTabCode): OperationsTabLevel =>
+  code === 'DESTINO' ? (authorizedDestinations.value.length ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+const caseTabItems = computed(() => tabs.filter(tab => tab.code !== 'DESTINO' || authorizedDestinations.value.length > 0).map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -670,12 +709,20 @@ async function load() {
     hydrateOriginWeight()
     hydrateOriginPlanning()
     captureEdit(detail)
-    if (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE')
+    if (selectedTab.value !== 'DESTINO' && (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE'))
       selectedTab.value = tabs.find(tab => ['EDITABLE', 'READ_ONLY'].includes(level(tab.code)))?.code ?? 'RESUMEN'
 
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
+    itinerary.value = null
+    itineraryError.value = ''
+    legDraft.value = null
+    legStale.value = false
+    if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage') || auth.hasScope('operations.destination.read')) optional.push(
+      operationsApi.caseItinerary(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) itinerary.value = x })
+        .catch(() => { if (current === sequence) itineraryError.value = 'No se pudo consultar el itinerario.' }))
     completeness.value = null
     completenessError.value = false
     optional.push(operationsApi.openingCompleteness(detail.id)
@@ -775,6 +822,7 @@ async function load() {
         clientExecutiveName.value = String(x.executiveName || '').trim()
       } }).catch(() => {}))
     await Promise.all(optional)
+    if (current === sequence && selectedTab.value === 'DESTINO' && level('DESTINO') === 'LOCKED') selectedTab.value = 'RESUMEN'
   } catch (cause) {
     if (current === sequence) {
       record.value = null
@@ -848,6 +896,7 @@ async function addNote() {
   } finally { postingNote.value = false }
 }
 useOperationsCaseRealtime(caseId, () => {
+  if (legSaving.value || legDirty.value) { legStale.value = true; return }
   // Invalidation cancels a stale confirmation before the next manual request.
   transitionChecklist.value = null
   if (transferBusy.value) return
@@ -867,7 +916,7 @@ useOperationsCaseRealtime(caseId, () => {
   }
   void load()
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1301,6 +1350,15 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         </DhCard>
       </div>
 
+      <div v-else-if="selectedTab === 'DESTINO'" class="space-y-4">
+        <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="countryLabel(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
+          <div class="space-y-2">
+            <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
+            <p class="text-sm">{{ section.locationLabel }}</p>
+            <p class="text-sm text-[var(--dh-text-muted)]">Configuración operativa pendiente de aprobación. Se conservan las pantallas de país existentes.</p>
+          </div>
+        </DhCard>
+      </div>
       <div v-else class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <div class="space-y-4">
           <DhCard :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
@@ -1414,6 +1472,34 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
             </DhDataTable>
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'TRANSITO' && (itineraryCurrent || itineraryError)" title="Itinerario por tramo" subtitle="Fechas planificadas, estimadas y reales independientes.">
+            <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
+                <DhBadge variant="neutral">{{ statusLabel(leg.status) }} · {{ leg.transportCode }}</DhBadge>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-2 text-sm">
+                <p>Salida planificada: {{ leg.plannedDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada planificada: {{ leg.plannedArrivalAtUtc || 'Por confirmar' }}</p>
+                <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedDepartureSource">({{ leg.estimatedDepartureSource }})</span></p>
+                <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedArrivalSource">({{ leg.estimatedArrivalSource }})</span></p>
+                <p>Salida real (UTC): {{ leg.actualDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada real (UTC): {{ leg.actualArrivalAtUtc || 'Por confirmar' }}</p>
+              </div>
+              <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days ?? 0) + ' días' : 'Por confirmar' }}</p>
+              <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
+              <div v-if="legDraft?.legId === leg.id" class="space-y-2">
+                <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>
+                <DhInput v-model="legDraft.etd" label="ETD" :disabled="legSaving" />
+                <DhInput v-model="legDraft.eta" label="ETA" :disabled="legSaving" />
+                <p v-if="legStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Recarga antes de guardar.</p>
+                <div class="flex flex-wrap gap-2">
+                  <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load" />
+                  <DhButton label="Guardar estimaciones" :disabled="!legPatch || legSaving" :loading="legSaving" @click="saveLegEstimates" />
+                </div>
+              </div>
+            </div>
+            <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p>
+            <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
           <DhCard title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
