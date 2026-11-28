@@ -28,6 +28,7 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
+import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
 
@@ -368,20 +369,8 @@ async function saveOriginPlanning() {
   originPlanningSaving.value = true
   error.value = ''
   try {
-    const current = originPlanning.value
-    const baseline = originPlanningBase.value
-    const patch: Parameters<typeof operationsApi.updateOriginPlanning>[1] = { expectedVersion: detail.version }
-    for (const key of ['etd', 'eta', 'clientPoReference', 'invoiceReference'] as const) {
-      if (current[key] !== baseline[key] && (originHasShippingReferences.value || key === 'etd' || key === 'eta')) patch[key] = current[key]
-    }
-    const changed = current.consolidationId !== baseline.consolidationId || current.consolidationNumber !== baseline.consolidationNumber || current.consolidationReference !== baseline.consolidationReference
-    if (originConsolidationApplicable.value && changed) {
-      patch.consolidationReference = current.consolidationReference
-      if (detail.modalityCode === 'LCL') {
-        patch.consolidationId = current.consolidationId
-        patch.consolidationNumber = current.consolidationNumber
-      }
-    }
+    const patch = buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
+      detail.version, detail.modalityCode, originHasShippingReferences.value)
     await operationsApi.updateOriginPlanning(detail.id, patch)
     if (caseId.value === detail.id) { await load(); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
