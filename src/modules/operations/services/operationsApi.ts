@@ -171,6 +171,18 @@ export interface OperationsSnapshotCost {
   sourceCostId?: string | null; supplierId?: string | null
   taxAmount?: number | null; saleTotal?: number | null
 }
+/** Provisional cost-only projection; never use the legacy snapshot DTO here. */
+export interface OperationsOriginCostV2 {
+  id: string; description: string | null; supplierName: string | null
+  currencyCode: string; chargeBasis: string; quantity: number; quotedAmount: number
+  costDetailType: 'OriginCharge' | 'Freight' | 'AgentCharge' | 'InlandTransport'
+  status: 'PENDING'
+}
+export type OperationsOriginCostsV2 =
+  | { caseId: string; state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED'; items: OperationsOriginCostV2[] }
+  | { caseId: string; state: 'OWNERSHIP_REVIEW_REQUIRED' | 'READ_ONLY'; quoteId: string; acceptedOptionId: string;
+      commercialRevision: number; items: OperationsOriginCostV2[] }
+
 export interface OperationsCommercialConditions {
   includes: string | null; excludes: string | null; subjectTo: string | null
 }
@@ -300,6 +312,8 @@ export const operationsApi = {
     `/api/operations/cases/${id}/workspace`),
   caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
     `/api/operations/cases/${id}/commercial/costs`),
+  caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
+    `/api/operations/cases/${id}/commercial/costs/v2`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
     `/api/operations/cases/${id}/origin/progress`),
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
