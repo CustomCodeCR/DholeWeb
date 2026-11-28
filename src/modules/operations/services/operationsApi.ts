@@ -242,7 +242,8 @@ export interface OperationsItineraryLeg {
 }
 export interface OperationsDestinationSection {
   legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
-  kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL'
+  kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
+  profileId: string | null; profileVersion: number | null; fields: string[]
 }
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean
