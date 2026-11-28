@@ -122,6 +122,14 @@ export interface OperationsDashboard {
 export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
 export type OperationsTabLevel = 'EDITABLE' | 'READ_ONLY' | 'LOCKED' | 'NOT_APPLICABLE'
 export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel }
+/** Additive navigation contract; existing workspace keeps using caseTabs until
+ * destination, documentation and resource-scoped costs are ready. */
+export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDINACION_ORIGEN' | 'TRANSITO' | 'DESTINO'
+export interface OperationsCaseTabsV2 {
+  caseId: string
+  contractVersion: 2
+  tabs: Array<{ code: OperationsTabCodeV2; accessLevel: OperationsTabLevel }>
+}
 export interface OperationsCaseWorkspace {
   caseId: string
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
@@ -163,12 +171,97 @@ export interface OperationsSnapshotCost {
   sourceCostId?: string | null; supplierId?: string | null
   taxAmount?: number | null; saleTotal?: number | null
 }
+/** Provisional cost-only projection; never use the legacy snapshot DTO here. */
+export interface OperationsOriginCostV2 {
+  id: string; description: string | null; supplierName: string | null
+  currencyCode: string; chargeBasis: string; quantity: number; quotedAmount: number
+  costDetailType: 'OriginCharge' | 'Freight' | 'AgentCharge' | 'InlandTransport'
+  status: 'PENDING'
+}
+export type OperationsOriginCostsV2 =
+  | { caseId: string; state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED'; items: OperationsOriginCostV2[] }
+  | { caseId: string; state: 'OWNERSHIP_REVIEW_REQUIRED' | 'READ_ONLY'; quoteId: string; acceptedOptionId: string;
+      commercialRevision: number; items: OperationsOriginCostV2[] }
+
 export interface OperationsCommercialConditions {
   includes: string | null; excludes: string | null; subjectTo: string | null
 }
 export interface OperationsInternalNote {
   id: string; body: string; createdBy: string
   createdAtUtc: string; updatedAtUtc: string; version: number
+}
+export interface OperationsDocumentVersionV2 {
+  id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
+  uploadedBy: string; uploadedAtUtc: string; reviewStatus: string
+}
+export interface OperationsDocumentV2 {
+  id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string
+  status: string; version: number; createdAtUtc: string; versions: OperationsDocumentVersionV2[]
+}
+export interface OperationsDocumentsV2 {
+  caseId: string; enabled: boolean; items: OperationsDocumentV2[]
+}
+export interface OperationsTransitionCheck {
+  code: string; requirement: 'REQUIRED' | 'BLOCKING' | 'PENDING_ALLOWED' | 'NOT_APPLICABLE'
+  state: 'CONFIRMED' | 'PENDING' | 'UNVERIFIED' | 'NOT_APPLICABLE'
+  source: string; reason: string; blocks: boolean
+}
+export interface OperationsOriginTransitionChecklist {
+  caseId: string; caseVersion: number; stageVersion: number
+  executionEnabled: boolean; canExecute: boolean
+  evaluation: {
+    state: 'READY' | 'BLOCKED' | 'NO_APPROVED_RULE' | 'RULE_CONFLICT' | 'INVALID_CONFIGURATION' | 'CONFIG_UNAVAILABLE' | 'LEG_UNRESOLVED'
+    ruleId: string | null; ruleVersion: number | null; ruleFingerprint: string | null
+    mode: 'MANUAL' | 'AUTOMATIC' | null; canTransfer: boolean; checks: OperationsTransitionCheck[]
+  }
+}
+export interface OperationsOriginTransferRequest {
+  requestId: string; expectedCaseVersion: number; expectedStageVersion: number
+  ruleId: string; ruleVersion: number; ruleFingerprint: string
+}
+/** Candidate carrier state; no provider is connected by this release slice. */
+export interface OperationsCarrierSyncStatus {
+  caseId: string
+  caseVersion: number
+  state: 'NOT_CONFIGURED' | 'REVIEW_REQUIRED' | 'CAPABILITY_NOT_AVAILABLE'
+  enabled: false
+  lastSuccessfulSyncAt: null
+  manualWorkflowUnchanged: true
+}
+export interface OperationsItineraryLeg {
+  id: string; sequence: number; transportCode: 'MARITIME' | 'ROAD' | 'AIR'
+  fromLocationId: string; toLocationId: string; fromLabel: string; toLabel: string
+  fromCountryCode: string; toCountryCode: string; status: string; version: number
+  plannedDepartureAtUtc: string | null; plannedArrivalAtUtc: string | null
+  estimatedDepartureAtUtc: string | null; estimatedArrivalAtUtc: string | null
+  actualDepartureAtUtc: string | null; actualArrivalAtUtc: string | null
+  estimatedDepartureOffsetMinutes: number | null; estimatedArrivalOffsetMinutes: number | null
+  estimatedDepartureSource: string | null; estimatedArrivalSource: string | null
+  canEditEstimates: boolean
+  estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
+}
+export interface OperationsDestinationSection {
+  legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
+  kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
+  profileId: string | null; profileVersion: number | null; fields: string[]
+}
+export interface OperationsItinerary {
+  caseId: string; caseVersion: number; enabled: boolean
+  transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
+}
+export interface OperationsLegEstimatePatch {
+  expectedCaseVersion: number; expectedLegVersion: number; etd?: string; eta?: string
+}
+export interface OperationsOriginProfile {
+  caseId: string
+  version: number
+  profile: {
+    code: 'FCL' | 'LCL' | 'AIR' | 'UNRESOLVED'
+    isUnitedStates: boolean
+    isProvisional: boolean
+    fields: Array<{ code: string; group: string; kind: string; externalCandidate: boolean }>
+  }
+  estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsOriginProgress {
   caseId: string
@@ -286,16 +379,35 @@ export const operationsApi = {
         `/api/operations/cases/${id}/services`, 'POST', input),
   caseTabs: (id: string) => request<{ caseId: string; tabs: OperationsCaseTab[] }>(
     `/api/operations/cases/${id}/tabs`),
+  caseTabsV2: (id: string) => request<OperationsCaseTabsV2>(
+    `/api/operations/cases/${id}/tabs/v2`),
   caseWorkspace: (id: string) => request<OperationsCaseWorkspace>(
     `/api/operations/cases/${id}/workspace`),
   caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
     `/api/operations/cases/${id}/commercial/costs`),
+  caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
+    `/api/operations/cases/${id}/commercial/costs/v2`),
+  caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
+    `/api/operations/cases/${id}/documents/v2`),
+  originTransitionChecklist: (id: string) => request<OperationsOriginTransitionChecklist>(
+    `/api/operations/cases/${id}/origin/transition-checklist`),
+  transferOrigin: (id: string, input: OperationsOriginTransferRequest) =>
+    request<{ transferId: string; caseVersion: number; duplicate: boolean }>(
+      `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
+  originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
+    `/api/operations/cases/${id}/origin/carrier-sync-status`),
+  caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
+  updateLegEstimates: (id: string, legId: string, input: OperationsLegEstimatePatch) =>
+    request<{ caseId: string; legId: string; caseVersion: number; legVersion: number; changed: boolean }>(
+      `/api/operations/cases/${id}/itinerary/${legId}/estimates`, 'POST', input),
+  caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
+    `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
     `/api/operations/cases/${id}/origin/progress`),
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd: string; eta: string; consolidationReference: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null }) =>
+  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(

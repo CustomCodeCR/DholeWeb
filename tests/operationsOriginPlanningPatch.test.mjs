@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { buildOriginPlanningPatch } from '../src/modules/operations/utils/originPlanningPatch.ts'
+
+const baseline = {
+  etd: '2026-11-28', eta: '2026-12-03', consolidationReference: 'CNCA-032',
+  consolidationId: 'existing-id', consolidationNumber: 32,
+  clientPoReference: 'PO-1', invoiceReference: 'INV-1',
+}
+
+test('unchanged values never overwrite saved dates or references', () => {
+  assert.deepEqual(buildOriginPlanningPatch({ ...baseline }, baseline, 7, 'FCL', true), { expectedVersion: 7 })
+})
+
+test('changing one date sends only that date and expected version', () => {
+  assert.deepEqual(buildOriginPlanningPatch({ ...baseline, eta: '2026-12-04' }, baseline, 7, 'FCL', true),
+    { expectedVersion: 7, eta: '2026-12-04' })
+})
+
+test('explicit clear is distinguishable from omitted value', () => {
+  assert.deepEqual(buildOriginPlanningPatch({ ...baseline, etd: '' }, baseline, 7, 'FCL', true),
+    { expectedVersion: 7, etd: '' })
+})
+
+test('LCL selection sends the complete existing consolidation identity and no hidden PO', () => {
+  const current = { ...baseline, consolidationReference: 'NEW', consolidationId: 'new-id',
+    consolidationNumber: 40, clientPoReference: '' }
+  assert.deepEqual(buildOriginPlanningPatch(current, baseline, 9, 'LCL', false),
+    { expectedVersion: 9, consolidationReference: 'NEW', consolidationId: 'new-id', consolidationNumber: 40 })
+})
+
+test('LTL retains reference-only compatibility; FCL never changes consolidation', () => {
+  const current = { ...baseline, consolidationReference: 'NEW', consolidationId: 'new-id', consolidationNumber: 40 }
+  assert.deepEqual(buildOriginPlanningPatch(current, baseline, 9, 'LTL', true),
+    { expectedVersion: 9, consolidationReference: 'NEW' })
+  assert.deepEqual(buildOriginPlanningPatch(current, baseline, 9, 'FCL', true), { expectedVersion: 9 })
+})
+
+test('FCL references change independently of planning and consolidation', () => {
+  assert.deepEqual(buildOriginPlanningPatch({ ...baseline, invoiceReference: 'INV-2' }, baseline, 11, 'FCL', true),
+    { expectedVersion: 11, invoiceReference: 'INV-2' })
+})

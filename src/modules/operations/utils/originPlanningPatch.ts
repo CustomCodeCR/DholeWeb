@@ -1,0 +1,37 @@
+import type { operationsApi } from '../services/operationsApi'
+
+export interface OriginPlanningDraft {
+  etd: string
+  eta: string
+  consolidationReference: string
+  consolidationId: string
+  consolidationNumber: number | null
+  clientPoReference: string
+  invoiceReference: string
+}
+
+export type OriginPlanningPatch = Parameters<typeof operationsApi.updateOriginPlanning>[1]
+
+/** Do not resend unchanged date-only input values: an existing timestamp may
+ * have finer precision than the current legacy date input. */
+export function buildOriginPlanningPatch(
+  current: OriginPlanningDraft,
+  baseline: OriginPlanningDraft,
+  expectedVersion: number,
+  modality: string,
+  shippingReferencesApplicable: boolean,
+): OriginPlanningPatch {
+  const patch: OriginPlanningPatch = { expectedVersion }
+  for (const key of ['etd', 'eta', 'clientPoReference', 'invoiceReference'] as const) {
+    if (current[key] !== baseline[key] && (shippingReferencesApplicable || key === 'etd' || key === 'eta')) patch[key] = current[key]
+  }
+  const changed = current.consolidationId !== baseline.consolidationId || current.consolidationNumber !== baseline.consolidationNumber || current.consolidationReference !== baseline.consolidationReference
+  if ((modality === 'LCL' || modality === 'LTL') && changed) {
+    patch.consolidationReference = current.consolidationReference
+    if (modality === 'LCL') {
+      patch.consolidationId = current.consolidationId
+      patch.consolidationNumber = current.consolidationNumber
+    }
+  }
+  return patch
+}

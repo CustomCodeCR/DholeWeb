@@ -1,3 +1,7 @@
+## [1.147.0] - 2026-11-28 (unpublished candidate)
+
+- Operations origin workflow, protected document and itinerary previews, configurable transition checklist and realtime reconciliation using shared DH components. QA and staging pending; not released.
+
 ## [1.146.5] - 2026-11-27
 
 - DH-20261127-PRICING-HOSTED-BUILD: ecosystem version metadata only; no UI changes. CI/staging pending.

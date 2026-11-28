@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsInternalNote, type OperationsOriginProgress,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
@@ -28,6 +28,12 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
+import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
+import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
+import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
+import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
+import { operationalDocumentRows, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
+import { StorageService } from '@/core/services/storageService'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
 
@@ -323,6 +329,56 @@ const pendingCommercialAlerts = computed(() =>
   commercialReviews.value?.alerts.filter(x =>
     x.severity !== 'GREEN' && x.status !== 'RESOLVED') ?? [])
 const origin = ref<OperationsOriginProgress | null>(null)
+const transitionChecklist = ref<OperationsOriginTransitionChecklist | null>(null)
+const transitionError = ref('')
+const transferRequest = ref<OperationsOriginTransferRequest | null>(null)
+const transferBusy = ref(false)
+const currentTransition = computed(() => currentTransitionChecklist(transitionChecklist.value,
+  record.value?.id, record.value?.version, record.value?.stages.find(s => s.departmentCode === 'COORDINACION_ORIGEN')?.version))
+const canStartTransfer = computed(() => Boolean(buildOriginTransferRequest(currentTransition.value, 'preview')) &&
+  level('COORDINACION_ORIGEN') === 'EDITABLE' && !originPlanningDirty.value && !weightDirty.value &&
+  !editing.value && !saving.value && !originPlanningSaving.value && !originWeightSaving.value)
+function prepareTransfer() {
+  if (!canStartTransfer.value || transferBusy.value) return
+  transferRequest.value = buildOriginTransferRequest(currentTransition.value, crypto.randomUUID())
+  transitionError.value = ''
+}
+async function confirmTransfer() {
+  const pending = transferRequest.value
+  const id = record.value?.id
+  if (!pending || !id || transferBusy.value || !canStartTransfer.value ||
+    JSON.stringify(pending) !== JSON.stringify(buildOriginTransferRequest(currentTransition.value, pending.requestId))) return
+  const actor = auth.userId
+  transferBusy.value = true
+  transitionError.value = ''
+  try {
+    await operationsApi.transferOrigin(id, pending)
+    if (caseId.value === id && auth.userId === actor) {
+      transferRequest.value = null
+      await leaveApprovedCase()
+    }
+  } catch {
+    if (caseId.value === id && auth.userId === actor) {
+      transitionError.value = 'No se pudo confirmar la transferencia. Actualiza el expediente antes de intentar de nuevo.'
+      transitionChecklist.value = null
+      transferRequest.value = null
+    }
+  } finally { if (caseId.value === id && auth.userId === actor) transferBusy.value = false }
+}
+const carrierSyncStatus = ref<OperationsCarrierSyncStatus | null>(null)
+const carrierSyncUnavailable = ref(false)
+const carrierStatus = computed(() => carrierStatusPresentation(carrierSyncStatus.value,
+  record.value?.id, record.value?.version, carrierSyncUnavailable.value))
+const originProfile = ref<OperationsOriginProfile | null>(null)
+const originProfileError = ref(false)
+const originProfileCurrent = computed(() => originProfile.value?.caseId === record.value?.id && originProfile.value?.version === record.value?.version ? originProfile.value : null)
+const originHasShippingReferences = computed(() => originProfileCurrent.value?.profile.code === 'LCL' ? false : true)
+const estimatedTransitLabel = computed(() => {
+  const duration = originProfileCurrent.value?.estimatedTransit
+  if (duration?.state === 'INVALID') return 'Fechas incoherentes o de precisión diferente'
+  if (duration?.state !== 'CALCULATED' || duration.days == null) return 'Por confirmar'
+  return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(duration.days) + ' días' + (duration.precision === 'DATE' ? ' (fechas calendario)' : '')
+})
 const notes = ref<OperationsInternalNote[]>([])
 const noteText = ref('')
 const originStatus = ref('ORIGIN_COORDINATION')
@@ -358,9 +414,9 @@ async function saveOriginPlanning() {
   originPlanningSaving.value = true
   error.value = ''
   try {
-    const { consolidationId, consolidationNumber, ...planning } = originPlanning.value
-    const changed = consolidationId !== originPlanningBase.value.consolidationId || consolidationNumber !== originPlanningBase.value.consolidationNumber || planning.consolidationReference !== originPlanningBase.value.consolidationReference
-    await operationsApi.updateOriginPlanning(detail.id, { expectedVersion: detail.version, ...planning, ...(detail.modalityCode === 'LCL' && changed ? { consolidationId, consolidationNumber } : {}) })
+    const patch = buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
+      detail.version, detail.modalityCode, originHasShippingReferences.value)
+    await operationsApi.updateOriginPlanning(detail.id, patch)
     if (caseId.value === detail.id) { await load(); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
     if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; originPlanningStale.value = true }
@@ -490,19 +546,77 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
     }
   } catch { /* A missing Auth display name must not hide the expediente. */ }
 }
-const selectedTab = ref<OperationsTabCode>('RESUMEN')
+type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
+const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+const itinerary = ref<OperationsItinerary | null>(null)
+const itineraryError = ref('')
+const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
+const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+const legDraft = ref<LegEstimateDraft | null>(null)
+const legSaving = ref(false)
+const legStale = ref(false)
+const legPatch = computed(() => legDraft.value && !legStale.value ? buildLegEstimatePatch(itineraryCurrent.value, legDraft.value) : null)
+const legDirty = computed(() => !!legDraft.value && (legDraft.value.etd !== legDraft.value.initialEtd || legDraft.value.eta !== legDraft.value.initialEta))
+function editLeg(leg: OperationsItineraryLeg) {
+  if (!itineraryCurrent.value || legDraft.value || legSaving.value || !leg.canEditEstimates) return
+  legDraft.value = estimateDraft(leg, itineraryCurrent.value.caseVersion)
+  legStale.value = false
+  itineraryError.value = ''
+}
+async function saveLegEstimates() {
+  const patch = legPatch.value
+  const draft = legDraft.value
+  const id = record.value?.id
+  const actor = auth.userId
+  if (!patch || !draft || !id || legSaving.value) return
+  legSaving.value = true
+  itineraryError.value = ''
+  try {
+    await operationsApi.updateLegEstimates(id, draft.legId, patch)
+    if (caseId.value !== id || auth.userId !== actor) return
+    legDraft.value = null
+    await load()
+    message.value = 'Estimaciones del tramo guardadas y auditadas.'
+  } catch {
+    if (caseId.value === id && auth.userId === actor) {
+      legStale.value = true
+      itineraryError.value = 'No se pudo guardar. Recarga el expediente y verifica la versión del tramo.'
+    }
+  } finally { if (caseId.value === id && auth.userId === actor) legSaving.value = false }
+}
+const protectedDocuments = ref<OperationsDocumentsV2 | null>(null)
+const protectedDocumentsError = ref(false)
+const protectedDownloadError = ref('')
+const protectedDownloadBusy = ref<string | null>(null)
+const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
+  selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
+const protectedDocumentColumns: DhTableColumn<OperationalDocumentRow>[] = [
+  { key: 'departmentCode', label: 'Área' }, { key: 'documentTypeCode', label: 'Tipo' },
+  { key: 'fileName', label: 'Archivo' }, { key: 'versionNumber', label: 'Versión' },
+  { key: 'uploadedAtUtc', label: 'Fecha' }, { key: 'reviewStatus', label: 'Validación' },
+]
+async function downloadProtectedDocument(row: OperationalDocumentRow) {
+  if (protectedDownloadBusy.value || !protectedDocumentRows.value.some(r => r.id === row.id && r.storageFileId === row.storageFileId && r.ownerStageId === row.ownerStageId)) return
+  const requestedCase = caseId.value
+  protectedDownloadBusy.value = row.id
+  protectedDownloadError.value = ''
+  try { await StorageService.downloadOperationsDocument(row.ownerStageId, row.storageFileId, row.fileName) }
+  catch { if (caseId.value === requestedCase) protectedDownloadError.value = 'No se pudo descargar el archivo autorizado.' }
+  finally { if (caseId.value === requestedCase) protectedDownloadBusy.value = null }
+}
 const editing = ref(false)
 const serverChangedWhileEditing = ref(false)
 const edit = ref<OperationsOpeningEdit>({
   expectedVersion: 0, modalityCode: 'FCL', priority: 1,
   complexityPoints: 1, originCountryCode: null, destinationCountryCode: null,
 })
-const tabs: Array<{ code: OperationsTabCode; label: string }> = [
+const tabs: Array<{ code: WorkspaceTabCode; label: string }> = [
   { code: 'RESUMEN', label: 'Resumen' },
   { code: 'QUO', label: 'QUO' },
   { code: 'COORDINACION_ORIGEN', label: 'Coordinación Origen' },
   { code: 'DOCUMENTACION', label: 'Documentación' },
   { code: 'TRANSITO', label: 'Tránsito' },
+  { code: 'DESTINO', label: 'Destino · itinerario' },
   { code: 'PANAMA', label: 'Panamá' },
   { code: 'COSTA_RICA', label: 'Costa Rica' },
   { code: 'FINANZAS', label: 'Finanzas' },
@@ -512,9 +626,9 @@ const modalityOptions = [
   { label: 'FTL', value: 'FTL' }, { label: 'LTL', value: 'LTL' },
   { label: 'Aéreo', value: 'AIR' }, { label: 'Multimodal', value: 'MULTIMODAL' },
 ]
-const level = (code: OperationsTabCode): OperationsTabLevel =>
-  access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
-const caseTabItems = computed(() => tabs.map(tab => ({
+const level = (code: WorkspaceTabCode): OperationsTabLevel =>
+  code === 'DESTINO' ? (authorizedDestinations.value.length ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+const caseTabItems = computed(() => tabs.filter(tab => tab.code !== 'DESTINO' || authorizedDestinations.value.length > 0).map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -573,10 +687,10 @@ async function leaveApprovedCase() {
   workspaceTabs.closeTab(key)
   await router.replace({ path: '/operations/cases' })
 }
-async function load() {
+async function load(quiet = false) {
   if (!caseId.value || leaving) return
   const current = ++sequence
-  loading.value = true
+  if (!quiet || !record.value) loading.value = true
   error.value = ''
   message.value = ''
   editing.value = false
@@ -589,18 +703,28 @@ async function load() {
       operationsApi.caseTabs(caseId.value),
     ])
     if (current !== sequence) return
+    // A delayed read must not replace a newer revision of the same IDTRA.
+    if (record.value?.id === detail.id && record.value.version > detail.version) return
     record.value = detail
     workspace.value = work
     access.value = tabResponse.tabs
     hydrateOriginWeight()
     hydrateOriginPlanning()
     captureEdit(detail)
-    if (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE')
+    if (selectedTab.value !== 'DESTINO' && (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE'))
       selectedTab.value = tabs.find(tab => ['EDITABLE', 'READ_ONLY'].includes(level(tab.code)))?.code ?? 'RESUMEN'
 
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
+    itinerary.value = null
+    itineraryError.value = ''
+    legDraft.value = null
+    legStale.value = false
+    if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage') || auth.hasScope('operations.destination.read')) optional.push(
+      operationsApi.caseItinerary(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) itinerary.value = x })
+        .catch(() => { if (current === sequence) itineraryError.value = 'No se pudo consultar el itinerario.' }))
     completeness.value = null
     completenessError.value = false
     optional.push(operationsApi.openingCompleteness(detail.id)
@@ -626,6 +750,19 @@ async function load() {
       .then(x => { if (current === sequence) comparison.value = x })
       .catch(() => { if (current === sequence) comparisonError.value = true }))
     origin.value = null
+    carrierSyncStatus.value = null
+    carrierSyncUnavailable.value = false
+    originProfile.value = null
+    originProfileError.value = false
+    transitionChecklist.value = null
+    transitionError.value = ''
+    transferRequest.value = null
+    protectedDocuments.value = null
+    protectedDocumentsError.value = false
+    protectedDownloadError.value = ''
+    optional.push(operationsApi.caseDocumentsV2(detail.id)
+      .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
+      .catch(() => { if (current === sequence) protectedDocumentsError.value = true }))
     notes.value = []
     audit.value = []
     actors.value = []
@@ -655,6 +792,21 @@ async function load() {
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseOriginProgress(caseId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}))
+    if (auth.hasScope('operations.origin.read') &&
+        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
+      operationsApi.caseOriginProfile(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
+        .catch(() => { if (current === sequence) originProfileError.value = true }))
+    if (auth.hasScope('operations.origin.read') &&
+        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
+      operationsApi.originTransitionChecklist(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id) transitionChecklist.value = x })
+        .catch(() => { if (current === sequence) transitionError.value = 'No se pudo consultar el checklist de transición.' }))
+    if (auth.hasScope('operations.origin.read') &&
+        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
+      operationsApi.originCarrierSyncStatus(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id) carrierSyncStatus.value = x })
+        .catch(() => { if (current === sequence) carrierSyncUnavailable.value = true }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) notes.value = x }).catch(() => { if (current === sequence) notesUnavailable.value = true }))
@@ -672,6 +824,7 @@ async function load() {
         clientExecutiveName.value = String(x.executiveName || '').trim()
       } }).catch(() => {}))
     await Promise.all(optional)
+    if (current === sequence && selectedTab.value === 'DESTINO' && level('DESTINO') === 'LOCKED') selectedTab.value = 'RESUMEN'
   } catch (cause) {
     if (current === sequence) {
       record.value = null
@@ -744,13 +897,33 @@ async function addNote() {
     error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la nota.'
   } finally { postingNote.value = false }
 }
-useOperationsCaseRealtime(caseId, () => {
+useOperationsCaseRealtime(caseId, (_id, reason) => {
+  if (reason === 'revoked') {
+    // A former assignment cannot retain a visible private workspace or edit
+    // after a server revocation. Invalidate in-flight reads before clearing.
+    ++sequence
+    record.value = null; workspace.value = null; access.value = []
+    costs.value = []; snapshotCosts.value = []; commercialConditions.value = null
+    notes.value = []; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
+    supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
+    commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
+    protectedDocuments.value = null; origin.value = null; originProfile.value = null
+    itinerary.value = null; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
+    notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
+    selectedTab.value = 'RESUMEN'; editing.value = false
+    return load()
+  }
+  if (legSaving.value || legDirty.value) { legStale.value = true; return }
+  // Invalidation cancels a stale confirmation before the next manual request.
+  transitionChecklist.value = null
+  if (transferBusy.value) return
+  transferRequest.value = null
   if (originPlanningDirty.value || originPlanningSaving.value) { originPlanningStale.value = true; return }
   if (weightDirty.value || originWeightSaving.value) {
     originWeightStale.value = true
     return
   }
-  if (requestingReview.value || reviewComment.value.trim()) {
+  if (requestingReview.value || reviewComment.value.trim() || postingNote.value || noteText.value.trim()) {
     reviewDraftChanged.value = true
     return
   }
@@ -758,9 +931,9 @@ useOperationsCaseRealtime(caseId, () => {
     serverChangedWhileEditing.value = true
     return
   }
-  void load()
+  return load(true)
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -774,7 +947,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       <template #actions>
         <DhBadge v-if="record" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
         </RouterLink>
@@ -1144,7 +1317,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán {{ discrepancyCount }} diferencias confirmadas, con los valores de la QUO y del trámite. No se cambiarán los importes automáticamente.</p>
               <DhTextarea v-model="reviewComment" label="Justificación de la revisión comercial" placeholder="Explique por qué cambian las condiciones de la operación." :rows="3" />
               <p class="text-xs text-[var(--dh-text-muted)]">{{ reviewComment.trim().length }} / 300 caracteres</p>
-              <div v-if="reviewDraftChanged" class="flex flex-wrap items-center gap-2" role="alert"><p class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice la comparación antes de enviar.</p><DhButton variant="secondary" size="sm" label="Actualizar comparación" :loading="loading" @click="load" /></div>
+              <div v-if="reviewDraftChanged" class="flex flex-wrap items-center gap-2" role="alert"><p class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice la comparación antes de enviar.</p><DhButton variant="secondary" size="sm" label="Actualizar comparación" :loading="loading" @click="load()" /></div>
               <div class="flex justify-end">
                 <DhButton label="Solicitar revisión / recotización" :loading="requestingReview"
                   :disabled="reviewDraftChanged || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
@@ -1194,6 +1367,21 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         </DhCard>
       </div>
 
+      <div v-else-if="selectedTab === 'DESTINO'" class="space-y-4">
+        <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="(countryLabel(section.countryCode, section.locationLabel) || section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
+          <div class="space-y-2">
+            <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
+            <p class="text-sm">{{ section.locationLabel }}</p>
+            <template v-if="section.configurationState === 'APPROVED_METADATA'">
+              <DhBadge variant="neutral">Perfil de referencia · revisión {{ section.profileVersion }}</DhBadge>
+              <p v-for="field in section.fields" :key="field" class="text-sm text-[var(--dh-text-muted)]">{{ field }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Metadatos aprobados, sin formulario definitivo ni ejecución de requisitos.</p>
+            </template>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">Se conservan las pantallas de país existentes.</p>
+          </div>
+        </DhCard>
+      </div>
       <div v-else class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <div class="space-y-4">
           <DhCard :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
@@ -1239,8 +1427,8 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <div class="grid gap-3 sm:grid-cols-2">
                 <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" />
                 <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" />
-                <DhInput v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
-                <DhInput v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
+                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
+                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
                   <DhSelect searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
                   <p v-if="consolidationCatalogError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }}</p>
@@ -1252,9 +1440,89 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
             <div v-else class="grid gap-3 sm:grid-cols-2">
               <p>ETD: {{ originPlanningBase.etd || 'Por confirmar' }}</p><p>ETA: {{ originPlanningBase.eta || 'Por confirmar' }}</p>
-              <p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p>
+              <template v-if="originHasShippingReferences"><p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></template>
               <p v-if="originConsolidationApplicable">Consolidado: {{ consolidationName || originPlanningBase.consolidationReference || 'Por confirmar' }}</p>
             </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo y tránsito estimado">
+            <div v-if="originProfileCurrent" class="space-y-2">
+              <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
+              <p class="text-sm text-[var(--dh-text-muted)]">Días de tránsito estimados guardados</p>
+              <p class="font-semibold tabular-nums">{{ estimatedTransitLabel }}</p>
+              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar las estimaciones.</p>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus" title="Integración de naviera" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
+            <div class="space-y-2" aria-live="polite">
+              <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
+              <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
+            </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+            <div v-if="currentTransition" class="space-y-3" aria-live="polite">
+              <div class="flex flex-wrap items-center gap-2">
+                <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
+                <DhBadge v-if="!currentTransition.executionEnabled" variant="neutral">Solo consulta · ejecución deshabilitada</DhBadge>
+                <DhBadge v-if="currentTransition.evaluation.ruleVersion" variant="neutral">Revisión {{ currentTransition.evaluation.ruleVersion }}</DhBadge>
+              </div>
+              <div v-for="check in currentTransition.evaluation.checks" :key="check.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
+                <div><p class="text-sm font-medium">{{ check.code }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ transitionReasonLabel(check.reason) }} · {{ check.source }}</p></div>
+                <DhBadge :variant="openingStatusVariant(transitionCheckStatus(check))">{{ openingStatusLabel(transitionCheckStatus(check)) }}</DhBadge>
+              </div>
+              <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
+              <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito. Las revisiones comerciales pendientes conservarán su estado.</p>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <DhButton variant="secondary" label="Cancelar" :disabled="transferBusy" @click="transferRequest = null" />
+                  <DhButton label="Confirmar transferencia" :loading="transferBusy" :disabled="!canStartTransfer || transferBusy" @click="confirmTransfer" />
+                </div>
+              </div>
+            </div>
+            <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
+          </DhCard>
+          <DhCard v-if="(selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN') && (protectedDocuments?.enabled || protectedDocumentsError)" title="Documentación operativa" subtitle="Referencias únicas por etapa; la descarga se autoriza en el servidor.">
+            <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
+            <DhDataTable v-else :columns="protectedDocumentColumns" :rows="protectedDocumentRows" empty-text="No hay documentos operativos verificados.">
+              <template #cell-fileName="{ row }">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>{{ row.fileName }}</span>
+                  <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
+                </div>
+              </template>
+              <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
+              <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
+            </DhDataTable>
+            <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'TRANSITO' && (itineraryCurrent || itineraryError)" title="Itinerario por tramo" subtitle="Fechas planificadas, estimadas y reales independientes.">
+            <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
+                <DhBadge variant="neutral">{{ statusLabel(leg.status) }} · {{ leg.transportCode }}</DhBadge>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-2 text-sm">
+                <p>Salida planificada: {{ leg.plannedDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada planificada: {{ leg.plannedArrivalAtUtc || 'Por confirmar' }}</p>
+                <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedDepartureSource">({{ leg.estimatedDepartureSource }})</span></p>
+                <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedArrivalSource">({{ leg.estimatedArrivalSource }})</span></p>
+                <p>Salida real (UTC): {{ leg.actualDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada real (UTC): {{ leg.actualArrivalAtUtc || 'Por confirmar' }}</p>
+              </div>
+              <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' && leg.estimatedTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days) + ' días' : 'Por confirmar' }}</p>
+              <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
+              <div v-if="legDraft?.legId === leg.id" class="space-y-2">
+                <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>
+                <DhInput v-model="legDraft.etd" label="ETD" :disabled="legSaving" />
+                <DhInput v-model="legDraft.eta" label="ETA" :disabled="legSaving" />
+                <p v-if="legStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Recarga antes de guardar.</p>
+                <div class="flex flex-wrap gap-2">
+                  <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load()" />
+                  <DhButton label="Guardar estimaciones" :disabled="!legPatch || legSaving" :loading="legSaving" @click="saveLegEstimates" />
+                </div>
+              </div>
+            </div>
+            <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p>
+            <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
           <DhCard title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">

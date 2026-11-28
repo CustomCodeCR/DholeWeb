@@ -86,6 +86,17 @@ export interface UploadStorageFileInput {
   metadataJson?: string | null
 }
 
+function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fileName || 'archivo'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
 export const StorageService = {
   async getFilesByEntity(sourceService: string, entityType: string, entityId: string): Promise<StorageFileDto[]> {
     const params = new URLSearchParams({ sourceService, entityType, entityId })
@@ -145,14 +156,14 @@ export const StorageService = {
   },
 
   async downloadFile(file: StorageFileDescriptor): Promise<void> {
-    const blob = await this.getContent(file.id)
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = file.fileName || 'archivo'
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    URL.revokeObjectURL(url)
+    downloadBlob(await this.getContent(file.id), file.fileName)
+  },
+
+  async downloadOperationsDocument(stageId: string, fileId: string, fileName: string): Promise<void> {
+    const blob = await fetchBlobClient(
+      `/api/v1/storage/operations-documents/${encodeURIComponent(stageId)}/files/${encodeURIComponent(fileId)}/content`,
+      { method: 'GET' }, STORAGE_BASE_URL,
+    )
+    downloadBlob(blob, fileName)
   },
 }
