@@ -687,10 +687,10 @@ async function leaveApprovedCase() {
   workspaceTabs.closeTab(key)
   await router.replace({ path: '/operations/cases' })
 }
-async function load() {
+async function load(quiet = false) {
   if (!caseId.value || leaving) return
   const current = ++sequence
-  loading.value = true
+  if (!quiet || !record.value) loading.value = true
   error.value = ''
   message.value = ''
   editing.value = false
@@ -703,6 +703,8 @@ async function load() {
       operationsApi.caseTabs(caseId.value),
     ])
     if (current !== sequence) return
+    // A delayed read must not replace a newer revision of the same IDTRA.
+    if (record.value?.id === detail.id && record.value.version > detail.version) return
     record.value = detail
     workspace.value = work
     access.value = tabResponse.tabs
@@ -895,7 +897,22 @@ async function addNote() {
     error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la nota.'
   } finally { postingNote.value = false }
 }
-useOperationsCaseRealtime(caseId, () => {
+useOperationsCaseRealtime(caseId, (_id, reason) => {
+  if (reason === 'revoked') {
+    // A former assignment cannot retain a visible private workspace or edit
+    // after a server revocation. Invalidate in-flight reads before clearing.
+    ++sequence
+    record.value = null; workspace.value = null; access.value = []
+    costs.value = []; snapshotCosts.value = []; commercialConditions.value = null
+    notes.value = []; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
+    supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
+    commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
+    protectedDocuments.value = null; origin.value = null; originProfile.value = null
+    itinerary.value = null; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
+    notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
+    selectedTab.value = 'RESUMEN'; editing.value = false
+    return load()
+  }
   if (legSaving.value || legDirty.value) { legStale.value = true; return }
   // Invalidation cancels a stale confirmation before the next manual request.
   transitionChecklist.value = null
@@ -914,7 +931,7 @@ useOperationsCaseRealtime(caseId, () => {
     serverChangedWhileEditing.value = true
     return
   }
-  void load()
+  return load(true)
 })
 watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
