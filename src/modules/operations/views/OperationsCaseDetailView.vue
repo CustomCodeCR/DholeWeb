@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsInternalNote, type OperationsOriginProgress,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
@@ -323,6 +323,16 @@ const pendingCommercialAlerts = computed(() =>
   commercialReviews.value?.alerts.filter(x =>
     x.severity !== 'GREEN' && x.status !== 'RESOLVED') ?? [])
 const origin = ref<OperationsOriginProgress | null>(null)
+const originProfile = ref<OperationsOriginProfile | null>(null)
+const originProfileError = ref(false)
+const originProfileCurrent = computed(() => originProfile.value?.caseId === record.value?.id && originProfile.value?.version === record.value?.version ? originProfile.value : null)
+const originHasShippingReferences = computed(() => originProfileCurrent.value?.profile.code === 'LCL' ? false : true)
+const estimatedTransitLabel = computed(() => {
+  const duration = originProfileCurrent.value?.estimatedTransit
+  if (duration?.state === 'INVALID') return 'Fechas incoherentes o de precisión diferente'
+  if (duration?.state !== 'CALCULATED' || duration.days == null) return 'Por confirmar'
+  return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(duration.days) + ' días' + (duration.precision === 'DATE' ? ' (fechas calendario)' : '')
+})
 const notes = ref<OperationsInternalNote[]>([])
 const noteText = ref('')
 const originStatus = ref('ORIGIN_COORDINATION')
@@ -358,9 +368,21 @@ async function saveOriginPlanning() {
   originPlanningSaving.value = true
   error.value = ''
   try {
-    const { consolidationId, consolidationNumber, ...planning } = originPlanning.value
-    const changed = consolidationId !== originPlanningBase.value.consolidationId || consolidationNumber !== originPlanningBase.value.consolidationNumber || planning.consolidationReference !== originPlanningBase.value.consolidationReference
-    await operationsApi.updateOriginPlanning(detail.id, { expectedVersion: detail.version, ...planning, ...(detail.modalityCode === 'LCL' && changed ? { consolidationId, consolidationNumber } : {}) })
+    const current = originPlanning.value
+    const baseline = originPlanningBase.value
+    const patch: Parameters<typeof operationsApi.updateOriginPlanning>[1] = { expectedVersion: detail.version }
+    for (const key of ['etd', 'eta', 'clientPoReference', 'invoiceReference'] as const) {
+      if (current[key] !== baseline[key] && (originHasShippingReferences.value || key === 'etd' || key === 'eta')) patch[key] = current[key]
+    }
+    const changed = current.consolidationId !== baseline.consolidationId || current.consolidationNumber !== baseline.consolidationNumber || current.consolidationReference !== baseline.consolidationReference
+    if (originConsolidationApplicable.value && changed) {
+      patch.consolidationReference = current.consolidationReference
+      if (detail.modalityCode === 'LCL') {
+        patch.consolidationId = current.consolidationId
+        patch.consolidationNumber = current.consolidationNumber
+      }
+    }
+    await operationsApi.updateOriginPlanning(detail.id, patch)
     if (caseId.value === detail.id) { await load(); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
     if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; originPlanningStale.value = true }
@@ -626,6 +648,8 @@ async function load() {
       .then(x => { if (current === sequence) comparison.value = x })
       .catch(() => { if (current === sequence) comparisonError.value = true }))
     origin.value = null
+    originProfile.value = null
+    originProfileError.value = false
     notes.value = []
     audit.value = []
     actors.value = []
@@ -655,6 +679,11 @@ async function load() {
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseOriginProgress(caseId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}))
+    if (auth.hasScope('operations.origin.read') &&
+        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
+      operationsApi.caseOriginProfile(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
+        .catch(() => { if (current === sequence) originProfileError.value = true }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) notes.value = x }).catch(() => { if (current === sequence) notesUnavailable.value = true }))
@@ -760,7 +789,7 @@ useOperationsCaseRealtime(caseId, () => {
   }
   void load()
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1239,8 +1268,8 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <div class="grid gap-3 sm:grid-cols-2">
                 <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" />
                 <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" />
-                <DhInput v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
-                <DhInput v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
+                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
+                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
                   <DhSelect searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
                   <p v-if="consolidationCatalogError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }}</p>
@@ -1252,9 +1281,18 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
             <div v-else class="grid gap-3 sm:grid-cols-2">
               <p>ETD: {{ originPlanningBase.etd || 'Por confirmar' }}</p><p>ETA: {{ originPlanningBase.eta || 'Por confirmar' }}</p>
-              <p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p>
+              <template v-if="originHasShippingReferences"><p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></template>
               <p v-if="originConsolidationApplicable">Consolidado: {{ consolidationName || originPlanningBase.consolidationReference || 'Por confirmar' }}</p>
             </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo y tránsito estimado">
+            <div v-if="originProfileCurrent" class="space-y-2">
+              <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
+              <p class="text-sm text-[var(--dh-text-muted)]">Días de tránsito estimados guardados</p>
+              <p class="font-semibold tabular-nums">{{ estimatedTransitLabel }}</p>
+              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar las estimaciones.</p>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
           <DhCard title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
