@@ -228,6 +228,29 @@ export interface OperationsCarrierSyncStatus {
   lastSuccessfulSyncAt: null
   manualWorkflowUnchanged: true
 }
+export interface OperationsItineraryLeg {
+  id: string; sequence: number; transportCode: 'MARITIME' | 'ROAD' | 'AIR'
+  fromLocationId: string; toLocationId: string; fromLabel: string; toLabel: string
+  fromCountryCode: string; toCountryCode: string; status: string; version: number
+  plannedDepartureAtUtc: string | null; plannedArrivalAtUtc: string | null
+  estimatedDepartureAtUtc: string | null; estimatedArrivalAtUtc: string | null
+  actualDepartureAtUtc: string | null; actualArrivalAtUtc: string | null
+  estimatedDepartureOffsetMinutes: number | null; estimatedArrivalOffsetMinutes: number | null
+  estimatedDepartureSource: string | null; estimatedArrivalSource: string | null
+  canEditEstimates: boolean
+  estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
+}
+export interface OperationsDestinationSection {
+  legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
+  kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL'
+}
+export interface OperationsItinerary {
+  caseId: string; caseVersion: number; enabled: boolean
+  transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
+}
+export interface OperationsLegEstimatePatch {
+  expectedCaseVersion: number; expectedLegVersion: number; etd?: string; eta?: string
+}
 export interface OperationsOriginProfile {
   caseId: string
   version: number
@@ -372,6 +395,10 @@ export const operationsApi = {
       `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
   originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
+  caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
+  updateLegEstimates: (id: string, legId: string, input: OperationsLegEstimatePatch) =>
+    request<{ caseId: string; legId: string; caseVersion: number; legVersion: number; changed: boolean }>(
+      `/api/operations/cases/${id}/itinerary/${legId}/estimates`, 'POST', input),
   caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
     `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
