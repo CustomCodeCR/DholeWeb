@@ -1,6 +1,6 @@
 import type { OperationsDocumentsV2, OperationsDocumentVersionV2 } from '../services/operationsApi'
 
-export interface OperationalDocumentRow extends OperationsDocumentVersionV2 {
+export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Record<string, unknown> {
   documentId: string
   documentTypeCode: string
   ownerStageId: string
