@@ -296,11 +296,13 @@ async function openCase(id: string) {
 async function refreshSelected() {
   const id = selectedCaseId.value
   if (!id) return
+  const current = ++detailSequence
   try {
     const [detail, work] = await Promise.all([
       operationsApi.caseDetail(id), operationsApi.caseWorkspace(id),
     ])
-    if (selectedCaseId.value === id) {
+    if (selectedCaseId.value === id && current === detailSequence) {
+      if (selected.value?.id === detail.id && selected.value.version > detail.version) return
       selected.value = detail
       selectedWorkspace.value = work
       void loadCaseCommercialAndContacts(id, detailSequence)
@@ -312,11 +314,11 @@ async function refreshSelected() {
         ...(work.validators || []).map(v => v.userId),
       ])
     }
-  } catch { if (selectedCaseId.value === id) closeDrawer() }
+  } catch { if (selectedCaseId.value === id && current === detailSequence) closeDrawer() }
 }
-useOperationsCaseRealtime(selectedCaseId, () => {
-  void load()
-  void refreshSelected()
+useOperationsCaseRealtime(selectedCaseId, async (_id, reason) => {
+  if (reason === 'revoked') { closeDrawer(); await load(); return }
+  await Promise.all([load(), refreshSelected()])
 })
 useOperationsDashboardRealtime(() => {
   window.dispatchEvent(new CustomEvent('dhole:data:changed', {
