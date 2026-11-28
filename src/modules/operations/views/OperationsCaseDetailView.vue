@@ -923,7 +923,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     originWeightStale.value = true
     return
   }
-  if (requestingReview.value || reviewComment.value.trim()) {
+  if (requestingReview.value || reviewComment.value.trim() || postingNote.value || noteText.value.trim()) {
     reviewDraftChanged.value = true
     return
   }
@@ -947,7 +947,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       <template #actions>
         <DhBadge v-if="record" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
         </RouterLink>
@@ -1317,7 +1317,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán {{ discrepancyCount }} diferencias confirmadas, con los valores de la QUO y del trámite. No se cambiarán los importes automáticamente.</p>
               <DhTextarea v-model="reviewComment" label="Justificación de la revisión comercial" placeholder="Explique por qué cambian las condiciones de la operación." :rows="3" />
               <p class="text-xs text-[var(--dh-text-muted)]">{{ reviewComment.trim().length }} / 300 caracteres</p>
-              <div v-if="reviewDraftChanged" class="flex flex-wrap items-center gap-2" role="alert"><p class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice la comparación antes de enviar.</p><DhButton variant="secondary" size="sm" label="Actualizar comparación" :loading="loading" @click="load" /></div>
+              <div v-if="reviewDraftChanged" class="flex flex-wrap items-center gap-2" role="alert"><p class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice la comparación antes de enviar.</p><DhButton variant="secondary" size="sm" label="Actualizar comparación" :loading="loading" @click="load()" /></div>
               <div class="flex justify-end">
                 <DhButton label="Solicitar revisión / recotización" :loading="requestingReview"
                   :disabled="reviewDraftChanged || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
@@ -1516,7 +1516,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <DhInput v-model="legDraft.eta" label="ETA" :disabled="legSaving" />
                 <p v-if="legStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Recarga antes de guardar.</p>
                 <div class="flex flex-wrap gap-2">
-                  <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load" />
+                  <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load()" />
                   <DhButton label="Guardar estimaciones" :disabled="!legPatch || legSaving" :loading="legSaving" @click="saveLegEstimates" />
                 </div>
               </div>
