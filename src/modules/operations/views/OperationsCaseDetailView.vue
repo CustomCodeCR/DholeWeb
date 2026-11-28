@@ -1351,7 +1351,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </div>
 
       <div v-else-if="selectedTab === 'DESTINO'" class="space-y-4">
-        <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="countryLabel(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
+        <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="(countryLabel(section.countryCode, section.locationLabel) || section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
           <div class="space-y-2">
             <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
             <p class="text-sm">{{ section.locationLabel }}</p>
@@ -1485,7 +1485,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedArrivalSource">({{ leg.estimatedArrivalSource }})</span></p>
                 <p>Salida real (UTC): {{ leg.actualDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada real (UTC): {{ leg.actualArrivalAtUtc || 'Por confirmar' }}</p>
               </div>
-              <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days ?? 0) + ' días' : 'Por confirmar' }}</p>
+              <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' && leg.estimatedTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days) + ' días' : 'Por confirmar' }}</p>
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
                 <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>
