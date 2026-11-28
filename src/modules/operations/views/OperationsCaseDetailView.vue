@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
@@ -29,6 +29,7 @@ import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealt
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
+import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
 
@@ -326,6 +327,42 @@ const pendingCommercialAlerts = computed(() =>
   commercialReviews.value?.alerts.filter(x =>
     x.severity !== 'GREEN' && x.status !== 'RESOLVED') ?? [])
 const origin = ref<OperationsOriginProgress | null>(null)
+const transitionChecklist = ref<OperationsOriginTransitionChecklist | null>(null)
+const transitionError = ref('')
+const transferRequest = ref<OperationsOriginTransferRequest | null>(null)
+const transferBusy = ref(false)
+const currentTransition = computed(() => currentTransitionChecklist(transitionChecklist.value,
+  record.value?.id, record.value?.version, record.value?.stages.find(s => s.departmentCode === 'COORDINACION_ORIGEN')?.version))
+const canStartTransfer = computed(() => Boolean(buildOriginTransferRequest(currentTransition.value, 'preview')) &&
+  level('COORDINACION_ORIGEN') === 'EDITABLE' && !originPlanningDirty.value && !weightDirty.value &&
+  !editing.value && !saving.value && !originPlanningSaving.value && !originWeightSaving.value)
+function prepareTransfer() {
+  if (!canStartTransfer.value || transferBusy.value) return
+  transferRequest.value = buildOriginTransferRequest(currentTransition.value, crypto.randomUUID())
+  transitionError.value = ''
+}
+async function confirmTransfer() {
+  const pending = transferRequest.value
+  const id = record.value?.id
+  if (!pending || !id || transferBusy.value || !canStartTransfer.value ||
+    JSON.stringify(pending) !== JSON.stringify(buildOriginTransferRequest(currentTransition.value, pending.requestId))) return
+  const actor = auth.userId
+  transferBusy.value = true
+  transitionError.value = ''
+  try {
+    await operationsApi.transferOrigin(id, pending)
+    if (caseId.value === id && auth.userId === actor) {
+      transferRequest.value = null
+      await leaveApprovedCase()
+    }
+  } catch {
+    if (caseId.value === id && auth.userId === actor) {
+      transitionError.value = 'No se pudo confirmar la transferencia. Actualiza el expediente antes de intentar de nuevo.'
+      transitionChecklist.value = null
+      transferRequest.value = null
+    }
+  } finally { if (caseId.value === id && auth.userId === actor) transferBusy.value = false }
+}
 const originProfile = ref<OperationsOriginProfile | null>(null)
 const originProfileError = ref(false)
 const originProfileCurrent = computed(() => originProfile.value?.caseId === record.value?.id && originProfile.value?.version === record.value?.version ? originProfile.value : null)
@@ -661,6 +698,9 @@ async function load() {
     origin.value = null
     originProfile.value = null
     originProfileError.value = false
+    transitionChecklist.value = null
+    transitionError.value = ''
+    transferRequest.value = null
     protectedDocuments.value = null
     protectedDocumentsError.value = false
     protectedDownloadError.value = ''
@@ -701,6 +741,11 @@ async function load() {
       operationsApi.caseOriginProfile(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
         .catch(() => { if (current === sequence) originProfileError.value = true }))
+    if (auth.hasScope('operations.origin.read') &&
+        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
+      operationsApi.originTransitionChecklist(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id) transitionChecklist.value = x })
+        .catch(() => { if (current === sequence) transitionError.value = 'No se pudo consultar el checklist de transición.' }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) notes.value = x }).catch(() => { if (current === sequence) notesUnavailable.value = true }))
@@ -791,6 +836,10 @@ async function addNote() {
   } finally { postingNote.value = false }
 }
 useOperationsCaseRealtime(caseId, () => {
+  // Invalidation cancels a stale confirmation before the next manual request.
+  transitionChecklist.value = null
+  if (transferBusy.value) return
+  transferRequest.value = null
   if (originPlanningDirty.value || originPlanningSaving.value) { originPlanningStale.value = true; return }
   if (weightDirty.value || originWeightSaving.value) {
     originWeightStale.value = true
@@ -806,7 +855,7 @@ useOperationsCaseRealtime(caseId, () => {
   }
   void load()
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1310,6 +1359,28 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar las estimaciones.</p>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+            <div v-if="currentTransition" class="space-y-3" aria-live="polite">
+              <div class="flex flex-wrap items-center gap-2">
+                <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
+                <DhBadge v-if="!currentTransition.executionEnabled" variant="neutral">Solo consulta · ejecución deshabilitada</DhBadge>
+                <DhBadge v-if="currentTransition.evaluation.ruleVersion" variant="neutral">Revisión {{ currentTransition.evaluation.ruleVersion }}</DhBadge>
+              </div>
+              <div v-for="check in currentTransition.evaluation.checks" :key="check.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
+                <div><p class="text-sm font-medium">{{ check.code }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ transitionReasonLabel(check.reason) }} · {{ check.source }}</p></div>
+                <DhBadge :variant="openingStatusVariant(transitionCheckStatus(check))">{{ openingStatusLabel(transitionCheckStatus(check)) }}</DhBadge>
+              </div>
+              <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
+              <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito. Las revisiones comerciales pendientes conservarán su estado.</p>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <DhButton variant="secondary" label="Cancelar" :disabled="transferBusy" @click="transferRequest = null" />
+                  <DhButton label="Confirmar transferencia" :loading="transferBusy" :disabled="!canStartTransfer || transferBusy" @click="confirmTransfer" />
+                </div>
+              </div>
+            </div>
+            <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
           <DhCard v-if="(selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN') && (protectedDocuments?.enabled || protectedDocumentsError)" title="Documentación operativa" subtitle="Referencias únicas por etapa; la descarga se autoriza en el servidor.">
             <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
