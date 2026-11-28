@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
@@ -29,6 +29,7 @@ import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealt
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
+import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
@@ -363,6 +364,10 @@ async function confirmTransfer() {
     }
   } finally { if (caseId.value === id && auth.userId === actor) transferBusy.value = false }
 }
+const carrierSyncStatus = ref<OperationsCarrierSyncStatus | null>(null)
+const carrierSyncUnavailable = ref(false)
+const carrierStatus = computed(() => carrierStatusPresentation(carrierSyncStatus.value,
+  record.value?.id, record.value?.version, carrierSyncUnavailable.value))
 const originProfile = ref<OperationsOriginProfile | null>(null)
 const originProfileError = ref(false)
 const originProfileCurrent = computed(() => originProfile.value?.caseId === record.value?.id && originProfile.value?.version === record.value?.version ? originProfile.value : null)
@@ -696,6 +701,8 @@ async function load() {
       .then(x => { if (current === sequence) comparison.value = x })
       .catch(() => { if (current === sequence) comparisonError.value = true }))
     origin.value = null
+    carrierSyncStatus.value = null
+    carrierSyncUnavailable.value = false
     originProfile.value = null
     originProfileError.value = false
     transitionChecklist.value = null
@@ -746,6 +753,11 @@ async function load() {
       operationsApi.originTransitionChecklist(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) transitionChecklist.value = x })
         .catch(() => { if (current === sequence) transitionError.value = 'No se pudo consultar el checklist de transición.' }))
+    if (auth.hasScope('operations.origin.read') &&
+        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
+      operationsApi.originCarrierSyncStatus(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id) carrierSyncStatus.value = x })
+        .catch(() => { if (current === sequence) carrierSyncUnavailable.value = true }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) notes.value = x }).catch(() => { if (current === sequence) notesUnavailable.value = true }))
@@ -855,7 +867,7 @@ useOperationsCaseRealtime(caseId, () => {
   }
   void load()
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1359,6 +1371,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar las estimaciones.</p>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus" title="Integración de naviera" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
+            <div class="space-y-2" aria-live="polite">
+              <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
+              <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
+            </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
