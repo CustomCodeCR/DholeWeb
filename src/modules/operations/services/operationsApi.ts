@@ -190,6 +190,17 @@ export interface OperationsInternalNote {
   id: string; body: string; createdBy: string
   createdAtUtc: string; updatedAtUtc: string; version: number
 }
+export interface OperationsOriginProfile {
+  caseId: string
+  version: number
+  profile: {
+    code: 'FCL' | 'LCL' | 'AIR' | 'UNRESOLVED'
+    isUnitedStates: boolean
+    isProvisional: boolean
+    fields: Array<{ code: string; group: string; kind: string; externalCandidate: boolean }>
+  }
+  estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
+}
 export interface OperationsOriginProgress {
   caseId: string
   stage: { id: string; status: string; version: number }
@@ -314,12 +325,14 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs`),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),
+  caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
+    `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
     `/api/operations/cases/${id}/origin/progress`),
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd: string; eta: string; consolidationReference: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null }) =>
+  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(
