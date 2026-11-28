@@ -219,6 +219,15 @@ export interface OperationsOriginTransferRequest {
   requestId: string; expectedCaseVersion: number; expectedStageVersion: number
   ruleId: string; ruleVersion: number; ruleFingerprint: string
 }
+/** Candidate carrier state; no provider is connected by this release slice. */
+export interface OperationsCarrierSyncStatus {
+  caseId: string
+  caseVersion: number
+  state: 'NOT_CONFIGURED' | 'REVIEW_REQUIRED' | 'CAPABILITY_NOT_AVAILABLE'
+  enabled: false
+  lastSuccessfulSyncAt: null
+  manualWorkflowUnchanged: true
+}
 export interface OperationsOriginProfile {
   caseId: string
   version: number
@@ -361,6 +370,8 @@ export const operationsApi = {
   transferOrigin: (id: string, input: OperationsOriginTransferRequest) =>
     request<{ transferId: string; caseVersion: number; duplicate: boolean }>(
       `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
+  originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
+    `/api/operations/cases/${id}/origin/carrier-sync-status`),
   caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
     `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
