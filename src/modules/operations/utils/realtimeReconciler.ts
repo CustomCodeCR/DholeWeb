@@ -25,7 +25,12 @@ export function createOperationsRealtimeReconciler(run: (reason: RealtimeReason)
           queued = null
           try { await run(next) } catch { /* REST retry on next invalidation/reconnect. */ }
         }
-      }).finally(() => { active = null })
+      }).finally(() => {
+        active = null
+        // An invalidation can arrive between the final loop check and
+        // this microtask; do not strand it until another event arrives.
+        if (!disposed && queued !== null) void invalidate(queued)
+      })
     }
     return active
   }
