@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
@@ -29,6 +29,8 @@ import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealt
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
+import { operationalDocumentRows, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
+import { StorageService } from '@/core/services/storageService'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
 
@@ -502,6 +504,26 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
   } catch { /* A missing Auth display name must not hide the expediente. */ }
 }
 const selectedTab = ref<OperationsTabCode>('RESUMEN')
+const protectedDocuments = ref<OperationsDocumentsV2 | null>(null)
+const protectedDocumentsError = ref(false)
+const protectedDownloadError = ref('')
+const protectedDownloadBusy = ref<string | null>(null)
+const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
+  selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
+const protectedDocumentColumns: DhTableColumn<OperationalDocumentRow>[] = [
+  { key: 'departmentCode', label: 'Área' }, { key: 'documentTypeCode', label: 'Tipo' },
+  { key: 'fileName', label: 'Archivo' }, { key: 'versionNumber', label: 'Versión' },
+  { key: 'uploadedAtUtc', label: 'Fecha' }, { key: 'reviewStatus', label: 'Validación' },
+]
+async function downloadProtectedDocument(row: OperationalDocumentRow) {
+  if (protectedDownloadBusy.value || !protectedDocumentRows.value.some(r => r.id === row.id && r.storageFileId === row.storageFileId && r.ownerStageId === row.ownerStageId)) return
+  const requestedCase = caseId.value
+  protectedDownloadBusy.value = row.id
+  protectedDownloadError.value = ''
+  try { await StorageService.downloadOperationsDocument(row.ownerStageId, row.storageFileId, row.fileName) }
+  catch { if (caseId.value === requestedCase) protectedDownloadError.value = 'No se pudo descargar el archivo autorizado.' }
+  finally { if (caseId.value === requestedCase) protectedDownloadBusy.value = null }
+}
 const editing = ref(false)
 const serverChangedWhileEditing = ref(false)
 const edit = ref<OperationsOpeningEdit>({
@@ -639,6 +661,12 @@ async function load() {
     origin.value = null
     originProfile.value = null
     originProfileError.value = false
+    protectedDocuments.value = null
+    protectedDocumentsError.value = false
+    protectedDownloadError.value = ''
+    optional.push(operationsApi.caseDocumentsV2(detail.id)
+      .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
+      .catch(() => { if (current === sequence) protectedDocumentsError.value = true }))
     notes.value = []
     audit.value = []
     actors.value = []
@@ -778,7 +806,7 @@ useOperationsCaseRealtime(caseId, () => {
   }
   void load()
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1282,6 +1310,20 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar las estimaciones.</p>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
+          </DhCard>
+          <DhCard v-if="(selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN') && (protectedDocuments?.enabled || protectedDocumentsError)" title="Documentación operativa" subtitle="Referencias únicas por etapa; la descarga se autoriza en el servidor.">
+            <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
+            <DhDataTable v-else :columns="protectedDocumentColumns" :rows="protectedDocumentRows" empty-text="No hay documentos operativos verificados.">
+              <template #cell-fileName="{ row }">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>{{ row.fileName }}</span>
+                  <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
+                </div>
+              </template>
+              <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
+              <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
+            </DhDataTable>
+            <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
           <DhCard title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
