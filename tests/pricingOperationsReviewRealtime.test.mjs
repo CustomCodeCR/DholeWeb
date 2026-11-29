@@ -2,14 +2,31 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-test('Pricing dashboard loads persisted operations review requests and links to the existing inbox', () => {
-  const view = read('src/modules/dashboard/components/PricingRoleDashboard.vue')
+test('Pricing dashboard combines persisted Operations reviews and seller requests in the existing queue', () => {
+  const view = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
+  const dashboard = read('src/modules/dashboard/components/PricingRoleDashboard.vue')
+  const parent = read('src/modules/dashboard/views/DashboardView.vue')
   assert.match(view, /\/api\/pricing\/operations-reviews/)
-  assert.match(view, /Solicitudes de modificación desde Operations/)
+  assert.match(view, /\/api\/pricing\/rate-requests\/open/)
+  assert.match(view, /Solicitudes de tarifas y modificaciones/)
+  assert.match(view, /operationsReviews\.value\.map\(projectOperationsReview\)/)
+  assert.match(view, /requestFilter\.value === 'modifications' && isModification\(request\)/)
   assert.match(view, /pricing-operations-reviews/)
   assert.match(view, /useRealtimeListRefresh\(\{ prefixes: \['\/api\/pricing', '\/api\/pricing\/rates'\]/)
   assert.match(view, /dhole:notification:realtime-connected/)
   assert.match(view, /opsReviewError/)
+  assert.match(parent, /:seller-access="canManageSellerRequests" :operations-access="canReadOperationsReviews"/)
+  assert.doesNotMatch(dashboard, /Solicitudes de modificación desde Operations|loadOperationsReviews/)
+})
+test('Operations review opens its own decision flow and never uses seller completion controls', () => {
+  const view = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
+  const inbox = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  assert.match(view, /query: \{ reviewId: review\.id \}/)
+  assert.match(view, /v-if="request\.operationsReview" class="flex items-center justify-end gap-2"/)
+  assert.match(view, /v-else class="flex items-center justify-end gap-2">\s*<DhButton :disabled="\(isLocked\(request\)/)
+  assert.match(view, /Sin SLA definido/)
+  assert.match(inbox, /targetReviewId/)
+  assert.match(inbox, /rows\.value\.find\(row => row\.id === autoOpenReviewId\)/)
 })
 test('Inbox refreshes following SignalR without replacing a review being edited', () => {
   const view = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')

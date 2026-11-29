@@ -5,6 +5,8 @@ import { useLocale } from '@/core/stores/locale'
 import { Ban, CheckCircle2, Clock3, PlayCircle, RefreshCcw, Undo2 } from 'lucide-vue-next'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { callEndpoint } from '@/core/api/callEndpoint'
+import { fetchClient } from '@/core/api/fetchConfig'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { unwrapListResponse } from '@/core/api/apiResponse'
 import type { SystemNotificationPush } from '@/core/realtime/notificationRealtime'
 import { useToastStore } from '@/core/stores/toastStore'
@@ -58,6 +60,30 @@ interface RateRequestDto {
   payload?: RequestPayload | null
 }
 
+interface OperationsReview {
+  id: string
+  caseId: string
+  idtra: string
+  quoNumber: string | null
+  acceptedOptionId: string | null
+  reason: string
+  status: 'PENDING_REVIEW' | 'REVISION_REQUIRED'
+  requestedAtUtc: string
+  serviceCode: string
+  quotedContext?: {
+    clientName?: string | null; executiveName?: string | null; polName?: string | null
+    poeName?: string | null; podName?: string | null; incotermName?: string | null
+    incotermCode?: string | null; containerTypeName?: string | null
+    containerQuantity?: number | null; shipmentMode?: string | number | null
+  } | null
+}
+interface OperationsReviewPage { items: OperationsReview[]; total: number; page: number; pageSize: number }
+// UI projection only. An Operations review is not a seller RateRequest and must
+// never be sent to the seller lease, cancellation, completion or delivery APIs.
+type UnifiedRequest = RateRequestDto & { operationsReview?: OperationsReview }
+const props = withDefaults(defineProps<{ sellerAccess?: boolean; operationsAccess?: boolean }>(), {
+  sellerAccess: true, operationsAccess: false,
+})
 const router = useRouter()
 const localeStore = useLocale()
 const toast = useToastStore()
@@ -82,13 +108,39 @@ const recoveryLoading = ref(false)
 const recoverySaving = ref(false)
 const recoveryMismatchAcknowledged = ref(false)
 const requests = ref<RateRequestDto[]>([])
+const operationsReviews = ref<OperationsReview[]>([])
+const opsReviewError = ref('')
+const sellerRequestError = ref('')
+const requestFilter = ref<'all' | 'modifications' | 'sales' | 'operations'>('all')
+let loadSequence = 0
+function projectOperationsReview(review: OperationsReview): UnifiedRequest {
+  const quote = review.quotedContext
+  // Legacy v1 explicitly prefixes integral-requotation reasons; no seller SLA
+  // or lease is fabricated for an Operations-originated review.
+  const integral = review.reason.startsWith('Recotización integral requerida:')
+  const mode = typeof quote?.shipmentMode === 'string' ? quote.shipmentMode : null
+  return {
+    id: review.id, kind: 'Modification', status: 'Open', priority: integral ? 'Red' : 'Yellow',
+    requestedAtUtc: review.requestedAtUtc, dueAtUtc: '',
+    rateId: review.acceptedOptionId, clientName: quote?.clientName, executiveName: quote?.executiveName,
+    equipmentType: quote?.containerTypeName, shipmentMode: mode,
+    originName: quote?.polName, poeName: quote?.poeName, podName: quote?.podName,
+    payload: { kind: 'Modification', modification: { quote: review.quoNumber || undefined },
+      form: { incotermName: quote?.incotermName || quote?.incotermCode, equipmentQuantity: quote?.containerQuantity } },
+    operationsReview: review,
+  }
+}
 const now = ref(Date.now())
 let timer: number | undefined
 
 const sortedRequests = computed(() => {
   // Urgentes primero. Dentro de una prioridad, FIFO por fecha de recepción.
   const order: Record<Priority, number> = { Red: 0, Yellow: 1, Green: 2 }
-  return [...requests.value].sort((left, right) =>
+  const merged: UnifiedRequest[] = [...requests.value, ...operationsReviews.value.map(projectOperationsReview)]
+  return merged.filter(request => requestFilter.value === 'all' ||
+    (requestFilter.value === 'modifications' && isModification(request)) ||
+    (requestFilter.value === 'sales' && !request.operationsReview) ||
+    (requestFilter.value === 'operations' && Boolean(request.operationsReview))).sort((left, right) =>
     order[left.priority] - order[right.priority]
     || new Date(left.requestedAtUtc).getTime() - new Date(right.requestedAtUtc).getTime()
     || left.id.localeCompare(right.id)
@@ -218,20 +270,50 @@ function podMissing(request: RateRequestDto) {
     && podLabel(request) === 'No indicado'
 }
 
+async function readOperationsReviews(): Promise<OperationsReview[]> {
+  const result = new Map<string, OperationsReview>()
+  let page = 1
+  let lastPage = 1
+  do {
+    const response = await fetchClient<OperationsReviewPage>(
+      `/api/pricing/operations-reviews/?activeOnly=true&page=${page}&pageSize=100`, { method: 'GET' })
+    if (!Array.isArray(response.items) || !Number.isFinite(response.total) || response.pageSize <= 0)
+      throw new Error('Respuesta inválida de revisiones de Operations.')
+    for (const item of response.items) {
+      if (item.status === 'PENDING_REVIEW' || item.status === 'REVISION_REQUIRED') result.set(item.id, item)
+    }
+    lastPage = Math.ceil(response.total / response.pageSize)
+    if (!response.items.length && page <= lastPage) throw new Error('La bandeja cambió durante la consulta.')
+    page++
+  } while (page <= lastPage)
+  return [...result.values()]
+}
 async function load() {
+  const generation = ++loadSequence
+  const user = authStore.userId
+  const current = () => generation === loadSequence && user === authStore.userId
+  loading.value = true
+  opsReviewError.value = ''; sellerRequestError.value = ''
+  if (!props.sellerAccess) requests.value = []
+  if (!props.operationsAccess) operationsReviews.value = []
   try {
-    loading.value = true
-    const response = await callEndpoint<unknown>({
-      method: 'GET',
-      path: '/api/pricing/rate-requests/open',
-      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-    })
-    requests.value = unwrapListResponse<RateRequestDto>(response)
-  } catch (error) {
-    toast.backendError(error, 'No se pudieron cargar las solicitudes abiertas de vendedores.')
+    await Promise.all([
+      props.sellerAccess ? callEndpoint<unknown>({
+        method: 'GET', path: '/api/pricing/rate-requests/open',
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      }).then(response => { if (current() && props.sellerAccess) requests.value = unwrapListResponse<RateRequestDto>(response) })
+        .catch(() => { if (current()) { requests.value = []; sellerRequestError.value = 'No se pudieron cargar las solicitudes de Ventas.' } }) : Promise.resolve(),
+      props.operationsAccess ? readOperationsReviews()
+        .then(rows => { if (current() && props.operationsAccess) operationsReviews.value = rows })
+        .catch(() => { if (current()) { operationsReviews.value = []; opsReviewError.value = 'No se pudieron cargar las solicitudes de Operations.' } }) : Promise.resolve(),
+    ])
   } finally {
-    loading.value = false
+    if (current()) loading.value = false
   }
+}
+function openOperationsReview(review: OperationsReview) {
+  if (!props.operationsAccess || !authStore.hasScope('pricing.rate.update')) return
+  void router.push({ name: 'pricing-operations-reviews', query: { reviewId: review.id } })
 }
 
 function isModification(request: RateRequestDto): boolean {
@@ -545,7 +627,14 @@ function handleCompletedRequest() {
   void load()
 }
 
+useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load })
+function recoverRequests() { void load() }
+watch([() => authStore.userId, () => props.sellerAccess, () => props.operationsAccess], () => {
+  requests.value = []; operationsReviews.value = []; void load()
+})
 onMounted(async () => {
+  window.addEventListener('dhole:notification:realtime-connected', recoverRequests)
+  window.addEventListener('focus', recoverRequests)
   await Promise.all([
     pricingCatalogs.loadAll().catch(() => undefined),
     load(),
@@ -559,6 +648,9 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  ++loadSequence
+  window.removeEventListener('dhole:notification:realtime-connected', recoverRequests)
+  window.removeEventListener('focus', recoverRequests)
   window.removeEventListener('dhole:notification:received', handleRealtimeNotification)
   window.removeEventListener('dhole:pricing:rate-request-completed', handleCompletedRequest)
   if (timer) window.clearInterval(timer)
@@ -571,19 +663,26 @@ onBeforeUnmount(() => {
       <div>
         <div class="flex items-center gap-2">
           <Clock3 class="h-5 w-5 text-[var(--dh-primary)]" />
-          <h2 class="text-lg font-black">Solicitudes de tarifas de vendedores</h2>
+          <h2 class="text-lg font-black">Solicitudes de tarifas y modificaciones</h2>
         </div>
         <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">
-          Pricing ve POL, POE y POD definidos por Ventas antes de continuar la tarifa.
+          Bandeja unificada de Ventas y Operations. Revisa las solicitudes nuevas y modificaciones de QUO en un solo lugar.
         </p>
-        <p class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">Orden de atención: <span class="text-red-500">Rojo · Urgente (0–24 h)</span> → <span class="text-amber-500">Amarillo · Prioritario (24–48 h)</span> → <span class="text-emerald-500">Verde · Regular (48–72 h)</span>. Primero las solicitudes más antiguas de cada prioridad.</p>
+        <p class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">Orden de atención: <span class="text-red-500">Rojo · Urgente (0–24 h)</span> → <span class="text-amber-500">Amarillo · Prioritario (24–48 h)</span> → <span class="text-emerald-500">Verde · Regular (48–72 h)</span>. Primero las solicitudes más antiguas de cada prioridad. El SLA corresponde a Ventas; Operations muestra su clasificación comercial sin inventar vencimientos.</p>
       </div>
       <DhButton variant="secondary" :disabled="loading" @click="load">
         <RefreshCcw class="h-4 w-4" /> Actualizar
       </DhButton>
     </div>
 
-    <div v-if="loading && !requests.length" class="py-8 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      <DhButton size="sm" :variant="requestFilter === 'all' ? 'primary' : 'secondary'" label="Todas" @click="requestFilter = 'all'" />
+      <DhButton size="sm" :variant="requestFilter === 'modifications' ? 'primary' : 'secondary'" label="Modificaciones" @click="requestFilter = 'modifications'" />
+      <DhButton v-if="sellerAccess" size="sm" :variant="requestFilter === 'sales' ? 'primary' : 'secondary'" :label="`Ventas (${requests.length})`" @click="requestFilter = 'sales'" />
+      <DhButton v-if="operationsAccess" size="sm" :variant="requestFilter === 'operations' ? 'primary' : 'secondary'" :label="`Operations (${operationsReviews.length})`" @click="requestFilter = 'operations'" />
+    </div>
+    <p v-if="sellerRequestError || opsReviewError" role="alert" class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">{{ sellerRequestError }} {{ opsReviewError }} Usa Actualizar para reintentar.</p>
+    <div v-if="loading && !sortedRequests.length" class="py-8 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
       Cargando solicitudes…
     </div>
     <div v-else-if="!sortedRequests.length" class="mt-4 rounded-2xl border border-dashed border-[var(--dh-border)] p-6 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
@@ -593,7 +692,7 @@ onBeforeUnmount(() => {
       <table class="w-full min-w-[1850px] text-left text-xs sm:text-sm">
         <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
           <tr>
-            <th class="px-4 py-3">Vendedor</th>
+            <th class="px-4 py-3">Solicitante / origen</th>
             <th class="px-4 py-3">Cliente</th>
             <th class="px-4 py-3">Embarque / equipo</th>
             <th class="px-4 py-3">Cant. equipos</th>
@@ -611,11 +710,25 @@ onBeforeUnmount(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="request in sortedRequests" :key="request.id" class="border-t border-[var(--dh-border)] align-top transition-colors hover:bg-[var(--dh-input)]">
-            <td class="px-4 py-3"><strong>{{ request.executiveName || request.sellerName || 'Vendedor' }}</strong></td>
+          <tr v-for="request in sortedRequests" :key="(request.operationsReview ? 'operations:' : 'sales:') + request.id" class="border-t border-[var(--dh-border)] align-top transition-colors hover:bg-[var(--dh-input)]">
+            <td class="px-4 py-3">
+              <template v-if="request.operationsReview">
+                <DhBadge label="Operations" variant="primary" />
+                <p class="mt-1 font-bold">{{ request.operationsReview.idtra }}</p>
+              </template>
+              <template v-else>
+                <DhBadge label="Ventas" variant="neutral" />
+                <strong class="mt-1 block">{{ request.executiveName || request.sellerName || 'Vendedor' }}</strong>
+              </template>
+            </td>
             <td class="px-4 py-3">
               <strong class="block max-w-60 leading-5 text-[var(--dh-text)]">{{ request.clientName || 'Cliente sin definir' }}</strong>
-              <div v-if="isModification(request)" class="mt-1 text-xs">
+              <div v-if="request.operationsReview" class="mt-1 text-xs">
+                <DhBadge :label="`Modificación · ${request.operationsReview.quoNumber || 'QUO vinculada'}`" variant="warning" />
+                <p class="mt-1 max-w-72 whitespace-normal break-words text-[var(--dh-text-muted)]">{{ request.operationsReview.reason }}</p>
+                <p v-if="request.operationsReview.quotedContext" class="mt-1 text-[var(--dh-text-muted)]">Ruta y equipo de la QUO aceptada</p>
+              </div>
+              <div v-else-if="isModification(request)" class="mt-1 text-xs">
                 <DhBadge :label="`Modificación · ${request.payload?.modification?.quote || 'REV ' + (request.payload?.modification?.sourceRevisionNumber || 1)}`" variant="warning" />
                 <div v-for="(item, index) in modificationItems(request).slice(0, 3)" :key="index" class="mt-1 max-w-72 whitespace-normal text-[var(--dh-text-muted)]">
                   {{ actionLabel(item.action) }} · {{ item.field }}: {{ modificationDetail(item) }}
@@ -624,21 +737,24 @@ onBeforeUnmount(() => {
               </div>
             </td>
             <td class="px-4 py-3"><strong>{{ equipmentLabel(request) }}</strong></td>
-            <td class="px-4 py-3 font-black">{{ equipmentQuantity(request) }}</td>
-            <td class="px-4 py-3 font-bold">{{ modalityLabel(request) }}</td>
+            <td class="px-4 py-3 font-black">{{ request.operationsReview ? (isConsolidated(request) ? '—' : request.operationsReview.quotedContext?.containerQuantity ?? '—') : equipmentQuantity(request) }}</td>
+            <td class="px-4 py-3 font-bold">{{ request.operationsReview ? '—' : modalityLabel(request) }}</td>
             <td class="px-4 py-3 font-bold">{{ request.originName || 'Origen no indicado' }}</td>
             <td class="px-4 py-3 font-bold">{{ poeLabel(request) }}</td>
             <td class="px-4 py-3">
-              <DhBadge v-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
+              <span v-if="request.operationsReview && !request.podName" class="text-[var(--dh-text-muted)]">—</span>
+              <DhBadge v-else-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
               <DhBadge v-else label="POD no indicado" variant="danger" />
             </td>
-            <td class="border-l-4 px-4 py-3" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
+            <td class="border-l-4 px-4 py-3" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="request.operationsReview ? (request.priority === 'Red' ? 'Rojo · Recotización integral' : 'Amarillo · Revisión comercial') : priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
             <td class="px-4 py-3">
-              <DhBadge :label="request.workStatus === 'RequestedFromProvider' ? 'Solicitado a proveedor' : request.workStatus === 'Working' ? 'Trabajando' : 'Pendiente'"
+              <DhBadge v-if="request.operationsReview" :label="request.operationsReview.status === 'REVISION_REQUIRED' ? 'Requiere modificación' : 'Pendiente de revisión'" variant="warning" />
+              <DhBadge v-else :label="request.workStatus === 'RequestedFromProvider' ? 'Solicitado a proveedor' : request.workStatus === 'Working' ? 'Trabajando' : 'Pendiente'"
                 :variant="request.workStatus === 'Working' ? 'success' : request.workStatus === 'RequestedFromProvider' ? 'warning' : 'neutral'" />
             </td>
             <td class="px-4 py-3">
-              <span v-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
+              <span v-if="request.operationsReview" class="text-[var(--dh-text-muted)]">—</span>
+              <span v-else-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
                 {{ request.lockedByName || 'Otro usuario' }}
                 <span class="block text-xs font-medium">{{ isOwnLock(request) ? 'Reservada por usted · Puede retomarla' : 'En proceso · Bloqueada' }}</span>
               </span>
@@ -647,11 +763,20 @@ onBeforeUnmount(() => {
             <td class="px-4 py-3 font-bold">{{ incotermLabel(request) }}</td>
             <td class="px-4 py-3"><strong>{{ elapsed(request) }}</strong><p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Recibida: {{ new Date(request.requestedAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p></td>
             <td class="px-4 py-3">
+              <span v-if="request.operationsReview" class="text-[var(--dh-text-muted)]">Sin SLA definido</span>
+              <template v-else>
               <strong :class="isOverdue(request) ? 'text-red-600 dark:text-red-300' : 'text-[var(--dh-text)]'">{{ remaining(request) }}</strong>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ new Date(request.dueAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p>
+              </template>
             </td>
             <td class="px-4 py-3 text-right">
-              <div class="flex items-center justify-end gap-2">
+              <div v-if="request.operationsReview" class="flex items-center justify-end gap-2">
+                <DhButton v-if="authStore.hasScope('pricing.rate.update')" @click="openOperationsReview(request.operationsReview)">
+                  <PlayCircle class="h-4 w-4" /> Revisar cambios
+                </DhButton>
+                <span v-else class="text-xs text-[var(--dh-text-muted)]">Solo consulta</span>
+              </div>
+              <div v-else class="flex items-center justify-end gap-2">
                 <DhButton :disabled="(isLocked(request) && !isOwnLock(request)) || Boolean(claimingRequestId) || Boolean(cancellingRequestId)" @click="continueRequest(request)">
                   <PlayCircle class="h-4 w-4" />
                   {{ claimingRequestId === request.id ? 'Abriendo…' : isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : isModification(request) ? 'Revisar cambios' : 'Continuar tarifa' }}

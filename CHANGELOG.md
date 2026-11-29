@@ -1,3 +1,7 @@
+## [1.152.2] - 2026-11-29
+
+- Integrar solicitudes de modificación de Operations en la bandeja de solicitudes de Ventas existente, con filtros por origen, orden por prioridad/fecha, permisos independientes, SignalR y acceso directo a la revisión. Eliminar tarjeta separada del dashboard; conservar flujos comerciales y operativos. CI y validación de staging pendientes; producción no autorizada.
+
 ## [1.152.1] - 2026-11-29
 
 - Mostrar solicitudes de Operations en dashboard de Pricing, actualizar dashboard y bandeja existente por SignalR y reconexión, permitir reintentar una solicitud pendiente desde su IDTRA. CI y validación de staging pendientes; no producción.

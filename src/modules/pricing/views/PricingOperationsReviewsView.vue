@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, RefreshCw, ClipboardCheck } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
@@ -27,6 +27,9 @@ interface PricingOperationsReview {
 interface PagedReview { items: PricingOperationsReview[]; total: number; page: number; pageSize: number }
 
 const router = useRouter()
+const route = useRoute()
+const targetReviewId = computed(() => typeof route.query.reviewId === 'string' ? route.query.reviewId : '')
+let autoOpenReviewId = ''
 const auth = useAuthStore()
 const canReview = computed(() =>
   auth.hasScope('pricing.rate.update') ||
@@ -84,11 +87,16 @@ async function load() {
   error.value = ''
   try {
     const data = await fetchClient<PagedReview>(
-      `/api/pricing/operations-reviews?page=${page.value}&pageSize=${pageSize}`,
+      `/api/pricing/operations-reviews?page=${page.value}&pageSize=${pageSize}${targetReviewId.value ? '&reviewId=' + encodeURIComponent(targetReviewId.value) : ''}`,
       { method: 'GET' })
     if (generation !== loadSequence || user !== auth.userId || !canReview.value) return
     rows.value = Array.isArray(data.items) ? data.items : []
     total.value = data.total || 0
+    if (autoOpenReviewId) {
+      const target = rows.value.find(row => row.id === autoOpenReviewId)
+      autoOpenReviewId = ''
+      if (target) openReview(target)
+    }
   } catch (cause) {
     if (generation === loadSequence) {
       rows.value = []; total.value = 0
@@ -143,8 +151,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.removeEventListener('focus', recoverReviews)
 })
-watch([() => auth.userId, canReview], () => {
-  selected.value = null; rows.value = []; total.value = 0; page.value = 1; void load()
+watch([() => auth.userId, canReview, targetReviewId], () => {
+  selected.value = null; rows.value = []; total.value = 0; page.value = 1
+  autoOpenReviewId = targetReviewId.value; void load()
 }, { immediate: true })
 watch(selected, (current, previous) => { if (!current && previous && !saving.value) void load() })
 </script>
@@ -153,7 +162,8 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
   <div class="mx-auto w-full max-w-[1550px] space-y-5 px-3 py-4 sm:px-6 sm:py-6">
     <DhPageHeader title="Revisiones de Operations" subtitle="Servicios adicionales y discrepancias enviados a evaluación comercial, sin modificar automáticamente la QUO." :icon="ClipboardCheck" :hide-excel-export="true">
       <template #actions>
-        <DhButton variant="secondary" :icon="ArrowLeft" label="Volver a Pricing" @click="router.push('/pricing/rates')" />
+        <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
+        <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
       </template>
     </DhPageHeader>
