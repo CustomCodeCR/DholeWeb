@@ -737,12 +737,13 @@ onBeforeUnmount(() => {
               </div>
             </td>
             <td class="px-4 py-3"><strong>{{ equipmentLabel(request) }}</strong></td>
-            <td class="px-4 py-3 font-black">{{ request.operationsReview && request.operationsReview.quotedContext?.containerQuantity == null ? '—' : equipmentQuantity(request) }}</td>
+            <td class="px-4 py-3 font-black">{{ request.operationsReview ? (isConsolidated(request) ? '—' : request.operationsReview.quotedContext?.containerQuantity ?? '—') : equipmentQuantity(request) }}</td>
             <td class="px-4 py-3 font-bold">{{ request.operationsReview ? '—' : modalityLabel(request) }}</td>
             <td class="px-4 py-3 font-bold">{{ request.originName || 'Origen no indicado' }}</td>
             <td class="px-4 py-3 font-bold">{{ poeLabel(request) }}</td>
             <td class="px-4 py-3">
-              <DhBadge v-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
+              <span v-if="request.operationsReview && !request.podName" class="text-[var(--dh-text-muted)]">—</span>
+              <DhBadge v-else-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
               <DhBadge v-else label="POD no indicado" variant="danger" />
             </td>
             <td class="border-l-4 px-4 py-3" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="request.operationsReview ? (request.priority === 'Red' ? 'Rojo · Recotización integral' : 'Amarillo · Revisión comercial') : priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
