@@ -1,3 +1,7 @@
+## [1.149.0] - 2026-11-28 (incomplete candidate)
+
+- Display progress of persisted applicable checklist tasks, show authorized Origin note authors, and avoid applying stale note responses after a case switch. Remaining collaboration features pending; not released.
+
 ## [1.147.0] - 2026-11-28 (unpublished candidate)
 
 ## [1.148.0] - 2026-11-28

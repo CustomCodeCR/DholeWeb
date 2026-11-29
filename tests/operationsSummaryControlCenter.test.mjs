@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, commercialComparisonCounts, isOperationsCaseOnHold } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -37,4 +37,12 @@ test('comparison counts are descriptive and never synthesize a backend HOLD', ()
   assert.equal(isOperationsCaseOnHold(undefined), false)
   assert.equal(isOperationsCaseOnHold('HOLD'), true)
   assert.equal(isOperationsCaseOnHold('ON_HOLD'), true)
+})
+
+
+test('checklist progress excludes skipped and cancelled tasks from applicable totals', () => {
+  const task = status => ({status, completedAtUtc: null})
+  assert.deepEqual(operationsChecklistProgress([]), {total:0, completed:0, percent:0})
+  assert.deepEqual(operationsChecklistProgress([task('COMPLETED'), task('PENDING'), task('CANCELLED'), task('SKIPPED')]), {total:2, completed:1, percent:50})
+  assert.deepEqual(operationsChecklistProgress([task('DONE'), {...task('IN_PROGRESS'), completedAtUtc:'2026-11-28'}]), {total:2, completed:2, percent:100})
 })

@@ -188,7 +188,7 @@ export interface OperationsCommercialConditions {
   includes: string | null; excludes: string | null; subjectTo: string | null
 }
 export interface OperationsInternalNote {
-  id: string; body: string; createdBy: string
+  id: string; body: string; createdBy: string; createdByName?: string | null
   createdAtUtc: string; updatedAtUtc: string; version: number
 }
 export interface OperationsDocumentVersionV2 {

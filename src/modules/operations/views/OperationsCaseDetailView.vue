@@ -26,7 +26,7 @@ import {
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
@@ -168,6 +168,7 @@ const openingSections = computed(() => {
 
 const workspace = ref<OperationsCaseWorkspace | null>(null)
 const pendingSummaryTasks = computed(() => (workspace.value?.tasks || []).filter(isPendingOperationsTask))
+const checklistProgress = computed(() => operationsChecklistProgress(workspace.value?.tasks || []))
 const quoteSearch = ref('')
 const quoteCandidates = ref<OperationsQuoteSummary[]>([])
 const quoteSelection = ref('')
@@ -501,6 +502,7 @@ const actors = ref<OperationsUser[]>([])
 const accountName = ref('')
 const accountDetails = ref<Record<string, unknown>>({})
 const notesUnavailable = ref(false)
+const notesAccessGranted = ref(false)
 const notificationHistory = ref<NotificationMessageDto[]>([])
 const notificationHistoryUnavailable = ref(false)
 const notificationHistoryTruncated = ref(false)
@@ -652,8 +654,7 @@ const currentTasks = computed(() =>
 const currentMilestones = computed(() =>
   workspace.value?.milestones.filter(m => currentStage.value && m.caseStageId === currentStage.value.id) ?? [])
 const canWriteNote = computed(() =>
-  level('COORDINACION_ORIGEN') === 'EDITABLE' &&
-  auth.hasScope('operations.internal-note.create'))
+  notesAccessGranted.value && auth.hasScope('operations.internal-note.create'))
 const isoValid = (code: string | null) => !code?.trim() || /^[A-Z]{2}$/i.test(code.trim())
 const validEdit = computed(() => (
   edit.value.modalityCode &&
@@ -773,6 +774,7 @@ async function load(quiet = false) {
       .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
       .catch(() => { if (current === sequence) protectedDocumentsError.value = true }))
     notes.value = []
+    notesAccessGranted.value = false
     audit.value = []
     actors.value = []
     accountName.value = ''
@@ -818,7 +820,7 @@ async function load(quiet = false) {
         .catch(() => { if (current === sequence) carrierSyncUnavailable.value = true }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
-      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) notes.value = x }).catch(() => { if (current === sequence) notesUnavailable.value = true }))
+      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) { notes.value = x; notesAccessGranted.value = true } }).catch(() => { if (current === sequence) { notesUnavailable.value = true; notesAccessGranted.value = false } }))
     if (auth.hasScope('operations.audit.read')) optional.push(
       operationsApi.caseAudit(caseId.value).then(async x => {
         if (current !== sequence) return
@@ -895,11 +897,15 @@ async function requestCommercialReview() {
 }
 async function addNote() {
   if (!record.value || !canWriteNote.value || !noteText.value.trim() || postingNote.value) return
+  const id = record.value.id
+  const current = sequence
   postingNote.value = true
   error.value = ''
   try {
-    await operationsApi.addCaseInternalNote(record.value.id, noteText.value.trim())
-    notes.value = await operationsApi.caseInternalNotes(record.value.id)
+    await operationsApi.addCaseInternalNote(id, noteText.value.trim())
+    const savedNotes = await operationsApi.caseInternalNotes(id)
+    if (current !== sequence || record.value?.id !== id || !notesAccessGranted.value) return
+    notes.value = savedNotes
     noteText.value = ''
     message.value = 'Nota privada registrada.'
   } catch (cause) {
@@ -913,7 +919,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     record.value = null; workspace.value = null; access.value = []
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null
-    notes.value = []; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
+    notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
     protectedDocuments.value = null; origin.value = null; originProfile.value = null
@@ -1065,7 +1071,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 </div>
                 <div v-for="note in notes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
                   <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
-                  <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
+                  <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
                 </div>
                 <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
               </template>
@@ -1203,7 +1209,14 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               </div>
             </template>
           </DhCard>
-          <DhCard padding="sm" title="Checklist operativo" :subtitle="pendingSummaryTasks.length + ' tareas pendientes de ' + workspace.tasks.length">
+          <DhCard padding="sm" title="Checklist operativo" :subtitle="pendingSummaryTasks.length + ' tareas pendientes'">
+            <div class="mb-3 space-y-1">
+              <div class="flex items-center justify-between gap-2 text-xs text-[var(--dh-text-muted)]">
+                <span>{{ checklistProgress.completed }} de {{ checklistProgress.total }} actividades aplicables</span>
+                <span>{{ checklistProgress.percent }}%</span>
+              </div>
+              <progress class="h-2 w-full" :value="checklistProgress.percent" :max="100" aria-label="Progreso del checklist operativo" />
+            </div>
             <div v-for="task in workspace.tasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
               <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p><p class="text-xs text-[var(--dh-text-muted)]">Vence: {{ dateLabel(task.dueAtUtc) }}</p>
@@ -1551,14 +1564,14 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
             <p v-if="!currentMilestones.length" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && auth.hasScope('operations.internal-note.read') && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente.">
             <div v-if="canWriteNote" class="mb-4 space-y-2">
               <DhTextarea v-model="noteText" label="Nueva nota interna" :rows="3" placeholder="Registrar seguimiento operativo…" />
               <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
             </div>
             <div v-for="note in notes" :key="note.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="whitespace-pre-wrap text-sm">{{ note.body }}</p>
-              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }}</p>
+              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
             </div>
             <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
           </DhCard>

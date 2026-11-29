@@ -57,6 +57,13 @@ export function isPendingOperationsTask(task: { status: string; completedAtUtc: 
   return !task.completedAtUtc && !['COMPLETED', 'DONE', 'CANCELLED', 'SKIPPED'].includes(task.status)
 }
 
+/** Completion is based on applicable persisted tasks, not on opening-field completeness. */
+export function operationsChecklistProgress(tasks: ReadonlyArray<{ status: string; completedAtUtc: string | null }>) {
+  const applicable = tasks.filter(task => !['CANCELLED', 'SKIPPED'].includes(task.status))
+  const completed = applicable.filter(task => !!task.completedAtUtc || ['COMPLETED', 'DONE'].includes(task.status)).length
+  return { total: applicable.length, completed, percent: applicable.length ? Math.round(100 * completed / applicable.length) : 0 }
+}
+
 /** The UI reflects the persisted case status, never infers a server lock from row counts. */
 export function isOperationsCaseOnHold(status?: string | null): boolean {
   return status === 'HOLD' || status === 'ON_HOLD'
