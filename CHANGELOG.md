@@ -1,3 +1,7 @@
+## [1.152.1] - 2026-11-29
+
+- Mostrar solicitudes de Operations en dashboard de Pricing, actualizar dashboard y bandeja existente por SignalR y reconexión, permitir reintentar una solicitud pendiente desde su IDTRA. CI y validación de staging pendientes; no producción.
+
 ## [1.152.0] - 2026-11-29 
 
 Alcance autónomo para develop: comparación de costos y condiciones, semáforo informativo y envío manual consolidado mediante contrato v1. El flujo automático integral, edición de propuesta, nuevos rubros y HOLD efectivo quedan fuera del release; staging pendiente.
