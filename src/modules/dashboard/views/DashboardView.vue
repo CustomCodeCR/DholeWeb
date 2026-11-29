@@ -178,6 +178,9 @@ const canUsePricing = computed(() =>
 const canManageSellerRequests = computed(() =>
   !isSellerUser.value && authStore.hasScope(PRICING_SCOPES.rates.update),
 )
+const canReadOperationsReviews = computed(() =>
+  authStore.hasRole('SuperAdmin') || authStore.hasRole('SuperUsuario') ||
+  authStore.hasScope('pricing.rate.update') || authStore.hasScope('pricing.rate.approve-low-margin'))
 
 // El selector altera sólo la vista; nunca cambia la sesión ni sus permisos.
 // Pricing + Vendedor puede alternar, aunque no tenga el rol SuperUsuario.
@@ -319,7 +322,8 @@ const activeDashboardRole = computed<DashboardRole>(() => {
     />
 
     <template v-else-if="canUsePricing">
-      <PricingRateRequestsPanel v-if="canManageSellerRequests" />
+      <PricingRateRequestsPanel v-if="canManageSellerRequests || canReadOperationsReviews"
+        :seller-access="canManageSellerRequests" :operations-access="canReadOperationsReviews" />
       <PricingRoleDashboard />
     </template>
 
