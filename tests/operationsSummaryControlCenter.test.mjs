@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, commercialComparisonCounts, isOperationsCaseOnHold } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -45,4 +45,18 @@ test('checklist progress excludes skipped and cancelled tasks from applicable to
   assert.deepEqual(operationsChecklistProgress([]), {total:0, completed:0, percent:0})
   assert.deepEqual(operationsChecklistProgress([task('COMPLETED'), task('PENDING'), task('CANCELLED'), task('SKIPPED')]), {total:2, completed:1, percent:50})
   assert.deepEqual(operationsChecklistProgress([task('DONE'), {...task('IN_PROGRESS'), completedAtUtc:'2026-11-28'}]), {total:2, completed:2, percent:100})
+})
+
+test('checklist can target a catalog team without an assigned stage and retains explicit owner on reassignment', () => {
+  const opening = {id:'opening',stageIds:['stage1']}
+  const origin = {id:'origin',stageIds:[]}
+  const teams = [opening,origin]
+  assert.equal(collaborationTaskTeam({ownerTeamId:'origin',caseStageId:null},teams),origin)
+  assert.equal(collaborationTaskTeam({ownerTeamId:'origin',caseStageId:'stage1'},teams),origin)
+  assert.equal(collaborationTaskTeam({caseStageId:'stage1'},teams),opening)
+  assert.equal(collaborationTaskTeam({ownerTeamId:'unavailable',caseStageId:'stage1'},teams),undefined)
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(detail, /v-model="taskTeamId" :options="managerOptions"/)
+  assert.match(detail, /collaborationTask\(id,\{requestId:crypto.randomUUID\(\),teamId,title/)
+  assert.doesNotMatch(detail, /flatMap\(t => t.stageIds.map/)
 })
