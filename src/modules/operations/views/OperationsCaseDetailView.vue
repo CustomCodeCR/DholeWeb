@@ -1114,6 +1114,20 @@ async function saveOriginStatus() {
     error.value = cause instanceof Error ? cause.message : 'No se pudo guardar el estado de Origen.'
   } finally { savingOrigin.value = false }
 }
+async function retryCommercialReviewDelivery() {
+  const id = record.value?.id
+  const review = comparison.value?.currentReview
+  if (!id || !review || review.status !== 'PENDING_PRICING' || requestingReview.value || !comparison.value?.canRequest) return
+  requestingReview.value = true
+  error.value = ''
+  try {
+    const result = await operationsApi.retryQuoteReviewDelivery(id, review.id)
+    if (caseId.value !== id) return
+    message.value = result.duplicate ? 'La solicitud ya está en cola de envío.' : 'Se volvió a poner en cola la misma solicitud. No se creó otra.'
+  } catch (cause) {
+    if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo reintentar el envío.'
+  } finally { requestingReview.value = false }
+}
 async function requestCommercialReview() {
   const selected = comparison.value
   const id = record.value?.id
@@ -1669,6 +1683,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <div v-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2"><DhBadge :variant="comparison.currentReview.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'success' : comparison.currentReview.status === 'REJECTED' ? 'danger' : 'warning'">{{ statusLabel(comparison.currentReview.status) }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(comparison.currentReview.requestedAtUtc) }}</span></div>
               <p class="mt-1 break-words text-sm">{{ comparison.currentReview.reason }}</p>
+              <DhButton v-if="comparison.currentReview.status === 'PENDING_PRICING' && comparison.canRequest && auth.hasScope('operations.cost.read')" class="mt-2" size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" @click="retryCommercialReviewDelivery" />
               <p v-if="comparison.currentReview.decisionReason" class="mt-1 text-xs text-[var(--dh-text-muted)]">Pricing: {{ comparison.currentReview.decisionReason }}</p>
             </div>
             <div v-else-if="comparison.canRequest && discrepancyCount" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">

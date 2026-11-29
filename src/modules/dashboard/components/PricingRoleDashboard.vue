@@ -13,8 +13,13 @@ import {
   WalletCards,
   XCircle,
 } from 'lucide-vue-next'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/core/stores/authStore'
+import { fetchClient } from '@/core/api/fetchConfig'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import DhDataTable, { type DhTableColumn } from '@/shared/components/molecules/DhDataTable.vue'
+import DhCard from '@/shared/components/molecules/DhCard.vue'
 import { useLocale } from '@/core/stores/locale'
 import { PricingService } from '@/core/services/pricingService'
 import { UsersService } from '@/core/services/usersService'
@@ -28,6 +33,66 @@ import { DhBadge, DhButton, DhInput, DhSpinner } from '@/shared/components/atoms
 import { formatDate, formatMoney, statusTone } from '@/modules/pricing/utils/pricingFormat'
 
 const router = useRouter()
+const auth = useAuthStore()
+type OperationsReview = { id: string; operationsRequestId: string; idtra: string; caseId: string; acceptedOptionId: string | null; quoNumber: string | null; serviceCode: string; reason: string; status: string; requestedAtUtc: string; version: number }
+type OperationsReviewPage = { page: number; pageSize: number; total: number; items: OperationsReview[] }
+const canReadOpsReviews = computed(() => auth.hasRole('SuperAdmin') || auth.hasRole('SuperUsuario') ||
+  auth.hasScope('pricing.rate.update') || auth.hasScope('pricing.rate.approve-low-margin'))
+const opsReviews = ref<OperationsReviewPage | null>(null)
+const opsReviewError = ref('')
+const opsReviewLoading = ref(false)
+const opsReviewPage = ref(1)
+const opsReviewStatus = ref('PENDING_REVIEW')
+const opsReviewColumns: DhTableColumn<OperationsReview>[] = [
+  { key: 'idtra', label: 'IDTRA' }, { key: 'quoNumber', label: 'QUO' },
+  { key: 'reason', label: 'Solicitud / diferencias' },
+  { key: 'requestedAtUtc', label: 'Fecha de solicitud' },
+  { key: 'status', label: 'Estado' }, { key: 'actions', label: 'Acciones' },
+]
+let opsReviewSequence = 0
+async function loadOperationsReviews() {
+  const generation = ++opsReviewSequence
+  const user = auth.userId
+  if (!canReadOpsReviews.value) { opsReviews.value = null; opsReviewLoading.value = false; return }
+  opsReviewLoading.value = true
+  opsReviewError.value = ''
+  try {
+    const query = new URLSearchParams({ page: String(opsReviewPage.value), pageSize: '10', status: opsReviewStatus.value })
+    const result = await fetchClient<OperationsReviewPage>(`/api/pricing/operations-reviews/?${query}`, { method: 'GET' })
+    if (generation !== opsReviewSequence || user !== auth.userId || !canReadOpsReviews.value) return
+    opsReviews.value = result
+  } catch {
+    if (generation === opsReviewSequence) {
+      opsReviews.value = null
+      opsReviewError.value = 'No se pudieron consultar las solicitudes de Operations. Reintenta.'
+    }
+  } finally { if (generation === opsReviewSequence) opsReviewLoading.value = false }
+}
+function setOpsReviewStatus(status: string) {
+  opsReviewStatus.value = status; opsReviewPage.value = 1; void loadOperationsReviews()
+}
+function moveOpsReviewPage(delta: number) {
+  const next = opsReviewPage.value + delta
+  if (next < 1 || next > Math.max(1, Math.ceil((opsReviews.value?.total ?? 0) / 10))) return
+  opsReviewPage.value = next; void loadOperationsReviews()
+}
+function opsReviewLabel(status: string) {
+  return ({ PENDING_REVIEW: 'Pendiente de revisión', REVISION_REQUIRED: 'Requiere modificación', NO_PRICE_CHANGE_REQUIRED: 'Sin cambio de tarifa', REJECTED: 'Rechazada' } as Record<string, string>)[status] || status
+}
+useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: loadOperationsReviews })
+function recoverOpsReviews() { void loadOperationsReviews() }
+onMounted(() => {
+  window.addEventListener('dhole:notification:realtime-connected', recoverOpsReviews)
+  window.addEventListener('focus', recoverOpsReviews)
+})
+onBeforeUnmount(() => {
+  ++opsReviewSequence
+  window.removeEventListener('dhole:notification:realtime-connected', recoverOpsReviews)
+  window.removeEventListener('focus', recoverOpsReviews)
+})
+watch([() => auth.userId, canReadOpsReviews], () => {
+  opsReviews.value = null; opsReviewPage.value = 1; void loadOperationsReviews()
+}, { immediate: true })
 const localeStore = useLocale()
 const toastStore = useToastStore()
 const loading = ref(false)
@@ -274,10 +339,34 @@ onMounted(loadDashboard)
           :icon="RefreshCw"
           variant="secondary"
           :loading="loading"
-          @click="loadDashboard"
+          @click="() => { void loadDashboard(); void loadOperationsReviews() }"
         />
       </div>
     </div>
+
+    <DhCard v-if="canReadOpsReviews" title="Solicitudes de modificación desde Operations" subtitle="Revisiones comerciales y recotizaciones vinculadas a una QUO y un IDTRA.">
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <DhButton size="sm" :variant="opsReviewStatus === 'PENDING_REVIEW' ? 'primary' : 'secondary'" label="Pendientes" @click="setOpsReviewStatus('PENDING_REVIEW')" />
+        <DhButton size="sm" :variant="opsReviewStatus === 'REVISION_REQUIRED' ? 'primary' : 'secondary'" label="Requieren modificación" @click="setOpsReviewStatus('REVISION_REQUIRED')" />
+        <DhButton size="sm" :variant="opsReviewStatus === '' ? 'primary' : 'secondary'" label="Todas" @click="setOpsReviewStatus('')" />
+        <DhBadge v-if="opsReviews" :label="`${opsReviews.total} solicitudes`" variant="neutral" />
+        <DhButton size="sm" variant="ghost" label="Actualizar" :icon="RefreshCw" :loading="opsReviewLoading" @click="loadOperationsReviews" />
+        <DhButton v-if="auth.hasScope('pricing.rate.update')" size="sm" label="Revisar solicitudes" @click="router.push({ name: 'pricing-operations-reviews' })" />
+      </div>
+      <p v-if="opsReviewError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">{{ opsReviewError }}</p>
+      <DhDataTable v-else :columns="opsReviewColumns" :rows="opsReviews?.items || []" :loading="opsReviewLoading" empty-text="No hay solicitudes de Operations en este estado.">
+        <template #cell-quoNumber="{ row }">{{ row.quoNumber || 'QUO vinculada' }}</template>
+        <template #cell-reason="{ row }"><p class="min-w-48 whitespace-pre-wrap break-words">{{ row.reason }}</p></template>
+        <template #cell-requestedAtUtc="{ row }">{{ formatDateTime(row.requestedAtUtc) }}</template>
+        <template #cell-status="{ row }"><DhBadge :label="opsReviewLabel(row.status)" :variant="row.status === 'REJECTED' ? 'danger' : row.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'" /></template>
+        <template #cell-actions="{ row }"><DhButton v-if="row.acceptedOptionId" size="sm" variant="secondary" label="Ver QUO" @click="openRate(row.acceptedOptionId)" /></template>
+      </DhDataTable>
+      <div v-if="opsReviews && opsReviews.total > 10" class="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <DhButton size="sm" variant="secondary" label="Anterior" :disabled="opsReviewPage <= 1 || opsReviewLoading" @click="moveOpsReviewPage(-1)" />
+        <span class="text-xs">Página {{ opsReviewPage }}</span>
+        <DhButton size="sm" variant="secondary" label="Siguiente" :disabled="opsReviewPage * 10 >= opsReviews.total || opsReviewLoading" @click="moveOpsReviewPage(1)" />
+      </div>
+    </DhCard>
 
     <section
       v-if="filtersOpen"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, RefreshCw, ClipboardCheck } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
@@ -7,6 +7,7 @@ import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/mol
 import { DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { useAuthStore } from '@/core/stores/authStore'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 
 interface PricingOperationsReview {
   id: string
@@ -74,20 +75,27 @@ function status(value: string) {
     REJECTED: 'Rechazado',
   } as Record<string, string>)[value] || value.replaceAll('_', ' ')
 }
+let loadSequence = 0
 async function load() {
-  if (!canReview.value) return
+  const generation = ++loadSequence
+  const user = auth.userId
+  if (!canReview.value) { rows.value = []; total.value = 0; loading.value = false; return }
   loading.value = true
   error.value = ''
   try {
     const data = await fetchClient<PagedReview>(
       `/api/pricing/operations-reviews?page=${page.value}&pageSize=${pageSize}`,
       { method: 'GET' })
+    if (generation !== loadSequence || user !== auth.userId || !canReview.value) return
     rows.value = Array.isArray(data.items) ? data.items : []
     total.value = data.total || 0
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No fue posible cargar revisiones.'
+    if (generation === loadSequence) {
+      rows.value = []; total.value = 0
+      error.value = cause instanceof Error ? cause.message : 'No fue posible cargar revisiones.'
+    }
   } finally {
-    loading.value = false
+    if (generation === loadSequence) loading.value = false
   }
 }
 function openReview(review: PricingOperationsReview) {
@@ -123,7 +131,22 @@ async function changePage(next: number) {
   page.value = Math.min(Math.max(1, next), pages.value)
   await load()
 }
-onMounted(() => { void load() })
+useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
+  isEditing: () => Boolean(selected.value) || saving.value })
+function recoverReviews() { if (!selected.value && !saving.value) void load() }
+onMounted(() => {
+  window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
+  window.addEventListener('focus', recoverReviews)
+})
+onBeforeUnmount(() => {
+  ++loadSequence
+  window.removeEventListener('dhole:notification:realtime-connected', recoverReviews)
+  window.removeEventListener('focus', recoverReviews)
+})
+watch([() => auth.userId, canReview], () => {
+  selected.value = null; rows.value = []; total.value = 0; page.value = 1; void load()
+}, { immediate: true })
+watch(selected, (current, previous) => { if (!current && previous && !saving.value) void load() })
 </script>
 
 <template>
