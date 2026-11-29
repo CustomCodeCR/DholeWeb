@@ -1,6 +1,8 @@
-## [1.152.0] - 2026-11-29 (candidato incompleto; no integrar)
+## [1.152.0] - 2026-11-29 
 
-- Candidato parcial: mostrar recotización integral y revisión consolidada de costos y cambios comerciales. Editor de propuesta, altas y envío automático pendientes. CI/staging pendientes; producción no autorizada.
+Alcance autónomo para develop: comparación de costos y condiciones, semáforo informativo y envío manual consolidado mediante contrato v1. El flujo automático integral, edición de propuesta, nuevos rubros y HOLD efectivo quedan fuera del release; staging pendiente.
+
+- Release de comparación comercial: mostrar recotización integral y revisión consolidada de costos y cambios comerciales. Editor de propuesta, altas y envío automático pendientes. CI/staging pendientes; producción no autorizada.
 
 ## [1.151.1] - 2026-11-29
 
