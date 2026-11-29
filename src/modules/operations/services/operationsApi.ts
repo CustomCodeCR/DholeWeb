@@ -253,6 +253,7 @@ export interface OperationsLegEstimatePatch {
   expectedCaseVersion: number; expectedLegVersion: number; etd?: string; eta?: string
 }
 export interface OperationsOriginProfile {
+  coordination?: Record<string, string>
   caseId: string
   version: number
   profile: {
@@ -407,7 +408,7 @@ export const operationsApi = {
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null }) =>
+  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; coordination?: Record<string, string> }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(
