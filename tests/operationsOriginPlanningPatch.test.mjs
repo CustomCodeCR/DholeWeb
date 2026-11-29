@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginPlanningPatch } from '../src/modules/operations/utils/originPlanningPatch.ts'
+import { applicableOriginCoordinationFields, buildOriginPlanningPatch } from '../src/modules/operations/utils/originPlanningPatch.ts'
 
 const baseline = {
   etd: '2026-11-28', eta: '2026-12-03', consolidationReference: 'CNCA-032',
@@ -39,4 +39,24 @@ test('LTL retains reference-only compatibility; FCL never changes consolidation'
 test('FCL references change independently of planning and consolidation', () => {
   assert.deepEqual(buildOriginPlanningPatch({ ...baseline, invoiceReference: 'INV-2' }, baseline, 11, 'FCL', true),
     { expectedVersion: 11, invoiceReference: 'INV-2' })
+})
+
+test('maritime reference inputs use the authorized profile and only changed values are sent', () => {
+  const fields = applicableOriginCoordinationFields([{ code: 'hbl' }, { code: 'booking' }, { code: 'shippingOrder' }, { code: 'departureVessel' }])
+  assert.deepEqual(fields.map(field => field.key), ['shippingOrderDate', 'hbl', 'booking', 'departureVessel'])
+  const saved = { ...baseline, coordination: { hbl: 'HBL-1', booking: 'B-1', warehouseEntryNumber: 'W-1' } }
+  const edited = { ...saved, coordination: { ...saved.coordination, booking: 'B-2', hbl: '', warehouseEntryNumber: 'W-2' } }
+  assert.deepEqual(buildOriginPlanningPatch(edited, saved, 7, 'FCL', true, fields),
+    { expectedVersion: 7, coordination: { hbl: '', booking: 'B-2' } })
+})
+test('unknown profile fields or missing profile never send hidden reference updates', () => {
+  const edited = { ...baseline, coordination: { booking: 'B-1', actualDeparture: 'fake' } }
+  assert.deepEqual(buildOriginPlanningPatch(edited, baseline, 7, 'FCL', true, applicableOriginCoordinationFields([{ code: 'actualDeparture' }])), { expectedVersion: 7 })
+  assert.deepEqual(buildOriginPlanningPatch(edited, baseline, 7, 'FCL', true), { expectedVersion: 7 })
+})
+test('LCL warehouse reference is sent only when authorized and changed', () => {
+  const fields = applicableOriginCoordinationFields([{ code: 'warehouseEntryNumber' }])
+  const edited = { ...baseline, coordination: { warehouseEntryNumber: 'W-1' } }
+  assert.deepEqual(buildOriginPlanningPatch(edited, baseline, 9, 'LCL', false, fields), { expectedVersion: 9, coordination: { warehouseEntryNumber: 'W-1' } })
+  assert.deepEqual(buildOriginPlanningPatch(edited, edited, 9, 'LCL', false, fields), { expectedVersion: 9 })
 })

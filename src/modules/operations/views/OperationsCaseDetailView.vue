@@ -28,7 +28,7 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
-import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
+import { applicableOriginCoordinationFields, buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -373,6 +373,7 @@ const originProfile = ref<OperationsOriginProfile | null>(null)
 const originProfileError = ref(false)
 const originProfileCurrent = computed(() => originProfile.value?.caseId === record.value?.id && originProfile.value?.version === record.value?.version ? originProfile.value : null)
 const originHasShippingReferences = computed(() => originProfileCurrent.value?.profile.code === 'LCL' ? false : true)
+const coordinationFields = computed(() => applicableOriginCoordinationFields(originProfileCurrent.value?.profile.fields ?? []))
 const estimatedTransitLabel = computed(() => {
   const duration = originProfileCurrent.value?.estimatedTransit
   if (duration?.state === 'INVALID') return 'Fechas incoherentes o de precisión diferente'
@@ -387,8 +388,8 @@ const originWeightValue = ref('')
 const originWeightUnit = ref('KG')
 const originWeightSaving = ref(false)
 const originWeightStale = ref(false)
-const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', consolidationId: '', consolidationNumber: null as number | null, clientPoReference: '', invoiceReference: '' })
-const originPlanningBase = ref({ ...originPlanning.value })
+const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', consolidationId: '', consolidationNumber: null as number | null, clientPoReference: '', invoiceReference: '', coordination: {} as Record<string, string> })
+const originPlanningBase = ref({ ...originPlanning.value, coordination: { ...originPlanning.value.coordination } })
 const originPlanningSaving = ref(false)
 const originPlanningStale = ref(false)
 const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value))
@@ -404,8 +405,8 @@ function selectOriginConsolidation(value: string | number) {
 function hydrateOriginPlanning() {
   const data = openingData.value
   const date = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 10) : ''
-  originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? '') }
-  originPlanning.value = { ...originPlanningBase.value }
+  originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), coordination: {} }
+  originPlanning.value = { ...originPlanningBase.value, coordination: {} }
   originPlanningStale.value = false
 }
 async function saveOriginPlanning() {
@@ -415,7 +416,7 @@ async function saveOriginPlanning() {
   error.value = ''
   try {
     const patch = buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
-      detail.version, detail.modalityCode, originHasShippingReferences.value)
+      detail.version, detail.modalityCode, originHasShippingReferences.value, coordinationFields.value)
     await operationsApi.updateOriginPlanning(detail.id, patch)
     if (caseId.value === detail.id) { await load(); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
@@ -795,7 +796,17 @@ async function load(quiet = false) {
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseOriginProfile(detail.id)
-        .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
+        .then(x => {
+          if (current !== sequence || x.caseId !== detail.id || x.version !== detail.version) return
+          const saved: Record<string, string> = {}
+          for (const field of applicableOriginCoordinationFields(x.profile.fields)) {
+            const value = x.coordination?.[field.key]
+            if (typeof value === 'string') saved[field.key] = value
+          }
+          originPlanningBase.value.coordination = { ...saved }
+          originPlanning.value.coordination = { ...saved }
+          originProfile.value = x
+        })
         .catch(() => { if (current === sequence) originProfileError.value = true }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
@@ -1425,7 +1436,8 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Planificación de transporte" subtitle="Fechas estimadas y referencia operativa de consolidación.">
             <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
-                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" />
+                <DhInput v-for="field in coordinationFields" :key="field.key" :model-value="originPlanning.coordination[field.key] ?? ''" :type="field.type" :label="field.label" :maxlength="250" :disabled="originPlanningSaving || originPlanningStale" @update:model-value="value => originPlanning.coordination[field.key] = String(value ?? '')" />
+                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
                 <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
@@ -1439,6 +1451,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <div class="flex justify-end"><DhButton :icon="Save" label="Guardar planificación" :loading="originPlanningSaving" :disabled="originPlanningStale || !originPlanningDirty" @click="saveOriginPlanning" /></div>
             </div>
             <div v-else class="grid gap-3 sm:grid-cols-2">
+              <p v-for="field in coordinationFields" :key="field.key">{{ field.label }}: {{ originPlanningBase.coordination[field.key] || 'Por confirmar' }}</p>
               <p>ETD: {{ originPlanningBase.etd || 'Por confirmar' }}</p><p>ETA: {{ originPlanningBase.eta || 'Por confirmar' }}</p>
               <template v-if="originHasShippingReferences"><p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></template>
               <p v-if="originConsolidationApplicable">Consolidado: {{ consolidationName || originPlanningBase.consolidationReference || 'Por confirmar' }}</p>

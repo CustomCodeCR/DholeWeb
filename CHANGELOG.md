@@ -1,5 +1,10 @@
 ## [1.147.0] - 2026-11-28 (unpublished candidate)
 
+## [1.148.0] - 2026-11-28 (candidate)
+
+- Editable maritime coordination references and LCL warehouse entry number in existing DH planning form.
+- No production authorization; the master Operations contract remains incomplete.
+
 - Operations origin workflow, protected document and itinerary previews, configurable transition checklist and realtime reconciliation using shared DH components. QA and staging pending; not released.
 
 ## [1.146.5] - 2026-11-27
