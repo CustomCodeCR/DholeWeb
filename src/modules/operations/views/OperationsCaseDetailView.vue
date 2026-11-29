@@ -17,7 +17,7 @@ import type { NotificationMessageDto } from '@/core/interfaces/notifications'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
-  type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode,
+  type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
@@ -32,7 +32,7 @@ import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
-import { operationalDocumentRows, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
+import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
@@ -552,6 +552,12 @@ const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+const destinationNavigation = ref<OperationsCaseTabsV2 | null>(null)
+const destinationNavigationError = ref(false)
+const destinationStageSections = computed(() => (destinationNavigation.value?.caseId === caseId.value
+  ? destinationNavigation.value.destinationStages ?? [] : []).filter(stage =>
+  !authorizedDestinations.value.some(section => section.stageId === stage.stageId)))
+const destinationCountryName = (code: string) => new Intl.DisplayNames(['es'], { type: 'region' }).of(code) || code
 const legDraft = ref<LegEstimateDraft | null>(null)
 const legSaving = ref(false)
 const legStale = ref(false)
@@ -590,6 +596,7 @@ const protectedDownloadError = ref('')
 const protectedDownloadBusy = ref<string | null>(null)
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
   selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
+const protectedDocumentGroups = computed(() => operationalDocumentGroups(protectedDocumentRows.value))
 const protectedDocumentColumns: DhTableColumn<OperationalDocumentRow>[] = [
   { key: 'departmentCode', label: 'Área' }, { key: 'documentTypeCode', label: 'Tipo' },
   { key: 'fileName', label: 'Archivo' }, { key: 'versionNumber', label: 'Versión' },
@@ -613,13 +620,10 @@ const edit = ref<OperationsOpeningEdit>({
 const tabs: Array<{ code: WorkspaceTabCode; label: string }> = [
   { code: 'RESUMEN', label: 'Resumen' },
   { code: 'QUO', label: 'QUO' },
-  { code: 'COORDINACION_ORIGEN', label: 'Coordinación Origen' },
   { code: 'DOCUMENTACION', label: 'Documentación' },
+  { code: 'COORDINACION_ORIGEN', label: 'Origen' },
   { code: 'TRANSITO', label: 'Tránsito' },
-  { code: 'DESTINO', label: 'Destino · itinerario' },
-  { code: 'PANAMA', label: 'Panamá' },
-  { code: 'COSTA_RICA', label: 'Costa Rica' },
-  { code: 'FINANZAS', label: 'Finanzas' },
+  { code: 'DESTINO', label: 'Destino' },
 ]
 const modalityOptions = [
   { label: 'FCL', value: 'FCL' }, { label: 'LCL', value: 'LCL' },
@@ -627,8 +631,8 @@ const modalityOptions = [
   { label: 'Aéreo', value: 'AIR' }, { label: 'Multimodal', value: 'MULTIMODAL' },
 ]
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  code === 'DESTINO' ? (authorizedDestinations.value.length ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
-const caseTabItems = computed(() => tabs.filter(tab => tab.code !== 'DESTINO' || authorizedDestinations.value.length > 0).map(tab => ({
+  code === 'DESTINO' ? (authorizedDestinations.value.length || destinationStageSections.value.length ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+const caseTabItems = computed(() => tabs.map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -718,6 +722,11 @@ async function load(quiet = false) {
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
     itinerary.value = null
+    destinationNavigation.value = null
+    destinationNavigationError.value = false
+    optional.push(operationsApi.caseTabsV2(detail.id)
+      .then(x => { if (current === sequence && x.caseId === detail.id) destinationNavigation.value = x })
+      .catch(() => { if (current === sequence) destinationNavigationError.value = true }))
     itineraryError.value = ''
     legDraft.value = null
     legStale.value = false
@@ -908,7 +917,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
     protectedDocuments.value = null; origin.value = null; originProfile.value = null
-    itinerary.value = null; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
+    itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
     notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
     selectedTab.value = 'RESUMEN'; editing.value = false
     return load()
@@ -933,7 +942,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   return load(true)
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1368,7 +1377,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </div>
 
       <div v-else-if="selectedTab === 'DESTINO'" class="space-y-4">
-        <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="(countryLabel(section.countryCode, section.locationLabel) || section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
+        <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="destinationCountryName(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
           <div class="space-y-2">
             <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
             <p class="text-sm">{{ section.locationLabel }}</p>
@@ -1378,9 +1387,14 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p class="text-xs text-[var(--dh-text-muted)]">Metadatos aprobados, sin formulario definitivo ni ejecución de requisitos.</p>
             </template>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
-            <p class="text-xs text-[var(--dh-text-muted)]">Se conservan las pantallas de país existentes.</p>
+
           </div>
         </DhCard>
+        <DhCard v-for="stage in destinationStageSections" :key="stage.stageId" :title="destinationCountryName(stage.countryCode)" subtitle="Etapa de destino autorizada.">
+          <DhBadge variant="neutral">{{ statusLabel(stage.stageStatus) }}</DhBadge>
+          <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
+        </DhCard>
+        <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
       <div v-else class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <div class="space-y-4">
@@ -1484,7 +1498,11 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
           </DhCard>
           <DhCard v-if="(selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN') && (protectedDocuments?.enabled || protectedDocumentsError)" title="Documentación operativa" subtitle="Referencias únicas por etapa; la descarga se autoriza en el servidor.">
             <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
-            <DhDataTable v-else :columns="protectedDocumentColumns" :rows="protectedDocumentRows" empty-text="No hay documentos operativos verificados.">
+            <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">No hay documentos operativos verificados.</p>
+            <template v-else>
+            <div v-for="group in protectedDocumentGroups" :key="group.departmentCode" class="space-y-2">
+            <p class="text-sm font-semibold">{{ operationalDepartmentLabel(group.departmentCode) }}</p>
+            <DhDataTable :columns="protectedDocumentColumns" :rows="group.rows" empty-text="No hay documentos operativos verificados.">
               <template #cell-fileName="{ row }">
                 <div class="flex flex-wrap items-center gap-2">
                   <span>{{ row.fileName }}</span>
@@ -1494,6 +1512,8 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
               <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
             </DhDataTable>
+            </div>
+            </template>
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && (itineraryCurrent || itineraryError)" title="Itinerario por tramo" subtitle="Fechas planificadas, estimadas y reales independientes.">

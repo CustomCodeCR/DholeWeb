@@ -26,3 +26,27 @@ export function operationalDocumentRows(
   }
   return rows
 }
+
+/** Group only already-authorized, deduplicated operational rows by owning area. */
+export function operationalDocumentGroups(rows: OperationalDocumentRow[]) {
+  const groups = new Map<string, OperationalDocumentRow[]>()
+  for (const row of rows) {
+    const group = groups.get(row.departmentCode) ?? []
+    group.push(row)
+    groups.set(row.departmentCode, group)
+  }
+  const order = ['APERTURAS', 'DOCUMENTACION', 'COORDINACION_ORIGEN', 'TRANSITO', 'COSTA_RICA', 'PANAMA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'DESTINO_US']
+  const position = (code: string) => order.includes(code) ? order.indexOf(code) : order.length
+  return [...groups].sort(([a], [b]) => position(a) - position(b) || a.localeCompare(b))
+    .map(([departmentCode, rows]) => ({ departmentCode, rows }))
+}
+
+export function operationalDepartmentLabel(code: string): string {
+  const labels: Record<string, string> = {
+    APERTURAS: 'Aperturas', DOCUMENTACION: 'Documentación', COORDINACION_ORIGEN: 'Origen',
+    TRANSITO: 'Tránsito', COSTA_RICA: 'Costa Rica', PANAMA: 'Panamá',
+    DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador',
+    DESTINO_GT: 'Guatemala', DESTINO_US: 'Estados Unidos',
+  }
+  return labels[code] ?? code
+}

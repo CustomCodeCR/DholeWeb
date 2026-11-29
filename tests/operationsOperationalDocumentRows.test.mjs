@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operationalDocumentRows } from '../src/modules/operations/utils/operationalDocumentRows.ts'
+import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel } from '../src/modules/operations/utils/operationalDocumentRows.ts'
 
 const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
@@ -32,4 +32,15 @@ test('multiple versions remain visible, duplicate versions are not repeated', ()
   const rows = operationalDocumentRows({ ...response, items }, 'case-1', 'COORDINACION_ORIGEN')
   assert.deepEqual(rows.map(r => r.storageFileId), ['file-3', 'file-1'])
   assert.deepEqual(rows.map(r => r.versionNumber), [2, 1])
+})
+
+test('authorized documents group by owner, including each country, without changing references', () => {
+  const country = { ...origin, id: 'document-3', ownerStageId: 'stage-hn',
+    departmentCode: 'DESTINO_HN', versions: [{ ...version, id: 'version-3', storageFileId: 'file-3' }] }
+  const rows = operationalDocumentRows({ ...response, items: [country, transit, origin] }, 'case-1')
+  const groups = operationalDocumentGroups(rows)
+  assert.deepEqual(groups.map(g => g.departmentCode), ['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO_HN'])
+  assert.deepEqual(groups.flatMap(g => g.rows.map(r => r.storageFileId)), ['file-1', 'file-2', 'file-3'])
+  assert.equal(operationalDepartmentLabel('DESTINO_HN'), 'Honduras')
+  assert.deepEqual(operationalDocumentGroups([]), [])
 })

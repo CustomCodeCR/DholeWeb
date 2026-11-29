@@ -52,7 +52,7 @@ export const operationsMessages = {
     departments: {
       APERTURAS: 'Aperturas', COORDINACION_ORIGEN: 'Coordinación Origen',
       DOCUMENTACION: 'Documentación', TRANSITO: 'Tránsito', PANAMA: 'Panamá',
-      COSTA_RICA: 'Costa Rica', FINANZAS: 'Finanzas',
+      COSTA_RICA: 'Costa Rica', DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador', DESTINO_GT: 'Guatemala', FINANZAS: 'Finanzas',
     },
     catalog: {
       aperture: 'Aperturas', usa: 'Estados Unidos',
@@ -242,7 +242,7 @@ export const operationsMessages = {
     departments: {
       APERTURAS: 'Openings', COORDINACION_ORIGEN: 'Origin coordination',
       DOCUMENTACION: 'Documentation', TRANSITO: 'Transit', PANAMA: 'Panama',
-      COSTA_RICA: 'Costa Rica', FINANZAS: 'Finance',
+      COSTA_RICA: 'Costa Rica', DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador', DESTINO_GT: 'Guatemala', FINANZAS: 'Finance',
     },
     catalog: {
       aperture: 'Opening team', usa: 'Origin · United States',
