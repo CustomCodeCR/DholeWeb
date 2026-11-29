@@ -172,6 +172,15 @@ export interface OperationsSnapshotCost {
   sourceCostId?: string | null; supplierId?: string | null
   taxAmount?: number | null; saleTotal?: number | null
 }
+export interface OperationsCostCheck {
+  lineId: string; area: 'ORIGIN' | 'DESTINATION' | null; canValidate: boolean
+  status: 'PENDING' | 'MATCH' | 'CHANGED'; actualAmount: number | null; difference: number | null
+  reason: string | null; checkedAtUtc: string | null
+}
+export interface OperationsCostChecks {
+  caseId: string; snapshotId?: string; commercialRevision?: number
+  state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED' | 'AVAILABLE'; items: OperationsCostCheck[]
+}
 /** Provisional cost-only projection; never use the legacy snapshot DTO here. */
 export interface OperationsOriginCostV2 {
   id: string; description: string | null; supplierName: string | null
@@ -408,6 +417,9 @@ export const operationsApi = {
     `/api/operations/cases/${id}/workspace`),
   caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
     `/api/operations/cases/${id}/commercial/costs`),
+  caseCostChecks: (id: string) => request<OperationsCostChecks>(`/api/operations/cases/${id}/commercial/cost-checks`),
+  saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null }) =>
+    request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(

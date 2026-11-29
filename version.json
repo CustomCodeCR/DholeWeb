@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.150.0",
-  "ecosystemVersion": "1.150.0",
-  "releaseId": "DH-20261129-OPERATIONS-QUO-RECONCILIATION",
+  "version": "1.151.0",
+  "ecosystemVersion": "1.151.0",
+  "releaseId": "DH-20261129-OPERATIONS-QUO-COST-VALIDATION",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261129-OPERATIONS-QUO-RECONCILIATION"
+  "businessReleaseId": "DH-20261129-OPERATIONS-QUO-COST-VALIDATION"
 }

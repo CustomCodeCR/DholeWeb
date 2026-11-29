@@ -17,13 +17,14 @@ import type { NotificationMessageDto } from '@/core/interfaces/notifications'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
-  type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
+  type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
+import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
@@ -340,7 +341,48 @@ const costs = ref<OperationsCaseCost[]>([])
 const snapshotCosts = ref<OperationsSnapshotCost[]>([])
 const commercialConditions = ref<OperationsCommercialConditions | null>(null)
 const costError = ref(false)
-const costRows = computed(() => snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null })))
+const costChecks = ref<OperationsCostChecks | null>(null)
+const costChecksError = ref(false)
+const checkBusy = ref(false)
+const checkError = ref('')
+const checkMessage = ref('')
+const checkDraft = ref<{ caseId: string; lineId: string; description: string; currency: string; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
+const checkActual = ref('')
+const checkReason = ref('')
+const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId, item])))
+function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; costAmount: number | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
+  const detail = record.value, context = costChecks.value
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || !item.canValidate || row.costAmount == null || !row.currencyCode || checkBusy.value) return
+  checkDraft.value = { caseId: detail.id, lineId: row.id, description: row.description || 'Rubro', currency: row.currencyCode, quoted: row.costAmount,
+    snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version, status }
+  checkActual.value = String(item.actualAmount ?? row.costAmount)
+  checkReason.value = item.reason || ''
+  checkError.value = ''; checkMessage.value = ''
+}
+const actualCheckAmount = computed(() => checkActual.value.trim() === '' ? null : Number(checkActual.value.trim().replace(',', '.')))
+const checkDifference = computed(() => checkDraft.value && actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value)
+  ? actualCheckAmount.value - checkDraft.value.quoted : null)
+const checkDraftValid = computed(() => !!checkDraft.value && (checkDraft.value.status === 'MATCH' ||
+  (actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value) && actualCheckAmount.value >= 0 &&
+    checkDifference.value !== 0 && !!checkReason.value.trim() && checkReason.value.trim().length <= 2000)))
+async function saveCostCheck() {
+  const draft = checkDraft.value
+  if (!draft || !checkDraftValid.value || checkBusy.value || draft.caseId !== caseId.value) return
+  checkBusy.value = true; checkError.value = ''
+  try {
+    await operationsApi.saveCostCheck(draft.caseId, draft.lineId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
+      commercialRevision: draft.commercialRevision, status: draft.status, actualAmount: draft.status === 'MATCH' ? null : actualCheckAmount.value,
+      reason: draft.status === 'CHANGED' ? checkReason.value.trim() : null })
+    if (caseId.value !== draft.caseId) return
+    checkDraft.value = null
+    await load()
+    if (caseId.value === draft.caseId) checkMessage.value = 'Validación guardada. La QUO original no cambió.'
+  } catch (cause) {
+    if (caseId.value === draft.caseId) checkError.value = cause instanceof Error ? cause.message : 'No se pudo guardar. Actualiza el expediente e inténtalo nuevamente.'
+  } finally { checkBusy.value = false }
+}
+watch(caseId, () => { costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = '' })
+const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id) })))
 function amountLabel(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : 'Por confirmar'
 }
@@ -353,6 +395,7 @@ const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>((
   { key: 'supplierName', label: 'Proveedor' },
   { key: 'currencyCode', label: 'Moneda' },
   { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
+  { key: 'validation', label: 'Validación / diferencia' },
 ])
 const missingCostProviders = computed(() => costRows.value.filter(cost => !readable(cost.supplierName)).length)
 const commercialReviews = ref<OperationsServiceReviewDashboard | null>(null)
@@ -932,6 +975,7 @@ async function load(quiet = false) {
       .catch(() => { if (current === sequence) completenessError.value = true }))
     costs.value = []
     snapshotCosts.value = []
+    costChecks.value = null; costChecksError.value = false
     commercialConditions.value = null
     costError.value = false
     supplemental.value = {}
@@ -990,6 +1034,9 @@ async function load(quiet = false) {
       .catch(() => { /* Commercial panel has its own scope; no fake success. */ }))
     if (auth.hasScope('operations.cost.read')) optional.push(
       operationsApi.caseCosts(caseId.value).then(x => { if (current === sequence) { costs.value = x.items; snapshotCosts.value = x.snapshotItems || []; commercialConditions.value = x.conditions || null } }).catch(() => { if (current === sequence) costError.value = true }))
+    if (auth.hasScope('operations.cost.read')) optional.push(
+      operationsApi.caseCostChecks(detail.id).then(x => { if (current === sequence && x.caseId === detail.id) costChecks.value = x })
+        .catch(() => { if (current === sequence) costChecksError.value = true }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseOriginProgress(caseId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}))
@@ -1109,7 +1156,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     record.value = null; workspace.value = null; access.value = []
     collaboration.value = null; resetCollaborationForms()
-    costs.value = []; snapshotCosts.value = []; commercialConditions.value = null
+    costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
@@ -1162,6 +1209,21 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
+      <div v-if="checkDraft" class="space-y-3">
+        <p class="font-semibold">{{ checkDraft.description }}</p>
+        <p class="text-sm">Costo cotizado: {{ checkDraft.currency }} {{ amountLabel(checkDraft.quoted) }}</p>
+        <p v-if="checkDraft.status === 'MATCH'" class="text-sm text-[var(--dh-text-muted)]">Se confirmará que el costo real coincide con la QUO aceptada.</p>
+        <template v-else>
+          <DhInput v-model="checkActual" label="Costo real (monto total del rubro)" />
+          <p class="text-sm font-semibold">Diferencia: {{ checkDraft.currency }} {{ amountLabel(checkDifference) }}</p>
+          <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" />
+          <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations. El envío a Pricing aún no está habilitado.</p>
+        </template>
+        <p v-if="checkError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ checkError }}</p>
+      </div>
+      <template #footer><DhButton :loading="checkBusy" :disabled="!checkDraftValid" label="Guardar validación" @click="saveCostCheck" /></template>
+    </DhModal>
     <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
       <div class="space-y-3">
         <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos por carga" accept=".pdf,application/pdf" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = 'Solo se admiten archivos PDF.'" />
@@ -1636,15 +1698,30 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
           <p v-else-if="snapshotCosts.length && costs.length !== snapshotCosts.length" class="mb-3 text-xs text-[var(--dh-text-muted)]">La tabla muestra el snapshot original completo. Los rubros pendientes de conciliación no se consideran costos operativos confirmados.</p>
+          <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
+          <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
+          <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
           <DhDataTable :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
             <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
             <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
             <template #cell-currencyCode="{ row }">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }}</template>
-            <template #cell-costDetailType="{ row }">{{ readable(row.costDetailType) || 'Por confirmar' }}</template>
-            <template #cell-chargeBasis="{ row }">{{ readable(row.chargeBasis) || 'Por confirmar' }}</template>
+            <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
+            <template #cell-chargeBasis="{ row }">{{ chargeBasisLabel(row.chargeBasis) }}</template>
             <template #cell-quantity="{ row }">{{ row.quantity ?? 'Por confirmar' }}</template>
             <template #cell-unitCost="{ row }">{{ amountLabel(row.unitCost) }}</template>
             <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ amountLabel(row.costAmount) }}</span></template>
+            <template #cell-validation="{ row }">
+              <div v-if="row.validation" class="min-w-40 space-y-2">
+                <DhBadge :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
+                <p v-if="row.validation.difference !== null" class="text-xs tabular-nums">Real: {{ amountLabel(row.validation.actualAmount) }} · Diferencia: {{ amountLabel(row.validation.difference) }}</p>
+                <div v-if="row.validation.canValidate" class="flex flex-wrap gap-1">
+                  <DhButton size="sm" variant="secondary" label="Coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'MATCH')" />
+                  <DhButton size="sm" variant="secondary" label="No coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'CHANGED')" />
+                </div>
+                <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.area ? 'Solo lectura · equipo o etapa no autorizados' : 'Responsabilidad por confirmar' }}</p>
+              </div>
+              <span v-else class="text-xs text-[var(--dh-text-muted)]">No disponible</span>
+            </template>
           </DhDataTable>
           <div v-if="auth.hasScope('operations.finance.manage') && commercialConditions" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
             <p class="text-sm font-semibold">Condiciones de la QUO aceptada</p>

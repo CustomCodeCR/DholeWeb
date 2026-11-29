@@ -1,3 +1,7 @@
+## [1.151.0] - 2026-11-29
+
+- QUO: categorías y unidades legibles en español, validación Coincide/No coincide por rubro autorizada en API, modal de costo real y diferencia, motivo y estado persistido. Reutiliza DH. Envío a Pricing y alta de rubros excluidos. CI y staging pendientes; sin producción.
+
 ## [1.150.0] - 2026-11-29
 
 - QUO de Operations: retirar columnas y resumen de venta e impuestos, conservar costos originales por moneda y reutilizar DhDataTable/DhCard. Alcance autorizado para develop: presentación de costos únicamente, sin cambios de API ni permisos. Conciliación por departamento, rubros adicionales, persistencia y avisos a Pricing quedan fuera de este release y siguen pendientes. Validación en staging pendiente; sin autorización de producción.
