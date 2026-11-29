@@ -352,8 +352,7 @@ const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>((
   { key: 'unitCost', label: 'Costo unitario', align: 'right' },
   { key: 'supplierName', label: 'Proveedor' },
   { key: 'currencyCode', label: 'Moneda' },
-  { key: 'costAmount', label: 'Costo', align: 'right' },
-  ...(auth.hasScope('operations.finance.manage') ? [{ key: 'saleAmount' as const, label: 'Subtotal venta', align: 'right' as const }, { key: 'taxAmount' as const, label: 'Impuesto', align: 'right' as const }, { key: 'saleTotal' as const, label: 'Total venta', align: 'right' as const }] : []),
+  { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
 ])
 const missingCostProviders = computed(() => costRows.value.filter(cost => !readable(cost.supplierName)).length)
 const commercialReviews = ref<OperationsServiceReviewDashboard | null>(null)
@@ -405,15 +404,13 @@ const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
       return [readable(item.quantity), readable(item.equipmentName) || readable(item.equipmentType)].filter(Boolean).join(' × ')
     }).filter(Boolean) : [])
 const quoteTotals = computed(() => {
-  const grouped = new Map<string, { cost: number; sale: number; completeCost: boolean; completeSale: boolean }>()
+  const grouped = new Map<string, { cost: number; completeCost: boolean }>()
   for (const row of snapshotCosts.value) {
     const code = currency(row.currencyCode, row.currencyName)
     if (!code) return []
-    const group = grouped.get(code) || { cost: 0, sale: 0, completeCost: true, completeSale: true }
+    const group = grouped.get(code) || { cost: 0, completeCost: true }
     if (row.costAmount === null) group.completeCost = false
     else group.cost += row.costAmount
-    if (row.saleAmount === null) group.completeSale = false
-    else group.sale += row.saleAmount
     grouped.set(code, group)
   }
   return Array.from(grouped, ([code, group]) => ({ code, ...group }))
@@ -1572,11 +1569,10 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               </div>
             </div>
             <div v-if="quoteTotals.length" class="mt-4 border-t border-[var(--dh-border)] pt-3">
-              <p class="mb-2 text-sm font-semibold">Subtotales de rubros del snapshot, por moneda</p>
+              <p class="mb-2 text-sm font-semibold">Costos cotizados por moneda</p>
               <div v-for="group in quoteTotals" :key="group.code" class="flex flex-wrap items-center gap-3 py-1 text-sm">
                 <strong>{{ group.code }}</strong>
                 <span>Costo: {{ group.completeCost ? amountLabel(group.cost) : 'Incompleto' }}</span>
-                <span v-if="auth.hasScope('operations.finance.manage')">Venta: {{ group.completeSale ? amountLabel(group.sale) : 'Incompleto' }}</span>
               </div>
               <p class="text-xs text-[var(--dh-text-muted)]">No sustituye el total comercial ni incluye impuestos no registrados en los rubros.</p>
             </div>
@@ -1633,9 +1629,9 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <p v-for="review in commercialReviews?.reviews || []" :key="review.id" class="mt-1 text-xs">{{ statusLabel(review.status) }} · {{ review.reason }}</p>
           </div>
         </DhCard>
-        <DhCard v-if="auth.hasScope('operations.cost.read')" title="Rubros y proveedores registrados" subtitle="Información histórica disponible; no se generan cargos ficticios.">
+        <DhCard v-if="auth.hasScope('operations.cost.read')" title="Costos de la QUO" subtitle="Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? 'de la QUO aceptada' : 'registrados' }}</p>
+            <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? 'de la QUO aceptada' : 'registrados' }} · Costos históricos</p>
             <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
@@ -1649,9 +1645,6 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <template #cell-quantity="{ row }">{{ row.quantity ?? 'Por confirmar' }}</template>
             <template #cell-unitCost="{ row }">{{ amountLabel(row.unitCost) }}</template>
             <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ amountLabel(row.costAmount) }}</span></template>
-            <template #cell-saleAmount="{ row }">{{ amountLabel(row.saleAmount) }}</template>
-            <template #cell-taxAmount="{ row }">{{ amountLabel(row.taxAmount) }}</template>
-            <template #cell-saleTotal="{ row }">{{ amountLabel(row.saleTotal) }}</template>
           </DhDataTable>
           <div v-if="auth.hasScope('operations.finance.manage') && commercialConditions" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
             <p class="text-sm font-semibold">Condiciones de la QUO aceptada</p>

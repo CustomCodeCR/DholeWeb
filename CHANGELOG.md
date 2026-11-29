@@ -1,3 +1,7 @@
+## [1.150.0] - 2026-11-29
+
+- QUO de Operations: retirar columnas y resumen de venta e impuestos, conservar costos originales por moneda y reutilizar DhDataTable/DhCard. Alcance autorizado para develop: presentación de costos únicamente, sin cambios de API ni permisos. Conciliación por departamento, rubros adicionales, persistencia y avisos a Pricing quedan fuera de este release y siguen pendientes. Validación en staging pendiente; sin autorización de producción.
+
 ## [1.149.1] - 2026-11-29
 
 - Use the authorized team catalog for internal notes, special instructions and checklist activities, including teams not yet assigned to the case. Preserve DH selectors and display task ownership. CI/staging pending.
