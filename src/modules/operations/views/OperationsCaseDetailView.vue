@@ -346,14 +346,14 @@ const costChecksError = ref(false)
 const checkBusy = ref(false)
 const checkError = ref('')
 const checkMessage = ref('')
-const checkDraft = ref<{ caseId: string; lineId: string; description: string; currency: string; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
+const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
 const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId, item])))
-function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; costAmount: number | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
+function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
   const detail = record.value, context = costChecks.value
   if (!detail || !context?.snapshotId || context.commercialRevision == null || !item.canValidate || row.costAmount == null || !row.currencyCode || checkBusy.value) return
-  checkDraft.value = { caseId: detail.id, lineId: row.id, description: row.description || 'Rubro', currency: row.currencyCode, quoted: row.costAmount,
+  checkDraft.value = { caseId: detail.id, lineId: row.id, description: row.description || 'Rubro', currencyCode: row.currencyCode, currencyName: row.currencyName, quoted: row.costAmount,
     snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version, status }
   checkActual.value = String(item.actualAmount ?? row.costAmount)
   checkReason.value = item.reason || ''
@@ -1212,11 +1212,11 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
     <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
         <p class="font-semibold">{{ checkDraft.description }}</p>
-        <p class="text-sm">Costo cotizado: {{ checkDraft.currency }} {{ amountLabel(checkDraft.quoted) }}</p>
+        <p class="text-sm">Costo cotizado: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDraft.quoted) }}</p>
         <p v-if="checkDraft.status === 'MATCH'" class="text-sm text-[var(--dh-text-muted)]">Se confirmará que el costo real coincide con la QUO aceptada.</p>
         <template v-else>
           <DhInput v-model="checkActual" label="Costo real (monto total del rubro)" />
-          <p class="text-sm font-semibold">Diferencia: {{ checkDraft.currency }} {{ amountLabel(checkDifference) }}</p>
+          <p class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
           <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" />
           <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations. El envío a Pricing aún no está habilitado.</p>
         </template>

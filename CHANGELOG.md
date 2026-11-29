@@ -1,3 +1,7 @@
+## [1.151.1] - 2026-11-29
+
+- Corregir moneda en modal de conciliación usando el mismo resolvedor de catálogo que la tabla QUO. CI/staging pendientes; producción no autorizada.
+
 ## [1.151.0] - 2026-11-29
 
 - QUO: categorías y unidades legibles en español, validación Coincide/No coincide por rubro autorizada en API, modal de costo real y diferencia, motivo y estado persistido. Reutiliza DH. Envío a Pricing y alta de rubros excluidos. CI y staging pendientes; sin producción.

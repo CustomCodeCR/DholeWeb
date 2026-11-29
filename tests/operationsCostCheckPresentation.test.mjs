@@ -20,3 +20,10 @@ test('actions rely on server permission and save against snapshot revision', () 
   assert.match(view, /label="Coincide"/)
   assert.match(view, /label="No coincide"/)
 })
+
+test('cost check modal uses same currency resolver as QUO table', () => {
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  assert.match(view, /currencyName: row\.currencyName/)
+  assert.equal((view.match(/currency\(checkDraft\.currencyCode, checkDraft\.currencyName\)/g) || []).length, 2)
+  assert.doesNotMatch(view, /\{\{ checkDraft\.currency \}\}/)
+})
