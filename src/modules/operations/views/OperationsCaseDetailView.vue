@@ -19,7 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
+  type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -188,6 +188,9 @@ const taskTarget = ref<CollaborationTask | null>(null)
 const taskStage = ref('')
 const taskTitle = ref('')
 const taskDetails = ref('')
+const taskTrigger = ref('MANUAL')
+const taskOrigin = computed(() => collaboration.value?.teams.some(t => t.departmentCode === 'COORDINACION_ORIGEN' && t.stageIds.includes(taskStage.value)))
+const triggerOptions = [{value:'MANUAL',label:'Manual'}, {value:'ORIGIN_WEIGHT_CONFIRMED',label:'Confirmación de peso real'}, {value:'ORIGIN_DATES_RECORDED',label:'Registro de fechas'}, {value:'ORIGIN_BOOKING_READY',label:'Booking listo'}, {value:'ORIGIN_DEPARTURE_CONFIRMED',label:'Salida confirmada'}]
 const cancellationTarget = ref<CollaborationTask | null>(null)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const pendingSummaryTasks = computed(() => collaborationTasks.value.filter(isPendingOperationsTask))
@@ -206,7 +209,7 @@ function resetCollaborationForms() {
   attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
   noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
-  taskStage.value = ''; taskTitle.value = ''; taskDetails.value = ''; cancellationTarget.value = null
+  taskStage.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
 }
 watch(caseId, () => { collaboration.value = null; resetCollaborationForms() })
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
@@ -273,12 +276,13 @@ function saveFollowup() {
   return collaborationAction(id => operationsApi.collaborationFollowup(id,target.id,body), () => { followupTarget.value = null })
 }
 function openTask(task?: CollaborationTask) {
-  taskTarget.value = task || null; taskStage.value = task?.caseStageId || ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskOpen.value = true
+  taskTarget.value = task || null; taskStage.value = task?.caseStageId || ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskTrigger.value = task?.automaticTrigger || 'MANUAL'; taskOpen.value = true
 }
 function saveTask() {
   const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), stageId = taskStage.value
   if (!title || !stageId) return
-  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),stageId,title,details}), () => { taskOpen.value = false })
+  const automaticTrigger = taskOrigin.value && taskTrigger.value !== 'MANUAL' ? taskTrigger.value : null
+  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details,automaticTrigger}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),stageId,title,details,automaticTrigger}), () => { taskOpen.value = false })
 }
 function cancelTask() {
   const target = cancellationTarget.value
@@ -624,21 +628,82 @@ const notesAccessGranted = ref(false)
 const notificationHistory = ref<NotificationMessageDto[]>([])
 const notificationHistoryUnavailable = ref(false)
 const notificationHistoryTruncated = ref(false)
+const customerHistory = ref<CustomerNotificationHistory|null>(null)
+const customerDialog = ref(false)
+const customerDraft = ref<{requestId:string;expectedVersion:number;statusCode:string;label:string}|null>(null)
+const customerContactIds = ref<string[]>([])
+const customerFiles = ref<File[]>([])
+const customerBusy = ref(false)
+const customerError = ref('')
+const customerSuccess = ref('')
+const customerContactOptions = computed(() => contacts.value.filter(c => c.email?.trim()).map(c=>({value:c.id,label:c.name || c.email || c.id,description:c.email || ''})))
 const customerNotificationRows = computed(() => {
-  const emails = new Set(contacts.value.map(contact => contact.email?.trim().toLowerCase()).filter(Boolean))
-  return notificationHistory.value.flatMap(message => {
-    // Case-scoped history includes internal assignment emails. Only external,
-    // known operational CRM addresses are presented as customer communications.
-    if (message.channel !== 'Email' || ['operations.aperture.validation.assigned','operations.origin.assigned'].includes(message.notificationType)) return []
-    return message.recipients.filter(recipient => !recipient.userId && emails.has(recipient.address.trim().toLowerCase())).map(recipient => {
-      const attempts = message.deliveryAttempts.filter(attempt => attempt.notificationRecipientId === recipient.id)
-      const delivered = attempts.some(attempt => attempt.succeeded)
-      return { id: message.id + ':' + recipient.id, subject: message.subject || 'Notificación sin asunto', address: recipient.address,
-        date: message.sentAtUtc || message.createdAtUtc, status: delivered ? 'Enviada' : message.status === 'Sent' ? 'Envío sin confirmación individual' : message.status,
-        delivered }
+  const snapshots = customerHistory.value?.items || []
+  return snapshots.map(row => {
+    const delivery = notificationHistory.value.find(n => n.id === row.notificationId && n.notificationType === 'operations.customer.status')
+    const recipients = row.recipients.map(recipient => {
+      const target = delivery?.recipients.find(r => r.address.trim().toLowerCase() === recipient.address.trim().toLowerCase())
+      const attempts = delivery?.deliveryAttempts.filter(a => a.notificationRecipientId === target?.id) || []
+      const sent = attempts.filter(a => a.succeeded).sort((a,b)=>b.completedAtUtc.localeCompare(a.completedAtUtc))[0]
+      return {...recipient, delivered:!!sent, date:sent?.completedAtUtc || null, status:sent ? 'Enviada' : delivery?.status === 'Sent' ? 'Sin confirmación individual' : delivery?.status || 'Sin confirmación de envío'}
     })
+    return {...row, recipients}
   })
 })
+watch(caseId, () => { customerHistory.value = null; customerDialog.value = false; customerDraft.value = null; customerFiles.value = []; customerError.value = ''; customerSuccess.value = ''; notificationHistory.value = [] })
+async function refreshCustomerDeliveries(id = caseId.value, current = sequence) {
+  if (!id || !auth.hasScope('notifications.history.view')) return
+  notificationHistoryUnavailable.value = false
+  try {
+    const result: NotificationMessageDto[] = []
+    let total = 0
+    for (let page=1;page<=10;page++) {
+      const response = await NotificationsService.historyByEntity('OperationsCase',id,page,50)
+      if (caseId.value !== id || sequence !== current) return
+      result.push(...response.items)
+      total = response.totalCount ?? result.length
+      if (result.length >= total || !response.items.length) break
+    }
+    notificationHistory.value = result
+    notificationHistoryTruncated.value = total > result.length
+  } catch { if (caseId.value === id && current === sequence) notificationHistoryUnavailable.value = true }
+}
+function openCustomerNotification() {
+  const state = customerHistory.value?.state, detail = record.value
+  if (!state || !detail || !customerHistory.value?.canSend) return
+  customerDraft.value = {requestId:crypto.randomUUID(),expectedVersion:detail.version,statusCode:state.code,label:state.label}
+  customerContactIds.value = customerContactOptions.value.filter(c => selectedContacts.value.has(c.value)).map(c=>c.value)
+  customerFiles.value = []; customerError.value = ''; customerSuccess.value = ''; customerDialog.value = true
+}
+function queueCustomerFiles(files:File[]) {
+  const next = [...customerFiles.value,...files]
+  if (next.length > 10 || next.reduce((n,f)=>n+f.size,0)>5*1024*1024) { customerError.value = 'Máximo 10 documentos PDF y 5 MiB en total.'; return }
+  customerFiles.value = next; customerError.value = ''
+}
+function fileBase64(file:File):Promise<string> {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+    reader.readAsDataURL(file)
+  })
+}
+async function sendCustomerNotification() {
+  const draft = customerDraft.value, id = caseId.value
+  if (!draft || !id || customerBusy.value || !customerContactIds.value.length) return
+  customerBusy.value = true; customerError.value = ''
+  try {
+    const attachments = await Promise.all(customerFiles.value.map(async file=>({fileName:file.name,contentBase64:await fileBase64(file)})))
+    if (caseId.value !== id) return
+    await operationsApi.sendCustomerNotification(id,{requestId:draft.requestId,expectedVersion:draft.expectedVersion,statusCode:draft.statusCode,contactIds:[...customerContactIds.value],attachments})
+    if (caseId.value !== id) return
+    customerDialog.value = false; customerDraft.value = null; customerFiles.value = []
+    customerSuccess.value = 'Solicitud registrada en la cola. El envío se confirma en el historial de entregas.'
+    const history = await operationsApi.customerNotifications(id)
+    if (caseId.value === id) {customerHistory.value = history; await refreshCustomerDeliveries(id)}
+  } catch { if (caseId.value === id) customerError.value = 'No se pudo confirmar la solicitud. Verifique permisos, versión y contactos antes de reintentar.' }
+  finally { customerBusy.value = false }
+}
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
 const currentResponsibility = computed(() => workspace.value?.stages.find(s =>
@@ -905,9 +970,9 @@ async function load(quiet = false) {
     notificationHistory.value = []
     notificationHistoryUnavailable.value = false
     notificationHistoryTruncated.value = false
-    if (auth.hasScope('notifications.history.view')) optional.push(NotificationsService.historyByEntity('OperationsCase', detail.id, 1, 50)
-      .then(x => { if (current === sequence) { notificationHistory.value = x.items; notificationHistoryTruncated.value = (x.totalCount ?? x.items.length) > x.items.length } })
-      .catch(() => { if (current === sequence) notificationHistoryUnavailable.value = true }))
+    customerHistory.value = null
+    optional.push(operationsApi.customerNotifications(detail.id).then(x=>{if(current===sequence && x.caseId===detail.id) customerHistory.value=x}).catch(()=>{if(current===sequence) customerError.value='No se pudo consultar el historial del cliente.'}))
+    optional.push(refreshCustomerDeliveries(detail.id,current))
     clientExecutiveName.value = ''
     responsibleNames.value = { ...(work.people || {}) }
     optional.push(loadResponsibleNames([
@@ -1118,11 +1183,24 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </div>
       <template #footer><DhButton :loading="collaborationBusy" :disabled="!followupText.trim()" label="Guardar seguimiento" @click="saveFollowup" /></template>
     </DhModal>
+    <DhModal :open="customerDialog" title="Notificar estado al cliente" @close="!customerBusy && (customerDialog = false)">
+      <div class="space-y-3">
+        <p class="text-sm">Estado: <strong>{{ customerDraft?.label }}</strong></p>
+        <DhMultiSelect v-model="customerContactIds" :options="customerContactOptions" label="Contactos destinatarios" :disabled="customerBusy" />
+        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 documentos y 5 MiB en total" accept=".pdf,application/pdf" multiple :disabled="customerBusy" browse-label="Seleccionar archivos" @files="queueCustomerFiles" @rejected="customerError = 'Solo se admiten PDF.'" />
+        <div v-for="(file,index) in customerFiles" :key="index" class="flex items-center justify-between gap-2 text-sm"><span class="break-all">{{ file.name }}</span><DhButton variant="secondary" size="sm" label="Quitar" :disabled="customerBusy" @click="customerFiles=customerFiles.filter((_,i)=>i!==index)" /></div>
+        <p class="text-xs text-[var(--dh-text-muted)]">Al confirmar, el sistema solicitará el envío de un correo real a los contactos seleccionados, con estos adjuntos.</p>
+        <p v-if="customerError" role="alert" class="text-sm text-red-500">{{ customerError }}</p>
+      </div>
+      <template #footer><DhButton :loading="customerBusy" :disabled="!customerContactIds.length" label="Confirmar envío" @click="sendCustomerNotification" /></template>
+    </DhModal>
     <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
       <div class="space-y-3">
         <DhSelect v-model="taskStage" :options="managedStages" :disabled="!!taskTarget" label="Equipo responsable" />
         <DhInput v-model="taskTitle" label="Actividad" :maxlength="200" />
         <DhTextarea v-model="taskDetails" label="Detalle" :rows="3" />
+        <DhSelect v-if="taskOrigin" v-model="taskTrigger" :options="triggerOptions" label="Cumplimiento automático (opcional)" />
+        <p class="text-xs text-[var(--dh-text-muted)]">El cumplimiento manual registra el usuario responsable. Las reglas automáticas usan eventos confirmados del trámite.</p>
       </div>
       <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskStage || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
     </DhModal>
@@ -1252,16 +1330,26 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <p v-if="!collaboration?.notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
           </DhCard>
           <DhCard padding="sm" title="Historial de notificaciones del cliente">
-            <p v-if="!auth.hasScope('notifications.history.view')" class="text-sm text-[var(--dh-text-muted)]">Tu perfil no tiene permiso para consultar el historial de notificaciones.</p>
-            <p v-else-if="notificationHistoryUnavailable || contactsError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo verificar el historial o los destinatarios de CRM.</p>
-            <template v-else>
-              <p v-if="!customerNotificationRows.length" class="text-sm text-[var(--dh-text-muted)]">No se encontraron correos del trámite dirigidos a los contactos operativos actuales.</p>
-              <div v-for="message in customerNotificationRows" :key="message.id" class="border-b border-[var(--dh-border)] py-3">
-                <div class="flex flex-wrap items-center justify-between gap-2"><p class="break-words text-sm font-semibold">{{ message.subject }}</p><DhBadge :variant="message.delivered ? 'success' : 'neutral'">{{ message.status }}</DhBadge></div>
-                <p class="break-all text-xs">{{ message.address }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ dateLabel(message.date) }}</p>
+            <div class="mb-3 flex flex-wrap gap-2">
+              <DhButton v-if="customerHistory?.canSend" size="sm" label="Notificar al cliente" @click="openCustomerNotification" />
+              <DhButton v-if="auth.hasScope('notifications.history.view')" size="sm" variant="secondary" label="Actualizar entregas" @click="refreshCustomerDeliveries()" />
+            </div>
+            <p v-if="customerSuccess" role="status" class="text-sm text-emerald-500">{{ customerSuccess }}</p>
+            <p v-if="customerError && !customerDialog" role="alert" class="text-sm text-red-500">{{ customerError }}</p>
+            <p v-if="!auth.hasScope('notifications.history.view') || notificationHistoryUnavailable" class="text-xs text-[var(--dh-text-muted)]">No se dispone de confirmación de entrega del servicio de notificaciones.</p>
+            <p v-if="customerHistory && !customerNotificationRows.length" class="text-sm text-[var(--dh-text-muted)]">No hay notificaciones de estado registradas.</p>
+            <div v-for="item in customerNotificationRows" :key="item.id" class="border-b border-[var(--dh-border)] py-3">
+              <p class="break-words text-sm font-semibold">{{ item.statusLabel }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Solicitud: {{ dateLabel(item.createdAtUtc) }}</p>
+              <div v-for="recipient in item.recipients" :key="recipient.id" class="mt-2">
+                <div class="flex flex-wrap items-center gap-2"><span class="break-all text-sm">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge></div>
+                <p class="break-all text-xs">{{ recipient.address }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">Envío: {{ recipient.date ? dateLabel(recipient.date) : 'No confirmado' }}</p>
               </div>
-              <p v-if="notificationHistoryTruncated" class="mt-2 text-xs text-[var(--dh-text-muted)]">Consulta limitada a los últimos 50 registros del trámite.</p>
-            </template>
+              <p v-if="item.attachments.length" class="mt-2 text-xs font-semibold">Documentos adjuntos</p>
+              <p v-for="(file,index) in item.attachments" :key="index" class="break-all text-xs">{{ file.fileName }}</p>
+            </div>
+            <p v-if="notificationHistoryTruncated" class="mt-2 text-xs text-[var(--dh-text-muted)]">Confirmaciones limitadas a los últimos 500 registros del trámite.</p>
           </DhCard>
           <DhCard padding="sm" title="Información logística" subtitle="Campos de apertura y datos del embarque">
             <div class="mb-4 border-b border-[var(--dh-border)] pb-3">
@@ -1394,7 +1482,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <div v-for="task in collaborationTasks.filter(t => t.status !== 'CANCELLED')" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
               <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
-              <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource || 'Sin origen registrado' }}</p>
+              <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource === 'AUTOMATIC' ? 'Automático' : task.completionSource || 'Sin origen registrado' }}</p>
               <div class="mt-2 flex flex-wrap gap-2">
                 <DhButton v-if="canCompleteTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" :label="task.status === 'COMPLETED' ? 'Reabrir' : 'Marcar cumplida'" @click="completeTask(task)" />
                 <DhButton v-if="canManageTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" label="Modificar" @click="openTask(task)" />

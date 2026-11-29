@@ -361,17 +361,22 @@ export interface CollaborationAttachment { id: string; storageFileId: string; fi
 export interface CollaborationNote { id: string; ownerTeamId: string | null; body: string; createdBy: string; createdAtUtc: string; attachments: CollaborationAttachment[] }
 export interface CollaborationFollowup { id: string; body: string; status: string; createdBy: string; createdAtUtc: string }
 export interface CollaborationInstruction extends CollaborationFollowup { groupId: string; teamId: string; version: number; followups: CollaborationFollowup[] }
-export interface CollaborationTask { id: string; caseStageId: string; title: string; details: string | null; status: string; completedAtUtc: string | null; completedBy: string | null; completionSource: string | null; version: number }
+export interface CollaborationTask { id: string; caseStageId: string; title: string; details: string | null; status: string; completedAtUtc: string | null; completedBy: string | null; completionSource: string | null; automaticTrigger: string | null; ruleCode: string | null; version: number }
 export interface OperationsCollaboration { caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
+export interface CustomerNotificationSnapshot { id: string; notificationId: string; statusCode: string; statusLabel: string; createdAtUtc: string; createdBy: string; recipients: {id:string; address:string; displayName:string}[]; attachments: {fileName:string; size:number; sha256:string}[] }
+export interface CustomerNotificationHistory { caseId:string; canSend:boolean; state:{code:string;label:string}|null; items:CustomerNotificationSnapshot[] }
+const customerNotificationPath = (id:string) => '/api/operations/cases/' + id + '/customer-notifications'
 const collaborationPath = (id: string) => `/api/operations/cases/${id}/collaboration`
 export const operationsApi = {
+  customerNotifications: (id:string) => request<CustomerNotificationHistory>(customerNotificationPath(id)),
+  sendCustomerNotification: (id:string, body:{requestId:string;expectedVersion:number;statusCode:string;contactIds:string[];attachments:{fileName:string;contentBase64:string}[]}) => request<unknown>(customerNotificationPath(id),'POST',body),
   collaboration: (id: string) => request<OperationsCollaboration>(collaborationPath(id)),
   collaborationNote: (id: string, body: { requestId: string; teamId: string; body: string }) => request<unknown>(collaborationPath(id) + '/notes', 'POST', body),
   registerCollaborationAttachment: (id: string, noteId: string, storageFileId: string) => request<unknown>(collaborationPath(id) + '/notes/' + noteId + '/attachments', 'POST', { storageFileId }),
   collaborationInstruction: (id: string, body: { requestId: string; teamIds: string[]; body: string }) => request<unknown>(collaborationPath(id) + '/instructions', 'POST', body),
   collaborationFollowup: (id: string, instructionId: string, body: { requestId: string; expectedVersion: number; body: string; status: string }) => request<unknown>(collaborationPath(id) + '/instructions/' + instructionId + '/followups', 'POST', body),
-  collaborationTask: (id: string, body: { requestId: string; stageId: string; title: string; details: string }) => request<unknown>(collaborationPath(id) + '/tasks', 'POST', body),
-  editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
+  collaborationTask: (id: string, body: { requestId: string; stageId: string; title: string; details: string; automaticTrigger?:string|null }) => request<unknown>(collaborationPath(id) + '/tasks', 'POST', body),
+  editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string; automaticTrigger?:string|null }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
   cancelCollaborationTask: (id: string, taskId: string, version: number) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/' + version, 'DELETE'),
   completeCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; completed: boolean }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/completion', 'POST', body),
   idtraSequence: () => request<{ nextNumber: number }>('/api/operations/idtra-sequence'),
