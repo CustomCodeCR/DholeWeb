@@ -1,3 +1,7 @@
+## [1.152.0] - 2026-11-29 (candidato incompleto; no integrar)
+
+- Candidato parcial: mostrar recotización integral y revisión consolidada de costos y cambios comerciales. Editor de propuesta, altas y envío automático pendientes. CI/staging pendientes; producción no autorizada.
+
 ## [1.151.1] - 2026-11-29
 
 - Corregir moneda en modal de conciliación usando el mismo resolvedor de catálogo que la tabla QUO. CI/staging pendientes; producción no autorizada.
