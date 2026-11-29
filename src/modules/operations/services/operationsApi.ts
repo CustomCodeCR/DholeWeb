@@ -315,6 +315,7 @@ export type OperationsQuoteDiscrepancyReview = {
 export interface OperationsQuoteComparison {
   hasSnapshot: boolean; fingerprint: string; rows: OperationsQuoteComparisonRow[]
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
+  requiresFullRequotation?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
   history: OperationsQuoteDiscrepancyReview[]; canRequest: boolean
 }
