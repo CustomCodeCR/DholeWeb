@@ -1,0 +1,22 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { costCategoryLabel, chargeBasisLabel } from '../src/modules/operations/utils/costCheckPresentation.ts'
+test('translate categories and billing bases without inventing unknown labels', () => {
+  assert.equal(costCategoryLabel('DestinationCharge'), 'Destino')
+  assert.equal(costCategoryLabel('Flete'), 'Flete')
+  assert.equal(costCategoryLabel('OriginCharge'), 'Origen')
+  assert.equal(chargeBasisLabel('PerContainer'), 'Por contenedor')
+  assert.equal(chargeBasisLabel('PerShipment'), 'Por embarque')
+  assert.equal(chargeBasisLabel('PerDocument'), 'Por documento')
+  assert.equal(chargeBasisLabel('PerChargeableCbm'), 'Por CBM cobrable')
+  assert.equal(chargeBasisLabel('unknown'), 'Unidad por confirmar')
+})
+test('actions rely on server permission and save against snapshot revision', () => {
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  assert.match(view, /row\.validation\.canValidate/)
+  assert.match(view, /operationsApi\.saveCostCheck/)
+  assert.match(view, /commercialRevision: draft\.commercialRevision/)
+  assert.match(view, /label="Coincide"/)
+  assert.match(view, /label="No coincide"/)
+})
