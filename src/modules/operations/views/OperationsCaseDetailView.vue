@@ -28,7 +28,7 @@ import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
@@ -185,11 +185,11 @@ const followupText = ref('')
 const followupStatus = ref('IN_PROGRESS')
 const taskOpen = ref(false)
 const taskTarget = ref<CollaborationTask | null>(null)
-const taskStage = ref('')
+const taskTeamId = ref('')
 const taskTitle = ref('')
 const taskDetails = ref('')
 const taskTrigger = ref('MANUAL')
-const taskOrigin = computed(() => collaboration.value?.teams.some(t => t.departmentCode === 'COORDINACION_ORIGEN' && t.stageIds.includes(taskStage.value)))
+const taskOrigin = computed(() => collaboration.value?.teams.some(t => t.departmentCode === 'COORDINACION_ORIGEN' && t.id === taskTeamId.value))
 const triggerOptions = [{value:'MANUAL',label:'Manual'}, {value:'ORIGIN_WEIGHT_CONFIRMED',label:'Confirmación de peso real'}, {value:'ORIGIN_DATES_RECORDED',label:'Registro de fechas'}, {value:'ORIGIN_BOOKING_READY',label:'Booking listo'}, {value:'ORIGIN_DEPARTURE_CONFIRMED',label:'Salida confirmada'}]
 const cancellationTarget = ref<CollaborationTask | null>(null)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
@@ -197,19 +197,25 @@ const pendingSummaryTasks = computed(() => collaborationTasks.value.filter(isPen
 const checklistProgress = computed(() => operationsChecklistProgress(collaborationTasks.value))
 const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canNote).map(t => ({value:t.id,label:t.name})))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
-const managedStages = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).flatMap(t => t.stageIds.map(id => ({value:id,label:t.name + ' · ' + operationalDepartmentLabel(t.departmentCode)}))))
+const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
 const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
-const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && managedStages.value.some(s => s.value === task.caseStageId) && task.status === 'PENDING'
-const canCompleteTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!collaboration.value.editableStages.includes(task.caseStageId) && ['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)
+const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!taskTeam(task)?.canManage && task.status === 'PENDING'
+const canCompleteTask = (task: CollaborationTask) => {
+  const team = taskTeam(task)
+  if (!collaboration.value?.writable || !team?.canFollow || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
+  if (team.canManage) return true
+  const stages = task.caseStageId && team.stageIds.includes(task.caseStageId) ? [task.caseStageId] : team.stageIds
+  return stages.some(id => collaboration.value?.editableStages.includes(id))
+}
 const canFollowInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && !!collaboration.value.teams.some(t => t.id === instruction.teamId && t.canFollow)
 const instructionStatusOptions = [{value:'PENDING',label:'Pendiente'},{value:'IN_PROGRESS',label:'En proceso'},{value:'COMPLETED',label:'Completada'}]
 function resetCollaborationForms() {
   attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
   noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
-  taskStage.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
+  taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
 }
 watch(caseId, () => { collaboration.value = null; resetCollaborationForms() })
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
@@ -276,13 +282,13 @@ function saveFollowup() {
   return collaborationAction(id => operationsApi.collaborationFollowup(id,target.id,body), () => { followupTarget.value = null })
 }
 function openTask(task?: CollaborationTask) {
-  taskTarget.value = task || null; taskStage.value = task?.caseStageId || ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskTrigger.value = task?.automaticTrigger || 'MANUAL'; taskOpen.value = true
+  taskTarget.value = task || null; taskTeamId.value = task ? taskTeam(task)?.id || '' : ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskTrigger.value = task?.automaticTrigger || 'MANUAL'; taskOpen.value = true
 }
 function saveTask() {
-  const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), stageId = taskStage.value
-  if (!title || !stageId) return
+  const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), teamId = taskTeamId.value
+  if (!title || !teamId) return
   const automaticTrigger = taskOrigin.value && taskTrigger.value !== 'MANUAL' ? taskTrigger.value : null
-  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details,automaticTrigger}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),stageId,title,details,automaticTrigger}), () => { taskOpen.value = false })
+  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details,automaticTrigger}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),teamId,title,details,automaticTrigger}), () => { taskOpen.value = false })
 }
 function cancelTask() {
   const target = cancellationTarget.value
@@ -1196,13 +1202,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
     </DhModal>
     <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
       <div class="space-y-3">
-        <DhSelect v-model="taskStage" :options="managedStages" :disabled="!!taskTarget" label="Equipo responsable" />
+        <DhSelect v-model="taskTeamId" :options="managerOptions" :disabled="!!taskTarget" label="Equipo responsable" />
         <DhInput v-model="taskTitle" label="Actividad" :maxlength="200" />
         <DhTextarea v-model="taskDetails" label="Detalle" :rows="3" />
         <DhSelect v-if="taskOrigin" v-model="taskTrigger" :options="triggerOptions" label="Cumplimiento automático (opcional)" />
         <p class="text-xs text-[var(--dh-text-muted)]">El cumplimiento manual registra el usuario responsable. Las reglas automáticas usan eventos confirmados del trámite.</p>
       </div>
-      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskStage || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskTeamId || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
     </DhModal>
     <DhModal :open="!!cancellationTarget" title="Eliminar actividad" @close="!collaborationBusy && (cancellationTarget = null)">
       <p class="text-sm">Se retirará del checklist aplicable y se conservará el historial de auditoría. ¿Desea continuar?</p>
@@ -1478,9 +1484,10 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               </div>
               <progress class="h-2 w-full" :value="checklistProgress.percent" :max="100" aria-label="Progreso del checklist operativo" />
             </div>
-            <DhButton v-if="collaboration?.writable && managedStages.length" class="mb-2" :icon="Plus" label="Crear actividad" @click="openTask()" />
+            <DhButton v-if="collaboration?.writable && managerOptions.length" class="mb-2" :icon="Plus" label="Crear actividad" @click="openTask()" />
             <div v-for="task in collaborationTasks.filter(t => t.status !== 'CANCELLED')" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
               <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
+              <p v-if="taskTeam(task)" class="text-xs text-[var(--dh-text-muted)]">{{ taskTeam(task)?.name }}</p>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
               <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource === 'AUTOMATIC' ? 'Automático' : task.completionSource || 'Sin origen registrado' }}</p>
               <div class="mt-2 flex flex-wrap gap-2">

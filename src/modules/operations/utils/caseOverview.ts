@@ -78,3 +78,9 @@ export function commercialComparisonCounts(rows: ReadonlyArray<{ status: string 
     return counts
   }, { match: 0, changed: 0, unconfirmed: 0 })
 }
+
+/** Prefer explicit checklist ownership; older tasks continue to follow their existing stage. */
+export function collaborationTaskTeam<T extends {id:string;stageIds:readonly string[]}>(task:{ownerTeamId?:string|null;caseStageId:string|null},teams:readonly T[]):T|undefined {
+  return task.ownerTeamId ? teams.find(t => t.id === task.ownerTeamId) :
+    teams.find(t => task.caseStageId !== null && t.stageIds.includes(task.caseStageId))
+}
