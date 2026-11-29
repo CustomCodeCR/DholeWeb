@@ -351,6 +351,7 @@ onMounted(loadDashboard)
         <DhButton size="sm" :variant="opsReviewStatus === '' ? 'primary' : 'secondary'" label="Todas" @click="setOpsReviewStatus('')" />
         <DhBadge v-if="opsReviews" :label="`${opsReviews.total} solicitudes`" variant="neutral" />
         <DhButton size="sm" variant="ghost" label="Actualizar" :icon="RefreshCw" :loading="opsReviewLoading" @click="loadOperationsReviews" />
+        <DhButton v-if="auth.hasScope('pricing.rate.update')" size="sm" label="Revisar solicitudes" @click="router.push({ name: 'pricing-operations-reviews' })" />
       </div>
       <p v-if="opsReviewError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">{{ opsReviewError }}</p>
       <DhDataTable v-else :columns="opsReviewColumns" :rows="opsReviews?.items || []" :loading="opsReviewLoading" empty-text="No hay solicitudes de Operations en este estado.">
