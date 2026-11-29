@@ -484,6 +484,7 @@ const commercialLabel = computed(() => {
   if (confirmedHold.value) return 'HOLD · Trámite en espera'
   if (comparisonError.value) return 'No se pudo comparar'
   if (!comparison.value?.hasSnapshot) return 'Sin QUO comparable'
+  if (commercialSeverity.value === 'RED' && comparison.value.requiresFullRequotation) return 'Recotización integral requerida'
   if (commercialSeverity.value === 'RED') return comparison.value.currentReview?.status === 'REVIEWING'
     ? 'Recotización requerida' : comparison.value.currentReview?.status === 'REJECTED'
       ? 'Revisión rechazada · requiere atención' : 'Diferencias comerciales detectadas'
@@ -1218,7 +1219,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
           <DhInput v-model="checkActual" label="Costo real (monto total del rubro)" />
           <p class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
           <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" />
-          <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations. El envío a Pricing aún no está habilitado.</p>
+          <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations y se incluirá en la comparación comercial para la solicitud consolidada a Pricing.</p>
         </template>
         <p v-if="checkError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ checkError }}</p>
       </div>
@@ -1661,6 +1662,10 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <template #cell-status="{ row }"><DhBadge :variant="comparisonStatusVariant(row.status)">{{ comparisonStatusLabel(row.status) }}</DhBadge></template>
             </DhDataTable>
             <p class="mt-3 text-xs text-[var(--dh-text-muted)]">La ausencia de un dato no equivale a un cambio confirmado. El peso y volumen se comparan en unidades normalizadas.</p>
+            <div v-if="comparison.requiresFullRequotation" class="mb-3 flex flex-wrap items-center gap-2" role="alert">
+              <DhBadge variant="danger">Recotización integral requerida</DhBadge>
+              <p class="text-sm">Cambio de condiciones de la operación o múltiples costos. La alerta continúa hasta conciliar la revisión comercial.</p>
+            </div>
             <div v-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2"><DhBadge :variant="comparison.currentReview.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'success' : comparison.currentReview.status === 'REJECTED' ? 'danger' : 'warning'">{{ statusLabel(comparison.currentReview.status) }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(comparison.currentReview.requestedAtUtc) }}</span></div>
               <p class="mt-1 break-words text-sm">{{ comparison.currentReview.reason }}</p>
@@ -1668,7 +1673,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
             <div v-else-if="comparison.canRequest && discrepancyCount" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <p class="text-sm font-semibold">Solicitud de modificación a Pricing · {{ record.idtra }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán {{ discrepancyCount }} diferencias confirmadas, con los valores de la QUO y del trámite. No se cambiarán los importes automáticamente.</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán juntas {{ discrepancyCount }} diferencias confirmadas, incluyendo los costos conciliados autorizados y los cambios de operación. La QUO aceptada no se modificará automáticamente.</p>
               <DhTextarea v-model="reviewComment" label="Justificación de la revisión comercial" placeholder="Explique por qué cambian las condiciones de la operación." :rows="3" />
               <p class="text-xs text-[var(--dh-text-muted)]">{{ reviewComment.trim().length }} / 300 caracteres</p>
               <div v-if="reviewDraftChanged" class="flex flex-wrap items-center gap-2" role="alert"><p class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice la comparación antes de enviar.</p><DhButton variant="secondary" size="sm" label="Actualizar comparación" :loading="loading" @click="load()" /></div>
