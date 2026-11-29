@@ -129,6 +129,7 @@ export interface OperationsCaseTabsV2 {
   caseId: string
   contractVersion: 2
   tabs: Array<{ code: OperationsTabCodeV2; accessLevel: OperationsTabLevel }>
+  destinationStages?: Array<{ stageId: string; countryCode: string; stageStatus: string }>
 }
 export interface OperationsCaseWorkspace {
   caseId: string

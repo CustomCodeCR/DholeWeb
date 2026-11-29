@@ -45,7 +45,7 @@ const isAvailable = ref(true)
 const showAdvanced = ref(false)
 const removingMemberId = ref('')
 
-const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'FINANZAS']
+const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'FINANZAS']
 const catalogKeys: Record<string, string> = {
   'Aperturas': 'aperture',
   'Origen · Estados Unidos': 'usa',

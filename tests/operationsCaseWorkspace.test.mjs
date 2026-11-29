@@ -25,12 +25,15 @@ test('Trámites is the single entry point for manual creation and searchable cas
   assert.match(router, /path: 'operations\/cases\/:id'/)
   assert.match(router, /redirect: \{ name: 'operations-cases' \}/)
 })
-test('full IDTRA uses eight tabs, backend ACL and version-controlled edits', () => {
+test('full IDTRA uses six tabs, backend ACL and version-controlled edits', () => {
   const details = source('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = source('src/modules/operations/services/operationsApi.ts')
   const validation = source('src/modules/operations/components/OperationsApertureValidationPanel.vue')
-  for (const tab of ['RESUMEN','QUO','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','PANAMA','COSTA_RICA','FINANZAS'])
-    assert.ok(details.includes(`code: '${tab}'`), tab)
+  const navigation = details.slice(details.indexOf('const tabs: Array'), details.indexOf('const modalityOptions'))
+  assert.deepEqual([...navigation.matchAll(/code: '([A-Z_]+)'/g)].map(x => x[1]), ['RESUMEN','QUO','DOCUMENTACION','COORDINACION_ORIGEN','TRANSITO','DESTINO'])
+  assert.match(details, /operationsApi\.caseTabsV2/)
+  assert.match(details, /destinationStageSections/)
+  assert.match(details, /protectedDocumentGroups/)
   assert.match(details, /disabled: level\(tab\.code\) === 'LOCKED'/)
   assert.match(details, /<DhTabs :model-value="selectedTab"/)
   assert.match(details, /if \(!tab \|\| level\(tab\.code\) === 'LOCKED'/)

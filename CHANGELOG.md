@@ -1,5 +1,10 @@
 ## [1.147.0] - 2026-11-28 (unpublished candidate)
 
+## [1.148.0] - 2026-11-28
+
+- Navegación unificada de trámites, destinos autorizados por país y documentación por área con componentes DH existentes. Candidato pendiente de CI y staging.
+
+
 - Operations origin workflow, protected document and itinerary previews, configurable transition checklist and realtime reconciliation using shared DH components. QA and staging pending; not released.
 
 ## [1.146.5] - 2026-11-27
