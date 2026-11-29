@@ -5,6 +5,6 @@
   "version": "1.150.0",
   "ecosystemVersion": "1.150.0",
   "releaseId": "DH-20261129-OPERATIONS-QUO-RECONCILIATION",
-  "releaseStatus": "candidate-incomplete-no-merge",
+  "releaseStatus": "candidate-ci-staging-pending",
   "businessReleaseId": "DH-20261129-OPERATIONS-QUO-RECONCILIATION"
 }
