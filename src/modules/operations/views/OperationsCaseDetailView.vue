@@ -7,9 +7,9 @@ import {
   ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3,
 } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, type DhTableColumn } from '@/shared/components/molecules'
-import { DhPageHeader } from '@/shared/components/organisms'
+import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { NotificationsService } from '@/core/services/notificationsService'
@@ -19,6 +19,7 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
+  type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -167,8 +168,89 @@ const openingSections = computed(() => {
 })
 
 const workspace = ref<OperationsCaseWorkspace | null>(null)
-const pendingSummaryTasks = computed(() => (workspace.value?.tasks || []).filter(isPendingOperationsTask))
-const checklistProgress = computed(() => operationsChecklistProgress(workspace.value?.tasks || []))
+const collaboration = ref<OperationsCollaboration | null>(null)
+const collaborationError = ref('')
+const collaborationBusy = ref(false)
+const noteTeam = ref('')
+const teamNote = ref('')
+const instructionOpen = ref(false)
+const instructionText = ref('')
+const instructionTeams = ref<string[]>([])
+const followupTarget = ref<CollaborationInstruction | null>(null)
+const followupText = ref('')
+const followupStatus = ref('IN_PROGRESS')
+const taskOpen = ref(false)
+const taskTarget = ref<CollaborationTask | null>(null)
+const taskStage = ref('')
+const taskTitle = ref('')
+const taskDetails = ref('')
+const cancellationTarget = ref<CollaborationTask | null>(null)
+const collaborationTasks = computed(() => collaboration.value?.tasks || [])
+const pendingSummaryTasks = computed(() => collaborationTasks.value.filter(isPendingOperationsTask))
+const checklistProgress = computed(() => operationsChecklistProgress(collaborationTasks.value))
+const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canNote).map(t => ({value:t.id,label:t.name})))
+const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
+const managedStages = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).flatMap(t => t.stageIds.map(id => ({value:id,label:t.name + ' · ' + operationalDepartmentLabel(t.departmentCode)}))))
+const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
+const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
+const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
+const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && managedStages.value.some(s => s.value === task.caseStageId) && task.status === 'PENDING'
+const canCompleteTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!collaboration.value.editableStages.includes(task.caseStageId) && ['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)
+const canFollowInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && !!collaboration.value.teams.some(t => t.id === instruction.teamId && t.canFollow)
+const instructionStatusOptions = [{value:'PENDING',label:'Pendiente'},{value:'IN_PROGRESS',label:'En proceso'},{value:'COMPLETED',label:'Completada'}]
+function resetCollaborationForms() {
+  noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
+  followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
+  taskStage.value = ''; taskTitle.value = ''; taskDetails.value = ''; cancellationTarget.value = null
+}
+watch(caseId, () => { collaboration.value = null; resetCollaborationForms() })
+async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
+  const id = caseId.value
+  if (!id || collaborationBusy.value || !collaboration.value?.writable) return
+  collaborationBusy.value = true; collaborationError.value = ''
+  try {
+    await action(id)
+    if (caseId.value !== id || !collaboration.value) return
+    done?.()
+    const response = await operationsApi.collaboration(id)
+    if (caseId.value === id && collaboration.value) collaboration.value = response
+  } catch { if (caseId.value === id) collaborationError.value = 'No se pudo guardar. Actualice el expediente y verifique los permisos.' }
+  finally { collaborationBusy.value = false }
+}
+function saveTeamNote() {
+  if (!noteTeam.value || !teamNote.value.trim()) return
+  const body = {requestId:crypto.randomUUID(),teamId:noteTeam.value,body:teamNote.value.trim()}
+  return collaborationAction(id => operationsApi.collaborationNote(id,body), () => { teamNote.value = '' })
+}
+function saveInstruction() {
+  if (!instructionText.value.trim() || !instructionTeams.value.length) return
+  const body = {requestId:crypto.randomUUID(),teamIds:[...instructionTeams.value],body:instructionText.value.trim()}
+  return collaborationAction(id => operationsApi.collaborationInstruction(id,body), () => { instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = [] })
+}
+function openFollowup(instruction: CollaborationInstruction) {
+  followupTarget.value = instruction; followupText.value = ''; followupStatus.value = instruction.status
+}
+function saveFollowup() {
+  const target = followupTarget.value
+  if (!target || !followupText.value.trim()) return
+  const body = {requestId:crypto.randomUUID(),expectedVersion:target.version,body:followupText.value.trim(),status:followupStatus.value}
+  return collaborationAction(id => operationsApi.collaborationFollowup(id,target.id,body), () => { followupTarget.value = null })
+}
+function openTask(task?: CollaborationTask) {
+  taskTarget.value = task || null; taskStage.value = task?.caseStageId || ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskOpen.value = true
+}
+function saveTask() {
+  const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), stageId = taskStage.value
+  if (!title || !stageId) return
+  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),stageId,title,details}), () => { taskOpen.value = false })
+}
+function cancelTask() {
+  const target = cancellationTarget.value
+  if (target) return collaborationAction(id => operationsApi.cancelCollaborationTask(id,target.id,target.version), () => { cancellationTarget.value = null })
+}
+function completeTask(task: CollaborationTask) {
+  return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}))
+}
 const quoteSearch = ref('')
 const quoteCandidates = ref<OperationsQuoteSummary[]>([])
 const quoteSelection = ref('')
@@ -722,6 +804,10 @@ async function load(quiet = false) {
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
+    collaboration.value = null; collaborationError.value = ''
+    optional.push(operationsApi.collaboration(detail.id)
+      .then(x => { if (current === sequence && x.caseId === detail.id) collaboration.value = x })
+      .catch(() => { if (current === sequence) collaborationError.value = 'No se pudo consultar la colaboración del trámite.' }))
     itinerary.value = null
     destinationNavigation.value = null
     destinationNavigationError.value = false
@@ -918,6 +1004,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
     record.value = null; workspace.value = null; access.value = []
+    collaboration.value = null; resetCollaborationForms()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
@@ -962,12 +1049,41 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       <template #actions>
         <DhBadge v-if="record" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
+        <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
+        <DhButton v-if="collaboration?.writable && managerOptions.length" :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
         </RouterLink>
       </template>
     </DhPageHeader>
+    <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="instructionOpen" title="Instrucciones especiales" @close="!collaborationBusy && (instructionOpen = false)">
+      <div class="space-y-3">
+        <DhTextarea v-model="instructionText" label="Instrucción específica" :rows="4" />
+        <DhMultiSelect v-model="instructionTeams" :options="managerOptions" label="Equipos responsables" />
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!instructionText.trim() || !instructionTeams.length" label="Guardar instrucción" @click="saveInstruction" /></template>
+    </DhModal>
+    <DhModal :open="!!followupTarget" title="Registrar seguimiento" @close="!collaborationBusy && (followupTarget = null)">
+      <div class="space-y-3">
+        <DhTextarea v-model="followupText" label="Seguimiento" :rows="4" />
+        <DhSelect v-model="followupStatus" :options="instructionStatusOptions" label="Estado" />
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!followupText.trim()" label="Guardar seguimiento" @click="saveFollowup" /></template>
+    </DhModal>
+    <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
+      <div class="space-y-3">
+        <DhSelect v-model="taskStage" :options="managedStages" :disabled="!!taskTarget" label="Equipo responsable" />
+        <DhInput v-model="taskTitle" label="Actividad" :maxlength="200" />
+        <DhTextarea v-model="taskDetails" label="Detalle" :rows="3" />
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskStage || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
+    </DhModal>
+    <DhModal :open="!!cancellationTarget" title="Eliminar actividad" @close="!collaborationBusy && (cancellationTarget = null)">
+      <p class="text-sm">Se retirará del checklist aplicable y se conservará el historial de auditoría. ¿Desea continuar?</p>
+      <template #footer><DhButton :loading="collaborationBusy" label="Eliminar actividad" @click="cancelTask" /></template>
+    </DhModal>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</div>
     <div v-if="serverChangedWhileEditing" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-400">
       Otro usuario modificó el trámite. Actualice para revisar la nueva versión antes de guardar.
@@ -1058,25 +1174,37 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
           </DhCard>
           <DhCard padding="sm" title="Instrucciones especiales">
-            <p v-if="readable(openingData.observations)" class="whitespace-pre-wrap break-words text-sm">{{ readable(openingData.observations) }}</p>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">Sin observaciones especiales registradas en la apertura.</p>
+            <p v-if="readable(openingData.observations)" class="whitespace-pre-wrap break-words text-sm">Observaciones de apertura: {{ readable(openingData.observations) }}</p>
+            <div v-if="collaboration?.writable && managerOptions.length" class="my-2"><DhButton :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" /></div>
+            <p v-if="collaboration && !collaboration.instructions.length" class="text-sm text-[var(--dh-text-muted)]">Sin instrucciones asignadas a los equipos visibles.</p>
+            <div v-for="instruction in collaboration?.instructions || []" :key="instruction.id" class="border-b border-[var(--dh-border)] py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-semibold">{{ collabTeam(instruction.teamId) }}</p><DhBadge :variant="instruction.status === 'COMPLETED' ? 'success' : 'warning'">{{ statusLabel(instruction.status) }}</DhBadge></div>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ instruction.body }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(instruction.createdBy) }} · {{ dateLabel(instruction.createdAtUtc) }}</p>
+              <div v-for="item in instruction.followups" :key="item.id" class="mt-2 rounded-xl bg-[var(--dh-input)] p-2 text-sm">
+                <p class="whitespace-pre-wrap break-words">{{ item.body }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(item.status) }} · {{ collabName(item.createdBy) }} · {{ dateLabel(item.createdAtUtc) }}</p>
+              </div>
+              <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="openFollowup(instruction)" />
+            </div>
           </DhCard>
-          <DhCard padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
-            <template v-if="auth.hasScope('operations.internal-note.read') && workspace.stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN')">
-              <p v-if="notesUnavailable" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la bitácora con los permisos actuales.</p>
-              <template v-else>
-                <div v-if="canWriteNote" class="mb-3 space-y-2">
-                  <DhTextarea v-model="noteText" label="Nueva anotación" :rows="3" />
-                  <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
-                </div>
-                <div v-for="note in notes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
-                  <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
-                  <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
-                </div>
-                <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
-              </template>
+          <DhCard v-if="noteOptions.length || notesAccessGranted" padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
+            <div v-if="collaboration?.writable && noteOptions.length" class="mb-3 space-y-2">
+              <DhSelect v-model="noteTeam" :options="noteOptions" label="Equipo propietario" />
+              <DhTextarea v-model="teamNote" label="Nueva anotación" :rows="3" />
+              <DhButton :icon="Plus" label="Agregar nota" :loading="collaborationBusy" :disabled="!noteTeam || !teamNote.trim()" @click="saveTeamNote" />
+            </div>
+            <div v-for="note in collaboration?.notes || []" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
+              <p class="text-xs font-semibold">{{ collabTeam(note.ownerTeamId) }}</p>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
+            </div>
+            <template v-if="notesAccessGranted">
+              <div v-for="note in notes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
+                <p class="text-xs font-semibold">Origen · histórico</p><p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
+                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || 'Autor pendiente de consulta' }}</p>
+              </div>
             </template>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">Bitácora no disponible para esta etapa o perfil.</p>
+            <p v-if="!collaboration?.notes.length && !notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
           </DhCard>
           <DhCard padding="sm" title="Historial de notificaciones del cliente">
             <p v-if="!auth.hasScope('notifications.history.view')" class="text-sm text-[var(--dh-text-muted)]">Tu perfil no tiene permiso para consultar el historial de notificaciones.</p>
@@ -1217,12 +1345,18 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               </div>
               <progress class="h-2 w-full" :value="checklistProgress.percent" :max="100" aria-label="Progreso del checklist operativo" />
             </div>
-            <div v-for="task in workspace.tasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
+            <DhButton v-if="collaboration?.writable && managedStages.length" class="mb-2" :icon="Plus" label="Crear actividad" @click="openTask()" />
+            <div v-for="task in collaborationTasks.filter(t => t.status !== 'CANCELLED')" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
               <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
-              <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p><p class="text-xs text-[var(--dh-text-muted)]">Vence: {{ dateLabel(task.dueAtUtc) }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ responsibleName(task.assignedUserId) }}</p>
+              <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
+              <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource || 'Sin origen registrado' }}</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <DhButton v-if="canCompleteTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" :label="task.status === 'COMPLETED' ? 'Reabrir' : 'Marcar cumplida'" @click="completeTask(task)" />
+                <DhButton v-if="canManageTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" label="Modificar" @click="openTask(task)" />
+                <DhButton v-if="canManageTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" label="Eliminar" @click="cancellationTarget = task" />
+              </div>
             </div>
-            <p v-if="!workspace.tasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas.</p>
+            <p v-if="collaboration && !checklistProgress.total" class="text-sm text-[var(--dh-text-muted)]">No hay actividades aplicables registradas.</p>
           </DhCard>
           <DhCard v-if="auth.hasScope('operations.audit.read')" padding="sm" title="Historial y trazabilidad">
             <OperationsAuditTimeline :events="audit" :users="actors" empty-title="Sin movimientos" empty-description="Todavía no hay eventos registrados." />

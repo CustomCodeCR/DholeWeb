@@ -356,7 +356,22 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 function request<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
   return fetchClient<T>(path, { method, ...(body === undefined ? {} : { body }) })
 }
+export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
+export interface CollaborationNote { id: string; ownerTeamId: string | null; body: string; createdBy: string; createdAtUtc: string }
+export interface CollaborationFollowup { id: string; body: string; status: string; createdBy: string; createdAtUtc: string }
+export interface CollaborationInstruction extends CollaborationFollowup { groupId: string; teamId: string; version: number; followups: CollaborationFollowup[] }
+export interface CollaborationTask { id: string; caseStageId: string; title: string; details: string | null; status: string; completedAtUtc: string | null; completedBy: string | null; completionSource: string | null; version: number }
+export interface OperationsCollaboration { caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; writable: boolean }
+const collaborationPath = (id: string) => `/api/operations/cases/${id}/collaboration`
 export const operationsApi = {
+  collaboration: (id: string) => request<OperationsCollaboration>(collaborationPath(id)),
+  collaborationNote: (id: string, body: { requestId: string; teamId: string; body: string }) => request<unknown>(collaborationPath(id) + '/notes', 'POST', body),
+  collaborationInstruction: (id: string, body: { requestId: string; teamIds: string[]; body: string }) => request<unknown>(collaborationPath(id) + '/instructions', 'POST', body),
+  collaborationFollowup: (id: string, instructionId: string, body: { requestId: string; expectedVersion: number; body: string; status: string }) => request<unknown>(collaborationPath(id) + '/instructions/' + instructionId + '/followups', 'POST', body),
+  collaborationTask: (id: string, body: { requestId: string; stageId: string; title: string; details: string }) => request<unknown>(collaborationPath(id) + '/tasks', 'POST', body),
+  editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
+  cancelCollaborationTask: (id: string, taskId: string, version: number) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/' + version, 'DELETE'),
+  completeCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; completed: boolean }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/completion', 'POST', body),
   idtraSequence: () => request<{ nextNumber: number }>('/api/operations/idtra-sequence'),
   configureIdtraSequence: (nextNumber: number, expectedNextNumber: number, reason: string) =>
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
