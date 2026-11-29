@@ -7,9 +7,9 @@ import {
   ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3,
 } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, type DhTableColumn } from '@/shared/components/molecules'
-import { DhPageHeader } from '@/shared/components/organisms'
+import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { NotificationsService } from '@/core/services/notificationsService'
@@ -19,14 +19,16 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
+  type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
+import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch } from '../utils/originPlanningPatch'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
@@ -167,7 +169,128 @@ const openingSections = computed(() => {
 })
 
 const workspace = ref<OperationsCaseWorkspace | null>(null)
-const pendingSummaryTasks = computed(() => (workspace.value?.tasks || []).filter(isPendingOperationsTask))
+const collaboration = ref<OperationsCollaboration | null>(null)
+const collaborationError = ref('')
+const collaborationBusy = ref(false)
+const noteTeam = ref('')
+const teamNote = ref('')
+const attachmentTarget = ref<CollaborationNote | null>(null)
+const queuedFiles = ref<File[]>([])
+const attachmentRegistration = ref<{ noteId: string; fileId: string } | null>(null)
+const instructionOpen = ref(false)
+const instructionText = ref('')
+const instructionTeams = ref<string[]>([])
+const followupTarget = ref<CollaborationInstruction | null>(null)
+const followupText = ref('')
+const followupStatus = ref('IN_PROGRESS')
+const taskOpen = ref(false)
+const taskTarget = ref<CollaborationTask | null>(null)
+const taskStage = ref('')
+const taskTitle = ref('')
+const taskDetails = ref('')
+const taskTrigger = ref('MANUAL')
+const taskOrigin = computed(() => collaboration.value?.teams.some(t => t.departmentCode === 'COORDINACION_ORIGEN' && t.stageIds.includes(taskStage.value)))
+const triggerOptions = [{value:'MANUAL',label:'Manual'}, {value:'ORIGIN_WEIGHT_CONFIRMED',label:'Confirmación de peso real'}, {value:'ORIGIN_DATES_RECORDED',label:'Registro de fechas'}, {value:'ORIGIN_BOOKING_READY',label:'Booking listo'}, {value:'ORIGIN_DEPARTURE_CONFIRMED',label:'Salida confirmada'}]
+const cancellationTarget = ref<CollaborationTask | null>(null)
+const collaborationTasks = computed(() => collaboration.value?.tasks || [])
+const pendingSummaryTasks = computed(() => collaborationTasks.value.filter(isPendingOperationsTask))
+const checklistProgress = computed(() => operationsChecklistProgress(collaborationTasks.value))
+const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canNote).map(t => ({value:t.id,label:t.name})))
+const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
+const managedStages = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).flatMap(t => t.stageIds.map(id => ({value:id,label:t.name + ' · ' + operationalDepartmentLabel(t.departmentCode)}))))
+const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
+const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
+const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
+const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && managedStages.value.some(s => s.value === task.caseStageId) && task.status === 'PENDING'
+const canCompleteTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!collaboration.value.editableStages.includes(task.caseStageId) && ['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)
+const canFollowInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && !!collaboration.value.teams.some(t => t.id === instruction.teamId && t.canFollow)
+const instructionStatusOptions = [{value:'PENDING',label:'Pendiente'},{value:'IN_PROGRESS',label:'En proceso'},{value:'COMPLETED',label:'Completada'}]
+function resetCollaborationForms() {
+  attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
+  noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
+  followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
+  taskStage.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
+}
+watch(caseId, () => { collaboration.value = null; resetCollaborationForms() })
+async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
+  const id = caseId.value
+  const current = sequence
+  if (!id || collaborationBusy.value || !collaboration.value?.writable) return
+  collaborationBusy.value = true; collaborationError.value = ''
+  try {
+    await action(id)
+    if (caseId.value !== id || record.value?.id !== id) return
+    done?.()
+    const response = await operationsApi.collaboration(id)
+    if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
+  } catch { if (caseId.value === id) collaborationError.value = 'No se pudo guardar. Actualice el expediente y verifique los permisos.' }
+  finally { collaborationBusy.value = false }
+}
+function saveTeamNote() {
+  if (!noteTeam.value || !teamNote.value.trim()) return
+  const body = {requestId:crypto.randomUUID(),teamId:noteTeam.value,body:teamNote.value.trim()}
+  return collaborationAction(id => operationsApi.collaborationNote(id,body), () => { teamNote.value = '' })
+}
+function openAttachments(note: CollaborationNote) {
+  attachmentTarget.value = note; queuedFiles.value = []; attachmentRegistration.value = null
+}
+function queueAttachments(files: File[]) {
+  queuedFiles.value = [...queuedFiles.value, ...files].slice(0, 10)
+}
+function saveAttachments() {
+  const note = attachmentTarget.value
+  if (!note || (!queuedFiles.value.length && !attachmentRegistration.value)) return
+  return collaborationAction(async id => {
+    while (caseId.value === id && (queuedFiles.value.length || attachmentRegistration.value)) {
+      if (!attachmentRegistration.value) {
+        const file = queuedFiles.value[0]
+        if (!file) break
+        const uploaded = await StorageService.uploadProtectedOperationsDocument(note.id, file)
+        if (caseId.value !== id || record.value?.id !== id) return
+        attachmentRegistration.value = {noteId:note.id,fileId:uploaded.id}
+      }
+      const pending = attachmentRegistration.value
+      if (!pending || pending.noteId !== note.id) return
+      await operationsApi.registerCollaborationAttachment(id,note.id,pending.fileId)
+      if (caseId.value !== id || record.value?.id !== id) return
+      attachmentRegistration.value = null; queuedFiles.value = queuedFiles.value.slice(1)
+    }
+  }, () => { attachmentTarget.value = null; queuedFiles.value = [] })
+}
+async function downloadNoteAttachment(note: CollaborationNote, attachment: CollaborationAttachment) {
+  try { await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName) }
+  catch { collaborationError.value = 'No se pudo descargar el documento privado autorizado.' }
+}
+function saveInstruction() {
+  if (!instructionText.value.trim() || !instructionTeams.value.length) return
+  const body = {requestId:crypto.randomUUID(),teamIds:[...instructionTeams.value],body:instructionText.value.trim()}
+  return collaborationAction(id => operationsApi.collaborationInstruction(id,body), () => { instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = [] })
+}
+function openFollowup(instruction: CollaborationInstruction) {
+  followupTarget.value = instruction; followupText.value = ''; followupStatus.value = instruction.status
+}
+function saveFollowup() {
+  const target = followupTarget.value
+  if (!target || !followupText.value.trim()) return
+  const body = {requestId:crypto.randomUUID(),expectedVersion:target.version,body:followupText.value.trim(),status:followupStatus.value}
+  return collaborationAction(id => operationsApi.collaborationFollowup(id,target.id,body), () => { followupTarget.value = null })
+}
+function openTask(task?: CollaborationTask) {
+  taskTarget.value = task || null; taskStage.value = task?.caseStageId || ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskTrigger.value = task?.automaticTrigger || 'MANUAL'; taskOpen.value = true
+}
+function saveTask() {
+  const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), stageId = taskStage.value
+  if (!title || !stageId) return
+  const automaticTrigger = taskOrigin.value && taskTrigger.value !== 'MANUAL' ? taskTrigger.value : null
+  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details,automaticTrigger}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),stageId,title,details,automaticTrigger}), () => { taskOpen.value = false })
+}
+function cancelTask() {
+  const target = cancellationTarget.value
+  if (target) return collaborationAction(id => operationsApi.cancelCollaborationTask(id,target.id,target.version), () => { cancellationTarget.value = null })
+}
+function completeTask(task: CollaborationTask) {
+  return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}))
+}
 const quoteSearch = ref('')
 const quoteCandidates = ref<OperationsQuoteSummary[]>([])
 const quoteSelection = ref('')
@@ -501,24 +624,86 @@ const actors = ref<OperationsUser[]>([])
 const accountName = ref('')
 const accountDetails = ref<Record<string, unknown>>({})
 const notesUnavailable = ref(false)
+const notesAccessGranted = ref(false)
 const notificationHistory = ref<NotificationMessageDto[]>([])
 const notificationHistoryUnavailable = ref(false)
 const notificationHistoryTruncated = ref(false)
+const customerHistory = ref<CustomerNotificationHistory|null>(null)
+const customerDialog = ref(false)
+const customerDraft = ref<{requestId:string;expectedVersion:number;statusCode:string;label:string}|null>(null)
+const customerContactIds = ref<string[]>([])
+const customerFiles = ref<File[]>([])
+const customerBusy = ref(false)
+const customerError = ref('')
+const customerSuccess = ref('')
+const customerContactOptions = computed(() => contacts.value.filter(c => c.email?.trim()).map(c=>({value:c.id,label:c.name || c.email || c.id,description:c.email || ''})))
 const customerNotificationRows = computed(() => {
-  const emails = new Set(contacts.value.map(contact => contact.email?.trim().toLowerCase()).filter(Boolean))
-  return notificationHistory.value.flatMap(message => {
-    // Case-scoped history includes internal assignment emails. Only external,
-    // known operational CRM addresses are presented as customer communications.
-    if (message.channel !== 'Email' || ['operations.aperture.validation.assigned','operations.origin.assigned'].includes(message.notificationType)) return []
-    return message.recipients.filter(recipient => !recipient.userId && emails.has(recipient.address.trim().toLowerCase())).map(recipient => {
-      const attempts = message.deliveryAttempts.filter(attempt => attempt.notificationRecipientId === recipient.id)
-      const delivered = attempts.some(attempt => attempt.succeeded)
-      return { id: message.id + ':' + recipient.id, subject: message.subject || 'Notificación sin asunto', address: recipient.address,
-        date: message.sentAtUtc || message.createdAtUtc, status: delivered ? 'Enviada' : message.status === 'Sent' ? 'Envío sin confirmación individual' : message.status,
-        delivered }
+  const snapshots = customerHistory.value?.items || []
+  return snapshots.map(row => {
+    const delivery = notificationHistory.value.find(n => n.id === row.notificationId && n.notificationType === 'operations.customer.status')
+    const recipients = row.recipients.map(recipient => {
+      const target = delivery?.recipients.find(r => r.address.trim().toLowerCase() === recipient.address.trim().toLowerCase())
+      const attempts = delivery?.deliveryAttempts.filter(a => a.notificationRecipientId === target?.id) || []
+      const sent = attempts.filter(a => a.succeeded).sort((a,b)=>b.completedAtUtc.localeCompare(a.completedAtUtc))[0]
+      return {...recipient, delivered:!!sent, date:sent?.completedAtUtc || null, status:sent ? 'Enviada' : delivery?.status === 'Sent' ? 'Sin confirmación individual' : delivery?.status || 'Sin confirmación de envío'}
     })
+    return {...row, recipients}
   })
 })
+watch(caseId, () => { customerHistory.value = null; customerDialog.value = false; customerDraft.value = null; customerFiles.value = []; customerError.value = ''; customerSuccess.value = ''; notificationHistory.value = [] })
+async function refreshCustomerDeliveries(id = caseId.value, current = sequence) {
+  if (!id || !auth.hasScope('notifications.history.view')) return
+  notificationHistoryUnavailable.value = false
+  try {
+    const result: NotificationMessageDto[] = []
+    let total = 0
+    for (let page=1;page<=10;page++) {
+      const response = await NotificationsService.historyByEntity('OperationsCase',id,page,50)
+      if (caseId.value !== id || sequence !== current) return
+      result.push(...response.items)
+      total = response.totalCount ?? result.length
+      if (result.length >= total || !response.items.length) break
+    }
+    notificationHistory.value = result
+    notificationHistoryTruncated.value = total > result.length
+  } catch { if (caseId.value === id && current === sequence) notificationHistoryUnavailable.value = true }
+}
+function openCustomerNotification() {
+  const state = customerHistory.value?.state, detail = record.value
+  if (!state || !detail || !customerHistory.value?.canSend) return
+  customerDraft.value = {requestId:crypto.randomUUID(),expectedVersion:detail.version,statusCode:state.code,label:state.label}
+  customerContactIds.value = customerContactOptions.value.filter(c => selectedContacts.value.has(c.value)).map(c=>c.value)
+  customerFiles.value = []; customerError.value = ''; customerSuccess.value = ''; customerDialog.value = true
+}
+function queueCustomerFiles(files:File[]) {
+  const next = [...customerFiles.value,...files]
+  if (next.length > 10 || next.reduce((n,f)=>n+f.size,0)>5*1024*1024) { customerError.value = 'Máximo 10 documentos PDF y 5 MiB en total.'; return }
+  customerFiles.value = next; customerError.value = ''
+}
+function fileBase64(file:File):Promise<string> {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+    reader.readAsDataURL(file)
+  })
+}
+async function sendCustomerNotification() {
+  const draft = customerDraft.value, id = caseId.value
+  if (!draft || !id || customerBusy.value || !customerContactIds.value.length) return
+  customerBusy.value = true; customerError.value = ''
+  try {
+    const attachments = await Promise.all(customerFiles.value.map(async file=>({fileName:file.name,contentBase64:await fileBase64(file)})))
+    if (caseId.value !== id) return
+    await operationsApi.sendCustomerNotification(id,{requestId:draft.requestId,expectedVersion:draft.expectedVersion,statusCode:draft.statusCode,contactIds:[...customerContactIds.value],attachments})
+    if (caseId.value !== id) return
+    customerDialog.value = false; customerDraft.value = null; customerFiles.value = []
+    customerSuccess.value = 'Solicitud registrada en la cola. El envío se confirma en el historial de entregas.'
+    const history = await operationsApi.customerNotifications(id)
+    if (caseId.value === id) {customerHistory.value = history; await refreshCustomerDeliveries(id)}
+  } catch { if (caseId.value === id) customerError.value = 'No se pudo confirmar la solicitud. Verifique permisos, versión y contactos antes de reintentar.' }
+  finally { customerBusy.value = false }
+}
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
 const currentResponsibility = computed(() => workspace.value?.stages.find(s =>
@@ -652,8 +837,7 @@ const currentTasks = computed(() =>
 const currentMilestones = computed(() =>
   workspace.value?.milestones.filter(m => currentStage.value && m.caseStageId === currentStage.value.id) ?? [])
 const canWriteNote = computed(() =>
-  level('COORDINACION_ORIGEN') === 'EDITABLE' &&
-  auth.hasScope('operations.internal-note.create'))
+  notesAccessGranted.value && auth.hasScope('operations.internal-note.create'))
 const isoValid = (code: string | null) => !code?.trim() || /^[A-Z]{2}$/i.test(code.trim())
 const validEdit = computed(() => (
   edit.value.modalityCode &&
@@ -721,6 +905,10 @@ async function load(quiet = false) {
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
+    collaboration.value = null; collaborationError.value = ''
+    optional.push(operationsApi.collaboration(detail.id)
+      .then(x => { if (current === sequence && x.caseId === detail.id) collaboration.value = x })
+      .catch(() => { if (current === sequence) collaborationError.value = 'No se pudo consultar la colaboración del trámite.' }))
     itinerary.value = null
     destinationNavigation.value = null
     destinationNavigationError.value = false
@@ -773,6 +961,7 @@ async function load(quiet = false) {
       .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
       .catch(() => { if (current === sequence) protectedDocumentsError.value = true }))
     notes.value = []
+    notesAccessGranted.value = false
     audit.value = []
     actors.value = []
     accountName.value = ''
@@ -781,9 +970,9 @@ async function load(quiet = false) {
     notificationHistory.value = []
     notificationHistoryUnavailable.value = false
     notificationHistoryTruncated.value = false
-    if (auth.hasScope('notifications.history.view')) optional.push(NotificationsService.historyByEntity('OperationsCase', detail.id, 1, 50)
-      .then(x => { if (current === sequence) { notificationHistory.value = x.items; notificationHistoryTruncated.value = (x.totalCount ?? x.items.length) > x.items.length } })
-      .catch(() => { if (current === sequence) notificationHistoryUnavailable.value = true }))
+    customerHistory.value = null
+    optional.push(operationsApi.customerNotifications(detail.id).then(x=>{if(current===sequence && x.caseId===detail.id) customerHistory.value=x}).catch(()=>{if(current===sequence) customerError.value='No se pudo consultar el historial del cliente.'}))
+    optional.push(refreshCustomerDeliveries(detail.id,current))
     clientExecutiveName.value = ''
     responsibleNames.value = { ...(work.people || {}) }
     optional.push(loadResponsibleNames([
@@ -818,7 +1007,7 @@ async function load(quiet = false) {
         .catch(() => { if (current === sequence) carrierSyncUnavailable.value = true }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
-      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) notes.value = x }).catch(() => { if (current === sequence) notesUnavailable.value = true }))
+      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) { notes.value = x; notesAccessGranted.value = true } }).catch(() => { if (current === sequence) { notesUnavailable.value = true; notesAccessGranted.value = false } }))
     if (auth.hasScope('operations.audit.read')) optional.push(
       operationsApi.caseAudit(caseId.value).then(async x => {
         if (current !== sequence) return
@@ -895,11 +1084,15 @@ async function requestCommercialReview() {
 }
 async function addNote() {
   if (!record.value || !canWriteNote.value || !noteText.value.trim() || postingNote.value) return
+  const id = record.value.id
+  const current = sequence
   postingNote.value = true
   error.value = ''
   try {
-    await operationsApi.addCaseInternalNote(record.value.id, noteText.value.trim())
-    notes.value = await operationsApi.caseInternalNotes(record.value.id)
+    await operationsApi.addCaseInternalNote(id, noteText.value.trim())
+    const savedNotes = await operationsApi.caseInternalNotes(id)
+    if (current !== sequence || record.value?.id !== id || !notesAccessGranted.value) return
+    notes.value = savedNotes
     noteText.value = ''
     message.value = 'Nota privada registrada.'
   } catch (cause) {
@@ -912,8 +1105,9 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
     record.value = null; workspace.value = null; access.value = []
+    collaboration.value = null; resetCollaborationForms()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null
-    notes.value = []; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
+    notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
     protectedDocuments.value = null; origin.value = null; originProfile.value = null
@@ -956,12 +1150,64 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       <template #actions>
         <DhBadge v-if="record" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
+        <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
+        <DhButton v-if="collaboration?.writable && managerOptions.length" :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
         </RouterLink>
       </template>
     </DhPageHeader>
+    <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
+      <div class="space-y-3">
+        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos por carga" accept=".pdf,application/pdf" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = 'Solo se admiten archivos PDF.'" />
+        <div v-for="(file,index) in queuedFiles" :key="index" class="flex items-center justify-between gap-2 text-sm">
+          <span class="break-all">{{ file.name }}</span><DhButton variant="secondary" size="sm" label="Quitar" :disabled="collaborationBusy || !!attachmentRegistration" @click="queuedFiles = queuedFiles.filter((_,i) => i !== index)" />
+        </div>
+        <p v-if="attachmentRegistration" class="text-xs text-[var(--dh-text-muted)]">Archivo cargado; falta confirmar su asociación privada. Puede reintentar sin volver a subirlo.</p>
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!queuedFiles.length && !attachmentRegistration" label="Guardar adjuntos" @click="saveAttachments" /></template>
+    </DhModal>
+    <DhModal :open="instructionOpen" title="Instrucciones especiales" @close="!collaborationBusy && (instructionOpen = false)">
+      <div class="space-y-3">
+        <DhTextarea v-model="instructionText" label="Instrucción específica" :rows="4" />
+        <DhMultiSelect v-model="instructionTeams" :options="managerOptions" label="Equipos responsables" />
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!instructionText.trim() || !instructionTeams.length" label="Guardar instrucción" @click="saveInstruction" /></template>
+    </DhModal>
+    <DhModal :open="!!followupTarget" title="Registrar seguimiento" @close="!collaborationBusy && (followupTarget = null)">
+      <div class="space-y-3">
+        <DhTextarea v-model="followupText" label="Seguimiento" :rows="4" />
+        <DhSelect v-model="followupStatus" :options="instructionStatusOptions" label="Estado" />
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!followupText.trim()" label="Guardar seguimiento" @click="saveFollowup" /></template>
+    </DhModal>
+    <DhModal :open="customerDialog" title="Notificar estado al cliente" @close="!customerBusy && (customerDialog = false)">
+      <div class="space-y-3">
+        <p class="text-sm">Estado: <strong>{{ customerDraft?.label }}</strong></p>
+        <DhMultiSelect v-model="customerContactIds" :options="customerContactOptions" label="Contactos destinatarios" :disabled="customerBusy" />
+        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 documentos y 5 MiB en total" accept=".pdf,application/pdf" multiple :disabled="customerBusy" browse-label="Seleccionar archivos" @files="queueCustomerFiles" @rejected="customerError = 'Solo se admiten PDF.'" />
+        <div v-for="(file,index) in customerFiles" :key="index" class="flex items-center justify-between gap-2 text-sm"><span class="break-all">{{ file.name }}</span><DhButton variant="secondary" size="sm" label="Quitar" :disabled="customerBusy" @click="customerFiles=customerFiles.filter((_,i)=>i!==index)" /></div>
+        <p class="text-xs text-[var(--dh-text-muted)]">Al confirmar, el sistema solicitará el envío de un correo real a los contactos seleccionados, con estos adjuntos.</p>
+        <p v-if="customerError" role="alert" class="text-sm text-red-500">{{ customerError }}</p>
+      </div>
+      <template #footer><DhButton :loading="customerBusy" :disabled="!customerContactIds.length" label="Confirmar envío" @click="sendCustomerNotification" /></template>
+    </DhModal>
+    <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
+      <div class="space-y-3">
+        <DhSelect v-model="taskStage" :options="managedStages" :disabled="!!taskTarget" label="Equipo responsable" />
+        <DhInput v-model="taskTitle" label="Actividad" :maxlength="200" />
+        <DhTextarea v-model="taskDetails" label="Detalle" :rows="3" />
+        <DhSelect v-if="taskOrigin" v-model="taskTrigger" :options="triggerOptions" label="Cumplimiento automático (opcional)" />
+        <p class="text-xs text-[var(--dh-text-muted)]">El cumplimiento manual registra el usuario responsable. Las reglas automáticas usan eventos confirmados del trámite.</p>
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskStage || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
+    </DhModal>
+    <DhModal :open="!!cancellationTarget" title="Eliminar actividad" @close="!collaborationBusy && (cancellationTarget = null)">
+      <p class="text-sm">Se retirará del checklist aplicable y se conservará el historial de auditoría. ¿Desea continuar?</p>
+      <template #footer><DhButton :loading="collaborationBusy" label="Eliminar actividad" @click="cancelTask" /></template>
+    </DhModal>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</div>
     <div v-if="serverChangedWhileEditing" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-400">
       Otro usuario modificó el trámite. Actualice para revisar la nueva versión antes de guardar.
@@ -1052,37 +1298,58 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
           </DhCard>
           <DhCard padding="sm" title="Instrucciones especiales">
-            <p v-if="readable(openingData.observations)" class="whitespace-pre-wrap break-words text-sm">{{ readable(openingData.observations) }}</p>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">Sin observaciones especiales registradas en la apertura.</p>
+            <p v-if="readable(openingData.observations)" class="whitespace-pre-wrap break-words text-sm">Observaciones de apertura: {{ readable(openingData.observations) }}</p>
+            <div v-if="collaboration?.writable && managerOptions.length" class="my-2"><DhButton :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" /></div>
+            <p v-if="collaboration && !collaboration.instructions.length" class="text-sm text-[var(--dh-text-muted)]">Sin instrucciones asignadas a los equipos visibles.</p>
+            <div v-for="instruction in collaboration?.instructions || []" :key="instruction.id" class="border-b border-[var(--dh-border)] py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-semibold">{{ collabTeam(instruction.teamId) }}</p><DhBadge :variant="instruction.status === 'COMPLETED' ? 'success' : 'warning'">{{ statusLabel(instruction.status) }}</DhBadge></div>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ instruction.body }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(instruction.createdBy) }} · {{ dateLabel(instruction.createdAtUtc) }}</p>
+              <div v-for="item in instruction.followups" :key="item.id" class="mt-2 rounded-xl bg-[var(--dh-input)] p-2 text-sm">
+                <p class="whitespace-pre-wrap break-words">{{ item.body }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(item.status) }} · {{ collabName(item.createdBy) }} · {{ dateLabel(item.createdAtUtc) }}</p>
+              </div>
+              <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="openFollowup(instruction)" />
+            </div>
           </DhCard>
-          <DhCard padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
-            <template v-if="auth.hasScope('operations.internal-note.read') && workspace.stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN')">
-              <p v-if="notesUnavailable" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la bitácora con los permisos actuales.</p>
-              <template v-else>
-                <div v-if="canWriteNote" class="mb-3 space-y-2">
-                  <DhTextarea v-model="noteText" label="Nueva anotación" :rows="3" />
-                  <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
-                </div>
-                <div v-for="note in notes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
-                  <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
-                  <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
-                </div>
-                <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
-              </template>
-            </template>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">Bitácora no disponible para esta etapa o perfil.</p>
+          <DhCard v-if="noteOptions.length || collaboration?.notes.length" padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
+            <div v-if="collaboration?.writable && noteOptions.length" class="mb-3 space-y-2">
+              <DhSelect v-model="noteTeam" :options="noteOptions" label="Equipo propietario" />
+              <DhTextarea v-model="teamNote" label="Nueva anotación" :rows="3" />
+              <DhButton :icon="Plus" label="Agregar nota" :loading="collaborationBusy" :disabled="!noteTeam || !teamNote.trim()" @click="saveTeamNote" />
+            </div>
+            <div v-for="note in collaboration?.notes || []" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
+              <p class="text-xs font-semibold">{{ collabTeam(note.ownerTeamId) }}</p>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
+              <div v-for="attachment in note.attachments" :key="attachment.id" class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
+                <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
+              </div>
+              <DhButton v-if="note.ownerTeamId && collaboration?.writable && collaboration.attachmentsEnabled" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
+            </div>
+            <p v-if="!collaboration?.notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
           </DhCard>
           <DhCard padding="sm" title="Historial de notificaciones del cliente">
-            <p v-if="!auth.hasScope('notifications.history.view')" class="text-sm text-[var(--dh-text-muted)]">Tu perfil no tiene permiso para consultar el historial de notificaciones.</p>
-            <p v-else-if="notificationHistoryUnavailable || contactsError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo verificar el historial o los destinatarios de CRM.</p>
-            <template v-else>
-              <p v-if="!customerNotificationRows.length" class="text-sm text-[var(--dh-text-muted)]">No se encontraron correos del trámite dirigidos a los contactos operativos actuales.</p>
-              <div v-for="message in customerNotificationRows" :key="message.id" class="border-b border-[var(--dh-border)] py-3">
-                <div class="flex flex-wrap items-center justify-between gap-2"><p class="break-words text-sm font-semibold">{{ message.subject }}</p><DhBadge :variant="message.delivered ? 'success' : 'neutral'">{{ message.status }}</DhBadge></div>
-                <p class="break-all text-xs">{{ message.address }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ dateLabel(message.date) }}</p>
+            <div class="mb-3 flex flex-wrap gap-2">
+              <DhButton v-if="customerHistory?.canSend" size="sm" label="Notificar al cliente" @click="openCustomerNotification" />
+              <DhButton v-if="auth.hasScope('notifications.history.view')" size="sm" variant="secondary" label="Actualizar entregas" @click="refreshCustomerDeliveries()" />
+            </div>
+            <p v-if="customerSuccess" role="status" class="text-sm text-emerald-500">{{ customerSuccess }}</p>
+            <p v-if="customerError && !customerDialog" role="alert" class="text-sm text-red-500">{{ customerError }}</p>
+            <p v-if="!auth.hasScope('notifications.history.view') || notificationHistoryUnavailable" class="text-xs text-[var(--dh-text-muted)]">No se dispone de confirmación de entrega del servicio de notificaciones.</p>
+            <p v-if="customerHistory && !customerNotificationRows.length" class="text-sm text-[var(--dh-text-muted)]">No hay notificaciones de estado registradas.</p>
+            <div v-for="item in customerNotificationRows" :key="item.id" class="border-b border-[var(--dh-border)] py-3">
+              <p class="break-words text-sm font-semibold">{{ item.statusLabel }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Solicitud: {{ dateLabel(item.createdAtUtc) }}</p>
+              <div v-for="recipient in item.recipients" :key="recipient.id" class="mt-2">
+                <div class="flex flex-wrap items-center gap-2"><span class="break-all text-sm">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge></div>
+                <p class="break-all text-xs">{{ recipient.address }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">Envío: {{ recipient.date ? dateLabel(recipient.date) : 'No confirmado' }}</p>
               </div>
-              <p v-if="notificationHistoryTruncated" class="mt-2 text-xs text-[var(--dh-text-muted)]">Consulta limitada a los últimos 50 registros del trámite.</p>
-            </template>
+              <p v-if="item.attachments.length" class="mt-2 text-xs font-semibold">Documentos adjuntos</p>
+              <p v-for="(file,index) in item.attachments" :key="index" class="break-all text-xs">{{ file.fileName }}</p>
+            </div>
+            <p v-if="notificationHistoryTruncated" class="mt-2 text-xs text-[var(--dh-text-muted)]">Confirmaciones limitadas a los últimos 500 registros del trámite.</p>
           </DhCard>
           <DhCard padding="sm" title="Información logística" subtitle="Campos de apertura y datos del embarque">
             <div class="mb-4 border-b border-[var(--dh-border)] pb-3">
@@ -1203,13 +1470,26 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               </div>
             </template>
           </DhCard>
-          <DhCard padding="sm" title="Checklist operativo" :subtitle="pendingSummaryTasks.length + ' tareas pendientes de ' + workspace.tasks.length">
-            <div v-for="task in workspace.tasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
-              <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
-              <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p><p class="text-xs text-[var(--dh-text-muted)]">Vence: {{ dateLabel(task.dueAtUtc) }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ responsibleName(task.assignedUserId) }}</p>
+          <DhCard padding="sm" title="Checklist operativo" :subtitle="pendingSummaryTasks.length + ' tareas pendientes'">
+            <div class="mb-3 space-y-1">
+              <div class="flex items-center justify-between gap-2 text-xs text-[var(--dh-text-muted)]">
+                <span>{{ checklistProgress.completed }} de {{ checklistProgress.total }} actividades aplicables</span>
+                <span>{{ checklistProgress.percent }}%</span>
+              </div>
+              <progress class="h-2 w-full" :value="checklistProgress.percent" :max="100" aria-label="Progreso del checklist operativo" />
             </div>
-            <p v-if="!workspace.tasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas.</p>
+            <DhButton v-if="collaboration?.writable && managedStages.length" class="mb-2" :icon="Plus" label="Crear actividad" @click="openTask()" />
+            <div v-for="task in collaborationTasks.filter(t => t.status !== 'CANCELLED')" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm last:mb-0">
+              <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
+              <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
+              <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource === 'AUTOMATIC' ? 'Automático' : task.completionSource || 'Sin origen registrado' }}</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <DhButton v-if="canCompleteTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" :label="task.status === 'COMPLETED' ? 'Reabrir' : 'Marcar cumplida'" @click="completeTask(task)" />
+                <DhButton v-if="canManageTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" label="Modificar" @click="openTask(task)" />
+                <DhButton v-if="canManageTask(task)" size="sm" variant="secondary" :disabled="collaborationBusy" label="Eliminar" @click="cancellationTarget = task" />
+              </div>
+            </div>
+            <p v-if="collaboration && !checklistProgress.total" class="text-sm text-[var(--dh-text-muted)]">No hay actividades aplicables registradas.</p>
           </DhCard>
           <DhCard v-if="auth.hasScope('operations.audit.read')" padding="sm" title="Historial y trazabilidad">
             <OperationsAuditTimeline :events="audit" :users="actors" empty-title="Sin movimientos" empty-description="Todavía no hay eventos registrados." />
@@ -1551,14 +1831,14 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
             <p v-if="!currentMilestones.length" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && auth.hasScope('operations.internal-note.read') && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente.">
             <div v-if="canWriteNote" class="mb-4 space-y-2">
               <DhTextarea v-model="noteText" label="Nueva nota interna" :rows="3" placeholder="Registrar seguimiento operativo…" />
               <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
             </div>
             <div v-for="note in notes" :key="note.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="whitespace-pre-wrap text-sm">{{ note.body }}</p>
-              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }}</p>
+              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
             </div>
             <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
           </DhCard>

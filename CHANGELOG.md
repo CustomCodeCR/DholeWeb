@@ -1,3 +1,7 @@
+## [1.149.0] - 2026-11-28 (incomplete candidate)
+
+- Display progress of persisted applicable checklist tasks, show authorized Origin note authors, and avoid applying stale note responses after a case switch. Add DH modals and multi-select for team instructions, followups, team notes and editable manual checklist. Add shared DH drag-and-drop for private PDF note attachments, verified registration and protected download. Configure supported automatic checklist events and show independent customer status notification snapshots, recipient delivery confirmations and PDF attachments with explicit send confirmation. Staging and release validation pending; not released.
+
 ## [1.147.0] - 2026-11-28 (unpublished candidate)
 
 ## [1.148.0] - 2026-11-28
