@@ -1,3 +1,7 @@
+## [1.150.0] - 2026-11-29 (candidato incompleto; no integrar)
+
+- QUO de Operations: retirar columnas y resumen de venta e impuestos, conservar costos originales por moneda y reutilizar DhDataTable/DhCard. Conciliación por departamento, rubros adicionales, persistencia, Pricing, realtime y validación integral pendientes. Sin autorización de producción.
+
 ## [1.149.1] - 2026-11-29
 
 - Use the authorized team catalog for internal notes, special instructions and checklist activities, including teams not yet assigned to the case. Preserve DH selectors and display task ownership. CI/staging pending.
