@@ -58,7 +58,7 @@ async function loadOperationsReviews() {
   opsReviewError.value = ''
   try {
     const query = new URLSearchParams({ page: String(opsReviewPage.value), pageSize: '10', status: opsReviewStatus.value })
-    const result = await fetchClient<OperationsReviewPage>(`/api/pricing/operations-reviews/?${query}`)
+    const result = await fetchClient<OperationsReviewPage>(`/api/pricing/operations-reviews/?${query}`, { method: 'GET' })
     if (generation !== opsReviewSequence || user !== auth.userId || !canReadOpsReviews.value) return
     opsReviews.value = result
   } catch {
