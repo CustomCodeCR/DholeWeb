@@ -19,11 +19,12 @@ import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
-  type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction,
+  type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
+import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
@@ -173,6 +174,9 @@ const collaborationError = ref('')
 const collaborationBusy = ref(false)
 const noteTeam = ref('')
 const teamNote = ref('')
+const attachmentTarget = ref<CollaborationNote | null>(null)
+const queuedFiles = ref<File[]>([])
+const attachmentRegistration = ref<{ noteId: string; fileId: string } | null>(null)
 const instructionOpen = ref(false)
 const instructionText = ref('')
 const instructionTeams = ref<string[]>([])
@@ -199,6 +203,7 @@ const canCompleteTask = (task: CollaborationTask) => !!collaboration.value?.writ
 const canFollowInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && !!collaboration.value.teams.some(t => t.id === instruction.teamId && t.canFollow)
 const instructionStatusOptions = [{value:'PENDING',label:'Pendiente'},{value:'IN_PROGRESS',label:'En proceso'},{value:'COMPLETED',label:'Completada'}]
 function resetCollaborationForms() {
+  attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
   noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
   taskStage.value = ''; taskTitle.value = ''; taskDetails.value = ''; cancellationTarget.value = null
@@ -206,14 +211,15 @@ function resetCollaborationForms() {
 watch(caseId, () => { collaboration.value = null; resetCollaborationForms() })
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
   const id = caseId.value
+  const current = sequence
   if (!id || collaborationBusy.value || !collaboration.value?.writable) return
   collaborationBusy.value = true; collaborationError.value = ''
   try {
     await action(id)
-    if (caseId.value !== id || !collaboration.value) return
+    if (caseId.value !== id || record.value?.id !== id) return
     done?.()
     const response = await operationsApi.collaboration(id)
-    if (caseId.value === id && collaboration.value) collaboration.value = response
+    if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
   } catch { if (caseId.value === id) collaborationError.value = 'No se pudo guardar. Actualice el expediente y verifique los permisos.' }
   finally { collaborationBusy.value = false }
 }
@@ -221,6 +227,36 @@ function saveTeamNote() {
   if (!noteTeam.value || !teamNote.value.trim()) return
   const body = {requestId:crypto.randomUUID(),teamId:noteTeam.value,body:teamNote.value.trim()}
   return collaborationAction(id => operationsApi.collaborationNote(id,body), () => { teamNote.value = '' })
+}
+function openAttachments(note: CollaborationNote) {
+  attachmentTarget.value = note; queuedFiles.value = []; attachmentRegistration.value = null
+}
+function queueAttachments(files: File[]) {
+  queuedFiles.value = [...queuedFiles.value, ...files].slice(0, 10)
+}
+function saveAttachments() {
+  const note = attachmentTarget.value
+  if (!note || (!queuedFiles.value.length && !attachmentRegistration.value)) return
+  return collaborationAction(async id => {
+    while (caseId.value === id && (queuedFiles.value.length || attachmentRegistration.value)) {
+      if (!attachmentRegistration.value) {
+        const file = queuedFiles.value[0]
+        if (!file) break
+        const uploaded = await StorageService.uploadProtectedOperationsDocument(note.id, file)
+        if (caseId.value !== id || record.value?.id !== id) return
+        attachmentRegistration.value = {noteId:note.id,fileId:uploaded.id}
+      }
+      const pending = attachmentRegistration.value
+      if (!pending || pending.noteId !== note.id) return
+      await operationsApi.registerCollaborationAttachment(id,note.id,pending.fileId)
+      if (caseId.value !== id || record.value?.id !== id) return
+      attachmentRegistration.value = null; queuedFiles.value = queuedFiles.value.slice(1)
+    }
+  }, () => { attachmentTarget.value = null; queuedFiles.value = [] })
+}
+async function downloadNoteAttachment(note: CollaborationNote, attachment: CollaborationAttachment) {
+  try { await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName) }
+  catch { collaborationError.value = 'No se pudo descargar el documento privado autorizado.' }
 }
 function saveInstruction() {
   if (!instructionText.value.trim() || !instructionTeams.value.length) return
@@ -1058,6 +1094,16 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
+      <div class="space-y-3">
+        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos por carga" accept=".pdf,application/pdf" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = 'Solo se admiten archivos PDF.'" />
+        <div v-for="(file,index) in queuedFiles" :key="index" class="flex items-center justify-between gap-2 text-sm">
+          <span class="break-all">{{ file.name }}</span><DhButton variant="secondary" size="sm" label="Quitar" :disabled="collaborationBusy || !!attachmentRegistration" @click="queuedFiles = queuedFiles.filter((_,i) => i !== index)" />
+        </div>
+        <p v-if="attachmentRegistration" class="text-xs text-[var(--dh-text-muted)]">Archivo cargado; falta confirmar su asociación privada. Puede reintentar sin volver a subirlo.</p>
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!queuedFiles.length && !attachmentRegistration" label="Guardar adjuntos" @click="saveAttachments" /></template>
+    </DhModal>
     <DhModal :open="instructionOpen" title="Instrucciones especiales" @close="!collaborationBusy && (instructionOpen = false)">
       <div class="space-y-3">
         <DhTextarea v-model="instructionText" label="Instrucción específica" :rows="4" />
@@ -1187,7 +1233,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="openFollowup(instruction)" />
             </div>
           </DhCard>
-          <DhCard v-if="noteOptions.length || notesAccessGranted" padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
+          <DhCard v-if="noteOptions.length || collaboration?.notes.length" padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
             <div v-if="collaboration?.writable && noteOptions.length" class="mb-3 space-y-2">
               <DhSelect v-model="noteTeam" :options="noteOptions" label="Equipo propietario" />
               <DhTextarea v-model="teamNote" label="Nueva anotación" :rows="3" />
@@ -1197,14 +1243,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p class="text-xs font-semibold">{{ collabTeam(note.ownerTeamId) }}</p>
               <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
               <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
-            </div>
-            <template v-if="notesAccessGranted">
-              <div v-for="note in notes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
-                <p class="text-xs font-semibold">Origen · histórico</p><p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
-                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || 'Autor pendiente de consulta' }}</p>
+              <div v-for="attachment in note.attachments" :key="attachment.id" class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
+                <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
               </div>
-            </template>
-            <p v-if="!collaboration?.notes.length && !notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
+              <DhButton v-if="note.ownerTeamId && collaboration?.writable && collaboration.attachmentsEnabled" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
+            </div>
+            <p v-if="!collaboration?.notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
           </DhCard>
           <DhCard padding="sm" title="Historial de notificaciones del cliente">
             <p v-if="!auth.hasScope('notifications.history.view')" class="text-sm text-[var(--dh-text-muted)]">Tu perfil no tiene permiso para consultar el historial de notificaciones.</p>

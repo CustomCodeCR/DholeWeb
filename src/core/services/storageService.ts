@@ -159,6 +159,15 @@ export const StorageService = {
     downloadBlob(await this.getContent(file.id), file.fileName)
   },
 
+  async uploadProtectedOperationsDocument(ownerId: string, file: File): Promise<{ id: string; fileName: string }> {
+    const body = new FormData()
+    body.append('file', file)
+    const response = await callEndpoint<unknown>({
+      method: 'POST', path: '/api/v1/storage/operations-documents/' + encodeURIComponent(ownerId) + '/files', baseUrl: STORAGE_BASE_URL,
+    }, { body, isFormData: true })
+    return unwrapApiResponse<{ id: string; fileName: string }>(response as never)
+  },
+
   async downloadOperationsDocument(stageId: string, fileId: string, fileName: string): Promise<void> {
     const blob = await fetchBlobClient(
       `/api/v1/storage/operations-documents/${encodeURIComponent(stageId)}/files/${encodeURIComponent(fileId)}/content`,
