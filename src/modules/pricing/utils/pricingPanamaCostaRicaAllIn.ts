@@ -57,3 +57,47 @@ export function shouldUseFclPanamaCostaRicaAllIn(route: {
   }
   return Boolean(route.pod && (metadataCountryCode(route.pod) || [route.pod.code, route.pod.label, route.pod.value, route.pod.slug].some(value => Boolean(value?.trim()))) && !belongsToCountry(route.pod, 'PA'))
 }
+
+type SavedCommercialRate = Pick<import('@/core/interfaces/pricing').RateDto,
+  'useAllInPresentation' | 'shipmentMode' | 'poeCode' | 'poeName' | 'podCode' | 'podName' |
+  'currencyCode' | 'currencyName' | 'exchangeRateApplied' | 'exchangeRateSale' | 'rateDetails'>
+
+export function savedRateUsesAllIn(rate: SavedCommercialRate | null | undefined): boolean {
+  if (!rate) return false
+  return Boolean(rate.useAllInPresentation) || shouldUseFclPanamaCostaRicaAllIn({
+    modality: null, shipmentMode: rate.shipmentMode,
+    poe: { code: rate.poeCode, label: rate.poeName },
+    pod: { code: rate.podCode ?? undefined, label: rate.podName ?? undefined },
+  })
+}
+
+function commercialIso(code: string, name: string): string {
+  const c = normalized(code).trim(), n = normalized(name).trim()
+  if (c === 'USD' || c === 'CRC') return c
+  if (n.includes('USD')) return 'USD'
+  if (n.includes('CRC') || n.includes('COLON')) return 'CRC'
+  return c
+}
+
+/** Read only the persisted server projection used by the PDF, not wizard costs. */
+export function savedAllInSummary(rate: SavedCommercialRate | null | undefined) {
+  if (!rate || !savedRateUsesAllIn(rate)) return null
+  const target = commercialIso(rate.currencyCode, rate.currencyName)
+  const fx = Number(rate.exchangeRateApplied) > 0 ? Number(rate.exchangeRateApplied) : Number(rate.exchangeRateSale)
+  if (!target || rate.rateDetails.some(line => typeof line.showOnClientPdf !== 'boolean')) return null
+  const visible = rate.rateDetails.filter(line => line.showOnClientPdf)
+  if (!visible.length) return null
+  let subtotal = 0, tax = 0
+  for (const line of visible) {
+    const source = commercialIso(line.currencyCode, line.currencyName)
+    const factor = source === target ? 1 : fx > 0 && source === 'USD' && target === 'CRC' ? fx
+      : fx > 0 && source === 'CRC' && target === 'USD' ? 1 / fx : null
+    if (factor === null || !Number.isFinite(factor) || typeof line.commercialSaleSubtotal !== 'number'
+      || typeof line.commercialTaxAmount !== 'number' || !Number.isFinite(line.commercialSaleSubtotal)
+      || !Number.isFinite(line.commercialTaxAmount)) return null
+    subtotal += line.commercialSaleSubtotal * factor
+    tax += line.commercialTaxAmount * factor
+  }
+  const money = (value: number) => Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100) / 100
+  return { currency: target, subtotal: money(subtotal), tax: money(tax), total: money(money(subtotal) + money(tax)) }
+}
