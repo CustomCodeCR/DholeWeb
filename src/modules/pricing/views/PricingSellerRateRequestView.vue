@@ -50,10 +50,14 @@ interface SellerEditContext {
   payload?: {
     pricingReturn?: ReturnEntry | null
     pricingReturnHistory?: ReturnEntry[] | null
-    modification?: { quote?: string | null } | null
+    modification?: { quote?: string | null; sourceRevisionNumber?: number | null } | null
   } | null
 }
-const returnedRequest = ref<SellerEditContext | null>(null)
+const props = defineProps<{ readOnlyRequest?: SellerEditContext | null; readOnlyReason?: string }>()
+const loadedEditContext = ref<SellerEditContext | null>(null)
+const returnedRequest = computed(() => props.readOnlyRequest ?? loadedEditContext.value)
+const isReadOnly = computed(() => Boolean(props.readOnlyRequest))
+const isCurrentlyReturned = computed(() => returnedRequest.value?.status === 'Returned')
 const returnHistory = computed(() => returnedRequest.value?.payload?.pricingReturnHistory ?? [])
 const currentReturn = computed(() => returnedRequest.value?.payload?.pricingReturn ?? returnHistory.value.at(-1))
 const returnReason = computed(() => returnedRequest.value?.returnReason || currentReturn.value?.reason
@@ -78,7 +82,8 @@ async function verifySellerEditAccess() {
     })
     const request = unwrapApiResponse<SellerEditContext>(response as never)
     if (sellerEditRequestId.value !== id) return
-    returnedRequest.value = request.status === 'Returned' ? request : null
+    loadedEditContext.value = request.status === 'Returned' || request.returnReason
+      || request.payload?.pricingReturn || request.payload?.pricingReturnHistory?.length ? request : null
     const claimed = Boolean(request.lockedByUserId && request.lockExpiresAtUtc
       && new Date(request.lockExpiresAtUtc).getTime() > Date.now())
     if (!['Open', 'Returned'].includes(request.status) || request.rateId || claimed) {
@@ -101,6 +106,7 @@ function onSellerEditVisible() {
 }
 
 onMounted(() => {
+  if (isReadOnly.value) return
   syncTourStep()
   observer = new MutationObserver(syncTourStep)
   observer.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] })
@@ -113,9 +119,9 @@ onBeforeUnmount(() => {
   if (editGuardTimer !== undefined) window.clearInterval(editGuardTimer)
   document.removeEventListener('visibilitychange', onSellerEditVisible)
 })
-const sellerEditRequestId = computed(() => String(route.params.requestId ?? '').trim() || null)
+const sellerEditRequestId = computed(() => isReadOnly.value ? null : String(route.params.requestId ?? '').trim() || null)
 watch(sellerEditRequestId, () => {
-  returnedRequest.value = null
+  loadedEditContext.value = null
   editGuardRedirected = false
   void verifySellerEditAccess()
 })
@@ -131,7 +137,7 @@ const sellerModificationRateId = computed(() => {
 
 <template>
   <div data-seller-guide="request-intro" class="space-y-3">
-    <div class="flex flex-wrap items-center justify-end gap-2">
+    <div v-if="!isReadOnly" class="flex flex-wrap items-center justify-end gap-2">
       <SellerGuideButton context="request" :modification="Boolean(sellerModificationRateId)"
         :step="activeWizardStep" />
     </div>
@@ -142,7 +148,7 @@ const sellerModificationRateId = computed(() => {
           <h2 class="mt-1 text-lg font-bold">{{ returnedRequest.clientName || 'Cliente sin definir' }}</h2>
           <p v-if="returnedRequest.payload?.modification?.quote" class="text-sm text-[var(--dh-text-muted)]">{{ returnedRequest.payload.modification.quote }}</p>
         </div>
-        <DhBadge label="Devuelta por Pricing" variant="warning" />
+        <DhBadge :label="isCurrentlyReturned ? 'Devuelta por Pricing' : 'Historial de devolución'" :variant="isCurrentlyReturned ? 'warning' : 'neutral'" />
       </div>
       <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
         <div v-for="field in [
@@ -160,7 +166,7 @@ const sellerModificationRateId = computed(() => {
         </div>
       </dl>
       <section class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-        <h3 class="text-sm font-bold text-amber-600 dark:text-amber-300">Motivo de la devolución actual</h3>
+        <h3 class="text-sm font-bold text-amber-600 dark:text-amber-300">{{ isCurrentlyReturned ? 'Motivo de la devolución actual' : 'Último motivo de devolución' }}</h3>
         <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{{ returnReason }}</p>
         <p v-if="currentReturn" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ currentReturn.returnedByName || 'Pricing' }} · {{ returnDate(currentReturn.returnedAtUtc) }}</p>
       </section>
@@ -179,9 +185,10 @@ const sellerModificationRateId = computed(() => {
           </li>
         </ol>
       </section>
-      <p class="text-sm font-semibold">Corrija los datos en el formulario de abajo y vuelva a enviar la misma solicitud a Pricing.</p>
+      <p v-if="isReadOnly" class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ readOnlyReason || 'Consulta de solo lectura.' }}</p>
+      <p v-else class="text-sm font-semibold">{{ isCurrentlyReturned ? 'Corrija los datos en el formulario de abajo y vuelva a enviar la misma solicitud a Pricing.' : 'La solicitud ya está abierta en Pricing. Puede corregir los datos en el formulario de abajo.' }}</p>
     </section>
-    <PricingAlternativeWizardCrystal seller-request-mode
+    <PricingAlternativeWizardCrystal v-if="!isReadOnly" seller-request-mode
       :key="sellerDuplicateRequestId ?? sellerEditRequestId ?? sellerModificationRateId ?? 'new-request'"
       :seller-edit-request-id="sellerEditRequestId"
       :seller-duplicate-request-id="sellerDuplicateRequestId"

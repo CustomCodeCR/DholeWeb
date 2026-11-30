@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/stores/locale'
 import { CheckCircle2, Clock3, RefreshCcw, Send, UsersRound, XCircle, FileText, TrendingUp, TimerOff, Wallet, Search, CalendarClock, FileSpreadsheet } from 'lucide-vue-next'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
-import { DhModal } from '@/shared/components/organisms'
+import PricingSellerRateRequestView from '@/modules/pricing/views/PricingSellerRateRequestView.vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapListResponse } from '@/core/api/apiResponse'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -67,6 +67,8 @@ interface SellerRateRequestDto {
   incotermName?: string | null
   originName?: string | null
   destinationName?: string | null
+  poeName?: string | null
+  podName?: string | null
 }
 
 const router = useRouter()
@@ -110,8 +112,8 @@ const ownRatesById = computed(() => new Map(ownRates.value.map(rate => [rate.id,
 const visibleRatesById = computed(() => new Map([...rates.value, ...ownRates.value].map(rate => [rate.id, rate])))
 const ownRequestIds = computed(() => new Set(ownRequests.value.map(request => request.id)))
 const receivingIds = ref<string[]>([])
-const selectedReturnRequest = ref<SellerRateRequestDto | null>(null)
-const selectedReturnHistory = computed(() => selectedReturnRequest.value?.payload?.pricingReturnHistory ?? [])
+const selectedReturnRequestId = ref<string | null>(null)
+const selectedReturnRequest = computed(() => allRequests.value.find(request => request.id === selectedReturnRequestId.value) ?? null)
 
 function requestReturnReason(request: SellerRateRequestDto): string {
   return request.returnReason || request.payload?.pricingReturn?.reason
@@ -473,6 +475,15 @@ function openLinkedRate(request: SellerRateRequestDto) {
   }
 }
 
+function openReturnWorkspace(request: SellerRateRequestDto) {
+  if (canEditRequest(request)) {
+    editRequest(request)
+    return
+  }
+  selectedReturnRequestId.value = request.id
+  void nextTick(() => window.scrollTo({ top: 0 }))
+}
+
 function editRequest(request: SellerRateRequestDto) {
   if (!canEditRequest(request)) {
     if (isRequestClaimed(request))
@@ -786,7 +797,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section data-seller-guide="overview" class="space-y-4">
+  <section v-if="!selectedReturnRequest" data-seller-guide="overview" class="space-y-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p class="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--dh-primary)]">{{ localeStore.locale === 'en' ? 'Role dashboard' : 'Dashboard por rol' }}</p>
@@ -1130,7 +1141,7 @@ onBeforeUnmount(() => {
                     size="sm"
                     variant="secondary"
                     class="mt-2"
-                    @click="request.status === 'Returned' && canEditRequest(request) ? editRequest(request) : selectedReturnRequest = request"
+                    @click="openReturnWorkspace(request)"
                   />
                   <p v-if="request.status === 'Open' && isRequestClaimed(request)" class="mt-1 text-[10px] font-bold text-amber-500">
                     En proceso por {{ request.lockedByName || 'Pricing' }} · edición bloqueada
@@ -1164,58 +1175,19 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </template>
-    <DhModal
-      :open="selectedReturnRequest !== null"
-      title="Detalle de la devolución"
-      size="lg"
-      surface="solid"
-      @close="selectedReturnRequest = null"
-    >
-      <div v-if="selectedReturnRequest" class="space-y-5 text-[var(--dh-text)]">
-        <div class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
-          <p class="text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Solicitud a Pricing</p>
-          <p class="mt-1 text-base font-bold">{{ selectedReturnRequest.clientName || 'Cliente sin definir' }}</p>
-          <p class="mt-2 text-sm text-[var(--dh-text-muted)]">
-            {{ selectedReturnRequest.originName || 'Origen' }} → {{ selectedReturnRequest.destinationName || 'Destino' }}
-          </p>
-        </div>
 
-        <section v-if="selectedReturnRequest.status === 'Returned'" class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <h3 class="text-sm font-bold text-amber-600 dark:text-amber-300">Motivo de la devolución actual</h3>
-          <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{{ requestReturnReason(selectedReturnRequest) }}</p>
-        </section>
-
-        <section>
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 class="text-sm font-bold">Historial de devoluciones</h3>
-            <DhBadge :label="String(selectedReturnHistory.length)" variant="neutral" />
-          </div>
-          <ol v-if="selectedReturnHistory.length" class="mt-3 space-y-3">
-            <li
-              v-for="(entry, index) in selectedReturnHistory"
-              :key="`${entry.returnedAtUtc || index}-${index}`"
-              class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-[var(--dh-text-muted)]">Devolución {{ index + 1 }}</span>
-                <time class="text-xs font-semibold text-[var(--dh-text-muted)]">
-                  {{ entry.returnedAtUtc ? new Date(entry.returnedAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) : 'Fecha no registrada' }}
-                </time>
-              </div>
-              <p class="mt-2 text-sm font-bold">Devuelta por {{ entry.returnedByName || 'Pricing' }}</p>
-              <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{{ entry.reason || 'Motivo no disponible' }}</p>
-            </li>
-          </ol>
-          <p v-else class="mt-3 rounded-xl border border-dashed border-[var(--dh-border)] p-4 text-sm text-[var(--dh-text-muted)]">
-            No hay un historial adicional registrado para esta solicitud.
-          </p>
-        </section>
-      </div>
-      <template #footer>
-        <div class="flex justify-end">
-          <DhButton label="Cerrar" variant="secondary" @click="selectedReturnRequest = null" />
-        </div>
-      </template>
-    </DhModal>
+  </section>
+  <section v-else class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <DhButton label="Volver a solicitudes" variant="secondary" @click="selectedReturnRequestId = null" />
+      <DhButton v-if="canEditRequest(selectedReturnRequest)" label="Corregir solicitud" @click="editRequest(selectedReturnRequest)" />
+    </div>
+    <PricingSellerRateRequestView
+      :key="selectedReturnRequest.id"
+      :read-only-request="{ ...selectedReturnRequest, returnReason: requestReturnReason(selectedReturnRequest) }"
+      :read-only-reason="!props.adminPreview || ownRequestIds.has(selectedReturnRequest.id)
+        ? (isRequestClaimed(selectedReturnRequest) ? 'Pricing está atendiendo la solicitud.' : 'La solicitud vinculada o finalizada no admite edición.')
+        : 'Solo el vendedor propietario puede corregir y reenviar esta solicitud.'"
+    />
   </section>
 </template>
