@@ -57,3 +57,25 @@ export function costDisplay(value: string, currencyCode: string, labels: Record<
   const amount = /(?:^|\s)([+-]?\d+(?:\.\d+)?)$/.exec(value)?.[1]
   return amount === undefined ? value : currency + ' ' + amount
 }
+
+
+// Read-only fallback for the exact legacy cost summary format. Do not guess
+// values from arbitrary comments or treat this as structured historical evidence.
+export function parseLegacyReviewCosts(summary: string | null | undefined): ReviewChange[] {
+  const prefix = 'Diferencias entre QUO aceptada y trámite: '
+  if (!summary?.startsWith(prefix)) return []
+  const body = summary.slice(prefix.length).split('. Observación:', 1)[0] ?? ''
+  const chunks = body.split(/;\s*(?=Costo · )/)
+  const rows: ReviewChange[] = []
+  for (const [index, chunk] of chunks.entries()) {
+    const match = /^Costo · ([^:;\r\n]+): (Moneda registrada [+-]?\d+(?:\.\d+)?) → (Moneda registrada [+-]?\d+(?:\.\d+)?) \(diferencia ([+-]?\d+(?:\.\d+)?); motivo: ([^()\r\n;]*)\)\.?$/.exec(chunk.trim())
+    if (!match) return []
+    const [, label = '', original = '', requested = '', difference = '', reason = ''] = match
+    const before = Number(original.slice('Moneda registrada '.length))
+    const after = Number(requested.slice('Moneda registrada '.length))
+    if (!Number.isFinite(before) || !Number.isFinite(after) || Math.abs(after - before - Number(difference)) > 0.000001) return []
+    rows.push({ field: 'cost:legacy:' + index, label: 'Costo · ' + label, action: 'Modificar',
+      original, requested, difference, reason, currencyCode: '', category: '', unit: '', quantity: null, supplier: '' })
+  }
+  return rows
+}

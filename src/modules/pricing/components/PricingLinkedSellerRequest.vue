@@ -7,6 +7,8 @@ import { unwrapListResponse } from '@/core/api/apiResponse'
 import { StorageService } from '@/core/services/storageService'
 import { useToastStore } from '@/core/stores/toastStore'
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
+import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
+import { isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
 
 interface SalesDocument {
   id: string
@@ -71,6 +73,17 @@ function isModification(request: SalesRequest): boolean {
 
 const originals = computed(() => requests.value.filter(request => !isModification(request)))
 const modifications = computed(() => requests.value.filter(isModification))
+const resolveWarehouse = usePricingWarehouseLabels(computed(() => modifications.value.flatMap(request =>
+  (request.payload?.modification?.changes ?? []).filter(change => isWarehouseField(change.field))
+    .flatMap(change => [String(change.original ?? ''), String(change.requested ?? '')]))))
+function comparisonRowsFor(request: SalesRequest) {
+  return (request.payload?.modification?.changes ?? []).map((change, index) => {
+    const format = (value?: string) => isWarehouseField(change.field)
+      ? resolveWarehouse(String(value ?? '')) : String(value ?? '')
+    return { id: request.id + ':' + index, field: change.field, action: change.action || 'Modificar',
+      original: format(change.original), requested: format(change.requested) }
+  })
+}
 
 async function load(rateId = props.rateId) {
   const current = ++sequence
@@ -243,22 +256,6 @@ async function download(document: SalesDocument) {
             <p v-if="request.payload?.modification?.notes" class="whitespace-pre-wrap rounded-xl border border-[var(--dh-border)] p-3 text-xs">
               <strong>Indicaciones del vendedor:</strong> {{ request.payload.modification.notes }}
             </p>
-            <div v-if="request.payload?.modification?.changes?.length" class="overflow-x-auto rounded-xl border border-[var(--dh-border)]">
-              <table class="w-full min-w-[620px] text-left text-xs">
-                <thead class="bg-[var(--dh-card-hover)] text-[var(--dh-text-muted)]">
-                  <tr><th class="p-3">Campo</th><th class="p-3">Acción</th><th class="p-3">Valor original</th><th class="p-3">Solicitado por Ventas</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(change, index) in request.payload.modification.changes" :key="index" class="border-t border-[var(--dh-border)]">
-                    <td class="p-3 font-bold">{{ change.field }}</td>
-                    <td class="p-3">{{ change.action || 'Modificar' }}</td>
-                    <td class="max-w-[300px] break-words p-3 text-[var(--dh-text-muted)]">{{ change.original || '—' }}</td>
-                    <td class="max-w-[360px] break-words p-3 font-bold">{{ change.requested || '—' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p v-else class="text-xs text-[var(--dh-text-muted)]">Esta solicitud no tiene una lista de diferencias guardada; se muestran los datos enviados por Ventas.</p>
             <PricingSellerHandoffPreview
               :snapshot="snapshotFor(request)"
               :equipment-label="equipmentFor(request)"
@@ -268,6 +265,10 @@ async function download(document: SalesDocument) {
               :pod-label="snapshotFor(request).podName"
               :incoterm-label="incotermFor(request)"
               :is-land="isLand(request)"
+              :comparison-rows="comparisonRowsFor(request)"
+              request-heading="Qué solicitó modificar el vendedor"
+              :request-reference="(request.payload?.modification?.quote || 'Cotización original') + ' · REV ' + (request.payload?.modification?.sourceRevisionNumber ?? 'No registrada')"
+              request-description="Copia histórica de la solicitud. No modifica ni sustituye la cotización vigente."
               title="Información enviada en esta modificación"
               subtitle="Copia histórica de la solicitud · no sustituye la cotización vigente"
               @download="download"

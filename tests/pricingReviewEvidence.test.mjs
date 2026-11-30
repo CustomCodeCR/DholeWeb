@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseReviewEvidence, warehouseLabel, costDisplay } from '../src/modules/pricing/utils/pricingReviewEvidence.ts'
+import { parseReviewEvidence, parseLegacyReviewCosts, warehouseLabel, costDisplay } from '../src/modules/pricing/utils/pricingReviewEvidence.ts'
 import { readFileSync } from 'node:fs'
 const lineId = 'abcdef12-1234-1234-1234-123456789012'
 test('confirmed evidence separates original and actual cost, signed delta, reason and currency', () => {
@@ -29,4 +29,16 @@ test('WHS displays catalog name, not UUID, and preserves ordinary labels', () =>
   const resume = readFileSync(new URL('../src/modules/pricing/views/PricingRateRequestResumeView.vue', import.meta.url), 'utf8')
   assert.match(resume, /displayChangeValue\(change, 'original'\)/)
   assert.match(resume, /displayChangeValue\(change, 'requested'\)/)
+})
+
+test('historical Operations cost summary displays explicit before/after without inventing currency', () => {
+  const rows = parseLegacyReviewCosts('Diferencias entre QUO aceptada y trámite: Costo · Carrusel: Moneda registrada 250 → Moneda registrada 150 (diferencia -100; motivo: carrusel mas barato); Costo · Flete internacional marítimo · 40HC: Moneda registrada 5803 → Moneda registrada 5850 (diferencia +47; motivo: ajuste por booking). Observación: cambios en la tarifa revisar')
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].original, 'Moneda registrada 250')
+  assert.equal(rows[0].requested, 'Moneda registrada 150')
+  assert.equal(rows[1].difference, '+47')
+  assert.equal(rows[1].reason, 'ajuste por booking')
+  assert.equal(rows[1].currencyCode, '')
+  assert.equal(parseLegacyReviewCosts('Cambiar flete a 100').length, 0)
+  assert.equal(parseLegacyReviewCosts('Diferencias entre QUO aceptada y trámite: Costo · Flete: Moneda registrada 20 → Moneda registrada 30 (diferencia +999; motivo: error)').length, 0)
 })

@@ -42,3 +42,37 @@ test('Operations retries existing business review rather than creating a new req
   assert.match(api, /commercial\/comparison\/review\/\$\{reviewId\}\/retry/)
   assert.match(view, /No se creó otra/)
 })
+
+test('Sales and Operations use the same read-only before/after handoff; Operations opens the wizard directly', () => {
+  const sales = read('src/modules/pricing/views/PricingRateRequestResumeView.vue')
+  const ops = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  const handoff = read('src/modules/pricing/components/PricingSellerHandoffPreview.vue')
+  assert.match(sales, /:comparison-rows="handoffComparisonRows"/)
+  assert.match(ops, /:comparison-rows="handoffComparisonRows"/)
+  assert.match(handoff, /Antes · QUO original/)
+  assert.match(handoff, /Después · solicitado/)
+  assert.match(handoff, /<DhDataTable/)
+  assert.match(ops, /selected\.value = review\s+showWizard\.value = canEditReview\(review\)/)
+  assert.match(ops, /<DhCard v-if="!showWizard && selected\.status/)
+  assert.match(ops, /Solicitud histórica sin evidencia estructurada/)
+  assert.match(sales, /warehouseName: resolveWarehouse\(form\.warehouseId\)/)
+})
+
+test('all modification readers delegate header and comparison to the existing shared component', () => {
+  const handoff = read('src/modules/pricing/components/PricingSellerHandoffPreview.vue')
+  const sales = read('src/modules/pricing/views/PricingRateRequestResumeView.vue')
+  const ops = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  const history = read('src/modules/pricing/components/PricingLinkedSellerRequest.vue')
+  for (const view of [sales, ops, history]) {
+    assert.match(view, /<PricingSellerHandoffPreview/)
+    assert.match(view, /request-heading=/)
+    assert.match(view, /:comparison-rows=/)
+    assert.doesNotMatch(view, /<h2[^>]*>Qué solicitó modificar/)
+  }
+  assert.match(handoff, /data-modification-request-header/)
+  assert.match(handoff, /<slot name="request-details"/)
+  assert.match(handoff, /key: 'difference', label: 'Diferencia'/)
+  assert.match(handoff, /key: 'reason', label: 'Motivo'/)
+  assert.doesNotMatch(history, /<table\b/)
+  assert.match(history, /resolveWarehouse\(String\(value/)
+})

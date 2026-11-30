@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { DhBadge } from '@/shared/components/atoms'
+import { DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import {
   ArrowRight, Box, CalendarDays, ChevronDown, ClipboardList, Download,
   FileText, Flag, MapPin, MessageSquareText, Package, Paperclip, Route,
@@ -28,6 +30,10 @@ interface SalesSnapshot {
   priority: string
 }
 
+type HandoffComparisonRow = {
+  id: string; field: string; action: string; original: string; requested: string;
+  difference?: string; reason?: string; context?: string; note?: string
+}
 const props = defineProps<{
   snapshot: SalesSnapshot
   equipmentLabel: string
@@ -39,7 +45,25 @@ const props = defineProps<{
   isLand: boolean
   title?: string
   subtitle?: string
+  comparisonRows?: HandoffComparisonRow[]
+  comparisonOnly?: boolean
+  comparisonUnavailable?: string
+  requestHeading?: string
+  requestReference?: string
+  requestDescription?: string
+  requestBadge?: string
 }>()
+const comparisonColumns = computed<DhTableColumn<HandoffComparisonRow>[]>(() => [
+  { key: 'field', label: 'Campo / rubro' },
+  { key: 'action', label: 'Acción' },
+  { key: 'original', label: 'Antes · QUO original' },
+  { key: 'requested', label: 'Después · solicitado' },
+  { key: 'difference', label: 'Diferencia' },
+  { key: 'reason', label: 'Motivo' },
+])
+function comparisonVariant(action: string) {
+  return action.toLowerCase() === 'agregar' ? 'success' : action.toLowerCase() === 'eliminar' ? 'danger' : 'warning'
+}
 const emit = defineEmits<{ download: [document: SalesDocument] }>()
 
 const raw = (key: string): unknown =>
@@ -364,6 +388,19 @@ function fileKind(fileName: string): string {
 </script>
 
 <template>
+  <div class="space-y-4">
+  <section v-if="requestHeading" data-modification-request-header class="space-y-3 rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[var(--dh-card)] p-4 sm:p-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-base font-black text-[var(--dh-text)]">{{ requestHeading }}</h2>
+        <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ requestReference || 'Cotización original' }} · {{ comparisonRows?.length ?? 0 }} diferencias solicitadas</p>
+      </div>
+      <DhBadge variant="warning">{{ requestBadge || 'Solicitud de modificación' }}</DhBadge>
+    </div>
+    <p v-if="requestDescription" class="text-xs text-[var(--dh-text-muted)]">{{ requestDescription }}</p>
+    <p class="text-sm font-semibold text-[var(--dh-text)]">El detalle de cada cambio, con el antes y el después solicitado, aparece en el resumen de solo lectura a continuación.</p>
+    <slot name="request-details" />
+  </section>
   <details open data-sales-handoff-preview class="group rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.24)] bg-[var(--dh-card)] shadow-[var(--dh-shadow)]">
     <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 marker:hidden sm:px-6 sm:py-5 [&::-webkit-details-marker]:hidden">
       <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[rgb(var(--dh-primary-rgb)/0.12)] text-[var(--dh-primary)]">
@@ -378,7 +415,32 @@ function fileKind(fileName: string): string {
     </summary>
 
     <div class="space-y-4 border-t border-[var(--dh-border)] px-4 pb-5 pt-4 sm:px-6 sm:pb-6">
-      <div class="grid gap-4 xl:grid-cols-2">
+      <section v-if="comparisonRows !== undefined" class="space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-black">Antes y después de la solicitud</h3>
+            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">La columna Después muestra lo solicitado, no una revisión aprobada o guardada. Los valores sin evidencia no se inventan.</p>
+          </div>
+          <DhBadge variant="neutral">{{ comparisonRows.length }} cambios registrados</DhBadge>
+        </div>
+        <DhDataTable v-if="comparisonRows.length" :columns="comparisonColumns" :rows="comparisonRows">
+          <template #cell-field="{ row }">
+            <p class="font-bold">{{ row.field }}</p>
+            <p v-if="row.context" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ row.context }}</p>
+          </template>
+          <template #cell-action="{ row }"><DhBadge :variant="comparisonVariant(row.action)">{{ row.action }}</DhBadge></template>
+          <template #cell-original="{ row }"><span class="whitespace-pre-wrap break-words text-[var(--dh-text-muted)]">{{ row.original || 'Sin valor registrado' }}</span></template>
+          <template #cell-requested="{ row }">
+            <strong class="whitespace-pre-wrap break-words text-[var(--dh-text)]">{{ row.requested || 'Sin valor registrado' }}</strong>
+            <p v-if="row.note" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ row.note }}</p>
+          </template>
+          <template #cell-difference="{ row }">{{ row.difference || '—' }}</template>
+          <template #cell-reason="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.reason || '—' }}</span></template>
+        </DhDataTable>
+        <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ comparisonUnavailable || 'No hay diferencias detalladas registradas en la solicitud.' }}</p>
+      </section>
+      <template v-if="!comparisonOnly">
+      <div class="grid gap-4 xl:grid-cols-2 items-start">
         <section class="overflow-hidden rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40">
           <div class="flex items-center gap-2 border-b border-[var(--dh-border)] px-4 py-3">
             <Box class="h-4 w-4 text-[var(--dh-primary)]" />
@@ -514,6 +576,8 @@ function fileKind(fileName: string): string {
           <p v-else class="text-xs text-[var(--dh-text-muted)]">Ventas no adjuntó documentos a esta solicitud.</p>
         </section>
       </div>
+      </template>
     </div>
   </details>
+  </div>
 </template>

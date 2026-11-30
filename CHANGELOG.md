@@ -1,7 +1,15 @@
-## [1.152.8] - 2026-11-30
+## [1.152.11] - 2026-11-30
 
 ## [1.153.0] - 2026-11-30
-- Synchronize ecosystem version for Analytics foundation; no UI changes.
+- Synchronize ecosystem release metadata for Analytics; no UI changes.
+
+- Pricing: unificar encabezado y tabla Antes/Después de Operations, Ventas e historial de modificaciones de la QUO en el mismo componente existente; eliminar la tabla HTML duplicada del historial, recuperar valores explícitos de costos históricos en el componente DH compartido sin asumir moneda ni revisión, preservar evidencia, permisos, wizard y realtime. CI y staging pendientes.
+
+## [1.152.10] - 2026-11-30
+
+- Pricing: reutilizar el resumen de lectura de Ventas en Operations, con comparación Antes/Después solicitado, acciones y diferencias por rubro; abrir directamente el wizard existente en solicitudes operativas autorizadas. Conservar evidencia histórica, resolución independiente, permisos y realtime. CI y staging pendientes.
+
+## [1.152.8] - 2026-11-30
 
 - DH-20261130-RETURN-WORKSPACE: eliminar modal legado en devoluciones y reutilizar el workspace comercial con permisos existentes. Promoción selectiva; conserva cambios de cada canal. CI y staging pendientes.
 

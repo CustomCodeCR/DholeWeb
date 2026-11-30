@@ -99,7 +99,8 @@ const modificationChanges = computed<ModificationChange[]>(() => {
   return [...missing, ...visible]
 })
 const resolveWarehouse = usePricingWarehouseLabels(computed(() => modificationChanges.value
-  .filter(change => isWarehouseField(change.field)).flatMap(change => [change.original, change.requested])))
+  .filter(change => isWarehouseField(change.field)).flatMap(change => [change.original, change.requested])
+  .concat(String(workRequest.value?.payload?.form?.warehouseId || ''))))
 function displayChangeValue(change: ModificationChange, side: 'original' | 'requested') {
   const value = change[side]
   if (isWarehouseField(change.field)) return resolveWarehouse(value)
@@ -110,6 +111,14 @@ function sameVisibleValues(change: ModificationChange) {
   const before = displayChangeValue(change, 'original'), after = displayChangeValue(change, 'requested')
   return before !== '—' && before !== 'WHS no identificado' && normalize(before) === normalize(after)
 }
+const handoffComparisonRows = computed(() => modificationChanges.value.map((change, index) => ({
+  id: 'sales-change-' + index,
+  field: change.field,
+  action: change.action,
+  original: displayChangeValue(change, 'original'),
+  requested: displayChangeValue(change, 'requested'),
+  note: sameVisibleValues(change) ? 'Los nombres visibles coinciden; revise la selección registrada antes de aplicar.' : undefined,
+})))
 const modificationSnapshot = computed(() => {
   const request = workRequest.value
   const payload = request?.payload
@@ -117,7 +126,8 @@ const modificationSnapshot = computed(() => {
   const originalRoute = payload?.sellerRouteOriginal
   const form = payload?.form ?? {}
   return {
-    form,
+    form: { ...form, ...(typeof form.warehouseId === 'string' && form.warehouseId
+      ? { warehouseName: resolveWarehouse(form.warehouseId) } : {}) } as Record<string, unknown>,
     context,
     sellerContext: payload?.sellerContext ?? {},
     pickupLocations: payload?.pickupLocations ?? [],
@@ -449,42 +459,6 @@ onBeforeUnmount(() => {
     <!-- Same read-only Sales summary as an original request; show the requested
          values, never silently overwrite the existing quote on opening. -->
     <template v-if="isModification">
-      <section class="mb-4 space-y-3 rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[var(--dh-card)] p-4 sm:p-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 class="text-base font-black text-[var(--dh-text)]">Qué solicitó modificar el vendedor</h2>
-            <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-              {{ workRequest?.payload?.modification?.quote || 'Cotización original' }} ·
-              REV {{ workRequest?.payload?.modification?.sourceRevisionNumber || 1 }} ·
-              {{ modificationChanges.length }} diferencias solicitadas
-            </p>
-          </div>
-          <span class="rounded-full border border-amber-500/40 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-300">Solicitud de modificación</span>
-        </div>
-        <p class="text-xs text-[var(--dh-text-muted)]">Compare los valores vigentes con lo pedido por Ventas. El wizard carga los cambios en un borrador; la tarifa original no cambia hasta guardar la revisión.</p>
-        <div v-if="modificationChanges.length" class="overflow-x-auto rounded-xl border border-[var(--dh-border)]">
-          <table class="w-full min-w-[620px] text-left text-sm">
-            <thead class="bg-[var(--dh-card-hover)] text-[11px] font-black uppercase text-[var(--dh-text-muted)]">
-              <tr>
-                <th class="p-3">Campo</th>
-                <th class="p-3">Acción</th>
-                <th class="p-3">Original</th>
-                <th class="p-3">Solicitado por Ventas</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(change, index) in modificationChanges" :key="index" class="border-t border-[var(--dh-border)]">
-                <td class="p-3 font-bold">{{ change.field }}</td>
-                <td class="p-3 font-semibold text-amber-600 dark:text-amber-300">{{ change.action }}</td>
-                <td class="max-w-[300px] break-words p-3 text-[var(--dh-text-muted)]">{{ displayChangeValue(change, 'original') }}</td>
-                <td class="max-w-[360px] break-words p-3 font-bold text-[var(--dh-text)]">{{ displayChangeValue(change, 'requested') }}<p v-if="sameVisibleValues(change)" class="mt-1 text-xs font-normal text-[var(--dh-text-muted)]">Los nombres visibles coinciden; revise la selección registrada antes de aplicar.</p></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else class="text-sm font-semibold text-amber-600 dark:text-amber-300">La solicitud no contiene un comparativo detallado. Revise los datos enviados por Ventas que aparecen a continuación.</p>
-      </section>
-
       <div class="mb-4">
         <PricingSellerHandoffPreview
           :snapshot="modificationSnapshot"
@@ -495,8 +469,12 @@ onBeforeUnmount(() => {
           :pod-label="modificationSnapshot.podName"
           :incoterm-label="modificationIncotermLabel"
           :is-land="modificationSnapshot.form.modality === 'Land'"
+          :comparison-rows="handoffComparisonRows"
+          request-heading="Qué solicitó modificar el vendedor"
+          :request-reference="(workRequest?.payload?.modification?.quote || 'Cotización original') + ' · REV ' + (workRequest?.payload?.modification?.sourceRevisionNumber ?? 'No registrada')"
+          request-description="Compare los valores vigentes con lo pedido por Ventas. El wizard carga los cambios en un borrador; la tarifa original no cambia hasta guardar la revisión."
           title="Información solicitada por Ventas"
-          subtitle="Pantallas 1–4 de la modificación · mismos datos de la solicitud original, solo lectura"
+          subtitle="Antes y después · datos solicitados de las pantallas 1–4 · solo lectura"
           @download="downloadModificationDocument"
         />
       </div>
