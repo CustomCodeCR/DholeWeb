@@ -6,7 +6,7 @@ const read = (name: string) => readFileSync(new URL('../' + name, import.meta.ur
 
 test('seller modification bypasses manual update-reason dialog and starts in Pricing screen five', () => {
   const wizard = read('build/pricingSellerModificationWizard.ts')
-  assert.match(wizard, /Solicitud de modificacion de vendedor/)
+  assert.match(wizard, /updateReason\.value = automaticModificationReason\.value/)
   assert.match(wizard, /editReasonConfirmed\.value = true/)
   assert.match(wizard, /if \(props\.rateId\) await hydrateExistingRate\(\)/)
   assert.match(wizard, /step\.value = 5/)
@@ -16,10 +16,11 @@ test('seller modification bypasses manual update-reason dialog and starts in Pri
   assert.doesNotMatch(wizard, /Manual reason entry not found/)
   const requirements = read('build/pricingRequirements20260908.ts')
   const parity = read('build/pricingRateEditCreateParity.ts')
-  assert.match(requirements, /updateReason: props\.modificationRequestId \? 'Solicitud de modificacion de vendedor'/)
-  assert.match(parity, /!viewOnly && !editReasonConfirmed && !props\.modificationRequestId/)
-  assert.match(parity, /v-else-if="!viewOnly && !props\.modificationRequestId"/)
-  assert.match(parity, /!loading && props\.rateId && !props\.modificationRequestId && !props\.viewOnly/)
+  assert.match(requirements, /props\.modificationRequestId \? 'Solicitud de modificacion de vendedor'/)
+  assert.match(requirements, /updateReason: automaticModificationReason\.value \|\| updateReason\.value\.trim\(\)/)
+  assert.match(parity, /!viewOnly && !editReasonConfirmed && !automaticModificationReason/)
+  assert.match(parity, /v-else-if="!viewOnly && !automaticModificationReason"/)
+  assert.match(parity, /!loading && props\.rateId && !automaticModificationReason\.value && !props\.viewOnly/)
 })
 
 test('open modification does not unmount the wizard because of elapsed time or a transient heartbeat error', () => {
