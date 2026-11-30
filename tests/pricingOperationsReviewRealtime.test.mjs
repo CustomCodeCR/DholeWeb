@@ -31,7 +31,7 @@ test('Operations review opens its own decision flow and never uses seller comple
 test('Inbox refreshes following SignalR without replacing a review being edited', () => {
   const view = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
   assert.match(view, /useRealtimeListRefresh/)
-  assert.match(view, /isEditing: \(\) => Boolean\(selected.value\) \|\| saving.value/)
+  assert.match(view, /isEditing: \(\) => showWizard\.value \|\| Boolean\(reason\.value\.trim\(\)\) \|\| saving\.value/)
   assert.match(view, /dhole:notification:realtime-connected/)
   assert.match(view, /generation !== loadSequence/)
 })
