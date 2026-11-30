@@ -1,3 +1,7 @@
+## [1.152.14] - 2026-11-30
+
+- PATCH: guardar modificación de Operations, verificar revisión persistida, devolver al IDTRA y conciliar por montos confirmados. Recuperación sin volver a guardar; conserva aceptación y venta original. CI y staging pendientes.
+
 ## [1.152.13] - 2026-11-30 (candidate)
 
 - PATCH: sincronización de versión Web/System con Config 1.13.1 para ubicaciones POL/POE/POD de igual nombre en distintas modalidades. El formulario existente ya envía terminalType y slug diferenciados; sin cambios visuales ni funcionales en Web. CI y staging pendientes.
