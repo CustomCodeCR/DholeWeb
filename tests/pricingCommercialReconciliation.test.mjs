@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('../src/modules/pricing/views/PricingCommercialReportView.vue', import.meta.url), 'utf8')
 const dateFn = source.slice(source.indexOf('function businessDateKey('), source.indexOf('// Missing or invalid acceptance dates'))
   .replace('value?: string | null): string', 'value)')
+  .replace('(type: string)', '(type)')
 const outsideFn = source.slice(source.indexOf('function outsideAcceptancePeriod('), source.indexOf('function startReconciliation('))
   .replace('row: Quote, from: string, to: string): boolean', 'row, from, to)')
 const outside = new Function(dateFn + outsideFn + '; return outsideAcceptancePeriod')()
