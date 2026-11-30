@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.146.5",
-  "ecosystemVersion": "1.146.5",
-  "releaseId": "DH-20261127-PRICING-HOSTED-BUILD",
+  "version": "1.152.4",
+  "ecosystemVersion": "1.152.4",
+  "releaseId": "DH-20261130-PRICING-PANAMA-SELLER-OVERWEIGHT",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261127-PRICING-HOSTED-BUILD"
+  "businessReleaseId": "DH-20261130-PRICING-PANAMA-SELLER-OVERWEIGHT"
 }
