@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.18",
-  "ecosystemVersion": "1.152.18",
-  "releaseId": "DH-20261130-PRICING-ALL-IN-DESTINATION",
+  "version": "1.152.19",
+  "ecosystemVersion": "1.152.19",
+  "releaseId": "DH-20261130-PRICING-SCREEN9-ALL-IN",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-PRICING-ALL-IN-DESTINATION"
+  "businessReleaseId": "DH-20261130-PRICING-SCREEN9-ALL-IN"
 }
