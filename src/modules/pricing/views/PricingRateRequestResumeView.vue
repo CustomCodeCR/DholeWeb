@@ -9,6 +9,8 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import { PricingService } from '@/core/services/pricingService'
 import { RateRequestLeaseService } from '@/modules/pricing/services/rateRequestLeaseService'
 import { StorageService } from '@/core/services/storageService'
+import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
+import { isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 
 const route = useRoute()
@@ -96,6 +98,18 @@ const modificationChanges = computed<ModificationChange[]>(() => {
   })
   return [...missing, ...visible]
 })
+const resolveWarehouse = usePricingWarehouseLabels(computed(() => modificationChanges.value
+  .filter(change => isWarehouseField(change.field)).flatMap(change => [change.original, change.requested])))
+function displayChangeValue(change: ModificationChange, side: 'original' | 'requested') {
+  const value = change[side]
+  if (isWarehouseField(change.field)) return resolveWarehouse(value)
+  return value || '—'
+}
+function sameVisibleValues(change: ModificationChange) {
+  const normalize = (value: string) => value.split('|').map(x => x.trim()).filter(Boolean).sort().join('|')
+  const before = displayChangeValue(change, 'original'), after = displayChangeValue(change, 'requested')
+  return before !== '—' && before !== 'WHS no identificado' && normalize(before) === normalize(after)
+}
 const modificationSnapshot = computed(() => {
   const request = workRequest.value
   const payload = request?.payload
@@ -462,8 +476,8 @@ onBeforeUnmount(() => {
               <tr v-for="(change, index) in modificationChanges" :key="index" class="border-t border-[var(--dh-border)]">
                 <td class="p-3 font-bold">{{ change.field }}</td>
                 <td class="p-3 font-semibold text-amber-600 dark:text-amber-300">{{ change.action }}</td>
-                <td class="max-w-[300px] break-words p-3 text-[var(--dh-text-muted)]">{{ change.original || '—' }}</td>
-                <td class="max-w-[360px] break-words p-3 font-bold text-[var(--dh-text)]">{{ change.requested || '—' }}</td>
+                <td class="max-w-[300px] break-words p-3 text-[var(--dh-text-muted)]">{{ displayChangeValue(change, 'original') }}</td>
+                <td class="max-w-[360px] break-words p-3 font-bold text-[var(--dh-text)]">{{ displayChangeValue(change, 'requested') }}<p v-if="sameVisibleValues(change)" class="mt-1 text-xs font-normal text-[var(--dh-text-muted)]">Los nombres visibles coinciden; revise la selección registrada antes de aplicar.</p></td>
               </tr>
             </tbody>
           </table>
