@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
@@ -831,6 +832,12 @@ const equipmentTypeOptions = computed(() => {
 const selectedOrigin = computed(() => findById(catalogs.pol, form.originId))
 const selectedDestination = computed(() => findById(catalogs.poe, form.destinationId))
 const selectedPod = computed(() => findById(catalogs.pod, form.podId))
+const routeAllInPresentation = computed(() => shouldUseFclPanamaCostaRicaAllIn({
+  modality: form.modality,
+  shipmentMode: shipmentModeForApi.value,
+  poe: selectedDestination.value,
+  pod: selectedPod.value,
+}))
 const selectedEquipment = computed(() => findById(equipmentSource.value, form.equipmentId))
 const selectedIncoterm = computed(() => findById(catalogs.incoterms, form.incotermId))
 const selectedIncotermCode = computed(() => {
@@ -4034,7 +4041,7 @@ async function saveRate() {
             },
           ],
       transitTime: form.transitDays > 0 ? `${form.transitDays} días` : null,
-      useAllInPresentation: true,
+      useAllInPresentation: routeAllInPresentation.value,
       finalBackupStorageIds: finalBackupDocuments.value.map((document) => document.id),
       includes: includeTerms.join('\n') || null,
       subjectTo: subjectTerms.join('\n') || null,
@@ -5234,10 +5241,12 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
-                  <DhBadge variant="success">ALL IN activo</DhBadge>
+                  <DhBadge :variant="routeAllInPresentation ? 'success' : 'neutral'">{{ routeAllInPresentation ? 'ALL IN activo' : 'Desglose por rubros' }}</DhBadge>
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
-                  La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es siempre ALL IN.
+                  {{ routeAllInPresentation
+                    ? 'La formulación conserva todas las líneas; la presentación comercial es ALL IN.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente.' }}
                 </p>
               </div>
             </div>
@@ -5246,7 +5255,7 @@ onMounted(async () => {
               <div class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
                 <div>
                   <p class="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Concepto comercial</p>
-                  <p class="mt-1 text-xl font-black text-[var(--dh-text)]">ALL IN</p>
+                  <p class="mt-1 text-xl font-black text-[var(--dh-text)]">{{ routeAllInPresentation ? 'ALL IN' : 'DESGLOSE POR RUBROS' }}</p>
                 </div>
                 <div class="sm:text-right">
                   <p class="text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">USD</p>
@@ -5450,6 +5459,7 @@ onMounted(async () => {
                   <DhBadge :label="commercialStatusLabel(editingRate.status)" :variant="editingRate.status === 'AcceptedByClient' ? 'success' : editingRate.status === 'RejectedByClient' ? 'danger' : 'neutral'" />
                   <DhBadge v-if="editingRate.sellerReceivedAtUtc" label="Recibida por vendedor" variant="success" />
                   <DhBadge :label="`REV ${editingRate.revisionNumber || 1}`" variant="neutral" />
+                  <DhBadge v-if="editingRate.useAllInPresentation" label="ALL IN" variant="success" />
                   <DhBadge v-if="editingRate.idtraNumber" :label="`IDTRA ${editingRate.idtraNumber}`" variant="primary" />
                 </div>
               </div>

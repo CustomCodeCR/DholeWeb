@@ -1,3 +1,7 @@
+## [1.152.18] - 2026-11-30
+
+- PATCH: presentar ALL IN obligatorio para multimodal o POD final fuera de Panamá, por alternativa MultiQUO y en ambos wizards, preservando los rubros internos y el diseño DH. CI y staging pendientes.
+
 ## [1.152.17] - 2026-11-30
 
 - PATCH: conciliar monedas históricas verificadas por catálogo, recuperar moneda y revisión original, evitar guardar otra revisión. Conserva los cambios concurrentes de Ventas. CI y staging pendientes.

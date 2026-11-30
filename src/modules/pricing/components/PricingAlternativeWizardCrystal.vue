@@ -8924,7 +8924,7 @@ onMounted(async () => {
                       <div class="min-w-0">
                         <p class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">{{ preview.rate.quoNumber || preview.rate.rateCode }} · Subtarifa {{ preview.index + 1 }} / {{ savedQuoteGroup?.alternatives.length }} <span v-if="preview.key === primarySavedGroupAlternative?.rateId" class="text-[var(--dh-primary)]">· PRINCIPAL SELECCIONADA</span></p>
                         <h4 class="mt-0.5 text-base font-black text-[var(--dh-text)]">{{ preview.rate.poeName }} · {{ preview.rate.carrierName || preview.option.carrierName }}</h4>
-                        <DhBadge :variant="preview.rate.useAllInPresentation ? 'success' : 'neutral'">{{ preview.rate.useAllInPresentation ? 'ALL IN · Panamá → Costa Rica' : 'Desglose por rubros' }}</DhBadge>
+                        <DhBadge :variant="preview.rate.useAllInPresentation ? 'success' : 'neutral'">{{ preview.rate.useAllInPresentation ? 'ALL IN' : 'Desglose por rubros' }}</DhBadge>
                         <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ preview.option.haulageMode === 'Merchant' ? 'Merchant Haulage' : 'Carrier Haulage' }} · Agente: {{ preview.rate.agentName || 'Sin asignar' }} · {{ preview.rate.rateDetails.length }} rubros</p>
                       </div>
                     </div>
@@ -9004,7 +9004,7 @@ onMounted(async () => {
                       <div class="min-w-0">
                         <p class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">Subtarifa {{ preview.index + 1 }} / {{ carrierRouteCount }} · {{ preview.imported ? 'Tarifa cargada' : 'Manual' }}</p>
                         <h4 class="mt-0.5 text-base font-black text-[var(--dh-text)]">{{ displayValue(findById(catalogs.poe, preview.poeId)) || preview.poeId }} · {{ displayValue(findById(catalogs.carriers, preview.carrierId)) || preview.carrierId }}</h4>
-                        <DhBadge :variant="preview.allIn ? 'success' : 'neutral'">{{ preview.allIn ? 'ALL IN · Panamá → Costa Rica' : 'Desglose por rubros' }}</DhBadge>
+                        <DhBadge :variant="preview.allIn ? 'success' : 'neutral'">{{ preview.allIn ? 'ALL IN' : 'Desglose por rubros' }}</DhBadge>
                         <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Agente: {{ displayValue(findById(catalogs.agents, preview.agentId)) || 'Sin asignar' }} · {{ preview.lines.length }} rubros</p>
                       </div>
                     </div>
@@ -9065,8 +9065,8 @@ onMounted(async () => {
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
                   {{ multimodalAllInPresentation
-                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN únicamente para la ruta multimodal.'
-                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN aplica únicamente a multimodal.' }}
+                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para multimodal o POD fuera de Panamá.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es obligatorio para multimodal o POD fuera de Panamá.' }}
                 </p>
               </div>
             </div>
@@ -9336,6 +9336,7 @@ onMounted(async () => {
                   <DhBadge v-if="editingRate.pendingReapproval" label="Pendiente de reaprobación" variant="warning" />
                   <DhBadge v-if="editingRate.sellerReceivedAtUtc" label="Recibida por vendedor" variant="success" />
                   <DhBadge :label="`REV ${editingRate.revisionNumber || 1}`" variant="neutral" />
+                  <DhBadge v-if="editingRate.useAllInPresentation" label="ALL IN" variant="success" />
                   <DhBadge v-if="linkedOperationsCases.length" :label="linkedOperationsCountLabel" variant="primary" />
                   <DhBadge v-else-if="historicalOperationsReferences.length" :label="historicalOperationsReferences.length + ' referencias IDTRA'" variant="neutral" />
                 </div>
