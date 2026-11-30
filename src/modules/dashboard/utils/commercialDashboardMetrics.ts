@@ -35,3 +35,10 @@ export function dashboardRateKey(rate: DashboardRateIdentity): string {
 export function dashboardRateDate(rate: DashboardRateIdentity, requests: ReadonlyMap<string, number>): string | number {
   return requests.get(dashboardRateKey(rate)) ?? rate.createdAtUtc ?? rate.validFrom
 }
+
+/** A revision is workflow, not a new sale. Explicit final withdrawal wins over stale history. */
+export function hasRecognizedSale(rate: { status: string; currentRateStatus?: string | null; pendingReapproval?: boolean; acceptedAtUtc?: string | null }): boolean {
+  const liveStatus = rate.currentRateStatus || rate.status
+  if (['Cancelled', 'RejectedByClient', 'Closed', 'QUOVinculada'].includes(liveStatus)) return false
+  return rate.pendingReapproval === true || liveStatus === 'AcceptedByClient' || Boolean(rate.acceptedAtUtc)
+}
