@@ -1,5 +1,8 @@
 ## [1.152.8] - 2026-11-30
 
+## [1.153.0] - 2026-11-30
+- Synchronize ecosystem version for Analytics foundation; no UI changes.
+
 - DH-20261130-RETURN-WORKSPACE: eliminar modal legado en devoluciones y reutilizar el workspace comercial con permisos existentes. Promoción selectiva; conserva cambios de cada canal. CI y staging pendientes.
 
 ## [1.152.7] - 2026-11-30 · DH-20261130-COMMERCIAL-ACCEPTANCE-DASHBOARD
