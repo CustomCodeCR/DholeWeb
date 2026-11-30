@@ -1,3 +1,7 @@
+## [1.152.18] - 2026-11-30
+
+- PATCH: eliminar resolución comercial y motivo manual de las modificaciones de QUO solicitadas por Operations. Guardar el wizard compartido inicia automáticamente la conciliación y retorno al IDTRA; una revisión persistida se recupera sin duplicar la QUO. Mantener decisiones de servicios adicionales independientes y compatibilidad REST. CI y staging pendientes.
+
 ## [1.152.17] - 2026-11-30
 
 - PATCH: conciliar monedas históricas verificadas por catálogo, recuperar moneda y revisión original, evitar guardar otra revisión. Conserva los cambios concurrentes de Ventas. CI y staging pendientes.
