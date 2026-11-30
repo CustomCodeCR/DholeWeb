@@ -1,3 +1,7 @@
+## [1.152.4] - 2026-11-30
+
+- PATCH selectivo: activar sobrepeso FCL por unidad superior a 21.500 kg cuando POE y POD están en Panamá; conservar regla multimodal Panamá → Costa Rica de 19.000 kg. No incorpora otros cambios de develop. CI y staging pendientes.
+
 ## [1.146.5] - 2026-11-27
 
 - DH-20261127-PRICING-HOSTED-BUILD: ecosystem metadata only; no UI changes. CI/staging pending.
