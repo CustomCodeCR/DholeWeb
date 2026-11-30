@@ -127,7 +127,7 @@ const modificationSnapshot = computed(() => {
   const form = payload?.form ?? {}
   return {
     form: { ...form, ...(typeof form.warehouseId === 'string' && form.warehouseId
-      ? { warehouseName: resolveWarehouse(form.warehouseId) } : {}) },
+      ? { warehouseName: resolveWarehouse(form.warehouseId) } : {}) } as Record<string, unknown>,
     context,
     sellerContext: payload?.sellerContext ?? {},
     pickupLocations: payload?.pickupLocations ?? [],
