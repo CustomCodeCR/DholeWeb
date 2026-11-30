@@ -1,3 +1,7 @@
+## [1.152.5] - 2026-11-30
+
+- DH-20261130-SELLER-PANAMA-CR-ROAD-EXCESS: preserve explicit seller FCL POD through maritime tariff selection and legacy route hydration; reconcile independent Panama–Costa Rica land freight and excess above 19,000 kg; do not substitute generic zero-price overweight for incomplete master costs. CI and authenticated staging pending.
+
 ## [1.152.4] - 2026-11-30
 
 - PATCH: activar sobrepeso FCL por unidad superior a 21.500 kg cuando POE y POD están en Panamá, incluidas solicitudes de Ventas y su hidratación en Pricing. Conservar regla multimodal Panamá → Costa Rica de 19.000 kg. CI y staging pendientes.

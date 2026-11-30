@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+
+const read = name => readFileSync(new URL('../build/' + name, import.meta.url), 'utf8')
+const continuation = read('pricingWizardPanamaContinuation.ts')
+const hydration = read('pricingSellerPodIntegrity.ts')
+const p7 = read('pricingP7Reconcile391.ts')
+const overweight = read('pricingPanamaFclOverweight.ts')
+const assignment = continuation.split('\n').find(line => line.includes('if (ratePod && !panamaProductionNoSearchActive.value &&'))
+assert.ok(assignment)
+const statement = assignment.trim().slice(1, -2)
+function selectedPod({ request = true, multimodal = false, shipmentMode = 'Fcl', podId = 'sjo' } = {}) {
+  const form = { podId }
+  runInNewContext(statement, { form, props: { rateRequestId: request ? 'request' : undefined }, ratePod: { id: 'cfz' }, shipmentModeForApi: { value: shipmentMode }, panamaProductionNoSearchActive: { value: multimodal } })
+  return form.podId
+}
+test('seller FCL: imported maritime tariff cannot replace Costa Rica POD even before multimodal detection resolves', () => {
+  assert.equal(selectedPod(), 'sjo')
+  assert.equal(selectedPod({ multimodal: true }), 'sjo')
+  assert.equal(selectedPod({ podId: 'cfz' }), 'cfz')
+  assert.equal(selectedPod({ podId: '' }), 'cfz')
+  assert.equal(selectedPod({ request: false }), 'cfz')
+  assert.equal(selectedPod({ shipmentMode: 'Lcl' }), 'cfz')
+})
+test('seller route hydration resolves catalog IDs and falls back on legacy payload without inventing POD', () => {
+  assert.match(hydration, /const candidates = ids.map/)
+  assert.match(hydration, /const matched = candidates.find/)
+  assert.match(hydration, /resolveRequestPort\(catalogs.pod, \[typedRoute.podId, routeContext\?\.podId, savedForm\?\.podId\]/)
+  assert.match(hydration, /if \(podId\) form.podId = podId/)
+})
+test('P7 uses the same Panama-CR corridor as the excess rule and preserves the independent road leg', () => {
+  assert.match(continuation, /isMultimodalViaPanama\(selectedDestination.value\) \|\| multimodalAllInPresentation.value/)
+  assert.match(p7, /if \(multimodalAllInPresentation.value\) return true/)
+  assert.match(p7, /isPanamaCostaRicaGamProductionRoute\(panamaProductionFinalDestination\(\)\)/)
+  assert.match(p7, /costAmount: 2140, saleAmount: 2140/)
+  assert.match(overweight, /const next = old.filter\(line => line.manual \|\| isPanamaOverweightSupplement\(line\)/)
+  assert.match(overweight, /quote.missing.length \|\| quote.charges.length !== 4/)
+})

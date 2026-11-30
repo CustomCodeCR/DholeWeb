@@ -18,7 +18,7 @@ function patchWizard(source: string) {
 const panamaProductionNoSearchActive = computed(() =>
   ['Maritime', 'Multimodal'].includes(String(form.modality))
   && shipmentModeForApi.value === 'Fcl'
-  && isMultimodalViaPanama(selectedDestination.value),
+  && (isMultimodalViaPanama(selectedDestination.value) || multimodalAllInPresentation.value),
 )
 
 function panamaProductionFinalDestination() {
@@ -32,7 +32,7 @@ function panamaProductionFinalDestinationCode() {
 
 function isPanamaCostaRicaGamProductionRoute(finalDestination: string) {
   const normalized = normalizeCatalogValue(finalDestination)
-  return normalized.includes('san jose') || normalized === 'costa rica'
+  return /san jose|\\bgam\\b|alajuela|heredia|cartago|coyol/.test(normalized) || normalized === 'costa rica'
 }
 
 function appendPanamaProductionLandLine(lines: RateLine[]) {
@@ -89,7 +89,7 @@ ${canNextAnchor}`
   let chooseRateBlock = code.slice(chooseRateStart, chooseRateEnd)
   chooseRateBlock = chooseRateBlock.replace(
     `  if (ratePod) form.podId = ratePod.id`,
-    `  if (ratePod && !panamaProductionNoSearchActive.value) form.podId = ratePod.id`,
+    `  if (ratePod && !panamaProductionNoSearchActive.value && !(props.rateRequestId && shipmentModeForApi.value === 'Fcl' && String(form.podId ?? '').trim())) form.podId = ratePod.id`,
   )
   code = code.slice(0, chooseRateStart) + chooseRateBlock + code.slice(chooseRateEnd)
 
