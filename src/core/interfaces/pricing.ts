@@ -871,6 +871,7 @@ export interface RateDto extends Record<string, unknown> {
   revisionPending?: boolean
   pricingModificationActive?: boolean
   currentRateStatus?: RateStatus
+  acceptedAtUtc?: string | null
   pendingReapproval?: boolean
   reapprovalReason?: string | null
   includes?: string | null

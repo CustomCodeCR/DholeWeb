@@ -1,6 +1,10 @@
-## [1.152.16] - 2026-11-30
+## [1.152.17] - 2026-11-30
 
-- PATCH DH-20261130-OPERATIONS-REAL-CURRENCY: resolver código histórico de moneda mediante identidad del catálogo Config, conciliar costos persistidos sin convertir ni modificar la aceptación original, recuperar moneda y revisión histórica verificables en Pricing y mostrar moneda real en Operations. Evitar abrir automáticamente otra edición cuando ya existe una revisión guardada. Pruebas y staging pendientes.
+- PATCH: conciliar monedas históricas verificadas por catálogo, recuperar moneda y revisión original, evitar guardar otra revisión. Conserva los cambios concurrentes de Ventas. CI y staging pendientes.
+
+## [1.152.16] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
+
+- Mantener ventas durante revisiones, refresco realtime, conteo y utilidad por moneda, advertencia de retiro; preservar cambios concurrentes de Operations. CI y staging pendientes.
 
 ## [1.152.15] - 2026-11-30
 

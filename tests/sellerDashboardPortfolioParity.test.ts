@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { sellerDashboardRatesPath } from '../src/modules/dashboard/utils/sellerDashboardRatesPath.ts'
-import { commercialPerformancePercent } from '../src/modules/dashboard/utils/commercialDashboardMetrics.ts'
+import { commercialPerformancePercent, hasRecognizedSale } from '../src/modules/dashboard/utils/commercialDashboardMetrics.ts'
 
 const source = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -30,4 +30,16 @@ test('el score permanece consistente con la misma base, incluidas rechazadas y v
   const expected = (29 - 13) / (total - statuses.open) * 100
   assert.equal(commercialPerformancePercent(total, statuses.open, statuses.accepted, statuses.expired), expected)
   assert.equal(commercialPerformancePercent(31, 0, 3, 5), (3 - 5) / 31 * 100)
+})
+
+test('venta aceptada se mantiene en todas las revisiones y solo sale por decisión final', () => {
+  for (const status of ['Open', 'PendingApproval', 'ApprovedByManagement', 'RejectedByManagement', 'Sent', 'RequestedByClient', 'Expired']) {
+    assert.equal(hasRecognizedSale({ status, pendingReapproval: true }), true)
+    assert.equal(hasRecognizedSale({ status, acceptedAtUtc: '2026-11-20T15:00:00Z' }), true)
+    assert.equal(hasRecognizedSale({ status }), false)
+  }
+  assert.equal(hasRecognizedSale({ status: 'AcceptedByClient' }), true)
+  for (const status of ['Cancelled', 'RejectedByClient', 'Closed', 'QUOVinculada']) {
+    assert.equal(hasRecognizedSale({ status: 'AcceptedByClient', currentRateStatus: status, acceptedAtUtc: '2026-11-20T15:00:00Z', pendingReapproval: true }), false)
+  }
 })
