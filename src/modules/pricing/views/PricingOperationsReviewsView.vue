@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, costDisplay, isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, parseLegacyReviewCosts, costDisplay, isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -57,11 +57,13 @@ const decision = ref('')
 const showWizard = ref(false)
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
+const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseLegacyReviewCosts(selected.value?.reason) : [])
+const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : legacyRows.value)
 const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
 const resolveWarehouse = usePricingWarehouseLabels(computed(() => evidence.value.rows
   .filter(row => isWarehouseField(row.field) || isWarehouseField(row.label))
   .flatMap(row => [row.original, row.requested])))
-const handoffComparisonRows = computed(() => evidence.value.rows.map((row, index) => {
+const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, index) => {
   const isCost = row.field.startsWith('cost:')
   const isWarehouse = isWarehouseField(row.field) || isWarehouseField(row.label)
   const format = (value: string) => isCost ? costDisplay(value, row.currencyCode, currencyLabels.value)
@@ -69,9 +71,10 @@ const handoffComparisonRows = computed(() => evidence.value.rows.map((row, index
   return {
     id: row.field + ':' + index, field: row.label, action: row.action,
     original: format(row.original), requested: format(row.requested),
-    difference: row.difference ? costDisplay(row.difference, row.currencyCode, currencyLabels.value) : '',
+    difference: row.difference ? (evidence.value.structured ? costDisplay(row.difference, row.currencyCode, currencyLabels.value) : row.difference) : '',
     reason: row.reason,
-    context: isCost ? [costCategoryLabel(row.category), chargeBasisLabel(row.unit),
+    note: !evidence.value.structured ? 'Resumen histórico original; moneda y revisión no identificadas.' : '',
+    context: isCost && evidence.value.structured ? [costCategoryLabel(row.category), chargeBasisLabel(row.unit),
       row.quantity == null ? '' : 'Cant. ' + row.quantity, row.supplier].filter(Boolean).join(' · ') : '',
   }
 }))
@@ -262,7 +265,8 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       </div>
     </DhCard>
     <template v-if="selected">
-      <DhCard title="Datos de la solicitud" :subtitle="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra">
+      <DhCard title="Qué solicitó modificar Operations" :subtitle="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra">
+        <p class="mb-3 text-sm font-semibold">Compare la QUO original con los cambios solicitados. El detalle de cada cambio aparece en el resumen de solo lectura a continuación.</p>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <DhBadge :variant="fullRequote ? 'danger' : 'warning'">{{ fullRequote ? 'Recotización integral' : 'Revisión comercial' }}</DhBadge>
           <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : selected.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
@@ -278,6 +282,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
           <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
         </div>
       </DhCard>
+      <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. La moneda y la revisión original no están confirmadas; consulte la evidencia original antes de guardar.</p>
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
         equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
@@ -286,7 +291,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         :comparison-rows="handoffComparisonRows"
         :comparison-unavailable="evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
-        subtitle="Qué solicitó modificar Operations · antes y después · solo lectura"
+        subtitle="Antes y después · cambios solicitados por Operations · solo lectura"
       />
       <DhCard title="Observaciones y evidencia original">
         <p class="whitespace-pre-wrap break-words text-sm">{{ selected.reason }}</p>
