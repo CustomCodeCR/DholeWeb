@@ -8510,7 +8510,7 @@ onMounted(async () => {
                       <div class="min-w-0">
                         <p class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">{{ preview.rate.quoNumber || preview.rate.rateCode }} · Subtarifa {{ preview.index + 1 }} / {{ savedQuoteGroup?.alternatives.length }} <span v-if="preview.key === primarySavedGroupAlternative?.rateId" class="text-[var(--dh-primary)]">· PRINCIPAL SELECCIONADA</span></p>
                         <h4 class="mt-0.5 text-base font-black text-[var(--dh-text)]">{{ preview.rate.poeName }} · {{ preview.rate.carrierName || preview.option.carrierName }}</h4>
-                        <DhBadge :variant="preview.rate.useAllInPresentation ? 'success' : 'neutral'">{{ preview.rate.useAllInPresentation ? 'ALL IN' : 'Desglose por rubros' }}</DhBadge>
+                        <DhBadge :variant="savedRateUsesAllIn(preview.rate) ? 'success' : 'neutral'">{{ savedRateUsesAllIn(preview.rate) ? 'ALL IN' : 'Desglose por rubros' }}</DhBadge>
                         <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ preview.option.haulageMode === 'Merchant' ? 'Merchant Haulage' : 'Carrier Haulage' }} · Agente: {{ preview.rate.agentName || 'Sin asignar' }} · {{ preview.rate.rateDetails.length }} rubros</p>
                       </div>
                     </div>
@@ -8651,8 +8651,8 @@ onMounted(async () => {
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
                   {{ multimodalAllInPresentation
-                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para multimodal o POD fuera de Panamá.'
-                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es obligatorio para multimodal o POD fuera de Panamá.' }}
+                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para FCL multimodal o con POD fuera de Panamá.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es exclusivo de FCL multimodal o con POD fuera de Panamá.' }}
                 </p>
               </div>
             </div>
