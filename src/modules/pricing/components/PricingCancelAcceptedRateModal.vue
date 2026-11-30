@@ -63,7 +63,7 @@ async function submit() {
         </p>
         <p class="mt-1 text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
           Indique por qué se cancela una cotización que ya estaba aceptada.
-          Se conservarán el número QUO, el IDTRA y el historial de revisiones.
+          Esta acción retira la venta del reporte comercial. Requiere un permiso específico y un motivo; se conservarán la QUO, el IDTRA y el historial.
         </p>
       </div>
     </div>

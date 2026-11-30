@@ -7,6 +7,7 @@ import { unwrapListResponse } from '@/core/api/apiResponse'
 import { DhButton } from '@/shared/components/atoms'
 import { DhPageHeader } from '@/shared/components/organisms'
 import { useToastStore } from '@/core/stores/toastStore'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 
 type CommercialStatus = 'Sent' | 'AcceptedByClient' | 'RejectedByClient'
 type StatusFilter = 'All' | CommercialStatus
@@ -90,6 +91,7 @@ const filteredWithoutStatus = computed(() => {
   const selectedSeller = seller.value.toLocaleLowerCase('es')
   return rows.value.filter((row) => {
     const selectedDate = businessDateKey(dateType.value === 'approved' ? row.acceptedAtUtc : row.createdAtUtc)
+    if (dateType.value === 'approved' && (month.value || dateFrom.value || dateTo.value) && row.status !== 'AcceptedByClient') return false
     return (
     (!month.value || selectedDate?.slice(0, 7) === month.value) &&
     (!dateFrom.value || Boolean(selectedDate && selectedDate.slice(0, 10) >= dateFrom.value)) &&
@@ -134,11 +136,15 @@ const filterOptions = computed(() => [
   ...statuses.map((key) => ({ key: key as StatusFilter, label: labels[key], count: count(key) })),
 ])
 const totals = computed(() => {
-  const values = new Map<string, number>()
+  const values = new Map<string, { sale: number; utility: number; count: number }>()
   for (const row of filtered.value) {
     if (row.status !== 'AcceptedByClient') continue
     const currency = row.currencyValue?.trim().toUpperCase() || 'SIN MONEDA'
-    values.set(currency, (values.get(currency) ?? 0) + Number(row.totalSaleAmount || 0))
+    const value = values.get(currency) ?? { sale: 0, utility: 0, count: 0 }
+    value.sale += Number(row.totalSaleAmount || 0)
+    value.utility += Number(row.totalUtilityAmount || 0)
+    value.count += 1
+    values.set(currency, value)
   }
   return [...values].sort(([a], [b]) => a.localeCompare(b))
 })
@@ -161,7 +167,9 @@ function reportQuery() {
   const query = params.toString()
   return query ? '?' + query : ''
 }
+let loadGeneration = 0
 async function load() {
+  const generation = ++loadGeneration
   loading.value = true
   try {
     const response = await callEndpoint<unknown>({
@@ -169,12 +177,13 @@ async function load() {
       path: '/api/pricing/rates/commercial-report',
       headers: { Accept: 'application/json' },
     })
-    rows.value = unwrapListResponse<Quote>(response)
+    if (generation === loadGeneration) rows.value = unwrapListResponse<Quote>(response)
   } catch (error) {
-    rows.value = []
+    if (generation !== loadGeneration) return
+    // Preserve the last successful commercial report during transient failures.
     toast.backendError(error, 'No se pudieron consultar las cotizaciones de todos los vendedores.')
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 async function exportExcel() {
@@ -200,6 +209,7 @@ async function exportExcel() {
     exporting.value = false
   }
 }
+useRealtimeListRefresh({ prefixes: ['/api/pricing'], refresh: load })
 onMounted(load)
 </script>
 
@@ -313,12 +323,13 @@ onMounted(load)
       </div>
 
       <p class="mt-3 text-xs text-[var(--dh-text-muted)]">
-        Para consultar la venta del mes, seleccione «Aprobación del cliente». Las cotizaciones sin aprobación no se contabilizan como venta.
+        Para consultar la venta del mes, seleccione «Aprobación del cliente». Las cotizaciones sin aceptación no se contabilizan como venta. Las revisiones conservan la fecha original de aceptación.
       </p>
       <div v-if="totals.length" class="mt-4 flex flex-wrap gap-3">
         <div v-for="[currency, total] in totals" :key="currency" class="rounded-xl bg-black/5 px-3 py-2 dark:bg-white/5">
           <span class="block text-[10px] font-bold uppercase text-[var(--dh-text-muted)]">Venta aprobada · {{ currency }}</span>
-          <span class="text-sm font-black text-[var(--dh-text)]">{{ amount(total, currency) }}</span>
+          <span class="text-sm font-black text-[var(--dh-text)]">{{ amount(total.sale, currency) }}</span>
+          <span class="block text-xs text-[var(--dh-text-muted)]">{{ total.count }} ventas · Utilidad: {{ amount(total.utility, currency) }}</span>
         </div>
       </div>
 
