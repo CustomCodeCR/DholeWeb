@@ -130,7 +130,7 @@ async function load() {
     total.value = data.total || 0
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
-      if (updated && updated.version !== selected.value.version && !saving.value) {
+      if (updated && updated.version !== selected.value.version && !saving.value && !showWizard.value) {
         selected.value = updated; decision.value = ''; reason.value = ''
         notice.value = 'La solicitud se actualizó. Revise nuevamente los cambios antes de decidir.'
       }
@@ -182,11 +182,11 @@ async function changePage(next: number) {
   page.value = Math.min(Math.max(1, next), pages.value)
   await load()
 }
+watch(showWizard, (current, previous) => { if (!current && previous) void load() })
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
   isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
 function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
-  void loadCurrencies()
   window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.addEventListener('focus', recoverReviews)
 })
@@ -209,7 +209,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
       </template>
     </DhPageHeader>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">{{ error }}</div>
