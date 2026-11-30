@@ -1,3 +1,7 @@
+## [1.152.3] - 2026-11-30
+
+- Sustituir modal de revisiones de Operations por pantalla de modificación completa, comparativo por campo y costo, acceso al wizard existente y resolución de nombres WHS en solicitudes de Ventas. CI y staging pendientes; producción no autorizada.
+
 ## [1.152.2] - 2026-11-29
 
 - Integrar solicitudes de modificación de Operations en la bandeja de solicitudes de Ventas existente, con filtros por origen, orden por prioridad/fecha, permisos independientes, SignalR y acceso directo a la revisión. Eliminar tarjeta separada del dashboard; conservar flujos comerciales y operativos. CI y validación de staging pendientes; producción no autorizada.

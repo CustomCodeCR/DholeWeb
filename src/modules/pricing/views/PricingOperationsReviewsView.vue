@@ -4,7 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, RefreshCw, ClipboardCheck } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
-import { DhModal, DhPageHeader } from '@/shared/components/organisms'
+import { DhPageHeader } from '@/shared/components/organisms'
+import PricingAlternativeWizardCrystal from '@/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
+import { CatalogItemsService } from '@/core/services/catalogItemsService'
+import { parseReviewEvidence, costDisplay, type ReviewChange } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -18,6 +22,9 @@ interface PricingOperationsReview {
   acceptedOptionId: string | null
   serviceCode: string
   reason: string
+  evidenceJson?: string | null
+  quoNumber?: string | null
+  quotedContext?: { clientName?: string | null; executiveName?: string | null; polName?: string | null; poeName?: string | null; podName?: string | null; incotermName?: string | null; containerTypeName?: string | null; shipmentMode?: string | number | null } | null
   status: string
   requestedAtUtc: string
   decidedAtUtc: string | null
@@ -44,11 +51,40 @@ const pageSize = 25
 const total = ref(0)
 const rows = ref<PricingOperationsReview[]>([])
 const selected = ref<PricingOperationsReview | null>(null)
-const decision = ref('NO_PRICE_CHANGE_REQUIRED')
+const decision = ref('')
+const showWizard = ref(false)
+const currencyLabels = ref<Record<string, string>>({})
+const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
+const structuralRows = computed(() => evidence.value.rows.filter(row => !row.field.startsWith('cost:')))
+const costRows = computed(() => evidence.value.rows.filter(row => row.field.startsWith('cost:')))
+const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
+const changeColumns: DhTableColumn<ReviewChange>[] = [
+  { key: 'label', label: 'Campo / rubro' }, { key: 'action', label: 'Acción' },
+  { key: 'original', label: 'Original' }, { key: 'requested', label: 'Solicitado por Operations' },
+]
+const costColumns: DhTableColumn<ReviewChange>[] = [
+  ...changeColumns, { key: 'difference', label: 'Diferencia' }, { key: 'reason', label: 'Motivo' },
+]
+async function loadCurrencies() {
+  const user = auth.userId
+  try {
+    const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
+    if (user !== auth.userId) return
+    currencyLabels.value = Object.fromEntries(items.flatMap(item => {
+      const iso = [item.value, item.label, item.slug, item.code].find(value => /^[A-Za-z]{3}$/.test(value || ''))?.toUpperCase()
+      return iso ? [item.id, item.code, item.value, item.label].filter(Boolean).map(key => [key.toLowerCase(), iso]) : []
+    }))
+  } catch { if (user === auth.userId) currencyLabels.value = {} }
+}
+function openWizard() {
+  const review = selected.value
+  if (!review || !review.acceptedOptionId || !auth.hasScope('pricing.rate.update')) return
+  showWizard.value = true
+}
 const reason = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const canSubmit = computed(() => canReview.value && selected.value &&
-  reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
+const canSubmit = computed(() => canReview.value && selected.value && !showWizard.value &&
+  Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
 const columns: DhTableColumn<PricingOperationsReview>[] = [
   { key: 'idtra', label: 'Trámite' },
   { key: 'serviceCode', label: 'Tipo de revisión' },
@@ -92,6 +128,13 @@ async function load() {
     if (generation !== loadSequence || user !== auth.userId || !canReview.value) return
     rows.value = Array.isArray(data.items) ? data.items : []
     total.value = data.total || 0
+    if (selected.value) {
+      const updated = rows.value.find(row => row.id === selected.value?.id)
+      if (updated && updated.version !== selected.value.version && !saving.value && !showWizard.value) {
+        selected.value = updated; decision.value = ''; reason.value = ''
+        notice.value = 'La solicitud se actualizó. Revise nuevamente los cambios antes de decidir.'
+      }
+    }
     if (autoOpenReviewId) {
       const target = rows.value.find(row => row.id === autoOpenReviewId)
       autoOpenReviewId = ''
@@ -107,10 +150,10 @@ async function load() {
   }
 }
 function openReview(review: PricingOperationsReview) {
-  if (!canReview.value || review.status === 'REJECTED' ||
-      review.status === 'NO_PRICE_CHANGE_REQUIRED') return
+  if (!canReview.value) return
   selected.value = review
-  decision.value = 'NO_PRICE_CHANGE_REQUIRED'
+  showWizard.value = false
+  decision.value = ''
   reason.value = ''
   error.value = ''
 }
@@ -139,9 +182,10 @@ async function changePage(next: number) {
   page.value = Math.min(Math.max(1, next), pages.value)
   await load()
 }
+watch(showWizard, (current, previous) => { if (!current && previous) void load() })
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
-  isEditing: () => Boolean(selected.value) || saving.value })
-function recoverReviews() { if (!selected.value && !saving.value) void load() }
+  isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
+function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
   window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.addEventListener('focus', recoverReviews)
@@ -152,7 +196,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', recoverReviews)
 })
 watch([() => auth.userId, canReview, targetReviewId], () => {
-  selected.value = null; rows.value = []; total.value = 0; page.value = 1
+  showWizard.value = false; selected.value = null; rows.value = []; total.value = 0; page.value = 1
+  currencyLabels.value = {}; void loadCurrencies()
   autoOpenReviewId = targetReviewId.value; void load()
 }, { immediate: true })
 watch(selected, (current, previous) => { if (!current && previous && !saving.value) void load() })
@@ -160,16 +205,16 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
 
 <template>
   <div class="mx-auto w-full max-w-[1550px] space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-    <DhPageHeader title="Revisiones de Operations" subtitle="Servicios adicionales y discrepancias enviados a evaluación comercial, sin modificar automáticamente la QUO." :icon="ClipboardCheck" :hide-excel-export="true">
+    <DhPageHeader title="Solicitud de modificación · Operations" subtitle="Compare la QUO aceptada con los cambios solicitados y continúe en el wizard de Pricing." :icon="ClipboardCheck" :hide-excel-export="true">
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
       </template>
     </DhPageHeader>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">{{ error }}</div>
     <div v-if="notice" role="status" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] p-3 text-sm">{{ notice }}</div>
-    <DhCard title="Solicitudes de revisión comercial" subtitle="Pricing es propietario de costos, ventas, márgenes y autorizaciones. Ninguna decisión modifica por sí sola la cotización aceptada.">
+    <DhCard v-if="!selected" title="Solicitudes de revisión comercial" subtitle="Pricing es propietario de costos, ventas, márgenes y autorizaciones. Ninguna decisión modifica por sí sola la cotización aceptada.">
       <DhDataTable :columns="columns" :rows="rows" :loading="loading" empty-text="No hay revisiones comerciales pendientes." @row-click="openReview($event)">
         <template #cell-idtra="{ row }">
           <RouterLink :to="`/operations/cases/${row.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline" @click.stop>{{ row.idtra }}</RouterLink>
@@ -182,7 +227,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         <template #cell-requestedAtUtc="{ row }">{{ date(row.requestedAtUtc) }}</template>
         <template #cell-actions="{ row }">
           <DhButton size="sm" variant="secondary" label="Revisar"
-            :disabled="row.status === 'REJECTED' || row.status === 'NO_PRICE_CHANGE_REQUIRED'"
+            
             @click="openReview(row)" />
         </template>
       </DhDataTable>
@@ -194,25 +239,70 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         </div>
       </div>
     </DhCard>
-    <DhModal :open="Boolean(selected)" title="Resolver revisión comercial" @close="selected = null">
-      <div v-if="selected" class="space-y-4">
-        <DhCard padding="sm" title="Datos de la solicitud">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Trámite</p><RouterLink :to="`/operations/cases/${selected.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ selected.idtra }}</RouterLink></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Tipo</p><p class="text-sm font-semibold">{{ reviewType(selected.serviceCode) }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de solicitud</p><p class="text-sm">{{ date(selected.requestedAtUtc) }}</p></div>
-          </div>
-        </DhCard>
-        <RouterLink v-if="selected.acceptedOptionId || selected.quoteId" :to="`/pricing/rates/${selected.acceptedOptionId || selected.quoteId}/wizard?mode=view`" class="text-sm font-bold text-[var(--dh-primary)] hover:underline">Consultar QUO aceptada para recotizar</RouterLink>
-        <DhCard padding="sm" title="Datos y motivo de modificación"><p class="whitespace-pre-wrap break-words text-sm">{{ selected.reason }}</p></DhCard>
-        <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" />
-        <DhTextarea v-model="reason" label="Motivo obligatorio de resolución" placeholder="Describa la evaluación comercial y el siguiente paso autorizado." />
-        <p class="text-xs text-[var(--dh-text-muted)]">Esta decisión no sustituye la aprobación de una modificación de precio.</p>
-        <div class="flex justify-end gap-2">
+    <template v-if="selected">
+      <DhCard title="Datos de la solicitud" :subtitle="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <DhBadge :variant="fullRequote ? 'danger' : 'warning'">{{ fullRequote ? 'Recotización integral' : 'Revisión comercial' }}</DhBadge>
+          <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : selected.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
+          <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
+        </div>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><RouterLink :to="`/operations/cases/${selected.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ selected.idtra }}</RouterLink></div>
+          <div><p class="text-xs text-[var(--dh-text-muted)]">Cliente</p><p class="font-semibold">{{ selected.quotedContext?.clientName || '—' }}</p></div>
+          <div><p class="text-xs text-[var(--dh-text-muted)]">Ejecutivo</p><p class="font-semibold">{{ selected.quotedContext?.executiveName || '—' }}</p></div>
+          <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de solicitud</p><p class="font-semibold">{{ date(selected.requestedAtUtc) }}</p></div>
+          <div><p class="text-xs text-[var(--dh-text-muted)]">Revisión comercial original</p><p class="font-semibold">{{ evidence.revision ?? 'No registrada' }}</p></div>
+          <div><p class="text-xs text-[var(--dh-text-muted)]">Incoterm de referencia</p><p class="font-semibold">{{ selected.quotedContext?.incotermName || '—' }}</p></div>
+          <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
+        </div>
+      </DhCard>
+      <DhCard title="Qué solicitó modificar Operations" :subtitle="evidence.structured ? evidence.rows.length + ' diferencias confirmadas · evidencia de la solicitud original' : 'Solicitud histórica · detalle estructurado aún no recibido'">
+        <p v-if="!evidence.structured" class="text-sm text-[var(--dh-text-muted)]">No se inferirán cambios ni monedas a partir de texto ambiguo. Reintente el envío de la solicitud desde Operations para recuperar sus filas originales sin duplicarla.</p>
+        <DhDataTable v-if="structuralRows.length" :columns="changeColumns" :rows="structuralRows">
+          <template #cell-action="{ row }"><DhBadge variant="warning">{{ row.action }}</DhBadge></template>
+          <template #cell-original="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.original || '—' }}</span></template>
+          <template #cell-requested="{ row }"><strong class="whitespace-pre-wrap break-words">{{ row.requested || '—' }}</strong></template>
+        </DhDataTable>
+        <p v-else-if="evidence.structured" class="text-sm text-[var(--dh-text-muted)]">Sin cambios estructurales registrados.</p>
+      </DhCard>
+      <DhCard v-if="costRows.length" title="Costos solicitados" :subtitle="costRows.length + ' rubros con diferencias · montos totales del rubro'">
+        <DhDataTable :columns="costColumns" :rows="costRows">
+          <template #cell-label="{ row }">
+            <p class="font-bold">{{ row.label }}</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ costCategoryLabel(row.category) }} · {{ chargeBasisLabel(row.unit) }}<template v-if="row.quantity != null"> · Cant. {{ row.quantity }}</template></p>
+            <p v-if="row.supplier" class="text-xs text-[var(--dh-text-muted)]">{{ row.supplier }}</p>
+          </template>
+          <template #cell-action="{ row }"><DhBadge variant="warning">{{ row.action }}</DhBadge></template>
+          <template #cell-original="{ row }">{{ costDisplay(row.original, row.currencyCode, currencyLabels) }}</template>
+          <template #cell-requested="{ row }"><strong>{{ costDisplay(row.requested, row.currencyCode, currencyLabels) }}</strong></template>
+          <template #cell-difference="{ row }"><DhBadge :variant="Number(row.difference) > 0 ? 'danger' : Number(row.difference) < 0 ? 'success' : 'neutral'">{{ row.difference ? costDisplay(row.difference, row.currencyCode, currencyLabels) : '—' }}</DhBadge></template>
+          <template #cell-reason="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.reason || '—' }}</span></template>
+        </DhDataTable>
+      </DhCard>
+      <DhCard title="Observaciones y evidencia original">
+        <p class="whitespace-pre-wrap break-words text-sm">{{ selected.reason }}</p>
+      </DhCard>
+      <DhCard title="Continuar modificación de la QUO" subtitle="Utiliza el wizard existente de Pricing. Revise y aplique los cambios antes de guardar una nueva revisión.">
+        <div class="flex flex-wrap gap-2">
+          <DhButton v-if="selected.acceptedOptionId" variant="secondary" label="Consultar QUO" @click="router.push({ name: 'pricing-rate-wizard', params: { rateId: selected.acceptedOptionId }, query: { mode: 'view' } })" />
+          <DhButton v-if="selected.acceptedOptionId && auth.hasScope('pricing.rate.update') && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" label="Abrir wizard de modificación" :disabled="showWizard" @click="openWizard" />
+        </div>
+        <p class="mt-3 text-xs text-[var(--dh-text-muted)]">El wizard se abre con la tarifa vigente. La aplicación de los cambios y la resolución de esta solicitud son acciones explícitas e independientes; no se envía automáticamente al cliente.</p>
+      </DhCard>
+      <DhCard v-if="showWizard && selected.acceptedOptionId" title="Modificación de tarifa" subtitle="Mismo wizard de Pricing · los datos solicitados permanecen visibles arriba.">
+        <DhButton variant="secondary" label="Cerrar wizard sin resolver solicitud" @click="showWizard = false" />
+        <PricingAlternativeWizardCrystal :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" />
+      </DhCard>
+      <DhCard v-if="!showWizard && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" title="Resolución comercial" subtitle="Registre la decisión únicamente después de evaluar las diferencias.">
+        <div class="grid gap-4 md:grid-cols-2">
+          <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
+          <DhTextarea v-model="reason" label="Motivo obligatorio de resolución" placeholder="Describa la evaluación comercial y el siguiente paso autorizado." />
+        </div>
+        <div class="mt-4 flex justify-end gap-2">
           <DhButton variant="secondary" label="Cancelar" @click="selected = null" />
           <DhButton label="Guardar decisión" :loading="saving" :disabled="!canSubmit" @click="submitReview" />
         </div>
-      </div>
-    </DhModal>
+      </DhCard>
+    </template>
   </div>
 </template>

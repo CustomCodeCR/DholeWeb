@@ -12,6 +12,8 @@ import type { SystemNotificationPush } from '@/core/realtime/notificationRealtim
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
+import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
+import { isWarehouseField, parseReviewEvidence } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { RateRequestLeaseService } from '@/modules/pricing/services/rateRequestLeaseService'
 import { PricingService } from '@/core/services/pricingService'
 import type { RateDto } from '@/core/interfaces/pricing'
@@ -67,6 +69,7 @@ interface OperationsReview {
   quoNumber: string | null
   acceptedOptionId: string | null
   reason: string
+  evidenceJson?: string | null
   status: 'PENDING_REVIEW' | 'REVISION_REQUIRED'
   requestedAtUtc: string
   serviceCode: string
@@ -108,6 +111,8 @@ const recoveryLoading = ref(false)
 const recoverySaving = ref(false)
 const recoveryMismatchAcknowledged = ref(false)
 const requests = ref<RateRequestDto[]>([])
+const resolveWarehouse = usePricingWarehouseLabels(computed(() => requests.value.flatMap(request => modificationItems(request)
+  .filter(item => isWarehouseField(item.field)).flatMap(item => [item.original || '', item.requested || '']))))
 const operationsReviews = ref<OperationsReview[]>([])
 const opsReviewError = ref('')
 const sellerRequestError = ref('')
@@ -118,6 +123,7 @@ function projectOperationsReview(review: OperationsReview): UnifiedRequest {
   // Legacy v1 explicitly prefixes integral-requotation reasons; no seller SLA
   // or lease is fabricated for an Operations-originated review.
   const integral = review.reason.startsWith('Recotización integral requerida:')
+  const evidence = parseReviewEvidence(review.evidenceJson)
   const mode = typeof quote?.shipmentMode === 'string' ? quote.shipmentMode : null
   return {
     id: review.id, kind: 'Modification', status: 'Open', priority: integral ? 'Red' : 'Yellow',
@@ -125,7 +131,8 @@ function projectOperationsReview(review: OperationsReview): UnifiedRequest {
     rateId: review.acceptedOptionId, clientName: quote?.clientName, executiveName: quote?.executiveName,
     equipmentType: quote?.containerTypeName, shipmentMode: mode,
     originName: quote?.polName, poeName: quote?.poeName, podName: quote?.podName,
-    payload: { kind: 'Modification', modification: { quote: review.quoNumber || undefined },
+    payload: { kind: 'Modification', modification: { quote: review.quoNumber || undefined, sourceRevisionNumber: evidence.revision ?? undefined,
+      changes: evidence.rows.map(row => ({ field: row.label, action: row.action, original: row.original, requested: row.requested })) },
       form: { incotermName: quote?.incotermName || quote?.incotermCode, equipmentQuantity: quote?.containerQuantity } },
     operationsReview: review,
   }
@@ -335,6 +342,7 @@ function actionLabel(action: ModificationItem['action']) {
     : ['Remove', 'Eliminar'].includes(action) ? 'Eliminar' : 'Modificar'
 }
 function modificationDetail(item: ModificationItem) {
+  if (isWarehouseField(item.field)) return resolveWarehouse(item.original) + ' → ' + resolveWarehouse(item.requested)
   if (item.details) return item.details
   return `${item.original || '—'} → ${item.requested || '—'}`
 }
@@ -725,7 +733,11 @@ onBeforeUnmount(() => {
               <strong class="block max-w-60 leading-5 text-[var(--dh-text)]">{{ request.clientName || 'Cliente sin definir' }}</strong>
               <div v-if="request.operationsReview" class="mt-1 text-xs">
                 <DhBadge :label="`Modificación · ${request.operationsReview.quoNumber || 'QUO vinculada'}`" variant="warning" />
-                <p class="mt-1 max-w-72 whitespace-normal break-words text-[var(--dh-text-muted)]">{{ request.operationsReview.reason }}</p>
+                <template v-if="modificationItems(request).length">
+                  <div v-for="(item, index) in modificationItems(request).slice(0, 3)" :key="index" class="mt-1 max-w-72 whitespace-normal break-words text-[var(--dh-text-muted)]">{{ actionLabel(item.action) }} · {{ item.field }}: {{ modificationDetail(item) }}</div>
+                  <p v-if="modificationItems(request).length > 3" class="mt-1">+ {{ modificationItems(request).length - 3 }} cambios</p>
+                </template>
+                <p v-else class="mt-1 max-w-72 whitespace-normal break-words text-[var(--dh-text-muted)]">{{ request.operationsReview.reason }}</p>
                 <p v-if="request.operationsReview.quotedContext" class="mt-1 text-[var(--dh-text-muted)]">Ruta y equipo de la QUO aceptada</p>
               </div>
               <div v-else-if="isModification(request)" class="mt-1 text-xs">
