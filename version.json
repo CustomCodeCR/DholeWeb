@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.10",
-  "ecosystemVersion": "1.152.10",
-  "releaseId": "DH-20261130-PRICING-UNIFIED-BEFORE-AFTER",
+  "version": "1.152.11",
+  "ecosystemVersion": "1.152.11",
+  "releaseId": "DH-20261130-OPERATIONS-REQUEST-PARITY",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-PRICING-UNIFIED-BEFORE-AFTER"
+  "businessReleaseId": "DH-20261130-OPERATIONS-REQUEST-PARITY"
 }

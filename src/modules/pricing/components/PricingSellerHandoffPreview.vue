@@ -48,15 +48,18 @@ const props = defineProps<{
   comparisonRows?: HandoffComparisonRow[]
   comparisonOnly?: boolean
   comparisonUnavailable?: string
+  requestHeading?: string
+  requestReference?: string
+  requestDescription?: string
+  requestBadge?: string
 }>()
 const comparisonColumns = computed<DhTableColumn<HandoffComparisonRow>[]>(() => [
   { key: 'field', label: 'Campo / rubro' },
   { key: 'action', label: 'Acción' },
   { key: 'original', label: 'Antes · QUO original' },
   { key: 'requested', label: 'Después · solicitado' },
-  ...(props.comparisonRows?.some(row => row.difference || row.reason) ? [
-    { key: 'difference', label: 'Diferencia' }, { key: 'reason', label: 'Motivo' },
-  ] : []),
+  { key: 'difference', label: 'Diferencia' },
+  { key: 'reason', label: 'Motivo' },
 ])
 function comparisonVariant(action: string) {
   return action.toLowerCase() === 'agregar' ? 'success' : action.toLowerCase() === 'eliminar' ? 'danger' : 'warning'
@@ -385,6 +388,19 @@ function fileKind(fileName: string): string {
 </script>
 
 <template>
+  <div class="space-y-4">
+  <section v-if="requestHeading" data-modification-request-header class="space-y-3 rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[var(--dh-card)] p-4 sm:p-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-base font-black text-[var(--dh-text)]">{{ requestHeading }}</h2>
+        <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ requestReference || 'Cotización original' }} · {{ comparisonRows?.length ?? 0 }} diferencias solicitadas</p>
+      </div>
+      <DhBadge variant="warning">{{ requestBadge || 'Solicitud de modificación' }}</DhBadge>
+    </div>
+    <p v-if="requestDescription" class="text-xs text-[var(--dh-text-muted)]">{{ requestDescription }}</p>
+    <p class="text-sm font-semibold text-[var(--dh-text)]">El detalle de cada cambio, con el antes y el después solicitado, aparece en el resumen de solo lectura a continuación.</p>
+    <slot name="request-details" />
+  </section>
   <details open data-sales-handoff-preview class="group rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.24)] bg-[var(--dh-card)] shadow-[var(--dh-shadow)]">
     <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 marker:hidden sm:px-6 sm:py-5 [&::-webkit-details-marker]:hidden">
       <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[rgb(var(--dh-primary-rgb)/0.12)] text-[var(--dh-primary)]">
@@ -563,4 +579,5 @@ function fileKind(fileName: string): string {
       </template>
     </div>
   </details>
+  </div>
 </template>

@@ -57,3 +57,22 @@ test('Sales and Operations use the same read-only before/after handoff; Operatio
   assert.match(ops, /Solicitud histórica sin evidencia estructurada/)
   assert.match(sales, /warehouseName: resolveWarehouse\(form\.warehouseId\)/)
 })
+
+test('all modification readers delegate header and comparison to the existing shared component', () => {
+  const handoff = read('src/modules/pricing/components/PricingSellerHandoffPreview.vue')
+  const sales = read('src/modules/pricing/views/PricingRateRequestResumeView.vue')
+  const ops = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  const history = read('src/modules/pricing/components/PricingLinkedSellerRequest.vue')
+  for (const view of [sales, ops, history]) {
+    assert.match(view, /<PricingSellerHandoffPreview/)
+    assert.match(view, /request-heading=/)
+    assert.match(view, /:comparison-rows=/)
+    assert.doesNotMatch(view, /<h2[^>]*>Qué solicitó modificar/)
+  }
+  assert.match(handoff, /data-modification-request-header/)
+  assert.match(handoff, /<slot name="request-details"/)
+  assert.match(handoff, /key: 'difference', label: 'Diferencia'/)
+  assert.match(handoff, /key: 'reason', label: 'Motivo'/)
+  assert.doesNotMatch(history, /<table\b/)
+  assert.match(history, /resolveWarehouse\(String\(value/)
+})
