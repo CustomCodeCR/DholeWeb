@@ -1,3 +1,7 @@
+## [1.152.13] - 2026-11-30 (candidate)
+
+- PATCH: sincronización de versión Web/System con Config 1.13.1 para ubicaciones POL/POE/POD de igual nombre en distintas modalidades. El formulario existente ya envía terminalType y slug diferenciados; sin cambios visuales ni funcionales en Web. CI y staging pendientes.
+
 ## [1.152.12] - 2026-11-30
 
 - PATCH: motivo automático auditable «Solicitado por operativo» en el wizard compartido de modificaciones, sin paso manual ni reserva de Ventas; aislar borradores por revisión operativa y compactar la acción Resolver solicitud en el encabezado. CI y staging pendientes.
