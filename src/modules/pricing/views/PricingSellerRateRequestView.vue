@@ -50,7 +50,7 @@ interface SellerEditContext {
   payload?: {
     pricingReturn?: ReturnEntry | null
     pricingReturnHistory?: ReturnEntry[] | null
-    modification?: { quote?: string | null } | null
+    modification?: { quote?: string | null; sourceRevisionNumber?: number | null } | null
   } | null
 }
 const props = defineProps<{ readOnlyRequest?: SellerEditContext | null; readOnlyReason?: string }>()
