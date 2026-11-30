@@ -1,3 +1,7 @@
+## [1.152.13] - 2026-11-30 (candidate)
+
+- PATCH: sincronización de versión Web/System con Config 1.13.1 para ubicaciones POL/POE/POD de igual nombre en distintas modalidades. El formulario existente ya envía terminalType y slug diferenciados; sin cambios visuales ni funcionales en Web. CI y staging pendientes.
+
 ## [1.152.8] - 2026-11-30
 
 - DH-20261130-RETURN-WORKSPACE: eliminar modal legado en devoluciones y reutilizar el workspace comercial con permisos existentes. Promoción selectiva; conserva cambios de cada canal. CI y staging pendientes.
