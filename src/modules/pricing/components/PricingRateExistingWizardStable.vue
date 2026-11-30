@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
+import { savedRateUsesAllIn, savedAllInSummary, shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
@@ -214,6 +214,10 @@ const euroRateLoading = ref(false)
 const exchangeRateError = ref('')
 const createdRateId = ref('')
 const editingRate = ref<RateDto | null>(null)
+const screen09AllIn = computed(() => savedRateUsesAllIn(editingRate.value))
+const screen09AllInSummary = computed(() => savedAllInSummary(editingRate.value))
+const showAllInInternalLines = ref(false)
+watch(() => editingRate.value?.id, () => { showAllInInternalLines.value = false })
 const rateRevisions = ref<RateRevisionDto[]>([])
 const loadingExistingRate = ref(false)
 const hydratingExistingRate = ref(false)
@@ -5491,7 +5495,7 @@ onMounted(async () => {
                   <DhBadge :label="commercialStatusLabel(editingRate.status)" :variant="editingRate.status === 'AcceptedByClient' ? 'success' : editingRate.status === 'RejectedByClient' ? 'danger' : 'neutral'" />
                   <DhBadge v-if="editingRate.sellerReceivedAtUtc" label="Recibida por vendedor" variant="success" />
                   <DhBadge :label="`REV ${editingRate.revisionNumber || 1}`" variant="neutral" />
-                  <DhBadge v-if="editingRate.useAllInPresentation" label="ALL IN" variant="success" />
+                  <DhBadge v-if="screen09AllIn" label="ALL IN" variant="success" />
                   <DhBadge v-if="editingRate.idtraNumber" :label="`IDTRA ${editingRate.idtraNumber}`" variant="primary" />
                 </div>
               </div>
@@ -5689,7 +5693,26 @@ onMounted(async () => {
 
           <PricingRateAttachments :rate-id="editingRate.id" :final-documents="finalBackupDocuments" />
 
-          <div class="crystal-soft overflow-hidden p-0">
+          <div v-if="screen09AllIn" class="crystal-soft p-5" data-testid="screen09-all-in">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
+                <DhBadge label="ALL IN" variant="success" />
+              </div>
+              <DhButton size="sm" variant="secondary" :aria-expanded="showAllInInternalLines" @click="showAllInInternalLines = !showAllInInternalLines">{{ showAllInInternalLines ? 'Ocultar desglose interno' : 'Ver desglose interno / Excel' }}</DhButton>
+            </div>
+            <div v-if="screen09AllInSummary" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
+                  <tr><th class="px-4 py-3">Concepto</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Total</th></tr>
+                </thead>
+                <tbody><tr><td class="px-4 py-4 font-black">ALL IN</td><td class="px-4 py-4 text-right font-semibold">{{ formatMoney(screen09AllInSummary.subtotal, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right">{{ formatMoney(screen09AllInSummary.tax, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right font-black text-[var(--dh-primary)]">{{ formatMoney(screen09AllInSummary.total, screen09AllInSummary.currency) }}</td></tr></tbody>
+              </table>
+            </div>
+            <p v-else class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">No se puede consolidar el importe con la información comercial y el tipo de cambio registrados. Consulte el desglose interno.</p>
+          </div>
+
+          <div v-show="!screen09AllIn || showAllInInternalLines" class="crystal-soft overflow-hidden p-0">
             <div class="border-b border-[var(--dh-border)] px-5 py-4">
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Líneas completas de la tarifa</p>
             </div>
