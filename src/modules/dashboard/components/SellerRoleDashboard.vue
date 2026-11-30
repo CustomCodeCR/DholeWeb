@@ -16,7 +16,7 @@ import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import SellerRateDecisionModal from './SellerRateDecisionModal.vue'
 import { sellerDashboardRatesPath } from '../utils/sellerDashboardRatesPath'
-import { commercialPerformancePercent, isInDashboardDateRange, dashboardRateDate, dashboardRateKey } from '../utils/commercialDashboardMetrics'
+import { commercialPerformancePercent, isInDashboardDateRange, dashboardRateDate, dashboardRateKey, hasRecognizedSale } from '../utils/commercialDashboardMetrics'
 import { filterSellerRatesByClient, sellerClientOptions } from '../utils/sellerClientTableFilter'
 
 import { formatDate, formatMoney } from '@/modules/pricing/utils/pricingFormat'
@@ -168,8 +168,9 @@ const currentPage = ref(1)
 const pageSize = 10
 
 function commercialStatus(rate: RateDto): SellerCommercialStatus {
-  // Use the live Pricing workflow state for status filters and KPIs.
-  // Prices and line items are still taken from the last published revision.
+  // Commercial recognition is independent of the revision workflow.
+  // Do not expose unpublished pricing lines to the seller.
+  if (hasRecognizedSale(rate)) return 'AcceptedByClient'
   const status = currentSellerWorkflowStatus(rate)
   if (status === 'AcceptedByClient') return 'AcceptedByClient'
   if (status === 'Cancelled') return 'Cancelled'

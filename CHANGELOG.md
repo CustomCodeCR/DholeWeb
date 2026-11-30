@@ -1,3 +1,8 @@
+## [1.152.12] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
+
+- Candidato PATCH: preservar la venta reconocida durante revisiones en dashboard, actualizar reporte por invalidación realtime, mostrar cantidad y utilidad por moneda y advertir sobre el retiro de una venta aceptada.
+- Pendientes: validación de Pricing/Auth/Notifications, manifiesto central, pruebas, CI y staging. No integrar hasta validar.
+
 ## [1.152.11] - 2026-11-30
 
 - Pricing: unificar encabezado y tabla Antes/Después de Operations, Ventas e historial de modificaciones de la QUO en el mismo componente existente; eliminar la tabla HTML duplicada del historial, recuperar valores explícitos de costos históricos en el componente DH compartido sin asumir moneda ni revisión, preservar evidencia, permisos, wizard y realtime. CI y staging pendientes.
