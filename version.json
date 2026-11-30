@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.6",
-  "ecosystemVersion": "1.152.6",
-  "releaseId": "DH-20261130-SELLER-RETURN-REQUEST-VIEW",
+  "version": "1.152.7",
+  "ecosystemVersion": "1.152.7",
+  "releaseId": "DH-20261130-RETURN-WORKSPACE",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-SELLER-RETURN-REQUEST-VIEW"
+  "businessReleaseId": "DH-20261130-RETURN-WORKSPACE"
 }

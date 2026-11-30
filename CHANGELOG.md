@@ -1,3 +1,7 @@
+## [1.152.7] - 2026-11-30
+
+- DH-20261130-RETURN-WORKSPACE: eliminar modal legado en devoluciones; abrir wizard existente para solicitudes propias editables incluso con historial y estado Open, y utilizar la misma vista completa en solo lectura cuando corresponda. Mantener autorización, bloqueo y contrato PUT. CI y staging pendientes.
+
 ## [1.152.6] - 2026-11-30
 
 - DH-20261130-SELLER-RETURN-REQUEST-VIEW: candidato selectivo para devoluciones editables en el wizard comercial, con resumen, motivo e historial arriba y reenvío de la misma solicitud abajo. No incorpora cambios ajenos de develop. CI y staging pendientes.
