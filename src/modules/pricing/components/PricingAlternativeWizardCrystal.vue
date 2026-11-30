@@ -9336,6 +9336,7 @@ onMounted(async () => {
                   <DhBadge v-if="editingRate.pendingReapproval" label="Pendiente de reaprobación" variant="warning" />
                   <DhBadge v-if="editingRate.sellerReceivedAtUtc" label="Recibida por vendedor" variant="success" />
                   <DhBadge :label="`REV ${editingRate.revisionNumber || 1}`" variant="neutral" />
+                  <DhBadge v-if="editingRate.useAllInPresentation" label="ALL IN" variant="success" />
                   <DhBadge v-if="linkedOperationsCases.length" :label="linkedOperationsCountLabel" variant="primary" />
                   <DhBadge v-else-if="historicalOperationsReferences.length" :label="historicalOperationsReferences.length + ' referencias IDTRA'" variant="neutral" />
                 </div>

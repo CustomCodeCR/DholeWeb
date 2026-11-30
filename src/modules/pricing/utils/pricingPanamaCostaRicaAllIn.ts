@@ -28,6 +28,7 @@ function belongsToCountry(port: Port, expected: 'PA' | 'CR'): boolean {
   }
   const description = normalized([port.value, port.label, port.slug, port.code].filter(Boolean).join(' '))
   const code = normalized(port.code).trim()
+  if (/^[A-Z]{2}[A-Z0-9]{3}$/.test(code)) return code.startsWith(expected)
   if (expected === 'PA') {
     return /\bPANAMA\b/.test(description)
       || ['PA', 'PAN', 'PANAMA'].includes(code) || code.startsWith('PA-') || /^PA[A-Z0-9]{3,}$/.test(code)

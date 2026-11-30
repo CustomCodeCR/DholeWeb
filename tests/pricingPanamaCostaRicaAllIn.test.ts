@@ -37,6 +37,7 @@ test('saved MultiQUO assigns ALL IN per route, with destination-neutral badges a
   assert.ok(wizard.includes('useAllInPresentation: shouldUseFclPanamaCostaRicaAllIn({'))
   assert.ok(wizard.includes('poe: targetPoe'))
   assert.ok(!wizard.includes('ALL IN · Panamá → Costa Rica'))
+  assert.ok(wizard.includes('v-if="editingRate.useAllInPresentation" label="ALL IN"'))
   const stable = readFileSync(new URL('../src/modules/pricing/components/PricingRateExistingWizardStable.vue', import.meta.url), 'utf8')
   assert.ok(stable.includes('useAllInPresentation: routeAllInPresentation.value'))
   const plugin = readFileSync(new URL('../build/pricingWizardMaritimePanamaFix.ts', import.meta.url), 'utf8')
