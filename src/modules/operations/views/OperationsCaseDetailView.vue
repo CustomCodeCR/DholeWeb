@@ -462,6 +462,13 @@ const quoteTotals = computed(() => {
 })
 function comparisonValue(row: OperationsQuoteComparisonRow, side: 'quoted' | 'current') {
   const value = row[side]
+  if (row.field.startsWith('cost:') && value) {
+    const line = snapshotCosts.value.find(item => item.id === row.field.slice(5))
+    const iso = line ? currency(line.currencyCode, line.currencyName) : ''
+    if (iso && /^[A-Z]{3}$/.test(iso)) {
+      return value.replace(/^(?:Moneda registrada|Moneda no identificada|CUR[-_][\w-]+)(?=\s)/i, iso)
+    }
+  }
   if (row.field === 'incoterm' && /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/.test(value || '')) return value!
   if (row.field === 'incoterm' && side === 'quoted') return openingField('incoterm', quoteData.value) || readable(value) || 'Por identificar'
   if (row.field === 'incoterm' && side === 'current') {
