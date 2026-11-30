@@ -11,10 +11,10 @@ const costaRica = port('San José, Costa Rica', 'CRSJO', 'CR')
 const honduras = port('Puerto Cortés, Honduras', 'HNPCR', 'HN')
 const multimodal = port('Multimodal Vía Panamá', 'MULTIMODAL_VIA_PANAMA')
 
-test('mandatory ALL IN for final POD outside Panama irrespective of modality or shipment mode', () => {
+test('mandatory ALL IN for FCL only with final POD outside Panama', () => {
   for (const [modality, shipmentMode] of [['Maritime', 'Fcl'], ['Maritime', 'Lcl'], ['Land', 'Ftl'], ['Land', 'Ltl'], ['Air', 'Air']]) {
     for (const pod of [honduras, costaRica, port('Cartagena, Colombia')]) {
-      assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality, shipmentMode, poe: panama, pod }), true)
+      assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality, shipmentMode, poe: panama, pod }), shipmentMode === 'Fcl')
     }
   }
   assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Maritime', shipmentMode: 'Fcl', poe: port('Caldera', 'CRCAL'), pod: costaRica }), true)
@@ -61,5 +61,15 @@ test('saved Honduras quote screen 9 groups the canonical commercial amounts and 
     assert.ok(source.includes('data-testid="screen09-all-in"'))
     assert.ok(source.includes('v-show="!screen09AllIn || showAllInInternalLines"'))
     assert.ok(source.includes('savedAllInSummary(editingRate.value)'))
+  }
+})
+
+test('existing non-FCL flags never activate ALL IN in the commercial view', () => {
+  for (const shipmentMode of ['Lcl', 'Ftl', 'Ltl', 'Air', 'AirConsol']) {
+    const rate = { useAllInPresentation: true, shipmentMode, poeCode: 'PABLB', poeName: 'Balboa, Panamá',
+      podCode: 'CRSJO', podName: 'San José, Costa Rica', currencyCode: 'USD', currencyName: 'USD', rateDetails: [] } as unknown as Parameters<typeof savedAllInSummary>[0]
+    assert.equal(savedRateUsesAllIn(rate), false)
+    assert.equal(savedAllInSummary(rate), null)
+    assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode, poe: multimodal, pod: costaRica }), false)
   }
 })

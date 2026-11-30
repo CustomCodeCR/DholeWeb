@@ -1,3 +1,7 @@
+## [1.152.21] - 2026-11-30
+
+- PATCH: ALL IN exclusivo de FCL en borrador, Pantalla 9 y alternativas guardadas; LCL y demás embarques mantienen los rubros individuales aun con flag histórico.
+
 ## [1.152.20] - 2026-11-30
 
 - PATCH: recuperación histórica de fechas de aceptación de QUO con IDTRA y diagnóstico comercial; promoción selectiva del release 1.152.20. Validación staging pendiente.
