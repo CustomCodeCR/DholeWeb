@@ -159,7 +159,16 @@ function modificationDisplay(key: string, value: unknown, isOriginal: boolean) {
       incotermId: displayValue(selectedIncoterm.value),
       serviceIds: effectiveServices.value.map(s => displayValue(s)).join(', '),
     }
+    if (key === 'warehouseId') {
+      const warehouse = catalogs.warehouses.find(item => item.id === raw)
+      if (warehouse) return warehouse.label || displayValue(warehouse) || warehouse.code
+    }
     if (selected[key]) return selected[key]!
+  }
+  if (key === 'warehouseId') {
+    const warehouse = catalogs.warehouses.find(item => item.id === raw)
+    if (warehouse) return warehouse.label || displayValue(warehouse) || warehouse.code
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(raw)) return 'WHS no identificado'
   }
   return raw
 }
