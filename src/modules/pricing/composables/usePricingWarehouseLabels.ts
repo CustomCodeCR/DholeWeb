@@ -11,7 +11,7 @@ export function usePricingWarehouseLabels(ids: Ref<string[]>) {
   watch(() => ({ values: ids.value, user: auth.userId }), async ({ values }) => {
     const current = ++generation
     labels.value = {}
-    const unique = [...new Set(values.filter(isUuid).map(value => value.toLowerCase()))]
+    const unique = [...new Set(values.filter(value => typeof value === 'string' && isUuid(value)).map(value => value.toLowerCase()))]
     if (!unique.length) return
     const result: Record<string, string> = {}
     // Use the same selectable WHS catalogs as the existing wizard, including compatibility slugs.
