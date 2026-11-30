@@ -581,7 +581,7 @@ onMounted(() => { void loadPricingModificationWorkItem() })
 
   code = once(code,
     "        emit('operations-revision-saved', { rateId, revisionNumber })",
-    "        clearPricingDraft(true)\\n        emit('operations-revision-saved', { rateId, revisionNumber })".replace('\\\\n', '\\n'),
+    "        clearPricingDraft(true)\n        emit('operations-revision-saved', { rateId, revisionNumber })",
     'clear verified Operations revision draft')
 
   const saveRateStart = code.indexOf('async function saveRate() {')
