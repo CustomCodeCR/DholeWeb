@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.8",
-  "ecosystemVersion": "1.152.8",
-  "releaseId": "DH-20261130-RETURN-WORKSPACE",
+  "version": "1.152.10",
+  "ecosystemVersion": "1.152.10",
+  "releaseId": "DH-20261130-PRICING-UNIFIED-BEFORE-AFTER",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-RETURN-WORKSPACE"
+  "businessReleaseId": "DH-20261130-PRICING-UNIFIED-BEFORE-AFTER"
 }
