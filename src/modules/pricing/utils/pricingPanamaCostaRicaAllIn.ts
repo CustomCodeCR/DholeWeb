@@ -30,7 +30,7 @@ function belongsToCountry(port: Port, expected: 'PA' | 'CR'): boolean {
   const code = normalized(port.code).trim()
   if (expected === 'PA') {
     return /\bPANAMA\b/.test(description)
-      || code === 'PA' || code.startsWith('PA-') || /^PA[A-Z0-9]{3,}$/.test(code)
+      || ['PA', 'PAN', 'PANAMA'].includes(code) || code.startsWith('PA-') || /^PA[A-Z0-9]{3,}$/.test(code)
   }
   return /\bCOSTA RICA\b/.test(description)
     || code === 'CR' || code.startsWith('CR-') || /^CR[A-Z0-9]{3,}$/.test(code)
@@ -38,8 +38,8 @@ function belongsToCountry(port: Port, expected: 'PA' | 'CR'): boolean {
 
 /**
  * ALL IN is a PDF/commercial presentation mode, not an additional charge.
- * Determine it for each complete FCL route, never from the currently active
- * POE while persisting other MultiQUO alternatives.
+ * Mandatory for explicit multimodal routes or a configured final POD outside
+ * Panama, independently for each MultiQUO alternative. Legacy export name retained.
  */
 export function shouldUseFclPanamaCostaRicaAllIn(route: {
   modality: string | null | undefined
@@ -47,8 +47,12 @@ export function shouldUseFclPanamaCostaRicaAllIn(route: {
   poe: Port
   pod: Port
 }): boolean {
-  return ['MARITIME', 'MULTIMODAL'].includes(normalized(route.modality))
-    && normalized(route.shipmentMode) === 'FCL'
-    && belongsToCountry(route.poe, 'PA')
-    && belongsToCountry(route.pod, 'CR')
+  const poe = normalized([route.poe?.code, route.poe?.slug, route.poe?.label, route.poe?.value].filter(Boolean).join(' ')).replaceAll('_', ' ')
+  if (normalized(route.modality) === 'MULTIMODAL' || normalized(route.shipmentMode) === 'MULTIMODAL' || /\bMULTIMODAL\b/.test(poe)) return true
+  if (route.poe?.metadataJson) {
+    try {
+      if (JSON.parse(route.poe.metadataJson)?.multimodalViaPanama === true) return true
+    } catch { /* Invalid metadata must not invent a multimodal route. */ }
+  }
+  return Boolean(route.pod && (metadataCountryCode(route.pod) || [route.pod.code, route.pod.label, route.pod.value, route.pod.slug].some(value => Boolean(value?.trim()))) && !belongsToCountry(route.pod, 'PA'))
 }
