@@ -195,7 +195,8 @@ async function load() {
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
   selected.value = review
-  showWizard.value = canEditReview(review)
+  showWizard.value = canEditReview(review) && !(review.status === 'REVISION_REQUIRED' &&
+    /^(?:Revisión \d+ guardada|La revisión fue guardada|Tarifa modificada)/i.test(review.decisionReason || ''))
   pendingSavedRevision.value = null
   decision.value = ''
   reason.value = ''
