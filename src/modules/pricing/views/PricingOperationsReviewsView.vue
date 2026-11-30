@@ -234,6 +234,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
+        <DhButton v-if="showWizard && selected" variant="secondary" size="sm" :icon="ClipboardCheck" label="Resolver solicitud" @click="showWizard = false" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
       </template>
     </DhPageHeader>
@@ -307,10 +308,8 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         </div>
         <p class="mt-3 text-xs text-[var(--dh-text-muted)]">El wizard se abre con la tarifa vigente. La aplicación de los cambios y la resolución de esta solicitud son acciones explícitas e independientes; no se envía automáticamente al cliente.</p>
       </DhCard>
-      <DhCard v-if="showWizard && selected.acceptedOptionId" title="Modificación de tarifa" subtitle="Mismo wizard de Pricing · los datos solicitados permanecen visibles arriba.">
-        <DhButton variant="secondary" label="Salir de la edición para registrar decisión" @click="showWizard = false" />
-        <PricingAlternativeWizardCrystal :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" />
-      </DhCard>
+      <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" />
       <DhCard v-if="!showWizard && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" title="Resolución comercial" subtitle="Acción independiente de la edición de la QUO; no es una revisión previa obligatoria.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
