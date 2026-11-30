@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, parseLegacyReviewCosts, costDisplay, isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { PricingService } from '@/core/services/pricingService'
@@ -62,7 +62,20 @@ const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | nu
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
 const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseLegacyReviewCosts(selected.value?.reason) : [])
-const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : legacyRows.value)
+const historicalRevisions = ref<Awaited<ReturnType<typeof PricingService.getRateRevisions>>>([])
+const recoveredEvidence = computed(() => recoverLegacyCostEvidence(legacyRows.value, historicalRevisions.value, currencyLabels.value))
+const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : recoveredEvidence.value.rows)
+const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
+watch(() => selected.value?.id, async () => {
+  historicalRevisions.value = []
+  const review = selected.value
+  if (!review?.acceptedOptionId || review.evidenceJson?.trim()) return
+  const user = auth.userId
+  try {
+    const revisions = await PricingService.getRateRevisions(review.acceptedOptionId)
+    if (selected.value?.id === review.id && auth.userId === user) historicalRevisions.value = revisions
+  } catch { /* keep unresolved evidence; do not substitute the current rate */ }
+})
 const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
 const resolveWarehouse = usePricingWarehouseLabels(computed(() => evidence.value.rows
   .filter(row => isWarehouseField(row.field) || isWarehouseField(row.label))
@@ -75,9 +88,9 @@ const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, i
   return {
     id: row.field + ':' + index, field: row.label, action: row.action,
     original: format(row.original), requested: format(row.requested),
-    difference: row.difference ? (evidence.value.structured ? costDisplay(row.difference, row.currencyCode, currencyLabels.value) : row.difference) : '',
+    difference: row.difference ? (row.currencyCode ? costDisplay(row.difference, row.currencyCode, currencyLabels.value) : row.difference) : '',
     reason: row.reason,
-    note: !evidence.value.structured ? 'Resumen histórico original; moneda y revisión no identificadas.' : '',
+    note: !evidence.value.structured ? (recoveredEvidence.value.revision ? 'Moneda verificada contra el historial aceptado de la QUO.' : 'Resumen histórico original; falta verificar la moneda y revisión.') : '',
     context: isCost && evidence.value.structured ? [costCategoryLabel(row.category), chargeBasisLabel(row.unit),
       row.quantity == null ? '' : 'Cant. ' + row.quantity, row.supplier].filter(Boolean).join(' · ') : '',
   }
@@ -182,7 +195,8 @@ async function load() {
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
   selected.value = review
-  showWizard.value = canEditReview(review)
+  showWizard.value = canEditReview(review) && !(review.status === 'REVISION_REQUIRED' &&
+    /^(?:Revisión \d+ guardada|La revisión fue guardada|Tarifa modificada)/i.test(review.decisionReason || ''))
   pendingSavedRevision.value = null
   decision.value = ''
   reason.value = ''
@@ -324,7 +338,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         :comparison-only="true"
         :comparison-rows="handoffComparisonRows"
         request-heading="Qué solicitó modificar Operations"
-        :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (evidence.revision ?? 'No registrada')"
+        :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (originalRevision ?? 'No registrada')"
         request-description="Compare la QUO original con los cambios solicitados. La tarifa original no cambia hasta guardar una revisión."
         :request-badge="fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
         :comparison-unavailable="evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
@@ -341,12 +355,12 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
             <div><p class="text-xs text-[var(--dh-text-muted)]">Cliente</p><p class="font-semibold">{{ selected.quotedContext?.clientName || '—' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Ejecutivo</p><p class="font-semibold">{{ selected.quotedContext?.executiveName || '—' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de solicitud</p><p class="font-semibold">{{ date(selected.requestedAtUtc) }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Revisión comercial original</p><p class="font-semibold">{{ evidence.revision ?? 'No registrada' }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Revisión comercial original</p><p class="font-semibold">{{ originalRevision ?? 'No registrada' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Incoterm de referencia</p><p class="font-semibold">{{ selected.quotedContext?.incotermName || '—' }}</p></div>
             <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
           </div>
   
-          <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. La moneda y la revisión original no están confirmadas; consulte la evidencia original antes de guardar.</p>
+          <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
         </template>
       </PricingSellerHandoffPreview>
       <DhCard title="Observaciones y evidencia original">

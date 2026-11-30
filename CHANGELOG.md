@@ -1,3 +1,7 @@
+## [1.152.17] - 2026-11-30
+
+- PATCH: conciliar monedas históricas verificadas por catálogo, recuperar moneda y revisión original, evitar guardar otra revisión. Conserva los cambios concurrentes de Ventas. CI y staging pendientes.
+
 ## [1.152.16] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
 
 - Mantener ventas durante revisiones, refresco realtime, conteo y utilidad por moneda, advertencia de retiro; preservar cambios concurrentes de Operations. CI y staging pendientes.
