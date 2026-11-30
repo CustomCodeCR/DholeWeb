@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.11",
-  "ecosystemVersion": "1.152.11",
-  "releaseId": "DH-20261130-OPERATIONS-REQUEST-PARITY",
+  "version": "1.152.12",
+  "ecosystemVersion": "1.152.12",
+  "releaseId": "DH-20261130-OPERATIONS-AUTO-REASON",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-OPERATIONS-REQUEST-PARITY"
+  "businessReleaseId": "DH-20261130-OPERATIONS-AUTO-REASON"
 }
