@@ -310,7 +310,7 @@ export type OperationsQuoteComparisonRow = {
 export type OperationsQuoteDiscrepancyReview = {
   id: string; fingerprint: string; status: string; reason: string
   requestedAtUtc: string; resolvedAtUtc: string | null; decisionReason: string | null
-  commercialRevision: number; differencesJson: string
+  commercialRevision: number; differencesJson: string; reconciledRevision?: number | null
 }
 export interface OperationsQuoteComparison {
   hasSnapshot: boolean; fingerprint: string; rows: OperationsQuoteComparisonRow[]
@@ -318,6 +318,8 @@ export interface OperationsQuoteComparison {
   requiresFullRequotation?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
   history: OperationsQuoteDiscrepancyReview[]; canRequest: boolean
+  costReferenceRevision?: number | null
+  lastReconciledReview?: OperationsQuoteDiscrepancyReview | null
 }
 export interface OperationsManualDraftSnapshot {
   id: string
