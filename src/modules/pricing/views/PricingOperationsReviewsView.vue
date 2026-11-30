@@ -5,6 +5,7 @@ import { ArrowLeft, RefreshCw, ClipboardCheck } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader } from '@/shared/components/organisms'
+import PricingAlternativeWizardCrystal from '@/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { parseReviewEvidence, costDisplay, type ReviewChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
@@ -51,6 +52,7 @@ const total = ref(0)
 const rows = ref<PricingOperationsReview[]>([])
 const selected = ref<PricingOperationsReview | null>(null)
 const decision = ref('')
+const showWizard = ref(false)
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
 const structuralRows = computed(() => evidence.value.rows.filter(row => !row.field.startsWith('cost:')))
@@ -77,11 +79,11 @@ async function loadCurrencies() {
 function openWizard() {
   const review = selected.value
   if (!review || !review.acceptedOptionId || !auth.hasScope('pricing.rate.update')) return
-  void router.push({ name: 'pricing-rate-wizard', params: { rateId: review.acceptedOptionId }, query: { mode: 'edit' } })
+  showWizard.value = true
 }
 const reason = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const canSubmit = computed(() => canReview.value && selected.value &&
+const canSubmit = computed(() => canReview.value && selected.value && !showWizard.value &&
   Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
 const columns: DhTableColumn<PricingOperationsReview>[] = [
   { key: 'idtra', label: 'Trámite' },
@@ -150,6 +152,7 @@ async function load() {
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
   selected.value = review
+  showWizard.value = false
   decision.value = ''
   reason.value = ''
   error.value = ''
@@ -180,8 +183,8 @@ async function changePage(next: number) {
   await load()
 }
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
-  isEditing: () => Boolean(reason.value.trim()) || saving.value })
-function recoverReviews() { if (!reason.value.trim() && !saving.value) void load() }
+  isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
+function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
   void loadCurrencies()
   window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
@@ -193,7 +196,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', recoverReviews)
 })
 watch([() => auth.userId, canReview, targetReviewId], () => {
-  selected.value = null; rows.value = []; total.value = 0; page.value = 1
+  showWizard.value = false; selected.value = null; rows.value = []; total.value = 0; page.value = 1
   currencyLabels.value = {}; void loadCurrencies()
   autoOpenReviewId = targetReviewId.value; void load()
 }, { immediate: true })
@@ -241,7 +244,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         <div class="flex flex-wrap items-center justify-between gap-3">
           <DhBadge :variant="fullRequote ? 'danger' : 'warning'">{{ fullRequote ? 'Recotización integral' : 'Revisión comercial' }}</DhBadge>
           <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : selected.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
-          <DhButton variant="secondary" label="Cerrar revisión" @click="selected = null" />
+          <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
         </div>
         <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><RouterLink :to="`/operations/cases/${selected.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ selected.idtra }}</RouterLink></div>
@@ -272,7 +275,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
           <template #cell-action="{ row }"><DhBadge variant="warning">{{ row.action }}</DhBadge></template>
           <template #cell-original="{ row }">{{ costDisplay(row.original, row.currencyCode, currencyLabels) }}</template>
           <template #cell-requested="{ row }"><strong>{{ costDisplay(row.requested, row.currencyCode, currencyLabels) }}</strong></template>
-          <template #cell-difference="{ row }"><DhBadge :variant="Number(row.difference) > 0 ? 'danger' : Number(row.difference) < 0 ? 'success' : 'neutral'">{{ row.difference || '—' }}</DhBadge></template>
+          <template #cell-difference="{ row }"><DhBadge :variant="Number(row.difference) > 0 ? 'danger' : Number(row.difference) < 0 ? 'success' : 'neutral'">{{ row.difference ? costDisplay(row.difference, row.currencyCode, currencyLabels) : '—' }}</DhBadge></template>
           <template #cell-reason="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.reason || '—' }}</span></template>
         </DhDataTable>
       </DhCard>
@@ -282,11 +285,15 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <DhCard title="Continuar modificación de la QUO" subtitle="Utiliza el wizard existente de Pricing. Revise y aplique los cambios antes de guardar una nueva revisión.">
         <div class="flex flex-wrap gap-2">
           <DhButton v-if="selected.acceptedOptionId" variant="secondary" label="Consultar QUO" @click="router.push({ name: 'pricing-rate-wizard', params: { rateId: selected.acceptedOptionId }, query: { mode: 'view' } })" />
-          <DhButton v-if="selected.acceptedOptionId && auth.hasScope('pricing.rate.update') && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" label="Abrir wizard de modificación" @click="openWizard" />
+          <DhButton v-if="selected.acceptedOptionId && auth.hasScope('pricing.rate.update') && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" label="Abrir wizard de modificación" :disabled="showWizard" @click="openWizard" />
         </div>
         <p class="mt-3 text-xs text-[var(--dh-text-muted)]">El wizard se abre con la tarifa vigente. La aplicación de los cambios y la resolución de esta solicitud son acciones explícitas e independientes; no se envía automáticamente al cliente.</p>
       </DhCard>
-      <DhCard v-if="selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" title="Resolución comercial" subtitle="Registre la decisión únicamente después de evaluar las diferencias.">
+      <DhCard v-if="showWizard && selected.acceptedOptionId" title="Modificación de tarifa" subtitle="Mismo wizard de Pricing · los datos solicitados permanecen visibles arriba.">
+        <DhButton variant="secondary" label="Cerrar wizard sin resolver solicitud" @click="showWizard = false" />
+        <PricingAlternativeWizardCrystal :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" />
+      </DhCard>
+      <DhCard v-if="!showWizard && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" title="Resolución comercial" subtitle="Registre la decisión únicamente después de evaluar las diferencias.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
           <DhTextarea v-model="reason" label="Motivo obligatorio de resolución" placeholder="Describa la evaluación comercial y el siguiente paso autorizado." />
