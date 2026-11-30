@@ -14,7 +14,7 @@ const originLabels: Record<string, string> = {
 }
 const stageLabels: Record<string, string> = {
   PENDING: 'Pendiente',
-  PENDING_PRICING: 'Pendiente de Pricing', REVIEWING: 'Recotización requerida', RESOLVED_NO_PRICE_CHANGE: 'Conciliado sin cambio de precio',
+  PENDING_PRICING: 'Pendiente de Pricing', REVIEWING: 'Recotización requerida', RESOLVED_NO_PRICE_CHANGE: 'Conciliado sin cambio de precio', RESOLVED_MODIFIED: 'Tarifa modificada y costos conciliados',
   READY: 'Listo para iniciar',
   IN_PROGRESS: 'En proceso',
   ON_HOLD: 'En espera', HOLD: 'En espera',

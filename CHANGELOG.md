@@ -1,7 +1,18 @@
-## [1.152.13] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
+## [1.152.16] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
 
-- Candidato PATCH: mantener ventas durante revisiones, actualización realtime, cantidad y utilidad por moneda, advertencia de retiro. Preserva el release anterior de Operations.
-- CI, Auth, notificaciones, conciliación histórica y staging pendientes. No integrar hasta validar.
+- Mantener ventas durante revisiones, refresco realtime, conteo y utilidad por moneda, advertencia de retiro; preservar cambios concurrentes de Operations. CI y staging pendientes.
+
+## [1.152.15] - 2026-11-30
+
+- Sin cambios funcionales en Web. Sincronización de versión con DholeSystem y hotfix de Pricing para HTTP 500 en conciliación de revisiones de Operations.
+
+## [1.152.14] - 2026-11-30
+
+- PATCH: guardar modificación de Operations, verificar revisión persistida, devolver al IDTRA y conciliar por montos confirmados. Recuperación sin volver a guardar; conserva aceptación y venta original. CI y staging pendientes.
+
+## [1.152.13] - 2026-11-30 (candidate)
+
+- PATCH: sincronización de versión Web/System con Config 1.13.1 para ubicaciones POL/POE/POD de igual nombre en distintas modalidades. El formulario existente ya envía terminalType y slug diferenciados; sin cambios visuales ni funcionales en Web. CI y staging pendientes.
 
 ## [1.152.12] - 2026-11-30
 

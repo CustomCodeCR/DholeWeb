@@ -579,6 +579,11 @@ onMounted(() => { void loadPricingModificationWorkItem() })
   // variants are now authored in those plugins, not patched here during
   // Vite's early (enforce: pre) stage.
 
+  code = once(code,
+    "        emit('operations-revision-saved', { rateId, revisionNumber })",
+    "        clearPricingDraft(true)\n        emit('operations-revision-saved', { rateId, revisionNumber })",
+    'clear verified Operations revision draft')
+
   const saveRateStart = code.indexOf('async function saveRate() {')
   const savedRateNavigation = saveRateStart >= 0
     ? code.indexOf("    await router.replace({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })", saveRateStart) : -1
