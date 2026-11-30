@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseReviewEvidence, parseLegacyReviewCosts, warehouseLabel, costDisplay } from '../src/modules/pricing/utils/pricingReviewEvidence.ts'
+import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, warehouseLabel, costDisplay } from '../src/modules/pricing/utils/pricingReviewEvidence.ts'
 import { readFileSync } from 'node:fs'
 const lineId = 'abcdef12-1234-1234-1234-123456789012'
 test('confirmed evidence separates original and actual cost, signed delta, reason and currency', () => {
@@ -41,4 +41,18 @@ test('historical Operations cost summary displays explicit before/after without 
   assert.equal(rows[1].currencyCode, '')
   assert.equal(parseLegacyReviewCosts('Cambiar flete a 100').length, 0)
   assert.equal(parseLegacyReviewCosts('Diferencias entre QUO aceptada y trámite: Costo · Flete: Moneda registrada 20 → Moneda registrada 30 (diferencia +999; motivo: error)').length, 0)
+})
+
+
+test('legacy cost review uses the unique accepted historical detail and catalog currency, not current currency', () => {
+  const rows = parseLegacyReviewCosts('Diferencias entre QUO aceptada y trámite: Costo · Carrusel: Moneda registrada 250 → Moneda registrada 150 (diferencia -100; motivo: ajuste)')
+  const revisions = [{ revisionNumber: 1, status: 'AcceptedByClient', snapshotJson: JSON.stringify({ Details: [{ Id: lineId, Name: 'Carrusel', CostAmount: 250, Quantity: 1, CurrencyCode: 'CUR-2026-001' }] }) }]
+  const labels = { 'cur-2026-001': 'USD' }
+  const recovered = recoverLegacyCostEvidence(rows, revisions, labels)
+  assert.equal(recovered.revision, 1)
+  assert.equal(recovered.rows[0].field, 'cost:' + lineId)
+  assert.equal(costDisplay(recovered.rows[0].requested, recovered.rows[0].currencyCode, labels), 'USD 150')
+  assert.equal(recoverLegacyCostEvidence(rows, revisions, {}).revision, null)
+  assert.equal(recoverLegacyCostEvidence(rows, [...revisions, { ...revisions[0], revisionNumber: 2 }], labels).revision, null)
+  assert.equal(recoverLegacyCostEvidence(rows, [{ ...revisions[0], status: 'Open' }], labels).revision, null)
 })
