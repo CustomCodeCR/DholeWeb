@@ -67,8 +67,7 @@ test('saved Honduras quote screen 9 groups the canonical commercial amounts and 
 test('existing non-FCL flags never activate ALL IN in the commercial view', () => {
   for (const shipmentMode of ['Lcl', 'Ftl', 'Ltl', 'Air', 'AirConsol']) {
     const rate = { useAllInPresentation: true, shipmentMode, poeCode: 'PABLB', poeName: 'Balboa, Panamá',
-      podCode: 'CRSJO', podName: 'San José, Costa Rica', currencyCode: 'USD', currencyName: 'USD', rateDetails: [] }
-      as unknown as Parameters<typeof savedAllInSummary>[0]
+      podCode: 'CRSJO', podName: 'San José, Costa Rica', currencyCode: 'USD', currencyName: 'USD', rateDetails: [] } as unknown as Parameters<typeof savedAllInSummary>[0]
     assert.equal(savedRateUsesAllIn(rate), false)
     assert.equal(savedAllInSummary(rate), null)
     assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode, poe: multimodal, pod: costaRica }), false)
