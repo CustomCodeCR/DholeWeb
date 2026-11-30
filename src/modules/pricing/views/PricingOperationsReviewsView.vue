@@ -12,6 +12,8 @@ import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { parseReviewEvidence, parseLegacyReviewCosts, costDisplay, isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
+import { PricingService } from '@/core/services/pricingService'
+import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 
@@ -40,6 +42,7 @@ const route = useRoute()
 const targetReviewId = computed(() => typeof route.query.reviewId === 'string' ? route.query.reviewId : '')
 let autoOpenReviewId = ''
 const auth = useAuthStore()
+const toast = useToastStore()
 const canReview = computed(() =>
   auth.hasScope('pricing.rate.update') ||
   auth.hasScope('pricing.rate.approve-low-margin') ||
@@ -55,6 +58,7 @@ const rows = ref<PricingOperationsReview[]>([])
 const selected = ref<PricingOperationsReview | null>(null)
 const decision = ref('')
 const showWizard = ref(false)
+const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | null>(null)
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
 const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseLegacyReviewCosts(selected.value?.reason) : [])
@@ -88,7 +92,7 @@ const handoffSnapshot = computed(() => ({
 }))
 function canEditReview(review: PricingOperationsReview) {
   return Boolean(review.acceptedOptionId && auth.hasScope('pricing.rate.update') &&
-    review.status !== 'REJECTED' && review.status !== 'NO_PRICE_CHANGE_REQUIRED')
+    !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(review.status))
 }
 async function loadCurrencies() {
   const user = auth.userId
@@ -109,7 +113,7 @@ function openWizard() {
 const reason = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const canSubmit = computed(() => canReview.value && selected.value && !showWizard.value &&
-  Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
+  !pendingSavedRevision.value && Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
 const columns: DhTableColumn<PricingOperationsReview>[] = [
   { key: 'idtra', label: 'Trámite' },
   { key: 'serviceCode', label: 'Tipo de revisión' },
@@ -135,6 +139,7 @@ function status(value: string) {
   return ({
     PENDING_REVIEW: 'Pendiente de Pricing',
     NO_PRICE_CHANGE_REQUIRED: 'Conciliado',
+    RESOLVED_MODIFIED: 'Modificada y conciliada',
     REVISION_REQUIRED: 'Requiere revisión',
     REJECTED: 'Rechazado',
   } as Record<string, string>)[value] || value.replaceAll('_', ' ')
@@ -178,9 +183,54 @@ function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
   selected.value = review
   showWizard.value = canEditReview(review)
+  pendingSavedRevision.value = null
   decision.value = ''
   reason.value = ''
   error.value = ''
+}
+async function handoffSavedRevision() {
+  const review = selected.value
+  const saved = pendingSavedRevision.value
+  if (!review || !saved || saving.value || saved.rateId !== review.acceptedOptionId) return
+  saving.value = true
+  error.value = ''
+  try {
+    const result = await fetchClient<{ caseId: string; status: string }>(
+      `/api/pricing/operations-reviews/${review.id}/revision-saved`,
+      { method: 'POST', body: saved })
+    if (selected.value?.id !== review.id) return
+    if (result.caseId !== review.caseId) throw new Error('El trámite devuelto no coincide con la solicitud.')
+    toast.success('Revisión guardada', 'Operations verificará los costos contra los importes registrados en el trámite.')
+    await router.replace({ path: `/operations/cases/${review.caseId}`, query: { pricingReview: review.operationsRequestId } })
+  } catch (cause) {
+    if (selected.value?.id === review.id)
+      error.value = 'La QUO ya está guardada. No vuelva a guardar; reintente la conciliación. ' +
+        (cause instanceof Error ? cause.message : '')
+  } finally { saving.value = false }
+}
+function onOperationsRevisionSaved(result: { rateId: string; revisionNumber: number }) {
+  if (!selected.value || result.rateId !== selected.value.acceptedOptionId) return
+  pendingSavedRevision.value = result
+  showWizard.value = false
+  void handoffSavedRevision()
+}
+async function recoverExistingRevision() {
+  const review = selected.value
+  if (!review?.acceptedOptionId || saving.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    const rate = await PricingService.getRate(review.acceptedOptionId)
+    if (selected.value?.id !== review.id) return
+    const revisionNumber = Number(rate.revisionNumber)
+    if (!Number.isInteger(revisionNumber) || revisionNumber < 2)
+      throw new Error('No hay una revisión guardada para recuperar.')
+    // Server verifies the revision, author, exact QUO and request identity.
+    pendingSavedRevision.value = { rateId: review.acceptedOptionId, revisionNumber }
+    showWizard.value = false
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'No se pudo recuperar la revisión.' }
+  finally { saving.value = false }
+  if (pendingSavedRevision.value) await handoffSavedRevision()
 }
 async function submitReview() {
   if (!selected.value || !canSubmit.value) return
@@ -221,7 +271,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', recoverReviews)
 })
 watch([() => auth.userId, canReview, targetReviewId], () => {
-  showWizard.value = false; selected.value = null; rows.value = []; total.value = 0; page.value = 1
+  showWizard.value = false; selected.value = null; pendingSavedRevision.value = null; rows.value = []; total.value = 0; page.value = 1
   currencyLabels.value = {}; void loadCurrencies()
   autoOpenReviewId = targetReviewId.value; void load()
 }, { immediate: true })
@@ -234,6 +284,8 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
+        <DhButton v-if="selected && canEditReview(selected) && !pendingSavedRevision" variant="secondary" size="sm" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
+        <DhButton v-if="showWizard && selected" variant="secondary" size="sm" :icon="ClipboardCheck" label="Resolver solicitud" @click="showWizard = false" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
       </template>
     </DhPageHeader>
@@ -247,7 +299,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         <template #cell-serviceCode="{ row }">{{ reviewType(row.serviceCode) }}</template>
         <template #cell-reason="{ row }"><span class="text-sm break-words">{{ row.reason }}</span></template>
         <template #cell-status="{ row }">
-          <DhBadge :variant="row.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'">{{ status(row.status) }}</DhBadge>
+          <DhBadge :variant="['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(row.status) ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'">{{ status(row.status) }}</DhBadge>
         </template>
         <template #cell-requestedAtUtc="{ row }">{{ date(row.requestedAtUtc) }}</template>
         <template #cell-actions="{ row }">
@@ -281,7 +333,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       >
         <template #request-details>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : selected.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
+            <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : ['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status) ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
             <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
           </div>
           <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -300,18 +352,23 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <DhCard title="Observaciones y evidencia original">
         <p class="whitespace-pre-wrap break-words text-sm">{{ selected.reason }}</p>
       </DhCard>
-      <DhCard v-if="!showWizard" title="Continuar modificación de la QUO" subtitle="Revise y aplique los cambios antes de guardar una nueva revisión.">
+      <DhCard v-if="pendingSavedRevision" title="Revisión guardada" subtitle="No guarde nuevamente la QUO. La conciliación de Operations es una acción recuperable.">
+        <div class="flex flex-wrap items-center gap-3">
+          <DhBadge variant="warning">Revisión {{ pendingSavedRevision.revisionNumber }} · verificar costos</DhBadge>
+          <DhButton :loading="saving" label="Reintentar conciliación" @click="handoffSavedRevision" />
+          <DhButton variant="secondary" :disabled="saving" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
+        </div>
+      </DhCard>
+      <DhCard v-else-if="!showWizard" title="Continuar modificación de la QUO" subtitle="Revise y aplique los cambios antes de guardar una nueva revisión.">
         <div class="flex flex-wrap gap-2">
           <DhButton v-if="selected.acceptedOptionId" variant="secondary" label="Consultar QUO" @click="router.push({ name: 'pricing-rate-wizard', params: { rateId: selected.acceptedOptionId }, query: { mode: 'view' } })" />
-          <DhButton v-if="selected.acceptedOptionId && auth.hasScope('pricing.rate.update') && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" label="Continuar modificación" @click="openWizard" />
+          <DhButton v-if="canEditReview(selected)" label="Continuar modificación" @click="openWizard" />
         </div>
-        <p class="mt-3 text-xs text-[var(--dh-text-muted)]">El wizard se abre con la tarifa vigente. La aplicación de los cambios y la resolución de esta solicitud son acciones explícitas e independientes; no se envía automáticamente al cliente.</p>
+        <p class="mt-3 text-xs text-[var(--dh-text-muted)]">Al guardar, se enviará la revisión persistida a Operations para verificar los costos. No se registra una nueva aceptación del cliente.</p>
       </DhCard>
-      <DhCard v-if="showWizard && selected.acceptedOptionId" title="Modificación de tarifa" subtitle="Mismo wizard de Pricing · los datos solicitados permanecen visibles arriba.">
-        <DhButton variant="secondary" label="Salir de la edición para registrar decisión" @click="showWizard = false" />
-        <PricingAlternativeWizardCrystal :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" />
-      </DhCard>
-      <DhCard v-if="!showWizard && selected.status !== 'REJECTED' && selected.status !== 'NO_PRICE_CHANGE_REQUIRED'" title="Resolución comercial" subtitle="Acción independiente de la edición de la QUO; no es una revisión previa obligatoria.">
+      <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" @operations-revision-saved="onOperationsRevisionSaved" />
+      <DhCard v-if="!showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Resolución comercial" subtitle="Acción independiente de la edición de la QUO; no es una revisión previa obligatoria.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
           <DhTextarea v-model="reason" label="Motivo obligatorio de resolución" placeholder="Describa la evaluación comercial y el siguiente paso autorizado." />

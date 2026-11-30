@@ -1,7 +1,24 @@
-## [1.152.11] - 2026-11-30
-
 ## [1.153.0] - 2026-11-30
-- Synchronize ecosystem release metadata for Analytics; no UI changes.
+
+- Synchronize ecosystem release metadata for Analytics foundation; preserve concurrent changes through 1.152.15. No UI changes. CI and staging pending.
+
+## [1.152.15] - 2026-11-30
+
+- Sin cambios funcionales en Web. Sincronización de versión con DholeSystem y hotfix de Pricing para HTTP 500 en conciliación de revisiones de Operations.
+
+## [1.152.14] - 2026-11-30
+
+- PATCH: guardar modificación de Operations, verificar revisión persistida, devolver al IDTRA y conciliar por montos confirmados. Recuperación sin volver a guardar; conserva aceptación y venta original. CI y staging pendientes.
+
+## [1.152.13] - 2026-11-30 (candidate)
+
+- PATCH: sincronización de versión Web/System con Config 1.13.1 para ubicaciones POL/POE/POD de igual nombre en distintas modalidades. El formulario existente ya envía terminalType y slug diferenciados; sin cambios visuales ni funcionales en Web. CI y staging pendientes.
+
+## [1.152.12] - 2026-11-30
+
+- PATCH: motivo automático auditable «Solicitado por operativo» en el wizard compartido de modificaciones, sin paso manual ni reserva de Ventas; aislar borradores por revisión operativa y compactar la acción Resolver solicitud en el encabezado. CI y staging pendientes.
+
+## [1.152.11] - 2026-11-30
 
 - Pricing: unificar encabezado y tabla Antes/Después de Operations, Ventas e historial de modificaciones de la QUO en el mismo componente existente; eliminar la tabla HTML duplicada del historial, recuperar valores explícitos de costos históricos en el componente DH compartido sin asumir moneda ni revisión, preservar evidencia, permisos, wizard y realtime. CI y staging pendientes.
 

@@ -237,6 +237,7 @@ const props = withDefaults(defineProps<{
   rateRequestId?: string | null
   modificationRequestId?: string | null
   sellerEditRequestId?: string | null
+  operationsReviewId?: string | null
 }>(), {
   rateId: null,
   viewOnly: false,
@@ -244,7 +245,10 @@ const props = withDefaults(defineProps<{
   rateRequestId: null,
   modificationRequestId: null,
   sellerEditRequestId: null,
+  operationsReviewId: null,
 })
+
+const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
 const sellerModificationSourceActive = computed(() => Boolean((props as typeof props & { sellerModificationRateId?: string | null }).sellerModificationRateId))
@@ -6760,6 +6764,14 @@ async function saveRate() {
         }
       }
       rateId = editingRate.value.id
+      if (props.operationsReviewId) {
+        const revisionNumber = Number(persistedRate.revisionNumber)
+        if (!Number.isInteger(revisionNumber) || revisionNumber <= (editingRate.value.revisionNumber || 1))
+          throw new Error('No se verificó una nueva revisión persistida. No vuelva a guardar sin consultar la QUO.')
+        createdRateId.value = rateId
+        emit('operations-revision-saved', { rateId, revisionNumber })
+        return
+      }
       if (props.modificationRequestId) {
         // Saving the quotation is not equivalent to finishing the seller request.
         // A prepared revision stays Open until the operator explicitly selects Send.
