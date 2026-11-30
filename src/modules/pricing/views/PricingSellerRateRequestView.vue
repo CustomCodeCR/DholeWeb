@@ -148,7 +148,7 @@ const sellerModificationRateId = computed(() => {
           <h2 class="mt-1 text-lg font-bold">{{ returnedRequest.clientName || 'Cliente sin definir' }}</h2>
           <p v-if="returnedRequest.payload?.modification?.quote" class="text-sm text-[var(--dh-text-muted)]">{{ returnedRequest.payload.modification.quote }}</p>
         </div>
-        <DhBadge :label="isCurrentlyReturned ? 'Devuelta por Pricing' : 'Historial de devolución' :variant="isCurrentlyReturned ? 'warning' : 'neutral'" />
+        <DhBadge :label="isCurrentlyReturned ? 'Devuelta por Pricing' : 'Historial de devolución'" :variant="isCurrentlyReturned ? 'warning' : 'neutral'" />
       </div>
       <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
         <div v-for="field in [
