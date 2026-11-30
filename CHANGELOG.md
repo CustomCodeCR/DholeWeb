@@ -1,6 +1,6 @@
 ## [1.152.11] - 2026-11-30
 
-- Pricing: alinear encabezado y comparación de Operations con Ventas; recuperar valores explícitos de costos históricos en el componente DH compartido sin asumir moneda ni revisión, preservar evidencia, permisos, wizard y realtime. CI y staging pendientes.
+- Pricing: unificar encabezado y tabla Antes/Después de Operations, Ventas e historial de modificaciones de la QUO en el mismo componente existente; eliminar la tabla HTML duplicada del historial, recuperar valores explícitos de costos históricos en el componente DH compartido sin asumir moneda ni revisión, preservar evidencia, permisos, wizard y realtime. CI y staging pendientes.
 
 ## [1.152.10] - 2026-11-30
 
