@@ -110,7 +110,7 @@ function patchWizard(source: string): string {
     'duplicate submit success')
   code = replaceOnce(code,
     "{{ saving ? 'Guardando…' : sellerModificationRateId ? 'Solicitar modificación a Pricing' : sellerEditRequestId ? 'Guardar cambios' : 'Enviar solicitud a Pricing' }}",
-    "{{ saving ? 'Guardando…' : sellerModificationRateId ? 'Solicitar modificación a Pricing' : sellerEditRequestId ? 'Guardar cambios' : sellerDuplicateRequestId ? 'Enviar nueva solicitud a Pricing' : 'Enviar solicitud a Pricing' }}",
+    "{{ saving ? 'Guardando…' : sellerModificationRateId ? 'Solicitar modificación a Pricing' : sellerEditRequestId ? (sellerReturnedRequest ? 'Volver a enviar a Pricing' : 'Guardar cambios') : sellerDuplicateRequestId ? 'Enviar nueva solicitud a Pricing' : 'Enviar solicitud a Pricing' }}",
     'duplicate submit label')
 
   return code

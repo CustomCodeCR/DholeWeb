@@ -24,6 +24,7 @@ function patchWizard(source: string) {
     'seller edit page description')
 
   const hydrateSellerEdit = [
+    'const sellerReturnedRequest = ref(false)',
     'async function hydrateSellerRequestEdit() {',
     '  if (!props.sellerEditRequestId) return',
     '  try {',
@@ -34,6 +35,7 @@ function patchWizard(source: string) {
     "      headers: { Accept: 'application/json' },",
     '    })',
     '    const request = unwrapApiResponse<SellerRateRequestDto>(response as never)',
+    "    sellerReturnedRequest.value = request.status === 'Returned'",
     "    if (request.status === 'Returned') toastStore.warning('Solicitud devuelta por Pricing', (request as SellerRateRequestDto & { returnReason?: string }).returnReason || 'Revise los datos indicados en el dashboard.')",
     '    const claim = request as SellerRateRequestDto & { lockedByUserId?: string | null; lockedByName?: string | null; lockExpiresAtUtc?: string | null }',
     '    if (claim.lockedByUserId && claim.lockExpiresAtUtc && new Date(claim.lockExpiresAtUtc).getTime() > Date.now()) {',

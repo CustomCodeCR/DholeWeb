@@ -1,3 +1,7 @@
+## [1.152.6] - 2026-11-30
+
+- DH-20261130-SELLER-RETURN-REQUEST-VIEW: abrir devoluciones editables en el wizard comercial existente, con resumen, motivo e historial arriba y reenvío de la misma solicitud abajo. Conservar permisos, bloqueo de Pricing, REST y realtime existentes. CI y staging pendientes.
+
 ## [1.152.5] - 2026-11-30
 
 - DH-20261130-SELLER-PANAMA-CR-ROAD-EXCESS: preserve explicit seller FCL POD through maritime tariff selection and legacy route hydration; reconcile independent Panama–Costa Rica land freight and excess above 19,000 kg; do not substitute generic zero-price overweight for incomplete master costs. CI and authenticated staging pending.
