@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.19",
-  "ecosystemVersion": "1.152.19",
-  "releaseId": "DH-20261130-PRICING-SCREEN9-ALL-IN",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-PRICING-SCREEN9-ALL-IN"
+  "version": "1.152.20",
+  "ecosystemVersion": "1.152.20",
+  "releaseId": "DH-20261130-HISTORICAL-ACCEPTANCE-RECOVERY",
+  "releaseStatus": "master-candidate-staging-pending",
+  "businessReleaseId": "DH-20261130-HISTORICAL-ACCEPTANCE-RECOVERY"
 }

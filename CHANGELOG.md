@@ -1,3 +1,7 @@
+## [1.152.20] - 2026-11-30
+
+- PATCH: recuperación histórica de fechas de aceptación de QUO con IDTRA y diagnóstico comercial; promoción selectiva del release 1.152.20. Validación staging pendiente.
+
 ## [1.152.19] - 2026-11-30
 
 - PATCH: Pantalla 9 muestra el ALL IN comercial de cotizaciones existentes y deja el desglose interno y Excel plegados. Se usa la proyección comercial persistida; no se alteran cargos ni ventas. CI y staging pendientes.
