@@ -1,3 +1,7 @@
+## [1.152.6] - 2026-11-30
+
+- DH-20261130-SELLER-RETURN-REQUEST-VIEW: candidato selectivo para devoluciones editables en el wizard comercial, con resumen, motivo e historial arriba y reenvío de la misma solicitud abajo. No incorpora cambios ajenos de develop. CI y staging pendientes.
+
 ## [1.152.5] - 2026-11-30
 
 - DH-20261130-SELLER-PANAMA-CR-ROAD-EXCESS: selective hotfix: preserve seller FCL final POD and reconcile independent Panama–Costa Rica land freight and excess above 19,000 kg. Develop CI passed; master CI and authenticated staging pending.
