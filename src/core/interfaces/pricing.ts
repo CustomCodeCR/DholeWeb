@@ -861,6 +861,8 @@ export interface RateDto extends Record<string, unknown> {
   otherReferences?: string | null
   quoNumber?: string | null
   groupQuoteNumber?: string | null
+  commercialGroupId?: string | null
+  createdAtUtc?: string | null
   groupAlternativeCount?: number
   sellerReceivedAtUtc?: string | null
   sellerReceivedBy?: string | null

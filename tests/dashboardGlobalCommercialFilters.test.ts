@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { commercialPerformancePercent, isInDashboardDateRange } from '../src/modules/dashboard/utils/commercialDashboardMetrics.ts'
+import { commercialPerformancePercent, isInDashboardDateRange, dashboardRateDate, dashboardRateKey } from '../src/modules/dashboard/utils/commercialDashboardMetrics.ts'
 
 const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -34,4 +34,22 @@ test('dashboard comercial comparte filtros entre métricas y reportería', () =>
   assert.match(report, /isInDashboardDateRange\(row.createdAtUtc/)
   assert.match(seller, /status === 'Sent' \|\| status === 'Expired'/)
   assert.match(seller, /totals.quoted = totals.accepted \+ totals.inClientReview \+ totals.inPreparation \+ totals.rejected/)
+})
+
+test('la alternativa aceptada permanece en el mismo período y grupo, aunque cambie el ID', () => {
+  const requests = new Map([['parent', Date.parse('2026-11-03T12:00:00Z')]])
+  const sent = { id: 'parent', commercialGroupId: 'parent', createdAtUtc: '2026-11-03', validFrom: '2026-11-05', status: 'Sent' }
+  const accepted = { ...sent, id: 'selected', validFrom: '2026-12-05', status: 'AcceptedByClient' }
+  for (const row of [sent, accepted]) {
+    assert.equal(dashboardRateKey(row), 'parent')
+    assert.equal(isInDashboardDateRange(dashboardRateDate(row, requests), '2026-11-01', '2026-11-30'), true)
+    assert.equal(isInDashboardDateRange(dashboardRateDate(row, new Map()), '2026-11-01', '2026-11-30'), true)
+  }
+})
+test('dashboard escucha invalidaciones de Pricing y no sustituye estado global por snapshot personal', () => {
+  const seller = read('src/modules/dashboard/components/SellerRoleDashboard.vue')
+  assert.match(seller, /useRealtimeListRefresh\(\{/)
+  assert.match(seller, /prefixes: \['\/api\/pricing'\]/)
+  assert.doesNotMatch(seller, /ownRatesById.value.get\(rate.id\) \?\? rate/)
+  assert.match(seller, /token !== sellerLoadToken/)
 })

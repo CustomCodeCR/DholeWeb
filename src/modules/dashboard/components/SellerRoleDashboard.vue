@@ -8,6 +8,7 @@ import { DhBadge, DhButton } from '@/shared/components/atoms'
 import PricingSellerRateRequestView from '@/modules/pricing/views/PricingSellerRateRequestView.vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapListResponse } from '@/core/api/apiResponse'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import type { SystemNotificationPush } from '@/core/realtime/notificationRealtime'
 import type { RateDto } from '@/core/interfaces/pricing'
 import { useModalStore } from '@/core/stores/modalStore'
@@ -15,7 +16,7 @@ import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import SellerRateDecisionModal from './SellerRateDecisionModal.vue'
 import { sellerDashboardRatesPath } from '../utils/sellerDashboardRatesPath'
-import { commercialPerformancePercent, isInDashboardDateRange } from '../utils/commercialDashboardMetrics'
+import { commercialPerformancePercent, isInDashboardDateRange, dashboardRateDate, dashboardRateKey } from '../utils/commercialDashboardMetrics'
 import { filterSellerRatesByClient, sellerClientOptions } from '../utils/sellerClientTableFilter'
 
 import { formatDate, formatMoney } from '@/modules/pricing/utils/pricingFormat'
@@ -221,11 +222,18 @@ const myRates = computed(() => {
   // cartera personal (solicitudes, recibos y asignaciones directas) en la API.
   // No volver a recortarla por RateRequest: esas filas no son la fuente única
   // de propiedad y el recorte eliminaba tarifas manuales del SuperUsuario.
-  return [...new Map(rates.value.map(rate => [rate.id, ownRatesById.value.get(rate.id) ?? rate])).values()]
+  return [...new Map(rates.value.map(rate => {
+    // Supervision's authorized projection owns the KPI status and group identity.
+    // The personal lookup is only needed for acknowledgement/actions; a stale
+    // personal response must never replace the commercial state.
+    const own = ownRatesById.value.get(rate.id)
+    return [dashboardRateKey(rate), own && props.adminPreview
+      ? { ...rate, sellerReceivedAtUtc: own.sellerReceivedAtUtc, sellerReceivedBy: own.sellerReceivedBy }
+      : rate] as const
+  })).values()]
     .filter(rate => !props.filterMode || rate.shipmentMode === props.filterMode)
     .filter(rate => isInDashboardDateRange(
-      requestDateByRate.value.get(rate.id)
-        ?? (typeof rate.createdAtUtc === 'string' ? rate.createdAtUtc : rate.validFrom),
+      dashboardRateDate(rate, requestDateByRate.value),
       props.filterFrom, props.filterTo,
     ))
 })
@@ -281,10 +289,9 @@ const requestDateByRate = computed(() => {
 })
 
 function rateOrderTime(rate: RateDto) {
-  const requestedAt = requestDateByRate.value.get(rate.id)
-  if (requestedAt) return requestedAt
-  const validFrom = Date.parse(rate.validFrom)
-  return Number.isFinite(validFrom) ? validFrom : 0
+  const date = dashboardRateDate(rate, requestDateByRate.value)
+  const timestamp = typeof date === 'number' ? date : Date.parse(date)
+  return Number.isFinite(timestamp) ? timestamp : 0
 }
 
 // Primero aplicar la perspectiva comercial y el estado/búsqueda de la tabla.
@@ -313,6 +320,7 @@ const pagedRates = computed(() => filteredRates.value.slice(
   currentPage.value * pageSize,
 ))
 watch([search, statusFilter, selectedClient, () => props.filterSeller, () => props.filterMode, () => props.filterFrom, () => props.filterTo], () => { currentPage.value = 1 })
+watch(totalPages, pages => { currentPage.value = Math.min(currentPage.value, pages) })
 watch(clientOptions, (options) => {
   if (selectedClient.value && !options.some(option => option.value === selectedClient.value)) {
     selectedClient.value = ''
@@ -616,7 +624,10 @@ function openCustomerDecision(rate: RateDto, decision: 'AcceptedByClient' | 'Rej
     props: {
       rate,
       decision,
-      onSaved: load,
+      onSaved: async () => {
+        if (statusFilter.value !== 'All') statusFilter.value = decision
+        await load()
+      },
     },
   })
 }
@@ -693,25 +704,27 @@ async function refreshSellerRateStatuses(force = false) {
   if (loading.value || sellerRatesRefreshing || (!force && Date.now() - lastSellerRateRefreshAt < 20_000)) return
   sellerRatesRefreshing = true
   const requestedSellerId = props.filterSeller
+  const token = sellerLoadToken
   try {
     const rateResponse = await callEndpoint<unknown>({
       method: 'GET',
       path: sellerDashboardRatesPath(props.adminPreview, requestedSellerId),
       headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
     })
-    if (requestedSellerId !== props.filterSeller) return
-    rates.value = unwrapListResponse<RateDto>(rateResponse)
+    if (requestedSellerId !== props.filterSeller || token !== sellerLoadToken) return
+    const latestRates = unwrapListResponse<RateDto>(rateResponse)
     if (props.adminPreview && props.enableSellerActions) {
       const ownRateResponse = await callEndpoint<unknown>({
         method: 'GET',
         path: '/api/pricing/seller-rates',
         headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
       })
-      if (requestedSellerId !== props.filterSeller) return
+      if (requestedSellerId !== props.filterSeller || token !== sellerLoadToken) return
       ownRates.value = unwrapListResponse<RateDto>(ownRateResponse)
     } else {
-      ownRates.value = props.adminPreview ? [] : rates.value
+      ownRates.value = props.adminPreview ? [] : latestRates
     }
+    rates.value = latestRates
     lastSellerRateRefreshAt = Date.now()
   } catch {
     // A transient network error must not remove already-authorized rates.
@@ -727,12 +740,14 @@ let requestStatusRefreshing = false
 async function refreshRequestStatuses() {
   if (document.hidden || loading.value || !hasLoaded.value || requestStatusRefreshing) return
   requestStatusRefreshing = true
+  const token = sellerLoadToken
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET',
       path: props.adminPreview ? '/api/pricing/rate-requests/dashboard' : '/api/pricing/rate-requests/mine',
       headers: { Accept: 'application/json' },
     })
+    if (token !== sellerLoadToken) return
     const latest = unwrapListResponse<SellerRateRequestDto>(response)
     const previous = new Map(allRequests.value.map((request) =>
       [request.id, `${request.status}|${request.preparedRevisionNumber ?? ''}|${request.completedAtUtc ?? ''}`]))
@@ -760,6 +775,12 @@ function handleWorkStatusNotification(event: Event) {
     || notification?.notificationType === 'pricing.requested-rate.completed')
     void refreshRequestStatuses()
 }
+// Reuse the existing authenticated SignalR module/list invalidations; REST
+// remains authoritative and the polling fallback covers disconnected sessions.
+useRealtimeListRefresh({
+  prefixes: ['/api/pricing'],
+  refresh: load,
+})
 onMounted(() => {
   void load()
   requestStatusTimer = window.setInterval(refreshWhenVisible, 5000)

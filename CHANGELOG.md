@@ -2,6 +2,10 @@
 
 - DH-20261130-RETURN-WORKSPACE: eliminar modal legado en devoluciones y reutilizar el workspace comercial con permisos existentes. Promoción selectiva; conserva cambios de cada canal. CI y staging pendientes.
 
+## [1.152.7] - 2026-11-30 · DH-20261130-COMMERCIAL-ACCEPTANCE-DASHBOARD
+
+- PATCH: conservar fecha e identidad comercial de la QUO; reconciliar por invalidaciones SignalR, evitar respuestas antiguas y mostrar el estado decidido. Promoción condicionada a staging.
+
 ## [1.152.6] - 2026-11-30
 
 - DH-20261130-SELLER-RETURN-REQUEST-VIEW: candidato selectivo para devoluciones editables en el wizard comercial, con resumen, motivo e historial arriba y reenvío de la misma solicitud abajo. No incorpora cambios ajenos de develop. CI y staging pendientes.
