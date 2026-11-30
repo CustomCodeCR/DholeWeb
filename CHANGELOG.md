@@ -1,3 +1,7 @@
+## [1.152.5] - 2026-11-30
+
+- DH-20261130-SELLER-PANAMA-CR-ROAD-EXCESS: selective hotfix: preserve seller FCL final POD and reconcile independent Panama–Costa Rica land freight and excess above 19,000 kg. Develop CI passed; master CI and authenticated staging pending.
+
 ## [1.152.4] - 2026-11-30
 
 - PATCH selectivo: activar sobrepeso FCL por unidad superior a 21.500 kg cuando POE y POD están en Panamá; conservar regla multimodal Panamá → Costa Rica de 19.000 kg. No incorpora otros cambios de develop. CI y staging pendientes.
