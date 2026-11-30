@@ -1,3 +1,7 @@
+## [1.152.16] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
+
+- Mantener ventas durante revisiones, refresco realtime, conteo y utilidad por moneda, advertencia de retiro; preservar cambios concurrentes de Operations. CI y staging pendientes.
+
 ## [1.152.15] - 2026-11-30
 
 - Sin cambios funcionales en Web. Sincronización de versión con DholeSystem y hotfix de Pricing para HTTP 500 en conciliación de revisiones de Operations.
