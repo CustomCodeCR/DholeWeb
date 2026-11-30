@@ -1,3 +1,7 @@
+## [1.152.15] - 2026-11-30
+
+- Sin cambios funcionales en Web. Sincronización de versión con DholeSystem y hotfix de Pricing para HTTP 500 en conciliación de revisiones de Operations.
+
 ## [1.152.14] - 2026-11-30
 
 - PATCH: guardar modificación de Operations, verificar revisión persistida, devolver al IDTRA y conciliar por montos confirmados. Recuperación sin volver a guardar; conserva aceptación y venta original. CI y staging pendientes.
