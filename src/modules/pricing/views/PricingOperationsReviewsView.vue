@@ -265,34 +265,38 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       </div>
     </DhCard>
     <template v-if="selected">
-      <DhCard title="Qué solicitó modificar Operations" :subtitle="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra">
-        <p class="mb-3 text-sm font-semibold">Compare la QUO original con los cambios solicitados. El detalle de cada cambio aparece en el resumen de solo lectura a continuación.</p>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <DhBadge :variant="fullRequote ? 'danger' : 'warning'">{{ fullRequote ? 'Recotización integral' : 'Revisión comercial' }}</DhBadge>
-          <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : selected.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
-          <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
-        </div>
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><RouterLink :to="`/operations/cases/${selected.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ selected.idtra }}</RouterLink></div>
-          <div><p class="text-xs text-[var(--dh-text-muted)]">Cliente</p><p class="font-semibold">{{ selected.quotedContext?.clientName || '—' }}</p></div>
-          <div><p class="text-xs text-[var(--dh-text-muted)]">Ejecutivo</p><p class="font-semibold">{{ selected.quotedContext?.executiveName || '—' }}</p></div>
-          <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de solicitud</p><p class="font-semibold">{{ date(selected.requestedAtUtc) }}</p></div>
-          <div><p class="text-xs text-[var(--dh-text-muted)]">Revisión comercial original</p><p class="font-semibold">{{ evidence.revision ?? 'No registrada' }}</p></div>
-          <div><p class="text-xs text-[var(--dh-text-muted)]">Incoterm de referencia</p><p class="font-semibold">{{ selected.quotedContext?.incotermName || '—' }}</p></div>
-          <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
-        </div>
-      </DhCard>
-      <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. La moneda y la revisión original no están confirmadas; consulte la evidencia original antes de guardar.</p>
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
         equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
         :is-land="false"
         :comparison-only="true"
         :comparison-rows="handoffComparisonRows"
+        request-heading="Qué solicitó modificar Operations"
+        :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (evidence.revision ?? 'No registrada')"
+        request-description="Compare la QUO original con los cambios solicitados. La tarifa original no cambia hasta guardar una revisión."
+        :request-badge="fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
         :comparison-unavailable="evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
         subtitle="Antes y después · cambios solicitados por Operations · solo lectura"
-      />
+      >
+        <template #request-details>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : selected.status === 'NO_PRICE_CHANGE_REQUIRED' ? 'success' : 'warning'">{{ status(selected.status) }}</DhBadge>
+            <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
+          </div>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><RouterLink :to="`/operations/cases/${selected.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ selected.idtra }}</RouterLink></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Cliente</p><p class="font-semibold">{{ selected.quotedContext?.clientName || '—' }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Ejecutivo</p><p class="font-semibold">{{ selected.quotedContext?.executiveName || '—' }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de solicitud</p><p class="font-semibold">{{ date(selected.requestedAtUtc) }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Revisión comercial original</p><p class="font-semibold">{{ evidence.revision ?? 'No registrada' }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Incoterm de referencia</p><p class="font-semibold">{{ selected.quotedContext?.incotermName || '—' }}</p></div>
+            <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
+          </div>
+  
+          <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. La moneda y la revisión original no están confirmadas; consulte la evidencia original antes de guardar.</p>
+        </template>
+      </PricingSellerHandoffPreview>
       <DhCard title="Observaciones y evidencia original">
         <p class="whitespace-pre-wrap break-words text-sm">{{ selected.reason }}</p>
       </DhCard>
