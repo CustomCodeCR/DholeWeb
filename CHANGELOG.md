@@ -1,3 +1,7 @@
+## [1.152.12] - 2026-11-30
+
+- PATCH: motivo automático auditable «Solicitado por operativo» en el wizard compartido de modificaciones, sin paso manual ni reserva de Ventas; aislar borradores por revisión operativa y compactar la acción Resolver solicitud en el encabezado. CI y staging pendientes.
+
 ## [1.152.11] - 2026-11-30
 
 - Pricing: unificar encabezado y tabla Antes/Después de Operations, Ventas e historial de modificaciones de la QUO en el mismo componente existente; eliminar la tabla HTML duplicada del historial, recuperar valores explícitos de costos históricos en el componente DH compartido sin asumir moneda ni revisión, preservar evidencia, permisos, wizard y realtime. CI y staging pendientes.

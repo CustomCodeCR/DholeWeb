@@ -491,7 +491,7 @@ onMounted(() => { void loadPricingModificationWorkItem() })
     'seller source initialization')
   code = once(code,
     'const scope = props.sellerEditRequestId',
-    "const scope = props.modificationRequestId\n    ? 'pricing:modify:' + props.modificationRequestId + ':' + props.rateId\n    : props.sellerModificationRateId\n      ? 'seller:modify:' + props.sellerModificationRateId\n      : props.sellerEditRequestId",
+    "const scope = props.operationsReviewId\n    ? 'pricing:operations-review:' + props.operationsReviewId + ':' + props.rateId\n    : props.modificationRequestId\n    ? 'pricing:modify:' + props.modificationRequestId + ':' + props.rateId\n    : props.sellerModificationRateId\n      ? 'seller:modify:' + props.sellerModificationRateId\n      : props.sellerEditRequestId",
     'isolated draft')
   code = once(code,
     'async function saveOpenRequest() {',
@@ -541,28 +541,31 @@ onMounted(() => { void loadPricingModificationWorkItem() })
   // must still complete the linked request from the comparison screen.
   code = once(code,
     '  if (props.rateId) await hydrateExistingRate()',
-    `  if (props.modificationRequestId) {
-    // A seller-requested modification already has an auditable reason; it does
-    // not require the manual edit wizard reason gate or Screen 3.
-    updateReason.value = 'Solicitud de modificacion de vendedor'
+    `  if (automaticModificationReason.value) {
+    // Both request origins already provide an auditable reason.
+    updateReason.value = automaticModificationReason.value
     editReasonConfirmed.value = true
   }
   if (props.rateId) await hydrateExistingRate()
   if (props.modificationRequestId) {
-    updateReason.value = 'Solicitud de modificacion de vendedor'
+    updateReason.value = automaticModificationReason.value
     editReasonConfirmed.value = true
     await nextTick()
     step.value = 5
     if (hasInternationalTransportService.value) await searchApprovedRates()
     step.value = 5
+  } else if (props.operationsReviewId && editingRate.value) {
+    updateReason.value = automaticModificationReason.value
+    editReasonConfirmed.value = true
+    step.value = 3
   }`,
     'start modification at pricing handoff')
 
   code = once(code,
     'async function saveRate() {',
     `async function saveRate() {
+  if (automaticModificationReason.value) updateReason.value = automaticModificationReason.value
   if (props.modificationRequestId) {
-    updateReason.value = 'Solicitud de modificacion de vendedor'
     syncSellerModificationInsurance()
   }
   if (props.modificationRequestId && !pricingModificationApplied.value) {

@@ -76,3 +76,21 @@ test('all modification readers delegate header and comparison to the existing sh
   assert.doesNotMatch(history, /<table\b/)
   assert.match(history, /resolveWarehouse\(String\(value/)
 })
+
+
+test('Operations uses the shared automatic update reason without invoking the seller request lifecycle', () => {
+  const ops = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  const wizard = read('src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')
+  const requirements = read('build/pricingRequirements20260908.ts')
+  const parity = read('build/pricingRateEditCreateParity.ts')
+  const amendments = read('build/pricingSellerModificationWizard.ts')
+  assert.match(ops, /:operations-review-id="selected\.id"/)
+  assert.doesNotMatch(ops, /:modification-request-id=|Salir de la edición para registrar decisión/)
+  assert.match(ops, /label="Resolver solicitud"/)
+  assert.match(wizard, /operationsReviewId\?: string \| null/)
+  assert.match(requirements, /props\.operationsReviewId \? 'Solicitado por operativo'/)
+  assert.match(requirements, /updateReason: automaticModificationReason\.value \|\| updateReason\.value\.trim\(\)/)
+  assert.match(parity, /!viewOnly && !editReasonConfirmed && !automaticModificationReason/)
+  assert.match(amendments, /else if \(props\.operationsReviewId && editingRate\.value\) \{[\s\S]*?editReasonConfirmed\.value = true[\s\S]*?step\.value = 3/)
+  assert.match(amendments, /'pricing:operations-review:' \+ props\.operationsReviewId/)
+})

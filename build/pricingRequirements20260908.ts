@@ -274,19 +274,19 @@ function patchWizard(source: string) {
   code = replaceRequired(
     code,
     `const loadingExistingRate = ref(false)`,
-    `const loadingExistingRate = ref(false)\nconst updateReason = ref('')`,
+    `const loadingExistingRate = ref(false)\nconst updateReason = ref('')\nconst automaticModificationReason = computed(() => props.modificationRequestId ? 'Solicitud de modificacion de vendedor' : props.operationsReviewId ? 'Solicitado por operativo' : '')`,
     'update reason state',
   )
   code = replaceRequired(
     code,
     `        extraDetails,\n        removedExtraDetailIds,`,
-    `        extraDetails,\n        removedExtraDetailIds,\n        updateReason: props.modificationRequestId ? 'Solicitud de modificacion de vendedor' : updateReason.value.trim(),`,
+    `        extraDetails,\n        removedExtraDetailIds,\n        updateReason: automaticModificationReason.value || updateReason.value.trim(),`,
     'update reason payload',
   )
   code = replaceRequired(
     code,
     `    if (editingRate.value) {\n      const originalDetailIds`,
-    `    if (editingRate.value) {\n      if (!updateReason.value.trim()) {\n        toastStore.error('Indique el motivo de la actualización de la tarifa.')\n        return\n      }\n      const originalDetailIds`,
+    `    if (editingRate.value) {\n      if (!(automaticModificationReason.value || updateReason.value.trim())) {\n        toastStore.error('Indique el motivo de la actualización de la tarifa.')\n        return\n      }\n      const originalDetailIds`,
     'update reason guard',
   )
   code = replaceRequired(
@@ -306,7 +306,7 @@ function patchWizard(source: string) {
   if (code.includes(`if (Array.isArray(draft.fclExtraContainers)) fclExtraContainers.value = draft.fclExtraContainers`)) {
     code = code.replace(
       `if (Array.isArray(draft.fclExtraContainers)) fclExtraContainers.value = draft.fclExtraContainers`,
-      `if (Array.isArray(draft.fclExtraContainers)) fclExtraContainers.value = draft.fclExtraContainers\n    if (Array.isArray(draft.landExtraEquipment)) landExtraEquipment.value = draft.landExtraEquipment\n    if (typeof draft.updateReason === 'string') updateReason.value = draft.updateReason`,
+      `if (Array.isArray(draft.fclExtraContainers)) fclExtraContainers.value = draft.fclExtraContainers\n    if (Array.isArray(draft.landExtraEquipment)) landExtraEquipment.value = draft.landExtraEquipment\n    if (automaticModificationReason.value) updateReason.value = automaticModificationReason.value\n    else if (typeof draft.updateReason === 'string') updateReason.value = draft.updateReason`,
     )
   }
   if (code.includes(`    fclExtraContainers,\n    fclRatesByContainer,`)) {
