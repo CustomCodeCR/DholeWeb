@@ -87,7 +87,13 @@ function setFclUnitWeight(typeId: string, index: number, rawValue: number) {
 const fclRegionalOverweight = computed(() => {
   const destination = selectedDestination.value
   const poe = normalizeCatalogValue(destination ? displayValue(destination) : '')
-  if (poe.includes('panama')) return false
+  if (poe.includes('panama')) {
+    // Panamá como destino final usa el umbral regional. El tránsito
+    // multimodal Panamá → Costa Rica conserva su regla especial de 19.000 kg.
+    const pod = selectedPod.value
+    const finalDestination = normalizeCatalogValue(pod ? displayValue(pod) : '')
+    return shipmentModeForApi.value === 'Fcl' && finalDestination.includes('panama')
+  }
   return ['costa rica', 'nicaragua', 'guatemala', 'honduras',
     'el salvador', 'belice', 'belize'].some((name) => poe.includes(name))
 })
