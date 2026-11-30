@@ -76,7 +76,8 @@ function outsideAcceptancePeriod(row: Quote, from: string, to: string): boolean 
 function startReconciliation() {
   clearFilters()
   const today = businessDateKey(new Date().toISOString())
-  const [year, currentMonth] = today.split('-').map(Number)
+  const year = Number(today.slice(0, 4))
+  const currentMonth = Number(today.slice(5, 7))
   const previous = new Date(Date.UTC(year, currentMonth - 2, 1))
   const end = new Date(Date.UTC(year, currentMonth, 0))
   dateFrom.value = previous.toISOString().slice(0, 10)
