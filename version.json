@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.152.16",
-  "ecosystemVersion": "1.152.16",
-  "releaseId": "DH-20261130-SALES-INTEGRITY-V2",
-  "releaseStatus": "candidate-incomplete",
-  "businessReleaseId": "DH-20261130-SALES-INTEGRITY-V2"
+  "version": "1.152.18",
+  "ecosystemVersion": "1.152.18",
+  "releaseId": "DH-20261130-PRICING-ALL-IN-DESTINATION",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261130-PRICING-ALL-IN-DESTINATION"
 }
