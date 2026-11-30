@@ -47,6 +47,8 @@ const dateType = ref<'created' | 'approved'>('approved')
 const dateFrom = ref('')
 const dateTo = ref('')
 const seller = ref('')
+const reconcile = ref(false)
+const reconciliationPeriodReady = computed(() => Boolean(dateFrom.value && dateTo.value && !invalidDateRange.value))
 const invalidDateRange = computed(() => Boolean(dateFrom.value && dateTo.value && dateFrom.value > dateTo.value))
 const unassignedSeller = '__unassigned__'
 const labels: Record<CommercialStatus, string> = {
@@ -64,6 +66,24 @@ function businessDateKey(value?: string | null): string {
   }).formatToParts(instant)
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
+}
+// Missing or invalid acceptance dates are explicitly unallocated, never inferred.
+function outsideAcceptancePeriod(row: Quote, from: string, to: string): boolean {
+  if (row.status !== 'AcceptedByClient') return false
+  const key = businessDateKey(row.acceptedAtUtc)
+  return !key || key < from || key > to
+}
+function startReconciliation() {
+  clearFilters()
+  const today = businessDateKey(new Date().toISOString())
+  const year = Number(today.slice(0, 4))
+  const currentMonth = Number(today.slice(5, 7))
+  const previous = new Date(Date.UTC(year, currentMonth - 2, 1))
+  const end = new Date(Date.UTC(year, currentMonth, 0))
+  dateFrom.value = previous.toISOString().slice(0, 10)
+  dateTo.value = end.toISOString().slice(0, 10)
+  status.value = 'AcceptedByClient'
+  reconcile.value = true
 }
 const monthOptions = computed(() =>
   [...new Set(rows.value
@@ -86,16 +106,19 @@ const sellerOptions = computed(() => {
 })
 const hasUnassignedSeller = computed(() => rows.value.some((row) => !row.executiveName?.trim()))
 const filteredWithoutStatus = computed(() => {
-  if (invalidDateRange.value) return []
+  if (invalidDateRange.value || (reconcile.value && !reconciliationPeriodReady.value)) return []
   const needle = search.value.trim().toLocaleLowerCase('es')
   const selectedSeller = seller.value.toLocaleLowerCase('es')
   return rows.value.filter((row) => {
     const selectedDate = businessDateKey(dateType.value === 'approved' ? row.acceptedAtUtc : row.createdAtUtc)
     if (dateType.value === 'approved' && (month.value || dateFrom.value || dateTo.value) && row.status !== 'AcceptedByClient') return false
+    const matchesDate = reconcile.value
+      ? outsideAcceptancePeriod(row, dateFrom.value, dateTo.value)
+      : (!month.value || selectedDate.slice(0, 7) === month.value) &&
+        (!dateFrom.value || Boolean(selectedDate && selectedDate >= dateFrom.value)) &&
+        (!dateTo.value || Boolean(selectedDate && selectedDate <= dateTo.value))
     return (
-    (!month.value || selectedDate?.slice(0, 7) === month.value) &&
-    (!dateFrom.value || Boolean(selectedDate && selectedDate.slice(0, 10) >= dateFrom.value)) &&
-    (!dateTo.value || Boolean(selectedDate && selectedDate.slice(0, 10) <= dateTo.value)) &&
+    matchesDate &&
     (!selectedSeller ||
       (selectedSeller === unassignedSeller
         ? !row.executiveName?.trim()
@@ -114,9 +137,10 @@ const count = (state: StatusFilter) => state === 'All'
   ? filteredWithoutStatus.value.length
   : filteredWithoutStatus.value.filter((row) => row.status === state).length
 const hasActiveFilters = computed(() =>
-  Boolean(dateType.value !== 'approved' || month.value || dateFrom.value || dateTo.value || seller.value || search.value.trim() || status.value !== 'All'),
+  Boolean(reconcile.value || dateType.value !== 'approved' || month.value || dateFrom.value || dateTo.value || seller.value || search.value.trim() || status.value !== 'All'),
 )
 function clearFilters() {
+  reconcile.value = false
   dateType.value = 'approved'
   month.value = ''
   dateFrom.value = ''
@@ -127,6 +151,8 @@ function clearFilters() {
 }
 // Evitar que una fecha anterior continúe filtrando al cambiar su significado.
 watch(dateType, () => {
+  if (reconcile.value && dateType.value === 'approved') return
+  reconcile.value = false
   month.value = ''
   dateFrom.value = ''
   dateTo.value = ''
@@ -148,6 +174,10 @@ const totals = computed(() => {
   }
   return [...values].sort(([a], [b]) => a.localeCompare(b))
 })
+const reconciliationMissingCount = computed(() => filtered.value.filter(row => !businessDateKey(row.acceptedAtUtc)).length)
+function reconciliationReason(row: Quote) {
+  return businessDateKey(row.acceptedAtUtc) ? 'Fuera del período' : 'Sin fecha de aceptación válida'
+}
 const amount = (value: number, currency: string) =>
   (currency || '—') + ' ' + Number(value || 0).toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 function date(value?: string | null) {
@@ -186,8 +216,38 @@ async function load() {
     if (generation === loadGeneration) loading.value = false
   }
 }
+// Export exactly the diagnostic rows shown, without changing the REST Excel contract.
+// Protect spreadsheet applications from formula injection in text cells.
+function exportReconciliationCsv() {
+  const cell = (value: unknown) => {
+    const raw = String(value ?? '')
+    const safe = /^[\s]*[=+\-@]/.test(raw) ? "'" + raw : raw
+    return '"' + safe.replace(/"/g, '""') + '"'
+  }
+  const data = [
+    ['QUO', 'IDTRA', 'Cliente', 'Vendedor', 'Creación', 'Aceptación', 'Moneda', 'Venta', 'Utilidad', 'Motivo'],
+    ...filtered.value.map(row => [
+      row.quoNumber || row.rateCode, row.idtraNumber, row.clientName, row.executiveName,
+      businessDateKey(row.createdAtUtc), businessDateKey(row.acceptedAtUtc), row.currencyValue,
+      row.totalSaleAmount, row.totalUtilityAmount, reconciliationReason(row),
+    ]),
+  ]
+  const blob = new Blob(['\uFEFF', data.map(row => row.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'conciliacion-cotizaciones-' + dateFrom.value + '-' + dateTo.value + '.csv'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 async function exportExcel() {
   if (exporting.value || invalidDateRange.value) return
+  if (reconcile.value) {
+    if (reconciliationPeriodReady.value) exportReconciliationCsv()
+    return
+  }
   exporting.value = true
   try {
     const blob = await fetchBlobClient('/api/pricing/rates/commercial-report.xlsx' + reportQuery(), {
@@ -224,17 +284,27 @@ onMounted(load)
       <template #actions>
         <div class="flex flex-wrap gap-2">
           <DhButton label="Actualizar" :icon="RefreshCcw" variant="secondary" :loading="loading" @click="load" />
-          <DhButton label="Exportar Excel" :icon="Download" :loading="exporting" :disabled="loading || invalidDateRange" @click="exportExcel" />
+          <DhButton :label="reconcile ? 'Exportar conciliación CSV' : 'Exportar Excel'" :icon="Download" :loading="exporting" :disabled="loading || invalidDateRange || (reconcile && !reconciliationPeriodReady)" @click="exportExcel" />
         </div>
       </template>
     </DhPageHeader>
 
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-[var(--dh-text-muted)]">Localice ventas aceptadas fuera del período o sin fecha de aceptación registrada.</p>
+      <DhButton v-if="!reconcile" label="Conciliar ventas por período" variant="secondary" :disabled="loading" @click="startReconciliation" />
+      <DhButton v-else label="Volver al reporte" variant="secondary" @click="clearFilters" />
+    </div>
+    <div v-if="reconcile" role="status" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 text-sm">
+      <p class="font-bold">Conciliación: aceptadas fuera del período seleccionado</p>
+      <p class="text-[var(--dh-text-muted)]">Seleccione las fechas inicial y final. Se incluyen aceptadas sin fecha válida; no se modifica ninguna fecha histórica.</p>
+      <p v-if="reconciliationPeriodReady" class="mt-2 font-semibold">{{ filtered.length }} diferencias · {{ reconciliationMissingCount }} sin fecha válida · {{ filtered.length - reconciliationMissingCount }} de otros períodos</p>
+    </div>
     <div class="grid gap-3 sm:grid-cols-4">
       <button
         v-for="item in filterOptions" :key="item.key" type="button"
         class="rounded-2xl border p-4 text-left transition hover:border-[var(--dh-primary)]"
         :class="status === item.key ? 'border-[var(--dh-primary)] bg-black/5 dark:bg-white/10' : 'border-[var(--dh-border)] bg-[var(--dh-card)]'"
-        @click="status = item.key"
+        @click="status = reconcile ? 'AcceptedByClient' : item.key"
       >
         <span class="block text-xs font-bold text-[var(--dh-text-muted)]">{{ item.label }}</span>
         <span class="mt-1 block text-2xl font-black text-[var(--dh-text)]">{{ item.count }}</span>
@@ -246,7 +316,7 @@ onMounted(load)
         <label class="flex min-w-0 flex-col gap-1 text-xs font-bold text-[var(--dh-text-muted)]">
           Buscar por fecha de
           <select
-            v-model="dateType"
+            v-model="dateType" :disabled="reconcile"
             class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2.5 text-sm text-[var(--dh-text)] outline-none focus:border-[var(--dh-primary)]"
           >
             <option value="approved">Aprobación del cliente</option>
@@ -256,7 +326,7 @@ onMounted(load)
         <label class="flex min-w-0 flex-col gap-1 text-xs font-bold text-[var(--dh-text-muted)]">
           Mes
           <select
-            v-model="month"
+            v-model="month" :disabled="reconcile"
             class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2.5 text-sm text-[var(--dh-text)] outline-none focus:border-[var(--dh-primary)]"
           >
             <option value="">Todos los meses</option>
@@ -291,7 +361,7 @@ onMounted(load)
         <label class="flex min-w-0 flex-col gap-1 text-xs font-bold text-[var(--dh-text-muted)]">
           Estado
           <select
-            v-model="status"
+            v-model="status" :disabled="reconcile"
             class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2.5 text-sm text-[var(--dh-text)] outline-none focus:border-[var(--dh-primary)]"
           >
             <option value="All">Todos los estados</option>
@@ -362,7 +432,7 @@ onMounted(load)
                 <span class="text-xs text-[var(--dh-text-muted)]">{{ row.shipmentMode }} · {{ row.containerQuantity }} × {{ row.containerTypeName }}</span>
               </td>
               <td class="px-3 py-3">{{ date(row.createdAtUtc) }}</td>
-              <td class="px-3 py-3">{{ row.status === 'AcceptedByClient' ? date(row.acceptedAtUtc) : '—' }}</td>
+              <td class="px-3 py-3">{{ row.status === 'AcceptedByClient' ? (businessDateKey(row.acceptedAtUtc) ? date(row.acceptedAtUtc) : 'Sin fecha válida') : '—' }}<span v-if="reconcile" class="block text-xs text-[var(--dh-text-muted)]">{{ reconciliationReason(row) }}</span></td>
               <td class="px-3 py-3 font-bold">{{ amount(row.totalSaleAmount, row.currencyValue) }}</td>
               <td class="px-3 py-3">{{ amount(row.totalUtilityAmount, row.currencyValue) }}</td>
               <td class="px-3 py-3 font-bold">{{ labels[row.status] }}</td>
