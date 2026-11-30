@@ -459,22 +459,6 @@ onBeforeUnmount(() => {
     <!-- Same read-only Sales summary as an original request; show the requested
          values, never silently overwrite the existing quote on opening. -->
     <template v-if="isModification">
-      <section class="mb-4 space-y-3 rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[var(--dh-card)] p-4 sm:p-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 class="text-base font-black text-[var(--dh-text)]">Qué solicitó modificar el vendedor</h2>
-            <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-              {{ workRequest?.payload?.modification?.quote || 'Cotización original' }} ·
-              REV {{ workRequest?.payload?.modification?.sourceRevisionNumber || 1 }} ·
-              {{ modificationChanges.length }} diferencias solicitadas
-            </p>
-          </div>
-          <span class="rounded-full border border-amber-500/40 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-300">Solicitud de modificación</span>
-        </div>
-        <p class="text-xs text-[var(--dh-text-muted)]">Compare los valores vigentes con lo pedido por Ventas. El wizard carga los cambios en un borrador; la tarifa original no cambia hasta guardar la revisión.</p>
-        <p class="text-sm font-semibold text-[var(--dh-text)]">El detalle de cada cambio, con el antes y el después solicitado, aparece en el resumen de solo lectura a continuación.</p>
-      </section>
-
       <div class="mb-4">
         <PricingSellerHandoffPreview
           :snapshot="modificationSnapshot"
@@ -486,6 +470,9 @@ onBeforeUnmount(() => {
           :incoterm-label="modificationIncotermLabel"
           :is-land="modificationSnapshot.form.modality === 'Land'"
           :comparison-rows="handoffComparisonRows"
+          request-heading="Qué solicitó modificar el vendedor"
+          :request-reference="(workRequest?.payload?.modification?.quote || 'Cotización original') + ' · REV ' + (workRequest?.payload?.modification?.sourceRevisionNumber ?? 'No registrada')"
+          request-description="Compare los valores vigentes con lo pedido por Ventas. El wizard carga los cambios en un borrador; la tarifa original no cambia hasta guardar la revisión."
           title="Información solicitada por Ventas"
           subtitle="Antes y después · datos solicitados de las pantallas 1–4 · solo lectura"
           @download="downloadModificationDocument"
