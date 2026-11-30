@@ -26,3 +26,12 @@ export function commercialPerformancePercent(quoted: number, open: number, accep
   const delivered = Math.max(0, quoted - open)
   return delivered > 0 ? ((accepted - expired) * 100) / delivered : 0
 }
+
+/** The selected alternative may change its ID and validity, never its commercial cohort. */
+type DashboardRateIdentity = { id: string; commercialGroupId?: string | null; createdAtUtc?: string | null; validFrom: string }
+export function dashboardRateKey(rate: DashboardRateIdentity): string {
+  return rate.commercialGroupId || rate.id
+}
+export function dashboardRateDate(rate: DashboardRateIdentity, requests: ReadonlyMap<string, number>): string | number {
+  return requests.get(dashboardRateKey(rate)) ?? rate.createdAtUtc ?? rate.validFrom
+}
