@@ -407,6 +407,8 @@ const comparisonError = ref(false)
 const reviewComment = ref('')
 const requestingReview = ref(false)
 const reviewDraftChanged = ref(false)
+const returnedPricingReviewId = computed(() => typeof route.query.pricingReview === 'string' ? route.query.pricingReview : '')
+const returnedPricingReview = computed(() => comparison.value?.history.find(review => review.id === returnedPricingReviewId.value))
 const comparisonRows = computed(() => (comparison.value?.rows || []).map(row => ({ ...row, id: row.field })))
 const comparisonColumns: DhTableColumn<OperationsQuoteComparisonRow>[] = [
   { key: 'label', label: 'Dato comercial' },
@@ -1201,7 +1203,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   return load(true)
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1301,6 +1303,18 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
     <div v-if="loading" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
     <template v-if="record && workspace && !loading">
+      <DhCard v-if="returnedPricingReviewId && auth.hasScope('operations.cost.read')" padding="sm" title="Resultado de la modificación de Pricing">
+        <div class="flex flex-wrap items-center justify-between gap-3" role="status">
+          <div>
+            <DhBadge :variant="returnedPricingReview?.status === 'RESOLVED_MODIFIED' ? 'success' : 'warning'">
+              {{ returnedPricingReview?.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada · costos conciliados' : 'Conciliación pendiente de verificar' }}
+            </DhBadge>
+            <p class="mt-2 text-sm">{{ returnedPricingReview?.decisionReason || 'Operations está verificando la revisión. Los montos aún no se consideran coincidentes.' }}</p>
+            <p v-if="returnedPricingReview?.status === 'RESOLVED_MODIFIED'" class="mt-1 text-xs text-[var(--dh-text-muted)]">Se conservó la aceptación comercial original. Los otros campos pendientes mantienen su estado.</p>
+          </div>
+          <DhButton v-if="returnedPricingReview?.status !== 'RESOLVED_MODIFIED'" size="sm" variant="secondary" :icon="RefreshCw" label="Verificar conciliación" @click="load(true)" />
+        </div>
+      </DhCard>
       <DhCard v-if="confirmedHold" padding="sm" title="Trámite en HOLD" subtitle="Estado informado por Operations. Consulta el seguimiento comercial antes de continuar.">
         <div class="flex flex-wrap items-center justify-between gap-3" role="status">
           <DhBadge variant="danger">HOLD · En espera</DhBadge>
@@ -1655,7 +1669,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
           </template>
         </DhCard>
-        <DhCard v-if="record.sourceQuoteId" title="Semáforo comercial" subtitle="Compara la QUO aceptada con el IDTRA y revisa las diferencias antes de solicitar una recotización.">
+        <DhCard v-if="record.sourceQuoteId" title="Semáforo comercial" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
             <p v-if="comparison?.hasSnapshot" class="text-sm text-[var(--dh-text-muted)]">{{ discrepancyCount }} diferencias · {{ unconfirmedCount }} datos por confirmar</p>
@@ -1711,9 +1725,9 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <p v-for="review in commercialReviews?.reviews || []" :key="review.id" class="mt-1 text-xs">{{ statusLabel(review.status) }} · {{ review.reason }}</p>
           </div>
         </DhCard>
-        <DhCard v-if="auth.hasScope('operations.cost.read')" title="Costos de la QUO" subtitle="Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.">
+        <DhCard v-if="auth.hasScope('operations.cost.read')" title="Costos de la QUO" :subtitle="comparison?.lastReconciledReview ? 'Referencia operativa conciliada · revisión ' + comparison.costReferenceRevision + '. Se conserva la aceptación y la venta original.' : 'Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.'">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? 'de la QUO aceptada' : 'registrados' }} · Costos históricos</p>
+            <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
