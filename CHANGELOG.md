@@ -1,3 +1,7 @@
+## [1.152.5] - 2026-11-30
+
+- Sincronizar versión global con el hotfix del pipeline staging de Pricing; sin cambios funcionales de frontend. CI y staging pendientes.
+
 ## [1.152.4] - 2026-11-30
 
 - PATCH: activar sobrepeso FCL por unidad superior a 21.500 kg cuando POE y POD están en Panamá, incluidas solicitudes de Ventas y su hidratación en Pricing. Conservar regla multimodal Panamá → Costa Rica de 19.000 kg. CI y staging pendientes.
