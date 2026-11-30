@@ -1,5 +1,5 @@
 // Presentation only. The original evidence and IDs remain unchanged in storage.
-export interface ReviewChange {
+export type ReviewChange = {
   field: string
   label: string
   action: 'Agregar' | 'Modificar' | 'Eliminar'
@@ -54,6 +54,6 @@ export function costDisplay(value: string, currencyCode: string, labels: Record<
   const code = currencyCode.trim()
   const currency = labels[code.toLowerCase()] || (/^[A-Z]{3}$/.test(code) ? code : '')
   if (!currency) return value.replace(/^Moneda registrada(?=\s)/, 'Moneda no identificada')
-  const amount = /(?:^|\s)(-?\d+(?:\.\d+)?)$/.exec(value)?.[1]
+  const amount = /(?:^|\s)([+-]?\d+(?:\.\d+)?)$/.exec(value)?.[1]
   return amount === undefined ? value : currency + ' ' + amount
 }
