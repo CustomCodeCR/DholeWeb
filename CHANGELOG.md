@@ -1,3 +1,7 @@
+## [1.152.18] - 2026-11-30
+
+- PATCH: presentar ALL IN obligatorio para multimodal o POD final fuera de Panamá, por alternativa MultiQUO y en ambos wizards, preservando los rubros internos y el diseño DH. CI y staging pendientes.
+
 ## [1.152.16] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
 
 - Mantener ventas durante revisiones, refresco realtime, conteo y utilidad por moneda, advertencia de retiro; preservar cambios concurrentes de Operations. CI y staging pendientes.
