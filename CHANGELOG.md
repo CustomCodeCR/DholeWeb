@@ -1,3 +1,7 @@
+## [1.152.4] - 2026-11-30
+
+- PATCH: activar sobrepeso FCL por unidad superior a 21.500 kg cuando POE y POD están en Panamá, incluidas solicitudes de Ventas y su hidratación en Pricing. Conservar regla multimodal Panamá → Costa Rica de 19.000 kg. CI y staging pendientes.
+
 ## [1.152.3] - 2026-11-30
 
 - Sustituir modal de revisiones de Operations por pantalla de modificación completa, comparativo por campo y costo, acceso al wizard existente y resolución de nombres WHS en solicitudes de Ventas. CI y staging pendientes; producción no autorizada.
