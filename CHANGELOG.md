@@ -1,3 +1,7 @@
+## [1.152.8] - 2026-11-30
+
+- DH-20261130-RETURN-WORKSPACE: eliminar modal legado en devoluciones y reutilizar el workspace comercial con permisos existentes. Promoción selectiva; conserva cambios de cada canal. CI y staging pendientes.
+
 ## [1.152.7] - 2026-11-30 · DH-20261130-COMMERCIAL-ACCEPTANCE-DASHBOARD
 
 - PATCH: conservar la fecha y la identidad comercial de la QUO; reconciliar estado desde REST ante invalidaciones SignalR; prevenir sobrescrituras por respuestas antiguas y mostrar el estado decidido en el filtro de tabla. CI y staging pendientes.
