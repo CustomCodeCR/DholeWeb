@@ -41,7 +41,7 @@ test('Return dialog does not display the internal request UUID', () => {
 test('Returned request details use the existing DhModal instead of expanding table rows', () => {
   assert.match(seller, /import \{ DhModal \} from '@\/shared\/components\/organisms'/)
   assert.match(seller, /label="Ver devolución"/)
-  assert.match(seller, /@click="selectedReturnRequest = request"/)
+  assert.match(seller, /@click="request.status === 'Returned' && canEditRequest\(request\) \? editRequest\(request\) : selectedReturnRequest = request"/)
   assert.match(seller, /<DhModal[\s\S]*?:open="selectedReturnRequest !== null"/)
   assert.match(seller, /surface="solid"/)
   assert.match(seller, /selectedReturnHistory\.length/)
@@ -49,4 +49,16 @@ test('Returned request details use the existing DhModal instead of expanding tab
   assert.match(seller, /entry\.returnedAtUtc/)
   assert.match(seller, /entry\.reason/)
   assert.doesNotMatch(seller, /<details v-if="request\.payload\?\.pricingReturnHistory/)
+})
+
+const duplicateTransform = read('build/pricingSellerRequestDuplicate.ts')
+
+test('Returned seller request opens the shared edit wizard with server return context above it', () => {
+  assert.match(edit, /const returnedRequest = ref<SellerEditContext/)
+  assert.match(edit, /returnedRequest\.value = request\.status === 'Returned' \? request : null/)
+  assert.match(edit, /<section v-if="returnedRequest"[\s\S]*Motivo de la devolución actual[\s\S]*Historial de devoluciones[\s\S]*<PricingAlternativeWizardCrystal seller-request-mode/)
+  assert.match(edit, /:seller-edit-request-id="sellerEditRequestId"/)
+  assert.match(transform, /sellerReturnedRequest\.value = request\.status === 'Returned'/)
+  assert.match(duplicateTransform, /sellerReturnedRequest \? 'Volver a enviar a Pricing' : 'Guardar cambios'/)
+  assert.match(transform, /props\.sellerEditRequestId \? 'PUT' : 'POST'/)
 })

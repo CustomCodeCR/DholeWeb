@@ -1108,7 +1108,7 @@ onBeforeUnmount(() => {
                     size="sm"
                     variant="secondary"
                     class="mt-2"
-                    @click="selectedReturnRequest = request"
+                    @click="request.status === 'Returned' && canEditRequest(request) ? editRequest(request) : selectedReturnRequest = request"
                   />
                   <p v-if="request.status === 'Open' && isRequestClaimed(request)" class="mt-1 text-[10px] font-bold text-amber-500">
                     En proceso por {{ request.lockedByName || 'Pricing' }} · edición bloqueada
