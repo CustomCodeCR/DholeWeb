@@ -1,3 +1,7 @@
+## [1.152.19] - 2026-11-30
+
+- PATCH: conciliación de cotizaciones aceptadas fuera del período o sin fecha de aceptación; exportación CSV de evidencia, REST/Excel y fechas históricas intactos. CI y staging pendientes.
+
 ## [1.152.18] - 2026-11-30
 
 - PATCH: presentar ALL IN obligatorio para multimodal o POD final fuera de Panamá, por alternativa MultiQUO y en ambos wizards, preservando los rubros internos y el diseño DH. CI y staging pendientes.
