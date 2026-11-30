@@ -1,7 +1,11 @@
-## [1.152.12] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
+## [1.152.13] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
 
-- Candidato PATCH: preservar la venta reconocida durante revisiones en dashboard, actualizar reporte por invalidación realtime, mostrar cantidad y utilidad por moneda y advertir sobre el retiro de una venta aceptada.
-- Pendientes: validación de Pricing/Auth/Notifications, manifiesto central, pruebas, CI y staging. No integrar hasta validar.
+- Candidato PATCH: mantener ventas durante revisiones, actualización realtime, cantidad y utilidad por moneda, advertencia de retiro. Preserva el release anterior de Operations.
+- CI, Auth, notificaciones, conciliación histórica y staging pendientes. No integrar hasta validar.
+
+## [1.152.12] - 2026-11-30
+
+- PATCH: motivo automático auditable «Solicitado por operativo» en el wizard compartido de modificaciones, sin paso manual ni reserva de Ventas; aislar borradores por revisión operativa y compactar la acción Resolver solicitud en el encabezado. CI y staging pendientes.
 
 ## [1.152.11] - 2026-11-30
 

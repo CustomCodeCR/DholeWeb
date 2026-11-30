@@ -237,6 +237,7 @@ const props = withDefaults(defineProps<{
   rateRequestId?: string | null
   modificationRequestId?: string | null
   sellerEditRequestId?: string | null
+  operationsReviewId?: string | null
 }>(), {
   rateId: null,
   viewOnly: false,
@@ -244,6 +245,7 @@ const props = withDefaults(defineProps<{
   rateRequestId: null,
   modificationRequestId: null,
   sellerEditRequestId: null,
+  operationsReviewId: null,
 })
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
