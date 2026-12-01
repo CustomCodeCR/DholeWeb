@@ -145,3 +145,13 @@ export function visualResultEligible(kind:string,result:StudioResult){
  if(['stacked','radar'].includes(kind)&&new Set(result.units.map(unit=>unit??'')).size>1)return false
  return true
 }
+
+/** Read-only drill query: retain all source, measure and filter semantics, changing only the grouping.
+ * Windowed measures are intentionally excluded because their meaning depends on the original groups. */
+export function drillQuery(dataset:StudioDataset|undefined,query:StudioQuery,dimension:string,group:string[]|null,globalFilters:StudioFilter[]=[]):StudioQuery|null{
+ if(!dataset||!fieldVisible(dataset,query)||!dataset.fields.some(f=>f.key===dimension)||query.measures.some(m=>m.window))return null
+ if(group&&(group.length!==query.dimensions.length||group.some(v=>typeof v!=='string'||v.length>512)))return null
+ const filters=[...(query.filters??[]),...globalFilters.filter(f=>dataset.fields.some(field=>field.key===f.field)),...(group?query.dimensions.map((field,i)=>({field,value:group[i]!})):[])]
+ if(filters.length>10)return null
+ return {...query,dimensions:[dimension],measures:query.measures.map(m=>({...m})),filters:filters.map(f=>({...f})),limit:500,sort:['day','week','month','quarter','year'].includes(dimension)||dataset.fields.find(f=>f.key===dimension)?.type==='date'?'label':'desc'}
+}

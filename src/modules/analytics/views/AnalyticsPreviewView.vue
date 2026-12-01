@@ -16,7 +16,7 @@ import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard, type ShareAudienceKind, type OperationsAudience } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate, loadSharedDashboard, loadOperationsAudiences } from '../services/analyticsApi'
-import { windowChoices, visualResultEligible, queryWithRelations, filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
+import { drillQuery, windowChoices, visualResultEligible, queryWithRelations, filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
@@ -31,6 +31,8 @@ const loaded=ref(false), loading=ref(false), saving=ref(false), dirty=ref(false)
 const catalog=ref<StudioDataset[]>([]), catalogError=ref(false), studioResults=ref<Record<string,StudioResult>>({}), studioErrors=ref<Record<string,string>>({}), studioLoading=ref<Record<string,boolean>>({})
 const studioGeneration=new Map<string,number>()
 const dashboardFilters=ref<{field:string;value:string}[]>([]), comparePrevious=ref(false), previousResults=ref<Record<string,StudioResult>>({})
+const exploreId=ref<string|null>(null),exploreDimension=ref(''),exploreScope=ref(''),exploreGroups=ref<{value:string;label:string}[]>([]),exploreResult=ref<StudioResult|null>(null),exploreBusy=ref(false),exploreError=ref('')
+let exploreGeneration=0
 let catalogGeneration=0,studioRefreshGeneration=0
 const editing=ref(false), inspectorId=ref<string|null>(null), report=ref<OperationalReport|null>(null)
 const dataBusy=ref(false), price=ref<PricingRow[]|null>(null), counts=ref<Record<string,number>>({}), failed=ref<string[]>([])
@@ -82,7 +84,7 @@ const orderChoices=computed(()=>['label','desc','asc'].map(value=>({value,label:
 const limitChoices=[10,20,50,100,500].map(value=>({value:String(value),label:String(value)}))
 const sizes=computed(()=>['compact','small','medium','wide'].map(value=>({value,label:t('analyticsBuilder.sizes.'+value)})))
 const invalid=computed(()=>workspace.value.document.dashboards.some(d=>!d.name.trim()||Boolean(d.from&&d.to&&d.from>d.to)||d.widgets.some(w=>w.query?.measures.some(m=>!m.label.trim()||m.label.length>120||!m.expression.trim()||m.expression.length>4096))))
-function resetStudio(){selectQuickSource('');++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear();dashboardFilters.value=[];comparePrevious.value=false;previousResults.value={}}
+function resetStudio(){closeExplore();selectQuickSource('');++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear();dashboardFilters.value=[];comparePrevious.value=false;previousResults.value={}}
 async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value=false;catalog.value=[];if(!loaded.value||!has('analytics.datasource.query'))return;try{const list=await loadStudioCatalog();if(seq===catalogGeneration)catalog.value=list}catch{if(seq===catalogGeneration)catalogError.value=true}}
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
 function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
@@ -149,11 +151,11 @@ async function inspectRevision(value:string){
  selectedRevision.value=value;revisionDashboards.value=[];if(!value)return
  const owner=identity;try{const result=await loadRevision(Number(value));if(owner===identity&&selectedRevision.value===value)revisionDashboards.value=result.document.dashboards}catch{if(owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}
 }
-function closeLive(refresh=true){++liveGeneration;liveId.value=null;liveItem.value=null;editing.value=false;inspectorId.value=null;if(refresh)void refreshData()}
+function closeLive(refresh=true){closeExplore();++liveGeneration;liveId.value=null;liveItem.value=null;editing.value=false;inspectorId.value=null;if(refresh)void refreshData()}
 async function openLive(id:string){if(!loaded.value||dirty.value||saving.value)return;liveId.value=id;liveItem.value=null;libraryOpen.value=false;editing.value=false;inspectorId.value=null;dashboardFilters.value=[];comparePrevious.value=false;await refreshLive()}
 async function refreshLive(){
  const id=liveId.value;if(!id)return;const owner=identity,seq=++liveGeneration
- try{const item=await loadSharedDashboard(id);if(owner!==identity||seq!==liveGeneration||liveId.value!==id)return;if(!item.live||item.available===false){closeLive();error.value=t('analyticsBuilder.liveUnavailable');return}const changedLayout=!liveItem.value||item.layoutRevision!==liveItem.value.layoutRevision;liveItem.value=item;if(changedLayout){dashboardFilters.value=[];comparePrevious.value=false;void refreshData()}}
+ try{const item=await loadSharedDashboard(id);if(owner!==identity||seq!==liveGeneration||liveId.value!==id)return;if(!item.live||item.available===false){closeLive();error.value=t('analyticsBuilder.liveUnavailable');return}const changedLayout=!liveItem.value||item.layoutRevision!==liveItem.value.layoutRevision;liveItem.value=item;if(changedLayout){closeExplore();dashboardFilters.value=[];comparePrevious.value=false;void refreshData()}}
  catch{if(owner===identity&&seq===liveGeneration&&liveId.value===id){closeLive();error.value=t('analyticsBuilder.liveUnavailable')}}
 }
 function importDashboard(source:Dashboard){
@@ -215,7 +217,7 @@ function editStudioFilter(w:Widget,index:number,key:'field'|'value',value:string
 const studioFilterOptions=(w:Widget,field:string)=>filterOperators(datasetFor(w)?.fields.find(f=>f.key===field)).map(value=>({value,label:t('analyticsBuilder.filterOps.'+value)}))
 function setStudioFilterOperator(w:Widget,index:number,value:unknown){const f=w.query?.filters?.[index];const op=String(value) as StudioFilterOperator;if(!canEdit.value||!f||!filterOperators(datasetFor(w)?.fields.find(x=>x.key===f.field)).includes(op))return;f.op=op;f.value='';studioChanged(w,false)}
 function removeStudioFilter(w:Widget,index:number){if(!canEdit.value||!w.query?.filters)return;w.query.filters.splice(index,1);studioChanged(w)}
-function studioChanged(w:Widget,run=true){changed();delete studioResults.value[w.id];delete studioErrors.value[w.id];studioGeneration.set(w.id,(studioGeneration.get(w.id)??0)+1);studioLoading.value[w.id]=false;if(run)void queryStudio(w)}
+function studioChanged(w:Widget,run=true){if(exploreId.value===w.id)closeExplore();changed();delete studioResults.value[w.id];delete studioErrors.value[w.id];studioGeneration.set(w.id,(studioGeneration.get(w.id)??0)+1);studioLoading.value[w.id]=false;if(run)void queryStudio(w)}
 function studioError(e:unknown){const err=e as {status?:number;statusCode?:number;data?:{code?:string};message?:string};return err?.data?.code||((err?.status??err?.statusCode)===403?'studio.field.forbidden':'studio.source.unavailable')}
 async function queryStudio(w:Widget){
   if(!w.query||!studioAllowed(w)||!loaded.value||invalid.value)return
@@ -227,9 +229,10 @@ async function queryStudio(w:Widget){
   try{const result=await runStudioQuery(q);if(current())studioResults.value[w.id]=result;const range=comparePrevious.value&&datasetFor(w)?.dateField?previousRange(q.from,q.to):null;if(range){const prev=await runStudioQuery({...q,...range});if(current())previousResults.value[w.id]=prev}}catch(e){if(current())studioErrors.value[w.id]=studioError(e)}finally{if(current())studioLoading.value[w.id]=false}
 }
 async function refreshStudio(){
-  const seq=++studioRefreshGeneration;studioResults.value={};studioErrors.value={};studioLoading.value={};previousResults.value={}
+  const seq=++studioRefreshGeneration;const exploreActive=!!exploreId.value;if(exploreActive){++exploreGeneration;exploreResult.value=null;exploreBusy.value=true}studioResults.value={};studioErrors.value={};studioLoading.value={};previousResults.value={}
   const widgets=visibleWidgets.value.filter(w=>w.query&&studioAllowed(w))
   for(let i=0;i<widgets.length;i+=3){if(seq!==studioRefreshGeneration)return;await Promise.all(widgets.slice(i,i+3).map(queryStudio))}
+  if(seq===studioRefreshGeneration&&exploreId.value)void runExplore()
 }
 const dimensionLabels=(w:Widget)=>w.query?.dimensions.map(key=>{const f=datasetFor(w)?.fields.find(x=>x.key===key);return f?localized(f):key})??[]
 function studioTable(w:Widget){const r=studioResults.value[w.id];if(!r)return {columns:[],rows:[]};const labels=dimensionLabels(w);return w.kind==='pivot'||w.kind==='heatmap'?pivotResult(r,labels):tabularResult(r,labels)}
@@ -308,13 +311,45 @@ function setDashboardFilter(field:string,value:string){const existing=dashboardF
 const globalFields=computed(()=>{const fields=new Map<string,string>();for(const w of visibleWidgets.value){if(!w.query)continue;for(const f of datasetFor(w)?.fields??[])if(['text','boolean'].includes(f.type))fields.set(f.key,localized(f))}return [...fields].map(([value,label])=>({value,label:label+' · '+value}))})
 const globalField=ref(''),globalValue=ref('')
 function crossFilter(w:Widget,index:number){const result=studioResults.value[w.id];const row=result?.rows[index];if(!row?.dimensions||!w.query)return;const field=w.query.dimensions[0],value=row.dimensions[0];if(field&&value&&globalFields.value.some(f=>f.value===field))setDashboardFilter(field,value)}
+const exploreWidget=computed(()=>dashboard.value?.widgets.find(w=>w.id===exploreId.value))
+const exploreFields=computed(()=>{const w=exploreWidget.value;return w?(datasetFor(w)?.fields??[]).map(f=>({value:f.key,label:localized(f)})):[]})
+function canExplore(w:Widget){return studioAllowed(w)&&!!w.query&&!w.query.measures.some(m=>m.window)&&!!datasetFor(w)?.fields.length}
+function closeExplore(){++exploreGeneration;exploreId.value=null;exploreDimension.value='';exploreScope.value='';exploreGroups.value=[];exploreResult.value=null;exploreBusy.value=false;exploreError.value=''}
+function openExplore(w:Widget){
+ if(!canExplore(w)||!w.query)return
+ closeExplore();exploreId.value=w.id
+ exploreGroups.value=[{value:'',label:t('analyticsBuilder.explore.all')},...(studioResults.value[w.id]?.rows??[]).filter(r=>r.dimensions?.length===w.query!.dimensions.length&&w.query!.dimensions.length>0).map(r=>({value:JSON.stringify(r.dimensions),label:r.label}))]
+ const fields=datasetFor(w)?.fields??[]
+ exploreDimension.value=fields.find(f=>!w.query!.dimensions.includes(f.key)&&f.type==='text'&&!f.key.toLowerCase().endsWith('id'))?.key??fields[0]?.key??''
+ void runExplore()
+}
+function changeExplore(dimension:string,scope:string){exploreDimension.value=dimension;exploreScope.value=scope;void runExplore()}
+async function runExplore(){
+ const w=exploreWidget.value
+ const seq=++exploreGeneration,owner=identity
+ exploreResult.value=null;exploreError.value='';exploreBusy.value=false
+ if(!w?.query||!canExplore(w)){closeExplore();return}
+ const group=exploreScope.value?exploreGroups.value.find(g=>g.value===exploreScope.value):undefined
+ if(exploreScope.value&&!group){exploreError.value=t('analyticsBuilder.explore.invalid');return}
+ const query=drillQuery(datasetFor(w),w.query,exploreDimension.value,group?JSON.parse(group.value) as string[]:null,dashboardFilters.value)
+ if(!query){exploreError.value=t('analyticsBuilder.explore.invalid');return}
+ query.from=dashboard.value?.from??null;query.to=dashboard.value?.to??null
+ exploreBusy.value=true
+ const current=()=>seq===exploreGeneration&&owner===identity&&exploreId.value===w.id&&canExplore(w)
+ try{const result=await runStudioQuery(query);if(current())exploreResult.value=result}
+ catch(e){if(current())exploreError.value=studioError(e)}
+ finally{if(current())exploreBusy.value=false}
+}
+const exploreTable=computed(()=>exploreResult.value?tabularResult(exploreResult.value,[exploreFields.value.find(f=>f.value===exploreDimension.value)?.label??exploreDimension.value]):{columns:[],rows:[]})
+const exploreColumns=computed<DhTableColumn<Record<string,unknown>>[]>(()=>exploreTable.value.columns.map(c=>({key:c.key,label:c.label,align:c.key.startsWith('d')?'left':'right'})))
+const exploreRows=computed(()=>exploreTable.value.rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,key.startsWith('m')?formatStudioValue(value,exploreResult.value?.units[Number(key.slice(1))],locale.value):value]))))
 function previousValue(w:Widget,index:number){return previousResults.value[w.id]?.rows[0]?.values[index]}
 function setStudioLimit(w:Widget,value:string|number){if(canEdit.value&&w.query){w.query.limit=Number(value);studioChanged(w)}}
 function setStudioSort(w:Widget,value:string|number){if(canEdit.value&&w.query){w.query.sort=String(value) as StudioQuery['sort'];studioChanged(w)}}
 
 function resizeWidget(id:string,size:string){const w=dashboard.value?.widgets.find(item=>item.id===id);if(w&&editing.value)widgetChange(w,'size',size)}
 function duplicateWidget(id:string){const d=dashboard.value;if(!canEdit.value||!editing.value||!d||d.widgets.length>=40)return;const index=d.widgets.findIndex(w=>w.id===id);const source=d.widgets[index];if(!source)return;const copy=JSON.parse(JSON.stringify(source)) as Widget;copy.id=createUuid();d.widgets.splice(index+1,0,copy);inspectorId.value=copy.id;changed();if(copy.query)void queryStudio(copy);else void refreshData()}
-function removeWidget(id:string){if(!canEdit.value||!dashboard.value)return;dashboard.value.widgets=dashboard.value.widgets.filter(w=>w.id!==id);studioGeneration.set(id,(studioGeneration.get(id)??0)+1);delete studioResults.value[id];delete studioErrors.value[id];delete studioLoading.value[id];changed()}
+function removeWidget(id:string){if(!canEdit.value||!dashboard.value)return;if(exploreId.value===id)closeExplore();dashboard.value.widgets=dashboard.value.widgets.filter(w=>w.id!==id);studioGeneration.set(id,(studioGeneration.get(id)??0)+1);delete studioResults.value[id];delete studioErrors.value[id];delete studioLoading.value[id];changed()}
 function move(index:number,direction:number){if(!canEdit.value||!dashboard.value)return;const next=[...dashboard.value.widgets],target=index+direction;if(target<0||target>=next.length)return;const [item]=next.splice(index,1);if(item){next.splice(target,0,item);reorder(next)}}
 function setName(value:string){if(dashboard.value&&canEdit.value){dashboard.value.name=value.slice(0,120);changed()}}
 function setDate(key:'from'|'to',value:string){if(dashboard.value&&canEdit.value){dashboard.value[key]=value||null;changed();void refreshStudio()}}
@@ -377,7 +412,7 @@ watch([visibleWidgets,price,report,counts,studioResults,activeId,()=>dashboard.v
 watch(()=>auth.userId,()=>{void openWorkspace()})
 watch(()=>props.homeMode,()=>{if(props.homeMode&&workspace.value.document.homeDashboardId)activeId.value=workspace.value.document.homeDashboardId})
 watch(permissionKey,async()=>{resetStudio();await refreshCatalog();if(liveId.value)await refreshLive();void refreshData()})
-watch(activeId,()=>{selectedId.value=null;inspectorId.value=null;filterDraft.value={};measureDraft.value={};pendingDeleteId.value=null;dashboardFilters.value=[];globalField.value='';globalValue.value='';comparePrevious.value=false;void refreshData()})
+watch(activeId,()=>{closeExplore();selectedId.value=null;inspectorId.value=null;filterDraft.value={};measureDraft.value={};pendingDeleteId.value=null;dashboardFilters.value=[];globalField.value='';globalValue.value='';comparePrevious.value=false;void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/pricing','/api/operations','/api/crm','/api/config','/api/auth','/api/auditlogs','/api/storage','/api/notifications','/api/data-extraction','/api/ai'],refresh:refreshData})
 useOperationsDashboardRealtime(()=>{void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/analytics'],refresh:async()=>{if(libraryOpen.value)await refreshLibrary();if(liveId.value)await refreshLive()}})
@@ -473,6 +508,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
                         <DhDataTable v-else :columns="studioColumns(w)" :rows="studioRows(w)" :empty-text="t('analyticsBuilder.noRows')" @row-click="row=>{if(w.kind!=='pivot'&&w.kind!=='heatmap')crossFilter(w,Number(row.id))}"><template v-for="col in w.kind==='heatmap'?studioColumns(w).filter(c=>String(c.key).startsWith('p')):[]" :key="String(col.key)" #[`cell-${String(col.key)}`]="{row,value}"><span class="block rounded-lg p-2" :style="{background:heatColor(w,String(col.key),heatValue(w,row,String(col.key)))}">{{value}}</span></template></DhDataTable>
                         <p v-if="!visualResultEligible(w.kind,studioResults[w.id]!)" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.layoutTools.incompatibleVisual')}}</p>
                         <div v-if="has('analytics.export')" class="mt-2 flex flex-wrap gap-2"><DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.studio.exportExcel')" @click="exportStudio(w,'xlsx')"/><DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.studio.exportCsv')" @click="exportStudio(w,'csv')"/></div>
+                        <DhButton v-if="canExplore(w)" class="mt-2" variant="secondary" size="sm" :label="t('analyticsBuilder.explore.open')" @click="openExplore(w)"/>
                         <p v-if="!datasetFor(w)?.dateField" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.snapshot')}}</p>
                         <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.coverage',{matched:studioResults[w.id]?.matchedRows,total:studioResults[w.id]?.sourceRows})}} · {{studioResults[w.id]?.groupsLimited?t('analyticsBuilder.studio.limited'):''}}</p><p v-if="studioResults[w.id]?.unmatchedRows" class="text-xs text-[var(--dh-text-muted)]">{{t(w.query.joinMode==='left'?'analyticsBuilder.layoutTools.preserved':'analyticsBuilder.studio.unmatched',{count:studioResults[w.id]?.unmatchedRows})}}</p>
                       </template>
@@ -544,6 +580,22 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
         </div>
       </template>
     </template>
+    <DhModal :open="exploreId!==null" :title="t('analyticsBuilder.explore.title')" size="xl" surface="solid" @close="closeExplore">
+      <div v-if="exploreWidget" class="grid gap-3">
+        <p class="text-sm font-semibold text-[var(--dh-text)]">{{widgetName(exploreWidget)}}</p>
+        <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.explore.hint')}}</p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <DhSelect searchable :model-value="exploreScope" :options="exploreGroups" :label="t('analyticsBuilder.explore.scope')" @update:model-value="changeExplore(exploreDimension,String($event??''))"/>
+          <DhSelect searchable :model-value="exploreDimension" :options="exploreFields" :label="t('analyticsBuilder.explore.dimension')" @update:model-value="changeExplore(String($event??''),exploreScope)"/>
+        </div>
+        <p v-if="exploreError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{exploreError}}</p>
+        <p v-else-if="exploreBusy" role="status" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.loading')}}</p>
+        <template v-else-if="exploreResult">
+          <DhDataTable :columns="exploreColumns" :rows="exploreRows" :empty-text="t('analyticsBuilder.noRows')"/>
+          <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.coverage',{matched:exploreResult.matchedRows,total:exploreResult.sourceRows})}} · {{exploreResult.groupsLimited?t('analyticsBuilder.studio.limited'):''}}</p>
+        </template>
+      </div>
+    </DhModal>
     <DhModal :open="libraryOpen" :title="t('analyticsBuilder.sharedLibrary')" size="xl" surface="solid" @close="libraryOpen=false">
       <div class="grid gap-4">
         <p v-if="libraryError" role="alert" class="text-sm text-[var(--dh-text)]">{{libraryError}}</p>

@@ -101,3 +101,20 @@ test('advanced analytical windows enforce additive totals and compatible visual 
  assert.equal(visualResultEligible('combo',r),true)
  assert.equal(visualResultEligible('polarArea',{...r,rows:[{label:'A',values:[-1]}]}),false)
 })
+
+import { drillQuery } from '../src/modules/analytics/model/studioModel.ts'
+test('drill-down preserves query semantics and never mutates saved widgets',()=>{
+ const dataset={key:'demo',label:'Demo',labelEn:'Demo',dateField:'created',fields:[{key:'client',label:'Client',labelEn:'Client',type:'text' as const},{key:'month',label:'Month',labelEn:'Month',type:'text' as const},{key:'amount',label:'Amount',labelEn:'Amount',type:'number' as const}]}
+ const q={...initialQuery('demo'),dimensions:['client'],measures:[{label:'Sales',expression:'SUM(amount)'}],filters:[{field:'amount',value:'0',op:'gt' as const}]}
+ const drill=drillQuery(dataset,q,'month',['A'],[{field:'client',value:'A'},{field:'unrelated',value:'B'}])!
+ assert.deepEqual(drill.dimensions,['month'])
+ assert.equal(drill.measures[0]?.expression,'SUM(amount)')
+ assert.deepEqual(drill.filters,[{field:'amount',value:'0',op:'gt'},{field:'client',value:'A'},{field:'client',value:'A'}])
+ assert.equal(drill.sort,'label')
+ assert.deepEqual(q.dimensions,['client'])
+ assert.equal(q.filters.length,1)
+ assert.equal(drillQuery(dataset,q,'secret',['A']),null)
+ assert.equal(drillQuery(dataset,q,'month',[]),null)
+ assert.equal(drillQuery(dataset,{...q,measures:[{...q.measures[0]!,window:'rank'}]},'month',['A']),null)
+ assert.equal(drillQuery(dataset,q,'month',['A'],Array.from({length:10},()=>({field:'client',value:'A'}))),null)
+})

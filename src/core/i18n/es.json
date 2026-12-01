@@ -2260,6 +2260,7 @@
     "drawerNoNotes": "Sin observaciones"
   },
   "analyticsBuilder": {
+    "explore": {"open":"Explorar detalle","title":"Exploración de indicador","hint":"Desglosa el indicador con los mismos filtros y medidas, sin modificar el dashboard. Las medidas de ventana se excluyen porque dependen de la agrupación original.","scope":"Grupo del indicador","all":"Todos los grupos (filtros actuales)","dimension":"Desglosar por","invalid":"No se puede desglosar esta selección con los campos y filtros actuales."},
     "layoutTools": {
       "resize": "Arrastra para cambiar el ancho o usa las flechas izquierda y derecha",
       "duplicate": "Duplicar",
