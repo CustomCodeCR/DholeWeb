@@ -5,7 +5,7 @@ import { BarChart3, Plus, Save, RefreshCw, Trash2, ArrowUp, ArrowDown, Database,
 import { useAuthStore } from '@/core/stores/authStore'
 import { DhButton, DhInput, DhSelect, DhEmptyState } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
-import { DhPageHeader, DhBlockPicker, DhSortable, type DhBlockPickerItem, type DhSortableItem } from '@/shared/components/organisms'
+import { DhPageHeader, DhBlockPicker, DhSortable, DhModal, type DhBlockPickerItem, type DhSortableItem } from '@/shared/components/organisms'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { createUuid } from '@/core/utils/id'
@@ -15,7 +15,7 @@ const {t,locale}=useI18n()
 const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
 const workspace=ref<Workspace>({revision:0,document:{dashboards:[]}})
-const activeId=ref(''), selectedId=ref<string|null>(null)
+const activeId=ref(''), selectedId=ref<string|null>(null), pendingDeleteId=ref<string|null>(null)
 const loaded=ref(false), loading=ref(false), saving=ref(false), dirty=ref(false), error=ref(''), conflict=ref(false)
 const dataBusy=ref(false), price=ref<PricingRow[]|null>(null), counts=ref<Record<string,number>>({}), failed=ref<string[]>([])
 let identity=0, dataGeneration=0, editGeneration=0, timer:ReturnType<typeof setTimeout>|undefined
@@ -38,7 +38,7 @@ function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}
 function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
 async function openWorkspace(){
   const seq=++identity;++dataGeneration;clearTimer()
-  workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;loaded.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;counts.value={};failed.value=[];dataBusy.value=false
+  workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;pendingDeleteId.value=null;loaded.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;counts.value={};failed.value=[];dataBusy.value=false
   if(!auth.userId||!has('analytics.dashboard.view'))return
   loading.value=true
   try{const r=await loadWorkspace();if(seq!==identity)return;workspace.value=r;activeId.value=r.document.dashboards[0]?.id??'';loaded.value=true;void refreshData()}
@@ -61,7 +61,8 @@ function createDashboard(){
   workspace.value.document.dashboards.push(d);activeId.value=d.id;changed()
 }
 function deleteDashboard(){
-  if(!canDelete.value||!dashboard.value||!window.confirm(t('analyticsBuilder.confirmDelete')))return
+  if(!canDelete.value||!pendingDeleteId.value||pendingDeleteId.value!==activeId.value)return
+  pendingDeleteId.value=null
   workspace.value.document.dashboards=workspace.value.document.dashboards.filter(d=>d.id!==activeId.value)
   activeId.value=workspace.value.document.dashboards[0]?.id??'';changed()
 }
@@ -105,7 +106,7 @@ function barWidth(row:ResultRow,w:Widget){const max=resultFor(w).reduce((n,r)=>M
 function widgetError(w:Widget){return failed.value.includes(w.metric)||failed.value.includes(w.metric.split('.')[0]??'')}
 watch(()=>auth.userId,()=>{void openWorkspace()})
 watch(permissionKey,()=>{void refreshData()})
-watch(activeId,()=>{selectedId.value=null;void refreshData()})
+watch(activeId,()=>{selectedId.value=null;pendingDeleteId.value=null;void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/pricing','/api/operations','/api/crm','/api/config/srm'],refresh:refreshData})
 useOperationsDashboardRealtime(()=>{void refreshData()})
 function onFocus(){void refreshData();if(!dirty.value&&!saving.value&&loaded.value){const seq=identity;void loadWorkspace().then(r=>{if(seq===identity&&!dirty.value&&!saving.value&&r.revision!==workspace.value.revision){workspace.value=r;if(!r.document.dashboards.some(d=>d.id===activeId.value))activeId.value=r.document.dashboards[0]?.id??'';void refreshData()}}).catch(()=>{})}}
@@ -135,7 +136,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();window.removeEvent
           </div>
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p class="text-xs text-[var(--dh-text-muted)]">{{ invalid?t('analyticsBuilder.invalid'):t('analyticsBuilder.dateHint') }} · {{ dirty?t('analyticsBuilder.unsaved'):t('analyticsBuilder.saved') }}</p>
-            <DhButton v-if="canDelete" :label="t('analyticsBuilder.delete')" :icon="Trash2" variant="danger" size="sm" @click="deleteDashboard"/>
+            <DhButton v-if="canDelete" :label="t('analyticsBuilder.delete')" :icon="Trash2" variant="danger" size="sm" @click="pendingDeleteId=activeId"/>
           </div>
         </DhCard>
         <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(240px,1fr)_minmax(0,3fr)]">
@@ -182,5 +183,14 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();window.removeEvent
         </div>
       </template>
     </template>
+    <DhModal :open="pendingDeleteId!==null" :title="t('analyticsBuilder.delete')" size="sm" surface="solid" @close="pendingDeleteId=null">
+      <p class="text-sm text-[var(--dh-text)]">{{t('analyticsBuilder.confirmDelete')}}</p>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <DhButton :label="t('common.cancel')" variant="secondary" @click="pendingDeleteId=null"/>
+          <DhButton :label="t('analyticsBuilder.delete')" variant="danger" @click="deleteDashboard"/>
+        </div>
+      </template>
+    </DhModal>
   </section>
 </template>
