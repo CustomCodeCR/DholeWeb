@@ -69,6 +69,13 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         name: 'dashboard',
       },
       {
+        labelKey: 'analyticsPreview.title',
+        icon: BarChart3,
+        to: '/analytics',
+        name: 'analytics',
+        requiredScope: 'analytics.dashboard.view',
+      },
+      {
         labelKey: 'sidebar.apis',
         icon: Globe2,
         name: 'apis-root',
