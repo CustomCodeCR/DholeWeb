@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pricingValues,businessDate,allowedMetric,metrics } from '../src/modules/analytics/model/dashboardModel.ts'
+import { pricingValues,businessDate,allowedMetric,metrics,operationalValues,groupsFor,filterOptions } from '../src/modules/analytics/model/dashboardModel.ts'
 test('official accepted-date CR and independent currencies',()=>{
   const rows=[{id:'a',status:'AcceptedByClient',currencyValue:'USD',totalSaleAmount:100,totalUtilityAmount:25,acceptedAtUtc:'2026-12-01T03:00:00Z'},{id:'b',status:'AcceptedByClient',currencyValue:'USD',totalSaleAmount:300,totalUtilityAmount:75,acceptedAtUtc:'2026-11-20T12:00:00Z'},{id:'c',status:'AcceptedByClient',currencyValue:'CRC',totalSaleAmount:9999,totalUtilityAmount:1,acceptedAtUtc:'2026-11-20T12:00:00Z'},{id:'d',status:'Sent',currencyValue:'USD',totalSaleAmount:900,totalUtilityAmount:1,acceptedAtUtc:'2026-11-20T12:00:00Z'}]
   const w={id:'x',metric:'pricing.margin.usd',kind:'kpi' as const,group:'none' as const,size:'small' as const,title:null}
@@ -8,4 +8,16 @@ test('official accepted-date CR and independent currencies',()=>{
   assert.equal(pricingValues(rows,w,'2026-11-01','2026-11-30')[0]?.value,25)
   assert.equal(pricingValues(rows,{...w,metric:'pricing.sales.usd'},null,null)[0]?.value,400)
   assert.equal(allowedMetric(metrics.find(m=>m.id==='pricing.margin.usd')!,s=>s!=='pricing.cost.view'),false)
+})
+
+test('grouped reports, filters, costs and SLA use actual source rows',()=>{
+ const rows=[{id:'a',status:'AcceptedByClient',currencyValue:'USD',totalSaleAmount:100,totalUtilityAmount:25,totalCostAmount:75,acceptedAtUtc:'2026-11-20T12:00:00Z',createdAtUtc:'2026-11-01T12:00:00Z',clientName:'A'},{id:'b',status:'AcceptedByClient',currencyValue:'USD',totalSaleAmount:200,totalUtilityAmount:30,totalCostAmount:170,acceptedAtUtc:'2026-11-21T12:00:00Z',clientName:'B'}]
+ const w={id:'x',metric:'pricing.cost.usd',kind:'table' as const,group:'client' as const,size:'wide' as const,title:null,sort:'desc' as const,limit:1}
+ assert.deepEqual(pricingValues(rows,w,null,null),[{label:'B',value:170}])
+ assert.deepEqual(pricingValues(rows,{...w,filterGroup:'client',filterValue:'A'},null,null),[{label:'A',value:75}])
+ assert.deepEqual(filterOptions(w.metric,'client',rows,null,null,null),['A','B'])
+ assert.ok(groupsFor('pricing.requests.sla').includes('priority'))
+ const report={requests:[{id:'r',status:'Completed',priority:'Red',isModification:false,requestedAtUtc:'2026-11-20T12:00:00Z',dueAtUtc:'2026-11-20T13:00:00Z',completedAtUtc:'2026-11-20T14:00:00Z',sellerName:'A',clientName:'C',shipmentMode:'Fcl',originName:'O',destinationName:'D'}],pendingSellerRates:[]}
+ assert.deepEqual(operationalValues(report,{...w,metric:'pricing.requests.average',group:'priority'},null,null),[{label:'Red',value:2}])
+ assert.deepEqual(operationalValues(report,{...w,metric:'pricing.requests.sla',group:'priority'},null,null),[{label:'Red',value:0}])
 })

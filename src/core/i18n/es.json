@@ -2274,10 +2274,10 @@
     "emptyHint": "Selecciona Nuevo dashboard y arrastra los indicadores que necesites.",
     "myDashboards": "Mis dashboards",
     "name": "Nombre",
-    "from": "Ventas desde",
-    "to": "Ventas hasta",
+    "from": "Desde",
+    "to": "Hasta",
     "invalid": "Revisa el nombre y el rango de fechas.",
-    "dateHint": "Las fechas se aplican a ventas por aceptación; los demás indicadores muestran el estado actual.",
+    "dateHint": "Ventas: fecha de aceptación. Cotizaciones: creación. Solicitudes: solicitud. Pendientes: estado actual filtrado por creación. Otros módulos: estado actual.",
     "saved": "Guardado",
     "unsaved": "Cambios pendientes",
     "delete": "Eliminar dashboard",
@@ -2301,22 +2301,38 @@
     "kinds": {
       "kpi": "Indicador",
       "bar": "Gráfico de barras",
-      "table": "Tabla"
+      "table": "Tabla",
+      "line": "Gráfico de líneas",
+      "doughnut": "Gráfico circular"
     },
     "groups": {
-      "month": "Mes de aceptación",
+      "month": "Mes",
       "seller": "Vendedor",
-      "mode": "Modalidad"
+      "mode": "Modalidad",
+      "week": "Semana (lunes)",
+      "day": "Día",
+      "client": "Cliente",
+      "status": "Estado",
+      "origin": "Origen",
+      "destination": "Destino",
+      "equipment": "Equipo",
+      "currency": "Moneda",
+      "priority": "Prioridad",
+      "stage": "Etapa pendiente"
     },
     "sizes": {
-      "small": "Compacto",
-      "wide": "Ancho completo"
+      "small": "Media fila",
+      "wide": "Ancho completo",
+      "compact": "Un cuarto",
+      "medium": "Tres cuartos"
     },
     "sources": {
       "pricing": "Ventas · Pricing",
       "operations": "Operaciones",
       "crm": "CRM",
-      "srm": "Proveedores · SRM"
+      "srm": "Proveedores · SRM",
+      "requests": "Pricing · Solicitudes y SLA",
+      "pending": "Ventas · Seguimiento"
     },
     "metrics": {
       "pricing_sales_count": "Ventas aceptadas",
@@ -2336,7 +2352,41 @@
       "crm_activities": "Actividades",
       "srm_suppliers": "Proveedores",
       "srm_evaluations": "Evaluaciones de proveedores",
-      "srm_contracts": "Contratos de proveedores"
+      "srm_contracts": "Contratos de proveedores",
+      "pricing_cost_usd": "Costo de ventas USD",
+      "pricing_cost_crc": "Costo de ventas CRC",
+      "pricing_quotes_count": "Cotizaciones del reporte comercial",
+      "pricing_quotes_accepted": "Cotizaciones aceptadas por creación",
+      "pricing_quotes_sent": "Cotizaciones enviadas",
+      "pricing_quotes_rejected": "Cotizaciones rechazadas",
+      "pricing_quotes_conversion": "Conversión sobre decisiones",
+      "pricing_sales_containers": "Contenedores FCL vendidos",
+      "pricing_requests_total": "Solicitudes a Pricing",
+      "pricing_requests_completed": "Solicitudes completadas",
+      "pricing_requests_open": "Solicitudes abiertas",
+      "pricing_requests_overdue": "Solicitudes fuera del SLA",
+      "pricing_requests_average": "Tiempo promedio de respuesta",
+      "pricing_requests_median": "Mediana de respuesta",
+      "pricing_requests_sla": "Cumplimiento de SLA",
+      "pricing_requests_modifications": "Solicitudes de modificación",
+      "pricing_pending_total": "Tarifas pendientes de vendedor",
+      "pricing_pending_receipt": "Tarifas por recibir",
+      "pricing_pending_client": "Tarifas esperando cliente",
+      "pricing_pending_expired": "Tarifas vencidas pendientes"
+    },
+    "editMode": "Editar dashboard",
+    "viewMode": "Ver dashboard",
+    "configure": "Configurar",
+    "widgetTitle": "Título personalizado",
+    "noFilter": "Sin filtro",
+    "filterBy": "Filtrar por",
+    "filterValue": "Valor del filtro",
+    "sort": "Orden",
+    "limit": "Máximo de grupos",
+    "sorts": {
+      "label": "Etiqueta",
+      "asc": "Menor a mayor",
+      "desc": "Mayor a menor"
     }
   }
 }
