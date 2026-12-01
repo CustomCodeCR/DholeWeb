@@ -2424,7 +2424,14 @@
       "dropDimension": "Arrastra aquí un campo para agrupar",
       "dropMeasure": "Arrastra aquí un campo para calcular",
       "exportExcel": "Exportar Excel",
-      "exportCsv": "Exportar CSV"
+      "exportCsv": "Exportar CSV",
+      "globalFilter": "Filtro global",
+      "applyFilter": "Aplicar filtro",
+      "globalHint": "Los filtros aplican a widgets que exponen la misma clave de campo. Haz clic en un grupo de una gráfica para filtrar widgets compatibles. No afectan los indicadores anteriores.",
+      "compare": "Comparar período anterior",
+      "disableComparison": "Quitar comparación",
+      "previous": "Período anterior",
+      "snapshot": "Estado actual, independiente del rango de fechas."
     }
   }
 }

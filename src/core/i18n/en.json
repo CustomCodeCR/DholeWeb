@@ -2423,7 +2423,14 @@
       "dropDimension": "Drop a field here to group",
       "dropMeasure": "Drop a field here to calculate",
       "exportExcel": "Export Excel",
-      "exportCsv": "Export CSV"
+      "exportCsv": "Export CSV",
+      "globalFilter": "Global filter",
+      "applyFilter": "Apply filter",
+      "globalHint": "Filters apply to widgets exposing the same field key. Click a chart group to filter matching widgets. Legacy indicators are unaffected.",
+      "compare": "Compare with previous period",
+      "disableComparison": "Disable comparison",
+      "previous": "Previous period",
+      "snapshot": "Current snapshot, independent of dashboard dates."
     }
   }
 }

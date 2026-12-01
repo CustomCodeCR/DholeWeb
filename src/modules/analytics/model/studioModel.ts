@@ -55,3 +55,10 @@ export function csvCell(value:unknown):string{
 export function studioCsv(table:{columns:{key:string;label:string}[];rows:Record<string,unknown>[]}){
   return '\uFEFF'+[table.columns.map(c=>csvCell(c.label)).join(','),...table.rows.map(r=>table.columns.map(c=>csvCell(r[c.key])).join(','))].join('\r\n')
 }
+
+export function previousRange(from?:string|null,to?:string|null):{from:string;to:string}|null{
+  if(!from||!to)return null
+  const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z'),day=86400000
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null
+  return {from:new Date(start-(end-start+day)).toISOString().slice(0,10),to:new Date(start-day).toISOString().slice(0,10)}
+}
