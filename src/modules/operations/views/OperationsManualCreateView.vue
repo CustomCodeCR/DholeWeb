@@ -6,7 +6,7 @@ import { DhBadge, DhButton, DhInput, DhMultiSelect, DhSelect, DhTextarea, DhChec
 import { agentMatchesOrigin } from '@/modules/catalogs/utils/agentOriginCoverage'
 import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs/utils/warehouseAgentOwnership'
 import { DhCard } from '@/shared/components/molecules'
-import { DhPageHeader } from '@/shared/components/organisms'
+import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness } from '../services/operationsApi'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
@@ -1390,6 +1390,8 @@ const manualReviewSections = computed(() => [
 // Existing cases have their own optimistic-concurrency token. Never use or clear
 // the new-opening draft endpoint while editing a persisted IDTRA.
 const editReady = ref(false)
+const discardEditOpen = ref(false)
+let hydratedEditActor: string | null | undefined
 const savedEditFingerprint = ref('')
 let editTimer: ReturnType<typeof setTimeout> | undefined
 let editWrite: Promise<boolean> | null = null
@@ -1404,7 +1406,7 @@ const existingEditFingerprint = computed(() => JSON.stringify(existingEditPayloa
 const existingEditDirty = computed(() => editReady.value && existingEditFingerprint.value !== savedEditFingerprint.value)
 function scheduleExistingEdit() {
   if (editTimer) clearTimeout(editTimer)
-  if (!editingId.value || !editReady.value || !existingEditDirty.value) return
+  if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !existingEditDirty.value) return
   autosaveState.value = 'pending'
   if (!valid.value || !canEdit.value || saving.value) return
   editTimer = setTimeout(() => { void persistExistingOpening() }, 1000)
@@ -1412,7 +1414,7 @@ function scheduleExistingEdit() {
 function persistExistingOpening(): Promise<boolean> {
   if (editTimer) clearTimeout(editTimer)
   if (editWrite) return editWrite
-  if (!editingId.value || !editReady.value || !canEdit.value || !valid.value) return Promise.resolve(false)
+  if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !canEdit.value || !valid.value) return Promise.resolve(false)
   if (!existingEditDirty.value) return Promise.resolve(true)
   const id = editingId.value
   const actor = auth.userId
@@ -1447,6 +1449,21 @@ function persistExistingOpening(): Promise<boolean> {
   return editWrite
 }
 watch(existingEditFingerprint, scheduleExistingEdit)
+watch(() => auth.userId, actor => {
+  if (editReady.value && actor !== hydratedEditActor) {
+    if (editTimer) clearTimeout(editTimer)
+    editReady.value = false
+    canEdit.value = false
+  }
+})
+async function discardExistingEdit() {
+  if (editWrite || !editingId.value) return
+  const id = editingId.value
+  if (editTimer) clearTimeout(editTimer)
+  discardEditOpen.value = false
+  editReady.value = false
+  await router.push({ name: 'operations-case-detail', params: { id } })
+}
 function retryExistingEditOnline() {
   if (existingEditDirty.value) scheduleExistingEdit()
 }
@@ -1573,6 +1590,7 @@ onMounted(async () => {
       await nextTick()
       restoringOpening = false
       savedEditFingerprint.value = existingEditFingerprint.value
+      hydratedEditActor = auth.userId
       editReady.value = true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'No fue posible abrir la captura.'
@@ -1599,6 +1617,7 @@ onMounted(async () => {
             {{ autosaveState === 'error' ? 'Cambios sin guardar · reintentar' : autosaveState === 'pending' ? (editingId && !valid ? 'Cambios pendientes de validación' : 'Guardando cambios…') : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado' }}
           </span>
           <RouterLink v-if="editingId && editReady" :to="{ name: 'operations-case-detail', params: { id: editingId } }"><DhButton variant="secondary" label="Ver trámite" /></RouterLink>
+          <DhButton v-if="editingId && existingEditDirty" variant="secondary" label="Descartar pendientes" :disabled="saving" @click="discardEditOpen = true" />
           <DhButton v-if="editingId" :icon="Save"
             :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
             :loading="saving" :disabled="loading || saving || (!valid && !assignmentPendingId) || (!editingId && (blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId)"
@@ -1606,6 +1625,13 @@ onMounted(async () => {
         </div>
       </template>
     </DhPageHeader>
+    <DhModal :open="discardEditOpen" title="Descartar cambios pendientes" @close="discardEditOpen = false">
+      <p class="text-sm">Se descartarán únicamente los cambios que todavía no se han guardado. Los cambios confirmados por el servidor se conservan.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <DhButton variant="secondary" label="Continuar editando" @click="discardEditOpen = false" />
+        <DhButton label="Descartar y volver al trámite" :disabled="saving" @click="discardExistingEdit" />
+      </div>
+    </DhModal>
 
     <div class="rounded-[26px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 shadow-[var(--dh-shadow-sm)] sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-4">
