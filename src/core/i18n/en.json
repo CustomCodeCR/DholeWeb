@@ -2273,10 +2273,10 @@
     "emptyHint": "Select New dashboard and drag the indicators you need.",
     "myDashboards": "My dashboards",
     "name": "Name",
-    "from": "Sales from",
-    "to": "Sales to",
+    "from": "From",
+    "to": "To",
     "invalid": "Check name and date range.",
-    "dateHint": "Dates apply to sales by acceptance; other indicators show current status.",
+    "dateHint": "Sales: acceptance date. Quotes: creation. Requests: submission. Pending: current state filtered by creation. Other modules: current state.",
     "saved": "Saved",
     "unsaved": "Unsaved changes",
     "delete": "Delete dashboard",
@@ -2300,22 +2300,38 @@
     "kinds": {
       "kpi": "Indicator",
       "bar": "Bar chart",
-      "table": "Table"
+      "table": "Table",
+      "line": "Line chart",
+      "doughnut": "Doughnut chart"
     },
     "groups": {
-      "month": "Acceptance month",
+      "month": "Month",
       "seller": "Seller",
-      "mode": "Mode"
+      "mode": "Mode",
+      "week": "Week (Monday)",
+      "day": "Day",
+      "client": "Client",
+      "status": "Status",
+      "origin": "Origin",
+      "destination": "Destination",
+      "equipment": "Equipment",
+      "currency": "Currency",
+      "priority": "Priority",
+      "stage": "Pending stage"
     },
     "sizes": {
-      "small": "Compact",
-      "wide": "Full width"
+      "small": "Half row",
+      "wide": "Full width",
+      "compact": "Quarter",
+      "medium": "Three quarters"
     },
     "sources": {
       "pricing": "Sales · Pricing",
       "operations": "Operations",
       "crm": "CRM",
-      "srm": "Suppliers · SRM"
+      "srm": "Suppliers · SRM",
+      "requests": "Pricing · Requests and SLA",
+      "pending": "Sales · Follow-up"
     },
     "metrics": {
       "pricing_sales_count": "Accepted sales",
@@ -2335,7 +2351,41 @@
       "crm_activities": "Activities",
       "srm_suppliers": "Suppliers",
       "srm_evaluations": "Supplier evaluations",
-      "srm_contracts": "Supplier contracts"
+      "srm_contracts": "Supplier contracts",
+      "pricing_cost_usd": "Sales cost USD",
+      "pricing_cost_crc": "Sales cost CRC",
+      "pricing_quotes_count": "Commercial report quotations",
+      "pricing_quotes_accepted": "Accepted quotes by creation",
+      "pricing_quotes_sent": "Sent quotes",
+      "pricing_quotes_rejected": "Rejected quotes",
+      "pricing_quotes_conversion": "Conversion of client decisions",
+      "pricing_sales_containers": "FCL containers sold",
+      "pricing_requests_total": "Pricing requests",
+      "pricing_requests_completed": "Completed requests",
+      "pricing_requests_open": "Open requests",
+      "pricing_requests_overdue": "Overdue requests",
+      "pricing_requests_average": "Average response time",
+      "pricing_requests_median": "Median response time",
+      "pricing_requests_sla": "SLA compliance",
+      "pricing_requests_modifications": "Modification requests",
+      "pricing_pending_total": "Pending seller quotes",
+      "pricing_pending_receipt": "Quotes awaiting receipt",
+      "pricing_pending_client": "Quotes awaiting client",
+      "pricing_pending_expired": "Expired pending quotes"
+    },
+    "editMode": "Edit dashboard",
+    "viewMode": "View dashboard",
+    "configure": "Configure",
+    "widgetTitle": "Custom title",
+    "noFilter": "No filter",
+    "filterBy": "Filter by",
+    "filterValue": "Filter value",
+    "sort": "Sort",
+    "limit": "Maximum groups",
+    "sorts": {
+      "label": "Label",
+      "asc": "Low to high",
+      "desc": "High to low"
     }
   }
 }

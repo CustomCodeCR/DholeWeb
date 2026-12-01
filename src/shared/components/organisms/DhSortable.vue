@@ -12,6 +12,8 @@ const props = defineProps<{
   modelValue: DhSortableItem[]
   itemLabel?: (item: DhSortableItem, index: number) => string
   layout?: 'list' | 'grid'
+  gridColumns?: 2 | 4
+  hideHandles?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -79,7 +81,7 @@ function onKeydown(index: number, event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="min-w-0" :class="layout === 'grid' ? 'grid gap-3 lg:grid-cols-2' : 'space-y-2'">
+  <div class="min-w-0" :class="layout === 'grid' ? (gridColumns === 4 ? 'grid gap-3 md:grid-cols-2 xl:grid-cols-4' : 'grid gap-3 lg:grid-cols-2') : 'space-y-2'">
     <slot name="before" :items="modelValue" />
 
     <template v-for="(item, index) in modelValue" :key="item.id">
@@ -91,8 +93,9 @@ function onKeydown(index: number, event: KeyboardEvent) {
         :class="[
           overIndex === index ? 'border-[var(--dh-primary)] dh-bg-primary-soft' : 'border-[var(--dh-border)]',
           draggingIndex === index && 'opacity-50',
-          item.disabled && 'opacity-50',
-          layout === 'grid' && item.size === 'wide' && 'lg:col-span-2',
+          item.disabled && !hideHandles && 'opacity-50',
+          layout === 'grid' && gridColumns !== 4 && item.size === 'wide' && 'lg:col-span-2',
+          layout === 'grid' && gridColumns === 4 && (item.size === 'wide' ? 'md:col-span-2 xl:col-span-4' : item.size === 'medium' ? 'md:col-span-2 xl:col-span-3' : item.size === 'small' ? 'md:col-span-1 xl:col-span-2' : 'md:col-span-1 xl:col-span-1'),
         ]"
         @dragstart="onDragStart(index, $event)"
         @dragend="onDragEnd"
@@ -101,7 +104,7 @@ function onKeydown(index: number, event: KeyboardEvent) {
         @drop="onDrop(index, $event)"
         @keydown="onKeydown(index, $event)"
       >
-        <div class="flex w-10 shrink-0 items-center justify-center text-[var(--dh-text-muted)]">
+        <div v-if="!hideHandles" class="flex w-10 shrink-0 items-center justify-center text-[var(--dh-text-muted)]">
           <GripVertical class="h-4 w-4" />
         </div>
         <div class="min-w-0 flex-1 p-2">

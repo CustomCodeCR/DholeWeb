@@ -1,3 +1,7 @@
+## [1.160.0] - 2026-12-01
+
+- Expand Analytics with commercial and operational Pricing data, per-widget filters, ranking, titles, line and doughnut charts, responsive grid sizes and separated reading/editing modes. Candidate pending CI and staging.
+
 ## [1.159.0] - 2026-12-01
 
 - Replace Analytics formula lab with personal dashboard builder: authorized Pricing, Operations, CRM and SRM indicators, drag/drop and keyboard reorder, bar/table visualizations, date filters, server autosave and realtime invalidation. Reuse DH components; no source records persisted in layouts.

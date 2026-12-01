@@ -1,9 +1,9 @@
 import { fetchClient } from '@/core/api/fetchConfig'
-import { unwrapListResponse } from '@/core/api/apiResponse'
+import { unwrapListResponse, unwrapApiResponse } from '@/core/api/apiResponse'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { crmList } from '@/modules/crm/services/crmApi'
 import { SrmApi,type SrmCollection } from '@/modules/srm/services/srmApi'
-import type {PricingRow,Workspace} from '../model/dashboardModel'
+import type {PricingRow,Workspace,OperationalReport} from '../model/dashboardModel'
 export const loadWorkspace=()=>fetchClient<Workspace>('/api/analytics/workspace',{method:'GET'})
 export const saveWorkspace=(expectedRevision:number,document:Workspace['document'])=>fetchClient<Workspace>('/api/analytics/workspace',{method:'POST',body:{expectedRevision,document}})
 export async function loadPricing():Promise<PricingRow[]>{
@@ -22,4 +22,11 @@ export async function loadCount(id:string):Promise<number>{
   }
   if(source==='srm'&&key&&['suppliers','evaluations','contracts'].includes(key))return (await SrmApi.list(key as SrmCollection)).length
   throw new Error('Unknown metric')
+}
+
+export async function loadOperationalReport():Promise<OperationalReport>{
+  const response=await fetchClient<unknown>('/api/pricing/rate-requests/operational-report',{method:'GET'})
+  const result=unwrapApiResponse<OperationalReport>(response as never)
+  if(!result||!Array.isArray(result.requests)||!Array.isArray(result.pendingSellerRates))throw new Error('Invalid operational report')
+  return result
 }
