@@ -1,3 +1,7 @@
+## [1.162.4] - 2026-12-01
+
+- Synchronize shared release metadata for the second hosted-build optimization wave; preserve existing runtime and deployment checks.
+
 ## [1.162.3] - 2026-12-01
 
 - Synchronize the shared ecosystem version with DholeSystem for hosted-build deployment optimization; no UI or business behavior changes.
