@@ -50,3 +50,12 @@ export function supportsOriginMaritimeBooking(modality: unknown, transport: unkn
   const kind = typeof transport === 'string' ? transport.trim().toUpperCase() : ''
   return (mode === 'FCL' || mode === 'LCL') && (kind === '' || ['MARITIME', 'SEA', 'OCEAN'].includes(kind))
 }
+
+/** Use persisted codes, not a synthesized localized label from commercial display data. */
+export function supportsPersistedOriginMaritimeBooking(modality: unknown, openingDataJson: string | null | undefined): boolean {
+  try {
+    const raw: unknown = JSON.parse(openingDataJson || '{}')
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+    return supportsOriginMaritimeBooking(modality, (raw as Record<string, unknown>).transportType)
+  } catch { return false }
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginPlanningPatch, supportsOriginMaritimeBooking } from '../src/modules/operations/utils/originPlanningPatch.ts'
+import { buildOriginPlanningPatch, supportsOriginMaritimeBooking, supportsPersistedOriginMaritimeBooking } from '../src/modules/operations/utils/originPlanningPatch.ts'
 
 const baseline = {
   etd: '2026-11-28', eta: '2026-12-03', consolidationReference: 'CNCA-032',
@@ -57,4 +57,11 @@ test('maritime booking visibility uses persisted modality and transport, includi
     for (const transport of ['AIR', 'LAND', 'ROAD', 'MULTIMODAL']) assert.equal(supportsOriginMaritimeBooking(mode, transport), false)
   }
   for (const mode of ['FTL', 'LTL', 'AIR', 'MULTIMODAL', undefined]) assert.equal(supportsOriginMaritimeBooking(mode, 'SEA'), false)
+})
+
+test('legacy opening without persisted transport still exposes maritime fields', () => {
+  assert.equal(supportsPersistedOriginMaritimeBooking('FCL', '{}'), true)
+  assert.equal(supportsPersistedOriginMaritimeBooking('LCL', '{"transportType":"SEA"}'), true)
+  assert.equal(supportsPersistedOriginMaritimeBooking('FCL', '{"transportType":"AIR"}'), false)
+  assert.equal(supportsPersistedOriginMaritimeBooking('FCL', '{'), false)
 })

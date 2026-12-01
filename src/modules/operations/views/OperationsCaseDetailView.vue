@@ -31,7 +31,8 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
-import { buildOriginPlanningPatch, supportsOriginMaritimeBooking } from '../utils/originPlanningPatch'
+import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { buildOriginDetailsPatch, emptyEquipment, hydrateOriginDetails, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
@@ -627,7 +628,7 @@ const originProfile = ref<OperationsOriginProfile | null>(null)
 const originProfileError = ref(false)
 const originProfileCurrent = computed(() => originProfile.value?.caseId === record.value?.id && originProfile.value?.version === record.value?.version ? originProfile.value : null)
 const originHasShippingReferences = computed(() => record.value?.modalityCode !== 'LCL')
-const originMaritimeProfile = computed(() => supportsOriginMaritimeBooking(record.value?.modalityCode, openingData.value.transportType))
+const originMaritimeProfile = computed(() => supportsPersistedOriginMaritimeBooking(record.value?.modalityCode, record.value?.openingDataJson))
 const originRouteFields = computed(() => [
   { label: 'POL · Salida', value: openingField('pol', openingData.value) },
   { label: 'POE · Entrada', value: openingField('poe', openingData.value) },
@@ -793,7 +794,7 @@ async function saveOriginPlanning() {
     await operationsApi.updateOriginPlanning(detail.id, patch)
     if (caseId.value === detail.id) { await load(true); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
-    if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; originPlanningStale.value = true }
+    if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; if (cause instanceof ApiError && cause.status === 409) originPlanningStale.value = true }
   } finally { originPlanningSaving.value = false }
 }
 const weightUnitOptions = [{ label: 'KG', value: 'KG' }, { label: 'LB', value: 'LB' }]
@@ -815,6 +816,7 @@ function hydrateOriginWeight() {
   originWeightStale.value = false
 }
 async function confirmOriginWeight() {
+  if (originPlanningDirty.value || originPlanningSaving.value) return
   const detail = record.value
   if (!detail || level('COORDINACION_ORIGEN') !== 'EDITABLE' || pendingWeightKg.value == null ||
       !weightDirty.value || originWeightStale.value || originWeightSaving.value) return
@@ -1535,6 +1537,7 @@ async function saveEdit() {
   } finally { saving.value = false }
 }
 async function saveOriginStatus() {
+  if (originPlanningDirty.value || originPlanningSaving.value) return
   if (!record.value || !origin.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || savingOrigin.value) return
   savingOrigin.value = true
   error.value = ''
@@ -2284,12 +2287,12 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Planificación de transporte" subtitle="Fechas estimadas y referencia operativa de consolidación.">
             <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
-                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" />
-                <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" />
-                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
-                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
+                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
+                <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
+                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
+                <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
-                  <DhSelect searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Consolidado propio (Pricing)" placeholder="Buscar consolidado de Pricing" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
+                  <DhSelect searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Consolidado propio (Pricing)" placeholder="Buscar consolidado de Pricing" :disabled="consolidationCatalogLoading || originPlanningSaving" @update:model-value="selectOriginConsolidation" />
                   <p v-if="originPlanning.consolidationNumber !== null" class="text-xs text-[var(--dh-text-muted)]">Número del consolidado: {{ originPlanning.consolidationNumber }}</p>
                   <p v-if="consolidationCatalogError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }}</p>
                 </div>
@@ -2399,7 +2402,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc" class="mt-4 space-y-2">
                   <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
                   <DhButton :icon="Save" label="Guardar estado de Origen" :loading="savingOrigin"
-                    :disabled="originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
+                    :disabled="originPlanningDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
                   <p class="text-xs text-[var(--dh-text-muted)]">La transición a Tránsito requiere confirmación de salida real con evidencia. Este formulario no la simula.</p>
                 </div>
               </div>
@@ -2420,7 +2423,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p class="text-sm text-[var(--dh-text-muted)]">Equivalencia: {{ amountLabel(pendingWeightKg) }} kg</p>
               <p v-if="originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice antes de confirmar el peso.</p>
               <div class="flex justify-end"><DhButton :icon="Save" label="Confirmar peso real" :loading="originWeightSaving"
-                :disabled="originWeightStale || !weightDirty || pendingWeightKg == null" @click="confirmOriginWeight" /></div>
+                :disabled="originPlanningDirty || originPlanningSaving || originWeightStale || !weightDirty || pendingWeightKg == null" @click="confirmOriginWeight" /></div>
             </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo y tránsito estimado">
