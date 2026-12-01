@@ -374,9 +374,10 @@ async function openPickupCost() {
   try {
     const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
     if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
-    pickupCurrencies.value = items.filter(x => x.isActive && /^[A-Z]{3}$/.test(x.value?.trim().toUpperCase() || ''))
-      .map(x => ({ value: x.value.trim().toUpperCase(), label: x.value.trim().toUpperCase() + ' · ' + x.label }))
-      .filter((x, i, a) => a.findIndex(y => y.value === x.value) === i)
+    pickupCurrencies.value = items.filter(x => x.isActive).flatMap(x => {
+      const iso = [x.value, x.label, x.slug, x.code].find(value => /^[A-Za-z]{3}$/.test(value?.trim() || ''))?.trim().toUpperCase()
+      return iso ? [{ value: iso, label: iso + ' · ' + x.label }] : []
+    }).filter((x, i, a) => a.findIndex(y => y.value === x.value) === i)
     if (!pickupCurrencies.value.length) pickupError.value = 'No hay monedas activas verificables en Configuración.'
   } catch { pickupError.value = 'No se pudo cargar el catálogo de monedas.' }
 }
