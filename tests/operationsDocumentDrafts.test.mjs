@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOperationsDraft, draftDocumentTypes } from '../src/modules/operations/utils/operationsDocumentDrafts.ts'
+import { buildOperationsDocument, draftDocumentTypes, documentCaseFields, generatedDocumentDepartment } from '../src/modules/operations/utils/operationsDocumentDrafts.ts'
 
 test('draft types never offer third-party issued MBL or customs declarations', () => {
   assert.ok(draftDocumentTypes.includes('HBL'))
@@ -9,8 +9,15 @@ test('draft types never offer third-party issued MBL or customs declarations', (
 })
 test('draft rendering separates user data from fixed template and labels nonofficial status', () => {
   const injection = '<script>alert(1)</script>'
-  const p = buildOperationsDraft('Prealerta', [{ label: 'IDTRA', value: injection }], injection)
-  assert.match(p.htmlContent, /BORRADOR INTERNO/)
+  const p = buildOperationsDocument('Prealerta', [{ label: 'IDTRA', value: injection }], injection)
+  assert.match(p.htmlContent, /DOCUMENTO OPERATIVO GENERADO/)
   assert.ok(!p.htmlContent.includes(injection))
   assert.equal(JSON.parse(p.sampleDataJson).fields[0].value, injection)
+})
+
+test('automatic generation uses persisted case fields and never exports arbitrary private data', () => {
+  const fields = documentCaseFields({ bookingNumber:'B001', cargoDescription:'Carga', privateNote:'secret', costAmount:99 }, { idtra:'IDTRA1', modalityCode:'FCL' }, 'Cliente', 'QUO1')
+  assert.equal(fields.find(x => x.label === 'Booking').value, 'B001')
+  assert.ok(!JSON.stringify(fields).includes('secret'))
+  assert.equal(generatedDocumentDepartment('DELIVERY_ORDER','CR'),'COSTA_RICA')
 })

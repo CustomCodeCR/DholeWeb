@@ -1,3 +1,7 @@
+## [1.157.0] - 2026-12-01
+
+- Vista previa protegida PDF/imágenes reutilizando StorageFileViewer; clasificación por todas las áreas documentales; generación automática con selección única de documento, datos persistidos de IDTRA/QUO y vista previa PDF. Se conservan borradores históricos y la autorización de Storage. CI y staging pendientes.
+
 ## [1.156.0] - 2026-12-01
 
 - MINOR candidato: expediente documental transversal, carga de PDF mediante Storage protegido, clasificación por tipo y área autorizada, reintento de registro sin duplicar carga y consulta de documentos de apertura/QUO. Dos acciones documentales independientes, modales DH, filtros y generación de borradores PDF mediante Reports con datos editables y registro protegido como DRAFT_*. Los originales de terceros no se emiten automáticamente. Formatos adicionales y CI/staging pendientes.

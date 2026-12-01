@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { workspaceTabKey } from '@/core/stores/workspaceTabPolicy'
@@ -37,8 +37,10 @@ import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
+import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
+import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
-import { buildOperationsDraft, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
+import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
@@ -910,99 +912,108 @@ const protectedDownloadBusy = ref<string | null>(null)
 const documentUploadOwner = ref('')
 const documentUploadType = ref('')
 const documentUploadFiles = ref<File[]>([])
-const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string } | null>(null)
+const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string } | null>(null)
 const documentUploadBusy = ref(false)
 const documentUploadError = ref('')
 const documentUploadMessage = ref('')
 const documentAction = ref<'upload' | 'generate' | null>(null)
 const documentSearch = ref('')
 const documentGenerateType = ref('')
-const documentGenerateOwner = ref('')
-const documentGenerateNotes = ref('')
 const documentGenerateBusy = ref(false)
 const documentGenerateError = ref('')
 const documentGeneratedFile = ref<File | null>(null)
 const documentGeneratedUrl = ref('')
-const documentDraftFields = ref<Array<{ label: string; value: string }>>([])
+const documentGeneratedVersion = ref<number | null>(null)
+const previewFile = ref<(StorageFileDescriptor & { operationsOwnerStageId?: string }) | null>(null)
+let previewSequence = 0
+const previewMimes = ['application/pdf','image/png','image/jpeg','image/gif','image/webp']
+const previewableFileName = (name: string) => /\.(pdf|png|jpe?g|gif|webp)$/i.test(name)
+function closeDocumentPreview() { ++previewSequence; previewFile.value = null }
+function previewProtectedDocument(row: OperationalDocumentRow) {
+  if (!previewMimes.includes(row.mimeType) || !protectedDocumentRows.value.some(r => r.id === row.id && r.storageFileId === row.storageFileId && r.ownerStageId === row.ownerStageId)) return
+  closeDocumentPreview()
+  previewFile.value = { id: row.storageFileId, fileName: row.fileName, contentType: row.mimeType, operationsOwnerStageId: row.ownerStageId }
+}
+async function previewLinkedDocument(item: { storageId: string | null; fileName: string }) {
+  if (!item.storageId || !linkedCaseDocuments.value.some(entry => entry.item.storageId === item.storageId)) return
+  closeDocumentPreview()
+  const seq = previewSequence, id = caseId.value, actor = auth.userId
+  try {
+    const file = await StorageService.getFile(item.storageId)
+    if (seq !== previewSequence || id !== caseId.value || actor !== auth.userId) return
+    if (!previewMimes.includes(file.contentType) && !(file.contentType === 'application/octet-stream' && previewableFileName(file.originalFileName))) return
+    previewFile.value = { id: file.id, fileName: file.originalFileName, contentType: file.contentType, extension: file.extension }
+  } catch { if (seq === previewSequence && id === caseId.value) protectedDownloadError.value = 'No se pudo abrir la vista previa autorizada.' }
+}
 function resetGeneratedFile() {
   if (documentGeneratedUrl.value) URL.revokeObjectURL(documentGeneratedUrl.value)
-  documentGeneratedUrl.value = ''; documentGeneratedFile.value = null
+  documentGeneratedUrl.value = ''; documentGeneratedFile.value = null; documentGeneratedVersion.value = null
 }
 function documentLabel(code: string) {
-  return code.startsWith('DRAFT_') ? 'Borrador · ' + (documentTypeLabels[code.slice(6)] || code.slice(6)) : documentTypeLabels[code] || code
+  if (code.startsWith('GENERATED_')) return (documentTypeLabels[code.slice(10)] || code.slice(10)) + ' · Generado'
+  return code.startsWith('DRAFT_') ? 'Borrador histórico · ' + (documentTypeLabels[code.slice(6)] || code.slice(6)) : documentTypeLabels[code] || code
 }
-const generationOptions = computed(() => draftDocumentTypes.filter(type => protectedDocuments.value?.documentTypes?.includes('DRAFT_' + type)).map(type => ({ value: type, label: documentLabel(type) })))
+const generationOptions = computed(() => draftDocumentTypes.filter(type => protectedDocuments.value?.documentTypes?.includes('GENERATED_' + type)).map(type => ({ value: type, label: documentLabel(type) })))
 const canGenerateCaseDocuments = computed(() => canUploadCaseDocuments.value && auth.hasScope('reports.templates.view') && generationOptions.value.length > 0)
 function openDocumentAction(action: 'upload' | 'generate') {
   if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (documentUploadPending.value || documentUploadFiles.value.length))) return
   documentUploadError.value = ''; documentUploadMessage.value = ''; documentGenerateError.value = ''
   documentAction.value = action
-  if (documentOwnerOptions.value.length === 1) {
-    documentUploadOwner.value = documentOwnerOptions.value[0]!.value
-    documentGenerateOwner.value = documentOwnerOptions.value[0]!.value
-  }
-  if (action === 'generate') {
-    resetGeneratedFile()
-    documentGenerateType.value = ''; documentGenerateNotes.value = ''
-    documentDraftFields.value = [
-      { label: 'IDTRA', value: record.value?.idtra || '' },
-      { label: 'Cliente', value: accountName.value || readable(openingData.value.clientName) || '' },
-      { label: 'Modalidad', value: record.value?.modalityCode || '' },
-      { label: 'Origen / POL', value: readable(openingData.value.pol) || record.value?.originCountryCode || '' },
-      { label: 'Destino / POD', value: readable(openingData.value.pod) || record.value?.destinationCountryCode || '' },
-      { label: 'Incoterm', value: openingField('incoterm', openingData.value) || '' },
-      { label: 'Descripción de la carga', value: readable(openingData.value.cargoDescription) || '' },
-      { label: 'Bultos', value: readable(openingData.value.packageCount) || '' },
-      { label: 'Peso', value: [readable(openingData.value.weightValue), readable(openingData.value.weightUnit)].filter(Boolean).join(' ') },
-      { label: 'Volumen', value: [readable(openingData.value.volumeValue), readable(openingData.value.volumeUnit)].filter(Boolean).join(' ') },
-      { label: 'Referencia cliente / PO', value: readable(openingData.value.clientPoReference) || '' },
-      { label: 'Shipper', value: readable(openingData.value.shipper) || '' },
-      { label: 'Consignatario', value: readable(openingData.value.consignee) || '' },
-    ]
-  }
+  if (!documentUploadOwner.value && documentSecurityOwners.value.length) documentUploadOwner.value = documentSecurityOwners.value[0]!.departmentCode
+  if (action === 'generate') { resetGeneratedFile(); documentGenerateType.value = '' }
 }
 function closeDocumentAction() {
   if (documentUploadBusy.value || documentGenerateBusy.value || documentUploadPending.value) return
-  documentAction.value = null
-  // Retain selected files and their classification until the user explicitly removes them.
-  resetGeneratedFile()
+  documentAction.value = null; resetGeneratedFile()
 }
 async function generateCaseDocument() {
-  if (!canGenerateCaseDocuments.value || documentGenerateBusy.value || !generationOptions.value.some(x => x.value === documentGenerateType.value) ||
-      !documentOwnerOptions.value.some(x => x.value === documentGenerateOwner.value)) return
+  if (!canGenerateCaseDocuments.value || documentGenerateBusy.value || !generationOptions.value.some(x => x.value === documentGenerateType.value)) return
   const id = caseId.value, actor = auth.userId, type = documentGenerateType.value
   const stillCurrent = () => caseId.value === id && auth.userId === actor
   resetGeneratedFile()
   documentGenerateBusy.value = true; documentGenerateError.value = ''
   try {
     const fresh = await operationsApi.caseDetail(id)
-    if (!stillCurrent()) return
-    if (fresh.id !== id || fresh.version !== record.value?.version) throw new Error('El trámite cambió. Actualice el expediente antes de generar.')
-    const payload = buildOperationsDraft(documentLabel(type), documentDraftFields.value, documentGenerateNotes.value)
+    const work = await operationsApi.caseWorkspace(id)
+    if (!stillCurrent() || fresh.id !== id || work.caseId !== id) return
+    const raw = JSON.parse(fresh.openingDataJson || '{}') as Record<string, unknown>
+    const data = mergeCommercialOpening(raw, work.commercialData, await sameRevisionCommercialData(work))
+    const latest = await operationsApi.caseDetail(id)
+    if (!stillCurrent() || latest.id !== id) return
+    if (latest.version !== fresh.version) throw new Error('El trámite cambió durante la consulta. Genere nuevamente.')
+    const quote = work.quotes.find(x => x.isPrimary)?.quoteNumber || ''
+    const fields = documentCaseFields(data, fresh, readable(data.clientName) || accountName.value, quote)
+    if (openingField('incoterm',data)) { const field = fields.find(x => x.label === 'Incoterm'); if (field) field.value = openingField('incoterm',data) }
+    const payload = buildOperationsDocument(documentLabel(type), fields, readable(data.observations))
     const blob = await ReportsService.renderPreview(payload)
     if (!stillCurrent()) return
     if (blob.size < 5 || await blob.slice(0,5).text() !== '%PDF-') throw new Error('Reports no devolvió un PDF válido.')
     if (!stillCurrent()) return
-    const name = (fresh.idtra + '-' + type + '-BORRADOR.pdf').replace(/[^a-zA-Z0-9_.-]/g, '_')
+    const name = (fresh.idtra + '-' + type + '.pdf').replace(/[^a-zA-Z0-9_.-]/g, '_')
     documentGeneratedFile.value = new File([blob], name, { type: 'application/pdf' })
+    documentGeneratedVersion.value = fresh.version
     documentGeneratedUrl.value = URL.createObjectURL(documentGeneratedFile.value)
   } catch (cause) {
-    if (stillCurrent()) documentGenerateError.value = cause instanceof Error ? cause.message : 'No se pudo generar el borrador.'
-  } finally {
-    if (stillCurrent()) documentGenerateBusy.value = false
-  }
+    if (stillCurrent()) documentGenerateError.value = cause instanceof Error ? cause.message : 'No se pudo generar el documento.'
+  } finally { if (stillCurrent()) documentGenerateBusy.value = false }
 }
 async function registerGeneratedDocument() {
-  if (!documentGeneratedFile.value || documentUploadBusy.value || documentGenerateBusy.value ||
-      !canGenerateCaseDocuments.value || documentUploadFiles.value.length || documentUploadPending.value) return
-  documentUploadOwner.value = documentGenerateOwner.value
-  documentUploadType.value = 'DRAFT_' + documentGenerateType.value
-  documentUploadFiles.value = [documentGeneratedFile.value]
-  resetGeneratedFile()
-  documentAction.value = 'upload'
-  await uploadCaseDocuments()
+  if (!documentGeneratedFile.value || documentUploadBusy.value || documentGenerateBusy.value || !canGenerateCaseDocuments.value || documentUploadFiles.value.length || documentUploadPending.value) return
+  const id = caseId.value, actor = auth.userId
+  try {
+    const fresh = await operationsApi.caseDetail(id)
+    if (caseId.value !== id || auth.userId !== actor) return
+    if (fresh.version !== documentGeneratedVersion.value) { resetGeneratedFile(); documentGenerateError.value = 'El trámite cambió. Genere el documento nuevamente.'; return }
+    documentUploadOwner.value = generatedDocumentDepartment(documentGenerateType.value, fresh.destinationCountryCode)
+    documentUploadType.value = 'GENERATED_' + documentGenerateType.value
+    documentUploadFiles.value = [documentGeneratedFile.value]
+    resetGeneratedFile()
+    documentAction.value = 'upload'
+    await uploadCaseDocuments()
+  } catch { if (caseId.value === id && auth.userId === actor) documentGenerateError.value = 'No se pudo comprobar la versión del trámite.' }
 }
-watch([documentGenerateType, documentGenerateOwner, documentGenerateNotes, documentDraftFields], resetGeneratedFile, { deep: true })
+watch(documentGenerateType, resetGeneratedFile)
+onBeforeUnmount(() => { resetGeneratedFile(); closeDocumentPreview() })
 
 const documentTypeLabels: Record<string, string> = {
   HBL: 'House Bill of Lading', MBL: 'Master Bill of Lading', BOOKING: 'Booking',
@@ -1014,14 +1025,13 @@ const documentTypeLabels: Record<string, string> = {
   INSURANCE_CERTIFICATE: 'Certificado de seguro', TRANSPORT_INSTRUCTIONS: 'Instrucciones de transporte',
   CARGO_MANIFEST: 'Manifiesto de carga', OTHER: 'Otro documento',
 }
-const documentOwnerOptions = computed(() => (protectedDocuments.value?.uploadOwners || []).map(owner => ({
-  value: owner.stageId, label: operationalDepartmentLabel(owner.departmentCode),
-})))
-const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTypes || []).map(type => ({
+const documentSecurityOwners = computed(() => protectedDocuments.value?.uploadOwners || [])
+const documentOwnerOptions = computed(() => (protectedDocuments.value?.documentDepartments || []).map(code => ({ value: code, label: operationalDepartmentLabel(code) })))
+const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTypes || []).filter(type => !type.startsWith('DRAFT_') && (!type.startsWith('GENERATED_') || type === documentUploadType.value)).map(type => ({
   value: type, label: documentLabel(type),
 })))
 const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
-  protectedDocuments.value?.enabled === true && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
+  protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
 const linkedCaseDocuments = computed(() => {
   const seen = new Set<string>()
   return [...openingDocuments.value.map(item => ({ item, source: 'Apertura' as const })),
@@ -1037,8 +1047,8 @@ function queueCaseDocuments(files: File[]) {
   documentUploadError.value = ''
   documentUploadMessage.value = ''
   const next = [...documentUploadFiles.value, ...files]
-  if (next.length > 10 || next.some(file => !/\.pdf$/i.test(file.name) || (file.type && file.type !== 'application/pdf'))) {
-    documentUploadError.value = 'Seleccione hasta 10 archivos PDF.'
+  if (next.length > 10 || next.some(file => !previewableFileName(file.name) || (file.type && !previewMimes.includes(file.type)))) {
+    documentUploadError.value = 'Seleccione hasta 10 archivos PDF, PNG, JPG, GIF o WebP.'
     return
   }
   documentUploadFiles.value = next
@@ -1047,9 +1057,10 @@ async function uploadCaseDocuments() {
   if (documentUploadBusy.value || (!documentUploadFiles.value.length && !documentUploadPending.value)) return
   const id = caseId.value, actor = auth.userId
   const current = () => caseId.value === id && auth.userId === actor
-  const ownerStageId = documentUploadPending.value?.ownerStageId || documentUploadOwner.value
+  const documentDepartmentCode = documentUploadPending.value?.documentDepartmentCode || documentUploadOwner.value
+  const ownerStageId = documentUploadPending.value?.ownerStageId || documentSecurityOwners.value.find(x => x.departmentCode === documentDepartmentCode)?.stageId || documentSecurityOwners.value[0]?.stageId
   const documentTypeCode = documentUploadPending.value?.documentTypeCode || documentUploadType.value
-  if (!documentOwnerOptions.value.some(x => x.value === ownerStageId) || !documentTypeOptions.value.some(x => x.value === documentTypeCode)) {
+  if (!ownerStageId || !documentSecurityOwners.value.some(x => x.stageId === ownerStageId) || !documentOwnerOptions.value.some(x => x.value === documentDepartmentCode) || !documentTypeOptions.value.some(x => x.value === documentTypeCode)) {
     documentUploadError.value = 'Seleccione un área autorizada y el tipo de documento.'
     return
   }
@@ -1064,7 +1075,7 @@ async function uploadCaseDocuments() {
         if (!file) break
         const uploaded = await StorageService.uploadProtectedOperationsDocument(ownerStageId, file)
         if (!current()) return
-        documentUploadPending.value = { ownerStageId, documentTypeCode, storageFileId: uploaded.id }
+        documentUploadPending.value = { ownerStageId, documentTypeCode, documentDepartmentCode, storageFileId: uploaded.id }
       }
       const fresh = await operationsApi.caseDetail(id)
       if (!current() || fresh.id !== id) return
@@ -1093,9 +1104,9 @@ watch([caseId, () => auth.userId], () => {
   documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []
   documentUploadPending.value = null; documentUploadBusy.value = false
   documentUploadError.value = ''; documentUploadMessage.value = ''
-  documentAction.value = null; documentSearch.value = ''; documentGenerateType.value = ''; documentGenerateOwner.value = ''
-  documentGenerateNotes.value = ''; documentGenerateError.value = ''; documentGenerateBusy.value = false
-  documentDraftFields.value = []; resetGeneratedFile()
+  documentAction.value = null; documentSearch.value = ''; documentGenerateType.value = ''
+  documentGenerateError.value = ''; documentGenerateBusy.value = false
+  resetGeneratedFile(); closeDocumentPreview()
 })
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
   selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
@@ -1527,7 +1538,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
     </DhModal>
     <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
       <div class="space-y-3">
-        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos por carga" accept=".pdf,application/pdf" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = 'Solo se admiten archivos PDF.'" />
+        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos por carga" accept=".pdf,application/pdf" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = 'Solo se admiten PDF e imágenes PNG, JPG, GIF o WebP.'" />
         <div v-for="(file,index) in queuedFiles" :key="index" class="flex items-center justify-between gap-2 text-sm">
           <span class="break-all">{{ file.name }}</span><DhButton variant="secondary" size="sm" label="Quitar" :disabled="collaborationBusy || !!attachmentRegistration" @click="queuedFiles = queuedFiles.filter((_,i) => i !== index)" />
         </div>
@@ -2200,7 +2211,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <div class="grid gap-3 sm:grid-cols-3">
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos</p><p class="text-xl font-black">{{ protectedDocumentRows.length }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Vinculados de apertura / QUO</p><p class="text-xl font-black">{{ linkedCaseDocuments.length }}</p></div>
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Borradores registrados</p><p class="text-xl font-black">{{ protectedDocumentRows.filter(row => row.documentTypeCode.startsWith('DRAFT_')).length }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos generados</p><p class="text-xl font-black">{{ protectedDocumentRows.filter(row => row.documentTypeCode.startsWith('GENERATED_')).length }}</p></div>
               </div>
               <div class="grid gap-3 md:grid-cols-2">
                 <div class="rounded-xl border border-[var(--dh-border)] p-4 space-y-2">
@@ -2210,9 +2221,9 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 </div>
                 <div class="rounded-xl border border-[var(--dh-border)] p-4 space-y-2">
                   <h3 class="flex items-center gap-2 text-sm font-bold"><FilePlus class="h-4 w-4" /> Generar documentos</h3>
-                  <p class="text-sm text-[var(--dh-text-muted)]">Seleccione un tipo, revise los datos del trámite y genere un borrador PDF para el expediente.</p>
-                  <DhButton :icon="FilePlus" label="Generar borrador" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
-                  <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para renderizar borradores.</p>
+                  <p class="text-sm text-[var(--dh-text-muted)]">Seleccione el documento. DHOLE obtiene automáticamente los datos registrados en el trámite.</p>
+                  <DhButton :icon="FilePlus" label="Generar documento" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
+                  <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
                 </div>
               </div>
               <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro protegido no está habilitado en este entorno.</p>
@@ -2220,13 +2231,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
               <DhInput v-model="documentSearch" label="Buscar documentos operativos" placeholder="Nombre, tipo o departamento" />
             </div>
-            <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" @close="closeDocumentAction">
+            <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
-                <DhSelect v-model="documentUploadOwner" label="Área responsable" :options="documentOwnerOptions" :disabled="documentUploadBusy || !!documentUploadPending" />
+                <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
                 <DhSelect v-model="documentUploadType" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
               </div>
-              <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos del mismo tipo" accept=".pdf,application/pdf" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten archivos PDF.'" />
+              <DhDropZone title="Arrastre los documentos aquí" description="PDF, PNG, JPG, GIF o WebP · hasta 10 archivos del mismo tipo" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten archivos PDF.'" />
               <div v-for="(file,index) in documentUploadFiles" :key="index" class="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="documentUploadFiles = documentUploadFiles.filter((_,i) => i !== index)" />
@@ -2237,25 +2248,24 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
 
               </div>
             </DhModal>
-            <DhModal :open="documentAction === 'generate'" title="Generar borrador documental" @close="closeDocumentAction">
+            <DhModal :open="documentAction === 'generate'" title="Generar documento" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
-                <p class="text-sm text-[var(--dh-text-muted)]">Revise los datos precargados. El PDF quedará marcado como borrador interno; no constituye emisión oficial.</p>
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <DhSelect v-model="documentGenerateType" label="Tipo de documento" :options="generationOptions" searchable :disabled="documentGenerateBusy" />
-                  <DhSelect v-model="documentGenerateOwner" label="Área responsable" :options="documentOwnerOptions" :disabled="documentGenerateBusy" />
-                </div>
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <DhInput v-for="(field,index) in documentDraftFields" :key="field.label" v-model="field.value" :label="field.label" :disabled="documentGenerateBusy || index === 0" />
-                </div>
-                <DhTextarea v-model="documentGenerateNotes" label="Observaciones del borrador" :rows="3" :disabled="documentGenerateBusy" />
-                <DhButton :icon="FileText" label="Generar PDF" :loading="documentGenerateBusy" :disabled="!documentGenerateType || !documentGenerateOwner" @click="generateCaseDocument" />
+                <p class="text-sm text-[var(--dh-text-muted)]">Los datos se obtienen del expediente guardado. No es necesario digitarlos nuevamente.</p>
+                <DhSelect v-model="documentGenerateType" label="Documento a generar" :options="generationOptions" searchable :disabled="documentGenerateBusy" />
+                <DhButton :icon="FileText" label="Generar PDF" :loading="documentGenerateBusy" :disabled="!documentGenerateType" @click="generateCaseDocument" />
                 <p v-if="documentGenerateError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentGenerateError }}</p>
                 <div v-if="documentGeneratedFile" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
                   <p class="text-sm font-semibold">{{ documentGeneratedFile.name }}</p>
-                  <a :href="documentGeneratedUrl" :download="documentGeneratedFile.name" class="text-sm font-semibold text-[var(--dh-primary)] hover:underline">Descargar borrador PDF</a>
-                  <DhButton :icon="Save" label="Guardar en expediente" @click="registerGeneratedDocument" />
+                  <iframe :src="documentGeneratedUrl" :title="documentGeneratedFile.name" class="h-[55vh] w-full rounded-xl border border-[var(--dh-border)] bg-white" />
+                  <div class="flex flex-wrap items-center gap-3">
+                    <a :href="documentGeneratedUrl" :download="documentGeneratedFile.name" class="text-sm font-semibold text-[var(--dh-primary)] hover:underline">Descargar PDF</a>
+                    <DhButton :icon="Save" label="Guardar en expediente" @click="registerGeneratedDocument" />
+                  </div>
                 </div>
               </div>
+            </DhModal>
+            <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
+              <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
             </DhModal>
             <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
             <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">{{ documentSearch.trim() && selectedTab === 'DOCUMENTACION' ? 'No hay documentos que coincidan con la búsqueda.' : 'No hay documentos operativos verificados.' }}</p>
@@ -2266,9 +2276,11 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <template #cell-fileName="{ row }">
                 <div class="flex flex-wrap items-center gap-2">
                   <span>{{ row.fileName }}</span>
+                  <DhButton v-if="previewMimes.includes(row.mimeType)" size="sm" variant="secondary" label="Vista previa" @click="previewProtectedDocument(row)" />
                   <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
                 </div>
               </template>
+              <template #cell-departmentCode="{ row }">{{ operationalDepartmentLabel(row.departmentCode) }}</template>
               <template #cell-documentTypeCode="{ row }">{{ documentLabel(row.documentTypeCode) }}</template>
               <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
               <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
@@ -2281,6 +2293,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <p v-if="!linkedCaseDocuments.length" class="text-sm text-[var(--dh-text-muted)]">No hay documentos vinculados.</p>
             <div v-for="entry in linkedCaseDocuments" :key="entry.item.storageId || entry.item.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span class="break-words">{{ entry.source }} · {{ entry.item.fileName }}</span>
+              <DhButton v-if="entry.item.storageId && previewableFileName(entry.item.fileName)" size="sm" variant="secondary" label="Vista previa" @click="previewLinkedDocument(entry.item)" />
               <DhButton v-if="entry.item.storageId" size="sm" variant="secondary" label="Descargar" @click="entry.source === 'Apertura' ? downloadDocument(entry.item) : downloadQuoteDocument(entry.item)" />
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>

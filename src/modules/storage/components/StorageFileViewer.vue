@@ -12,7 +12,8 @@ import { StorageService, storagePreviewKind } from '@/core/services/storageServi
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { useToastStore } from '@/core/stores/toastStore'
 
-const props = defineProps<StorageFileDescriptor>()
+const props = defineProps<StorageFileDescriptor & { operationsOwnerStageId?: string }>()
+let disposed = false
 const toastStore = useToastStore()
 const loading = ref(true)
 const objectUrl = ref<string | null>(null)
@@ -73,7 +74,10 @@ async function load() {
   revokeObjectUrl()
 
   try {
-    const blob = await StorageService.getContent(props.id)
+    const blob = props.operationsOwnerStageId
+      ? await StorageService.getOperationsDocumentContent(props.operationsOwnerStageId, props.id)
+      : await StorageService.getContent(props.id)
+    if (disposed) return
     if (blob.size === 0) {
       throw new Error('El archivo almacenado está vacío.')
     }
@@ -114,7 +118,7 @@ function openCurrentFile() {
 }
 
 onMounted(load)
-onBeforeUnmount(revokeObjectUrl)
+onBeforeUnmount(() => { disposed = true; revokeObjectUrl() })
 </script>
 
 <template>
