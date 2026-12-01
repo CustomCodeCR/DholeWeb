@@ -1,3 +1,7 @@
+## [1.158.0] - 2026-12-01
+
+- Candidato parcial: ruta y datos vigentes del expediente en Origen; datos de booking/Shipping Order para perfiles marítimos y acceso a adjuntos protegidos. Conserva formulario de planificación y control de versiones; CRM, campos restantes y QA de staging pendientes.
+
 ## [1.157.0] - 2026-12-01
 
 - Vista previa protegida PDF/imágenes reutilizando StorageFileViewer; clasificación por todas las áreas documentales; generación automática con selección única de documento, datos persistidos de IDTRA/QUO y vista previa PDF. Se conservan borradores históricos y la autorización de Storage. CI y staging pendientes.
