@@ -8,6 +8,9 @@ export interface OriginPlanningDraft {
   consolidationNumber: number | null
   clientPoReference: string
   invoiceReference: string
+  bookingNumber?: string
+  bookingConfirmedDate?: string
+  shippingOrderDate?: string
 }
 
 export type OriginPlanningPatch = Parameters<typeof operationsApi.updateOriginPlanning>[1]
@@ -24,6 +27,11 @@ export function buildOriginPlanningPatch(
   const patch: OriginPlanningPatch = { expectedVersion }
   for (const key of ['etd', 'eta', 'clientPoReference', 'invoiceReference'] as const) {
     if (current[key] !== baseline[key] && (shippingReferencesApplicable || key === 'etd' || key === 'eta')) patch[key] = current[key]
+  }
+  if (modality === 'FCL' || modality === 'LCL') {
+    for (const key of ['bookingNumber', 'bookingConfirmedDate', 'shippingOrderDate'] as const) {
+      if (current[key] !== undefined && current[key] !== baseline[key]) patch[key] = current[key]
+    }
   }
   const changed = current.consolidationId !== baseline.consolidationId || current.consolidationNumber !== baseline.consolidationNumber || current.consolidationReference !== baseline.consolidationReference
   if ((modality === 'LCL' || modality === 'LTL') && changed) {
