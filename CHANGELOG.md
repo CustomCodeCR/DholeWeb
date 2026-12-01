@@ -1,3 +1,7 @@
+## [1.170.0] - 2026-12-01
+
+- Add editable maritime origin facts, cargo details, warehouse references, and multiple containers using existing DH controls and narrow versioned planning updates.
+
 ## [1.162.6] - 2026-12-01
 
 - Show maritime booking and protected document controls from persisted modality and transport, even when the Origin profile response is unavailable or stale; prioritize route and planning above generic stage controls.

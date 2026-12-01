@@ -32,6 +32,7 @@ import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealt
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsOriginMaritimeBooking } from '../utils/originPlanningPatch'
+import { buildOriginDetailsPatch, emptyEquipment, hydrateOriginDetails, originFieldGroups, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -654,7 +655,20 @@ const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', conso
 const originPlanningBase = ref({ ...originPlanning.value })
 const originPlanningSaving = ref(false)
 const originPlanningStale = ref(false)
-const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value))
+const originDetailsDraft = ref(hydrateOriginDetails(null))
+const originDetailsBase = ref(hydrateOriginDetails(null))
+const originGroups = computed(() => originMaritimeProfile.value ? originFieldGroups(record.value?.modalityCode || '',
+  originProfileCurrent.value?.profile.fields.some(f => f.code === 'gcf') === true,
+  originProfileCurrent.value?.profile.isUnitedStates === true) : [])
+const originFlagOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Sí', value: 'true' }, { label: 'No', value: 'false' }]
+const originVolumeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'CBM', value: 'CBM' }, { label: 'CFT', value: 'CFT' }]
+function originFieldLabelValue(field: OriginField) {
+  const value = originDetailsDraft.value.values[field.key]
+  if (!value) return 'Por confirmar'
+  return field.type === 'flag' ? (value === 'true' ? 'Sí' : 'No') : value
+}
+const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
+  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value))
 const originConsolidationApplicable = computed(() => ['LCL','LTL'].includes(record.value?.modalityCode || ''))
 const originSelectedConsolidation = computed(() => consolidationRows.value.find(row => originPlanning.value.consolidationId ? row.id === originPlanning.value.consolidationId : originPlanning.value.consolidationNumber != null ? row.number === originPlanning.value.consolidationNumber : false))
 const originConsolidationOptions = computed(() => [{ label: 'Por confirmar / sin consolidado propio', value: '' }, ...consolidationRows.value.filter(row => row.isActive || row.id === originSelectedConsolidation.value?.id).map(row => ({ label: row.name, value: row.id }))])
@@ -669,6 +683,8 @@ function hydrateOriginPlanning() {
   const date = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 10) : ''
   originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
   originPlanning.value = { ...originPlanningBase.value }
+  originDetailsBase.value = hydrateOriginDetails(data.originDetails)
+  originDetailsDraft.value = hydrateOriginDetails(data.originDetails)
   originPlanningStale.value = false
 }
 async function saveOriginPlanning() {
@@ -679,6 +695,10 @@ async function saveOriginPlanning() {
   try {
     const patch = buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
       detail.version, detail.modalityCode, originHasShippingReferences.value)
+    const originDetails = buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
+      originGroups.value.flatMap(group => group.fields), originMaritimeProfile.value && detail.modalityCode === 'FCL')
+    if (Object.keys(originDetails).length) patch.originDetails = originDetails
+    if (Object.keys(patch).length === 1) return
     await operationsApi.updateOriginPlanning(detail.id, patch)
     if (caseId.value === detail.id) { await load(true); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
@@ -2172,6 +2192,36 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Fecha de confirmación de booking" :disabled="originPlanningSaving" />
                 </div>
               </section>
+              <template v-if="originMaritimeProfile">
+                <section v-for="group in originGroups" :key="group.title" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
+                  <h3 class="text-sm font-bold">{{ group.title }}</h3>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <template v-for="field in group.fields" :key="field.key">
+                      <DhSelect v-if="field.type === 'flag' || field.type === 'unit'" :label="field.label"
+                        :model-value="originDetailsDraft.values[field.key] ?? ''" :options="field.type === 'flag' ? originFlagOptions : originVolumeOptions"
+                        :disabled="originPlanningSaving" @update:model-value="originDetailsDraft.values[field.key] = String($event)" />
+                      <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
+                        :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
+                        :min="field.type === 'number' ? 0 : undefined" :step="field.key === 'packageCount' ? 1 : 'any'"
+                        :disabled="originPlanningSaving" @update:model-value="originDetailsDraft.values[field.key] = $event" />
+                    </template>
+                  </div>
+                </section>
+                <section v-if="record?.modalityCode === 'FCL'" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold">Contenedores y marchamos</h3>
+                    <DhButton :icon="Plus" label="Agregar contenedor" variant="secondary" :disabled="originPlanningSaving || originDetailsDraft.equipment.length >= 100" @click="originDetailsDraft.equipment.push(emptyEquipment())" />
+                  </div>
+                  <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <DhInput v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving" />
+                      <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="originPlanningSaving" />
+                      <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="originPlanningSaving" />
+                    </div>
+                    <DhButton variant="secondary" label="Quitar contenedor" :disabled="originPlanningSaving" @click="originDetailsDraft.equipment.splice(index, 1)" />
+                  </div>
+                </section>
+              </template>
               <p v-if="originPlanningStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice antes de guardar.</p>
               <div class="flex justify-end"><DhButton :icon="Save" label="Guardar planificación" :loading="originPlanningSaving" :disabled="originPlanningStale || !originPlanningDirty" @click="saveOriginPlanning" /></div>
             </div>
@@ -2184,6 +2234,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <p>Confirmación: {{ originPlanningBase.bookingConfirmedDate || 'Por confirmar' }}</p>
                 <p>Shipping Order: {{ originPlanningBase.shippingOrderDate || 'Por confirmar' }}</p>
               </template>
+              <section v-for="group in originGroups" :key="group.title" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
+                <h3 class="text-sm font-bold">{{ group.title }}</h3>
+                <div class="grid gap-2 sm:grid-cols-2"><p v-for="field in group.fields" :key="field.key">{{ field.label }}: {{ originFieldLabelValue(field) }}</p></div>
+              </section>
+              <section v-if="record?.modalityCode === 'FCL'" class="col-span-full space-y-2">
+                <p v-for="(equipment, index) in originDetailsDraft.equipment" :key="index">{{ equipment.containerNumber }} · {{ equipment.sealNumber || 'Sin marchamo' }} · {{ equipment.equipmentLoadedDate || 'Fecha pendiente' }}</p>
+              </section>
             </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && originMaritimeProfile" title="Documentos de embarque" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
