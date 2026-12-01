@@ -159,8 +159,8 @@ export function drillQuery(dataset:StudioDataset|undefined,query:StudioQuery,dim
 /** Conditional quick measures use the existing formula grammar and catalog only. */
 export type ConditionalComparison='eq'|'neq'|'gt'|'gte'|'lt'|'lte'
 export function conditionalComparisons(field?:StudioField):ConditionalComparison[]{
-  if(!field||field.type==='date')return []
-  return field.type==='number'?['eq','neq','gt','gte','lt','lte']:['eq','neq']
+  if(!field)return []
+  return field.type==='number'||field.type==='date'?['eq','neq','gt','gte','lt','lte']:['eq','neq']
 }
 export function conditionalExpression(dataset:StudioDataset|undefined,measureField:string,operation:Aggregation,conditionField:string,comparison:ConditionalComparison,value:string):string|null{
   const keyPattern=/^[A-Za-z_][A-Za-z_0-9.]*$/
@@ -172,10 +172,19 @@ export function conditionalExpression(dataset:StudioDataset|undefined,measureFie
   else if(field.type==='boolean'){if(value!=='true'&&value!=='false')return null;literal=value.toUpperCase()}
   else if(field.type==='number'){
     const normalized=value.trim().replace(',','.')
-    if(!/^[+-]?[0-9]{1,20}(?:\.[0-9]{1,8})?$/.test(normalized)||field.unit&&Number(normalized)!==0)return null
-    literal=normalized
+    if(!/^[+-]?[0-9]{1,20}(?:\.[0-9]{1,8})?$/.test(normalized))return null
+    if(field.unit&&Number(normalized)!==0){
+      if(field.unit.length>32)return null
+      literal="QUANTITY("+normalized+",'"+field.unit.replaceAll("'","''")+"')"
+    }else literal=normalized
+  }else if(field.type==='date'){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<'0001-01-01'||value>='9999-12-31')return null
+    const date=new Date(value+'T00:00:00Z')
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)return null
+    literal="DATE('"+value+"')"
   }else return null
-  const predicate=field.key+' '+operators[comparison]+' '+literal
+  const conditionKey=field.type==='date'?'LOCAL_DATE('+field.key+')':field.key
+  const predicate=conditionKey+' '+operators[comparison]+' '+literal
   if(operation==='COUNT'&&!measureField)return 'COUNT_IF('+predicate+')'
   const measure=dataset?.fields.find(f=>f.key===measureField)
   if(!measure||measure.type!=='number'||!keyPattern.test(measure.key)||!['SUM','AVG','MIN','MAX'].includes(operation))return null

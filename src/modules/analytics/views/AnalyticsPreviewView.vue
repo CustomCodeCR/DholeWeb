@@ -487,7 +487,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
                     <template v-if="quickConditionField">
                       <DhSelect :model-value="quickConditionOp" :options="quickConditionChoices" :label="t('analyticsBuilder.filterOps.operator')" @update:model-value="quickConditionOp=$event as ConditionalComparison"/>
                       <DhSelect v-if="quickConditionType?.type==='boolean'" :model-value="quickConditionValue" :options="[{value:'true',label:t('analyticsBuilder.conditional.yes')},{value:'false',label:t('analyticsBuilder.conditional.no')}]" :label="t('analyticsBuilder.filterValue')" @update:model-value="quickConditionValue=String($event??'')"/>
-                      <DhInput v-else :model-value="quickConditionValue" :label="t('analyticsBuilder.filterValue')" @update:model-value="quickConditionValue=$event"/>
+                      <DhInput v-else :model-value="quickConditionValue" :type="quickConditionType?.type==='date'?'date':'text'" :label="t('analyticsBuilder.filterValue')+(quickConditionType?.unit?' ('+quickConditionType.unit+')':'')" @update:model-value="quickConditionValue=$event"/>
                       <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.conditional.hint')}}</p>
                       <p v-if="!quickQuery" role="status" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.conditional.invalid')}}</p>
                       <p v-else class="break-all text-xs text-[var(--dh-text-muted)]">{{quickQuery.measures[0]?.expression}}</p>

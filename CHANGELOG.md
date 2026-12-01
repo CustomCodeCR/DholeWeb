@@ -1,3 +1,7 @@
+## [1.170.0] - 2026-12-01
+
+- Analytics conditional builder: typed numeric thresholds with catalog units, local calendar-day comparisons, date control and safe validation; existing DH controls retained. Candidate pending CI/staging.
+
 ## [1.169.0] - 2026-12-01
 
 - Analytics Studio: guided conditional indicator creation from authorized fields, safe literal construction, formula permission enforcement and preview; COUNT_IF, SUM_IF, AVG_IF, MIN_IF and MAX_IF without manual syntax. Candidate pending CI and staging.
