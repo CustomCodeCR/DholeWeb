@@ -2259,6 +2259,7 @@
     "drawerNoNotes": "No remarks"
   },
   "analyticsBuilder": {
+    "conditional": {"none":"No condition","field":"Optional measure condition","label":"Conditional","yes":"Yes","no":"No","hint":"Count records or calculate sum, average, minimum or maximum only when the condition matches. Fields with units support comparisons against zero.","invalid":"Select a valid combination. To count with a condition, select all records."},
     "explore": {"open":"Explore details","title":"Indicator exploration","hint":"Break down this indicator with its existing filters and measures without modifying the dashboard. Window measures are excluded because they depend on the original grouping.","scope":"Indicator group","all":"All groups (current filters)","dimension":"Break down by","invalid":"This selection cannot be explored with the current fields and filters."},
     "layoutTools": {
       "resize": "Drag to resize or use the left and right arrow keys",

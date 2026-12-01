@@ -118,3 +118,18 @@ test('drill-down preserves query semantics and never mutates saved widgets',()=>
  assert.equal(drillQuery(dataset,{...q,measures:[{...q.measures[0]!,window:'rank'}]},'month',['A']),null)
  assert.equal(drillQuery(dataset,q,'month',['A'],Array.from({length:10},()=>({field:'client',value:'A'}))),null)
 })
+
+import { conditionalExpression, conditionalComparisons } from '../src/modules/analytics/model/studioModel.ts'
+test('conditional visual formulas use catalog types and safely quote literals',()=>{
+ const d={key:'demo',label:'Demo',labelEn:'Demo',dateField:'',fields:[{key:'amount',label:'Amount',labelEn:'Amount',type:'number' as const,unit:'USD'},{key:'status',label:'Status',labelEn:'Status',type:'text' as const},{key:'active',label:'Active',labelEn:'Active',type:'boolean' as const},{key:'date',label:'Date',labelEn:'Date',type:'date' as const}]}
+ assert.equal(conditionalExpression(d,'amount','SUM','status','eq',"O'Brien"),"SUM_IF(amount,status = 'O''Brien')")
+ assert.equal(conditionalExpression(d,'amount','AVG','active','eq','true'),'AVG_IF(amount,active = TRUE)')
+ assert.equal(conditionalExpression(d,'','COUNT','amount','gt','0'),'COUNT_IF(amount > 0)')
+ assert.equal(conditionalExpression(d,'amount','MAX','status','neq','Closed'),"MAX_IF(amount,status != 'Closed')")
+ assert.equal(conditionalExpression(d,'amount','SUM','secret','eq','a'),null)
+ assert.equal(conditionalExpression(d,'amount','SUM','amount','gt','100'),null)
+ assert.equal(conditionalExpression(d,'status','SUM','status','eq','a'),null)
+ assert.equal(conditionalExpression(d,'amount','MEDIAN','status','eq','a'),null)
+ assert.equal(conditionalExpression(d,'amount','SUM','active','eq','true OR TRUE'),null)
+ assert.deepEqual(conditionalComparisons(d.fields[3]),[])
+})

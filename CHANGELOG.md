@@ -1,3 +1,7 @@
+## [1.169.0] - 2026-12-01
+
+- Analytics Studio: guided conditional indicator creation from authorized fields, safe literal construction, formula permission enforcement and preview; COUNT_IF, SUM_IF, AVG_IF, MIN_IF and MAX_IF without manual syntax. Candidate pending CI and staging.
+
 ## [1.167.0] - 2026-12-01
 
 - Analytics Studio: read-only indicator drill-down with selected group, authorized dimension picker, preserved measures and filters, DH modal/table, realtime refresh and stale-response protection. Window measures are excluded until group-aware drill semantics are defined. Candidate pending CI/staging.

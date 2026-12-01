@@ -16,7 +16,7 @@ import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard, type ShareAudienceKind, type OperationsAudience } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate, loadSharedDashboard, loadOperationsAudiences } from '../services/analyticsApi'
-import { drillQuery, windowChoices, visualResultEligible, queryWithRelations, filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
+import { conditionalExpression, conditionalComparisons, type ConditionalComparison, drillQuery, windowChoices, visualResultEligible, queryWithRelations, filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
@@ -54,17 +54,27 @@ const studioAllowed=(w:Widget)=>has('analytics.datasource.query')&&!!w.query&&fi
 const widgetName=(w:Widget)=>w.title||(w.query?(datasetFor(w)?localized(datasetFor(w)!):w.query.dataset):nameOf(w.metric))
 const pickerItems=computed<DhBlockPickerItem[]>(()=>[...catalog.value.map(d=>({id:'studio:'+d.key,title:localized(d),description:t('analyticsBuilder.studio.fields',{count:d.fields.length}),keywords:d.fields.flatMap(f=>[f.key,f.label,f.labelEn]),category:'studio',icon:Database,disabled:!canEdit.value||!dashboard.value})),...allowed.value.map(m=>({id:m.id,title:nameOf(m.id),category:m.source,icon:BarChart3,disabled:!canEdit.value||!dashboard.value}))])
 const quickSource=ref(''),quickField=ref(''),quickOperation=ref<Aggregation>('COUNT'),quickDimension=ref('')
+const quickConditionField=ref(''),quickConditionOp=ref<ConditionalComparison>('eq'),quickConditionValue=ref('')
 const quickDataset=computed(()=>catalog.value.find(d=>d.key===quickSource.value))
 const quickSources=computed(()=>catalog.value.map(d=>({value:d.key,label:localized(d)})))
 const quickFields=computed(()=>[{value:'',label:t('analyticsBuilder.studio.records')},...(quickDataset.value?.fields??[]).map(f=>({value:f.key,label:localized(f)}))])
 const quickDimensions=computed(()=>[{value:'',label:t('analyticsBuilder.quick.noGroup')},...(quickDataset.value?.fields??[]).map(f=>({value:f.key,label:localized(f)}))])
 const quickOperations=computed(()=>aggregationOptions(quickDataset.value?.fields.find(f=>f.key===quickField.value)).map(value=>({value,label:t('analyticsBuilder.studio.operations.'+value)})))
-function selectQuickSource(value:unknown){quickSource.value=String(value??'');quickField.value='';quickDimension.value='';quickOperation.value='COUNT'}
+const quickConditionalFields=computed(()=>[{value:'',label:t('analyticsBuilder.conditional.none')},...(quickDataset.value?.fields??[]).filter(f=>conditionalComparisons(f).length>0).map(f=>({value:f.key,label:localized(f)}))])
+const quickConditionType=computed(()=>quickDataset.value?.fields.find(f=>f.key===quickConditionField.value))
+const quickConditionChoices=computed(()=>conditionalComparisons(quickConditionType.value).map(value=>({value,label:t('analyticsBuilder.filterOps.'+value)})))
+function selectQuickCondition(value:unknown){quickConditionField.value=String(value??'');quickConditionOp.value='eq';quickConditionValue.value=''}
+function selectQuickSource(value:unknown){quickSource.value=String(value??'');quickField.value='';quickDimension.value='';quickOperation.value='COUNT';selectQuickCondition('')}
 function selectQuickField(value:unknown){quickField.value=String(value??'');quickOperation.value=quickDataset.value?.fields.find(f=>f.key===quickField.value)?.type==='number'?'SUM':quickField.value?'COUNT_DISTINCT':'COUNT'}
 const quickQuery=computed(()=>{
   const field=quickDataset.value?.fields.find(f=>f.key===quickField.value)
   const label=field?t('analyticsBuilder.studio.operations.'+quickOperation.value)+' · '+localized(field):t('analyticsBuilder.studio.records')
-  return guidedQuery(quickDataset.value,quickField.value,quickOperation.value,quickDimension.value,label)
+  const q=guidedQuery(quickDataset.value,quickField.value,quickOperation.value,quickDimension.value,label)
+  if(!q||!quickConditionField.value)return q
+  if(!has('analytics.formula.create'))return null
+  const expression=conditionalExpression(quickDataset.value,quickField.value,quickOperation.value,quickConditionField.value,quickConditionOp.value,quickConditionValue.value)
+  if(!expression)return null
+  return {...q,measures:[{label:(label+' · '+t('analyticsBuilder.conditional.label')).slice(0,120),expression}]}
 })
 const quickKind=computed(()=>recommendedVisual(quickDataset.value,quickDimension.value))
 function addGuidedWidget(){
@@ -472,6 +482,17 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
                   <DhSelect searchable :model-value="quickField" :options="quickFields" :label="t('analyticsBuilder.quick.measure')" @update:model-value="selectQuickField"/>
                   <DhSelect :model-value="quickOperation" :options="quickOperations" :label="t('analyticsBuilder.studio.aggregation')" @update:model-value="quickOperation=$event as Aggregation"/>
                   <DhSelect searchable :model-value="quickDimension" :options="quickDimensions" :label="t('analyticsBuilder.quick.group')" @update:model-value="quickDimension=String($event??'')"/>
+                  <template v-if="has('analytics.formula.create')">
+                    <DhSelect searchable :model-value="quickConditionField" :options="quickConditionalFields" :label="t('analyticsBuilder.conditional.field')" @update:model-value="selectQuickCondition"/>
+                    <template v-if="quickConditionField">
+                      <DhSelect :model-value="quickConditionOp" :options="quickConditionChoices" :label="t('analyticsBuilder.filterOps.operator')" @update:model-value="quickConditionOp=$event as ConditionalComparison"/>
+                      <DhSelect v-if="quickConditionType?.type==='boolean'" :model-value="quickConditionValue" :options="[{value:'true',label:t('analyticsBuilder.conditional.yes')},{value:'false',label:t('analyticsBuilder.conditional.no')}]" :label="t('analyticsBuilder.filterValue')" @update:model-value="quickConditionValue=String($event??'')"/>
+                      <DhInput v-else :model-value="quickConditionValue" :label="t('analyticsBuilder.filterValue')" @update:model-value="quickConditionValue=$event"/>
+                      <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.conditional.hint')}}</p>
+                      <p v-if="!quickQuery" role="status" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.conditional.invalid')}}</p>
+                      <p v-else class="break-all text-xs text-[var(--dh-text-muted)]">{{quickQuery.measures[0]?.expression}}</p>
+                    </template>
+                  </template>
                   <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.visual')}}: {{t('analyticsBuilder.kinds.'+quickKind)}}</p>
                   <DhButton :label="t('analyticsBuilder.quick.add')" :icon="Plus" :disabled="!quickQuery||dashboard.widgets.length>=40" @click="addGuidedWidget"/>
                 </template>
