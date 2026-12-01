@@ -748,10 +748,11 @@ export const PricingService = {
     }
   },
 
-  updateRate(rateId: string, payload: UpdateRateRequest): Promise<NoContent> {
+  updateRate(rateId: string, payload: UpdateRateRequest, operationsLease?: { reviewId: string; token: string }): Promise<NoContent> {
     return callEndpoint<NoContent, UpdateRateRequest>(Endpoints.updateRate, {
       params: { rateId },
       body: payload,
+      extraHeaders: operationsLease ? { 'X-Operations-Review-Id': operationsLease.reviewId, 'X-Rate-Request-Lease': operationsLease.token } : undefined,
     })
   },
 

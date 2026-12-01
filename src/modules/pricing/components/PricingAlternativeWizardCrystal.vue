@@ -241,6 +241,7 @@ const props = withDefaults(defineProps<{
   operationsReviewId?: string | null
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsLeaseValid?: boolean
+  operationsLeaseToken?: string | null
 }>(), {
   rateId: null,
   viewOnly: false,
@@ -251,6 +252,7 @@ const props = withDefaults(defineProps<{
   operationsReviewId: null,
   operationsCostDraft: () => [],
   operationsLeaseValid: false,
+  operationsLeaseToken: null,
 })
 
 const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
@@ -6706,7 +6708,7 @@ async function saveRate() {
         modificationRequestId: props.modificationRequestId ?? null,
       } as UpdateRateRequest
       saveRequestSentToBackend.value = true
-      await PricingService.updateRate(editingRate.value.id, updatePayload)
+      await PricingService.updateRate(editingRate.value.id, updatePayload, props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined)
       // A successful HTTP status is not enough: edited prices must be readable
       // from the persisted quotation, otherwise don't show a false success toast.
       const persistedRate = await PricingService.getRate(editingRate.value.id)

@@ -140,3 +140,11 @@ test('Operations work lease is server owned, renewed and required before wizard 
   assert.match(view, /:operations-lease-valid="validLease"/)
   assert.match(wizard, /props.operationsReviewId && !props.operationsLeaseValid/)
 })
+
+test('Operations sends the exact review identity and lease on quote save', () => {
+  const wizard = read('src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')
+  const service = read('src/core/services/pricingService.ts')
+  assert.match(wizard, /reviewId: props.operationsReviewId, token: props.operationsLeaseToken/)
+  assert.match(service, /X-Operations-Review-Id/)
+  assert.match(service, /X-Rate-Request-Lease/)
+})

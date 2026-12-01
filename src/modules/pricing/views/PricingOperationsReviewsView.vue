@@ -40,6 +40,7 @@ interface PricingOperationsReview {
   decidedAtUtc: string | null
   decisionReason: string | null
   version: number
+  workVersion?: number
 }
 interface PagedReview { items: PricingOperationsReview[]; total: number; page: number; pageSize: number }
 
@@ -95,7 +96,7 @@ async function claimReview() {
   claiming.value = true
   leaseWarning.value = ''
   try {
-    const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number }>(
+    const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number }>(
       '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key) } })
     if (generation !== claimGeneration || selected.value?.id !== review.id || auth.userId !== user) {
       if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
@@ -104,7 +105,7 @@ async function claimReview() {
     sessionStorage.setItem(key, result.token)
     lease.value = { reviewId: review.id, token: result.token, ownerName: result.ownerName, expiresAtUtc: result.expiresAtUtc }
     leaseClock.value = Date.now()
-    selected.value = { ...selected.value!, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus, version: result.version }
+    selected.value = { ...selected.value!, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
     if (!pendingSavedRevision.value) showWizard.value = true
   } catch (cause) {
     if (generation === claimGeneration) leaseWarning.value = cause instanceof Error ? cause.message : 'No se pudo reservar la solicitud.'
@@ -129,10 +130,10 @@ async function setOperationsWorkStatus(workStatus: 'Working' | 'RequestedFromPro
   const current = lease.value
   if (!current || !validLease.value || !selected.value) return
   try {
-    const result = await fetchClient<{ workStatus: 'Working' | 'RequestedFromProvider'; version: number }>(
+    const result = await fetchClient<{ workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number }>(
       '/api/pricing/operations-reviews/' + current.reviewId + '/work-status', { method: 'PATCH', body: { token: current.token, workStatus } })
     if (selected.value?.id === current.reviewId && lease.value?.token === current.token)
-      selected.value = { ...selected.value, workStatus: result.workStatus, version: result.version }
+      selected.value = { ...selected.value, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
   } catch (cause) { toast.backendError(cause, 'No se pudo actualizar el estado de trabajo.') }
 }
 const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | null>(null)
@@ -266,7 +267,7 @@ async function load() {
     total.value = data.total || 0
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
-      if (updated && updated.version !== selected.value.version && !saving.value && !showWizard.value) {
+      if (updated && (updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && !showWizard.value) {
         selected.value = updated; decision.value = ''; reason.value = ''
         notice.value = 'La solicitud se actualizó.'
       }
@@ -496,7 +497,7 @@ watch(selected, (current, previous) => {
         </div>
       </section>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-lease-valid="validLease" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-lease-valid="validLease" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
