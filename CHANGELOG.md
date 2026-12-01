@@ -1,3 +1,7 @@
+## [1.162.1] - 2026-12-01
+
+- Synchronize Web with the deployment SLO reconciliation release, preserving the tested staging artifact transfer pipeline and all later Analytics and Operations changes.
+
 ## [1.162.0] - 2026-12-01
 
 - Candidato parcial Origen: consulta de ruta vigente, datos de booking y acceso a adjuntos protegidos para perfiles marítimos. Conserva Analytics 1.161.0 y el resto de develop. Campos restantes, CRM y QA integral de staging pendientes.
