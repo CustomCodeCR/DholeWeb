@@ -16,7 +16,7 @@ import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard, type ShareAudienceKind, type OperationsAudience } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate, loadSharedDashboard, loadOperationsAudiences } from '../services/analyticsApi'
-import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
+import { guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
@@ -51,6 +51,26 @@ const relationChoices=(w:Widget)=>(baseDatasetFor(w)?.relations??[]).map(r=>({va
 const studioAllowed=(w:Widget)=>has('analytics.datasource.query')&&!!w.query&&fieldVisible(datasetFor(w),w.query)
 const widgetName=(w:Widget)=>w.title||(w.query?(datasetFor(w)?localized(datasetFor(w)!):w.query.dataset):nameOf(w.metric))
 const pickerItems=computed<DhBlockPickerItem[]>(()=>[...catalog.value.map(d=>({id:'studio:'+d.key,title:localized(d),description:t('analyticsBuilder.studio.fields',{count:d.fields.length}),keywords:d.fields.flatMap(f=>[f.key,f.label,f.labelEn]),category:'studio',icon:Database,disabled:!canEdit.value||!dashboard.value})),...allowed.value.map(m=>({id:m.id,title:nameOf(m.id),category:m.source,icon:BarChart3,disabled:!canEdit.value||!dashboard.value}))])
+const quickSource=ref(''),quickField=ref(''),quickOperation=ref<Aggregation>('COUNT'),quickDimension=ref('')
+const quickDataset=computed(()=>catalog.value.find(d=>d.key===quickSource.value))
+const quickSources=computed(()=>catalog.value.map(d=>({value:d.key,label:localized(d)})))
+const quickFields=computed(()=>[{value:'',label:t('analyticsBuilder.studio.records')},...(quickDataset.value?.fields??[]).map(f=>({value:f.key,label:localized(f)}))])
+const quickDimensions=computed(()=>[{value:'',label:t('analyticsBuilder.quick.noGroup')},...(quickDataset.value?.fields??[]).map(f=>({value:f.key,label:localized(f)}))])
+const quickOperations=computed(()=>aggregationOptions(quickDataset.value?.fields.find(f=>f.key===quickField.value)).map(value=>({value,label:t('analyticsBuilder.studio.operations.'+value)})))
+function selectQuickSource(value:unknown){quickSource.value=String(value??'');quickField.value='';quickDimension.value='';quickOperation.value='COUNT'}
+function selectQuickField(value:unknown){quickField.value=String(value??'');quickOperation.value=quickDataset.value?.fields.find(f=>f.key===quickField.value)?.type==='number'?'SUM':quickField.value?'COUNT_DISTINCT':'COUNT'}
+const quickQuery=computed(()=>{
+  const field=quickDataset.value?.fields.find(f=>f.key===quickField.value)
+  const label=field?t('analyticsBuilder.studio.operations.'+quickOperation.value)+' · '+localized(field):t('analyticsBuilder.studio.records')
+  return guidedQuery(quickDataset.value,quickField.value,quickOperation.value,quickDimension.value,label)
+})
+const quickKind=computed(()=>recommendedVisual(quickDataset.value,quickDimension.value))
+function addGuidedWidget(){
+  const d=dashboard.value,q=quickQuery.value
+  if(!canEdit.value||!editing.value||!d||!q||!has('analytics.datasource.query')||d.widgets.length>=40)return
+  const widget:Widget={id:createUuid(),metric:'studio',kind:quickKind.value,group:'none',size:quickKind.value==='kpi'?'small':'medium',title:null,query:JSON.parse(JSON.stringify(q)) as StudioQuery}
+  d.widgets.push(widget);inspectorId.value=null;changed();void queryStudio(widget)
+}
 const categories=computed(()=>['studio','pricing','requests','pending','operations','crm','srm'].map(key=>({key,label:t('analyticsBuilder.sources.'+key)})))
 const choices=computed(()=>workspace.value.document.dashboards.map(d=>({value:d.id,label:d.name})))
 const columns=computed<DhTableColumn<ResultRow>[]>(()=>[{key:'label',label:t('analyticsBuilder.group')},{key:'value',label:t('analyticsBuilder.value'),align:'right'}])
@@ -62,7 +82,7 @@ const orderChoices=computed(()=>['label','desc','asc'].map(value=>({value,label:
 const limitChoices=[10,20,50,100,500].map(value=>({value:String(value),label:String(value)}))
 const sizes=computed(()=>['compact','small','medium','wide'].map(value=>({value,label:t('analyticsBuilder.sizes.'+value)})))
 const invalid=computed(()=>workspace.value.document.dashboards.some(d=>!d.name.trim()||Boolean(d.from&&d.to&&d.from>d.to)||d.widgets.some(w=>w.query?.measures.some(m=>!m.label.trim()||m.label.length>120||!m.expression.trim()||m.expression.length>4096))))
-function resetStudio(){++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear();dashboardFilters.value=[];comparePrevious.value=false;previousResults.value={}}
+function resetStudio(){selectQuickSource('');++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear();dashboardFilters.value=[];comparePrevious.value=false;previousResults.value={}}
 async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value=false;catalog.value=[];if(!loaded.value||!has('analytics.datasource.query'))return;try{const list=await loadStudioCatalog();if(seq===catalogGeneration)catalog.value=list}catch{if(seq===catalogGeneration)catalogError.value=true}}
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
 function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
@@ -379,6 +399,19 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
         <div class="grid min-w-0 gap-4" :class="editing?'xl:grid-cols-[minmax(240px,1fr)_minmax(0,4fr)]':'grid-cols-1'">
           <DhCard v-if="editing&&canEdit" :title="t('analyticsBuilder.studio.library')" :subtitle="t('analyticsBuilder.studio.hint')" :icon="Database" padding="sm">
             <p v-if="catalogError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.catalogError')}}</p>
+            <DhCard v-if="catalog.length" :title="t('analyticsBuilder.quick.title')" padding="sm">
+              <div class="grid gap-2">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.quick.hint')}}</p>
+                <DhSelect searchable :model-value="quickSource" :options="quickSources" :label="t('analyticsBuilder.quick.source')" @update:model-value="selectQuickSource"/>
+                <template v-if="quickDataset">
+                  <DhSelect searchable :model-value="quickField" :options="quickFields" :label="t('analyticsBuilder.quick.measure')" @update:model-value="selectQuickField"/>
+                  <DhSelect :model-value="quickOperation" :options="quickOperations" :label="t('analyticsBuilder.studio.aggregation')" @update:model-value="quickOperation=$event as Aggregation"/>
+                  <DhSelect searchable :model-value="quickDimension" :options="quickDimensions" :label="t('analyticsBuilder.quick.group')" @update:model-value="quickDimension=String($event??'')"/>
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.visual')}}: {{t('analyticsBuilder.kinds.'+quickKind)}}</p>
+                  <DhButton :label="t('analyticsBuilder.quick.add')" :icon="Plus" :disabled="!quickQuery||dashboard.widgets.length>=40" @click="addGuidedWidget"/>
+                </template>
+              </div>
+            </DhCard>
             <DhBlockPicker :model-value="selectedId" :categories="categories" :items="pickerItems" :search-placeholder="t('analyticsBuilder.search')" :empty-title="t('analyticsBuilder.noSources')" @update:model-value="selectedId=$event" @select="addMetric($event.id)" @dragstart="startDrag"/>
           </DhCard>
           <DhCard :title="dashboard.name" :subtitle="editing?t('analyticsBuilder.canvasHint'):undefined" padding="sm" @dragover.prevent @drop.prevent="dropMetric">

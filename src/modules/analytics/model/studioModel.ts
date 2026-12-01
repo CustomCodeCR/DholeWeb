@@ -99,3 +99,21 @@ export function canRemoveRelation(before:StudioDataset,after:StudioDataset,query
  const removed=before.fields.filter(f=>!after.fields.some(a=>a.key===f.key))
  return removed.every(f=>!query.dimensions.includes(f.key)&&!(query.filters??[]).some(v=>v.field===f.key)&&!query.measures.some(m=>new RegExp('\\b'+f.key+'\\b').test(m.expression)))
 }
+
+/** Build a guided query from the current authorized catalog, never from arbitrary field names. */
+export function guidedQuery(dataset:StudioDataset|undefined,fieldKey:string,operation:Aggregation,dimensionKey:string,measureLabel:string):StudioQuery|null{
+  if(!dataset)return null
+  const field=fieldKey?dataset.fields.find(f=>f.key===fieldKey):undefined
+  if(fieldKey&&!field)return null
+  const dimension=dimensionKey?dataset.fields.find(f=>f.key===dimensionKey):undefined
+  if(dimensionKey&&!dimension)return null
+  const expression=expressionFor(field,operation)
+  const label=measureLabel.trim().slice(0,120)
+  if(!expression||!label)return null
+  return {...initialQuery(dataset.key),dimensions:dimension?[dimension.key]:[],measures:[{label,expression}],sort:dimension&&recommendedVisual(dataset,dimensionKey)!=='line'?'desc':'label'}
+}
+export function recommendedVisual(dataset:StudioDataset|undefined,dimensionKey:string):'kpi'|'line'|'bar'{
+  if(!dimensionKey)return 'kpi'
+  const field=dataset?.fields.find(f=>f.key===dimensionKey)
+  return field&&(field.type==='date'||['day','week','month','year'].includes(field.key))?'line':'bar'
+}

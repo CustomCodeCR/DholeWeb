@@ -2259,6 +2259,7 @@
     "drawerNoNotes": "No remarks"
   },
   "analyticsBuilder": {
+    "quick": {"title":"Create an indicator in a few steps","hint":"Choose the data, what to calculate and how to group it. The chart is selected automatically.","source":"1. Data source","measure":"2. What to measure","group":"3. Group by","noGroup":"No grouping (total)","add":"Add to dashboard"},
     "title": "My dashboards",
     "subtitle": "Build your own indicators with authorized live data.",
     "newDashboard": "New dashboard",

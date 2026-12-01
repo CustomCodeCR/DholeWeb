@@ -54,3 +54,17 @@ test('relationship composition exposes only available fields and blocks removing
  assert.equal(canRemoveRelation(before,after,query),false)
  assert.equal(effectiveDataset(dataset,{...query,relations:['unknown']}),undefined)
 })
+
+import { guidedQuery, recommendedVisual } from '../src/modules/analytics/model/studioModel.ts'
+test('guided builder generates authorized measures, rejects invalid fields and suggests a chart',()=>{
+ const dataset={key:'demo',label:'Demo',labelEn:'Demo',dateField:'created',fields:[{key:'amount',label:'Monto',labelEn:'Amount',type:'number' as const},{key:'client',label:'Cliente',labelEn:'Client',type:'text' as const},{key:'month',label:'Mes',labelEn:'Month',type:'text' as const}]}
+ assert.equal(guidedQuery(dataset,'amount','SUM','client','Venta')?.measures[0]?.expression,'SUM(amount)')
+ assert.deepEqual(guidedQuery(dataset,'amount','SUM','client','Venta')?.dimensions,['client'])
+ assert.equal(guidedQuery(dataset,'client','SUM','','Invalid'),null)
+ assert.equal(guidedQuery(dataset,'secret','SUM','','Invalid'),null)
+ assert.equal(guidedQuery(dataset,'amount','SUM','secret','Invalid'),null)
+ assert.equal(guidedQuery(dataset,'','COUNT','','Total')?.measures[0]?.expression,'COUNT()')
+ assert.equal(recommendedVisual(dataset,'month'),'line')
+ assert.equal(recommendedVisual(dataset,'client'),'bar')
+ assert.equal(recommendedVisual(dataset,''),'kpi')
+})

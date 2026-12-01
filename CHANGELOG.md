@@ -1,3 +1,7 @@
+## [1.164.0] - 2026-12-01
+
+- Analytics Studio: guided indicator creation from authorized catalog fields, automatic numeric aggregation and visual recommendation, single-step creation with existing DH components and unit coverage. Candidate only; CI and staging pending. Full BI acceptance remains incomplete.
+
 ## [1.163.0] - 2026-12-01
 
 - Analytics candidate: cross-domain source datasets, guided calculations, all requested chart types with initial rendering, pivot tables, filters, comparisons, goal thresholds, CSV/Excel/browser PDF, private revision history, user/role template copies, personal home preference. Reconcile concurrent origin-booking changes. Add selectable authorized related data sources with dependency-aware removal. Add read-only live shared dashboards, owner revision reconciliation and revocation checks. Add team and department publication choices from verified active Operations membership. Full BI acceptance still pending; not authorized for merge or production.
