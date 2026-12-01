@@ -1,3 +1,7 @@
+## [1.160.2] - 2026-12-01
+
+- Synchronize Web and System version metadata for Analytics deploy cache hotfix and SLO evidence. No UI or workflow change.
+
 ## [1.160.1] - 2026-12-01
 
 - Preserve hosted builds and exact SHA-verified Docker image transfer; bound download to two one-minute attempts with clean retry. Record queue-inclusive 300-second SLO and retain the new Analytics report designer.
