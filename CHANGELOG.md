@@ -1,3 +1,7 @@
+## [1.153.0] - 2026-11-30
+
+- Selective Analytics foundation promotion; preserve production-only changes. Version metadata only; no UI changes. Staging deployment succeeded; authenticated Gateway acceptance and master CI pending.
+
 ## [1.152.22] - 2026-11-30
 
 - PATCH: sincronizar release con continuidad de ventas de Pricing; promoción selectiva, staging pendiente.
