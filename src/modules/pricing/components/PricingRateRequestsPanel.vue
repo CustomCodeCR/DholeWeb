@@ -72,6 +72,12 @@ interface OperationsReview {
   evidenceJson?: string | null
   status: 'PENDING_REVIEW' | 'REVISION_REQUIRED'
   requestedAtUtc: string
+  dueAtUtc?: string | null
+  priority?: Priority
+  lockedByUserId?: string | null
+  lockedByName?: string | null
+  lockExpiresAtUtc?: string | null
+  workStatus?: 'Working' | 'RequestedFromProvider' | null
   serviceCode: string
   quotedContext?: {
     clientName?: string | null; executiveName?: string | null; polName?: string | null
@@ -120,16 +126,18 @@ const requestFilter = ref<'all' | 'modifications' | 'sales' | 'operations'>('all
 let loadSequence = 0
 function projectOperationsReview(review: OperationsReview): UnifiedRequest {
   const quote = review.quotedContext
-  // Legacy v1 explicitly prefixes integral-requotation reasons; no seller SLA
-  // or lease is fabricated for an Operations-originated review.
+  // Operations' own persisted work lease and server-derived deadline. Do not
+  // substitute a seller identity or renew a deadline when refreshing the queue.
   const integral = review.reason.startsWith('Recotización integral requerida:')
   const evidence = parseReviewEvidence(review.evidenceJson)
   const modes: Record<string, string> = { '1': 'FCL', '2': 'LCL', '3': 'FTL', '4': 'LTL', '5': 'Air', '6': 'AirConsol' }
   const mode = modes[String(quote?.shipmentMode)] || (typeof quote?.shipmentMode === 'string' ? quote.shipmentMode : null)
   const changes = evidence.structured ? evidence.rows : parseLegacyReviewCosts(review.reason)
   return {
-    id: review.id, kind: 'Modification', status: 'Open', priority: integral ? 'Red' : 'Yellow',
-    requestedAtUtc: review.requestedAtUtc, dueAtUtc: '',
+    id: review.id, kind: 'Modification', status: 'Open', priority: review.priority ?? (integral ? 'Red' : 'Yellow'),
+    requestedAtUtc: review.requestedAtUtc, dueAtUtc: review.dueAtUtc || '',
+    lockedByUserId: review.lockedByUserId, lockedByName: review.lockedByName,
+    lockExpiresAtUtc: review.lockExpiresAtUtc, workStatus: review.workStatus,
     rateId: review.acceptedOptionId, clientName: quote?.clientName, executiveName: quote?.executiveName,
     equipmentType: quote?.containerTypeName, shipmentMode: mode,
     originName: quote?.polName, poeName: quote?.poeName, podName: quote?.podName,
@@ -678,7 +686,7 @@ onBeforeUnmount(() => {
         <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">
           Bandeja unificada de Ventas y Operations. Revisa las solicitudes nuevas y modificaciones de QUO en un solo lugar.
         </p>
-        <p class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">Orden de atención: <span class="text-red-500">Rojo · Urgente (0–24 h)</span> → <span class="text-amber-500">Amarillo · Prioritario (24–48 h)</span> → <span class="text-emerald-500">Verde · Regular (48–72 h)</span>. Primero las solicitudes más antiguas de cada prioridad. El SLA corresponde a Ventas; Operations muestra su clasificación comercial sin inventar vencimientos.</p>
+        <p class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">Orden de atención: <span class="text-red-500">Rojo · Urgente (0–24 h)</span> → <span class="text-amber-500">Amarillo · Prioritario (24–48 h)</span> → <span class="text-emerald-500">Verde · Regular (48–72 h)</span>. Primero las solicitudes más antiguas de cada prioridad. El SLA se cuenta desde la recepción original de cada solicitud de Ventas u Operations.</p>
       </div>
       <DhButton variant="secondary" :disabled="loading" @click="load">
         <RefreshCcw class="h-4 w-4" /> Actualizar
@@ -752,15 +760,13 @@ onBeforeUnmount(() => {
               <DhBadge v-else-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
               <DhBadge v-else label="POD no indicado" variant="danger" />
             </td>
-            <td class="border-l-4 px-4 py-3" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="request.operationsReview ? (request.priority === 'Red' ? 'Rojo · Recotización integral' : 'Amarillo · Revisión comercial') : priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
+            <td class="border-l-4 px-4 py-3" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
             <td class="px-4 py-3">
-              <DhBadge v-if="request.operationsReview" :label="request.operationsReview.status === 'REVISION_REQUIRED' ? 'Requiere modificación' : 'Pendiente de revisión'" variant="warning" />
-              <DhBadge v-else :label="request.workStatus === 'RequestedFromProvider' ? 'Solicitado a proveedor' : request.workStatus === 'Working' ? 'Trabajando' : 'Pendiente'"
+              <DhBadge :label="request.workStatus === 'RequestedFromProvider' ? 'Solicitado a proveedor' : request.workStatus === 'Working' ? 'Trabajando' : 'Pendiente'"
                 :variant="request.workStatus === 'Working' ? 'success' : request.workStatus === 'RequestedFromProvider' ? 'warning' : 'neutral'" />
             </td>
             <td class="px-4 py-3">
-              <span v-if="request.operationsReview" class="text-[var(--dh-text-muted)]">—</span>
-              <span v-else-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
+              <span v-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
                 {{ request.lockedByName || 'Otro usuario' }}
                 <span class="block text-xs font-medium">{{ isOwnLock(request) ? 'Reservada por usted · Puede retomarla' : 'En proceso · Bloqueada' }}</span>
               </span>
@@ -769,7 +775,7 @@ onBeforeUnmount(() => {
             <td class="px-4 py-3 font-bold">{{ incotermLabel(request) }}</td>
             <td class="px-4 py-3"><strong>{{ elapsed(request) }}</strong><p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Recibida: {{ new Date(request.requestedAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p></td>
             <td class="px-4 py-3">
-              <span v-if="request.operationsReview" class="text-[var(--dh-text-muted)]">Sin SLA definido</span>
+              <span v-if="!request.dueAtUtc" class="text-[var(--dh-text-muted)]">SLA no disponible</span>
               <template v-else>
               <strong :class="isOverdue(request) ? 'text-red-600 dark:text-red-300' : 'text-[var(--dh-text)]'">{{ remaining(request) }}</strong>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ new Date(request.dueAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p>
@@ -777,8 +783,8 @@ onBeforeUnmount(() => {
             </td>
             <td class="px-4 py-3 text-right">
               <div v-if="request.operationsReview" class="flex items-center justify-end gap-2">
-                <DhButton v-if="authStore.hasScope('pricing.rate.update')" @click="openOperationsReview(request.operationsReview)">
-                  <PlayCircle class="h-4 w-4" /> Revisar cambios
+                <DhButton v-if="authStore.hasScope('pricing.rate.update')" :disabled="isLocked(request) && !isOwnLock(request)" @click="openOperationsReview(request.operationsReview)">
+                  <PlayCircle class="h-4 w-4" /> {{ isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : 'Revisar cambios' }}
                 </DhButton>
                 <span v-else class="text-xs text-[var(--dh-text-muted)]">Solo consulta</span>
               </div>

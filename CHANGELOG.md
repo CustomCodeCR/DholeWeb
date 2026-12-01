@@ -1,3 +1,7 @@
+## [1.153.3] - 2026-11-30
+
+- PATCH: SLA y responsable reales de Operations en bandeja unificada, reserva al abrir, renovación y estados de trabajo; elimina la tarjeta de modificación guardada y mantiene el wizard y una recuperación compacta sin duplicar revisiones. CI y staging pendientes.
+
 ## [1.153.2] - 2026-11-30
 
 - Precarga explícita de costos operativos verificables por ID de rubro, moneda, cantidad y revisión original. Conserva los precios de venta y no persiste al abrir.

@@ -240,6 +240,8 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
   operationsCostDraft?: OperationsCostDraftChange[]
+  operationsLeaseValid?: boolean
+  operationsLeaseToken?: string | null
 }>(), {
   rateId: null,
   viewOnly: false,
@@ -249,6 +251,8 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId: null,
   operationsReviewId: null,
   operationsCostDraft: () => [],
+  operationsLeaseValid: false,
+  operationsLeaseToken: null,
 })
 
 const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
@@ -6247,6 +6251,10 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
+  if (props.operationsReviewId && !props.operationsLeaseValid) {
+    toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
+    return
+  }
   if (!props.rateId && customerPreferentialError.value) {
     step.value = 7
     toastStore.warning('Tarifas preferenciales no disponibles', customerPreferentialError.value)
@@ -6698,6 +6706,7 @@ async function saveRate() {
         replaceExtraDetails: true,
         expectedRevisionNumber: editingRate.value.revisionNumber,
         modificationRequestId: props.modificationRequestId ?? null,
+        operationsLease: props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined,
       } as UpdateRateRequest
       saveRequestSentToBackend.value = true
       await PricingService.updateRate(editingRate.value.id, updatePayload)
