@@ -43,3 +43,10 @@ export function buildOriginPlanningPatch(
   }
   return patch
 }
+
+/** Matches OperationsOriginBookingPolicy.Applies; independent of profile request freshness. */
+export function supportsOriginMaritimeBooking(modality: unknown, transport: unknown): boolean {
+  const mode = typeof modality === 'string' ? modality.trim().toUpperCase() : ''
+  const kind = typeof transport === 'string' ? transport.trim().toUpperCase() : ''
+  return (mode === 'FCL' || mode === 'LCL') && (kind === '' || ['MARITIME', 'SEA', 'OCEAN'].includes(kind))
+}

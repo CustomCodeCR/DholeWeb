@@ -1,3 +1,7 @@
+## [1.162.6] - 2026-12-01
+
+- Show maritime booking and protected document controls from persisted modality and transport, even when the Origin profile response is unavailable or stale; prioritize route and planning above generic stage controls.
+
 ## [1.162.4] - 2026-12-01
 
 - Synchronize shared release metadata for the second hosted-build optimization wave; preserve existing runtime and deployment checks.

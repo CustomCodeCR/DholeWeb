@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginPlanningPatch } from '../src/modules/operations/utils/originPlanningPatch.ts'
+import { buildOriginPlanningPatch, supportsOriginMaritimeBooking } from '../src/modules/operations/utils/originPlanningPatch.ts'
 
 const baseline = {
   etd: '2026-11-28', eta: '2026-12-03', consolidationReference: 'CNCA-032',
@@ -49,4 +49,12 @@ test('booking references use a narrow patch and do not leak into non-maritime pr
     { expectedVersion: 12, bookingNumber: 'BK-123', bookingConfirmedDate: '2026-12-01', shippingOrderDate: '2026-11-30' })
   assert.deepEqual(buildOriginPlanningPatch(current, baseline, 12, 'LTL', true), { expectedVersion: 12 })
   assert.deepEqual(buildOriginPlanningPatch(current, current, 12, 'FCL', true), { expectedVersion: 12 })
+})
+
+test('maritime booking visibility uses persisted modality and transport, including missing profile response', () => {
+  for (const mode of ['FCL', 'LCL']) {
+    for (const transport of [undefined, null, '', 'MARITIME', 'SEA', 'OCEAN', ' sea ']) assert.equal(supportsOriginMaritimeBooking(mode, transport), true)
+    for (const transport of ['AIR', 'LAND', 'ROAD', 'MULTIMODAL']) assert.equal(supportsOriginMaritimeBooking(mode, transport), false)
+  }
+  for (const mode of ['FTL', 'LTL', 'AIR', 'MULTIMODAL', undefined]) assert.equal(supportsOriginMaritimeBooking(mode, 'SEA'), false)
 })
