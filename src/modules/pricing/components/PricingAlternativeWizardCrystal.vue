@@ -3,6 +3,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
+import type { OperationsCostDraftChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -238,6 +239,7 @@ const props = withDefaults(defineProps<{
   modificationRequestId?: string | null
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
+  operationsCostDraft?: OperationsCostDraftChange[]
 }>(), {
   rateId: null,
   viewOnly: false,
@@ -246,6 +248,7 @@ const props = withDefaults(defineProps<{
   modificationRequestId: null,
   sellerEditRequestId: null,
   operationsReviewId: null,
+  operationsCostDraft: () => [],
 })
 
 const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
@@ -5390,6 +5393,38 @@ async function hydrateExistingRate() {
     loadingExistingRate.value = false
   }
 }
+
+const operationsDraftApplied = ref(false)
+function applyOperationsCostDraft() {
+  if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || !props.operationsCostDraft.length) return
+  const simpleBases = ['PerShipment', 'PerContainer', 'PerTruck', 'PerService', 'PerDocument']
+  const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
+  const matches: { line: RateLine; requested: number }[] = []
+  for (const change of props.operationsCostDraft) {
+    const lines = rateLines.value.filter(line => line.detailId?.toLowerCase() === change.detailId.toLowerCase())
+    const line = lines[0]
+    const persisted = editingRate.value.rateDetails.find(detail => detail.id.toLowerCase() === change.detailId.toLowerCase())
+    if (lines.length !== 1 || !line || !persisted || !line.included ||
+        line.currencyId.toLowerCase() !== change.currencyId.toLowerCase() ||
+        !simpleBases.includes(line.chargeBasis) || effectiveChargeBasisForLine(line) !== line.chargeBasis ||
+        line.chargeBasis !== persisted.chargeBasis || line.costDetailType === 'Insurance' ||
+        !same(quantityForRateLine(line), change.quantity) ||
+        !same(persisted.commercialQuantity ?? persisted.quantity, change.quantity) ||
+        !same(persisted.commercialUnitCost ?? persisted.costAmount, persisted.costAmount) ||
+        (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, change.requestedUnitCost))) {
+      toastStore.warning('Cambios pendientes de verificar', 'No se cargaron costos automáticamente. Revise los rubros y cantidades solicitados en la comparación.')
+      return
+    }
+    matches.push({ line, requested: change.requestedUnitCost })
+  }
+  // All rows verified before touching the draft. Preserve sale prices and IDs.
+  for (const match of matches) match.line.costAmount = match.requested
+  const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
+  if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
+  operationsDraftApplied.value = true
+  step.value = 7
+}
+watch(() => props.operationsCostDraft, () => { operationsDraftApplied.value = false })
 
 function editCurrentRate() {
   if (!editingRate.value) return

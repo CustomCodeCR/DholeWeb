@@ -73,3 +73,21 @@ test('Operations handoff reference uses only the exact persisted revision and op
   assert.equal(operationsHandoffReference([revision, revision], 1, id), null)
   assert.equal(operationsHandoffReference([revision], 1, 'other'), null)
 })
+
+test('Operations cost draft verifies historical IDs, currency and quantities before applying any row', async () => {
+  const { buildOperationsCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const currencyId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 1, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 1,
+    Details: [{ Id: lineId, CurrencyId: currencyId, CurrencyCode: 'USD', CostAmount: 125, Quantity: 2 }] }) }]
+  const evidence = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 1,
+    rows: [{ Field: 'cost:' + lineId, Label: 'Costo · Carrusel', Quoted: 'USD 250',
+      Current: 'USD 150 (diferencia -100; motivo: ajuste)', Status: 'CHANGED' }],
+    costs: [{ lineId, CurrencyCode: 'USD', Quantity: 2 }] }))
+  const rows = evidence.rows
+  assert.deepEqual(buildOperationsCostDraft(rows, revisions, 1, rateId, {}), [{ detailId: lineId, currencyId, quantity: 2, originalUnitCost: 125, requestedUnitCost: 75 }])
+  assert.deepEqual(buildOperationsCostDraft([...rows, { ...rows[0], field: 'pickupAddress' }], revisions, 1, rateId, {}), [])
+  assert.deepEqual(buildOperationsCostDraft([{ ...rows[0], currencyCode: 'CRC' }], revisions, 1, rateId, {}), [])
+  assert.deepEqual(buildOperationsCostDraft([{ ...rows[0], quantity: 1 }], revisions, 1, rateId, {}), [])
+  assert.deepEqual(buildOperationsCostDraft(rows, revisions, 2, rateId, {}), [])
+})

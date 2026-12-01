@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildOperationsCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { PricingService } from '@/core/services/pricingService'
@@ -66,6 +66,8 @@ const historicalRevisions = ref<Awaited<ReturnType<typeof PricingService.getRate
 const recoveredEvidence = computed(() => recoverLegacyCostEvidence(legacyRows.value, historicalRevisions.value, currencyLabels.value))
 const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : recoveredEvidence.value.rows)
 const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
+const operationsCostDraft = computed(() => buildOperationsCostDraft(comparisonChanges.value,
+  historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId, currencyLabels.value))
 watch(() => selected.value?.id, async () => {
   historicalRevisions.value = []
   const review = selected.value
@@ -416,7 +418,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         <p v-if="canEditReview(selected)" class="mt-3 text-xs text-[var(--dh-text-muted)]">Guardar envía automáticamente la revisión a Operations y regresa al trámite. No requiere otra decisión ni una nueva aceptación del cliente.</p>
       </DhCard>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" @operations-revision-saved="onOperationsRevisionSaved" />
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />

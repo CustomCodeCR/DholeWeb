@@ -155,3 +155,49 @@ export function operationsHandoffReference(
     }
   } catch { return null }
 }
+
+export type OperationsCostDraftChange = {
+  detailId: string; currencyId: string; quantity: number; originalUnitCost: number; requestedUnitCost: number
+}
+// Only apply an entire cost-only proposal verified against its exact original revision.
+export function buildOperationsCostDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined, labels: Record<string, string>,
+): OperationsCostDraftChange[] {
+  if (!rows.length || !operationsHandoffReference(revisions, revision, rateId)) return []
+  try {
+    const source = revisions.find(item => item.revisionNumber === revision)!
+    const snapshot = record(JSON.parse(source.snapshotJson))
+    if (!Array.isArray(snapshot.Details)) return []
+    const details = snapshot.Details.map(record)
+    const iso = (value: string) => labels[value.toLowerCase()] || (/^[A-Z]{3}$/.test(value) ? value : '')
+    const amount = (value: string) => {
+      const match = /(?:^|\s)(\d+(?:\.\d+)?)$/.exec(value)
+      return match ? Number(match[1]) : NaN
+    }
+    const result: OperationsCostDraftChange[] = []
+    for (const row of rows) {
+      const detailId = row.field.startsWith('cost:') ? row.field.slice(5) : ''
+      if (!isUuid(detailId) || row.action !== 'Modificar' || result.some(x => x.detailId.toLowerCase() === detailId.toLowerCase())) return []
+      const matching = details.filter(d => text(d.Id).toLowerCase() === detailId.toLowerCase())
+      if (matching.length !== 1) return []
+      const d = matching[0]!
+      const currencyId = text(d.CurrencyId)
+      const currencies = new Set([d.CurrencyCode, d.CurrencyId, d.CurrencyName].map(text).map(iso).filter(Boolean))
+      const currency = iso(row.currencyCode)
+      if (!isUuid(currencyId) || !currency || currencies.size !== 1 || !currencies.has(currency)) return []
+      const quantity = d.Quantity, originalUnitCost = d.CostAmount
+      const before = amount(row.original), after = amount(row.requested), delta = Number(row.difference)
+      if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0 ||
+          typeof originalUnitCost !== 'number' || !Number.isFinite(originalUnitCost) || originalUnitCost < 0 ||
+          !Number.isFinite(before) || !Number.isFinite(after) || !Number.isFinite(delta) ||
+          (row.quantity !== null && row.quantity !== quantity) ||
+          Math.abs(originalUnitCost * quantity - before) > 0.000001 ||
+          !row.difference || Math.abs(after - before - delta) > 0.000001) return []
+      const requestedUnitCost = Math.round(after / quantity * 10000) / 10000
+      if (Math.abs(requestedUnitCost * quantity - after) > 0.000001) return []
+      result.push({ detailId, currencyId, quantity, originalUnitCost, requestedUnitCost })
+    }
+    return result
+  } catch { return [] }
+}
