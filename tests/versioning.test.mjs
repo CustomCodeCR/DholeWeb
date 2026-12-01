@@ -28,5 +28,15 @@ test('production workflow must start on a master push with no duplicate job cond
   const header = workflow.split('jobs:\n  deploy:')[1]?.split('    steps:')[0]
   assert.ok(header, 'Deployment job definition is required')
   assert.equal((header.match(/^\s+if:/gm) || []).length, 0, 'The production job must not have conflicting manual-only conditions')
-  assert.match(header, /runs-on: \[self-hosted, linux, x64, dhole\]/)
+  assert.match(header, /^\s+runs-on: dhole-production\s*$/m)
+  assert.match(workflow, /Acquire host deployment lease \(shared\)/)
+  assert.doesNotMatch(workflow, /docker image prune -f/)
+})
+
+test('staging preparation and deployment use only the dedicated runner label', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/deploy-staging.yml', import.meta.url), 'utf8')
+  assert.equal((workflow.match(/^\s+runs-on: dhole-staging\s*$/gm) || []).length, 2)
+  assert.equal((workflow.match(/Acquire host deployment lease \(shared\)/g) || []).length, 2)
+  assert.match(workflow, /^\s+runs-on: ubuntu-latest\s*$/m)
+  assert.doesNotMatch(workflow, /runs-on: \[self-hosted, linux, x64, dhole\]/)
 })
