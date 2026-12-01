@@ -1,3 +1,7 @@
+## [1.155.0] - 2026-11-30
+
+- MINOR candidato: autoguardado de modificaciones de IDTRA mediante PATCH serializado y versión esperada, sin navegación al guardar. Mantiene montado el expediente y muestra campos, mercancías y documentos de la QUO aceptada. CI y staging pendientes.
+
 ## [1.154.0] - 2026-11-30
 
 - MINOR: costo adicional de recolecta en pestaña QUO con moneda de Configuración, monto y motivo. Reintento automático al abrir solicitudes con revisión guardada. Reutiliza componentes DH; CI y staging pendientes.
