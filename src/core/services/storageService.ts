@@ -168,11 +168,14 @@ export const StorageService = {
     return unwrapApiResponse<{ id: string; fileName: string }>(response as never)
   },
 
-  async downloadOperationsDocument(stageId: string, fileId: string, fileName: string): Promise<void> {
-    const blob = await fetchBlobClient(
+  async getOperationsDocumentContent(stageId: string, fileId: string): Promise<Blob> {
+    return fetchBlobClient(
       `/api/v1/storage/operations-documents/${encodeURIComponent(stageId)}/files/${encodeURIComponent(fileId)}/content`,
       { method: 'GET' }, STORAGE_BASE_URL,
     )
-    downloadBlob(blob, fileName)
+  },
+
+  async downloadOperationsDocument(stageId: string, fileId: string, fileName: string): Promise<void> {
+    downloadBlob(await this.getOperationsDocumentContent(stageId, fileId), fileName)
   },
 }

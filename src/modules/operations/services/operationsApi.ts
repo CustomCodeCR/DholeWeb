@@ -214,6 +214,7 @@ export interface OperationsDocumentsV2 {
   caseId: string; enabled: boolean; items: OperationsDocumentV2[]
   uploadOwners?: Array<{ stageId: string; departmentCode: string }>
   documentTypes?: string[]
+  documentDepartments?: string[]
 }
 export interface OperationsTransitionCheck {
   code: string; requirement: 'REQUIRED' | 'BLOCKING' | 'PENDING_ALLOWED' | 'NOT_APPLICABLE'
@@ -435,7 +436,7 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs/v2`),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
-  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number }) =>
+  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string }) =>
     request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
   originTransitionChecklist: (id: string) => request<OperationsOriginTransitionChecklist>(
     `/api/operations/cases/${id}/origin/transition-checklist`),
