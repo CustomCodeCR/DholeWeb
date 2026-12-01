@@ -1,3 +1,7 @@
+## [1.153.2] - 2026-11-30
+
+- PATCH (candidato parcial): reutiliza las cuatro pantallas de resumen de Ventas para Operations, carga exclusivamente la revisión histórica exacta, integra evidencia original y compacta el resumen de solicitudes del dashboard. Sin cambios de contratos ni conciliación backend. CI, staging y paridad funcional pendientes.
+
 ## [1.153.1] - 2026-11-30
 
 - PATCH: eliminar resolución comercial manual de modificaciones QUO de Operations; guardar inicia conciliación y retorno al IDTRA. Recuperación de revisión existente. Se conservan decisiones de servicios adicionales y cambios concurrentes de develop. CI y staging pendientes.

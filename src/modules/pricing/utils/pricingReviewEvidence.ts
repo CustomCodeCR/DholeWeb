@@ -113,3 +113,45 @@ export function recoverLegacyCostEvidence(rows: ReviewChange[], revisions: { rev
   }
   return matches.length === 1 ? matches[0]! : unknown
 }
+
+
+// Read the exact original quote, never the current one or an ambiguous revision.
+export function operationsHandoffReference(
+  revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined,
+) {
+  if (!revision || !rateId) return null
+  const matching = revisions.filter(item => item.revisionNumber === revision)
+  if (matching.length !== 1) return null
+  try {
+    const snapshot = record(JSON.parse(matching[0]!.snapshotJson))
+    if (text(snapshot.Id).toLowerCase() !== rateId.toLowerCase() || snapshot.RevisionNumber !== revision) return null
+    const modes: Record<string, string> = { '1': 'FCL', '2': 'LCL', '3': 'FTL', '4': 'LTL', '5': 'Air', '6': 'AirConsol' }
+    const shipmentMode = modes[String(snapshot.ShipmentMode)] || text(snapshot.ShipmentMode).toUpperCase()
+    const parseArray = (value: unknown): unknown[] => {
+      try {
+        const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value
+        return Array.isArray(parsed) ? parsed : []
+      } catch { return [] }
+    }
+    const pick = (key: string) => snapshot[key] ?? undefined
+    return {
+      snapshot: {
+        form: {
+          shipmentMode, equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
+          incotermCode: pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
+          cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
+          cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
+        } as Record<string, unknown>,
+        context: {}, sellerContext: {}, pickupLocations: parseArray(snapshot.PickupLocationsJson),
+        documents: [] as { id: string; categoryLabel: string; fileName: string; sizeInBytes: number }[],
+        clientName: text(snapshot.ClientName), executiveName: text(snapshot.ExecutiveName),
+        originName: text(snapshot.PolName), destinationName: text(snapshot.PoeName),
+        poeName: text(snapshot.PoeName), podName: text(snapshot.PodName), priority: '',
+      },
+      equipmentLabel: text(snapshot.ContainerTypeName), incotermLabel: text(snapshot.IncotermCode) || text(snapshot.IncotermName),
+      serviceLabels: parseArray(snapshot.Services).map(item => text(record(item).ServiceName)).filter(Boolean).join(', '),
+      isLand: ['FTL', 'LTL'].includes(shipmentMode),
+    }
+  } catch { return null }
+}

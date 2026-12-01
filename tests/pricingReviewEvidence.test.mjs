@@ -56,3 +56,20 @@ test('legacy cost review uses the unique accepted historical detail and catalog 
   assert.equal(recoverLegacyCostEvidence(rows, [...revisions, { ...revisions[0], revisionNumber: 2 }], labels).revision, null)
   assert.equal(recoverLegacyCostEvidence(rows, [{ ...revisions[0], status: 'Open' }], labels).revision, null)
 })
+
+test('Operations handoff reference uses only the exact persisted revision and option', async () => {
+  const { operationsHandoffReference } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revision = { revisionNumber: 1, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 1,
+    ClientName: 'Original', PolName: 'Chennai', PoeName: 'Caldera', PodName: 'Alajuela', ShipmentMode: 1,
+    ContainerQuantity: 1, TotalWeightKg: 18000, Services: [{ ServiceName: 'Transporte Internacional' }] }) }
+  const newer = { revisionNumber: 6, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 6, ClientName: 'Nuevo' }) }
+  const result = operationsHandoffReference([newer, revision], 1, id)
+  assert.equal(result?.snapshot.clientName, 'Original')
+  assert.equal(result?.snapshot.form.cargoWeightKg, 18000)
+  assert.equal(result?.snapshot.form.shipmentMode, 'FCL')
+  assert.equal(result?.serviceLabels, 'Transporte Internacional')
+  assert.equal(operationsHandoffReference([newer], 1, id), null)
+  assert.equal(operationsHandoffReference([revision, revision], 1, id), null)
+  assert.equal(operationsHandoffReference([revision], 1, 'other'), null)
+})

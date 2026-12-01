@@ -52,6 +52,10 @@ const props = defineProps<{
   requestReference?: string
   requestDescription?: string
   requestBadge?: string
+  sourceLabel?: string
+  attachmentsKnown?: boolean
+  contextNotice?: string
+  requestNotes?: string
 }>()
 const comparisonColumns = computed<DhTableColumn<HandoffComparisonRow>[]>(() => [
   { key: 'field', label: 'Campo / rubro' },
@@ -439,7 +443,12 @@ function fileKind(fileName: string): string {
         </DhDataTable>
         <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ comparisonUnavailable || 'No hay diferencias detalladas registradas en la solicitud.' }}</p>
       </section>
+      <section v-if="requestNotes" class="rounded-xl border border-[var(--dh-border)] p-3">
+        <h3 class="text-sm font-black">Observaciones y evidencia original</h3>
+        <p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ requestNotes }}</p>
+      </section>
       <template v-if="!comparisonOnly">
+      <p v-if="contextNotice" class="text-xs font-semibold text-[var(--dh-text-muted)]" role="status">{{ contextNotice }}</p>
       <div class="grid gap-4 xl:grid-cols-2 items-start">
         <section class="overflow-hidden rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40">
           <div class="flex items-center gap-2 border-b border-[var(--dh-border)] px-4 py-3">
@@ -503,7 +512,7 @@ function fileKind(fileName: string): string {
           </div>
           <div class="space-y-3 p-4">
             <div class="rounded-xl border border-[rgb(var(--dh-primary-rgb)/0.24)] bg-[rgb(var(--dh-primary-rgb)/0.055)] p-3">
-              <div class="mb-1 flex items-center gap-2 text-xs font-black text-[var(--dh-primary)]"><MessageSquareText class="h-3.5 w-3.5" /> Observaciones del vendedor</div>
+              <div class="mb-1 flex items-center gap-2 text-xs font-black text-[var(--dh-primary)]"><MessageSquareText class="h-3.5 w-3.5" /> {{ sourceLabel ? 'Observaciones de ' + sourceLabel : 'Observaciones del vendedor' }}</div>
               <p class="whitespace-pre-wrap break-words text-sm leading-relaxed">{{ remarks }}</p>
             </div>
             <p v-if="description !== 'No indicado'" class="text-sm"><span class="font-black">Descripción: </span>{{ description }}</p>
@@ -513,7 +522,7 @@ function fileKind(fileName: string): string {
                 <span v-if="portHandling" class="rounded-full border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[rgb(var(--dh-primary-rgb)/0.08)] px-3 py-1 text-xs font-bold text-[var(--dh-primary)]">{{ portHandling }}</span>
                 <span v-for="option in selectedCargoOptions" :key="option.key" class="rounded-full border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-1 text-xs font-semibold">{{ option.name }}</span>
               </div>
-              <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin opciones adicionales seleccionadas.</p>
+              <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ contextNotice ? 'Sin opciones adicionales verificadas.' : 'Sin opciones adicionales seleccionadas.' }}</p>
             </div>
             <dl class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 text-sm sm:grid-cols-2">
               <div><dt class="mb-1 flex items-center gap-1 text-xs text-[var(--dh-text-muted)]"><Package class="h-3.5 w-3.5" /> {{ isConsolidated ? (sellerCargoLines.length ? 'Unidades de carga' : 'Bultos registrados (histórico)') : 'Bultos declarados' }}</dt><dd class="font-bold">{{ isConsolidated && sellerCargoLines.length ? sellerCargoLines.reduce((total, line) => total + line.quantity, 0) : label('cargoPackages') }}</dd></div>
@@ -544,7 +553,7 @@ function fileKind(fileName: string): string {
                   </p>
                 </article>
               </div>
-              <p v-else class="text-xs font-semibold text-amber-700 dark:text-amber-300">Solicitud antigua sin desglose guardado: las medidas generales no permiten identificar cada unidad de carga. Confirmar con Ventas.</p>
+              <p v-else class="text-xs font-semibold text-amber-700 dark:text-amber-300">Solicitud antigua sin desglose guardado: las medidas generales no permiten identificar cada unidad de carga. Confirmar con {{ sourceLabel || 'Ventas' }}.</p>
             </div>
             <div v-if="notes !== 'No indicado' && notes !== remarks" class="rounded-xl border border-[var(--dh-border)] p-3 text-xs"><p class="mb-1 font-black">Notas adicionales</p><p class="whitespace-pre-wrap break-words leading-relaxed">{{ notes }}</p></div>
           </div>
@@ -565,7 +574,7 @@ function fileKind(fileName: string): string {
         </section>
 
         <section class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4">
-          <div class="mb-3 flex items-center gap-2"><Paperclip class="h-4 w-4 text-[var(--dh-primary)]" /><h3 class="text-sm font-black">Adjuntos originales de Ventas</h3><span class="rounded-full bg-[var(--dh-card)] px-2 py-0.5 text-[11px] font-bold text-[var(--dh-text-muted)]">{{ snapshot.documents.length }}</span></div>
+          <div class="mb-3 flex items-center gap-2"><Paperclip class="h-4 w-4 text-[var(--dh-primary)]" /><h3 class="text-sm font-black">Adjuntos originales de {{ sourceLabel || 'Ventas' }}</h3><span class="rounded-full bg-[var(--dh-card)] px-2 py-0.5 text-[11px] font-bold text-[var(--dh-text-muted)]">{{ snapshot.documents.length }}</span></div>
           <div v-if="snapshot.documents.length" class="space-y-2">
             <div v-for="document in snapshot.documents" :key="document.id" class="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3">
               <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[rgb(var(--dh-primary-rgb)/0.09)] text-[var(--dh-primary)]"><FileText class="h-5 w-5" /></span>
@@ -573,7 +582,7 @@ function fileKind(fileName: string): string {
               <button type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-[var(--dh-border)] px-3 py-2 text-xs font-black transition hover:border-[var(--dh-primary)] hover:text-[var(--dh-primary)]" :aria-label="'Descargar ' + document.fileName" @click="emit('download', document)"><Download class="h-4 w-4" />Descargar</button>
             </div>
           </div>
-          <p v-else class="text-xs text-[var(--dh-text-muted)]">Ventas no adjuntó documentos a esta solicitud.</p>
+          <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ attachmentsKnown === false ? 'Los adjuntos de esta solicitud no están disponibles en la evidencia recibida.' : (sourceLabel || 'Ventas') + ' no adjuntó documentos a esta solicitud.' }}</p>
         </section>
       </div>
       </template>
