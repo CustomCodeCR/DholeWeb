@@ -180,6 +180,8 @@ export interface OperationsCostCheck {
 export interface OperationsCostChecks {
   caseId: string; snapshotId?: string; commercialRevision?: number
   state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED' | 'AVAILABLE'; items: OperationsCostCheck[]
+  canAddPickup?: boolean
+  pickup?: { amount: number; currencyCode: string; reason: string | null } | null
 }
 /** Provisional cost-only projection; never use the legacy snapshot DTO here. */
 export interface OperationsOriginCostV2 {
@@ -425,6 +427,8 @@ export const operationsApi = {
   caseCostChecks: (id: string) => request<OperationsCostChecks>(`/api/operations/cases/${id}/commercial/cost-checks`),
   saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
+  savePickupCost: (id: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; amount: number; currencyCode: string; reason: string }) =>
+    request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/pickup`, 'PUT', body),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(

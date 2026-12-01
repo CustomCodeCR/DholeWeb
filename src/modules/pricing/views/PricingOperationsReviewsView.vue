@@ -106,7 +106,10 @@ async function claimReview() {
     lease.value = { reviewId: review.id, token: result.token, ownerName: result.ownerName, expiresAtUtc: result.expiresAtUtc }
     leaseClock.value = Date.now()
     selected.value = { ...selected.value!, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
-    if (!pendingSavedRevision.value) showWizard.value = true
+    if (hasSavedRevision(review) && !pendingSavedRevision.value) {
+      // Retry the persisted revision; do not create another quote revision.
+      void recoverExistingRevision()
+    } else if (!pendingSavedRevision.value) showWizard.value = true
   } catch (cause) {
     if (generation === claimGeneration) leaseWarning.value = cause instanceof Error ? cause.message : 'No se pudo reservar la solicitud.'
   } finally {
@@ -310,7 +313,7 @@ async function handoffSavedRevision() {
       { method: 'POST', body: saved, headers: { 'X-Rate-Request-Lease': token } })
     if (selected.value?.id !== review.id) return
     if (result.caseId !== review.caseId) throw new Error('El trámite devuelto no coincide con la solicitud.')
-    toast.success('Revisión guardada', 'Operations verificará los costos contra los importes registrados en el trámite.')
+    toast.success('Revisión guardada', result.status === 'RESOLVED_MODIFIED' ? 'Solicitud conciliada.' : 'La conciliación se procesa automáticamente con la revisión guardada.')
     await router.replace({ path: `/operations/cases/${review.caseId}`, query: { pricingReview: review.operationsRequestId } })
   } catch (cause) {
     if (selected.value?.id === review.id)
