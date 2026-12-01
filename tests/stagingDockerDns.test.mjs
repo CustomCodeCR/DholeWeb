@@ -29,3 +29,12 @@ test('staging shell blocks parse on Linux', { skip: !available || process.platfo
     assert.equal(result.status, 0, result.stderr)
   }
 })
+
+test('staging artifact transport is bounded and retries without bypassing checksum', { skip: !available }, () => {
+  const [, local] = workflow.split('  deploy:\n')
+  assert.match(local, /id: download_primary[\s\S]*?timeout-minutes: 1[\s\S]*?continue-on-error: true/)
+  assert.match(local, /Clear incomplete artifact before retry[\s\S]*?rm -rf image-bundle/)
+  assert.match(local, /Download exact image \(attempt 2\)[\s\S]*?steps\.download_primary\.outcome != 'success'[\s\S]*?timeout-minutes: 1/)
+  assert.ok(local.indexOf('sha256sum -c SHA256SUMS') > local.indexOf('Download exact image (attempt 2)'))
+  assert.match(local, /Record 300 second deployment SLO/)
+})
