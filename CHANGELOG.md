@@ -1,6 +1,6 @@
 ## [1.159.1] - 2026-12-01
 
-- Remove staging image artifact round trip: build the exact checked-out commit on the persistent self-hosted Docker cache with a three-minute pre-deployment build limit and explicit manual base refresh. Preserve bundle checks, commit-tag validation and readiness; record end-to-end 300s SLO without claiming success on slow or failed runs.
+- Preserve GitHub-hosted builds and exact SHA-verified Docker image transfer; limit the primary artifact download to one minute and retry once with a clean destination. Fail before changing containers if transfer/integrity checks fail. Measure the 300-second end-to-end SLO including runner queue.
 
 ## [1.159.0] - 2026-12-01
 
