@@ -79,3 +79,37 @@ export function parseLegacyReviewCosts(summary: string | null | undefined): Revi
   }
   return rows
 }
+
+
+// Restore currency/revision from the uniquely matching immutable accepted quote
+// history. Never use the current rate's currency or an assumed default.
+export function recoverLegacyCostEvidence(rows: ReviewChange[], revisions: { revisionNumber: number; status: string; snapshotJson: string }[], labels: Record<string, string>): ReviewEvidence {
+  const unknown = { revision: null, rows, structured: false }
+  if (!rows.length) return unknown
+  const matches: ReviewEvidence[] = []
+  for (const revision of revisions) {
+    if (revision.status.toLowerCase() !== 'acceptedbyclient') continue
+    try {
+      const snapshot = record(JSON.parse(revision.snapshotJson))
+      if (!Array.isArray(snapshot.Details)) continue
+      const details = snapshot.Details.map(record)
+      const resolved = rows.map(row => {
+        const name = row.label.replace(/^Costo · /, '')
+        const before = Number(row.original.replace(/^Moneda registrada /, ''))
+        const candidates = details.filter(d => text(d.Name) === name && typeof d.CostAmount === 'number' &&
+          typeof d.Quantity === 'number' && d.CostAmount * d.Quantity === before)
+        if (candidates.length !== 1) return null
+        const d = candidates[0]!
+        const currencies = new Set([d.CurrencyCode, d.CurrencyId, d.CurrencyName].map(text).filter(Boolean)
+          .map(value => labels[value.toLowerCase()] || (/^[A-Z]{3}$/.test(value) ? value : '')).filter(Boolean))
+        if (currencies.size !== 1 || !isUuid(text(d.Id))) return null
+        return { ...row, field: 'cost:' + text(d.Id), currencyCode: [...currencies][0]! }
+      })
+      if (resolved.some(row => row === null)) continue
+      const recovered = resolved.filter((row): row is ReviewChange => row !== null)
+      if (new Set(recovered.map(row => row.field)).size !== rows.length) continue
+      matches.push({ revision: revision.revisionNumber, rows: recovered, structured: false })
+    } catch { /* malformed history is not evidence */ }
+  }
+  return matches.length === 1 ? matches[0]! : unknown
+}

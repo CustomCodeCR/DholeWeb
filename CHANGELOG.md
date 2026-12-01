@@ -1,6 +1,34 @@
 ## [1.153.0] - 2026-11-30
 
-- Synchronize ecosystem release metadata for Analytics foundation; preserve concurrent changes through 1.152.15. No UI changes. CI and staging pending.
+- Synchronize ecosystem release metadata for Analytics foundation; preserve concurrent changes through 1.152.22. No UI changes. CI and staging pending.
+
+## [1.152.22] - 2026-11-30
+
+- PATCH: sincronizar release con la corrección de continuidad de ventas del reporte comercial de Pricing; sin cambios visuales ni contratos REST/realtime.
+
+## [1.152.21] - 2026-11-30
+
+- PATCH: ALL IN exclusivo de FCL en borrador, Pantalla 9 y alternativas guardadas; LCL y demás embarques mantienen los rubros individuales aun con flag histórico.
+
+## [1.152.20] - 2026-11-30
+
+- PATCH: incorporar diagnóstico de diferencias de aceptación del reporte comercial y exportación CSV; sincronizar versión con recuperación histórica Pricing/System. Conserva REST y realtime. CI y staging pendientes.
+
+## [1.152.19] - 2026-11-30
+
+- PATCH: Pantalla 9 muestra el ALL IN comercial de cotizaciones existentes y deja el desglose interno y Excel plegados. Se usa la proyección comercial persistida; no se alteran cargos ni ventas. CI y staging pendientes.
+
+## [1.152.18] - 2026-11-30
+
+- PATCH: presentar ALL IN obligatorio para multimodal o POD final fuera de Panamá, por alternativa MultiQUO y en ambos wizards, preservando los rubros internos y el diseño DH. CI y staging pendientes.
+
+## [1.152.17] - 2026-11-30
+
+- PATCH: conciliar monedas históricas verificadas por catálogo, recuperar moneda y revisión original, evitar guardar otra revisión. Conserva los cambios concurrentes de Ventas. CI y staging pendientes.
+
+## [1.152.16] - 2026-11-30 · DH-20261130-SALES-INTEGRITY-V2
+
+- Mantener ventas durante revisiones, refresco realtime, conteo y utilidad por moneda, advertencia de retiro; preservar cambios concurrentes de Operations. CI y staging pendientes.
 
 ## [1.152.15] - 2026-11-30
 
