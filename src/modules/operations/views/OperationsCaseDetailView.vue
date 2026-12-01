@@ -636,6 +636,9 @@ const originRouteFields = computed(() => [
   { label: 'Embarque', value: openingField('shipmentType', openingData.value) },
   { label: 'Modalidad', value: record.value?.modalityCode || '' },
   { label: 'Transporte', value: openingField('transportType', openingData.value) },
+  { label: 'Naviera cotizada', value: openingField('carrierReference', openingData.value) },
+  { label: 'Agente cotizado', value: openingField('agentReference', openingData.value) },
+  ...(record.value?.modalityCode === 'LCL' ? [{ label: 'WHS cotizado', value: openingField('whsName', openingData.value) }] : []),
 ])
 const estimatedTransitLabel = computed(() => {
   const duration = originProfileCurrent.value?.estimatedTransit
@@ -703,11 +706,56 @@ function selectOriginParties(key: OriginPartyKey, values: string[]) {
   if (values.length > limit) { originPartyErrors.value[key] = 'Máximo de cuentas alcanzado.'; return }
   originDetailsDraft.value.parties[key] = [...values]
 }
+type OriginCatalogKey = 'whs' | 'carrier'
+const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>({ whs: [], carrier: [] })
+const originCatalogError = ref<Record<OriginCatalogKey, string>>({ whs: '', carrier: '' })
+const originCatalogBusy = ref<Record<OriginCatalogKey, boolean>>({ whs: false, carrier: false })
+let originCatalogSequence = 0
+const originConsolidationTypeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Propio', value: 'OWN' }, { label: 'De terceros', value: 'EXTERNAL' }]
+async function loadOriginCatalogs() {
+  const seq = ++originCatalogSequence, id = caseId.value, actor = auth.userId
+  const current = () => seq === originCatalogSequence && id === caseId.value && actor === auth.userId
+  const groups: Record<OriginCatalogKey, string[]> = {
+    whs: ['pricing-warehouses', 'warehouses', 'whs', 'fca-warehouses'],
+    carrier: ['carriers'],
+  }
+  const keys: OriginCatalogKey[] = record.value?.modalityCode === 'LCL' ? ['whs'] : []
+  if (originProfileCurrent.value?.profile.isUnitedStates) keys.push('carrier')
+  await Promise.all(keys.map(async key => {
+    originCatalogBusy.value[key] = true
+    originCatalogError.value[key] = ''
+    try {
+      const lists = await Promise.all(groups[key].map(catalogGroupSlug => CatalogItemsService.select({ catalogGroupSlug })))
+      if (!current()) return
+      const options = new Map<string, OriginPartyOption>()
+      for (const item of lists.flat()) if (item.isActive && item.id && item.value?.trim())
+        options.set(item.id, { value: item.id, label: item.value })
+      const selected = originDetailsDraft.value.values[key]
+      if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Referencia registrada no disponible' })
+      originCatalogOptions.value[key] = [{ label: 'Por confirmar', value: '' }, ...options.values()]
+    } catch {
+      if (current()) originCatalogError.value[key] = 'No se pudo consultar el catálogo Config.'
+    } finally { if (current()) originCatalogBusy.value[key] = false }
+  }))
+}
+function originSelectOptions(field: OriginField): OriginPartyOption[] {
+  if (field.type === 'flag') return originFlagOptions
+  if (field.type === 'unit') return originVolumeOptions
+  if (field.type === 'consolidationType') return originConsolidationTypeOptions
+  return originCatalogOptions.value[field.key as OriginCatalogKey] || []
+}
+function originCatalogFieldBusy(field: OriginField) {
+  return field.type === 'catalog' && originCatalogBusy.value[field.key as OriginCatalogKey]
+}
+function originCatalogFieldError(field: OriginField) {
+  return field.type === 'catalog' ? originCatalogError.value[field.key as OriginCatalogKey] : ''
+}
 const originFlagOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Sí', value: 'true' }, { label: 'No', value: 'false' }]
 const originVolumeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'CBM', value: 'CBM' }, { label: 'CFT', value: 'CFT' }]
 function originFieldLabelValue(field: OriginField) {
   const value = originDetailsDraft.value.values[field.key]
   if (!value) return 'Por confirmar'
+  if (field.type === 'catalog' || field.type === 'consolidationType') return originSelectOptions(field).find(option => option.value === value)?.label || 'Referencia registrada no verificada'
   return field.type === 'flag' ? (value === 'true' ? 'Sí' : 'No') : value
 }
 const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
@@ -1586,6 +1634,10 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   return load(true)
 })
 watch([caseId, () => auth.userId], () => {
+  ++originCatalogSequence
+  originCatalogOptions.value = { whs: [], carrier: [] }
+  originCatalogError.value = { whs: '', carrier: '' }
+  originCatalogBusy.value = { whs: false, carrier: false }
   for (const { key } of originPartyRoles) {
     ++originPartySequence[key]
     originPartyOptions.value[key] = []
@@ -1597,6 +1649,9 @@ watch([caseId, () => auth.userId], () => {
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value)
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
+}, { flush: 'post' })
+watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value) void loadOriginCatalogs()
 }, { flush: 'post' })
 watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
@@ -2234,7 +2289,8 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
-                  <DhSelect searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
+                  <DhSelect searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Consolidado propio (Pricing)" placeholder="Buscar consolidado de Pricing" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
+                  <p v-if="originPlanning.consolidationNumber !== null" class="text-xs text-[var(--dh-text-muted)]">Número del consolidado: {{ originPlanning.consolidationNumber }}</p>
                   <p v-if="consolidationCatalogError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }}</p>
                 </div>
                 <DhInput v-else-if="originConsolidationApplicable" v-model="originPlanning.consolidationReference" label="Nombre del consolidado" />
@@ -2253,13 +2309,15 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                   <h3 class="text-sm font-bold">{{ group.title }}</h3>
                   <div class="grid gap-3 sm:grid-cols-2">
                     <template v-for="field in group.fields" :key="field.key">
-                      <DhSelect v-if="field.type === 'flag' || field.type === 'unit'" :label="field.label"
-                        :model-value="originDetailsDraft.values[field.key] ?? ''" :options="field.type === 'flag' ? originFlagOptions : originVolumeOptions"
-                        :disabled="originPlanningSaving" @update:model-value="originDetailsDraft.values[field.key] = String($event)" />
+                      <DhSelect v-if="field.type === 'flag' || field.type === 'unit' || field.type === 'catalog' || field.type === 'consolidationType'" :label="field.label"
+                        :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
+                        :searchable="field.type === 'catalog'" :disabled="originPlanningSaving || originCatalogFieldBusy(field)"
+                        @update:model-value="originDetailsDraft.values[field.key] = String($event)" />
                       <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
                         :min="field.type === 'number' ? 0 : undefined" :step="field.key === 'packageCount' ? 1 : 'any'"
                         :disabled="originPlanningSaving" @update:model-value="originDetailsDraft.values[field.key] = $event" />
+                      <p v-if="originCatalogFieldError(field)" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ originCatalogFieldError(field) }}</p>
                     </template>
                   </div>
                 </section>

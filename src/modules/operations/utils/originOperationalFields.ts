@@ -1,4 +1,4 @@
-export type OriginField = { key: string; label: string; type: 'text' | 'date' | 'number' | 'flag' | 'unit' | 'currency' }
+export type OriginField = { key: string; label: string; type: 'text' | 'date' | 'number' | 'flag' | 'unit' | 'currency' | 'catalog' | 'consolidationType' }
 export type OriginEquipment = { containerNumber: string; sealNumber: string; equipmentLoadedDate: string }
 export const originPartyRoles = [
   { key: 'shippers', role: 'shipper', label: 'Shipper (múltiple)' },
@@ -15,7 +15,7 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
     { title: 'Documentación y seguimiento', fields: [
       f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'),
       f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'),
-      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : []),
+      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos'), f('carrier', 'Naviera operativa', 'catalog')] : []),
       ...(mode === 'LCL' ? [f('clientPoReference', 'PO (embarque)'), f('invoiceReference', 'Factura (embarque)')] : []),
     ] },
     { title: 'Información real de mercancía', fields: [
@@ -28,6 +28,8 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
       { title: 'Almacén y consolidación', fields: [
         f('warehouseEntryNumber', 'Número de ingreso WHS'), f('warehouseEntryDate', 'Fecha de ingreso WHS', 'date'),
         f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso', 'date'),
+        f('whs', 'WHS operativo', 'catalog'), f('consolidationType', 'Tipo de consolidado', 'consolidationType'),
+        f('externalConsolidationReference', 'Número / referencia del consolidado de terceros'),
       ] },
     ]),
   ]
