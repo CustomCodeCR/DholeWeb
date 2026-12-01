@@ -63,6 +63,12 @@ export const ReportsService = {
     })
   },
 
+  async renderPreview(payload: { htmlContent: string; sampleDataJson: string; pageSize: string; orientation: string }): Promise<Blob> {
+    return fetchBlobClient('/api/reports/templates/render-preview', {
+      method: 'POST', headers: { Accept: 'application/pdf', 'Content-Type': 'application/json' }, body: payload,
+    })
+  },
+
   async getPreview(templateId: string): Promise<Blob> {
     const path = ReportsEndpoints.previewTemplate.path.replace('{{templateId}}', templateId)
     return fetchBlobClient(path, { method: 'GET', headers: { Accept: 'application/pdf' } })

@@ -1,3 +1,7 @@
+## [1.156.0] - 2026-12-01
+
+- MINOR candidato: expediente documental transversal, carga de PDF mediante Storage protegido, clasificación por tipo y área autorizada, reintento de registro sin duplicar carga y consulta de documentos de apertura/QUO. Dos acciones documentales independientes, modales DH, filtros y generación de borradores PDF mediante Reports con datos editables y registro protegido como DRAFT_*. Los originales de terceros no se emiten automáticamente. Formatos adicionales y CI/staging pendientes.
+
 ## [1.155.0] - 2026-11-30
 
 - MINOR candidato: autoguardado de modificaciones de IDTRA mediante PATCH serializado y versión esperada, sin navegación al guardar. Mantiene montado el expediente y muestra campos, mercancías y documentos de la QUO aceptada. CI y staging pendientes.
