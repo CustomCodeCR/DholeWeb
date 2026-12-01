@@ -21,19 +21,20 @@ test('increments only the selected level and resets lower components', () => {
   assert.throws(() => bumpVersion('1.2.3', 'build'), /Bump type/)
 })
 
-test('production workflow must start on a master push with no duplicate job conditions', () => {
+test('production workflow keeps master push, dedicated runner and exact hosted artifacts', () => {
   const workflow = readFileSync(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8')
   assert.match(workflow, /on:\s*\n\s+push:\s*\n\s+branches: \[master\]/)
   assert.match(workflow, /\n\s+workflow_dispatch:/)
-  const header = workflow.split('jobs:\n  deploy:')[1]?.split('    steps:')[0]
-  assert.ok(header, 'Deployment job definition is required')
-  const guards = header.match(/^\s+if:.*$/gm) || []
-  assert.ok(guards.length <= 1, 'Production must have at most one explicit guard')
-  if (guards.length) {
-    // This named release is source-only on master. Every other push still deploys
-    // automatically, and authorized workflow_dispatch remains available.
-    assert.match(guards[0], /github\.event_name == 'workflow_dispatch'/)
-    assert.match(guards[0], /!contains\(github\.event\.head_commit\.message, 'DH-20261112-CRM-ACCOUNT-GROUPS-112 \[no-prod\]'\)/)
-  }
-  assert.match(header, /runs-on: \[self-hosted, linux, x64, dhole\]/)
+  const prepare = workflow.split('  prepare:\n')[1].split('  build:\n')[0]
+  const build = workflow.split('  build:\n')[1].split('  deploy:\n')[0]
+  const deploy = workflow.split('  deploy:\n')[1]
+  assert.match(prepare, /runs-on: dhole-production/)
+  assert.match(build, /runs-on: ubuntu-latest/)
+  assert.match(build, /needs: prepare/)
+  assert.match(deploy, /needs: build/)
+  assert.match(deploy, /runs-on: dhole-production/)
+  assert.match(deploy, /sha256sum -c SHA256SUMS/)
+  assert.match(deploy, /Verify production bundle/)
+  assert.match(deploy, /Acquire host deployment lease/)
+  assert.doesNotMatch(workflow, /docker image prune/)
 })
