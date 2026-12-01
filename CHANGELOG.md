@@ -1,3 +1,7 @@
+## [1.171.0] - 2026-12-01
+
+- Coordinate Analytics warehouse persistence candidate 0.17.0; metadata only, no new warehouse query or UI enabled. CI/staging pending.
+
 ## [1.170.0] - 2026-12-01
 
 - Analytics conditional builder: typed numeric thresholds with catalog units, local calendar-day comparisons, date control and safe validation; existing DH controls retained. Candidate pending CI/staging.
