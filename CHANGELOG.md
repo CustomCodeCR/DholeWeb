@@ -1,3 +1,7 @@
+## [1.156.0] - 2026-12-01
+
+- Candidate: dedicated transversal documentation area and protected PDF upload with registration retry. Document generation, wider file format support and release validation pending.
+
 ## [1.155.0] - 2026-11-30
 
 - MINOR candidato: autoguardado de modificaciones de IDTRA mediante PATCH serializado y versión esperada, sin navegación al guardar. Mantiene montado el expediente y muestra campos, mercancías y documentos de la QUO aceptada. CI y staging pendientes.
