@@ -15,3 +15,15 @@ test('Analytics preview uses protected route and shared DH components', () => {
   assert.match(service,/\/api\/analytics\/preview\/formula/)
   for (const lang of ['es','en']) assert.ok(JSON.parse(read('src/core/i18n/'+lang+'.json')).analyticsPreview.formulaNote)
 })
+
+test('Actual MainLayout sidebar and command palette include Analytics with its scope', () => {
+  const layout = read('src/shared/components/layouts/MainLayout.vue')
+  assert.match(layout, /if \(canView\('analytics\.dashboard\.view'\)\) \{\s*items\.push\(\{ label: t\('analyticsPreview\.title'\), path: '\/analytics'/)
+  assert.match(layout, /:items="sidebarItems"/)
+  assert.match(layout, /for \(const item of sidebarItems\.value\)/)
+})
+test('Analytics monitoring uses the Gateway readiness route and localized labels', () => {
+  const monitor = read('src/core/services/monitoringService.ts')
+  assert.match(monitor, /key: 'analytics',[\s\S]*?url: buildGatewayHealthUrl\('analytics'\),\s*critical: true/)
+  for (const lang of ['es','en']) assert.ok(JSON.parse(read('src/core/i18n/'+lang+'.json')).monitoring.services.analytics.description)
+})

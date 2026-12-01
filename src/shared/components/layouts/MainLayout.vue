@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Activity,
+  BarChart3,
   Bot,
   CalendarClock,
   FileCode2,
@@ -345,6 +346,10 @@ const sidebarItems = computed<SidebarItem[]>(() => {
       icon: Home,
     },
   ]
+
+  if (canView('analytics.dashboard.view')) {
+    items.push({ label: t('analyticsPreview.title'), path: '/analytics', icon: BarChart3 })
+  }
 
   // Use effective session scopes for the actual rendered CRM sidebar.
   // Customer-specific analyses, followups and credit remain inside account detail.

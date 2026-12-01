@@ -746,6 +746,10 @@
       "hermes": {
         "name": "Hermes Agent",
         "description": "Web automation engine used by Dhole Agent."
+      },
+      "analytics": {
+        "name": "Analytics Service",
+        "description": "Analytics catalog, projections and formula engine."
       }
     }
   },

@@ -42,6 +42,15 @@ export const serviceMonitors: ServiceMonitorDefinition[] = [
     critical: true,
   },
   {
+    key: 'analytics',
+    name: 'Analytics Service',
+    nameKey: 'monitoring.services.analytics.name',
+    description: 'Catálogo analítico, proyecciones y motor de fórmulas.',
+    descriptionKey: 'monitoring.services.analytics.description',
+    url: buildGatewayHealthUrl('analytics'),
+    critical: true,
+  },
+  {
     key: 'config',
     name: 'Config Service',
     description: 'Catálogos y configuración operacional.',
