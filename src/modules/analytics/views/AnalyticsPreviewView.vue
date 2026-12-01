@@ -16,7 +16,7 @@ import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate } from '../services/analyticsApi'
-import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure, type StudioWindow } from '../model/studioModel'
+import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
@@ -165,7 +165,7 @@ function setMeasure(w:Widget,index:number,op:Aggregation){
   w.query.measures[index]={label:field?t('analyticsBuilder.studio.operations.'+op)+' · '+localized(field):t('analyticsBuilder.studio.records'),expression}
   studioChanged(w)
 }
-function updateMeasure(w:Widget,index:number,key:keyof StudioMeasure,value:string){if(!canEdit.value||!w.query)return;const m=w.query.measures[index];if(m){m[key]=value;studioChanged(w,false)}}
+function updateMeasure(w:Widget,index:number,key:'label'|'expression',value:string){if(!canEdit.value||!w.query)return;const m=w.query.measures[index];if(m){m[key]=value;studioChanged(w,false)}}
 function normalizeVisual(w:Widget){if(!w.query)return;if(!visualEligible(w.kind,w.query.dimensions.length,w.query.measures.length)){w.kind=w.query.dimensions.length?'table':'kpi'}if(w.kind!=='kpi'&&w.kind!=='gauge'||w.query.measures.length!==1){w.goal=null;w.goalDirection=null}if(!w.query.dimensions.length)for(const m of w.query.measures){m.window=null;m.windowSize=null}else if(w.query.dimensions.length!==1||!['day','week','month'].includes(w.query.dimensions[0]??''))for(const m of w.query.measures){if(m.window!=='rank'){m.window=null;m.windowSize=null}}}
 function addMeasure(w:Widget){if(!canEdit.value||!w.query||w.query.measures.length>=STUDIO_MAX_MEASURES)return;w.query.measures.push({label:t('analyticsBuilder.studio.records'),expression:'COUNT()'});normalizeVisual(w);studioChanged(w)}
 function removeMeasure(w:Widget,index:number){if(!canEdit.value||!w.query||w.query.measures.length<2)return;w.query.measures.splice(index,1);normalizeVisual(w);for(const key of Object.keys(measureDraft.value))if(key.startsWith(w.id+':'))delete measureDraft.value[key];studioChanged(w)}
@@ -217,7 +217,7 @@ function windowOptions(w:Widget){
 function setWindow(w:Widget,index:number,value:string){const m=w.query?.measures[index];if(!canEdit.value||!m||!w.query?.dimensions.length)return;m.window=value==='none'?null:value as StudioWindow;m.windowSize=m.window==='movingAverage'?3:null;studioChanged(w)}
 function setWindowSize(w:Widget,index:number,value:string){const m=w.query?.measures[index],n=Number(value);if(!canEdit.value||!m||m.window!=='movingAverage'||!Number.isInteger(n)||n<2||n>365)return;m.windowSize=n;studioChanged(w)}
 function heatColor(w:Widget,key:string,raw:unknown){const result=studioResults.value[w.id];if(!result||!key.startsWith('p'))return 'transparent';const value=typeof raw==='number'?raw:null;const nums=result.rows.flatMap(r=>r.values).filter((v):v is number=>v!==null);const max=Math.max(0,...nums.map(Math.abs));return value!==null&&max>0?'color-mix(in srgb, var(--dh-primary) '+Math.round(8+72*Math.abs(value)/max)+'%, transparent)':'transparent'}
-function heatValue(w:Widget,row:Record<string,unknown>,key:string){return studioTable(w).rows.find(r=>r.id===row.id)?.[key]}
+function heatValue(w:Widget,row:Record<string,unknown>,key:string){const found:Record<string,unknown>|undefined=studioTable(w).rows.find(r=>r.id===row.id);return found?.[key]}
 function treeCells(w:Widget){const result=studioResults.value[w.id];return result?treemapCells(result.rows):[]}
 function printDashboard(){
  if(!has('analytics.export')||!dashboard.value)return
