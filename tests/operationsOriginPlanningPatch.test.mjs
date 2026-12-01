@@ -40,3 +40,13 @@ test('FCL references change independently of planning and consolidation', () => 
   assert.deepEqual(buildOriginPlanningPatch({ ...baseline, invoiceReference: 'INV-2' }, baseline, 11, 'FCL', true),
     { expectedVersion: 11, invoiceReference: 'INV-2' })
 })
+
+test('booking references use a narrow patch and do not leak into non-maritime profiles', () => {
+  const current = { ...baseline, bookingNumber: 'BK-123', bookingConfirmedDate: '2026-12-01', shippingOrderDate: '2026-11-30' }
+  assert.deepEqual(buildOriginPlanningPatch(current, baseline, 12, 'FCL', true),
+    { expectedVersion: 12, bookingNumber: 'BK-123', bookingConfirmedDate: '2026-12-01', shippingOrderDate: '2026-11-30' })
+  assert.deepEqual(buildOriginPlanningPatch(current, baseline, 12, 'LCL', false),
+    { expectedVersion: 12, bookingNumber: 'BK-123', bookingConfirmedDate: '2026-12-01', shippingOrderDate: '2026-11-30' })
+  assert.deepEqual(buildOriginPlanningPatch(current, baseline, 12, 'LTL', true), { expectedVersion: 12 })
+  assert.deepEqual(buildOriginPlanningPatch(current, current, 12, 'FCL', true), { expectedVersion: 12 })
+})

@@ -1,6 +1,10 @@
+## [1.163.0] - 2026-12-01
+
+- Analytics candidate: cross-domain source datasets, guided calculations, all requested chart types with initial rendering, pivot tables, filters, comparisons, goal thresholds, CSV/Excel/browser PDF, private revision history, user/role template copies, personal home preference. Reconcile concurrent origin-booking changes. Full BI acceptance still pending; not authorized for merge or production.
+
 ## [1.162.0] - 2026-12-01
 
-- Studio field-level drag-and-drop, up to six dimensions and twelve measures, area/horizontal/stacked charts, pivot display using backend grouping, CSV and Excel export using existing DH utilities. Add template library, history copies and saved home preference with role-dashboard fallback. Cross-domain datasets supplied by Analytics; Add combo, scatter, funnel, heatmap, goal gauge, waterfall and proportional area views, group calculations and browser print/PDF output. Candidate pending CI and staging.
+- Candidato parcial Origen: consulta de ruta vigente, datos de booking y acceso a adjuntos protegidos para perfiles marítimos. Conserva Analytics 1.161.0 y el resto de develop. Campos restantes, CRM y QA integral de staging pendientes.
 
 ## [1.161.0] - 2026-12-01
 
