@@ -1,3 +1,7 @@
+## [1.163.0] - 2026-12-01
+
+- Analytics candidate: cross-domain source datasets, guided calculations, all requested chart types with initial rendering, pivot tables, filters, comparisons, goal thresholds, CSV/Excel/browser PDF, private revision history, user/role template copies, personal home preference. Reconcile concurrent origin-booking changes. Add selectable authorized related data sources with dependency-aware removal. Add read-only live shared dashboards, owner revision reconciliation and revocation checks. Full BI acceptance still pending; not authorized for merge or production.
+
 ## [1.162.1] - 2026-12-01
 
 - Synchronize Web with the deployment SLO reconciliation release, preserving the tested staging artifact transfer pipeline and all later Analytics and Operations changes.

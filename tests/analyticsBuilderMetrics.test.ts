@@ -32,3 +32,25 @@ test('dynamic fields generate expressions without predefined metrics',()=>{
  assert.equal(q.measures[0]?.expression,'COUNT()')
  assert.equal(fieldVisible({key:q.dataset,label:'x',labelEn:'x',dateField:'date',fields:[field]},{...q,dimensions:['secret']}),false)
 })
+
+import { pivotResult, tabularResult, studioCsv } from '../src/modules/analytics/model/studioModel.ts'
+test('pivot keeps grouped measures without adding averages and CSV protects formula-like names',()=>{
+ const result={labels:['Avg'],units:[null],rows:[{label:'A / FCL',dimensions:['A','FCL'],values:[10]},{label:'A / LCL',dimensions:['A','LCL'],values:[20]}],sourceRows:2,matchedRows:2,groupsLimited:false}
+ const pivot=pivotResult(result,['Client','Mode'])
+ assert.equal(pivot.rows.length,1)
+ assert.equal(pivot.rows[0]?.p0,10)
+ assert.equal(pivot.rows[0]?.p1,20)
+ assert.equal(tabularResult(result,['Client','Mode']).rows[0]?.d1,'FCL')
+ assert.ok(studioCsv({columns:[{key:'x',label:'X'}],rows:[{x:'=1+1'}]}).includes("'=1+1"))
+})
+
+import { effectiveDataset, canRemoveRelation } from '../src/modules/analytics/model/studioModel.ts'
+test('relationship composition exposes only available fields and blocks removing dependencies',()=>{
+ const dataset={key:'base',label:'Base',labelEn:'Base',dateField:'',fields:[{key:'id',label:'ID',labelEn:'ID',type:'text' as const}],relations:[{key:'CRM',label:'CRM',labelEn:'CRM',fields:[{key:'CRM_name',label:'Name',labelEn:'Name',type:'text' as const}]}]}
+ const query={dataset:'base',dimensions:['CRM_name'],measures:[{label:'Count',expression:'COUNT()'}],limit:100,relations:['CRM']}
+ const before=effectiveDataset(dataset,query)!
+ const after=effectiveDataset(dataset,{...query,relations:[]})!
+ assert.equal(before.fields.length,2)
+ assert.equal(canRemoveRelation(before,after,query),false)
+ assert.equal(effectiveDataset(dataset,{...query,relations:['unknown']}),undefined)
+})

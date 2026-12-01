@@ -1,9 +1,9 @@
 import type { StudioQuery } from './studioModel'
-export type WidgetKind = 'kpi' | 'bar' | 'table' | 'line' | 'doughnut'
+export type WidgetKind = 'kpi' | 'bar' | 'table' | 'line' | 'doughnut' | 'horizontal' | 'area' | 'stacked' | 'pivot' | 'combo' | 'scatter' | 'funnel' | 'heatmap' | 'gauge' | 'waterfall' | 'treemap'
 export type WidgetGroup = 'none' | 'month' | 'week' | 'day' | 'seller' | 'mode' | 'client' | 'status' | 'origin' | 'destination' | 'equipment' | 'currency' | 'priority' | 'stage'
-export interface Widget extends Record<string, unknown> { id:string; metric:string; kind:WidgetKind; group:WidgetGroup; size:'compact'|'small'|'medium'|'wide'; title:string|null; filterGroup?:WidgetGroup|null; filterValue?:string|null; sort?:'label'|'asc'|'desc'|null; limit?:number|null; query?:StudioQuery|null }
+export interface Widget extends Record<string, unknown> { id:string; metric:string; kind:WidgetKind; group:WidgetGroup; size:'compact'|'small'|'medium'|'wide'; title:string|null; filterGroup?:WidgetGroup|null; filterValue?:string|null; sort?:'label'|'asc'|'desc'|null; limit?:number|null; query?:StudioQuery|null; goal?:number|null; goalDirection?:'gte'|'lte'|null }
 export interface Dashboard { id:string; name:string; from:string|null; to:string|null; widgets:Widget[] }
-export interface Workspace { revision:number; document:{dashboards:Dashboard[]} }
+export interface Workspace { revision:number; document:{dashboards:Dashboard[];homeDashboardId?:string|null} }
 export interface Metric { id:string; source:string; scopes:string[]; unit?:string; groupable?:boolean }
 export const metrics:Metric[]=[
   {id:'pricing.sales.count',source:'pricing',scopes:['pricing.rate-request.view-all'],groupable:true},
@@ -124,3 +124,6 @@ export function filterOptions(metric:string,group:WidgetGroup,price:PricingRow[]
   const rows:AnalyticRow[]=metric.startsWith('pricing.requests.')?report?.requests??[]:metric.startsWith('pricing.pending.')?report?.pendingSellerRates??[]:pricingBase(price,metric)
   return [...new Set(rows.filter(r=>inRange(r,metric,from,to)).map(r=>dimension(r,metric,group)))].sort((a,b)=>a.localeCompare(b))
 }
+
+export interface WorkspaceRevision {revision:number;savedAtUtc:string}
+export interface SharedDashboard {id:string;ownerId:string;audienceKind:'user'|'role';audience:string;publishedAtUtc:string;dashboard:Dashboard;live?:boolean;available?:boolean;layoutRevision?:number|null}
