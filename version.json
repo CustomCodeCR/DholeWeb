@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.153.2",
-  "ecosystemVersion": "1.153.2",
-  "releaseId": "DH-20261130-OPERATIONS-SELLER-PARITY",
+  "version": "1.153.3",
+  "ecosystemVersion": "1.153.3",
+  "releaseId": "DH-20261130-OPERATIONS-REQUEST-SLA-OWNER",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261130-OPERATIONS-SELLER-PARITY"
+  "businessReleaseId": "DH-20261130-OPERATIONS-REQUEST-SLA-OWNER"
 }

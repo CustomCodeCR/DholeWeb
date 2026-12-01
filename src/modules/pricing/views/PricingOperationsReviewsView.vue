@@ -31,6 +31,12 @@ interface PricingOperationsReview {
   quotedContext?: { clientName?: string | null; executiveName?: string | null; polName?: string | null; poeName?: string | null; podName?: string | null; incotermName?: string | null; containerTypeName?: string | null; shipmentMode?: string | number | null } | null
   status: string
   requestedAtUtc: string
+  dueAtUtc?: string | null
+  priority?: 'Red' | 'Yellow' | 'Green'
+  lockedByUserId?: string | null
+  lockedByName?: string | null
+  lockExpiresAtUtc?: string | null
+  workStatus?: 'Working' | 'RequestedFromProvider' | null
   decidedAtUtc: string | null
   decisionReason: string | null
   version: number
@@ -58,6 +64,77 @@ const rows = ref<PricingOperationsReview[]>([])
 const selected = ref<PricingOperationsReview | null>(null)
 const decision = ref('')
 const showWizard = ref(false)
+const lease = ref<{ reviewId: string; token: string; ownerName: string; expiresAtUtc: string } | null>(null)
+const leaseWarning = ref('')
+const claiming = ref(false)
+const leaseClock = ref(Date.now())
+const validLease = computed(() => !!lease.value && lease.value.reviewId === selected.value?.id &&
+  Date.parse(lease.value.expiresAtUtc) > leaseClock.value && !leaseWarning.value)
+let leaseTimer: number | undefined
+let renewing = false
+let claimGeneration = 0
+const leaseKey = (id: string) => 'dhole:pricing:operations-lease:' + (auth.userId || '') + ':' + id
+function clearLocalLease() {
+  claimGeneration++
+  claiming.value = false
+  const previous = lease.value
+  lease.value = null
+  leaseWarning.value = ''
+  if (previous) void fetchClient('/api/pricing/operations-reviews/' + previous.reviewId + '/release',
+    { method: 'POST', body: { token: previous.token } }).then(() => {
+      if (sessionStorage.getItem(leaseKey(previous.reviewId)) === previous.token)
+        sessionStorage.removeItem(leaseKey(previous.reviewId))
+    }).catch(() => undefined)
+}
+async function claimReview() {
+  const review = selected.value
+  if (!review || !canEditReview(review) || claiming.value) return
+  const generation = ++claimGeneration
+  const user = auth.userId
+  const key = leaseKey(review.id)
+  claiming.value = true
+  leaseWarning.value = ''
+  try {
+    const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number }>(
+      '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key) } })
+    if (generation !== claimGeneration || selected.value?.id !== review.id || auth.userId !== user) {
+      if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
+      return
+    }
+    sessionStorage.setItem(key, result.token)
+    lease.value = { reviewId: review.id, token: result.token, ownerName: result.ownerName, expiresAtUtc: result.expiresAtUtc }
+    leaseClock.value = Date.now()
+    selected.value = { ...selected.value!, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus, version: result.version }
+    if (!pendingSavedRevision.value) showWizard.value = true
+  } catch (cause) {
+    if (generation === claimGeneration) leaseWarning.value = cause instanceof Error ? cause.message : 'No se pudo reservar la solicitud.'
+  } finally {
+    if (generation === claimGeneration) claiming.value = false
+  }
+}
+async function renewReviewLease() {
+  leaseClock.value = Date.now()
+  const current = lease.value
+  if (!current || renewing || leaseWarning.value) return
+  renewing = true
+  try {
+    const result = await fetchClient<{ expiresAtUtc: string }>('/api/pricing/operations-reviews/' + current.reviewId + '/heartbeat',
+      { method: 'POST', body: { token: current.token } })
+    if (lease.value?.token === current.token) lease.value = { ...current, expiresAtUtc: result.expiresAtUtc }
+  } catch {
+    if (lease.value?.token === current.token) leaseWarning.value = 'Se perdió la reserva. Recupérela antes de guardar.'
+  } finally { renewing = false }
+}
+async function setOperationsWorkStatus(workStatus: 'Working' | 'RequestedFromProvider') {
+  const current = lease.value
+  if (!current || !validLease.value || !selected.value) return
+  try {
+    const result = await fetchClient<{ workStatus: 'Working' | 'RequestedFromProvider'; version: number }>(
+      '/api/pricing/operations-reviews/' + current.reviewId + '/work-status', { method: 'PATCH', body: { token: current.token, workStatus } })
+    if (selected.value?.id === current.reviewId && lease.value?.token === current.token)
+      selected.value = { ...selected.value, workStatus: result.workStatus, version: result.version }
+  } catch (cause) { toast.backendError(cause, 'No se pudo actualizar el estado de trabajo.') }
+}
 const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | null>(null)
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
@@ -136,6 +213,7 @@ async function loadCurrencies() {
 function openWizard() {
   const review = selected.value
   if (!review || !canEditReview(review)) return
+  if (!validLease.value) { void claimReview(); return }
   showWizard.value = true
 }
 const reason = ref('')
@@ -209,23 +287,26 @@ async function load() {
 }
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
+  if (selected.value?.id !== review.id) clearLocalLease()
   selected.value = review
-  showWizard.value = canEditReview(review) && !hasSavedRevision(review)
+  showWizard.value = false
   pendingSavedRevision.value = null
   decision.value = ''
   reason.value = ''
   error.value = ''
+  if (canEditReview(review)) void claimReview()
 }
 async function handoffSavedRevision() {
   const review = selected.value
   const saved = pendingSavedRevision.value
-  if (!review || !saved || saving.value || saved.rateId !== review.acceptedOptionId) return
+  if (!review || !saved || saving.value || saved.rateId !== review.acceptedOptionId || !validLease.value || !lease.value) return
+  const token = lease.value.token
   saving.value = true
   error.value = ''
   try {
     const result = await fetchClient<{ caseId: string; status: string }>(
       `/api/pricing/operations-reviews/${review.id}/revision-saved`,
-      { method: 'POST', body: saved })
+      { method: 'POST', body: saved, headers: { 'X-Rate-Request-Lease': token } })
     if (selected.value?.id !== review.id) return
     if (result.caseId !== review.caseId) throw new Error('El trámite devuelto no coincide con la solicitud.')
     toast.success('Revisión guardada', 'Operations verificará los costos contra los importes registrados en el trámite.')
@@ -244,7 +325,7 @@ function onOperationsRevisionSaved(result: { rateId: string; revisionNumber: num
 }
 async function recoverExistingRevision() {
   const review = selected.value
-  if (!review?.acceptedOptionId || !canEditReview(review) || saving.value) return
+  if (!review?.acceptedOptionId || !canEditReview(review) || saving.value || !validLease.value) return
   saving.value = true
   error.value = ''
   try {
@@ -290,20 +371,26 @@ useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refre
   isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
 function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
+  leaseTimer = window.setInterval(() => void renewReviewLease(), 30000)
   window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.addEventListener('focus', recoverReviews)
 })
 onBeforeUnmount(() => {
+  clearLocalLease()
+  if (leaseTimer) window.clearInterval(leaseTimer)
   ++loadSequence
   window.removeEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.removeEventListener('focus', recoverReviews)
 })
 watch([() => auth.userId, canReview, targetReviewId], () => {
+  clearLocalLease()
   showWizard.value = false; selected.value = null; pendingSavedRevision.value = null; rows.value = []; total.value = 0; page.value = 1
   currencyLabels.value = {}; void loadCurrencies()
   autoOpenReviewId = targetReviewId.value; void load()
 }, { immediate: true })
-watch(selected, (current, previous) => { if (!current && previous && !saving.value) void load() })
+watch(selected, (current, previous) => {
+  if (!current && previous) { clearLocalLease(); if (!saving.value) void load() }
+})
 </script>
 
 <template>
@@ -312,8 +399,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
-        <DhButton v-if="selected && canEditReview(selected) && !pendingSavedRevision && !hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
-        <DhButton v-if="showWizard && selected" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
+
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
       </template>
     </DhPageHeader>
@@ -345,6 +431,18 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       </div>
     </DhCard>
     <template v-if="selected">
+      <div v-if="isQuoteModification(selected)" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
+        <div>
+          <p class="text-sm font-black">{{ validLease ? 'Solicitud reservada para ' + lease?.ownerName : claiming ? 'Reservando solicitud…' : 'Atención de la solicitud' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Límite SLA: {{ date(selected.dueAtUtc) }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'Working' ? 'primary' : 'secondary'" label="Trabajando" @click="setOperationsWorkStatus('Working')" />
+          <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'RequestedFromProvider' ? 'primary' : 'secondary'" label="Solicitado a proveedor" @click="setOperationsWorkStatus('RequestedFromProvider')" />
+          <DhButton v-if="canEditReview(selected) && !validLease" size="sm" :loading="claiming" label="Tomar solicitud" @click="claimReview" />
+        </div>
+        <p v-if="leaseWarning" role="alert" class="w-full text-sm text-amber-600 dark:text-amber-300">{{ leaseWarning }}</p>
+      </div>
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
         :equipment-label="originalReference?.equipmentLabel || ''"
@@ -383,42 +481,22 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
           <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
         </template>
       </PricingSellerHandoffPreview>
-      <section v-if="isQuoteModification(selected) && showWizard" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
+      <section v-if="isQuoteModification(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
         <div class="min-w-0">
-          <p class="text-sm font-black">Continuar modificación · {{ selected.quoNumber || 'QUO vinculada' }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Compare los cambios en el wizard y guarde la nueva revisión. Operations verificará los costos automáticamente.</p>
+          <p class="text-sm font-black">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Continuar modificación · ' + (selected.quoNumber || 'QUO vinculada') }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los costos de la revisión guardada.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Reintente la conciliación.' : 'Revise los cambios y guarde la tarifa para sincronizar el trámite.' }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <DhButton v-if="canEditReview(selected) && !pendingSavedRevision && !hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
-          <DhButton variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
-          <DhButton label="Volver al dashboard" variant="secondary" @click="router.push('/home')" />
+          <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Reintentar conciliación" @click="handoffSavedRevision" />
+          <DhButton v-else-if="validLease && hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Reintentar conciliación" @click="recoverExistingRevision" />
+          <DhButton v-if="canEditReview(selected) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Continuar modificación" @click="openWizard" />
+          <DhButton v-if="showWizard" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
+          <DhButton variant="secondary" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
+          <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
-      <DhCard v-if="pendingSavedRevision" title="Revisión guardada" subtitle="No guarde nuevamente la QUO. La conciliación de Operations es una acción recuperable.">
-        <div class="flex flex-wrap items-center gap-3">
-          <DhBadge variant="warning">Revisión {{ pendingSavedRevision.revisionNumber }} · verificar costos</DhBadge>
-          <DhButton :loading="saving" label="Reintentar conciliación" @click="handoffSavedRevision" />
-          <DhButton variant="secondary" :disabled="saving" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
-        </div>
-      </DhCard>
-      <DhCard v-else-if="isQuoteModification(selected) && !showWizard && hasSavedRevision(selected)" title="Modificación guardada" subtitle="La revisión existente se utiliza para conciliar Operations. No se necesita otra decisión ni guardar nuevamente.">
-        <p class="text-sm">{{ selected.decisionReason }}</p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <DhButton v-if="canEditReview(selected)" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
-          <DhButton variant="secondary" :disabled="saving" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
-          <DhButton v-if="canEditReview(selected)" variant="secondary" :disabled="saving" label="Editar si aún hay diferencias" @click="openWizard" />
-        </div>
-      </DhCard>
-      <DhCard v-else-if="isQuoteModification(selected) && !showWizard" :title="selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Modificación de la QUO'" :subtitle="selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los costos de la revisión guardada.' : 'Guarde la modificación para conciliar automáticamente el trámite.'">
-        <div class="flex flex-wrap gap-2">
-          <DhButton v-if="selected.acceptedOptionId" variant="secondary" label="Consultar QUO" @click="router.push({ name: 'pricing-rate-wizard', params: { rateId: selected.acceptedOptionId }, query: { mode: 'view' } })" />
-          <DhButton v-if="canEditReview(selected)" label="Continuar modificación" @click="openWizard" />
-          <DhButton v-if="selected.status === 'RESOLVED_MODIFIED'" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
-        </div>
-        <p v-if="canEditReview(selected)" class="mt-3 text-xs text-[var(--dh-text-muted)]">Guardar envía automáticamente la revisión a Operations y regresa al trámite. No requiere otra decisión ni una nueva aceptación del cliente.</p>
-      </DhCard>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-lease-valid="validLease" @operations-revision-saved="onOperationsRevisionSaved" />
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
