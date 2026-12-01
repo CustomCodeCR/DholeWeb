@@ -333,7 +333,7 @@ async function requestQuoteLink() {
     if (caseId.value !== detail.id) return
     quoteLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada; pendiente de confirmación de Pricing.'
     quoteSelection.value = ''; quoteCandidates.value = []
-    await load()
+    await load(true)
   } catch { quoteLinkError.value = 'No se pudo registrar el vínculo. Verifica los permisos y actualiza el expediente.' }
   finally { quoteLinkBusy.value = false }
 }
@@ -391,7 +391,7 @@ async function savePickupCost() {
       reason: pickupReason.value.trim() })
     if (caseId.value !== draft.caseId) return
     pickupOpen.value = false; pickupDraft.value = null
-    await load()
+    await load(true)
     if (caseId.value === draft.caseId) checkMessage.value = 'Costo de recolecta guardado. Inclúyalo en la solicitud de modificación a Pricing.'
   } catch (cause) {
     if (caseId.value === draft.caseId) pickupError.value = cause instanceof Error ? cause.message : 'No se pudo guardar la recolecta.'
@@ -424,7 +424,7 @@ async function saveCostCheck() {
       reason: draft.status === 'CHANGED' ? checkReason.value.trim() : null })
     if (caseId.value !== draft.caseId) return
     checkDraft.value = null
-    await load()
+    await load(true)
     if (caseId.value === draft.caseId) checkMessage.value = 'Validación guardada. La QUO original no cambió.'
   } catch (cause) {
     if (caseId.value === draft.caseId) checkError.value = cause instanceof Error ? cause.message : 'No se pudo guardar. Actualiza el expediente e inténtalo nuevamente.'
@@ -486,12 +486,15 @@ const quoteFields = computed(() => [
   ['POL · Origen', 'pol'], ['POE · Entrada', 'poe'], ['POD · Destino', 'pod'],
   ['Naviera', 'carrierReference'], ['Agente / co-loader', 'agentReference'],
   ['Agente de consolidación', 'lclGroupAgentReference'], ['Merchant', 'merchantReference'],
-  ['Dirección de recolecta', 'pickupAddress'], ['Ruta de naviera', 'carrierRoute'], ['Descripción de mercancía', 'cargoDescription'],
+  ['Dirección de recolecta', 'pickupAddress'], ['Dirección de entrega', 'destinationAddress'],
+  ['Ruta de naviera', 'carrierRoute'], ['Comentarios de naviera', 'carrierComments'], ['Descripción de mercancía', 'cargoDescription'],
+  ['Número de consolidado', 'consolidationNumber'], ['Bultos', 'packageCount'], ['Paletas', 'palletCount'],
+  ['Cantidad cobrable', 'chargeableQuantity'], ['Sobrepeso', 'overweight'],
+  ['Código POL', 'polCode'], ['Código POE', 'poeCode'], ['Código POD', 'podCode'],
   ['Tránsito cotizado', 'transitTime'], ['Días libres', 'freeDays'],
   ['Válida desde', 'validFrom'], ['Válida hasta', 'validTo'], ['Referencias', 'quoteReferences'],
 ].map(([label, key]) => ({ label: label!, value: openingField(key!, quoteData.value) || 'No registrado en la QUO' })))
-const quoteServices = computed(() => Array.isArray(quoteData.value.services)
-  ? quoteData.value.services.map(x => readable(x)).filter(Boolean) : [])
+const quoteServices = computed(() => serviceLabels(quoteData.value))
 const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
   ? quoteData.value.equipment.map(x => {
       const item = x as Record<string, unknown>
@@ -645,7 +648,7 @@ async function saveOriginPlanning() {
     const patch = buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
       detail.version, detail.modalityCode, originHasShippingReferences.value)
     await operationsApi.updateOriginPlanning(detail.id, patch)
-    if (caseId.value === detail.id) { await load(); message.value = 'Planificación de Origen actualizada.' }
+    if (caseId.value === detail.id) { await load(true); message.value = 'Planificación de Origen actualizada.' }
   } catch (cause) {
     if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; originPlanningStale.value = true }
   } finally { originPlanningSaving.value = false }
@@ -677,7 +680,7 @@ async function confirmOriginWeight() {
   try {
     await operationsApi.confirmOriginWeight(detail.id, { expectedVersion: detail.version, value: Number(originWeightValue.value), unit: originWeightUnit.value })
     if (caseId.value !== detail.id) return
-    await load()
+    await load(true)
     message.value = 'Peso real confirmado. El peso estimado se conserva.'
   } catch (cause) {
     if (caseId.value === detail.id) {
@@ -871,7 +874,7 @@ async function saveLegEstimates() {
     await operationsApi.updateLegEstimates(id, draft.legId, patch)
     if (caseId.value !== id || auth.userId !== actor) return
     legDraft.value = null
-    await load()
+    await load(true)
     message.value = 'Estimaciones del tramo guardadas y auditadas.'
   } catch {
     if (caseId.value === id && auth.userId === actor) {
@@ -980,7 +983,7 @@ async function leaveApprovedCase() {
   workspaceTabs.closeTab(key)
   await router.replace({ path: '/operations/cases' })
 }
-async function load(quiet = false) {
+async function load(quiet = Boolean(record.value)) {
   if (!caseId.value || leaving) return
   const current = ++sequence
   if (!quiet || !record.value) loading.value = true
@@ -1154,7 +1157,7 @@ async function saveEdit() {
       originCountryCode: edit.value.originCountryCode?.trim().toUpperCase() || null,
       destinationCountryCode: edit.value.destinationCountryCode?.trim().toUpperCase() || null,
     })
-    await load()
+    await load(true)
     message.value = 'Cambios de Aperturas guardados y auditados correctamente.'
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'No se pudo actualizar el expediente. Actualice antes de volver a intentarlo.'
@@ -1166,7 +1169,7 @@ async function saveOriginStatus() {
   error.value = ''
   try {
     await operationsApi.updateOriginStatus(record.value.id, originStatus.value, origin.value.progress?.version ?? 0)
-    await load()
+    await load(true)
     message.value = 'Estado de Coordinación Origen actualizado y auditado.'
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'No se pudo guardar el estado de Origen.'
@@ -1199,7 +1202,7 @@ async function requestCommercialReview() {
     })
     if (caseId.value !== id) return
     reviewComment.value = ''
-    await load()
+    await load(true)
     message.value = 'Diferencias registradas; solicitud registrada para envío a Pricing.'
   } catch (cause) {
     if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo enviar la revisión. Actualice y verifique las diferencias.'
@@ -1366,9 +1369,9 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       <strong>Revisión comercial pendiente:</strong> {{ pendingCommercialAlerts.length }} servicio(s) o diferencia(s) requieren seguimiento en Pricing.
       <span class="ml-2">La QUO original permanece sin modificaciones.</span>
     </div>
-    <div v-if="loading" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
+    <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
-    <template v-if="record && workspace && !loading">
+    <template v-if="record && workspace">
       <DhCard v-if="returnedPricingReviewId && auth.hasScope('operations.cost.read')" padding="sm" title="Resultado de la modificación de Pricing">
         <div class="flex flex-wrap items-center justify-between gap-3" role="status">
           <div>
@@ -1418,7 +1421,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         :case-id="record.id"
         :version="record.version"
         :can-edit="canEditSummary"
-        @updated="load"
+        @updated="load(true)"
         @approved="leaveApprovedCase"
       />
       <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
@@ -1716,7 +1719,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <p class="mb-2 text-sm font-semibold">Mercancía y equipos cotizados</p>
-                <p class="text-sm">{{ readable(quoteData.packageCount) || '—' }} bultos · {{ readable(quoteData.weightValue) || '—' }} kg · {{ readable(quoteData.volumeValue) || '—' }} CBM</p>
+                <p class="text-sm">{{ readable(quoteData.packageCount) || '—' }} bultos · {{ readable(quoteData.weightValue) || '—' }} {{ readable(quoteData.weightUnit) || 'kg' }} · {{ readable(quoteData.volumeValue) || '—' }} {{ readable(quoteData.volumeUnit) || 'CBM' }}</p>
                 <p v-if="quoteEquipment.length" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ quoteEquipment.join(' · ') }}</p>
               </div>
               <div>
