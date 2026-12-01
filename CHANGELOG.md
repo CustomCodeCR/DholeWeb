@@ -1,3 +1,7 @@
+## [1.162.3] - 2026-12-01
+
+- Synchronize the shared ecosystem version with DholeSystem for hosted-build deployment optimization; no UI or business behavior changes.
+
 ## [1.162.2] - 2026-12-01
 
 - Route staging/production jobs to dedicated runner labels, coordinate shared host deployment leases and remove per-deploy image pruning. Preserve health checks, migrations and realtime contracts. Synchronize release registry.
