@@ -1,3 +1,7 @@
+## [1.160.1] - 2026-12-01
+
+- Preserve hosted builds and exact SHA-verified Docker image transfer; bound download to two one-minute attempts with clean retry. Record queue-inclusive 300-second SLO and retain the new Analytics report designer.
+
 ## [1.160.0] - 2026-12-01
 
 - Expand Analytics with commercial and operational Pricing data, per-widget filters, ranking, titles, line and doughnut charts, responsive grid sizes and separated reading/editing modes. Candidate pending CI and staging.
