@@ -21,6 +21,7 @@ env:
 
 jobs:
   prepare:
+    if: github.ref == 'refs/heads/master'
     runs-on: dhole-production
     outputs:
       api_url: ${{ steps.config.outputs.api_url }}
@@ -130,6 +131,7 @@ jobs:
           retention-days: 3
           overwrite: true
   deploy:
+    if: github.ref == 'refs/heads/master'
     needs: build
     # Every push to master deploys; CI and staging gate the merge.
     runs-on: dhole-production
