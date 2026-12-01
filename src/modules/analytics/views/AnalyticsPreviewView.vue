@@ -47,7 +47,7 @@ const filterValues=(w:Widget)=>w.filterGroup?filterOptions(w.metric,w.filterGrou
 const orderChoices=computed(()=>['label','desc','asc'].map(value=>({value,label:t('analyticsBuilder.sorts.'+value)})))
 const limitChoices=[10,20,50,100,500].map(value=>({value:String(value),label:String(value)}))
 const sizes=computed(()=>['compact','small','medium','wide'].map(value=>({value,label:t('analyticsBuilder.sizes.'+value)})))
-const invalid=computed(()=>workspace.value.document.dashboards.some(d=>!d.name.trim()||Boolean(d.from&&d.to&&d.from>d.to)))
+const invalid=computed(()=>workspace.value.document.dashboards.some(d=>!d.name.trim()||Boolean(d.from&&d.to&&d.from>d.to)||d.widgets.some(w=>w.query?.measures.some(m=>!m.label.trim()||m.label.length>120||!m.expression.trim()||m.expression.length>4096))))
 function resetStudio(){++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear()}
 async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value=false;catalog.value=[];if(!loaded.value||!has('analytics.datasource.query'))return;try{const list=await loadStudioCatalog();if(seq===catalogGeneration)catalog.value=list}catch{if(seq===catalogGeneration)catalogError.value=true}}
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
@@ -105,7 +105,8 @@ const filterDraft=ref<Record<string,WidgetGroup>>({})
 const measureDraft=ref<Record<string,string>>({})
 const fieldOptions=(w:Widget)=>datasetFor(w)?.fields.map(f=>({value:f.key,label:localized(f)+' · '+f.key}))??[]
 const measureFields=(w:Widget)=>[{value:'',label:t('analyticsBuilder.studio.records')},...fieldOptions(w)]
-const fieldFor=(w:Widget,index:number)=>datasetFor(w)?.fields.find(f=>f.key===measureDraft.value[w.id+':'+index])
+const measureFieldKey=(w:Widget,index:number)=>measureDraft.value[w.id+':'+index]??(/^(?:COUNT|COUNT_DISTINCT|SUM|AVG|MIN|MAX|MEDIAN)\(([A-Za-z_][A-Za-z_0-9]*)\)$/.exec(w.query?.measures[index]?.expression??'')?.[1]??'')
+const fieldFor=(w:Widget,index:number)=>datasetFor(w)?.fields.find(f=>f.key===measureFieldKey(w,index))
 const operationOptions=(w:Widget,index:number)=>aggregationOptions(fieldFor(w,index)).map(value=>({value,label:t('analyticsBuilder.studio.operations.'+value)}))
 function setMeasure(w:Widget,index:number,op:Aggregation){
   if(!canEdit.value||!w.query)return
@@ -179,7 +180,7 @@ function renderCharts(){
     if(w.query){const r=studioResults.value[w.id];if(!r||!r.rows.length||w.kind==='doughnut'&&r.rows.some(row=>(row.values[0]??0)<0))continue;const type=w.kind==='line'?'line':w.kind==='doughnut'?'doughnut':'bar';charts.set(w.id,new Chart(canvas,{type,data:{labels:r.rows.map(row=>row.label),datasets:r.labels.map((label,i)=>({label:label+(r.units[i]?' · '+r.units[i]:''),data:r.rows.map(row=>row.values[i]??null),borderColor:palette[i%Math.max(palette.length,1)]||primary,backgroundColor:type==='doughnut'?r.rows.map((_,j)=>palette[j%Math.max(palette.length,1)]||primary):palette[i%Math.max(palette.length,1)]||primary}))},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:getComputedStyle(canvas).color}}}}}));continue}
     const values=rows.map(row=>row.value)
     if(!rows.length||w.kind==='doughnut'&&values.some(v=>v!==null&&v<0))continue
-    charts.set(w.id,new Chart(canvas,{type:w.kind,data:{labels:rows.map(r=>r.label),datasets:[{label:w.title||nameOf(w.metric),data:values,borderColor:primary,backgroundColor:w.kind==='doughnut'?rows.map((_,i)=>palette[i%Math.max(palette.length,1)]||primary):primary}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:w.kind==='doughnut',labels:{color:getComputedStyle(canvas).color}}},...(w.kind==='line'?{scales:{x:{ticks:{color:getComputedStyle(canvas).color}},y:{ticks:{color:getComputedStyle(canvas).color}}}}:{})}}))
+    charts.set(w.id,new Chart(canvas,{type:w.kind==='line'?'line':'doughnut',data:{labels:rows.map(r=>r.label),datasets:[{label:w.title||nameOf(w.metric),data:values,borderColor:primary,backgroundColor:w.kind==='doughnut'?rows.map((_,i)=>palette[i%Math.max(palette.length,1)]||primary):primary}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:w.kind==='doughnut',labels:{color:getComputedStyle(canvas).color}}},...(w.kind==='line'?{scales:{x:{ticks:{color:getComputedStyle(canvas).color}},y:{ticks:{color:getComputedStyle(canvas).color}}}}:{})}}))
   }
 }
 watch([visibleWidgets,price,report,counts,studioResults,activeId,()=>dashboard.value?.from,()=>dashboard.value?.to,editing,locale],()=>{void nextTick().then(renderCharts)},{deep:true,flush:'post'})
@@ -257,7 +258,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
                         <DhMultiSelect :model-value="w.query.dimensions" :options="fieldOptions(w)" :label="t('analyticsBuilder.studio.dimensions')" @update:model-value="setDimensions(w,$event)"/>
                         <DhCard v-for="(m,i) in w.query.measures" :key="i" padding="sm">
                           <div class="grid gap-2 sm:grid-cols-2">
-                            <DhSelect searchable :model-value="measureDraft[w.id+':'+i]||''" :options="measureFields(w)" :label="t('analyticsBuilder.studio.field')" @update:model-value="measureDraft[w.id+':'+i]=String($event);setMeasure(w,i,'COUNT')"/>
+                            <DhSelect searchable :model-value="measureFieldKey(w,i)" :options="measureFields(w)" :label="t('analyticsBuilder.studio.field')" @update:model-value="measureDraft[w.id+':'+i]=String($event);setMeasure(w,i,'COUNT')"/>
                             <DhSelect :model-value="m.expression.split('(')[0]||''" :options="operationOptions(w,i)" :label="t('analyticsBuilder.studio.aggregation')" @update:model-value="setMeasure(w,i,$event as Aggregation)"/>
                             <DhInput :model-value="m.label" :label="t('analyticsBuilder.widgetTitle')" @update:model-value="updateMeasure(w,i,'label',$event)"/>
                             <DhInput :model-value="m.expression" :disabled="!has('analytics.formula.create')" :label="t('analyticsBuilder.studio.formula')" @update:model-value="updateMeasure(w,i,'expression',$event)"/>
