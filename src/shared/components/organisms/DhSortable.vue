@@ -11,6 +11,7 @@ export interface DhSortableItem {
 const props = defineProps<{
   modelValue: DhSortableItem[]
   itemLabel?: (item: DhSortableItem, index: number) => string
+  layout?: 'list' | 'grid'
 }>()
 
 const emit = defineEmits<{
@@ -78,7 +79,7 @@ function onKeydown(index: number, event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="min-w-0 space-y-2">
+  <div class="min-w-0" :class="layout === 'grid' ? 'grid gap-3 lg:grid-cols-2' : 'space-y-2'">
     <slot name="before" :items="modelValue" />
 
     <template v-for="(item, index) in modelValue" :key="item.id">
@@ -91,6 +92,7 @@ function onKeydown(index: number, event: KeyboardEvent) {
           overIndex === index ? 'border-[var(--dh-primary)] dh-bg-primary-soft' : 'border-[var(--dh-border)]',
           draggingIndex === index && 'opacity-50',
           item.disabled && 'opacity-50',
+          layout === 'grid' && item.size === 'wide' && 'lg:col-span-2',
         ]"
         @dragstart="onDragStart(index, $event)"
         @dragend="onDragEnd"

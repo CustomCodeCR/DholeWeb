@@ -1,3 +1,7 @@
+## [1.159.0] - 2026-12-01
+
+- Replace Analytics formula lab with personal dashboard builder: authorized Pricing, Operations, CRM and SRM indicators, drag/drop and keyboard reorder, bar/table visualizations, date filters, server autosave and realtime invalidation. Reuse DH components; no source records persisted in layouts.
+
 ## [1.158.1] - 2026-12-01
 
 - Fix the actual MainLayout sidebar and command palette to expose the permission-gated Analytics preview. Register Analytics health monitoring through Gateway; localize labels and add regression tests.
