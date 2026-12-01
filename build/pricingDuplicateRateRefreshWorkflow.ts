@@ -178,8 +178,8 @@ async function saveRate() {
 
   code = replaceOne(
     code,
-    `      await PricingService.updateRate(editingRate.value.id, updatePayload)`,
-    `      await PricingService.updateRate(editingRate.value.id, updatePayload)\n      if (refreshingDuplicatedRate.value) {\n        const { duplicateReview: _duplicateReview, duplicateFrom: _duplicateFrom, validFrom: _validFrom, validTo: _validTo, ...remainingQuery } = route.query\n        await router.replace({\n          name: 'pricing-rate-wizard',\n          params: { rateId: editingRate.value.id },\n          query: remainingQuery,\n        })\n      }`,
+    `      await PricingService.updateRate(editingRate.value.id, updatePayload, props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined)`,
+    `      await PricingService.updateRate(editingRate.value.id, updatePayload, props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined)\n      if (refreshingDuplicatedRate.value) {\n        const { duplicateReview: _duplicateReview, duplicateFrom: _duplicateFrom, validFrom: _validFrom, validTo: _validTo, ...remainingQuery } = route.query\n        await router.replace({\n          name: 'pricing-rate-wizard',\n          params: { rateId: editingRate.value.id },\n          query: remainingQuery,\n        })\n      }`,
     'duplicate review query cleanup',
   )
 
