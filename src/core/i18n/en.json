@@ -2331,7 +2331,8 @@
       "crm": "CRM",
       "srm": "Suppliers · SRM",
       "requests": "Pricing · Requests and SLA",
-      "pending": "Sales · Follow-up"
+      "pending": "Sales · Follow-up",
+      "studio": "Dynamic datasets"
     },
     "metrics": {
       "pricing_sales_count": "Accepted sales",
@@ -2386,6 +2387,35 @@
       "label": "Label",
       "asc": "Low to high",
       "desc": "High to low"
+    },
+    "studio": {
+      "title": "Custom query",
+      "library": "Data sources and fields",
+      "hint": "Drag a dataset and build your own calculations. Legacy indicators remain available.",
+      "fields": "{count} available fields",
+      "catalogError": "Could not load the dynamic catalog.",
+      "records": "Record count",
+      "dimensions": "Dimensions (up to 3)",
+      "field": "Data field",
+      "aggregation": "Aggregation",
+      "formula": "Formula",
+      "addMeasure": "Add measure",
+      "addFilter": "Add filter",
+      "run": "Run query",
+      "runHint": "Configure fields and run the query.",
+      "queryError": "Query unavailable. Partial results are not displayed.",
+      "coverage": "{matched} matching records out of {total} queried",
+      "limited": "Group limit applied",
+      "formulaHint": "Formulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Use field identifiers from the selector. Filters are exact matches.",
+      "operations": {
+        "COUNT": "Count",
+        "COUNT_DISTINCT": "Distinct count",
+        "SUM": "Sum",
+        "AVG": "Average",
+        "MIN": "Minimum",
+        "MAX": "Maximum",
+        "MEDIAN": "Median"
+      }
     }
   }
 }
