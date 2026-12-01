@@ -2431,6 +2431,21 @@
       "disableComparison": "Disable comparison",
       "previous": "Previous period",
       "snapshot": "Current snapshot, independent of dashboard dates."
-    }
+    },
+    "sharedLibrary": "Dashboard library",
+    "libraryError": "Dashboard library operation failed.",
+    "publishTemplate": "Share template",
+    "shareNotice": "A copy of the saved configuration is shared without data, literal filters or custom formulas. Non-standard measures are replaced by counts. Recipients query with their own permissions.",
+    "shareUser": "User",
+    "shareRole": "Role",
+    "userIdentifier": "User identifier",
+    "roleIdentifier": "Exact role name",
+    "availableTemplates": "Available templates",
+    "copy": "Copy to my dashboards",
+    "revoke": "Revoke",
+    "revisionHistory": "Revision history",
+    "setHome": "Use as home",
+    "unsetHome": "Remove from home",
+    "standardHome": "View role dashboard"
   }
 }

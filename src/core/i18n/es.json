@@ -2432,6 +2432,21 @@
       "disableComparison": "Quitar comparación",
       "previous": "Período anterior",
       "snapshot": "Estado actual, independiente del rango de fechas."
-    }
+    },
+    "sharedLibrary": "Biblioteca de dashboards",
+    "libraryError": "No se pudo completar la operación de biblioteca.",
+    "publishTemplate": "Compartir plantilla",
+    "shareNotice": "Se comparte una copia de la configuración guardada, sin datos, filtros literales ni fórmulas personalizadas. Los cálculos no estándar se sustituyen por conteo. El destinatario consulta con sus propios permisos.",
+    "shareUser": "Usuario",
+    "shareRole": "Rol",
+    "userIdentifier": "Identificador de usuario",
+    "roleIdentifier": "Nombre exacto del rol",
+    "availableTemplates": "Plantillas disponibles",
+    "copy": "Copiar a mis dashboards",
+    "revoke": "Revocar",
+    "revisionHistory": "Historial de versiones",
+    "setHome": "Usar como inicio",
+    "unsetHome": "Quitar de inicio",
+    "standardHome": "Ver dashboard por rol"
   }
 }

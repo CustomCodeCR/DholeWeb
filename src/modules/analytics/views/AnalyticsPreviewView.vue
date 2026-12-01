@@ -11,13 +11,17 @@ import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { createUuid } from '@/core/utils/id'
 import { downloadExcelWorkbook } from '@/core/utils/excel'
-import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
-import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery } from '../services/analyticsApi'
+import { UsersService } from '@/core/services/usersService'
+import { RolesService } from '@/core/services/rolesService'
+import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard } from '../model/dashboardModel'
+import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate } from '../services/analyticsApi'
 import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
+const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
 const workspace=ref<Workspace>({revision:0,document:{dashboards:[]}})
+const libraryOpen=ref(false),libraryBusy=ref(false),libraryError=ref(''),libraryItems=ref<SharedDashboard[]>([]),historyItems=ref<WorkspaceRevision[]>([]),selectedRevision=ref(''),revisionDashboards=ref<Dashboard[]>([]),audienceKind=ref<'user'|'role'>('user'),audience=ref(''),audienceOptions=ref<{value:string;label:string}[]>([]),libraryGeneration=ref(0)
 const activeId=ref(''), selectedId=ref<string|null>(null), pendingDeleteId=ref<string|null>(null)
 const loaded=ref(false), loading=ref(false), saving=ref(false), dirty=ref(false), error=ref(''), conflict=ref(false)
 const catalog=ref<StudioDataset[]>([]), catalogError=ref(false), studioResults=ref<Record<string,StudioResult>>({}), studioErrors=ref<Record<string,string>>({}), studioLoading=ref<Record<string,boolean>>({})
@@ -55,11 +59,11 @@ async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
 function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
 async function openWorkspace(){
-  const seq=++identity;++dataGeneration;clearTimer();resetStudio()
+  const seq=++identity;++dataGeneration;clearTimer();resetStudio();libraryOpen.value=false;libraryItems.value=[];historyItems.value=[];revisionDashboards.value=[];audience.value='';audienceOptions.value=[];++libraryGeneration.value
   workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;pendingDeleteId.value=null;loaded.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;report.value=null;counts.value={};failed.value=[];dataBusy.value=false;editing.value=false;inspectorId.value=null
   if(!auth.userId||!has('analytics.dashboard.view'))return
   loading.value=true
-  try{const r=await loadWorkspace();if(seq!==identity)return;workspace.value=r;activeId.value=r.document.dashboards[0]?.id??'';loaded.value=true;await refreshCatalog();if(seq===identity)void refreshData()}
+  try{const r=await loadWorkspace();if(seq!==identity)return;workspace.value=r;activeId.value=r.document.homeDashboardId??r.document.dashboards[0]?.id??'';loaded.value=true;await refreshCatalog();if(seq===identity)void refreshData()}
   catch{if(seq===identity)error.value=t('analyticsBuilder.loadError')}
   finally{if(seq===identity)loading.value=false}
 }
@@ -81,8 +85,42 @@ function createDashboard(){
 function deleteDashboard(){
   if(!canDelete.value||!pendingDeleteId.value||pendingDeleteId.value!==activeId.value)return
   pendingDeleteId.value=null
+  if(workspace.value.document.homeDashboardId===activeId.value)workspace.value.document.homeDashboardId=null
   workspace.value.document.dashboards=workspace.value.document.dashboards.filter(d=>d.id!==activeId.value)
   activeId.value=workspace.value.document.dashboards[0]?.id??'';changed()
+}
+function setHome(){if(!dashboard.value||!loaded.value)return;workspace.value.document.homeDashboardId=workspace.value.document.homeDashboardId===dashboard.value.id?null:dashboard.value.id;changed()}
+async function openLibrary(){libraryOpen.value=true;selectedRevision.value='';revisionDashboards.value=[];await refreshLibrary();if(libraryOpen.value)void loadAudience()}
+async function refreshLibrary(){
+ const seq=++libraryGeneration.value,owner=identity;libraryBusy.value=true;libraryError.value=''
+ try{const [items,history]=await Promise.all([loadLibrary(),loadHistory()]);if(seq!==libraryGeneration.value||owner!==identity)return;libraryItems.value=items;historyItems.value=history}
+ catch{if(seq===libraryGeneration.value&&owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}
+ finally{if(seq===libraryGeneration.value&&owner===identity)libraryBusy.value=false}
+}
+async function loadAudience(){
+ const owner=identity,kind=audienceKind.value;audience.value='';audienceOptions.value=[]
+ try{if(kind==='user'&&has('auth.users.view')){
+ const users=await UsersService.browse({pageNumber:1,pageSize:100,isActive:true});if(identity===owner&&audienceKind.value===kind)audienceOptions.value=users.map(u=>({value:u.id,label:u.displayName||u.userName}))
+ }else if(kind==='role'&&has('auth.roles.view')){
+ const roles=await RolesService.select();if(identity===owner&&audienceKind.value===kind)audienceOptions.value=roles.map(r=>({value:r.name,label:r.name}))
+ }}catch{/* Authorized directory may be unavailable; explicit identifier fallback. */}
+}
+async function publish(){
+ if(!dashboard.value||dirty.value||saving.value||!has('analytics.dashboard.share')||!audience.value.trim()||libraryBusy.value)return
+ const owner=identity;libraryBusy.value=true;libraryError.value=''
+ try{await publishTemplate(dashboard.value.id,audienceKind.value,audience.value.trim());if(owner===identity){audience.value='';await refreshLibrary()}}
+ catch{if(owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}
+ finally{if(owner===identity)libraryBusy.value=false}
+}
+async function revoke(id:string){const owner=identity;libraryBusy.value=true;try{await revokeTemplate(id);if(owner===identity)await refreshLibrary()}catch{if(owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}finally{if(owner===identity)libraryBusy.value=false}}
+async function inspectRevision(value:string){
+ selectedRevision.value=value;revisionDashboards.value=[];if(!value)return
+ const owner=identity;try{const result=await loadRevision(Number(value));if(owner===identity&&selectedRevision.value===value)revisionDashboards.value=result.document.dashboards}catch{if(owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}
+}
+function importDashboard(source:Dashboard){
+ if(!canCreate.value||workspace.value.document.dashboards.length>=30)return
+ const d=JSON.parse(JSON.stringify(source)) as Dashboard;d.id=createUuid();d.name=(source.name+' · '+t('analyticsBuilder.copy')).slice(0,120);d.widgets=d.widgets.map(w=>({...w,id:createUuid()}))
+ workspace.value.document.dashboards.push(d);activeId.value=d.id;editing.value=true;libraryOpen.value=false;changed()
 }
 function addMetric(id:string){
   if(!editing.value||!canEdit.value||!dashboard.value||dashboard.value.widgets.length>=40)return
@@ -215,6 +253,7 @@ function renderCharts(){
 }
 watch([visibleWidgets,price,report,counts,studioResults,activeId,()=>dashboard.value?.from,()=>dashboard.value?.to,editing,locale],()=>{void nextTick().then(renderCharts)},{deep:true,flush:'post'})
 watch(()=>auth.userId,()=>{void openWorkspace()})
+watch(()=>props.homeMode,()=>{if(props.homeMode&&workspace.value.document.homeDashboardId)activeId.value=workspace.value.document.homeDashboardId})
 watch(permissionKey,async()=>{resetStudio();await refreshCatalog();void refreshData()})
 watch(activeId,()=>{selectedId.value=null;inspectorId.value=null;filterDraft.value={};measureDraft.value={};pendingDeleteId.value=null;dashboardFilters.value=[];globalField.value='';globalValue.value='';comparePrevious.value=false;void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/pricing','/api/operations','/api/crm','/api/config','/api/auth','/api/auditlogs','/api/storage','/api/notifications','/api/data-extraction','/api/ai'],refresh:refreshData})
@@ -227,6 +266,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
   <section class="flex min-w-0 flex-col gap-4">
     <DhPageHeader :title="t('analyticsBuilder.title')" :subtitle="t('analyticsBuilder.subtitle')" :icon="LayoutDashboard" hide-excel-export>
       <template #actions>
+        <DhButton :label="t('analyticsBuilder.sharedLibrary')" variant="secondary" :disabled="!loaded" @click="openLibrary"/>
         <DhButton :label="t('analyticsBuilder.newDashboard')" :icon="Plus" :disabled="!canCreate" @click="createDashboard"/>
         <DhButton v-if="dashboard&&canEdit" :label="t(editing?'analyticsBuilder.viewMode':'analyticsBuilder.editMode')" variant="secondary" @click="editing=!editing;inspectorId=null"/>
         <DhButton :label="t('analyticsBuilder.save')" :icon="Save" variant="secondary" :disabled="!dirty||conflict||invalid" :loading="saving" @click="save"/>
@@ -247,6 +287,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
           </div>
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p class="text-xs text-[var(--dh-text-muted)]">{{ invalid?t('analyticsBuilder.invalid'):t('analyticsBuilder.dateHint') }} · {{ dirty?t('analyticsBuilder.unsaved'):t('analyticsBuilder.saved') }}</p>
+            <DhButton :label="t(workspace.document.homeDashboardId===dashboard.id?'analyticsBuilder.unsetHome':'analyticsBuilder.setHome')" variant="secondary" size="sm" @click="setHome"/>
             <DhButton v-if="canDelete" :label="t('analyticsBuilder.delete')" :icon="Trash2" variant="danger" size="sm" @click="pendingDeleteId=activeId"/>
           </div>
           <div v-if="globalFields.length" class="mt-3 grid gap-2 sm:grid-cols-3">
@@ -356,6 +397,31 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
         </div>
       </template>
     </template>
+    <DhModal :open="libraryOpen" :title="t('analyticsBuilder.sharedLibrary')" size="xl" surface="solid" @close="libraryOpen=false">
+      <div class="grid gap-4">
+        <p v-if="libraryError" role="alert" class="text-sm text-[var(--dh-text)]">{{libraryError}}</p>
+        <DhCard v-if="dashboard&&has('analytics.dashboard.share')" :title="t('analyticsBuilder.publishTemplate')" padding="sm">
+          <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.shareNotice')}}</p>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <DhSelect :model-value="audienceKind" :options="[{value:'user',label:t('analyticsBuilder.shareUser')},...(has('analytics.dashboard.publish')?[{value:'role',label:t('analyticsBuilder.shareRole')}]:[])]" @update:model-value="audienceKind=$event==='role'?'role':'user';void loadAudience()"/>
+            <DhSelect v-if="audienceOptions.length" searchable :model-value="audience" :options="audienceOptions" @update:model-value="audience=String($event)"/>
+            <DhInput v-else :model-value="audience" :label="t(audienceKind==='user'?'analyticsBuilder.userIdentifier':'analyticsBuilder.roleIdentifier')" @update:model-value="audience=$event"/>
+          </div>
+          <DhButton class="mt-2" :label="t('analyticsBuilder.publishTemplate')" :disabled="dirty||saving||!audience.trim()" :loading="libraryBusy" @click="publish"/>
+        </DhCard>
+        <DhCard :title="t('analyticsBuilder.availableTemplates')" padding="sm">
+          <p v-if="!libraryItems.length" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.noRows')}}</p>
+          <div v-for="item in libraryItems" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div><p class="text-sm font-semibold text-[var(--dh-text)]">{{item.dashboard.name}}</p><p class="text-xs text-[var(--dh-text-muted)]">{{item.dashboard.widgets.length}} · {{t(item.audienceKind==='role'?'analyticsBuilder.shareRole':'analyticsBuilder.shareUser')}}</p></div>
+            <div class="flex gap-2"><DhButton size="sm" variant="secondary" :disabled="!canCreate" :label="t('analyticsBuilder.copy')" @click="importDashboard(item.dashboard)"/><DhButton v-if="item.ownerId===auth.userId" size="sm" variant="danger" :label="t('analyticsBuilder.revoke')" @click="revoke(item.id)"/></div>
+          </div>
+        </DhCard>
+        <DhCard :title="t('analyticsBuilder.revisionHistory')" padding="sm">
+          <DhSelect :model-value="selectedRevision" :options="historyItems.map(r=>({value:String(r.revision),label:'#'+r.revision+' · '+new Date(r.savedAtUtc).toLocaleString(locale)}))" @update:model-value="inspectRevision(String($event))"/>
+          <div v-for="item in revisionDashboards" :key="item.id" class="flex justify-between gap-2 py-2"><span>{{item.name}}</span><DhButton size="sm" variant="secondary" :disabled="!canCreate" :label="t('analyticsBuilder.copy')" @click="importDashboard(item)"/></div>
+        </DhCard>
+      </div>
+    </DhModal>
     <DhModal :open="pendingDeleteId!==null" :title="t('analyticsBuilder.delete')" size="sm" surface="solid" @close="pendingDeleteId=null">
       <p class="text-sm text-[var(--dh-text)]">{{t('analyticsBuilder.confirmDelete')}}</p>
       <template #footer>

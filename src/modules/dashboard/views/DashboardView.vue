@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown } from 'lucide-vue-next'
@@ -19,6 +19,12 @@ import PricingRateRequestsPanel from '@/modules/pricing/components/PricingRateRe
 const { t } = useI18n()
 const authStore = useAuthStore()
 const route = useRoute()
+const AnalyticsHome=defineAsyncComponent(()=>import('@/modules/analytics/views/AnalyticsPreviewView.vue'))
+const showAnalyticsHome=ref(false)
+let homeGeneration=0
+async function resolveAnalyticsHome(){const generation=++homeGeneration;showAnalyticsHome.value=false;if(!authStore.userId||!authStore.hasScope('analytics.dashboard.view'))return;try{const {loadWorkspace}=await import('@/modules/analytics/services/analyticsApi');const workspace=await loadWorkspace();if(generation===homeGeneration)showAnalyticsHome.value=!!workspace.document.homeDashboardId}catch{/* Preserve original role dashboard on failure. */}}
+watch(()=>authStore.userId,()=>{void resolveAnalyticsHome()},{immediate:true})
+onBeforeUnmount(()=>{++homeGeneration})
 const modalStore = useModalStore()
 const toastStore = useToastStore()
 
@@ -216,7 +222,8 @@ const activeDashboardRole = computed<DashboardRole>(() => {
 </script>
 
 <template>
-  <section class="space-y-6">
+  <section v-if="showAnalyticsHome" class="space-y-4"><DhButton variant="secondary" :label="t('analyticsBuilder.standardHome')" @click="showAnalyticsHome=false"/><AnalyticsHome home-mode/></section>
+  <section v-else class="space-y-6">
     <section v-if="activeDashboardRole !== 'operations'" class="dh-glass dh-liquid rounded-3xl px-5 py-5 sm:px-6">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">

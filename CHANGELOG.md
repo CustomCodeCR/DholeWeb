@@ -1,6 +1,6 @@
 ## [1.162.0] - 2026-12-01
 
-- Studio field-level drag-and-drop, up to six dimensions and twelve measures, area/horizontal/stacked charts, pivot display using backend grouping, CSV and Excel export using existing DH utilities. Cross-domain datasets supplied by Analytics; candidate pending CI and staging.
+- Studio field-level drag-and-drop, up to six dimensions and twelve measures, area/horizontal/stacked charts, pivot display using backend grouping, CSV and Excel export using existing DH utilities. Add template library, history copies and saved home preference with role-dashboard fallback. Cross-domain datasets supplied by Analytics; candidate pending CI and staging.
 
 ## [1.161.0] - 2026-12-01
 
