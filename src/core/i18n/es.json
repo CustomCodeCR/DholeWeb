@@ -2480,6 +2480,8 @@
     "closeLive": "Volver a mis dashboards",
     "liveNotice": "Comparte la configuración vigente en modo lectura; los destinatarios consultan con sus propios permisos. Solo fórmulas guiadas sin filtros literales. Los títulos de widgets se ocultan. Si la configuración deja de ser compatible, se suspende el acceso.",
     "liveUnavailable": "Dashboard compartido revocado o no disponible.",
-    "liveReadOnly": "Vista compartida de solo lectura"
+    "liveReadOnly": "Vista compartida de solo lectura",
+    "shareTeam": "Equipo operativo",
+    "shareDepartment": "Departamento operativo"
   }
 }

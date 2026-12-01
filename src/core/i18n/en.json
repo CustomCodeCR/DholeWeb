@@ -2479,6 +2479,8 @@
     "closeLive": "Back to my dashboards",
     "liveNotice": "Share the current read-only definition; recipients query with their own permissions. Guided formulas only, without literal filters. Widget titles are hidden. Access is suspended if the definition becomes incompatible.",
     "liveUnavailable": "Shared dashboard revoked or unavailable.",
-    "liveReadOnly": "Shared read-only view"
+    "liveReadOnly": "Shared read-only view",
+    "shareTeam": "Operations team",
+    "shareDepartment": "Operations department"
   }
 }

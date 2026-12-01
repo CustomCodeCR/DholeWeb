@@ -35,11 +35,13 @@ import type { StudioDataset, StudioQuery, StudioResult } from '../model/studioMo
 export const loadStudioCatalog=()=>fetchClient<StudioDataset[]>('/api/analytics/studio/datasets',{method:'GET'})
 export const runStudioQuery=(query:StudioQuery)=>fetchClient<StudioResult>('/api/analytics/studio/query',{method:'POST',body:query})
 
-import type { WorkspaceRevision, SharedDashboard } from '../model/dashboardModel'
+import type { WorkspaceRevision, SharedDashboard, ShareAudienceKind, OperationsAudience } from '../model/dashboardModel'
 export const loadHistory=()=>fetchClient<WorkspaceRevision[]>('/api/analytics/workspace/history',{method:'GET'})
 export const loadRevision=(revision:number)=>fetchClient<Workspace>('/api/analytics/workspace/history/'+revision,{method:'GET'})
 export const loadLibrary=()=>fetchClient<SharedDashboard[]>('/api/analytics/workspace/library',{method:'GET'})
-export const publishTemplate=(dashboardId:string,audienceKind:'user'|'role',audience:string,live=false)=>fetchClient<SharedDashboard>('/api/analytics/workspace/library',{method:'POST',body:{dashboardId,audienceKind,audience,live}})
+export const publishTemplate=(dashboardId:string,audienceKind:ShareAudienceKind,audience:string,live=false)=>fetchClient<SharedDashboard>('/api/analytics/workspace/library',{method:'POST',body:{dashboardId,audienceKind,audience,live}})
 export const revokeTemplate=(id:string)=>fetchClient<unknown>('/api/analytics/workspace/library/'+encodeURIComponent(id),{method:'DELETE'})
 
 export const loadSharedDashboard=(id:string)=>fetchClient<SharedDashboard>('/api/analytics/workspace/library/'+encodeURIComponent(id),{method:'GET'})
+
+export const loadOperationsAudiences=()=>fetchClient<OperationsAudience[]>('/api/analytics/workspace/audiences',{method:'GET'})
