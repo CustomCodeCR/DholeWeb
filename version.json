@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.158.1",
-  "ecosystemVersion": "1.158.1",
-  "releaseId": "DH-20261201-ANALYTICS-MONITORING",
+  "version": "1.159.0",
+  "ecosystemVersion": "1.159.0",
+  "releaseId": "DH-20261201-ANALYTICS-VISUAL-BUILDER",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261201-ANALYTICS-MONITORING"
+  "businessReleaseId": "DH-20261201-ANALYTICS-VISUAL-BUILDER"
 }
