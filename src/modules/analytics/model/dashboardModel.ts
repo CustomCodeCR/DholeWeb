@@ -1,6 +1,7 @@
+import type { StudioQuery } from './studioModel'
 export type WidgetKind = 'kpi' | 'bar' | 'table' | 'line' | 'doughnut'
 export type WidgetGroup = 'none' | 'month' | 'week' | 'day' | 'seller' | 'mode' | 'client' | 'status' | 'origin' | 'destination' | 'equipment' | 'currency' | 'priority' | 'stage'
-export interface Widget extends Record<string, unknown> { id:string; metric:string; kind:WidgetKind; group:WidgetGroup; size:'compact'|'small'|'medium'|'wide'; title:string|null; filterGroup?:WidgetGroup|null; filterValue?:string|null; sort?:'label'|'asc'|'desc'|null; limit?:number|null }
+export interface Widget extends Record<string, unknown> { id:string; metric:string; kind:WidgetKind; group:WidgetGroup; size:'compact'|'small'|'medium'|'wide'; title:string|null; filterGroup?:WidgetGroup|null; filterValue?:string|null; sort?:'label'|'asc'|'desc'|null; limit?:number|null; query?:StudioQuery|null }
 export interface Dashboard { id:string; name:string; from:string|null; to:string|null; widgets:Widget[] }
 export interface Workspace { revision:number; document:{dashboards:Dashboard[]} }
 export interface Metric { id:string; source:string; scopes:string[]; unit?:string; groupable?:boolean }

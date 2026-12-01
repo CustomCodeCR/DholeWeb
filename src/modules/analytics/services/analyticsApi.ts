@@ -30,3 +30,7 @@ export async function loadOperationalReport():Promise<OperationalReport>{
   if(!result||!Array.isArray(result.requests)||!Array.isArray(result.pendingSellerRates))throw new Error('Invalid operational report')
   return result
 }
+
+import type { StudioDataset, StudioQuery, StudioResult } from '../model/studioModel'
+export const loadStudioCatalog=()=>fetchClient<StudioDataset[]>('/api/analytics/studio/datasets',{method:'GET'})
+export const runStudioQuery=(query:StudioQuery)=>fetchClient<StudioResult>('/api/analytics/studio/query',{method:'POST',body:query})

@@ -4,20 +4,24 @@ import { useI18n } from 'vue-i18n'
 import Chart from 'chart.js/auto'
 import { BarChart3, Plus, Save, RefreshCw, Trash2, ArrowUp, ArrowDown, Database, LayoutDashboard } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
-import { DhButton, DhInput, DhSelect, DhEmptyState } from '@/shared/components/atoms'
+import { DhButton, DhInput, DhSelect, DhMultiSelect, DhEmptyState } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhBlockPicker, DhSortable, DhModal, type DhBlockPickerItem, type DhSortableItem } from '@/shared/components/organisms'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { createUuid } from '@/core/utils/id'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
-import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport } from '../services/analyticsApi'
+import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery } from '../services/analyticsApi'
+import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
 const {t,locale}=useI18n()
 const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
 const workspace=ref<Workspace>({revision:0,document:{dashboards:[]}})
 const activeId=ref(''), selectedId=ref<string|null>(null), pendingDeleteId=ref<string|null>(null)
 const loaded=ref(false), loading=ref(false), saving=ref(false), dirty=ref(false), error=ref(''), conflict=ref(false)
+const catalog=ref<StudioDataset[]>([]), catalogError=ref(false), studioResults=ref<Record<string,StudioResult>>({}), studioErrors=ref<Record<string,string>>({}), studioLoading=ref<Record<string,boolean>>({})
+const studioGeneration=new Map<string,number>()
+let catalogGeneration=0,studioRefreshGeneration=0
 const editing=ref(false), inspectorId=ref<string|null>(null), report=ref<OperationalReport|null>(null)
 const dataBusy=ref(false), price=ref<PricingRow[]|null>(null), counts=ref<Record<string,number>>({}), failed=ref<string[]>([])
 let identity=0, dataGeneration=0, editGeneration=0, timer:ReturnType<typeof setTimeout>|undefined
@@ -26,10 +30,14 @@ const canCreate=computed(()=>loaded.value&&has('analytics.dashboard.create'))
 const canEdit=computed(()=>loaded.value&&has('analytics.dashboard.edit'))
 const canDelete=computed(()=>loaded.value&&has('analytics.dashboard.delete'))
 const allowed=computed(()=>metrics.filter(m=>allowedMetric(m,has)))
-const permissionKey=computed(()=>[auth.userId,...allowed.value.map(m=>m.id),has('analytics.dashboard.view')].join('|'))
-const nameOf=(id:string)=>t('analyticsBuilder.metrics.'+id.replaceAll('.','_'))
-const pickerItems=computed<DhBlockPickerItem[]>(()=>allowed.value.map(m=>({id:m.id,title:nameOf(m.id),category:m.source,icon:BarChart3,disabled:!canEdit.value||!dashboard.value})))
-const categories=computed(()=>['pricing','requests','pending','operations','crm','srm'].map(key=>({key,label:t('analyticsBuilder.sources.'+key)})))
+const permissionKey=computed(()=>[auth.userId,...allowed.value.map(m=>m.id),has('analytics.dashboard.view'),has('analytics.datasource.query'),has('analytics.formula.create')].join('|'))
+const nameOf=(id:string)=>id==='studio'?t('analyticsBuilder.studio.title'):t('analyticsBuilder.metrics.'+id.replaceAll('.','_'))
+const localized=(value:{label:string;labelEn:string})=>locale.value.startsWith('en')?value.labelEn:value.label
+const datasetFor=(w:Widget)=>catalog.value.find(d=>d.key===w.query?.dataset)
+const studioAllowed=(w:Widget)=>has('analytics.datasource.query')&&!!w.query&&fieldVisible(datasetFor(w),w.query)
+const widgetName=(w:Widget)=>w.title||(w.query?(datasetFor(w)?localized(datasetFor(w)!):w.query.dataset):nameOf(w.metric))
+const pickerItems=computed<DhBlockPickerItem[]>(()=>[...catalog.value.map(d=>({id:'studio:'+d.key,title:localized(d),description:t('analyticsBuilder.studio.fields',{count:d.fields.length}),keywords:d.fields.flatMap(f=>[f.key,f.label,f.labelEn]),category:'studio',icon:Database,disabled:!canEdit.value||!dashboard.value})),...allowed.value.map(m=>({id:m.id,title:nameOf(m.id),category:m.source,icon:BarChart3,disabled:!canEdit.value||!dashboard.value}))])
+const categories=computed(()=>['studio','pricing','requests','pending','operations','crm','srm'].map(key=>({key,label:t('analyticsBuilder.sources.'+key)})))
 const choices=computed(()=>workspace.value.document.dashboards.map(d=>({value:d.id,label:d.name})))
 const columns=computed<DhTableColumn<ResultRow>[]>(()=>[{key:'label',label:t('analyticsBuilder.group')},{key:'value',label:t('analyticsBuilder.value'),align:'right'}])
 const kinds=computed(()=>['kpi','bar','table','line','doughnut'].map(value=>({value,label:t('analyticsBuilder.kinds.'+value)})))
@@ -40,14 +48,16 @@ const orderChoices=computed(()=>['label','desc','asc'].map(value=>({value,label:
 const limitChoices=[10,20,50,100,500].map(value=>({value:String(value),label:String(value)}))
 const sizes=computed(()=>['compact','small','medium','wide'].map(value=>({value,label:t('analyticsBuilder.sizes.'+value)})))
 const invalid=computed(()=>workspace.value.document.dashboards.some(d=>!d.name.trim()||Boolean(d.from&&d.to&&d.from>d.to)))
+function resetStudio(){++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear()}
+async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value=false;catalog.value=[];if(!loaded.value||!has('analytics.datasource.query'))return;try{const list=await loadStudioCatalog();if(seq===catalogGeneration)catalog.value=list}catch{if(seq===catalogGeneration)catalogError.value=true}}
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
 function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
 async function openWorkspace(){
-  const seq=++identity;++dataGeneration;clearTimer()
+  const seq=++identity;++dataGeneration;clearTimer();resetStudio()
   workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;pendingDeleteId.value=null;loaded.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;report.value=null;counts.value={};failed.value=[];dataBusy.value=false;editing.value=false;inspectorId.value=null
   if(!auth.userId||!has('analytics.dashboard.view'))return
   loading.value=true
-  try{const r=await loadWorkspace();if(seq!==identity)return;workspace.value=r;activeId.value=r.document.dashboards[0]?.id??'';loaded.value=true;void refreshData()}
+  try{const r=await loadWorkspace();if(seq!==identity)return;workspace.value=r;activeId.value=r.document.dashboards[0]?.id??'';loaded.value=true;await refreshCatalog();if(seq===identity)void refreshData()}
   catch{if(seq===identity)error.value=t('analyticsBuilder.loadError')}
   finally{if(seq===identity)loading.value=false}
 }
@@ -73,14 +83,17 @@ function deleteDashboard(){
   activeId.value=workspace.value.document.dashboards[0]?.id??'';changed()
 }
 function addMetric(id:string){
-  if(!editing.value||!canEdit.value||!dashboard.value||dashboard.value.widgets.length>=40||!allowed.value.some(m=>m.id===id))return
-  const widget:Widget={id:createUuid(),metric:id,kind:'kpi',group:'none',size:'small',title:null};dashboard.value.widgets.push(widget);inspectorId.value=widget.id;changed();void refreshData()
+  if(!editing.value||!canEdit.value||!dashboard.value||dashboard.value.widgets.length>=40)return
+  const dataset=id.startsWith('studio:')?catalog.value.find(d=>d.key===id.slice(7)):undefined
+  if(!dataset&&!allowed.value.some(m=>m.id===id))return
+  const widget:Widget={id:createUuid(),metric:dataset?'studio':id,kind:'kpi',group:'none',size:'small',title:null,...(dataset?{query:initialQuery(dataset.key)}:{})};dashboard.value.widgets.push(widget);inspectorId.value=widget.id;changed();if(dataset)void queryStudio(widget);else void refreshData()
 }
 function startDrag(event:DragEvent,item:DhBlockPickerItem){if(event.dataTransfer){event.dataTransfer.setData('application/dhole-metric',item.id);event.dataTransfer.effectAllowed='copy'}}
 function dropMetric(event:DragEvent){const id=event.dataTransfer?.getData('application/dhole-metric');if(id)addMetric(id)}
 function reorder(items:DhSortableItem[]){if(!dashboard.value||!canEdit.value)return;const byId=new Map(dashboard.value.widgets.map(w=>[w.id,w]));dashboard.value.widgets=items.map(i=>byId.get(i.id)!).filter(Boolean);changed()}
 function widgetChange(w:Widget,key:'kind'|'group'|'size',value:string|number){
   if(!canEdit.value)return
+  if(w.query&&key==='kind'){const next=String(value) as Widget['kind'];if(!kinds.value.some(k=>k.value===next))return;if(next==='doughnut'&&w.query.measures.length!==1)return;w.kind=next;w.group='none';if(next==='kpi')w.query.dimensions=[];else if(!w.query.dimensions.length)w.query.dimensions=['month'];studioChanged(w);return}
   if(key==='kind'){if(value==='kpi'){w.kind='kpi';w.group='none'}else if((value==='bar'||value==='table'||value==='line'||value==='doughnut')&&allowed.value.find(m=>m.id===w.metric)?.groupable){w.kind=value;w.group=w.group==='none'||value==='line'&&!['month','week','day'].includes(w.group)?'month':w.group}}
   if(key==='group'&&groupChoices(w).some(g=>g.value===value)&&w.kind!=='kpi')w.group=value as WidgetGroup
   if(key==='size'&&(value==='compact'||value==='small'||value==='medium'||value==='wide'))w.size=value
@@ -89,10 +102,49 @@ function widgetChange(w:Widget,key:'kind'|'group'|'size',value:string|number){
 function setWidgetTitle(w:Widget,value:string){if(canEdit.value){w.title=value.trim().slice(0,120)||null;changed()}}
 function setWidgetFilter(w:Widget,group:WidgetGroup,value:string|null){if(!canEdit.value)return;w.filterGroup=group==='none'||!value?null:group;w.filterValue=w.filterGroup?value:null;changed()}
 const filterDraft=ref<Record<string,WidgetGroup>>({})
-function removeWidget(id:string){if(!canEdit.value||!dashboard.value)return;dashboard.value.widgets=dashboard.value.widgets.filter(w=>w.id!==id);changed()}
+const measureDraft=ref<Record<string,string>>({})
+const fieldOptions=(w:Widget)=>datasetFor(w)?.fields.map(f=>({value:f.key,label:localized(f)+' · '+f.key}))??[]
+const measureFields=(w:Widget)=>[{value:'',label:t('analyticsBuilder.studio.records')},...fieldOptions(w)]
+const fieldFor=(w:Widget,index:number)=>datasetFor(w)?.fields.find(f=>f.key===measureDraft.value[w.id+':'+index])
+const operationOptions=(w:Widget,index:number)=>aggregationOptions(fieldFor(w,index)).map(value=>({value,label:t('analyticsBuilder.studio.operations.'+value)}))
+function setMeasure(w:Widget,index:number,op:Aggregation){
+  if(!canEdit.value||!w.query)return
+  const field=fieldFor(w,index),expression=expressionFor(field,op);if(!expression)return
+  w.query.measures[index]={label:field?t('analyticsBuilder.studio.operations.'+op)+' · '+localized(field):t('analyticsBuilder.studio.records'),expression}
+  studioChanged(w)
+}
+function updateMeasure(w:Widget,index:number,key:keyof StudioMeasure,value:string){if(!canEdit.value||!w.query)return;const m=w.query.measures[index];if(m){m[key]=value;studioChanged(w,false)}}
+function addMeasure(w:Widget){if(!canEdit.value||!w.query||w.query.measures.length>=6||w.kind==='doughnut')return;w.query.measures.push({label:t('analyticsBuilder.studio.records'),expression:'COUNT()'});studioChanged(w)}
+function removeMeasure(w:Widget,index:number){if(!canEdit.value||!w.query||w.query.measures.length<2)return;w.query.measures.splice(index,1);for(const key of Object.keys(measureDraft.value))if(key.startsWith(w.id+':'))delete measureDraft.value[key];studioChanged(w)}
+function setDimensions(w:Widget,values:string[]){if(!canEdit.value||!w.query||values.length>3)return;w.query.dimensions=values;if(!values.length)w.kind='kpi';else if(w.kind==='kpi')w.kind='table';studioChanged(w)}
+function addStudioFilter(w:Widget){if(!canEdit.value||!w.query||(w.query.filters??[]).length>=10)return;const field=datasetFor(w)?.fields[0];if(!field)return;w.query.filters=[...(w.query.filters??[]),{field:field.key,value:''}];studioChanged(w,false)}
+function editStudioFilter(w:Widget,index:number,key:'field'|'value',value:string){const f=w.query?.filters?.[index];if(!canEdit.value||!f)return;f[key]=value;studioChanged(w,false)}
+function removeStudioFilter(w:Widget,index:number){if(!canEdit.value||!w.query?.filters)return;w.query.filters.splice(index,1);studioChanged(w)}
+function studioChanged(w:Widget,run=true){changed();delete studioResults.value[w.id];delete studioErrors.value[w.id];studioGeneration.set(w.id,(studioGeneration.get(w.id)??0)+1);studioLoading.value[w.id]=false;if(run)void queryStudio(w)}
+function studioError(e:unknown){const err=e as {status?:number;statusCode?:number;data?:{code?:string};message?:string};return err?.data?.code||((err?.status??err?.statusCode)===403?'studio.field.forbidden':'studio.source.unavailable')}
+async function queryStudio(w:Widget){
+  if(!w.query||!studioAllowed(w)||!loaded.value||invalid.value)return
+  const seq=(studioGeneration.get(w.id)??0)+1,owner=identity,refresh=studioRefreshGeneration;studioGeneration.set(w.id,seq)
+  studioLoading.value[w.id]=true;delete studioErrors.value[w.id];delete studioResults.value[w.id]
+  const q:StudioQuery=JSON.parse(JSON.stringify(w.query));q.from=dashboard.value?.from??null;q.to=dashboard.value?.to??null
+  const current=()=>identity===owner&&studioRefreshGeneration===refresh&&studioGeneration.get(w.id)===seq
+  try{const result=await runStudioQuery(q);if(current())studioResults.value[w.id]=result}catch(e){if(current())studioErrors.value[w.id]=studioError(e)}finally{if(current())studioLoading.value[w.id]=false}
+}
+async function refreshStudio(){
+  const seq=++studioRefreshGeneration;studioResults.value={};studioErrors.value={};studioLoading.value={}
+  const widgets=visibleWidgets.value.filter(w=>w.query&&studioAllowed(w))
+  for(let i=0;i<widgets.length;i+=3){if(seq!==studioRefreshGeneration)return;await Promise.all(widgets.slice(i,i+3).map(queryStudio))}
+}
+const studioRows=(w:Widget)=>{const r=studioResults.value[w.id];return r?.rows.map((row,index)=>({id:String(index),label:row.label,...Object.fromEntries(row.values.map((value,i)=>['m'+i,formatStudioValue(value,r.units[i],locale.value)]))}))??[]}
+const studioColumns=(w:Widget):DhTableColumn<Record<string,unknown>>[]=>{const r=studioResults.value[w.id];return [{key:'label',label:t('analyticsBuilder.group')},...(r?.labels.map((label,i)=>({key:'m'+i,label,align:'right' as const}))??[])]}
+const studioKindChoices=(w:Widget)=>kinds.value.filter(k=>k.value!=='doughnut'||w.query?.measures.length===1)
+function setStudioLimit(w:Widget,value:string|number){if(canEdit.value&&w.query){w.query.limit=Number(value);studioChanged(w)}}
+function setStudioSort(w:Widget,value:string|number){if(canEdit.value&&w.query){w.query.sort=String(value) as StudioQuery['sort'];studioChanged(w)}}
+
+function removeWidget(id:string){if(!canEdit.value||!dashboard.value)return;dashboard.value.widgets=dashboard.value.widgets.filter(w=>w.id!==id);studioGeneration.set(id,(studioGeneration.get(id)??0)+1);delete studioResults.value[id];delete studioErrors.value[id];delete studioLoading.value[id];changed()}
 function move(index:number,direction:number){if(!canEdit.value||!dashboard.value)return;const next=[...dashboard.value.widgets],target=index+direction;if(target<0||target>=next.length)return;const [item]=next.splice(index,1);if(item){next.splice(target,0,item);reorder(next)}}
 function setName(value:string){if(dashboard.value&&canEdit.value){dashboard.value.name=value.slice(0,120);changed()}}
-function setDate(key:'from'|'to',value:string){if(dashboard.value&&canEdit.value){dashboard.value[key]=value||null;changed()}}
+function setDate(key:'from'|'to',value:string){if(dashboard.value&&canEdit.value){dashboard.value[key]=value||null;changed();void refreshStudio()}}
 const visibleWidgets=computed(()=>dashboard.value?.widgets??[])
 const sortableItems=computed<DhSortableItem[]>(()=>visibleWidgets.value.map(w=>({...w,disabled:!canEdit.value||!editing.value})))
 const currentMetrics=computed(()=>[...new Set(visibleWidgets.value.map(w=>w.metric))].filter(id=>allowed.value.some(m=>m.id===id)))
@@ -104,7 +156,7 @@ async function refreshData(){
   if(ids.some(id=>id.startsWith('pricing.requests.')||id.startsWith('pricing.pending.')))jobs.push(loadOperationalReport().then(r=>{if(seq===dataGeneration)report.value=r}).catch(()=>{if(seq===dataGeneration)failed.value.push('requests','pending')}))
   if(ids.some(id=>id.startsWith('operations.')))jobs.push(loadOperations().then(r=>{if(seq===dataGeneration)counts.value={...counts.value,...r}}).catch(()=>{if(seq===dataGeneration)failed.value.push('operations')}))
   for(const id of ids.filter(id=>id.startsWith('crm.')||id.startsWith('srm.')))jobs.push(loadCount(id).then(r=>{if(seq===dataGeneration)counts.value={...counts.value,[id]:r}}).catch(()=>{if(seq===dataGeneration)failed.value.push(id)}))
-  await Promise.all(jobs);if(seq===dataGeneration)dataBusy.value=false
+  jobs.push(refreshStudio());await Promise.all(jobs);if(seq===dataGeneration)dataBusy.value=false
 }
 function resultFor(w:Widget):ResultRow[]{
   if(!allowed.value.some(m=>m.id===w.metric))return []
@@ -121,23 +173,24 @@ function chartRef(id:string,element:unknown){if(element instanceof HTMLCanvasEle
 function renderCharts(){
   for(const w of visibleWidgets.value){
     const canvas=chartNodes.get(w.id);destroyChart(w.id)
-    if(!canvas||(w.kind!=='line'&&w.kind!=='doughnut'))continue
+    if(!canvas||(!w.query&&w.kind!=='line'&&w.kind!=='doughnut')||(w.query&&!['line','bar','doughnut'].includes(w.kind)))continue
     const rows=resultFor(w),palette=['--dh-primary','--dh-success','--dh-warning','--dh-danger','--dh-text-muted'].map(key=>getComputedStyle(canvas).getPropertyValue(key).trim()).filter(Boolean)
     const primary=palette[0]||getComputedStyle(canvas).color
+    if(w.query){const r=studioResults.value[w.id];if(!r||!r.rows.length||w.kind==='doughnut'&&r.rows.some(row=>(row.values[0]??0)<0))continue;const type=w.kind==='line'?'line':w.kind==='doughnut'?'doughnut':'bar';charts.set(w.id,new Chart(canvas,{type,data:{labels:r.rows.map(row=>row.label),datasets:r.labels.map((label,i)=>({label:label+(r.units[i]?' · '+r.units[i]:''),data:r.rows.map(row=>row.values[i]??null),borderColor:palette[i%Math.max(palette.length,1)]||primary,backgroundColor:type==='doughnut'?r.rows.map((_,j)=>palette[j%Math.max(palette.length,1)]||primary):palette[i%Math.max(palette.length,1)]||primary}))},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:getComputedStyle(canvas).color}}}}}));continue}
     const values=rows.map(row=>row.value)
     if(!rows.length||w.kind==='doughnut'&&values.some(v=>v!==null&&v<0))continue
     charts.set(w.id,new Chart(canvas,{type:w.kind,data:{labels:rows.map(r=>r.label),datasets:[{label:w.title||nameOf(w.metric),data:values,borderColor:primary,backgroundColor:w.kind==='doughnut'?rows.map((_,i)=>palette[i%Math.max(palette.length,1)]||primary):primary}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:w.kind==='doughnut',labels:{color:getComputedStyle(canvas).color}}},...(w.kind==='line'?{scales:{x:{ticks:{color:getComputedStyle(canvas).color}},y:{ticks:{color:getComputedStyle(canvas).color}}}}:{})}}))
   }
 }
-watch([visibleWidgets,price,report,counts,activeId,()=>dashboard.value?.from,()=>dashboard.value?.to,editing,locale],()=>{void nextTick().then(renderCharts)},{deep:true,flush:'post'})
+watch([visibleWidgets,price,report,counts,studioResults,activeId,()=>dashboard.value?.from,()=>dashboard.value?.to,editing,locale],()=>{void nextTick().then(renderCharts)},{deep:true,flush:'post'})
 watch(()=>auth.userId,()=>{void openWorkspace()})
-watch(permissionKey,()=>{void refreshData()})
-watch(activeId,()=>{selectedId.value=null;inspectorId.value=null;filterDraft.value={};pendingDeleteId.value=null;void refreshData()})
+watch(permissionKey,async()=>{resetStudio();await refreshCatalog();void refreshData()})
+watch(activeId,()=>{selectedId.value=null;inspectorId.value=null;filterDraft.value={};measureDraft.value={};pendingDeleteId.value=null;void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/pricing','/api/operations','/api/crm','/api/config/srm'],refresh:refreshData})
 useOperationsDashboardRealtime(()=>{void refreshData()})
 function onFocus(){void refreshData();if(!dirty.value&&!saving.value&&loaded.value){const seq=identity;void loadWorkspace().then(r=>{if(seq===identity&&!dirty.value&&!saving.value&&r.revision!==workspace.value.revision){workspace.value=r;if(!r.document.dashboards.some(d=>d.id===activeId.value))activeId.value=r.document.dashboards[0]?.id??'';void refreshData()}}).catch(()=>{})}}
 onMounted(()=>{void openWorkspace();window.addEventListener('focus',onFocus)})
-onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();window.removeEventListener('focus',onFocus);for(const chart of charts.values())chart.destroy();charts.clear();chartNodes.clear()})
+onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();window.removeEventListener('focus',onFocus);for(const chart of charts.values())chart.destroy();charts.clear();chartNodes.clear()})
 </script>
 <template>
   <section class="flex min-w-0 flex-col gap-4">
@@ -167,14 +220,15 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();window.removeEvent
           </div>
         </DhCard>
         <div class="grid min-w-0 gap-4" :class="editing?'xl:grid-cols-[minmax(240px,1fr)_minmax(0,4fr)]':'grid-cols-1'">
-          <DhCard v-if="editing&&canEdit" :title="t('analyticsBuilder.library')" :subtitle="t('analyticsBuilder.libraryHint')" :icon="Database" padding="sm">
+          <DhCard v-if="editing&&canEdit" :title="t('analyticsBuilder.studio.library')" :subtitle="t('analyticsBuilder.studio.hint')" :icon="Database" padding="sm">
+            <p v-if="catalogError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.catalogError')}}</p>
             <DhBlockPicker :model-value="selectedId" :categories="categories" :items="pickerItems" :search-placeholder="t('analyticsBuilder.search')" :empty-title="t('analyticsBuilder.noSources')" @update:model-value="selectedId=$event" @select="addMetric($event.id)" @dragstart="startDrag"/>
           </DhCard>
           <DhCard :title="dashboard.name" :subtitle="editing?t('analyticsBuilder.canvasHint'):undefined" padding="sm" @dragover.prevent @drop.prevent="dropMetric">
             <DhEmptyState v-if="!visibleWidgets.length" :icon="BarChart3" :title="t('analyticsBuilder.dropHere')" :description="t('analyticsBuilder.libraryHint')"/>
             <DhSortable v-else :model-value="sortableItems" layout="grid" :grid-columns="4" :hide-handles="!editing" :item-label="item=>nameOf(String(item.metric))" @update:model-value="reorder">
               <template #item="{item,index}">
-                <DhCard :title="visibleWidgets.find(w=>w.id===item.id)?.title||nameOf(String(item.metric))" padding="sm">
+                <DhCard :title="visibleWidgets.find(w=>w.id===item.id)?widgetName(visibleWidgets.find(w=>w.id===item.id)!):nameOf(String(item.metric))" padding="sm">
                   <template #actions>
                     <div v-if="canEdit&&editing" class="flex flex-wrap gap-1">
                       <DhButton :label="t('analyticsBuilder.configure')" size="sm" variant="ghost" @click="inspectorId=inspectorId===item.id?null:String(item.id)"/>
@@ -184,6 +238,45 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();window.removeEvent
                     </div>
                   </template>
                   <template v-for="w in visibleWidgets.filter(w=>w.id===item.id)" :key="w.id">
+                    <template v-if="w.query">
+                      <p v-if="!studioAllowed(w)" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.denied')}}</p>
+                      <p v-else-if="studioErrors[w.id]" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.queryError')}} · {{studioErrors[w.id]}}</p>
+                      <p v-else-if="studioLoading[w.id]" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.loading')}}</p>
+                      <template v-else-if="studioResults[w.id]">
+                        <div v-if="w.kind==='kpi'" class="grid gap-3 sm:grid-cols-2">
+                          <div v-for="(label,i) in studioResults[w.id]?.labels" :key="i" class="min-w-0"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{label}}</p><p class="break-words text-2xl font-black text-[var(--dh-text)]">{{formatStudioValue(studioResults[w.id]?.rows[0]?.values[i],studioResults[w.id]?.units[i],locale)}}</p></div>
+                        </div>
+                        <div v-else-if="w.kind!=='table'&&studioResults[w.id]?.rows.length&&!(w.kind==='doughnut'&&studioResults[w.id]?.rows.some(r=>(r.values[0]??0)<0))" class="relative h-64 min-w-0"><canvas :ref="el=>chartRef(w.id,el)" role="img" :aria-label="widgetName(w)"/></div>
+                        <DhDataTable v-else :columns="studioColumns(w)" :rows="studioRows(w)" :empty-text="t('analyticsBuilder.noRows')"/>
+                        <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.coverage',{matched:studioResults[w.id]?.matchedRows,total:studioResults[w.id]?.sourceRows})}} · {{studioResults[w.id]?.groupsLimited?t('analyticsBuilder.studio.limited'):''}}</p>
+                      </template>
+                      <p v-else class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.runHint')}}</p>
+                      <div v-if="canEdit&&editing&&inspectorId===w.id&&studioAllowed(w)" class="mt-4 grid gap-3" @dragstart.stop>
+                        <DhInput :model-value="w.title||''" :label="t('analyticsBuilder.widgetTitle')" @update:model-value="setWidgetTitle(w,$event)"/>
+                        <div class="grid gap-2 sm:grid-cols-2"><DhSelect :model-value="w.kind" :label="t('analyticsBuilder.visual')" :options="studioKindChoices(w)" @update:model-value="widgetChange(w,'kind',$event)"/><DhSelect :model-value="w.size" :label="t('analyticsBuilder.size')" :options="sizes" @update:model-value="widgetChange(w,'size',$event)"/></div>
+                        <DhMultiSelect :model-value="w.query.dimensions" :options="fieldOptions(w)" :label="t('analyticsBuilder.studio.dimensions')" @update:model-value="setDimensions(w,$event)"/>
+                        <DhCard v-for="(m,i) in w.query.measures" :key="i" padding="sm">
+                          <div class="grid gap-2 sm:grid-cols-2">
+                            <DhSelect searchable :model-value="measureDraft[w.id+':'+i]||''" :options="measureFields(w)" :label="t('analyticsBuilder.studio.field')" @update:model-value="measureDraft[w.id+':'+i]=String($event);setMeasure(w,i,'COUNT')"/>
+                            <DhSelect :model-value="m.expression.split('(')[0]||''" :options="operationOptions(w,i)" :label="t('analyticsBuilder.studio.aggregation')" @update:model-value="setMeasure(w,i,$event as Aggregation)"/>
+                            <DhInput :model-value="m.label" :label="t('analyticsBuilder.widgetTitle')" @update:model-value="updateMeasure(w,i,'label',$event)"/>
+                            <DhInput :model-value="m.expression" :disabled="!has('analytics.formula.create')" :label="t('analyticsBuilder.studio.formula')" @update:model-value="updateMeasure(w,i,'expression',$event)"/>
+                          </div>
+                          <DhButton v-if="w.query.measures.length>1" class="mt-2" size="sm" variant="ghost" :label="t('analyticsBuilder.remove')" @click="removeMeasure(w,i)"/>
+                        </DhCard>
+                        <DhButton v-if="w.query.measures.length<6&&w.kind!=='doughnut'" variant="secondary" :label="t('analyticsBuilder.studio.addMeasure')" @click="addMeasure(w)"/>
+                        <div v-for="(f,i) in w.query.filters||[]" :key="i" class="grid gap-2 sm:grid-cols-2">
+                          <DhSelect searchable :model-value="f.field" :options="fieldOptions(w)" :label="t('analyticsBuilder.filterBy')" @update:model-value="editStudioFilter(w,i,'field',String($event))"/>
+                          <DhInput :model-value="f.value" :label="t('analyticsBuilder.filterValue')" @update:model-value="editStudioFilter(w,i,'value',$event)"/>
+                          <DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.remove')" @click="removeStudioFilter(w,i)"/>
+                        </div>
+                        <DhButton v-if="(w.query.filters||[]).length<10" variant="secondary" :label="t('analyticsBuilder.studio.addFilter')" @click="addStudioFilter(w)"/>
+                        <div class="grid gap-2 sm:grid-cols-2"><DhSelect :model-value="w.query.sort||'label'" :options="orderChoices" :label="t('analyticsBuilder.sort')" @update:model-value="setStudioSort(w,$event)"/><DhSelect :model-value="String(w.query.limit)" :options="limitChoices" :label="t('analyticsBuilder.limit')" @update:model-value="setStudioLimit(w,$event)"/></div>
+                        <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.formulaHint')}}</p>
+                        <DhButton :label="t('analyticsBuilder.studio.run')" :loading="studioLoading[w.id]" @click="queryStudio(w)"/>
+                      </div>
+                    </template>
+                    <template v-else>
                     <p v-if="!allowed.some(m=>m.id===w.metric)" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.denied')}}</p>
                     <p v-else-if="widgetError(w)" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.sourceError')}}</p>
                     <p v-else-if="dataBusy&&!resultFor(w).length" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.loading')}}</p>
@@ -209,6 +302,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();window.removeEvent
                       <DhSelect v-if="w.kind!=='kpi'&&w.kind!=='line'" :label="t('analyticsBuilder.sort')" :model-value="w.sort||'label'" :options="orderChoices" @update:model-value="w.sort=$event as Widget['sort'];changed()"/>
                       <DhSelect v-if="w.kind!=='kpi'" :label="t('analyticsBuilder.limit')" :model-value="String(w.limit??500)" :options="limitChoices" @update:model-value="w.limit=Number($event);changed()"/>
                     </div>
+                    </template>
                   </template>
                 </DhCard>
               </template>

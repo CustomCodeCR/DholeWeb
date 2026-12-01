@@ -1,3 +1,7 @@
+## [1.161.0] - 2026-12-01
+
+- Add dynamic dataset Studio with drag-and-drop entities, searchable fields, guided aggregates, custom formulas, up to six measures and three dimensions, persisted queries, charts, data tables and source coverage. Existing dashboards retained. Candidate pending CI/staging.
+
 ## [1.160.1] - 2026-12-01
 
 - Preserve hosted builds and exact SHA-verified Docker image transfer; bound download to two one-minute attempts with clean retry. Record queue-inclusive 300-second SLO and retain the new Analytics report designer.

@@ -2332,7 +2332,8 @@
       "crm": "CRM",
       "srm": "Proveedores · SRM",
       "requests": "Pricing · Solicitudes y SLA",
-      "pending": "Ventas · Seguimiento"
+      "pending": "Ventas · Seguimiento",
+      "studio": "Entidades dinámicas"
     },
     "metrics": {
       "pricing_sales_count": "Ventas aceptadas",
@@ -2387,6 +2388,35 @@
       "label": "Etiqueta",
       "asc": "Menor a mayor",
       "desc": "Mayor a menor"
+    },
+    "studio": {
+      "title": "Consulta personalizada",
+      "library": "Fuentes y campos de datos",
+      "hint": "Arrastra una entidad y construye tus propios cálculos. Los indicadores anteriores siguen disponibles.",
+      "fields": "{count} campos disponibles",
+      "catalogError": "No se pudo cargar el catálogo dinámico.",
+      "records": "Cantidad de registros",
+      "dimensions": "Dimensiones (hasta 3)",
+      "field": "Campo de datos",
+      "aggregation": "Operación matemática",
+      "formula": "Fórmula",
+      "addMeasure": "Agregar cálculo",
+      "addFilter": "Agregar filtro",
+      "run": "Ejecutar consulta",
+      "runHint": "Configura los campos y ejecuta la consulta.",
+      "queryError": "Consulta no disponible. No se muestran resultados parciales.",
+      "coverage": "{matched} registros coincidentes de {total} consultados",
+      "limited": "Se aplicó el límite de grupos",
+      "formulaHint": "Fórmulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Usa los identificadores de campo del selector. Los filtros son coincidencias exactas.",
+      "operations": {
+        "COUNT": "Conteo",
+        "COUNT_DISTINCT": "Conteo único",
+        "SUM": "Sumatoria",
+        "AVG": "Promedio",
+        "MIN": "Mínimo",
+        "MAX": "Máximo",
+        "MEDIAN": "Mediana"
+      }
     }
   }
 }

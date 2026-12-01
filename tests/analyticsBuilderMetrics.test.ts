@@ -21,3 +21,14 @@ test('grouped reports, filters, costs and SLA use actual source rows',()=>{
  assert.deepEqual(operationalValues(report,{...w,metric:'pricing.requests.average',group:'priority'},null,null),[{label:'Red',value:2}])
  assert.deepEqual(operationalValues(report,{...w,metric:'pricing.requests.sla',group:'priority'},null,null),[{label:'Red',value:0}])
 })
+
+import { aggregationOptions, expressionFor, initialQuery, fieldVisible } from '../src/modules/analytics/model/studioModel.ts'
+test('dynamic fields generate expressions without predefined metrics',()=>{
+ const field={key:'amount',label:'Monto',labelEn:'Amount',type:'number' as const}
+ assert.ok(aggregationOptions(field).includes('SUM'))
+ assert.equal(expressionFor(field,'SUM'),'SUM(amount)')
+ assert.equal(expressionFor({...field,type:'text'},'SUM'),null)
+ const q=initialQuery('crm.opportunities.usd')
+ assert.equal(q.measures[0]?.expression,'COUNT()')
+ assert.equal(fieldVisible({key:q.dataset,label:'x',labelEn:'x',dateField:'date',fields:[field]},{...q,dimensions:['secret']}),false)
+})
