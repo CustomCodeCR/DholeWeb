@@ -105,6 +105,12 @@ export const router = createRouter({
         },
 
         {
+          path: 'analytics',
+          name: 'analytics',
+          component: () => import('@/modules/analytics/views/AnalyticsPreviewView.vue'),
+          meta: { tabTitleKey: 'analyticsPreview.title', closable: true, requiredScope: 'analytics.dashboard.view' },
+        },
+        {
           path: 'operations/cases',
           name: 'operations-cases',
           component: () => import('@/modules/operations/views/OperationsCasesView.vue'),

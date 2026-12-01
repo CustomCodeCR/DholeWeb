@@ -1,3 +1,7 @@
+## [1.158.0] - 2026-12-01
+
+- Analytics staging preview with permission-gated navigation, service status, catalog and formula lab using only shared DH components. Explicitly synthetic rows; no live sales or dashboard builder yet.
+
 ## [1.157.0] - 2026-12-01
 
 - Vista previa protegida PDF/imágenes reutilizando StorageFileViewer; clasificación por todas las áreas documentales; generación automática con selección única de documento, datos persistidos de IDTRA/QUO y vista previa PDF. Se conservan borradores históricos y la autorización de Storage. CI y staging pendientes.
