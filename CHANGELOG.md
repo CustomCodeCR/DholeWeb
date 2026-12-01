@@ -1,6 +1,6 @@
 ## [1.166.0] - 2026-12-01
 
-- Analytics Studio: optional many-to-one relationships preserving source records, explicit coverage, duplicate widgets and responsive pointer/keyboard resizing through the existing DhSortable component. Add regression checks. CI and staging pending.
+- Analytics Studio: optional many-to-one relationships preserving source records, explicit coverage, duplicate widgets and responsive pointer/keyboard resizing through the existing DhSortable component. Add regression checks. Add consolidated multi-sheet dashboard Excel export with source coverage and omitted/limited indicators, radar and polar-area charts, additive running totals, percent of total and dense ranking. CI and staging pending.
 
 ## [1.165.0] - 2026-12-01
 

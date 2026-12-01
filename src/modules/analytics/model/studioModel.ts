@@ -1,7 +1,7 @@
 export interface StudioField { key:string;label:string;labelEn:string;type:'text'|'number'|'boolean'|'date';unit?:string|null }
 export interface StudioRelation {key:string;label:string;labelEn:string;fields:StudioField[]}
 export interface StudioDataset {key:string;label:string;labelEn:string;dateField:string;fields:StudioField[];relations?:StudioRelation[]}
-export type StudioWindow='rank'|'movingAverage'|'ytd'|'mtd'|'previous'
+export type StudioWindow='rank'|'denseRank'|'percentTotal'|'runningTotal'|'movingAverage'|'ytd'|'mtd'|'previous'
 export interface StudioMeasure {label:string;expression:string;window?:StudioWindow|null;windowSize?:number|null}
 export type StudioFilterOperator='eq'|'neq'|'contains'|'startsWith'|'endsWith'|'gt'|'gte'|'lt'|'lte'|'isNull'|'notNull'
 export interface StudioFilter {field:string;value:string;op?:StudioFilterOperator|null}
@@ -78,7 +78,7 @@ export function visualEligible(kind:string,dimensions:number,measures:number){
  if(['combo','scatter'].includes(kind))return measures===2
  if(kind==='heatmap')return dimensions===2&&measures===1
  if(kind==='pivot')return dimensions>=2
- if(['doughnut','funnel','treemap','waterfall'].includes(kind))return measures===1
+ if(['doughnut','polarArea','funnel','treemap','waterfall'].includes(kind))return measures===1
  return true
 }
 export function waterfallValues(values:(number|null)[]):([number,number]|null)[]{
@@ -127,4 +127,21 @@ export function recommendedVisual(dataset:StudioDataset|undefined,dimensionKey:s
 /** Removing the final selected edge clears the optional join mode. */
 export function queryWithRelations(query:StudioQuery,relations:string[]):StudioQuery{
   return {...query,relations,joinMode:relations.length?query.joinMode:null}
+}
+
+export function windowChoices(dimensions:string[],expression:string):StudioWindow[]{
+ if(!dimensions.length)return []
+ const keys:StudioWindow[]=['rank','denseRank']
+ const additive=/^(SUM\([A-Za-z_][A-Za-z_0-9]*\)|COUNT\(\)|COUNT\([A-Za-z_][A-Za-z_0-9]*\))$/.test(expression)
+ if(additive)keys.push('percentTotal')
+ if(dimensions.length===1&&['day','week','month'].includes(dimensions[0]??'')){
+   keys.push('movingAverage','previous')
+   if(additive){keys.push('runningTotal');if(dimensions[0]!=='week')keys.push('ytd');if(dimensions[0]==='day')keys.push('mtd')}
+ }
+ return keys
+}
+export function visualResultEligible(kind:string,result:StudioResult){
+ if(['polarArea','doughnut'].includes(kind)&&result.rows.some(row=>(row.values[0]??0)<0))return false
+ if(['stacked','radar'].includes(kind)&&new Set(result.units.map(unit=>unit??'')).size>1)return false
+ return true
 }

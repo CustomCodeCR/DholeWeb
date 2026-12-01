@@ -88,3 +88,16 @@ test('optional relation mode is retained while edges remain and cleared after re
  assert.equal(queryWithRelations(q,[]).joinMode,null)
  assert.deepEqual(q.relations,['CRM','Pricing'])
 })
+
+import { windowChoices, visualResultEligible } from '../src/modules/analytics/model/studioModel.ts'
+test('advanced analytical windows enforce additive totals and compatible visual units',()=>{
+ assert.ok(windowChoices(['month'],'SUM(amount)').includes('runningTotal'))
+ assert.ok(windowChoices(['client'],'COUNT()').includes('percentTotal'))
+ assert.ok(!windowChoices(['month'],'AVG(amount)').includes('percentTotal'))
+ assert.ok(windowChoices(['client'],'AVG(amount)').includes('denseRank'))
+ assert.deepEqual(windowChoices([],'COUNT()'),[])
+ const r={labels:['A','B'],units:['USD','CRC'],rows:[{label:'A',values:[1,2]}],sourceRows:1,matchedRows:1,groupsLimited:false}
+ assert.equal(visualResultEligible('stacked',r),false)
+ assert.equal(visualResultEligible('combo',r),true)
+ assert.equal(visualResultEligible('polarArea',{...r,rows:[{label:'A',values:[-1]}]}),false)
+})

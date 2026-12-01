@@ -2260,9 +2260,40 @@
     "drawerNoNotes": "Sin observaciones"
   },
   "analyticsBuilder": {
-    "layoutTools": {"resize":"Arrastra para cambiar el ancho o usa las flechas izquierda y derecha","duplicate":"Duplicar","joinMode":"Cómo combinar registros","inner":"Solo coincidencias","left":"Conservar todos los registros de origen","preserved":"{count} registros de origen sin coincidencia visible, conservados"},
-    "filterOps": {"operator":"Condición","eq":"Igual a","neq":"Distinto de","contains":"Contiene","startsWith":"Empieza con","endsWith":"Termina con","gt":"Mayor que","gte":"Mayor o igual que","lt":"Menor que","lte":"Menor o igual que","isNull":"Sin valor","notNull":"Tiene valor"},
-    "quick": {"title":"Crear indicador en pocos pasos","hint":"Selecciona los datos, qué quieres calcular y cómo agruparlos. El gráfico se elige automáticamente.","source":"1. Fuente de datos","measure":"2. Qué quieres medir","group":"3. Agrupar por","noGroup":"Sin agrupación (total)","add":"Añadir al dashboard"},
+    "layoutTools": {
+      "resize": "Arrastra para cambiar el ancho o usa las flechas izquierda y derecha",
+      "duplicate": "Duplicar",
+      "joinMode": "Cómo combinar registros",
+      "inner": "Solo coincidencias",
+      "left": "Conservar todos los registros de origen",
+      "preserved": "{count} registros de origen sin coincidencia visible, conservados",
+      "incompatibleVisual": "La visualización no admite valores negativos o unidades diferentes; se muestra la tabla.",
+      "exportDashboard": "Exportar dashboard a Excel",
+      "coverageSheet": "Cobertura del reporte"
+    },
+    "filterOps": {
+      "operator": "Condición",
+      "eq": "Igual a",
+      "neq": "Distinto de",
+      "contains": "Contiene",
+      "startsWith": "Empieza con",
+      "endsWith": "Termina con",
+      "gt": "Mayor que",
+      "gte": "Mayor o igual que",
+      "lt": "Menor que",
+      "lte": "Menor o igual que",
+      "isNull": "Sin valor",
+      "notNull": "Tiene valor"
+    },
+    "quick": {
+      "title": "Crear indicador en pocos pasos",
+      "hint": "Selecciona los datos, qué quieres calcular y cómo agruparlos. El gráfico se elige automáticamente.",
+      "source": "1. Fuente de datos",
+      "measure": "2. Qué quieres medir",
+      "group": "3. Agrupar por",
+      "noGroup": "Sin agrupación (total)",
+      "add": "Añadir al dashboard"
+    },
     "title": "Mis dashboards",
     "subtitle": "Crea tus propios indicadores con datos reales autorizados.",
     "newDashboard": "Nuevo dashboard",
@@ -2317,7 +2348,9 @@
       "heatmap": "Mapa de calor",
       "gauge": "Medidor de meta",
       "waterfall": "Cascada",
-      "treemap": "Mapa de áreas"
+      "treemap": "Mapa de áreas",
+      "radar": "Radar",
+      "polarArea": "Área polar"
     },
     "groups": {
       "month": "Mes",
@@ -2457,7 +2490,10 @@
         "movingAverage": "Promedio móvil",
         "previous": "Grupo anterior disponible",
         "ytd": "Acumulado anual (rango consultado)",
-        "mtd": "Acumulado mensual (rango consultado)"
+        "mtd": "Acumulado mensual (rango consultado)",
+        "denseRank": "Ranking denso",
+        "percentTotal": "% del total",
+        "runningTotal": "Total acumulado"
       },
       "relations": "Fuentes de datos relacionadas",
       "relationsHint": "Selecciona relaciones autorizadas. Los campos relacionados se agregan sin multiplicar los registros base. Se excluyen registros sin coincidencia.",
@@ -2485,6 +2521,24 @@
     "liveUnavailable": "Dashboard compartido revocado o no disponible.",
     "liveReadOnly": "Vista compartida de solo lectura",
     "shareTeam": "Equipo operativo",
-    "shareDepartment": "Departamento operativo"
+    "shareDepartment": "Departamento operativo",
+    "exportStates": {
+      "ready": "Resultado disponible",
+      "limited": "Grupos limitados",
+      "loading": "Cargando (omitido)",
+      "error": "Error (omitido)",
+      "notReady": "Sin resultado (omitido)",
+      "legacy": "Indicador anterior: cobertura no informada"
+    },
+    "exportColumns": {
+      "widget": "Visualización",
+      "source": "Fuente",
+      "status": "Estado",
+      "sourceRows": "Registros fuente",
+      "matchedRows": "Registros filtrados",
+      "groups": "Grupos devueltos",
+      "from": "Desde",
+      "to": "Hasta"
+    }
   }
 }

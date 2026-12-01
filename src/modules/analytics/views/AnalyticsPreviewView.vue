@@ -16,7 +16,7 @@ import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard, type ShareAudienceKind, type OperationsAudience } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate, loadSharedDashboard, loadOperationsAudiences } from '../services/analyticsApi'
-import { queryWithRelations, filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
+import { windowChoices, visualResultEligible, queryWithRelations, filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
@@ -203,8 +203,8 @@ function setMeasure(w:Widget,index:number,op:Aggregation){
   w.query.measures[index]={label:field?t('analyticsBuilder.studio.operations.'+op)+' · '+localized(field):t('analyticsBuilder.studio.records'),expression}
   studioChanged(w)
 }
-function updateMeasure(w:Widget,index:number,key:'label'|'expression',value:string){if(!canEdit.value||!w.query)return;const m=w.query.measures[index];if(m){m[key]=value;studioChanged(w,false)}}
-function normalizeVisual(w:Widget){if(!w.query)return;if(!visualEligible(w.kind,w.query.dimensions.length,w.query.measures.length)){w.kind=w.query.dimensions.length?'table':'kpi'}if(w.kind!=='kpi'&&w.kind!=='gauge'||w.query.measures.length!==1){w.goal=null;w.goalDirection=null}if(!w.query.dimensions.length)for(const m of w.query.measures){m.window=null;m.windowSize=null}else if(w.query.dimensions.length!==1||!['day','week','month'].includes(w.query.dimensions[0]??''))for(const m of w.query.measures){if(m.window!=='rank'){m.window=null;m.windowSize=null}}}
+function updateMeasure(w:Widget,index:number,key:'label'|'expression',value:string){if(!canEdit.value||!w.query)return;const m=w.query.measures[index];if(m){m[key]=value;if(m.window&&!windowChoices(w.query.dimensions,m.expression).includes(m.window)){m.window=null;m.windowSize=null}studioChanged(w,false)}}
+function normalizeVisual(w:Widget){if(!w.query)return;if(!visualEligible(w.kind,w.query.dimensions.length,w.query.measures.length)){w.kind=w.query.dimensions.length?'table':'kpi'}if(w.kind!=='kpi'&&w.kind!=='gauge'||w.query.measures.length!==1){w.goal=null;w.goalDirection=null}for(const m of w.query.measures){if(m.window&&!windowChoices(w.query.dimensions,m.expression).includes(m.window)){m.window=null;m.windowSize=null}}}
 function addMeasure(w:Widget){if(!canEdit.value||!w.query||w.query.measures.length>=STUDIO_MAX_MEASURES)return;w.query.measures.push({label:t('analyticsBuilder.studio.records'),expression:'COUNT()'});normalizeVisual(w);studioChanged(w)}
 function removeMeasure(w:Widget,index:number){if(!canEdit.value||!w.query||w.query.measures.length<2)return;w.query.measures.splice(index,1);normalizeVisual(w);for(const key of Object.keys(measureDraft.value))if(key.startsWith(w.id+':'))delete measureDraft.value[key];studioChanged(w)}
 function setRelations(w:Widget,values:string[]){if(!canEdit.value||!w.query)return;const base=baseDatasetFor(w),before=datasetFor(w),after=effectiveDataset(base,{...w.query,relations:values});if(!after||!before)return;if(!canRemoveRelation(before,after,w.query)){error.value=t('analyticsBuilder.studio.relationInUse');return}w.query=queryWithRelations(w.query,values);error.value='';studioChanged(w)}
@@ -235,7 +235,7 @@ const dimensionLabels=(w:Widget)=>w.query?.dimensions.map(key=>{const f=datasetF
 function studioTable(w:Widget){const r=studioResults.value[w.id];if(!r)return {columns:[],rows:[]};const labels=dimensionLabels(w);return w.kind==='pivot'||w.kind==='heatmap'?pivotResult(r,labels):tabularResult(r,labels)}
 const studioRows=(w:Widget)=>{const r=studioResults.value[w.id];if(!r)return [];const table=studioTable(w);return table.rows.map(raw=>{const row:Record<string,unknown>=raw;const result:Record<string,unknown>={...row};for(const column of table.columns){if(column.key.startsWith('m')||column.key.startsWith('p')){const unit='unit' in column?column.unit:r.units[Number(column.key.slice(1))];result[column.key]=formatStudioValue(row[column.key],typeof unit==='string'?unit:null,locale.value)}}return result})}
 const studioColumns=(w:Widget):DhTableColumn<Record<string,unknown>>[]=>studioTable(w).columns.map(c=>({key:c.key,label:c.label,align:c.key.startsWith('d')?'left':'right'}))
-const studioKindChoices=(w:Widget)=>[...kinds.value,...['horizontal','area','stacked','pivot','combo','scatter','funnel','heatmap','gauge','waterfall','treemap'].map(value=>({value,label:t('analyticsBuilder.kinds.'+value)}))].filter(k=>!w.query||(['combo','scatter'].includes(k.value)?w.query.measures.length===2:['doughnut','funnel','treemap','waterfall','heatmap','gauge'].includes(k.value)?w.query.measures.length===1:true)).filter(k=>k.value!=='gauge'||has('analytics.goal.manage')||Boolean(w.goal))
+const studioKindChoices=(w:Widget)=>[...kinds.value,...['horizontal','area','stacked','pivot','combo','scatter','funnel','heatmap','gauge','waterfall','treemap','radar','polarArea'].map(value=>({value,label:t('analyticsBuilder.kinds.'+value)}))].filter(k=>!w.query||(['combo','scatter'].includes(k.value)?w.query.measures.length===2:['doughnut','polarArea','funnel','treemap','waterfall','heatmap','gauge'].includes(k.value)?w.query.measures.length===1:true)).filter(k=>k.value!=='gauge'||has('analytics.goal.manage')||Boolean(w.goal))
 function fieldPicker(w:Widget):DhBlockPickerItem[]{return (datasetFor(w)?.fields??[]).map(f=>({id:f.key,title:localized(f),description:f.key,category:'fields',icon:Database,keywords:[f.type,f.key]}))}
 function dragField(event:DragEvent,w:Widget,item:DhBlockPickerItem){if(event.dataTransfer&&w.query){event.dataTransfer.setData('application/dhole-analytics-field',JSON.stringify({dataset:w.query.dataset,field:item.id}));event.dataTransfer.effectAllowed='copy'}}
 function receiveField(event:DragEvent,w:Widget,role:'dimension'|'measure'){
@@ -252,11 +252,11 @@ function receiveField(event:DragEvent,w:Widget,role:'dimension'|'measure'){
 function setGoal(w:Widget,value:string){if(!canEdit.value||!has('analytics.goal.manage'))return;const goal=value.trim()?Number(value):null;if(goal!==null&&!Number.isFinite(goal))return;if(w.kind==='gauge'&&(goal===null||goal<=0))return;w.goal=goal;w.goalDirection=goal===null?null:(w.goalDirection??'gte');changed()}
 function goalMet(w:Widget){const value=studioResults.value[w.id]?.rows[0]?.values[0];return typeof value==='number'&&typeof w.goal==='number'?(w.goalDirection==='lte'?value<=w.goal:value>=w.goal):null}
 function goalProgress(w:Widget){const value=studioResults.value[w.id]?.rows[0]?.values[0];return typeof value==='number'&&typeof w.goal==='number'&&w.goal>0?Math.max(0,Math.min(100,value/w.goal*100)):0}
-function windowOptions(w:Widget){
- const keys=['none','rank'];if(w.query?.dimensions.length===1&&['day','week','month'].includes(w.query.dimensions[0]??'')){keys.push('movingAverage','previous');if(w.query.dimensions[0]!=='week')keys.push('ytd');if(w.query.dimensions[0]==='day')keys.push('mtd')}
+function windowOptions(w:Widget,index:number){
+ const m=w.query?.measures[index];const keys=['none',...(m&&w.query?windowChoices(w.query.dimensions,m.expression):[])]
  return keys.map(value=>({value,label:t('analyticsBuilder.studio.windows.'+value)}))
 }
-function setWindow(w:Widget,index:number,value:string){const m=w.query?.measures[index];if(!canEdit.value||!m||!w.query?.dimensions.length)return;m.window=value==='none'?null:value as StudioWindow;m.windowSize=m.window==='movingAverage'?3:null;studioChanged(w)}
+function setWindow(w:Widget,index:number,value:string){const m=w.query?.measures[index];if(!canEdit.value||!m||!w.query?.dimensions.length||value!=='none'&&!windowChoices(w.query.dimensions,m.expression).includes(value as StudioWindow))return;m.window=value==='none'?null:value as StudioWindow;m.windowSize=m.window==='movingAverage'?3:null;studioChanged(w)}
 function setWindowSize(w:Widget,index:number,value:string){const m=w.query?.measures[index],n=Number(value);if(!canEdit.value||!m||m.window!=='movingAverage'||!Number.isInteger(n)||n<2||n>365)return;m.windowSize=n;studioChanged(w)}
 function heatColor(w:Widget,key:string,raw:unknown){const result=studioResults.value[w.id];if(!result||!key.startsWith('p'))return 'transparent';const value=typeof raw==='number'?raw:null;const nums=result.rows.flatMap(r=>r.values).filter((v):v is number=>v!==null);const max=Math.max(0,...nums.map(Math.abs));return value!==null&&max>0?'color-mix(in srgb, var(--dh-primary) '+Math.round(8+72*Math.abs(value)/max)+'%, transparent)':'transparent'}
 function heatValue(w:Widget,row:Record<string,unknown>,key:string){const found:Record<string,unknown>|undefined=studioTable(w).rows.find(r=>r.id===row.id);return found?.[key]}
@@ -272,6 +272,30 @@ function printDashboard(){
  add(doc.body,'h1',dashboard.value.name);add(doc.body,'p',[dashboard.value.from,dashboard.value.to].filter(Boolean).join(' – '))
  for(const w of widgets){const section=doc.createElement('section');doc.body.appendChild(section);add(section,'h2',widgetName(w));const canvas=chartNodes.get(w.id);if(canvas){try{const image=doc.createElement('img');image.src=canvas.toDataURL('image/png');section.appendChild(image)}catch{/* Table remains available. */}}const report=studioTable(w),table=doc.createElement('table');section.appendChild(table);const head=doc.createElement('tr');table.appendChild(head);for(const col of report.columns)add(head,'th',col.label);for(const row of report.rows){const tr=doc.createElement('tr');table.appendChild(tr);const record:Record<string,unknown>=row;for(const col of report.columns)add(tr,'td',record[col.key]==null?'':String(record[col.key]))}if(studioResults.value[w.id]?.groupsLimited)add(section,'p',t('analyticsBuilder.studio.limited'))}
  popup.focus();window.setTimeout(()=>{if(!popup.closed)popup.print()},300)
+}
+function exportDashboardWorkbook(){
+ const d=dashboard.value;if(!d||!has('analytics.export'))return
+ const sheets:Parameters<typeof downloadExcelWorkbook>[0]['sheets']=[]
+ const coverage:Record<string,unknown>[]=[]
+ for(const w of visibleWidgets.value){
+   if(w.query){
+     if(!studioAllowed(w))continue
+     const r=studioResults.value[w.id]
+     const status=studioLoading.value[w.id]?'loading':studioErrors.value[w.id]?'error':!r?'notReady':r.groupsLimited?'limited':'ready'
+     coverage.push({widget:widgetName(w),source:w.query.dataset,status:t('analyticsBuilder.exportStates.'+status),sourceRows:r?.sourceRows??null,matchedRows:r?.matchedRows??null,groups:r?.rows.length??null,from:d.from,to:d.to})
+     if(!r||studioLoading.value[w.id]||studioErrors.value[w.id])continue
+     const table=studioTable(w)
+     if(table.columns.length)sheets.push({name:widgetName(w),columns:table.columns,rows:table.rows})
+   }else{
+     if(!allowed.value.some(metric=>metric.id===w.metric))continue
+     const status=widgetError(w)?'error':dataBusy.value?'loading':'legacy'
+     coverage.push({widget:widgetName(w),source:w.metric,status:t('analyticsBuilder.exportStates.'+status),from:d.from,to:d.to})
+     if(status==='legacy')sheets.push({name:widgetName(w),columns:[{key:'label',label:t('analyticsBuilder.group')},{key:'value',label:t('analyticsBuilder.value')}],rows:resultFor(w)})
+   }
+ }
+ if(!coverage.length)return
+ const keys=['widget','source','status','sourceRows','matchedRows','groups','from','to']
+ downloadExcelWorkbook({fileName:d.name.replace(/[<>:"/\\|?*]/g,'-'),sheets:[{name:t('analyticsBuilder.layoutTools.coverageSheet'),columns:keys.map(key=>({key,label:t('analyticsBuilder.exportColumns.'+key)})),rows:coverage},...sheets]})
 }
 function exportStudio(w:Widget,format:'csv'|'xlsx'){
   if(!has('analytics.export')||!studioAllowed(w)||!studioResults.value[w.id])return
@@ -322,7 +346,7 @@ function chartRef(id:string,element:unknown){if(element instanceof HTMLCanvasEle
 function renderCharts(){
   for(const w of visibleWidgets.value){
     const canvas=chartNodes.get(w.id);destroyChart(w.id)
-    if(!canvas||(!w.query&&w.kind!=='line'&&w.kind!=='doughnut')||(w.query&&!['line','bar','doughnut','horizontal','area','stacked','combo','scatter','funnel','waterfall'].includes(w.kind)))continue
+    if(!canvas||(!w.query&&w.kind!=='line'&&w.kind!=='doughnut')||(w.query&&!['line','bar','doughnut','horizontal','area','stacked','combo','scatter','funnel','waterfall','radar','polarArea'].includes(w.kind)))continue
     const rows=resultFor(w),palette=['--dh-primary','--dh-success','--dh-warning','--dh-danger','--dh-text-muted'].map(key=>getComputedStyle(canvas).getPropertyValue(key).trim()).filter(Boolean)
     const primary=palette[0]||getComputedStyle(canvas).color
     if(w.query){
@@ -340,9 +364,9 @@ function renderCharts(){
       if(w.kind==='combo'){
         charts.set(w.id,new Chart(canvas,{type:'bar',data:{labels:r.rows.map(row=>row.label),datasets:[{type:'bar',label:r.labels[0],data:r.rows.map(row=>row.values[0]),backgroundColor:color(0),yAxisID:'y'},{type:'line',label:r.labels[1],data:r.rows.map(row=>row.values[1]),borderColor:color(1),backgroundColor:color(1),yAxisID:'y1'}]},options:{...options,scales:{y:{position:'left',title:{display:true,text:r.units[0]??r.labels[0]}},y1:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:r.units[1]??r.labels[1]}}}}} as ChartConfiguration));continue
       }
-      if(w.kind==='doughnut'&&r.rows.some(row=>(row.values[0]??0)<0))continue
-      const type=w.kind==='line'||w.kind==='area'?'line':w.kind==='doughnut'?'doughnut':'bar'
-      charts.set(w.id,new Chart(canvas,{type,data:{labels:r.rows.map(row=>row.label),datasets:r.labels.map((label,i)=>({label:label+(r.units[i]?' · '+r.units[i]:''),data:r.rows.map(row=>row.values[i]??null),fill:w.kind==='area',borderColor:color(i),backgroundColor:type==='doughnut'?r.rows.map((_,j)=>color(j)):color(i)}))},options:{...options,indexAxis:w.kind==='horizontal'?'y':'x',...(w.kind==='stacked'?{scales:{x:{stacked:true},y:{stacked:true}}}:{})}} as ChartConfiguration));continue
+      if(!visualResultEligible(w.kind,r))continue
+      const type=w.kind==='line'||w.kind==='area'?'line':w.kind==='doughnut'?'doughnut':w.kind==='radar'?'radar':w.kind==='polarArea'?'polarArea':'bar'
+      charts.set(w.id,new Chart(canvas,{type,data:{labels:r.rows.map(row=>row.label),datasets:r.labels.map((label,i)=>({label:label+(r.units[i]?' · '+r.units[i]:''),data:r.rows.map(row=>row.values[i]??null),fill:w.kind==='area',borderColor:color(i),backgroundColor:type==='doughnut'||type==='polarArea'?r.rows.map((_,j)=>color(j)):color(i)}))},options:{...options,indexAxis:w.kind==='horizontal'?'y':'x',...(w.kind==='stacked'?{scales:{x:{stacked:true},y:{stacked:true}}}:{})}} as ChartConfiguration));continue
     }
     const values=rows.map(row=>row.value)
     if(!rows.length||w.kind==='doughnut'&&values.some(v=>v!==null&&v<0))continue
@@ -365,6 +389,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
   <section class="flex min-w-0 flex-col gap-4">
     <DhPageHeader :title="t('analyticsBuilder.title')" :subtitle="t('analyticsBuilder.subtitle')" :icon="LayoutDashboard" hide-excel-export>
       <template #actions>
+        <DhButton v-if="dashboard&&has('analytics.export')" :label="t('analyticsBuilder.layoutTools.exportDashboard')" variant="secondary" @click="exportDashboardWorkbook"/>
         <DhButton v-if="dashboard&&has('analytics.export')" :label="t('analyticsBuilder.studio.exportPdf')" variant="secondary" @click="printDashboard"/>
         <DhButton :label="t('analyticsBuilder.sharedLibrary')" variant="secondary" :disabled="!loaded" @click="openLibrary"/>
         <DhButton :label="t('analyticsBuilder.newDashboard')" :icon="Plus" :disabled="!canCreate" @click="createDashboard"/>
@@ -444,8 +469,9 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
                           <div v-if="w.goal!=null" class="col-span-full"><p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.goal')}}: {{formatStudioValue(w.goal,studioResults[w.id]?.units[0],locale)}} · <span :class="goalMet(w)===true?'text-[var(--dh-success)]':goalMet(w)===false?'text-[var(--dh-danger)]':'text-[var(--dh-text-muted)]'">{{goalMet(w)===null?'—':t(goalMet(w)?'analyticsBuilder.studio.goalMet':'analyticsBuilder.studio.goalNotMet')}}</span></p><div v-if="w.kind==='gauge'" class="mt-2 h-3 overflow-hidden rounded-full bg-[var(--dh-border)]"><div class="h-full bg-[var(--dh-primary)]" :style="{width:goalProgress(w)+'%'}"/></div></div>
                         </div>
                         <div v-else-if="w.kind==='treemap'&&treeCells(w).length" class="flex min-h-40 overflow-hidden rounded-xl"><button v-for="cell in treeCells(w)" :key="cell.index" class="min-w-0 overflow-hidden border border-[var(--dh-border)] bg-[var(--dh-primary)] p-2 text-xs font-semibold text-white" :style="{width:cell.width+'%',opacity:0.6+0.4*cell.width/100}" :title="cell.label+' · '+cell.value" @click="crossFilter(w,cell.index)">{{cell.label}}</button></div>
-                        <div v-else-if="w.kind!=='table'&&w.kind!=='pivot'&&w.kind!=='heatmap'&&w.kind!=='treemap'&&studioResults[w.id]?.rows.length&&!(w.kind==='doughnut'&&studioResults[w.id]?.rows.some(r=>(r.values[0]??0)<0))" class="relative h-64 min-w-0"><canvas :ref="el=>chartRef(w.id,el)" role="img" :aria-label="widgetName(w)"/></div>
+                        <div v-else-if="w.kind!=='table'&&w.kind!=='pivot'&&w.kind!=='heatmap'&&w.kind!=='treemap'&&studioResults[w.id]?.rows.length&&visualResultEligible(w.kind,studioResults[w.id]!)" class="relative h-64 min-w-0"><canvas :ref="el=>chartRef(w.id,el)" role="img" :aria-label="widgetName(w)"/></div>
                         <DhDataTable v-else :columns="studioColumns(w)" :rows="studioRows(w)" :empty-text="t('analyticsBuilder.noRows')" @row-click="row=>{if(w.kind!=='pivot'&&w.kind!=='heatmap')crossFilter(w,Number(row.id))}"><template v-for="col in w.kind==='heatmap'?studioColumns(w).filter(c=>String(c.key).startsWith('p')):[]" :key="String(col.key)" #[`cell-${String(col.key)}`]="{row,value}"><span class="block rounded-lg p-2" :style="{background:heatColor(w,String(col.key),heatValue(w,row,String(col.key)))}">{{value}}</span></template></DhDataTable>
+                        <p v-if="!visualResultEligible(w.kind,studioResults[w.id]!)" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.layoutTools.incompatibleVisual')}}</p>
                         <div v-if="has('analytics.export')" class="mt-2 flex flex-wrap gap-2"><DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.studio.exportExcel')" @click="exportStudio(w,'xlsx')"/><DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.studio.exportCsv')" @click="exportStudio(w,'csv')"/></div>
                         <p v-if="!datasetFor(w)?.dateField" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.snapshot')}}</p>
                         <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.coverage',{matched:studioResults[w.id]?.matchedRows,total:studioResults[w.id]?.sourceRows})}} · {{studioResults[w.id]?.groupsLimited?t('analyticsBuilder.studio.limited'):''}}</p><p v-if="studioResults[w.id]?.unmatchedRows" class="text-xs text-[var(--dh-text-muted)]">{{t(w.query.joinMode==='left'?'analyticsBuilder.layoutTools.preserved':'analyticsBuilder.studio.unmatched',{count:studioResults[w.id]?.unmatchedRows})}}</p>
@@ -466,7 +492,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
                             <DhSelect searchable :model-value="measureFieldKey(w,i)" :options="measureFields(w)" :label="t('analyticsBuilder.studio.field')" @update:model-value="measureDraft[w.id+':'+i]=String($event);setMeasure(w,i,'COUNT')"/>
                             <DhSelect :model-value="m.expression.split('(')[0]||''" :options="operationOptions(w,i)" :label="t('analyticsBuilder.studio.aggregation')" @update:model-value="setMeasure(w,i,$event as Aggregation)"/>
                             <DhInput :model-value="m.label" :label="t('analyticsBuilder.widgetTitle')" @update:model-value="updateMeasure(w,i,'label',$event)"/>
-                            <DhInput :model-value="m.expression" :disabled="!has('analytics.formula.create')" :label="t('analyticsBuilder.studio.formula')" @update:model-value="updateMeasure(w,i,'expression',$event)"/><DhSelect v-if="w.query.dimensions.length" :model-value="m.window||'none'" :label="t('analyticsBuilder.studio.window')" :options="windowOptions(w)" @update:model-value="setWindow(w,i,String($event))"/><DhInput v-if="m.window==='movingAverage'" type="number" :model-value="String(m.windowSize||3)" :label="t('analyticsBuilder.studio.windowSize')" @update:model-value="setWindowSize(w,i,$event)"/>
+                            <DhInput :model-value="m.expression" :disabled="!has('analytics.formula.create')" :label="t('analyticsBuilder.studio.formula')" @update:model-value="updateMeasure(w,i,'expression',$event)"/><DhSelect v-if="w.query.dimensions.length" :model-value="m.window||'none'" :label="t('analyticsBuilder.studio.window')" :options="windowOptions(w,i)" @update:model-value="setWindow(w,i,String($event))"/><DhInput v-if="m.window==='movingAverage'" type="number" :model-value="String(m.windowSize||3)" :label="t('analyticsBuilder.studio.windowSize')" @update:model-value="setWindowSize(w,i,$event)"/>
                           </div>
                           <DhButton v-if="w.query.measures.length>1" class="mt-2" size="sm" variant="ghost" :label="t('analyticsBuilder.remove')" @click="removeMeasure(w,i)"/>
                         </DhCard>

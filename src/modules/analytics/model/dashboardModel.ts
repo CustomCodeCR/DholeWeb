@@ -1,5 +1,5 @@
 import type { StudioQuery } from './studioModel'
-export type WidgetKind = 'kpi' | 'bar' | 'table' | 'line' | 'doughnut' | 'horizontal' | 'area' | 'stacked' | 'pivot' | 'combo' | 'scatter' | 'funnel' | 'heatmap' | 'gauge' | 'waterfall' | 'treemap'
+export type WidgetKind = 'kpi' | 'bar' | 'table' | 'line' | 'doughnut' | 'horizontal' | 'area' | 'stacked' | 'pivot' | 'combo' | 'scatter' | 'funnel' | 'heatmap' | 'gauge' | 'waterfall' | 'treemap' | 'radar' | 'polarArea'
 export type WidgetGroup = 'none' | 'month' | 'week' | 'day' | 'seller' | 'mode' | 'client' | 'status' | 'origin' | 'destination' | 'equipment' | 'currency' | 'priority' | 'stage'
 export interface Widget extends Record<string, unknown> { id:string; metric:string; kind:WidgetKind; group:WidgetGroup; size:'compact'|'small'|'medium'|'wide'; title:string|null; filterGroup?:WidgetGroup|null; filterValue?:string|null; sort?:'label'|'asc'|'desc'|null; limit?:number|null; query?:StudioQuery|null; goal?:number|null; goalDirection?:'gte'|'lte'|null }
 export interface Dashboard { id:string; name:string; from:string|null; to:string|null; widgets:Widget[] }

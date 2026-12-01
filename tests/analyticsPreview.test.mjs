@@ -25,3 +25,12 @@ test('Analytics extends DH sortable for optional resize and preserves advanced r
  assert.match(sortable,/setPointerCapture/)
  assert.match(sortable,/keyboardResize/)
 })
+
+test('Dashboard workbook includes coverage and current authorization',()=>{
+ const v=read('src/modules/analytics/views/AnalyticsPreviewView.vue')
+ assert.match(v,/function exportDashboardWorkbook/)
+ assert.match(v,/if\(!studioAllowed\(w\)\)continue/)
+ assert.match(v,/coverageSheet/)
+ assert.match(v,/groupsLimited/)
+ assert.match(v,/visualResultEligible/)
+})
