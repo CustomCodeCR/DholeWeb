@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ArrowLeft, ChevronLeft, ChevronRight, ClipboardCheck, Package, Plus, Trash2, Save, FolderPlus, Route, Check, Search, FileUp, Truck, RefreshCw, UserRound, CircleAlert, CircleCheck, UsersRound, Layers3 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhMultiSelect, DhSelect, DhTextarea, DhCheckbox, DhSkeleton } from '@/shared/components/atoms'
 import { agentMatchesOrigin } from '@/modules/catalogs/utils/agentOriginCoverage'
 import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs/utils/warehouseAgentOwnership'
 import { DhCard } from '@/shared/components/molecules'
-import { DhPageHeader } from '@/shared/components/organisms'
+import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness } from '../services/operationsApi'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
@@ -1387,7 +1387,107 @@ const manualReviewSections = computed(() => [
   ] },
 ])
 
+// Existing cases have their own optimistic-concurrency token. Never use or clear
+// the new-opening draft endpoint while editing a persisted IDTRA.
+const editReady = ref(false)
+const discardEditOpen = ref(false)
+let hydratedEditActor: string | null | undefined
+const savedEditFingerprint = ref('')
+let editTimer: ReturnType<typeof setTimeout> | undefined
+let editWrite: Promise<boolean> | null = null
+const existingEditPayload = computed(() => ({
+  modalityCode: modality.value, priority: Number(priority.value),
+  complexityPoints: Number(complexity.value),
+  originCountryCode: form.value.originCountryCode.toUpperCase() || null,
+  destinationCountryCode: form.value.destinationCountryCode.toUpperCase() || null,
+  openingData: buildOpeningData(),
+}))
+const existingEditFingerprint = computed(() => JSON.stringify(existingEditPayload.value))
+const existingEditDirty = computed(() => editReady.value && existingEditFingerprint.value !== savedEditFingerprint.value)
+function scheduleExistingEdit() {
+  if (editTimer) clearTimeout(editTimer)
+  if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !existingEditDirty.value) return
+  autosaveState.value = 'pending'
+  if (!valid.value || !canEdit.value || saving.value) return
+  editTimer = setTimeout(() => { void persistExistingOpening() }, 1000)
+}
+function persistExistingOpening(): Promise<boolean> {
+  if (editTimer) clearTimeout(editTimer)
+  if (editWrite) return editWrite
+  if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !canEdit.value || !valid.value) return Promise.resolve(false)
+  if (!existingEditDirty.value) return Promise.resolve(true)
+  const id = editingId.value
+  const actor = auth.userId
+  const fingerprint = existingEditFingerprint.value
+  const payload = JSON.parse(fingerprint) as typeof existingEditPayload.value
+  saving.value = true
+  autosaveState.value = 'pending'
+  error.value = ''
+  let succeeded = false
+  editWrite = (async () => {
+    try {
+      const saved = await operationsApi.updateCase(id, { ...payload, expectedVersion: existingVersion.value })
+      if (editingId.value !== id || auth.userId !== actor) return false
+      existingVersion.value = saved.version
+      savedEditFingerprint.value = fingerprint
+      lastAutoSaveAt.value = new Date(saved.updatedAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      autosaveState.value = existingEditDirty.value ? 'pending' : 'saved'
+      succeeded = true
+      return true
+    } catch (cause) {
+      if (editingId.value === id && auth.userId === actor) {
+        autosaveState.value = 'error'
+        error.value = (cause instanceof Error ? cause.message : 'No se pudo guardar el expediente.') + ' Los cambios siguen en pantalla; no se sobrescribirá otra versión.'
+      }
+      return false
+    } finally {
+      saving.value = false
+      editWrite = null
+      if (succeeded && editingId.value === id && existingEditDirty.value) scheduleExistingEdit()
+    }
+  })()
+  return editWrite
+}
+watch(existingEditFingerprint, scheduleExistingEdit)
+watch(() => auth.userId, actor => {
+  if (editReady.value && actor !== hydratedEditActor) {
+    if (editTimer) clearTimeout(editTimer)
+    editReady.value = false
+    canEdit.value = false
+  }
+})
+async function discardExistingEdit() {
+  if (editWrite || !editingId.value) return
+  const id = editingId.value
+  if (editTimer) clearTimeout(editTimer)
+  discardEditOpen.value = false
+  editReady.value = false
+  await router.push({ name: 'operations-case-detail', params: { id } })
+}
+function retryExistingEditOnline() {
+  if (existingEditDirty.value) scheduleExistingEdit()
+}
+function protectPendingExistingEdit(event: BeforeUnloadEvent) {
+  if (existingEditDirty.value || editWrite) { event.preventDefault(); event.returnValue = '' }
+}
+onBeforeRouteLeave(async () => {
+  if (!existingEditDirty.value && !editWrite) return true
+  await persistExistingOpening()
+  if (!existingEditDirty.value && !editWrite) return true
+  error.value ||= 'Hay cambios sin guardar. Corrija los datos o reintente antes de salir.'
+  return false
+})
+onMounted(() => {
+  window.addEventListener('online', retryExistingEditOnline)
+  window.addEventListener('beforeunload', protectPendingExistingEdit)
+})
+onBeforeUnmount(() => {
+  if (editTimer) clearTimeout(editTimer)
+  window.removeEventListener('online', retryExistingEditOnline)
+  window.removeEventListener('beforeunload', protectPendingExistingEdit)
+})
 async function save() {
+  if (editingId.value) { await persistExistingOpening(); return }
   if (saving.value || quoteBusy.value || (quoteRateId.value && !quoteHydrated.value && !assignmentPendingId.value) || (editingId.value ? !canEdit.value : !auth.hasScope('operations.case.create'))) return
   if ((!valid.value || blockers.value.length > 0 || serverBlockers.value > 0 || reviewValidationPending.value) && !assignmentPendingId.value && !editingId.value) {
     error.value = 'Completa los campos indispensables antes de crear y asignar el trámite. Los avances se guardan automáticamente en PostgreSQL (con copia local de respaldo).'
@@ -1397,16 +1497,7 @@ async function save() {
   error.value = ''
   try {
     const openingData = buildOpeningData()
-    const result = editingId.value
-      ? await operationsApi.updateCase(editingId.value, {
-          expectedVersion: existingVersion.value,
-          modalityCode: modality.value, priority: Number(priority.value),
-          complexityPoints: Number(complexity.value),
-          originCountryCode: form.value.originCountryCode.toUpperCase() || null,
-          destinationCountryCode: form.value.destinationCountryCode.toUpperCase() || null,
-          openingData,
-        }).then(() => ({ id: editingId.value }))
-      : assignmentPendingId.value
+    const result = assignmentPendingId.value
         ? { id: assignmentPendingId.value }
         : await operationsApi.createAperture({
           companyId: companyId.value,
@@ -1426,8 +1517,7 @@ async function save() {
       persistLocalDraft()
     }
     await clearLocalDraft()
-    if (editingId.value) await router.push({ name: 'operations-case-detail', params: { id: result.id } })
-    else await router.push({ name: 'operations-cases', query: { manualSubmitted: '1' } })
+    await router.push({ name: 'operations-cases', query: { manualSubmitted: '1' } })
   } catch (cause) {
     error.value = assignmentPendingId.value
       ? 'El IDTRA existente no se duplicará. Consulta su estado con el supervisor de Coordinación Origen. Detalle: ' + (cause instanceof Error ? cause.message : 'Error desconocido')
@@ -1499,6 +1589,9 @@ onMounted(async () => {
       await resolveCrmOpeningData(detail.accountId, { executiveUserId: detail.executiveUserId })
       await nextTick()
       restoringOpening = false
+      savedEditFingerprint.value = existingEditFingerprint.value
+      hydratedEditActor = auth.userId
+      editReady.value = true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'No fue posible abrir la captura.'
     } finally { restoringOpening = false }
@@ -1519,10 +1612,12 @@ onMounted(async () => {
     >
       <template #actions>
         <div class="flex flex-wrap items-center gap-3">
-          <span v-if="!editingId" role="status" aria-live="polite" class="text-xs font-semibold"
+          <span v-if="!editingId || editReady" role="status" aria-live="polite" class="text-xs font-semibold"
             :class="autosaveState === 'error' ? 'text-amber-500' : 'text-[var(--dh-text-muted)]'">
-            {{ autosaveState === 'error' ? 'Autoguardado no disponible' : autosaveState === 'pending' ? 'Guardando cambios…' : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado' }}
+            {{ autosaveState === 'error' ? 'Cambios sin guardar · reintentar' : autosaveState === 'pending' ? (editingId && !valid ? 'Cambios pendientes de validación' : 'Guardando cambios…') : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado' }}
           </span>
+          <RouterLink v-if="editingId && editReady" :to="{ name: 'operations-case-detail', params: { id: editingId } }"><DhButton variant="secondary" label="Ver trámite" /></RouterLink>
+          <DhButton v-if="editingId && existingEditDirty" variant="secondary" label="Descartar pendientes" :disabled="saving" @click="discardEditOpen = true" />
           <DhButton v-if="editingId" :icon="Save"
             :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
             :loading="saving" :disabled="loading || saving || (!valid && !assignmentPendingId) || (!editingId && (blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId)"
@@ -1530,6 +1625,13 @@ onMounted(async () => {
         </div>
       </template>
     </DhPageHeader>
+    <DhModal :open="discardEditOpen" title="Descartar cambios pendientes" @close="discardEditOpen = false">
+      <p class="text-sm">Se descartarán únicamente los cambios que todavía no se han guardado. Los cambios confirmados por el servidor se conservan.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <DhButton variant="secondary" label="Continuar editando" @click="discardEditOpen = false" />
+        <DhButton label="Descartar y volver al trámite" :disabled="saving" @click="discardExistingEdit" />
+      </div>
+    </DhModal>
 
     <div class="rounded-[26px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 shadow-[var(--dh-shadow-sm)] sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-4">
