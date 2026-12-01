@@ -1,3 +1,7 @@
+## [1.158.1] - 2026-12-01
+
+- Fix the actual MainLayout sidebar and command palette to expose the permission-gated Analytics preview. Register Analytics health monitoring through Gateway; localize labels and add regression tests.
+
 ## [1.158.0] - 2026-12-01
 
 - Analytics staging preview with permission-gated navigation, service status, catalog and formula lab using only shared DH components. Explicitly synthetic rows; no live sales or dashboard builder yet.
