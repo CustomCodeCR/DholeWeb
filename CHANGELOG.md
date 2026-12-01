@@ -1,3 +1,7 @@
+## [1.162.2] - 2026-12-01
+
+- Route staging/production jobs to dedicated runner labels, coordinate shared host deployment leases and remove per-deploy image pruning. Preserve health checks, migrations and realtime contracts. Synchronize release registry.
+
 ## [1.162.1] - 2026-12-01
 
 - Synchronize Web with the deployment SLO reconciliation release, preserving the tested staging artifact transfer pipeline and all later Analytics and Operations changes.
