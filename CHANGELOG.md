@@ -1,3 +1,7 @@
+## [1.165.0] - 2026-12-01
+
+- Analytics Studio: type-aware filter selector for comparisons, text matching and null checks; preserves legacy equality filters and existing DH controls. Candidate pending CI and staging.
+
 ## [1.164.0] - 2026-12-01
 
 - Analytics Studio: guided indicator creation from authorized catalog fields, automatic numeric aggregation and visual recommendation, single-step creation with existing DH components and unit coverage. Candidate only; CI and staging pending. Full BI acceptance remains incomplete.

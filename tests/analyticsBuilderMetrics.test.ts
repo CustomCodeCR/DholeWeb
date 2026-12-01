@@ -68,3 +68,15 @@ test('guided builder generates authorized measures, rejects invalid fields and s
  assert.equal(recommendedVisual(dataset,'client'),'bar')
  assert.equal(recommendedVisual(dataset,''),'kpi')
 })
+
+import { filterOperators, filterNeedsValue } from '../src/modules/analytics/model/studioModel.ts'
+test('filter operators are offered according to the catalog field type',()=>{
+ const field={key:'amount',label:'Monto',labelEn:'Amount',type:'number' as const}
+ assert.ok(filterOperators(field).includes('gte'))
+ assert.ok(!filterOperators(field).includes('contains'))
+ assert.ok(filterOperators({...field,type:'text'}).includes('contains'))
+ assert.ok(!filterOperators({...field,type:'text'}).includes('gte'))
+ assert.equal(filterNeedsValue('isNull'),false)
+ assert.equal(filterNeedsValue('notNull'),false)
+ assert.equal(filterNeedsValue('eq'),true)
+})

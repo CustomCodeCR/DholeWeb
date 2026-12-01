@@ -3,7 +3,13 @@ export interface StudioRelation {key:string;label:string;labelEn:string;fields:S
 export interface StudioDataset {key:string;label:string;labelEn:string;dateField:string;fields:StudioField[];relations?:StudioRelation[]}
 export type StudioWindow='rank'|'movingAverage'|'ytd'|'mtd'|'previous'
 export interface StudioMeasure {label:string;expression:string;window?:StudioWindow|null;windowSize?:number|null}
-export interface StudioFilter {field:string;value:string}
+export type StudioFilterOperator='eq'|'neq'|'contains'|'startsWith'|'endsWith'|'gt'|'gte'|'lt'|'lte'|'isNull'|'notNull'
+export interface StudioFilter {field:string;value:string;op?:StudioFilterOperator|null}
+export function filterOperators(field?:StudioField):StudioFilterOperator[]{
+  const common:StudioFilterOperator[]=['eq','neq','isNull','notNull']
+  return field?.type==='number'||field?.type==='date'?[...common,'gt','gte','lt','lte']:field?.type==='text'?[...common,'contains','startsWith','endsWith']:common
+}
+export function filterNeedsValue(op?:StudioFilterOperator|null){return op!=='isNull'&&op!=='notNull'}
 export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null;relations?:string[]}
 export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[];dimensions?:string[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean;unmatchedRows?:number|null}
 export type Aggregation='COUNT'|'COUNT_DISTINCT'|'SUM'|'AVG'|'MIN'|'MAX'|'MEDIAN'

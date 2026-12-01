@@ -2260,6 +2260,7 @@
     "drawerNoNotes": "Sin observaciones"
   },
   "analyticsBuilder": {
+    "filterOps": {"operator":"Condición","eq":"Igual a","neq":"Distinto de","contains":"Contiene","startsWith":"Empieza con","endsWith":"Termina con","gt":"Mayor que","gte":"Mayor o igual que","lt":"Menor que","lte":"Menor o igual que","isNull":"Sin valor","notNull":"Tiene valor"},
     "quick": {"title":"Crear indicador en pocos pasos","hint":"Selecciona los datos, qué quieres calcular y cómo agruparlos. El gráfico se elige automáticamente.","source":"1. Fuente de datos","measure":"2. Qué quieres medir","group":"3. Agrupar por","noGroup":"Sin agrupación (total)","add":"Añadir al dashboard"},
     "title": "Mis dashboards",
     "subtitle": "Crea tus propios indicadores con datos reales autorizados.",

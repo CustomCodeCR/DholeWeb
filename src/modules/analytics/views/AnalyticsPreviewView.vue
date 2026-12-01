@@ -16,7 +16,7 @@ import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard, type ShareAudienceKind, type OperationsAudience } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate, loadSharedDashboard, loadOperationsAudiences } from '../services/analyticsApi'
-import { guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
+import { filterOperators, filterNeedsValue, type StudioFilterOperator, guidedQuery, recommendedVisual, aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
 const auth=useAuthStore()
@@ -210,7 +210,9 @@ function removeMeasure(w:Widget,index:number){if(!canEdit.value||!w.query||w.que
 function setRelations(w:Widget,values:string[]){if(!canEdit.value||!w.query)return;const base=baseDatasetFor(w),before=datasetFor(w),after=effectiveDataset(base,{...w.query,relations:values});if(!after||!before)return;if(!canRemoveRelation(before,after,w.query)){error.value=t('analyticsBuilder.studio.relationInUse');return}w.query.relations=values;error.value='';studioChanged(w)}
 function setDimensions(w:Widget,values:string[]){if(!canEdit.value||!w.query||values.length>STUDIO_MAX_DIMENSIONS)return;w.query.dimensions=values;normalizeVisual(w);studioChanged(w)}
 function addStudioFilter(w:Widget){if(!canEdit.value||!w.query||(w.query.filters??[]).length>=10)return;const field=datasetFor(w)?.fields[0];if(!field)return;w.query.filters=[...(w.query.filters??[]),{field:field.key,value:''}];studioChanged(w,false)}
-function editStudioFilter(w:Widget,index:number,key:'field'|'value',value:string){const f=w.query?.filters?.[index];if(!canEdit.value||!f)return;f[key]=value;studioChanged(w,false)}
+function editStudioFilter(w:Widget,index:number,key:'field'|'value',value:string){const f=w.query?.filters?.[index];if(!canEdit.value||!f)return;f[key]=value;if(key==='field'){f.op='eq';f.value=''}studioChanged(w,false)}
+const studioFilterOptions=(w:Widget,field:string)=>filterOperators(datasetFor(w)?.fields.find(f=>f.key===field)).map(value=>({value,label:t('analyticsBuilder.filterOps.'+value)}))
+function setStudioFilterOperator(w:Widget,index:number,value:unknown){const f=w.query?.filters?.[index];const op=String(value) as StudioFilterOperator;if(!canEdit.value||!f||!filterOperators(datasetFor(w)?.fields.find(x=>x.key===f.field)).includes(op))return;f.op=op;f.value='';studioChanged(w,false)}
 function removeStudioFilter(w:Widget,index:number){if(!canEdit.value||!w.query?.filters)return;w.query.filters.splice(index,1);studioChanged(w)}
 function studioChanged(w:Widget,run=true){changed();delete studioResults.value[w.id];delete studioErrors.value[w.id];studioGeneration.set(w.id,(studioGeneration.get(w.id)??0)+1);studioLoading.value[w.id]=false;if(run)void queryStudio(w)}
 function studioError(e:unknown){const err=e as {status?:number;statusCode?:number;data?:{code?:string};message?:string};return err?.data?.code||((err?.status??err?.statusCode)===403?'studio.field.forbidden':'studio.source.unavailable')}
@@ -467,7 +469,8 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!=
                         <DhButton v-if="w.query.measures.length<STUDIO_MAX_MEASURES" variant="secondary" :label="t('analyticsBuilder.studio.addMeasure')" @click="addMeasure(w)"/>
                         <div v-for="(f,i) in w.query.filters||[]" :key="i" class="grid gap-2 sm:grid-cols-2">
                           <DhSelect searchable :model-value="f.field" :options="fieldOptions(w)" :label="t('analyticsBuilder.filterBy')" @update:model-value="editStudioFilter(w,i,'field',String($event))"/>
-                          <DhInput :model-value="f.value" :label="t('analyticsBuilder.filterValue')" @update:model-value="editStudioFilter(w,i,'value',$event)"/>
+                          <DhSelect :model-value="f.op||'eq'" :options="studioFilterOptions(w,f.field)" :label="t('analyticsBuilder.filterOps.operator')" @update:model-value="setStudioFilterOperator(w,i,$event)"/>
+                          <DhInput v-if="filterNeedsValue(f.op)" :model-value="f.value" :type="datasetFor(w)?.fields.find(x=>x.key===f.field)?.type==='date'?'date':'text'" :label="t('analyticsBuilder.filterValue')" @update:model-value="editStudioFilter(w,i,'value',$event)"/>
                           <DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.remove')" @click="removeStudioFilter(w,i)"/>
                         </div>
                         <DhButton v-if="(w.query.filters||[]).length<10" variant="secondary" :label="t('analyticsBuilder.studio.addFilter')" @click="addStudioFilter(w)"/>
