@@ -1,7 +1,25 @@
 import { fetchClient } from '@/core/api/fetchConfig'
-export interface AnalyticsStatus { service: string; version: string; datasetsEnabled: boolean }
-export interface AnalyticsDataset { key: string; schemaVersion: number; nameEs: string; nameEn: string; fields: { key: string; nameEs: string; nameEn: string }[] }
-export interface FormulaResult { status: string; value: string | null; unit: string | null; sampleData: boolean }
-export const getAnalyticsStatus = () => fetchClient<AnalyticsStatus>('/api/analytics/status', { method: 'GET' })
-export const getAnalyticsDatasets = () => fetchClient<AnalyticsDataset[]>('/api/analytics/datasets', { method: 'GET' })
-export const previewAnalyticsFormula = (expression: string) => fetchClient<FormulaResult>('/api/analytics/preview/formula', { method: 'POST', body: { expression } })
+import { unwrapListResponse } from '@/core/api/apiResponse'
+import { operationsApi } from '@/modules/operations/services/operationsApi'
+import { crmList } from '@/modules/crm/services/crmApi'
+import { SrmApi,type SrmCollection } from '@/modules/srm/services/srmApi'
+import type {PricingRow,Workspace} from '../model/dashboardModel'
+export const loadWorkspace=()=>fetchClient<Workspace>('/api/analytics/workspace',{method:'GET'})
+export const saveWorkspace=(expectedRevision:number,document:Workspace['document'])=>fetchClient<Workspace>('/api/analytics/workspace',{method:'POST',body:{expectedRevision,document}})
+export async function loadPricing():Promise<PricingRow[]>{
+  const result=await fetchClient<unknown>('/api/pricing/rates/commercial-report',{method:'GET'})
+  if(!Array.isArray(result)&&!(result&&typeof result==='object'&&['data','value','result','items'].some(k=>k in result)))throw new Error('Invalid report')
+  return unwrapListResponse<PricingRow>(result)
+}
+export async function loadOperations():Promise<Record<string,number>>{
+  const result=await operationsApi.dashboard()
+  return {'operations.total':result.stats.total,'operations.manual':result.stats.manual,'operations.automatic':result.stats.automatic,'operations.awaiting':result.stats.awaitingAssignment}
+}
+export async function loadCount(id:string):Promise<number>{
+  const [source,key]=id.split('.')
+  if(source==='crm'&&key&&['accounts','leads','opportunities','activities'].includes(key)){
+    const page=await crmList(key,{page:1,pageSize:1});if(!Number.isFinite(page.total))throw new Error('Invalid total');return page.total
+  }
+  if(source==='srm'&&key&&['suppliers','evaluations','contracts'].includes(key))return (await SrmApi.list(key as SrmCollection)).length
+  throw new Error('Unknown metric')
+}
