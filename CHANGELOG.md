@@ -1,3 +1,7 @@
+## [1.153.0] - 2026-11-30
+
+- Synchronize ecosystem release metadata for Analytics foundation; preserve concurrent changes through 1.152.22. No UI changes. CI and staging pending.
+
 ## [1.152.22] - 2026-11-30
 
 - PATCH: sincronizar release con la corrección de continuidad de ventas del reporte comercial de Pricing; sin cambios visuales ni contratos REST/realtime.
