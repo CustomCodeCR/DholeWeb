@@ -93,3 +93,16 @@ test('saving a revision keeps seller amendment open until explicit send', () => 
   assert.match(navigation, /if \(props\.modificationRequestId\) \{/)
   assert.match(navigation, /await hydrateExistingRate\(\)[\s\S]*?return[\s\S]*?Legacy query-only/)
 })
+
+
+test('seller sees before and after before submitting and while reading a recorded amendment', () => {
+  const build = read('build/pricingSellerModificationWizard.ts')
+  const seller = read('src/modules/pricing/views/PricingSellerRateRequestView.vue')
+  const preview = read('src/modules/pricing/components/PricingSellerHandoffPreview.vue')
+  assert.match(build, /:comparison-rows="sellerModificationPreview\.map/)
+  assert.match(build, /:comparison-draft="true"/)
+  assert.match(build, /sellerModificationSource\.reference/)
+  assert.match(seller, /:comparison-rows="comparisonRows"/)
+  assert.match(seller, /payload\?\.modification\?\.changes/)
+  assert.match(preview, /todavía no se han enviado a Pricing/)
+})

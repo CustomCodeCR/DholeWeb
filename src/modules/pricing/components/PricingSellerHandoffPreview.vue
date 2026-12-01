@@ -56,6 +56,7 @@ const props = defineProps<{
   attachmentsKnown?: boolean
   contextNotice?: string
   requestNotes?: string
+  comparisonDraft?: boolean
 }>()
 const comparisonColumns = computed<DhTableColumn<HandoffComparisonRow>[]>(() => [
   { key: 'field', label: 'Campo / rubro' },
@@ -423,7 +424,7 @@ function fileKind(fileName: string): string {
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 class="text-sm font-black">Antes y después de la solicitud</h3>
-            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">La columna Después muestra lo solicitado, no una revisión aprobada o guardada. Los valores sin evidencia no se inventan.</p>
+            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ comparisonDraft ? 'La columna Después muestra los cambios actuales del borrador; todavía no se han enviado a Pricing.' : 'La columna Después muestra lo solicitado, no una revisión aprobada o guardada. Los valores sin evidencia no se inventan.' }}</p>
           </div>
           <DhBadge variant="neutral">{{ comparisonRows.length }} cambios registrados</DhBadge>
         </div>

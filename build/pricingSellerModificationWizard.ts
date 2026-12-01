@@ -618,6 +618,20 @@ onMounted(() => { void loadPricingModificationWorkItem() })
   code = code.slice(0, savedRateNavigation) + stayInRevision + code.slice(savedRateNavigation)
 
   const comparisonPanel = `
+    <PricingSellerHandoffPreview
+      v-if="sellerModificationSource && props.sellerModificationRateId && !loadingExistingRate"
+      :snapshot="{ form: {}, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
+        clientName: '', executiveName: '', originName: '', destinationName: '', poeName: '', podName: '', priority: '' }"
+      equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
+      :is-land="false" :comparison-only="true" :comparison-draft="true"
+      :comparison-rows="sellerModificationPreview.map((row, index) => ({ ...row, id: 'seller-draft-' + index }))"
+      request-heading="Cambios de la solicitud de modificación"
+      :request-reference="sellerModificationSource.reference + ' · REV ' + sellerModificationSource.revisionNumber"
+      request-description="Compare la cotización original con los valores que está solicitando. El comparativo se actualiza mientras edita y no modifica la QUO vigente."
+      title="Antes y después · solicitud de modificación"
+      subtitle="Comparación en tiempo real · borrador de Ventas"
+      comparison-unavailable="Todavía no hay diferencias en los campos comparados."
+    />
     <section v-if="pricingModificationWorkItem" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>

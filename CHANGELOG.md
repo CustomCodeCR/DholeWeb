@@ -1,6 +1,7 @@
 ## [1.153.2] - 2026-11-30
 
 - PATCH (candidato parcial): reutiliza las cuatro pantallas de resumen de Ventas para Operations, carga exclusivamente la revisión histórica exacta, integra evidencia original y compacta el resumen de solicitudes del dashboard. Sin cambios de contratos ni conciliación backend. CI, staging y paridad funcional pendientes.
+- PATCH: el vendedor también puede comparar su borrador con la QUO original antes de enviarlo; las solicitudes registradas muestran la misma tabla DH de antes y después en la vista de consulta.
 
 ## [1.153.1] - 2026-11-30
 
