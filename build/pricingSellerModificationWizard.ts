@@ -557,7 +557,7 @@ onMounted(() => { void loadPricingModificationWorkItem() })
   } else if (props.operationsReviewId && editingRate.value) {
     updateReason.value = automaticModificationReason.value
     editReasonConfirmed.value = true
-    step.value = 3
+    step.value = 5
   }`,
     'start modification at pricing handoff')
 
@@ -618,6 +618,34 @@ onMounted(() => { void loadPricingModificationWorkItem() })
   code = code.slice(0, savedRateNavigation) + stayInRevision + code.slice(savedRateNavigation)
 
   const comparisonPanel = `
+    <PricingSellerHandoffPreview
+      v-if="sellerModificationSource && props.sellerModificationRateId && !loadingExistingRate"
+      :snapshot="{ form: {}, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
+        clientName: '', executiveName: '', originName: '', destinationName: '', poeName: '', podName: '', priority: '' }"
+      equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
+      :is-land="false" :comparison-only="true" :comparison-draft="true"
+      :comparison-rows="sellerModificationPreview.map((row, index) => ({ ...row, id: 'seller-draft-' + index }))"
+      request-heading="Cambios de la solicitud de modificación"
+      :request-reference="sellerModificationSource.reference + ' · REV ' + sellerModificationSource.revisionNumber"
+      request-description="Compare la cotización original con los valores que está solicitando. El comparativo se actualiza mientras edita y no modifica la QUO vigente."
+      title="Antes y después · solicitud de modificación"
+      subtitle="Comparación en tiempo real · borrador de Ventas"
+      comparison-unavailable="Todavía no hay diferencias en los campos comparados."
+    />
+    <section v-if="props.operationsReviewId" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-black">Preparar la modificación solicitada</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Compare los costos originales y solicitados en el resumen anterior.</p>
+        </div>
+        <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || !props.operationsCostDraft.length" @click="applyOperationsCostDraft">
+          {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados y continuar en Pantalla 7' }}
+        </DhButton>
+      </div>
+      <p class="text-xs text-[var(--dh-text-muted)]">
+        {{ props.operationsCostDraft.length ? 'La carga no guarda la QUO ni modifica los precios de venta.' : 'No hay evidencia suficiente para precargar costos automáticamente. Revise los cambios de forma manual.' }}
+      </p>
+    </section>
     <section v-if="pricingModificationWorkItem" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>

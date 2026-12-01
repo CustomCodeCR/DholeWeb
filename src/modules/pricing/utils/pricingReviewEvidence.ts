@@ -113,3 +113,91 @@ export function recoverLegacyCostEvidence(rows: ReviewChange[], revisions: { rev
   }
   return matches.length === 1 ? matches[0]! : unknown
 }
+
+
+// Read the exact original quote, never the current one or an ambiguous revision.
+export function operationsHandoffReference(
+  revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined,
+) {
+  if (!revision || !rateId) return null
+  const matching = revisions.filter(item => item.revisionNumber === revision)
+  if (matching.length !== 1) return null
+  try {
+    const snapshot = record(JSON.parse(matching[0]!.snapshotJson))
+    if (text(snapshot.Id).toLowerCase() !== rateId.toLowerCase() || snapshot.RevisionNumber !== revision) return null
+    const modes: Record<string, string> = { '1': 'FCL', '2': 'LCL', '3': 'FTL', '4': 'LTL', '5': 'Air', '6': 'AirConsol' }
+    const shipmentMode = modes[String(snapshot.ShipmentMode)] || text(snapshot.ShipmentMode).toUpperCase()
+    const parseArray = (value: unknown): unknown[] => {
+      try {
+        const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value
+        return Array.isArray(parsed) ? parsed : []
+      } catch { return [] }
+    }
+    const pick = (key: string) => snapshot[key] ?? undefined
+    return {
+      snapshot: {
+        form: {
+          shipmentMode, equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
+          incotermCode: pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
+          cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
+          cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
+        } as Record<string, unknown>,
+        context: {}, sellerContext: {}, pickupLocations: parseArray(snapshot.PickupLocationsJson),
+        documents: [] as { id: string; categoryLabel: string; fileName: string; sizeInBytes: number }[],
+        clientName: text(snapshot.ClientName), executiveName: text(snapshot.ExecutiveName),
+        originName: text(snapshot.PolName), destinationName: text(snapshot.PoeName),
+        poeName: text(snapshot.PoeName), podName: text(snapshot.PodName), priority: '',
+      },
+      equipmentLabel: text(snapshot.ContainerTypeName), incotermLabel: text(snapshot.IncotermCode) || text(snapshot.IncotermName),
+      serviceLabels: parseArray(snapshot.Services).map(item => text(record(item).ServiceName)).filter(Boolean).join(', '),
+      isLand: ['FTL', 'LTL'].includes(shipmentMode),
+    }
+  } catch { return null }
+}
+
+export type OperationsCostDraftChange = {
+  detailId: string; currencyId: string; quantity: number; originalUnitCost: number; requestedUnitCost: number
+}
+// Only apply an entire cost-only proposal verified against its exact original revision.
+export function buildOperationsCostDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined, labels: Record<string, string>,
+): OperationsCostDraftChange[] {
+  if (!rows.length || !operationsHandoffReference(revisions, revision, rateId)) return []
+  try {
+    const source = revisions.find(item => item.revisionNumber === revision)!
+    const snapshot = record(JSON.parse(source.snapshotJson))
+    if (!Array.isArray(snapshot.Details)) return []
+    const details = snapshot.Details.map(record)
+    const iso = (value: string) => labels[value.toLowerCase()] || (/^[A-Z]{3}$/.test(value) ? value : '')
+    const amount = (value: string) => {
+      const match = /(?:^|\s)(\d+(?:\.\d+)?)$/.exec(value)
+      return match ? Number(match[1]) : NaN
+    }
+    const result: OperationsCostDraftChange[] = []
+    for (const row of rows) {
+      const detailId = row.field.startsWith('cost:') ? row.field.slice(5) : ''
+      if (!isUuid(detailId) || row.action !== 'Modificar' || result.some(x => x.detailId.toLowerCase() === detailId.toLowerCase())) return []
+      const matching = details.filter(d => text(d.Id).toLowerCase() === detailId.toLowerCase())
+      if (matching.length !== 1) return []
+      const d = matching[0]!
+      const currencyId = text(d.CurrencyId)
+      const currencies = new Set([d.CurrencyCode, d.CurrencyId, d.CurrencyName].map(text).map(iso).filter(Boolean))
+      const currency = iso(row.currencyCode)
+      if (!isUuid(currencyId) || !currency || currencies.size !== 1 || !currencies.has(currency)) return []
+      const quantity = d.Quantity, originalUnitCost = d.CostAmount
+      const before = amount(row.original), after = amount(row.requested), delta = Number(row.difference)
+      if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0 ||
+          typeof originalUnitCost !== 'number' || !Number.isFinite(originalUnitCost) || originalUnitCost < 0 ||
+          !Number.isFinite(before) || !Number.isFinite(after) || !Number.isFinite(delta) ||
+          (row.quantity !== null && row.quantity !== quantity) ||
+          Math.abs(originalUnitCost * quantity - before) > 0.000001 ||
+          !row.difference || Math.abs(after - before - delta) > 0.000001) return []
+      const requestedUnitCost = Math.round(after / quantity * 10000) / 10000
+      if (Math.abs(requestedUnitCost * quantity - after) > 0.000001) return []
+      result.push({ detailId, currencyId, quantity, originalUnitCost, requestedUnitCost })
+    }
+    return result
+  } catch { return [] }
+}

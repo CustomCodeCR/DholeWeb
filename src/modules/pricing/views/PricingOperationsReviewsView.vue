@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildOperationsCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { PricingService } from '@/core/services/pricingService'
@@ -66,10 +66,12 @@ const historicalRevisions = ref<Awaited<ReturnType<typeof PricingService.getRate
 const recoveredEvidence = computed(() => recoverLegacyCostEvidence(legacyRows.value, historicalRevisions.value, currencyLabels.value))
 const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : recoveredEvidence.value.rows)
 const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
+const operationsCostDraft = computed(() => buildOperationsCostDraft(comparisonChanges.value,
+  historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId, currencyLabels.value))
 watch(() => selected.value?.id, async () => {
   historicalRevisions.value = []
   const review = selected.value
-  if (!review?.acceptedOptionId || review.evidenceJson?.trim()) return
+  if (!review?.acceptedOptionId) return
   const user = auth.userId
   try {
     const revisions = await PricingService.getRateRevisions(review.acceptedOptionId)
@@ -77,9 +79,12 @@ watch(() => selected.value?.id, async () => {
   } catch { /* keep unresolved evidence; do not substitute the current rate */ }
 })
 const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
-const resolveWarehouse = usePricingWarehouseLabels(computed(() => evidence.value.rows
+const originalReference = computed(() => operationsHandoffReference(
+  historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId))
+const resolveWarehouse = usePricingWarehouseLabels(computed(() => comparisonChanges.value
   .filter(row => isWarehouseField(row.field) || isWarehouseField(row.label))
-  .flatMap(row => [row.original, row.requested])))
+  .flatMap(row => [row.original, row.requested])
+  .concat(String(originalReference.value?.snapshot.form.warehouseId || ''))))
 const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, index) => {
   const isCost = row.field.startsWith('cost:')
   const isWarehouse = isWarehouseField(row.field) || isWarehouseField(row.label)
@@ -95,14 +100,17 @@ const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, i
       row.quantity == null ? '' : 'Cant. ' + row.quantity, row.supplier].filter(Boolean).join(' · ') : '',
   }
 }))
-// Only show the immutable differences here: the linked QUO context is current,
-// and is not a complete historical or proposed operations snapshot.
-const handoffSnapshot = computed(() => ({
-  form: {}, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
-  clientName: selected.value?.quotedContext?.clientName || '',
-  executiveName: selected.value?.quotedContext?.executiveName || '',
-  originName: '', destinationName: '', poeName: '', podName: '', priority: '',
-}))
+// Same four-screen renderer as Sales. Original evidence remains immutable.
+const handoffSnapshot = computed(() => {
+  const original = originalReference.value?.snapshot
+  if (!original) return {
+    form: {} as Record<string, unknown>, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
+    clientName: '', executiveName: '', originName: '', destinationName: '', poeName: '', podName: '', priority: '',
+  }
+  const warehouseId = original.form.warehouseId
+  return { ...original, form: { ...original.form,
+    ...(typeof warehouseId === 'string' && warehouseId ? { warehouseName: resolveWarehouse(warehouseId) } : {}) } }
+})
 function isQuoteModification(review: PricingOperationsReview | null) {
   return review?.serviceCode === 'QUOTE_DISCREPANCY'
 }
@@ -300,7 +308,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
 
 <template>
   <div class="mx-auto w-full max-w-[1550px] space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-    <DhPageHeader title="Solicitud de modificación · Operations" subtitle="Compare la QUO aceptada con los cambios solicitados y continúe en el wizard de Pricing." :icon="ClipboardCheck" :hide-excel-export="true">
+    <DhPageHeader v-if="!selected" title="Solicitud de modificación · Operations" subtitle="Compare la QUO aceptada con los cambios solicitados y continúe en el wizard de Pricing." :icon="ClipboardCheck" :hide-excel-export="true">
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
@@ -339,9 +347,15 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
     <template v-if="selected">
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
-        equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
-        :is-land="false"
-        :comparison-only="true"
+        :equipment-label="originalReference?.equipmentLabel || ''"
+        :service-labels="originalReference?.serviceLabels || ''"
+        :origin-label="handoffSnapshot.originName" :destination-label="handoffSnapshot.poeName" :pod-label="handoffSnapshot.podName"
+        :incoterm-label="originalReference?.incotermLabel || ''"
+        :is-land="originalReference?.isLand || false"
+        source-label="Operations"
+        :attachments-known="false"
+        :context-notice="originalReference ? 'Datos de referencia de la revisión original. Los cambios solicitados se muestran arriba; estos datos no representan una revisión nueva.' : 'No se pudo recuperar la revisión histórica exacta. Los campos sin evidencia quedan sin indicar.'"
+        :request-notes="selected.reason"
         :comparison-rows="handoffComparisonRows"
         request-heading="Qué solicitó modificar Operations"
         :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (originalRevision ?? 'No registrada')"
@@ -349,7 +363,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         :request-badge="fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
         :comparison-unavailable="evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
-        subtitle="Antes y después · cambios solicitados por Operations · solo lectura"
+        subtitle="Antes y después · datos de las pantallas 1–4 · solo lectura"
       >
         <template #request-details>
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -369,9 +383,17 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
           <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
         </template>
       </PricingSellerHandoffPreview>
-      <DhCard title="Observaciones y evidencia original">
-        <p class="whitespace-pre-wrap break-words text-sm">{{ selected.reason }}</p>
-      </DhCard>
+      <section v-if="isQuoteModification(selected) && showWizard" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
+        <div class="min-w-0">
+          <p class="text-sm font-black">Continuar modificación · {{ selected.quoNumber || 'QUO vinculada' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Compare los cambios en el wizard y guarde la nueva revisión. Operations verificará los costos automáticamente.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <DhButton v-if="canEditReview(selected) && !pendingSavedRevision && !hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
+          <DhButton variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
+          <DhButton label="Volver al dashboard" variant="secondary" @click="router.push('/home')" />
+        </div>
+      </section>
       <DhCard v-if="pendingSavedRevision" title="Revisión guardada" subtitle="No guarde nuevamente la QUO. La conciliación de Operations es una acción recuperable.">
         <div class="flex flex-wrap items-center gap-3">
           <DhBadge variant="warning">Revisión {{ pendingSavedRevision.revisionNumber }} · verificar costos</DhBadge>
@@ -396,7 +418,7 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
         <p v-if="canEditReview(selected)" class="mt-3 text-xs text-[var(--dh-text-muted)]">Guardar envía automáticamente la revisión a Operations y regresa al trámite. No requiere otra decisión ni una nueva aceptación del cliente.</p>
       </DhCard>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" @operations-revision-saved="onOperationsRevisionSaved" />
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />

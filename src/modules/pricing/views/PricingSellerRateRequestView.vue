@@ -7,6 +7,9 @@ import { unwrapApiResponse } from '@/core/api/apiResponse'
 import { useToastStore } from '@/core/stores/toastStore'
 import PricingAlternativeWizardCrystal from '@/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
 import SellerGuideButton from '@/modules/pricing/components/SellerGuideButton.vue'
+import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
+import { isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,7 +53,7 @@ interface SellerEditContext {
   payload?: {
     pricingReturn?: ReturnEntry | null
     pricingReturnHistory?: ReturnEntry[] | null
-    modification?: { quote?: string | null; sourceRevisionNumber?: number | null } | null
+    modification?: { quote?: string | null; sourceRevisionNumber?: number | null; changes?: Array<{ field?: string; action?: string; original?: string; requested?: string }> } | null
   } | null
 }
 const props = defineProps<{ readOnlyRequest?: SellerEditContext | null; readOnlyReason?: string }>()
@@ -58,6 +61,14 @@ const loadedEditContext = ref<SellerEditContext | null>(null)
 const returnedRequest = computed(() => props.readOnlyRequest ?? loadedEditContext.value)
 const isReadOnly = computed(() => Boolean(props.readOnlyRequest))
 const isCurrentlyReturned = computed(() => returnedRequest.value?.status === 'Returned')
+const recordedChanges = computed(() => returnedRequest.value?.payload?.modification?.changes ?? [])
+const resolveWarehouse = usePricingWarehouseLabels(computed(() => recordedChanges.value
+  .filter(row => isWarehouseField(row.field || '')).flatMap(row => [row.original || '', row.requested || ''])))
+const comparisonRows = computed(() => recordedChanges.value.map((row, index) => ({
+  id: 'seller-request-' + index, field: row.field || 'Campo sin identificar', action: row.action || '',
+  original: isWarehouseField(row.field || '') ? resolveWarehouse(row.original || '') : row.original || '—',
+  requested: isWarehouseField(row.field || '') ? resolveWarehouse(row.requested || '') : row.requested || '—',
+})))
 const returnHistory = computed(() => returnedRequest.value?.payload?.pricingReturnHistory ?? [])
 const currentReturn = computed(() => returnedRequest.value?.payload?.pricingReturn ?? returnHistory.value.at(-1))
 const returnReason = computed(() => returnedRequest.value?.returnReason || currentReturn.value?.reason
@@ -188,6 +199,17 @@ const sellerModificationRateId = computed(() => {
       <p v-if="isReadOnly" class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ readOnlyReason || 'Consulta de solo lectura.' }}</p>
       <p v-else class="text-sm font-semibold">{{ isCurrentlyReturned ? 'Corrija los datos en el formulario de abajo y vuelva a enviar la misma solicitud a Pricing.' : 'La solicitud ya está abierta en Pricing. Puede corregir los datos en el formulario de abajo.' }}</p>
     </section>
+    <PricingSellerHandoffPreview v-if="returnedRequest?.kind === 'Modification' || returnedRequest?.payload?.modification"
+      :snapshot="{ form: {}, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
+        clientName: '', executiveName: '', originName: '', destinationName: '', poeName: '', podName: '', priority: '' }"
+      equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
+      :is-land="false" :comparison-only="true" :comparison-rows="comparisonRows"
+      request-heading="Cambios solicitados por Ventas"
+      :request-reference="(returnedRequest?.payload?.modification?.quote || 'Cotización original') + ' · REV ' + (returnedRequest?.payload?.modification?.sourceRevisionNumber ?? 'No registrada')"
+      title="Antes y después · solicitud de modificación"
+      subtitle="Comparación registrada · solo lectura"
+      comparison-unavailable="No hay diferencias detalladas registradas en esta solicitud."
+    />
     <PricingAlternativeWizardCrystal v-if="!isReadOnly" seller-request-mode
       :key="sellerDuplicateRequestId ?? sellerEditRequestId ?? sellerModificationRateId ?? 'new-request'"
       :seller-edit-request-id="sellerEditRequestId"

@@ -92,7 +92,7 @@ test('Operations uses the shared automatic update reason without invoking the se
   assert.match(requirements, /props\.operationsReviewId \? 'Solicitado por operativo'/)
   assert.match(requirements, /updateReason: automaticModificationReason\.value \|\| updateReason\.value\.trim\(\)/)
   assert.match(parity, /!viewOnly && !editReasonConfirmed && !automaticModificationReason/)
-  assert.match(amendments, /else if \(props\.operationsReviewId && editingRate\.value\) \{[\s\S]*?editReasonConfirmed\.value = true[\s\S]*?step\.value = 3/)
+  assert.match(amendments, /else if \(props\.operationsReviewId && editingRate\.value\) \{[\s\S]*?editReasonConfirmed\.value = true[\s\S]*?step\.value = 5/)
   assert.match(amendments, /'pricing:operations-review:' \+ props\.operationsReviewId/)
 })
 

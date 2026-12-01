@@ -13,7 +13,7 @@ import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
-import { isWarehouseField, parseReviewEvidence } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { isWarehouseField, parseReviewEvidence, parseLegacyReviewCosts } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { RateRequestLeaseService } from '@/modules/pricing/services/rateRequestLeaseService'
 import { PricingService } from '@/core/services/pricingService'
 import type { RateDto } from '@/core/interfaces/pricing'
@@ -124,7 +124,9 @@ function projectOperationsReview(review: OperationsReview): UnifiedRequest {
   // or lease is fabricated for an Operations-originated review.
   const integral = review.reason.startsWith('Recotización integral requerida:')
   const evidence = parseReviewEvidence(review.evidenceJson)
-  const mode = typeof quote?.shipmentMode === 'string' ? quote.shipmentMode : null
+  const modes: Record<string, string> = { '1': 'FCL', '2': 'LCL', '3': 'FTL', '4': 'LTL', '5': 'Air', '6': 'AirConsol' }
+  const mode = modes[String(quote?.shipmentMode)] || (typeof quote?.shipmentMode === 'string' ? quote.shipmentMode : null)
+  const changes = evidence.structured ? evidence.rows : parseLegacyReviewCosts(review.reason)
   return {
     id: review.id, kind: 'Modification', status: 'Open', priority: integral ? 'Red' : 'Yellow',
     requestedAtUtc: review.requestedAtUtc, dueAtUtc: '',
@@ -132,7 +134,7 @@ function projectOperationsReview(review: OperationsReview): UnifiedRequest {
     equipmentType: quote?.containerTypeName, shipmentMode: mode,
     originName: quote?.polName, poeName: quote?.poeName, podName: quote?.podName,
     payload: { kind: 'Modification', modification: { quote: review.quoNumber || undefined, sourceRevisionNumber: evidence.revision ?? undefined,
-      changes: evidence.rows.map(row => ({ field: row.label, action: row.action, original: row.original, requested: row.requested })) },
+      changes: changes.map(row => ({ field: row.label, action: row.action, original: row.original, requested: row.requested })) },
       form: { incotermName: quote?.incotermName || quote?.incotermCode, equipmentQuantity: quote?.containerQuantity } },
     operationsReview: review,
   }
@@ -731,21 +733,13 @@ onBeforeUnmount(() => {
             </td>
             <td class="px-4 py-3">
               <strong class="block max-w-60 leading-5 text-[var(--dh-text)]">{{ request.clientName || 'Cliente sin definir' }}</strong>
-              <div v-if="request.operationsReview" class="mt-1 text-xs">
-                <DhBadge :label="`Modificación · ${request.operationsReview.quoNumber || 'QUO vinculada'}`" variant="warning" />
-                <template v-if="modificationItems(request).length">
-                  <div v-for="(item, index) in modificationItems(request).slice(0, 3)" :key="index" class="mt-1 max-w-72 whitespace-normal break-words text-[var(--dh-text-muted)]">{{ actionLabel(item.action) }} · {{ item.field }}: {{ modificationDetail(item) }}</div>
-                  <p v-if="modificationItems(request).length > 3" class="mt-1">+ {{ modificationItems(request).length - 3 }} cambios</p>
-                </template>
-                <p v-else class="mt-1 max-w-72 whitespace-normal break-words text-[var(--dh-text-muted)]">{{ request.operationsReview.reason }}</p>
-                <p v-if="request.operationsReview.quotedContext" class="mt-1 text-[var(--dh-text-muted)]">Ruta y equipo de la QUO aceptada</p>
-              </div>
-              <div v-else-if="isModification(request)" class="mt-1 text-xs">
-                <DhBadge :label="`Modificación · ${request.payload?.modification?.quote || 'REV ' + (request.payload?.modification?.sourceRevisionNumber || 1)}`" variant="warning" />
-                <div v-for="(item, index) in modificationItems(request).slice(0, 3)" :key="index" class="mt-1 max-w-72 whitespace-normal text-[var(--dh-text-muted)]">
+              <div v-if="isModification(request)" class="mt-1 text-xs">
+                <DhBadge :label="`Modificación · ${request.payload?.modification?.quote || (request.operationsReview ? 'QUO vinculada' : 'REV ' + (request.payload?.modification?.sourceRevisionNumber || 1))}`" variant="warning" />
+                <div v-for="(item, index) in modificationItems(request).slice(0, 3)" :key="index" class="mt-1 max-w-72 truncate text-[var(--dh-text-muted)]" :title="actionLabel(item.action) + ' · ' + item.field + ': ' + modificationDetail(item)">
                   {{ actionLabel(item.action) }} · {{ item.field }}: {{ modificationDetail(item) }}
                 </div>
                 <p v-if="modificationItems(request).length > 3" class="mt-1">+ {{ modificationItems(request).length - 3 }} cambios</p>
+                <p v-if="request.operationsReview && !modificationItems(request).length" class="mt-1 max-w-72 truncate text-[var(--dh-text-muted)]" :title="request.operationsReview.reason">{{ request.operationsReview.reason }}</p>
               </div>
             </td>
             <td class="px-4 py-3"><strong>{{ equipmentLabel(request) }}</strong></td>
