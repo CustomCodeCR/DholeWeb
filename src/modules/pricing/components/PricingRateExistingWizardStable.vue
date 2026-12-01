@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { savedRateUsesAllIn, savedAllInSummary, shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
@@ -213,6 +214,10 @@ const euroRateLoading = ref(false)
 const exchangeRateError = ref('')
 const createdRateId = ref('')
 const editingRate = ref<RateDto | null>(null)
+const screen09AllIn = computed(() => savedRateUsesAllIn(editingRate.value))
+const screen09AllInSummary = computed(() => savedAllInSummary(editingRate.value))
+const showAllInInternalLines = ref(false)
+watch(() => editingRate.value?.id, () => { showAllInInternalLines.value = false })
 const rateRevisions = ref<RateRevisionDto[]>([])
 const loadingExistingRate = ref(false)
 const hydratingExistingRate = ref(false)
@@ -831,6 +836,12 @@ const equipmentTypeOptions = computed(() => {
 const selectedOrigin = computed(() => findById(catalogs.pol, form.originId))
 const selectedDestination = computed(() => findById(catalogs.poe, form.destinationId))
 const selectedPod = computed(() => findById(catalogs.pod, form.podId))
+const routeAllInPresentation = computed(() => shouldUseFclPanamaCostaRicaAllIn({
+  modality: form.modality,
+  shipmentMode: shipmentModeForApi.value,
+  poe: selectedDestination.value,
+  pod: selectedPod.value,
+}))
 const selectedEquipment = computed(() => findById(equipmentSource.value, form.equipmentId))
 const selectedIncoterm = computed(() => findById(catalogs.incoterms, form.incotermId))
 const selectedIncotermCode = computed(() => {
@@ -4034,7 +4045,7 @@ async function saveRate() {
             },
           ],
       transitTime: form.transitDays > 0 ? `${form.transitDays} días` : null,
-      useAllInPresentation: true,
+      useAllInPresentation: routeAllInPresentation.value,
       finalBackupStorageIds: finalBackupDocuments.value.map((document) => document.id),
       includes: includeTerms.join('\n') || null,
       subjectTo: subjectTerms.join('\n') || null,
@@ -5234,10 +5245,12 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
-                  <DhBadge variant="success">ALL IN activo</DhBadge>
+                  <DhBadge :variant="routeAllInPresentation ? 'success' : 'neutral'">{{ routeAllInPresentation ? 'ALL IN activo' : 'Desglose por rubros' }}</DhBadge>
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
-                  La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es siempre ALL IN.
+                  {{ routeAllInPresentation
+                    ? 'La formulación conserva todas las líneas; la presentación comercial es ALL IN.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente.' }}
                 </p>
               </div>
             </div>
@@ -5246,7 +5259,7 @@ onMounted(async () => {
               <div class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
                 <div>
                   <p class="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Concepto comercial</p>
-                  <p class="mt-1 text-xl font-black text-[var(--dh-text)]">ALL IN</p>
+                  <p class="mt-1 text-xl font-black text-[var(--dh-text)]">{{ routeAllInPresentation ? 'ALL IN' : 'DESGLOSE POR RUBROS' }}</p>
                 </div>
                 <div class="sm:text-right">
                   <p class="text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">USD</p>
@@ -5450,6 +5463,7 @@ onMounted(async () => {
                   <DhBadge :label="commercialStatusLabel(editingRate.status)" :variant="editingRate.status === 'AcceptedByClient' ? 'success' : editingRate.status === 'RejectedByClient' ? 'danger' : 'neutral'" />
                   <DhBadge v-if="editingRate.sellerReceivedAtUtc" label="Recibida por vendedor" variant="success" />
                   <DhBadge :label="`REV ${editingRate.revisionNumber || 1}`" variant="neutral" />
+                  <DhBadge v-if="screen09AllIn" label="ALL IN" variant="success" />
                   <DhBadge v-if="editingRate.idtraNumber" :label="`IDTRA ${editingRate.idtraNumber}`" variant="primary" />
                 </div>
               </div>
@@ -5634,7 +5648,26 @@ onMounted(async () => {
 
           <PricingRateAttachments :rate-id="editingRate.id" :final-documents="finalBackupDocuments" />
 
-          <div class="crystal-soft overflow-hidden p-0">
+          <div v-if="screen09AllIn" class="crystal-soft p-5" data-testid="screen09-all-in">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
+                <DhBadge label="ALL IN" variant="success" />
+              </div>
+              <DhButton size="sm" variant="secondary" :aria-expanded="showAllInInternalLines" @click="showAllInInternalLines = !showAllInInternalLines">{{ showAllInInternalLines ? 'Ocultar desglose interno' : 'Ver desglose interno / Excel' }}</DhButton>
+            </div>
+            <div v-if="screen09AllInSummary" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
+                  <tr><th class="px-4 py-3">Concepto</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Total</th></tr>
+                </thead>
+                <tbody><tr><td class="px-4 py-4 font-black">ALL IN</td><td class="px-4 py-4 text-right font-semibold">{{ formatMoney(screen09AllInSummary.subtotal, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right">{{ formatMoney(screen09AllInSummary.tax, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right font-black text-[var(--dh-primary)]">{{ formatMoney(screen09AllInSummary.total, screen09AllInSummary.currency) }}</td></tr></tbody>
+              </table>
+            </div>
+            <p v-else class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">No se puede consolidar el importe con la información comercial y el tipo de cambio registrados. Consulte el desglose interno.</p>
+          </div>
+
+          <div v-show="!screen09AllIn || showAllInInternalLines" class="crystal-soft overflow-hidden p-0">
             <div class="border-b border-[var(--dh-border)] px-5 py-4">
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Líneas completas de la tarifa</p>
             </div>

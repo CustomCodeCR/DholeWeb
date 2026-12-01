@@ -1,6 +1,30 @@
+## [1.153.1] - 2026-11-30
+
+- PATCH: eliminar resolución comercial manual de modificaciones QUO de Operations; guardar inicia conciliación y retorno al IDTRA. Recuperación de revisión existente. Se conservan decisiones de servicios adicionales y cambios concurrentes de develop. CI y staging pendientes.
+
+## [1.153.0] - 2026-11-30
+
+- Synchronize ecosystem release metadata for Analytics foundation; preserve concurrent changes through 1.152.22. No UI changes. CI and staging pending.
+
+## [1.152.22] - 2026-11-30
+
+- PATCH: sincronizar release con la corrección de continuidad de ventas del reporte comercial de Pricing; sin cambios visuales ni contratos REST/realtime.
+
+## [1.152.21] - 2026-11-30
+
+- PATCH: ALL IN exclusivo de FCL en borrador, Pantalla 9 y alternativas guardadas; LCL y demás embarques mantienen los rubros individuales aun con flag histórico.
+
+## [1.152.20] - 2026-11-30
+
+- PATCH: incorporar diagnóstico de diferencias de aceptación del reporte comercial y exportación CSV; sincronizar versión con recuperación histórica Pricing/System. Conserva REST y realtime. CI y staging pendientes.
+
+## [1.152.19] - 2026-11-30
+
+- PATCH: Pantalla 9 muestra el ALL IN comercial de cotizaciones existentes y deja el desglose interno y Excel plegados. Se usa la proyección comercial persistida; no se alteran cargos ni ventas. CI y staging pendientes.
+
 ## [1.152.18] - 2026-11-30
 
-- PATCH: eliminar resolución comercial y motivo manual de las modificaciones de QUO solicitadas por Operations. Guardar el wizard compartido inicia automáticamente la conciliación y retorno al IDTRA; una revisión persistida se recupera sin duplicar la QUO. Mantener decisiones de servicios adicionales independientes y compatibilidad REST. CI y staging pendientes.
+- PATCH: presentar ALL IN obligatorio para multimodal o POD final fuera de Panamá, por alternativa MultiQUO y en ambos wizards, preservando los rubros internos y el diseño DH. CI y staging pendientes.
 
 ## [1.152.17] - 2026-11-30
 

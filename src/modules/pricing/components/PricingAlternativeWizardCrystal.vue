@@ -90,7 +90,7 @@ import PricingLocationSearchSelect from '@/modules/pricing/components/PricingLoc
 import PricingWizardStepper from '@/modules/pricing/components/PricingWizardStepper.vue'
 import { normalizePoeSelection } from '@/modules/pricing/utils/pricingPoeSelection'
 import { carrierRouteKey, normalizePoeCarrierIds, poeCarrierSelectionComplete, nextPoeInSelection, nextCarrierRoute, mergeOptionCostLines, pricingCostContextKey } from '@/modules/pricing/utils/pricingMultiCarrierOptions'
-import { shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
+import { savedRateUsesAllIn, savedAllInSummary, shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
 import PricingEmailSourceModal from '@/modules/pricing/components/PricingEmailSourceModal.vue'
 import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
 import PricingRateRevisionViewer from '@/modules/pricing/components/PricingRateRevisionViewer.vue'
@@ -396,6 +396,10 @@ const exchangeRateError = ref('')
 const createdRateId = ref('')
 const editingRate = ref<RateDto | null>(null)
 const rateRevisions = ref<RateRevisionDto[]>([])
+const screen09AllIn = computed(() => savedRateUsesAllIn(editingRate.value))
+const screen09AllInSummary = computed(() => savedAllInSummary(editingRate.value))
+const showAllInInternalLines = ref(false)
+watch(() => editingRate.value?.id, () => { showAllInInternalLines.value = false })
 const linkedAcceptedQuote = ref<RateDto | null>(null)
 const linkedAcceptedQuoteLoading = ref(false)
 
@@ -8924,7 +8928,7 @@ onMounted(async () => {
                       <div class="min-w-0">
                         <p class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">{{ preview.rate.quoNumber || preview.rate.rateCode }} · Subtarifa {{ preview.index + 1 }} / {{ savedQuoteGroup?.alternatives.length }} <span v-if="preview.key === primarySavedGroupAlternative?.rateId" class="text-[var(--dh-primary)]">· PRINCIPAL SELECCIONADA</span></p>
                         <h4 class="mt-0.5 text-base font-black text-[var(--dh-text)]">{{ preview.rate.poeName }} · {{ preview.rate.carrierName || preview.option.carrierName }}</h4>
-                        <DhBadge :variant="preview.rate.useAllInPresentation ? 'success' : 'neutral'">{{ preview.rate.useAllInPresentation ? 'ALL IN · Panamá → Costa Rica' : 'Desglose por rubros' }}</DhBadge>
+                        <DhBadge :variant="savedRateUsesAllIn(preview.rate) ? 'success' : 'neutral'">{{ savedRateUsesAllIn(preview.rate) ? 'ALL IN' : 'Desglose por rubros' }}</DhBadge>
                         <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ preview.option.haulageMode === 'Merchant' ? 'Merchant Haulage' : 'Carrier Haulage' }} · Agente: {{ preview.rate.agentName || 'Sin asignar' }} · {{ preview.rate.rateDetails.length }} rubros</p>
                       </div>
                     </div>
@@ -9004,7 +9008,7 @@ onMounted(async () => {
                       <div class="min-w-0">
                         <p class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">Subtarifa {{ preview.index + 1 }} / {{ carrierRouteCount }} · {{ preview.imported ? 'Tarifa cargada' : 'Manual' }}</p>
                         <h4 class="mt-0.5 text-base font-black text-[var(--dh-text)]">{{ displayValue(findById(catalogs.poe, preview.poeId)) || preview.poeId }} · {{ displayValue(findById(catalogs.carriers, preview.carrierId)) || preview.carrierId }}</h4>
-                        <DhBadge :variant="preview.allIn ? 'success' : 'neutral'">{{ preview.allIn ? 'ALL IN · Panamá → Costa Rica' : 'Desglose por rubros' }}</DhBadge>
+                        <DhBadge :variant="preview.allIn ? 'success' : 'neutral'">{{ preview.allIn ? 'ALL IN' : 'Desglose por rubros' }}</DhBadge>
                         <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Agente: {{ displayValue(findById(catalogs.agents, preview.agentId)) || 'Sin asignar' }} · {{ preview.lines.length }} rubros</p>
                       </div>
                     </div>
@@ -9065,8 +9069,8 @@ onMounted(async () => {
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
                   {{ multimodalAllInPresentation
-                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN únicamente para la ruta multimodal.'
-                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN aplica únicamente a multimodal.' }}
+                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para FCL multimodal o con POD fuera de Panamá.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es exclusivo de FCL multimodal o con POD fuera de Panamá.' }}
                 </p>
               </div>
             </div>
@@ -9336,6 +9340,7 @@ onMounted(async () => {
                   <DhBadge v-if="editingRate.pendingReapproval" label="Pendiente de reaprobación" variant="warning" />
                   <DhBadge v-if="editingRate.sellerReceivedAtUtc" label="Recibida por vendedor" variant="success" />
                   <DhBadge :label="`REV ${editingRate.revisionNumber || 1}`" variant="neutral" />
+                  <DhBadge v-if="screen09AllIn" label="ALL IN" variant="success" />
                   <DhBadge v-if="linkedOperationsCases.length" :label="linkedOperationsCountLabel" variant="primary" />
                   <DhBadge v-else-if="historicalOperationsReferences.length" :label="historicalOperationsReferences.length + ' referencias IDTRA'" variant="neutral" />
                 </div>
@@ -9577,7 +9582,26 @@ onMounted(async () => {
 
           <PricingRateAttachments :rate-id="editingRate.id" :final-documents="finalBackupDocuments" />
 
-          <div class="crystal-soft overflow-hidden p-0">
+          <div v-if="screen09AllIn" class="crystal-soft p-5" data-testid="screen09-all-in">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
+                <DhBadge label="ALL IN" variant="success" />
+              </div>
+              <DhButton size="sm" variant="secondary" :aria-expanded="showAllInInternalLines" @click="showAllInInternalLines = !showAllInInternalLines">{{ showAllInInternalLines ? 'Ocultar desglose interno' : 'Ver desglose interno / Excel' }}</DhButton>
+            </div>
+            <div v-if="screen09AllInSummary" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
+                  <tr><th class="px-4 py-3">Concepto</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Total</th></tr>
+                </thead>
+                <tbody><tr><td class="px-4 py-4 font-black">ALL IN</td><td class="px-4 py-4 text-right font-semibold">{{ formatMoney(screen09AllInSummary.subtotal, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right">{{ formatMoney(screen09AllInSummary.tax, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right font-black text-[var(--dh-primary)]">{{ formatMoney(screen09AllInSummary.total, screen09AllInSummary.currency) }}</td></tr></tbody>
+              </table>
+            </div>
+            <p v-else class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">No se puede consolidar el importe con la información comercial y el tipo de cambio registrados. Consulte el desglose interno.</p>
+          </div>
+
+          <div v-show="!screen09AllIn || showAllInInternalLines" class="crystal-soft overflow-hidden p-0">
             <div class="border-b border-[var(--dh-border)] px-5 py-4">
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Líneas completas de la tarifa</p>
             </div>
