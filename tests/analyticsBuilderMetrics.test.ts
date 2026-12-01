@@ -43,3 +43,14 @@ test('pivot keeps grouped measures without adding averages and CSV protects form
  assert.equal(tabularResult(result,['Client','Mode']).rows[0]?.d1,'FCL')
  assert.ok(studioCsv({columns:[{key:'x',label:'X'}],rows:[{x:'=1+1'}]}).includes("'=1+1"))
 })
+
+import { effectiveDataset, canRemoveRelation } from '../src/modules/analytics/model/studioModel.ts'
+test('relationship composition exposes only available fields and blocks removing dependencies',()=>{
+ const dataset={key:'base',label:'Base',labelEn:'Base',dateField:'',fields:[{key:'id',label:'ID',labelEn:'ID',type:'text' as const}],relations:[{key:'CRM',label:'CRM',labelEn:'CRM',fields:[{key:'CRM_name',label:'Name',labelEn:'Name',type:'text' as const}]}]}
+ const query={dataset:'base',dimensions:['CRM_name'],measures:[{label:'Count',expression:'COUNT()'}],limit:100,relations:['CRM']}
+ const before=effectiveDataset(dataset,query)!
+ const after=effectiveDataset(dataset,{...query,relations:[]})!
+ assert.equal(before.fields.length,2)
+ assert.equal(canRemoveRelation(before,after,query),false)
+ assert.equal(effectiveDataset(dataset,{...query,relations:['unknown']}),undefined)
+})

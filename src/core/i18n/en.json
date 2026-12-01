@@ -2454,7 +2454,10 @@
         "previous": "Previous available group",
         "ytd": "Year cumulative (queried range)",
         "mtd": "Month cumulative (queried range)"
-      }
+      },
+      "relations": "Related data sources",
+      "relationsHint": "Choose approved relationships. Related fields are added without multiplying the base records. Unmatched records are excluded.",
+      "relationInUse": "Remove dimensions, filters and formulas using the relation before removing it."
     },
     "sharedLibrary": "Dashboard library",
     "libraryError": "Dashboard library operation failed.",

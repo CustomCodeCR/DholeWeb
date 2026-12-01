@@ -1,6 +1,6 @@
 ## [1.163.0] - 2026-12-01
 
-- Analytics candidate: cross-domain source datasets, guided calculations, all requested chart types with initial rendering, pivot tables, filters, comparisons, goal thresholds, CSV/Excel/browser PDF, private revision history, user/role template copies, personal home preference. Reconcile concurrent origin-booking changes. Full BI acceptance still pending; not authorized for merge or production.
+- Analytics candidate: cross-domain source datasets, guided calculations, all requested chart types with initial rendering, pivot tables, filters, comparisons, goal thresholds, CSV/Excel/browser PDF, private revision history, user/role template copies, personal home preference. Reconcile concurrent origin-booking changes. Add selectable authorized related data sources with dependency-aware removal. Full BI acceptance still pending; not authorized for merge or production.
 
 ## [1.162.0] - 2026-12-01
 

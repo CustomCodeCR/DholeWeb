@@ -1,9 +1,10 @@
 export interface StudioField { key:string;label:string;labelEn:string;type:'text'|'number'|'boolean'|'date';unit?:string|null }
-export interface StudioDataset {key:string;label:string;labelEn:string;dateField:string;fields:StudioField[]}
+export interface StudioRelation {key:string;label:string;labelEn:string;fields:StudioField[]}
+export interface StudioDataset {key:string;label:string;labelEn:string;dateField:string;fields:StudioField[];relations?:StudioRelation[]}
 export type StudioWindow='rank'|'movingAverage'|'ytd'|'mtd'|'previous'
 export interface StudioMeasure {label:string;expression:string;window?:StudioWindow|null;windowSize?:number|null}
 export interface StudioFilter {field:string;value:string}
-export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null}
+export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null;relations?:string[]}
 export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[];dimensions?:string[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean;unmatchedRows?:number|null}
 export type Aggregation='COUNT'|'COUNT_DISTINCT'|'SUM'|'AVG'|'MIN'|'MAX'|'MEDIAN'
 export function aggregationOptions(field?:StudioField):Aggregation[]{
@@ -84,4 +85,17 @@ export function treemapCells(rows:StudioResult['rows']){
  if(total<=0)return []
  let x=0
  return values.map(r=>{const width=100*r.value/total;const cell={...r,x,width};x+=width;return cell})
+}
+
+export function effectiveDataset(dataset:StudioDataset|undefined,query:StudioQuery|undefined|null):StudioDataset|undefined{
+ if(!dataset||!query||dataset.key!==query.dataset)return undefined
+ const selected=query.relations??[]
+ if(selected.length>4||new Set(selected).size!==selected.length)return undefined
+ const fields=[...dataset.fields]
+ for(const key of selected){const relation=dataset.relations?.find(r=>r.key===key);if(!relation)return undefined;fields.push(...relation.fields)}
+ return {...dataset,fields}
+}
+export function canRemoveRelation(before:StudioDataset,after:StudioDataset,query:StudioQuery){
+ const removed=before.fields.filter(f=>!after.fields.some(a=>a.key===f.key))
+ return removed.every(f=>!query.dimensions.includes(f.key)&&!(query.filters??[]).some(v=>v.field===f.key)&&!query.measures.some(m=>new RegExp('\\b'+f.key+'\\b').test(m.expression)))
 }

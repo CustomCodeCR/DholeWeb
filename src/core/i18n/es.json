@@ -2455,7 +2455,10 @@
         "previous": "Grupo anterior disponible",
         "ytd": "Acumulado anual (rango consultado)",
         "mtd": "Acumulado mensual (rango consultado)"
-      }
+      },
+      "relations": "Fuentes de datos relacionadas",
+      "relationsHint": "Selecciona relaciones autorizadas. Los campos relacionados se agregan sin multiplicar los registros base. Se excluyen registros sin coincidencia.",
+      "relationInUse": "Elimina las dimensiones, filtros y fórmulas que utilizan la relación antes de quitarla."
     },
     "sharedLibrary": "Biblioteca de dashboards",
     "libraryError": "No se pudo completar la operación de biblioteca.",
