@@ -1,3 +1,7 @@
+## [1.162.0] - 2026-12-01
+
+- Candidato parcial Origen: consulta de ruta vigente, datos de booking y acceso a adjuntos protegidos para perfiles marítimos. Conserva Analytics 1.161.0 y el resto de develop. Campos restantes, CRM y QA integral de staging pendientes.
+
 ## [1.161.0] - 2026-12-01
 
 - Add dynamic dataset Studio with drag-and-drop entities, searchable fields, guided aggregates, custom formulas, up to six measures and three dimensions, persisted queries, charts, data tables and source coverage. Existing dashboards retained. Candidate pending CI/staging.
