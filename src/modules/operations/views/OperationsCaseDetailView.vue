@@ -32,7 +32,7 @@ import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealt
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsOriginMaritimeBooking } from '../utils/originPlanningPatch'
-import { buildOriginDetailsPatch, emptyEquipment, hydrateOriginDetails, originFieldGroups, type OriginField } from '../utils/originOperationalFields'
+import { buildOriginDetailsPatch, emptyEquipment, hydrateOriginDetails, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -660,6 +660,49 @@ const originDetailsBase = ref(hydrateOriginDetails(null))
 const originGroups = computed(() => originMaritimeProfile.value ? originFieldGroups(record.value?.modalityCode || '',
   originProfileCurrent.value?.profile.fields.some(f => f.code === 'gcf') === true,
   originProfileCurrent.value?.profile.isUnitedStates === true) : [])
+type OriginPartyOption = { value: string; label: string }
+type OriginPartyResponse = { originPartyRole?: string; items: { id: string; displayName: string; kind: string }[] }
+const originPartyOptions = ref<Record<OriginPartyKey, OriginPartyOption[]>>({ shippers: [], consignee: [], notify: [] })
+const originPartyQueries = ref<Record<OriginPartyKey, string>>({ shippers: '', consignee: '', notify: '' })
+const originPartyErrors = ref<Record<OriginPartyKey, string>>({ shippers: '', consignee: '', notify: '' })
+const originPartyBusy = ref<Record<OriginPartyKey, boolean>>({ shippers: false, consignee: false, notify: false })
+const originPartySequence: Record<OriginPartyKey, number> = { shippers: 0, consignee: 0, notify: 0 }
+async function loadOriginPartyOptions(key: OriginPartyKey) {
+  const role = originPartyRoles.find(item => item.key === key)
+  if (!role || !record.value || selectedTab.value !== 'COORDINACION_ORIGEN' || !originMaritimeProfile.value) return
+  const seq = ++originPartySequence[key], id = caseId.value, actor = auth.userId
+  const current = () => seq === originPartySequence[key] && id === caseId.value && actor === auth.userId
+  originPartyBusy.value[key] = true
+  originPartyErrors.value[key] = ''
+  const selected = [...originDetailsDraft.value.parties[key]]
+  const query = originPartyQueries.value[key].trim()
+  const request = (params: Record<string, string>) => crmRequest<OriginPartyResponse>(
+    crmPath('pricing-client-options') + '?' + new URLSearchParams({ mode: 'operations', originPartyRole: role.role, pageSize: '25', ...params }))
+  try {
+    const responses = await Promise.all([request(query ? { q: query } : {}), ...(selected.length ? [request({ selectedPartyIds: selected.join(',') })] : [])])
+    if (!current()) return
+    if (responses.some(result => result.originPartyRole !== role.role || !Array.isArray(result.items))) throw new Error('El filtro CRM de participantes no está disponible.')
+    const options = new Map<string, OriginPartyOption>()
+    for (const result of responses) for (const account of result.items) if (account.kind === 'account' && account.id && account.displayName)
+      options.set(account.id, { value: account.id, label: account.displayName })
+    for (const value of originDetailsDraft.value.parties[key]) if (!options.has(value))
+      options.set(value, { value, label: 'Cuenta vinculada no disponible para este rol' })
+    originPartyOptions.value[key] = [...options.values()]
+  } catch (cause) {
+    if (current()) {
+      originPartyErrors.value[key] = cause instanceof Error ? cause.message : 'No se pudieron consultar cuentas CRM.'
+      originPartyOptions.value[key] = originDetailsDraft.value.parties[key].map(value => ({ value, label: 'Cuenta vinculada no verificada' }))
+    }
+  } finally { if (current()) originPartyBusy.value[key] = false }
+}
+function originPartyLabel(key: OriginPartyKey) {
+  return originDetailsDraft.value.parties[key].map(id => originPartyOptions.value[key].find(option => option.value === id)?.label || 'Cuenta vinculada no verificada').join(', ') || 'Por confirmar'
+}
+function selectOriginParties(key: OriginPartyKey, values: string[]) {
+  const limit = key === 'shippers' ? 25 : 1
+  if (values.length > limit) { originPartyErrors.value[key] = 'Máximo de cuentas alcanzado.'; return }
+  originDetailsDraft.value.parties[key] = [...values]
+}
 const originFlagOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Sí', value: 'true' }, { label: 'No', value: 'false' }]
 const originVolumeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'CBM', value: 'CBM' }, { label: 'CFT', value: 'CFT' }]
 function originFieldLabelValue(field: OriginField) {
@@ -1542,6 +1585,19 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   return load(true)
 })
+watch([caseId, () => auth.userId], () => {
+  for (const { key } of originPartyRoles) {
+    ++originPartySequence[key]
+    originPartyOptions.value[key] = []
+    originPartyQueries.value[key] = ''
+    originPartyErrors.value[key] = ''
+    originPartyBusy.value[key] = false
+  }
+})
+watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile], () => {
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value)
+    for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
+}, { flush: 'post' })
 watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
@@ -2207,6 +2263,19 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                     </template>
                   </div>
                 </section>
+                <section class="space-y-3 border-t border-[var(--dh-border)] pt-4">
+                  <h3 class="text-sm font-bold">Participantes del embarque · CRM</h3>
+                  <div v-for="party in originPartyRoles" :key="party.key" class="space-y-2">
+                    <div class="flex flex-wrap items-end gap-2">
+                      <div class="min-w-0 flex-1"><DhInput v-model="originPartyQueries[party.key]" :label="'Buscar ' + party.label" :disabled="originPlanningSaving" /></div>
+                      <DhButton variant="secondary" label="Buscar cuentas" :loading="originPartyBusy[party.key]" :disabled="originPlanningSaving" @click="loadOriginPartyOptions(party.key)" />
+                    </div>
+                    <DhMultiSelect :model-value="originDetailsDraft.parties[party.key]" :label="party.label"
+                      :options="originPartyOptions[party.key]" :single="party.key !== 'shippers'" :disabled="originPlanningSaving || originPartyBusy[party.key]"
+                      @update:model-value="selectOriginParties(party.key, $event)" />
+                    <p v-if="originPartyErrors[party.key]" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ originPartyErrors[party.key] }}</p>
+                  </div>
+                </section>
                 <section v-if="record?.modalityCode === 'FCL'" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-sm font-bold">Contenedores y marchamos</h3>
@@ -2237,6 +2306,10 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <section v-for="group in originGroups" :key="group.title" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
                 <h3 class="text-sm font-bold">{{ group.title }}</h3>
                 <div class="grid gap-2 sm:grid-cols-2"><p v-for="field in group.fields" :key="field.key">{{ field.label }}: {{ originFieldLabelValue(field) }}</p></div>
+              </section>
+              <section v-if="originMaritimeProfile" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
+                <h3 class="text-sm font-bold">Participantes del embarque · CRM</h3>
+                <p v-for="party in originPartyRoles" :key="party.key">{{ party.label }}: {{ originPartyLabel(party.key) }}</p>
               </section>
               <section v-if="record?.modalityCode === 'FCL'" class="col-span-full space-y-2">
                 <p v-for="(equipment, index) in originDetailsDraft.equipment" :key="index">{{ equipment.containerNumber }} · {{ equipment.sealNumber || 'Sin marchamo' }} · {{ equipment.equipmentLoadedDate || 'Fecha pendiente' }}</p>

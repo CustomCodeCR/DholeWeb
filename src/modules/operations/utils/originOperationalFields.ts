@@ -1,6 +1,12 @@
 export type OriginField = { key: string; label: string; type: 'text' | 'date' | 'number' | 'flag' | 'unit' | 'currency' }
 export type OriginEquipment = { containerNumber: string; sealNumber: string; equipmentLoadedDate: string }
-export type OriginDetailsDraft = { values: Record<string, string>; equipment: OriginEquipment[] }
+export const originPartyRoles = [
+  { key: 'shippers', role: 'shipper', label: 'Shipper (múltiple)' },
+  { key: 'consignee', role: 'consignee', label: 'Consignatario' },
+  { key: 'notify', role: 'notify', label: 'Notify' },
+] as const
+export type OriginPartyKey = typeof originPartyRoles[number]['key']
+export type OriginDetailsDraft = { values: Record<string, string>; equipment: OriginEquipment[]; parties: Record<OriginPartyKey, string[]> }
 export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sealNumber: '', equipmentLoadedDate: '' })
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
 export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
@@ -33,7 +39,12 @@ export function hydrateOriginDetails(raw: unknown): OriginDetailsDraft {
   const equipment = Array.isArray(source.equipment) ? source.equipment.filter(row => row && typeof row === 'object').map(row => ({
     containerNumber: String(row.containerNumber ?? ''), sealNumber: String(row.sealNumber ?? ''), equipmentLoadedDate: String(row.equipmentLoadedDate ?? ''),
   })) : []
-  return { values, equipment }
+  const parties: OriginDetailsDraft['parties'] = {
+    shippers: Array.isArray(source.shippers) ? source.shippers.filter((id): id is string => typeof id === 'string') : [],
+    consignee: typeof source.consignee === 'string' && source.consignee ? [source.consignee] : [],
+    notify: typeof source.notify === 'string' && source.notify ? [source.notify] : [],
+  }
+  return { values, equipment, parties }
 }
 export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: OriginDetailsDraft, fields: OriginField[], fcl: boolean): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
@@ -47,6 +58,13 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
       patch[field.key] = n
     } else if (field.type === 'flag') patch[field.key] = value === 'true'
     else patch[field.key] = field.type === 'currency' ? value.trim().toUpperCase() : value.trim()
+  }
+  if (fields.length) for (const { key } of originPartyRoles) {
+    const next = [...current.parties[key]].sort()
+    const previous = [...baseline.parties[key]].sort()
+    if (JSON.stringify(next) === JSON.stringify(previous)) continue
+    if (next.length > (key === 'shippers' ? 25 : 1) || new Set(next).size !== next.length) throw new Error('Selección de participantes inválida.')
+    patch[key] = key === 'shippers' ? next : next[0] || null
   }
   if (fcl && JSON.stringify(current.equipment) !== JSON.stringify(baseline.equipment)) {
     const numbers = current.equipment.map(row => row.containerNumber.trim().toUpperCase())
