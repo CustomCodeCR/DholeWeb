@@ -1,3 +1,7 @@
+## [1.162.5] - 2026-12-01
+
+- Selectively backport hosted Web image build using only public Vite configuration, guarded production deployment, exact artifact checks and SLO telemetry. Preserve production bundle checks and business baseline.
+
 ## [1.152.22] - 2026-11-30
 
 - PATCH: sincronizar release con continuidad de ventas de Pricing; promoción selectiva, staging pendiente.
