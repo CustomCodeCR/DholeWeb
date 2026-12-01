@@ -1,3 +1,7 @@
+## [1.162.0] - 2026-12-01
+
+- Studio field-level drag-and-drop, up to six dimensions and twelve measures, area/horizontal/stacked charts, pivot display using backend grouping, CSV and Excel export using existing DH utilities. Cross-domain datasets supplied by Analytics; candidate pending CI and staging.
+
 ## [1.161.0] - 2026-12-01
 
 - Add dynamic dataset Studio with drag-and-drop entities, searchable fields, guided aggregates, custom formulas, up to six measures and three dimensions, persisted queries, charts, data tables and source coverage. Existing dashboards retained. Candidate pending CI/staging.

@@ -10,9 +10,10 @@ import { DhPageHeader, DhBlockPicker, DhSortable, DhModal, type DhBlockPickerIte
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { createUuid } from '@/core/utils/id'
+import { downloadExcelWorkbook } from '@/core/utils/excel'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery } from '../services/analyticsApi'
-import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
+import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
 const {t,locale}=useI18n()
 const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
@@ -93,7 +94,7 @@ function dropMetric(event:DragEvent){const id=event.dataTransfer?.getData('appli
 function reorder(items:DhSortableItem[]){if(!dashboard.value||!canEdit.value)return;const byId=new Map(dashboard.value.widgets.map(w=>[w.id,w]));dashboard.value.widgets=items.map(i=>byId.get(i.id)!).filter(Boolean);changed()}
 function widgetChange(w:Widget,key:'kind'|'group'|'size',value:string|number){
   if(!canEdit.value)return
-  if(w.query&&key==='kind'){const next=String(value) as Widget['kind'];if(!kinds.value.some(k=>k.value===next))return;if(next==='doughnut'&&w.query.measures.length!==1)return;w.kind=next;w.group='none';if(next==='kpi')w.query.dimensions=[];else if(!w.query.dimensions.length)w.query.dimensions=['month'];studioChanged(w);return}
+  if(w.query&&key==='kind'){const next=String(value) as Widget['kind'];if(!studioKindChoices(w).some(k=>k.value===next))return;if(next==='doughnut'&&w.query.measures.length!==1)return;w.kind=next;w.group='none';if(next==='kpi')w.query.dimensions=[];else if(!w.query.dimensions.length)w.query.dimensions=['month'];if(next==='pivot'&&w.query.dimensions.length<2){const second=datasetFor(w)?.fields.find(f=>f.type==='text'&&!w.query!.dimensions.includes(f.key));if(second)w.query.dimensions.push(second.key);else w.kind='table'}studioChanged(w);return}
   if(key==='kind'){if(value==='kpi'){w.kind='kpi';w.group='none'}else if((value==='bar'||value==='table'||value==='line'||value==='doughnut')&&allowed.value.find(m=>m.id===w.metric)?.groupable){w.kind=value;w.group=w.group==='none'||value==='line'&&!['month','week','day'].includes(w.group)?'month':w.group}}
   if(key==='group'&&groupChoices(w).some(g=>g.value===value)&&w.kind!=='kpi')w.group=value as WidgetGroup
   if(key==='size'&&(value==='compact'||value==='small'||value==='medium'||value==='wide'))w.size=value
@@ -115,9 +116,9 @@ function setMeasure(w:Widget,index:number,op:Aggregation){
   studioChanged(w)
 }
 function updateMeasure(w:Widget,index:number,key:keyof StudioMeasure,value:string){if(!canEdit.value||!w.query)return;const m=w.query.measures[index];if(m){m[key]=value;studioChanged(w,false)}}
-function addMeasure(w:Widget){if(!canEdit.value||!w.query||w.query.measures.length>=6||w.kind==='doughnut')return;w.query.measures.push({label:t('analyticsBuilder.studio.records'),expression:'COUNT()'});studioChanged(w)}
+function addMeasure(w:Widget){if(!canEdit.value||!w.query||w.query.measures.length>=STUDIO_MAX_MEASURES||w.kind==='doughnut')return;w.query.measures.push({label:t('analyticsBuilder.studio.records'),expression:'COUNT()'});studioChanged(w)}
 function removeMeasure(w:Widget,index:number){if(!canEdit.value||!w.query||w.query.measures.length<2)return;w.query.measures.splice(index,1);for(const key of Object.keys(measureDraft.value))if(key.startsWith(w.id+':'))delete measureDraft.value[key];studioChanged(w)}
-function setDimensions(w:Widget,values:string[]){if(!canEdit.value||!w.query||values.length>3)return;w.query.dimensions=values;if(!values.length)w.kind='kpi';else if(w.kind==='kpi')w.kind='table';studioChanged(w)}
+function setDimensions(w:Widget,values:string[]){if(!canEdit.value||!w.query||values.length>STUDIO_MAX_DIMENSIONS)return;w.query.dimensions=values;if(!values.length)w.kind='kpi';else if(w.kind==='kpi'||w.kind==='pivot'&&values.length<2)w.kind='table';studioChanged(w)}
 function addStudioFilter(w:Widget){if(!canEdit.value||!w.query||(w.query.filters??[]).length>=10)return;const field=datasetFor(w)?.fields[0];if(!field)return;w.query.filters=[...(w.query.filters??[]),{field:field.key,value:''}];studioChanged(w,false)}
 function editStudioFilter(w:Widget,index:number,key:'field'|'value',value:string){const f=w.query?.filters?.[index];if(!canEdit.value||!f)return;f[key]=value;studioChanged(w,false)}
 function removeStudioFilter(w:Widget,index:number){if(!canEdit.value||!w.query?.filters)return;w.query.filters.splice(index,1);studioChanged(w)}
@@ -136,9 +137,31 @@ async function refreshStudio(){
   const widgets=visibleWidgets.value.filter(w=>w.query&&studioAllowed(w))
   for(let i=0;i<widgets.length;i+=3){if(seq!==studioRefreshGeneration)return;await Promise.all(widgets.slice(i,i+3).map(queryStudio))}
 }
-const studioRows=(w:Widget)=>{const r=studioResults.value[w.id];return r?.rows.map((row,index)=>({id:String(index),label:row.label,...Object.fromEntries(row.values.map((value,i)=>['m'+i,formatStudioValue(value,r.units[i],locale.value)]))}))??[]}
-const studioColumns=(w:Widget):DhTableColumn<Record<string,unknown>>[]=>{const r=studioResults.value[w.id];return [{key:'label',label:t('analyticsBuilder.group')},...(r?.labels.map((label,i)=>({key:'m'+i,label,align:'right' as const}))??[])]}
-const studioKindChoices=(w:Widget)=>kinds.value.filter(k=>k.value!=='doughnut'||w.query?.measures.length===1)
+const dimensionLabels=(w:Widget)=>w.query?.dimensions.map(key=>{const f=datasetFor(w)?.fields.find(x=>x.key===key);return f?localized(f):key})??[]
+function studioTable(w:Widget){const r=studioResults.value[w.id];if(!r)return {columns:[],rows:[]};const labels=dimensionLabels(w);return w.kind==='pivot'?pivotResult(r,labels):tabularResult(r,labels)}
+const studioRows=(w:Widget)=>{const r=studioResults.value[w.id];if(!r)return [];const table=studioTable(w);return table.rows.map(row=>{const result={...row};for(const column of table.columns){if(column.key.startsWith('m')||column.key.startsWith('p')){const unit='unit' in column?column.unit:r.units[Number(column.key.slice(1))];result[column.key]=formatStudioValue(row[column.key],typeof unit==='string'?unit:null,locale.value)}}return result})}
+const studioColumns=(w:Widget):DhTableColumn<Record<string,unknown>>[]=>studioTable(w).columns.map(c=>({key:c.key,label:c.label,align:c.key.startsWith('d')?'left':'right'}))
+const studioKindChoices=(w:Widget)=>[...kinds.value,...['horizontal','area','stacked','pivot'].map(value=>({value,label:t('analyticsBuilder.kinds.'+value)}))].filter(k=>k.value!=='doughnut'||w.query?.measures.length===1)
+function fieldPicker(w:Widget):DhBlockPickerItem[]{return (datasetFor(w)?.fields??[]).map(f=>({id:f.key,title:localized(f),description:f.key,category:'fields',icon:Database,keywords:[f.type,f.key]}))}
+function dragField(event:DragEvent,w:Widget,item:DhBlockPickerItem){if(event.dataTransfer&&w.query){event.dataTransfer.setData('application/dhole-analytics-field',JSON.stringify({dataset:w.query.dataset,field:item.id}));event.dataTransfer.effectAllowed='copy'}}
+function receiveField(event:DragEvent,w:Widget,role:'dimension'|'measure'){
+  if(!canEdit.value||!w.query)return
+  try{const payload=JSON.parse(event.dataTransfer?.getData('application/dhole-analytics-field')||'null') as {dataset:string;field:string}|null
+    if(!payload||payload.dataset!==w.query.dataset)return
+    const field=datasetFor(w)?.fields.find(f=>f.key===payload.field);if(!field)return
+    if(role==='dimension'){if(!w.query.dimensions.includes(field.key))setDimensions(w,[...w.query.dimensions,field.key]);return}
+    if(w.query.measures.length>=STUDIO_MAX_MEASURES||w.kind==='doughnut')return
+    const op=field.type==='number'?'SUM':'COUNT_DISTINCT';const expression=expressionFor(field,op);if(!expression)return
+    w.query.measures.push({label:t('analyticsBuilder.studio.operations.'+op)+' · '+localized(field),expression});studioChanged(w)
+  }catch{/* Ignore untrusted drag payload. */}
+}
+function exportStudio(w:Widget,format:'csv'|'xlsx'){
+  if(!studioAllowed(w)||!studioResults.value[w.id])return
+  const table=studioTable(w);if(!table.columns.length)return
+  const name=widgetName(w).replace(/[<>:"/\\|?*]/g,'-')
+  if(format==='xlsx'){downloadExcelWorkbook({fileName:name,sheets:[{name,columns:table.columns,rows:table.rows}]});return}
+  const url=URL.createObjectURL(new Blob([studioCsv(table)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name+'.csv';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),0)
+}
 function setStudioLimit(w:Widget,value:string|number){if(canEdit.value&&w.query){w.query.limit=Number(value);studioChanged(w)}}
 function setStudioSort(w:Widget,value:string|number){if(canEdit.value&&w.query){w.query.sort=String(value) as StudioQuery['sort'];studioChanged(w)}}
 
@@ -174,10 +197,10 @@ function chartRef(id:string,element:unknown){if(element instanceof HTMLCanvasEle
 function renderCharts(){
   for(const w of visibleWidgets.value){
     const canvas=chartNodes.get(w.id);destroyChart(w.id)
-    if(!canvas||(!w.query&&w.kind!=='line'&&w.kind!=='doughnut')||(w.query&&!['line','bar','doughnut'].includes(w.kind)))continue
+    if(!canvas||(!w.query&&w.kind!=='line'&&w.kind!=='doughnut')||(w.query&&!['line','bar','doughnut','horizontal','area','stacked'].includes(w.kind)))continue
     const rows=resultFor(w),palette=['--dh-primary','--dh-success','--dh-warning','--dh-danger','--dh-text-muted'].map(key=>getComputedStyle(canvas).getPropertyValue(key).trim()).filter(Boolean)
     const primary=palette[0]||getComputedStyle(canvas).color
-    if(w.query){const r=studioResults.value[w.id];if(!r||!r.rows.length||w.kind==='doughnut'&&r.rows.some(row=>(row.values[0]??0)<0))continue;const type=w.kind==='line'?'line':w.kind==='doughnut'?'doughnut':'bar';charts.set(w.id,new Chart(canvas,{type,data:{labels:r.rows.map(row=>row.label),datasets:r.labels.map((label,i)=>({label:label+(r.units[i]?' · '+r.units[i]:''),data:r.rows.map(row=>row.values[i]??null),borderColor:palette[i%Math.max(palette.length,1)]||primary,backgroundColor:type==='doughnut'?r.rows.map((_,j)=>palette[j%Math.max(palette.length,1)]||primary):palette[i%Math.max(palette.length,1)]||primary}))},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:true,labels:{color:getComputedStyle(canvas).color}}}}}));continue}
+    if(w.query){const r=studioResults.value[w.id];if(!r||!r.rows.length||w.kind==='doughnut'&&r.rows.some(row=>(row.values[0]??0)<0))continue;const type=w.kind==='line'||w.kind==='area'?'line':w.kind==='doughnut'?'doughnut':'bar';charts.set(w.id,new Chart(canvas,{type,data:{labels:r.rows.map(row=>row.label),datasets:r.labels.map((label,i)=>({label:label+(r.units[i]?' · '+r.units[i]:''),data:r.rows.map(row=>row.values[i]??null),fill:w.kind==='area',borderColor:palette[i%Math.max(palette.length,1)]||primary,backgroundColor:type==='doughnut'?r.rows.map((_,j)=>palette[j%Math.max(palette.length,1)]||primary):palette[i%Math.max(palette.length,1)]||primary}))},options:{responsive:true,maintainAspectRatio:false,animation:false,indexAxis:w.kind==='horizontal'?'y':'x',...(w.kind==='stacked'?{scales:{x:{stacked:true},y:{stacked:true}}}:{}),plugins:{legend:{display:true,labels:{color:getComputedStyle(canvas).color}}}}}));continue}
     const values=rows.map(row=>row.value)
     if(!rows.length||w.kind==='doughnut'&&values.some(v=>v!==null&&v<0))continue
     charts.set(w.id,new Chart(canvas,{type:w.kind==='line'?'line':'doughnut',data:{labels:rows.map(r=>r.label),datasets:[{label:w.title||nameOf(w.metric),data:values,borderColor:primary,backgroundColor:w.kind==='doughnut'?rows.map((_,i)=>palette[i%Math.max(palette.length,1)]||primary):primary}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:w.kind==='doughnut',labels:{color:getComputedStyle(canvas).color}}},...(w.kind==='line'?{scales:{x:{ticks:{color:getComputedStyle(canvas).color}},y:{ticks:{color:getComputedStyle(canvas).color}}}}:{})}}))
@@ -247,15 +270,20 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
                         <div v-if="w.kind==='kpi'" class="grid gap-3 sm:grid-cols-2">
                           <div v-for="(label,i) in studioResults[w.id]?.labels" :key="i" class="min-w-0"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{label}}</p><p class="break-words text-2xl font-black text-[var(--dh-text)]">{{formatStudioValue(studioResults[w.id]?.rows[0]?.values[i],studioResults[w.id]?.units[i],locale)}}</p></div>
                         </div>
-                        <div v-else-if="w.kind!=='table'&&studioResults[w.id]?.rows.length&&!(w.kind==='doughnut'&&studioResults[w.id]?.rows.some(r=>(r.values[0]??0)<0))" class="relative h-64 min-w-0"><canvas :ref="el=>chartRef(w.id,el)" role="img" :aria-label="widgetName(w)"/></div>
+                        <div v-else-if="w.kind!=='table'&&w.kind!=='pivot'&&studioResults[w.id]?.rows.length&&!(w.kind==='doughnut'&&studioResults[w.id]?.rows.some(r=>(r.values[0]??0)<0))" class="relative h-64 min-w-0"><canvas :ref="el=>chartRef(w.id,el)" role="img" :aria-label="widgetName(w)"/></div>
                         <DhDataTable v-else :columns="studioColumns(w)" :rows="studioRows(w)" :empty-text="t('analyticsBuilder.noRows')"/>
+                        <div class="mt-2 flex flex-wrap gap-2"><DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.studio.exportExcel')" @click="exportStudio(w,'xlsx')"/><DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.studio.exportCsv')" @click="exportStudio(w,'csv')"/></div>
                         <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.coverage',{matched:studioResults[w.id]?.matchedRows,total:studioResults[w.id]?.sourceRows})}} · {{studioResults[w.id]?.groupsLimited?t('analyticsBuilder.studio.limited'):''}}</p>
                       </template>
                       <p v-else class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.runHint')}}</p>
                       <div v-if="canEdit&&editing&&inspectorId===w.id&&studioAllowed(w)" class="mt-4 grid gap-3" @dragstart.stop>
                         <DhInput :model-value="w.title||''" :label="t('analyticsBuilder.widgetTitle')" @update:model-value="setWidgetTitle(w,$event)"/>
                         <div class="grid gap-2 sm:grid-cols-2"><DhSelect :model-value="w.kind" :label="t('analyticsBuilder.visual')" :options="studioKindChoices(w)" @update:model-value="widgetChange(w,'kind',$event)"/><DhSelect :model-value="w.size" :label="t('analyticsBuilder.size')" :options="sizes" @update:model-value="widgetChange(w,'size',$event)"/></div>
-                        <DhMultiSelect :model-value="w.query.dimensions" :options="fieldOptions(w)" :label="t('analyticsBuilder.studio.dimensions')" @update:model-value="setDimensions(w,$event)"/>
+                        <DhBlockPicker :model-value="null" :categories="[{key:'fields',label:t('analyticsBuilder.studio.field')}]" :items="fieldPicker(w)" :search-placeholder="t('analyticsBuilder.search')" @dragstart="(event,item)=>dragField(event,w,item)"/>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                          <DhCard padding="sm" @dragover.prevent @drop.stop.prevent="receiveField($event,w,'dimension')"><p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.dropDimension')}}</p><DhMultiSelect :model-value="w.query.dimensions" :options="fieldOptions(w)" :label="t('analyticsBuilder.studio.dimensions')" @update:model-value="setDimensions(w,$event)"/></DhCard>
+                          <DhCard padding="sm" @dragover.prevent @drop.stop.prevent="receiveField($event,w,'measure')"><p class="text-sm font-semibold text-[var(--dh-text)]">{{t('analyticsBuilder.studio.dropMeasure')}}</p><p class="text-xs text-[var(--dh-text-muted)]">{{w.query.measures.length}} / {{STUDIO_MAX_MEASURES}}</p></DhCard>
+                        </div>
                         <DhCard v-for="(m,i) in w.query.measures" :key="i" padding="sm">
                           <div class="grid gap-2 sm:grid-cols-2">
                             <DhSelect searchable :model-value="measureFieldKey(w,i)" :options="measureFields(w)" :label="t('analyticsBuilder.studio.field')" @update:model-value="measureDraft[w.id+':'+i]=String($event);setMeasure(w,i,'COUNT')"/>
@@ -265,7 +293,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
                           </div>
                           <DhButton v-if="w.query.measures.length>1" class="mt-2" size="sm" variant="ghost" :label="t('analyticsBuilder.remove')" @click="removeMeasure(w,i)"/>
                         </DhCard>
-                        <DhButton v-if="w.query.measures.length<6&&w.kind!=='doughnut'" variant="secondary" :label="t('analyticsBuilder.studio.addMeasure')" @click="addMeasure(w)"/>
+                        <DhButton v-if="w.query.measures.length<STUDIO_MAX_MEASURES&&w.kind!=='doughnut'" variant="secondary" :label="t('analyticsBuilder.studio.addMeasure')" @click="addMeasure(w)"/>
                         <div v-for="(f,i) in w.query.filters||[]" :key="i" class="grid gap-2 sm:grid-cols-2">
                           <DhSelect searchable :model-value="f.field" :options="fieldOptions(w)" :label="t('analyticsBuilder.filterBy')" @update:model-value="editStudioFilter(w,i,'field',String($event))"/>
                           <DhInput :model-value="f.value" :label="t('analyticsBuilder.filterValue')" @update:model-value="editStudioFilter(w,i,'value',$event)"/>

@@ -3,7 +3,7 @@ export interface StudioDataset {key:string;label:string;labelEn:string;dateField
 export interface StudioMeasure {label:string;expression:string}
 export interface StudioFilter {field:string;value:string}
 export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null}
-export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean}
+export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[];dimensions?:string[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean}
 export type Aggregation='COUNT'|'COUNT_DISTINCT'|'SUM'|'AVG'|'MIN'|'MAX'|'MEDIAN'
 export function aggregationOptions(field?:StudioField):Aggregation[]{
   return field?.type==='number'?['SUM','AVG','MIN','MAX','MEDIAN','COUNT','COUNT_DISTINCT']:field?['COUNT','COUNT_DISTINCT']:['COUNT']
@@ -22,4 +22,36 @@ export function formatStudioValue(value:unknown,unit:string|null|undefined,local
   if(typeof value!=='number'||!Number.isFinite(value))return '—'
   if(unit&&['USD','CRC','EUR'].includes(unit))return new Intl.NumberFormat(locale,{style:'currency',currency:unit,maximumFractionDigits:2}).format(value)
   return new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(value)+(unit?' '+unit:'')
+}
+
+export const STUDIO_MAX_DIMENSIONS=6
+export const STUDIO_MAX_MEASURES=12
+export function pivotResult(result:StudioResult,dimensionLabels:string[]){
+  const grouped=new Map<string,Record<string,unknown>>(),columnKeys=new Map<string,{key:string;label:string;unit:string|null}>()
+  for(const row of result.rows){
+    if(!row.dimensions||row.dimensions.length<2)continue
+    const group=JSON.stringify(row.dimensions.slice(0,-1)),column=row.dimensions[row.dimensions.length-1]!
+    let current=grouped.get(group)
+    if(!current){current={id:group,...Object.fromEntries(row.dimensions.slice(0,-1).map((v,i)=>['d'+i,v]))};grouped.set(group,current)}
+    row.values.forEach((value,i)=>{
+      const identity=JSON.stringify([column,i])
+      let col=columnKeys.get(identity)
+      if(!col){col={key:'p'+columnKeys.size,label:column+' · '+(result.labels[i]??''),unit:result.units[i]??null};columnKeys.set(identity,col)}
+      current![col.key]=value
+    })
+  }
+  return {columns:[...dimensionLabels.slice(0,-1).map((label,i)=>({key:'d'+i,label})),...columnKeys.values()],rows:[...grouped.values()]}
+}
+export function tabularResult(result:StudioResult,dimensionLabels:string[]){
+  return {columns:[...dimensionLabels.map((label,i)=>({key:'d'+i,label})),...result.labels.map((label,i)=>({key:'m'+i,label:label+(result.units[i]?' ('+result.units[i]+')':'')}))],
+    rows:result.rows.map((row,index)=>({id:String(index),...Object.fromEntries(dimensionLabels.map((_,i)=>['d'+i,row.dimensions?.[i]??(i===0?row.label:null)])),...Object.fromEntries(row.values.map((v,i)=>['m'+i,v]))}))}
+}
+export function csvCell(value:unknown):string{
+  // Prevent spreadsheet formula injection from names or user-authored labels.
+  const raw=value==null?'':String(value)
+  const safe=typeof value==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/.test(raw)?"'"+raw:raw
+  return '"'+safe.replaceAll('"','""')+'"'
+}
+export function studioCsv(table:{columns:{key:string;label:string}[];rows:Record<string,unknown>[]}){
+  return '\uFEFF'+[table.columns.map(c=>csvCell(c.label)).join(','),...table.rows.map(r=>table.columns.map(c=>csvCell(r[c.key])).join(','))].join('\r\n')
 }

@@ -32,3 +32,14 @@ test('dynamic fields generate expressions without predefined metrics',()=>{
  assert.equal(q.measures[0]?.expression,'COUNT()')
  assert.equal(fieldVisible({key:q.dataset,label:'x',labelEn:'x',dateField:'date',fields:[field]},{...q,dimensions:['secret']}),false)
 })
+
+import { pivotResult, tabularResult, studioCsv } from '../src/modules/analytics/model/studioModel.ts'
+test('pivot keeps grouped measures without adding averages and CSV protects formula-like names',()=>{
+ const result={labels:['Avg'],units:[null],rows:[{label:'A / FCL',dimensions:['A','FCL'],values:[10]},{label:'A / LCL',dimensions:['A','LCL'],values:[20]}],sourceRows:2,matchedRows:2,groupsLimited:false}
+ const pivot=pivotResult(result,['Client','Mode'])
+ assert.equal(pivot.rows.length,1)
+ assert.equal(pivot.rows[0]?.p0,10)
+ assert.equal(pivot.rows[0]?.p1,20)
+ assert.equal(tabularResult(result,['Client','Mode']).rows[0]?.d1,'FCL')
+ assert.ok(studioCsv({columns:[{key:'x',label:'X'}],rows:[{x:'=1+1'}]}).includes("'=1+1"))
+})

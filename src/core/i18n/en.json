@@ -2302,7 +2302,11 @@
       "bar": "Bar chart",
       "table": "Table",
       "line": "Line chart",
-      "doughnut": "Doughnut chart"
+      "doughnut": "Doughnut chart",
+      "horizontal": "Horizontal bars",
+      "area": "Area chart",
+      "stacked": "Stacked bars",
+      "pivot": "Pivot table"
     },
     "groups": {
       "month": "Month",
@@ -2395,7 +2399,7 @@
       "fields": "{count} available fields",
       "catalogError": "Could not load the dynamic catalog.",
       "records": "Record count",
-      "dimensions": "Dimensions (up to 3)",
+      "dimensions": "Dimensions (up to 6)",
       "field": "Data field",
       "aggregation": "Aggregation",
       "formula": "Formula",
@@ -2406,7 +2410,7 @@
       "queryError": "Query unavailable. Partial results are not displayed.",
       "coverage": "{matched} matching records out of {total} queried",
       "limited": "Group limit applied",
-      "formulaHint": "Formulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Use field identifiers from the selector. Filters are exact matches.",
+      "formulaHint": "Formulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, SUM_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Use field identifiers from the selector. Filters are exact matches.",
       "operations": {
         "COUNT": "Count",
         "COUNT_DISTINCT": "Distinct count",
@@ -2415,7 +2419,11 @@
         "MIN": "Minimum",
         "MAX": "Maximum",
         "MEDIAN": "Median"
-      }
+      },
+      "dropDimension": "Drop a field here to group",
+      "dropMeasure": "Drop a field here to calculate",
+      "exportExcel": "Export Excel",
+      "exportCsv": "Export CSV"
     }
   }
 }
