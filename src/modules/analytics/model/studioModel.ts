@@ -10,7 +10,7 @@ export function filterOperators(field?:StudioField):StudioFilterOperator[]{
   return field?.type==='number'||field?.type==='date'?[...common,'gt','gte','lt','lte']:field?.type==='text'?[...common,'contains','startsWith','endsWith']:common
 }
 export function filterNeedsValue(op?:StudioFilterOperator|null){return op!=='isNull'&&op!=='notNull'}
-export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null;relations?:string[]}
+export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null;relations?:string[];joinMode?:'inner'|'left'|null}
 export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[];dimensions?:string[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean;unmatchedRows?:number|null}
 export type Aggregation='COUNT'|'COUNT_DISTINCT'|'SUM'|'AVG'|'MIN'|'MAX'|'MEDIAN'
 export function aggregationOptions(field?:StudioField):Aggregation[]{
@@ -122,4 +122,9 @@ export function recommendedVisual(dataset:StudioDataset|undefined,dimensionKey:s
   if(!dimensionKey)return 'kpi'
   const field=dataset?.fields.find(f=>f.key===dimensionKey)
   return field&&(field.type==='date'||['day','week','month','year'].includes(field.key))?'line':'bar'
+}
+
+/** Removing the final selected edge clears the optional join mode. */
+export function queryWithRelations(query:StudioQuery,relations:string[]):StudioQuery{
+  return {...query,relations,joinMode:relations.length?query.joinMode:null}
 }

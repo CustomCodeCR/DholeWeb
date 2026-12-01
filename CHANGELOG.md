@@ -1,3 +1,7 @@
+## [1.166.0] - 2026-12-01
+
+- Analytics Studio: optional many-to-one relationships preserving source records, explicit coverage, duplicate widgets and responsive pointer/keyboard resizing through the existing DhSortable component. Add regression checks. CI and staging pending.
+
 ## [1.165.0] - 2026-12-01
 
 - Analytics Studio: type-aware filter selector for comparisons, text matching and null checks; preserves legacy equality filters and existing DH controls. Candidate pending CI and staging.

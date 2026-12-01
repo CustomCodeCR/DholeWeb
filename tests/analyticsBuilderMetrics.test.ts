@@ -80,3 +80,11 @@ test('filter operators are offered according to the catalog field type',()=>{
  assert.equal(filterNeedsValue('notNull'),false)
  assert.equal(filterNeedsValue('eq'),true)
 })
+
+import { queryWithRelations } from '../src/modules/analytics/model/studioModel.ts'
+test('optional relation mode is retained while edges remain and cleared after removal',()=>{
+ const q={...initialQuery('operations.cases'),relations:['CRM','Pricing'],joinMode:'left' as const}
+ assert.equal(queryWithRelations(q,['CRM']).joinMode,'left')
+ assert.equal(queryWithRelations(q,[]).joinMode,null)
+ assert.deepEqual(q.relations,['CRM','Pricing'])
+})

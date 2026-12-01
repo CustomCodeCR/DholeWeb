@@ -2259,6 +2259,7 @@
     "drawerNoNotes": "No remarks"
   },
   "analyticsBuilder": {
+    "layoutTools": {"resize":"Drag to resize or use the left and right arrow keys","duplicate":"Duplicate","joinMode":"How to combine records","inner":"Matching records only","left":"Keep all source records","preserved":"{count} source records without a visible match, preserved"},
     "filterOps": {"operator":"Condition","eq":"Equals","neq":"Not equal to","contains":"Contains","startsWith":"Starts with","endsWith":"Ends with","gt":"Greater than","gte":"Greater than or equal to","lt":"Less than","lte":"Less than or equal to","isNull":"No value","notNull":"Has value"},
     "quick": {"title":"Create an indicator in a few steps","hint":"Choose the data, what to calculate and how to group it. The chart is selected automatically.","source":"1. Data source","measure":"2. What to measure","group":"3. Group by","noGroup":"No grouping (total)","add":"Add to dashboard"},
     "title": "My dashboards",
