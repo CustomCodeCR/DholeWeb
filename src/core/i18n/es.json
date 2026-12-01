@@ -2307,7 +2307,14 @@
       "horizontal": "Barras horizontales",
       "area": "Gráfico de áreas",
       "stacked": "Barras apiladas",
-      "pivot": "Tabla dinámica"
+      "pivot": "Tabla dinámica",
+      "combo": "Combinado (barras y línea)",
+      "scatter": "Dispersión",
+      "funnel": "Embudo",
+      "heatmap": "Mapa de calor",
+      "gauge": "Medidor de meta",
+      "waterfall": "Cascada",
+      "treemap": "Mapa de áreas"
     },
     "groups": {
       "month": "Mes",
@@ -2431,7 +2438,24 @@
       "compare": "Comparar período anterior",
       "disableComparison": "Quitar comparación",
       "previous": "Período anterior",
-      "snapshot": "Estado actual, independiente del rango de fechas."
+      "snapshot": "Estado actual, independiente del rango de fechas.",
+      "exportPdf": "Imprimir / PDF",
+      "goal": "Meta",
+      "goalMet": "Meta alcanzada",
+      "goalNotMet": "Meta pendiente",
+      "atLeast": "Como mínimo",
+      "atMost": "Como máximo",
+      "window": "Cálculo sobre grupos",
+      "windowSize": "Cantidad de períodos",
+      "unmatched": "{count} registros sin relación autorizada; excluidos del cruce.",
+      "windows": {
+        "none": "Sin cálculo adicional",
+        "rank": "Ranking",
+        "movingAverage": "Promedio móvil",
+        "previous": "Grupo anterior disponible",
+        "ytd": "Acumulado anual (rango consultado)",
+        "mtd": "Acumulado mensual (rango consultado)"
+      }
     },
     "sharedLibrary": "Biblioteca de dashboards",
     "libraryError": "No se pudo completar la operación de biblioteca.",

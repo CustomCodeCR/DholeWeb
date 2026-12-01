@@ -2306,7 +2306,14 @@
       "horizontal": "Horizontal bars",
       "area": "Area chart",
       "stacked": "Stacked bars",
-      "pivot": "Pivot table"
+      "pivot": "Pivot table",
+      "combo": "Combo (bar and line)",
+      "scatter": "Scatter",
+      "funnel": "Funnel",
+      "heatmap": "Heatmap",
+      "gauge": "Goal gauge",
+      "waterfall": "Waterfall",
+      "treemap": "Treemap"
     },
     "groups": {
       "month": "Month",
@@ -2430,7 +2437,24 @@
       "compare": "Compare with previous period",
       "disableComparison": "Disable comparison",
       "previous": "Previous period",
-      "snapshot": "Current snapshot, independent of dashboard dates."
+      "snapshot": "Current snapshot, independent of dashboard dates.",
+      "exportPdf": "Print / PDF",
+      "goal": "Goal",
+      "goalMet": "Goal met",
+      "goalNotMet": "Goal not met",
+      "atLeast": "At least",
+      "atMost": "At most",
+      "window": "Group calculation",
+      "windowSize": "Number of periods",
+      "unmatched": "{count} records without an authorized relationship; excluded from join.",
+      "windows": {
+        "none": "No window",
+        "rank": "Rank",
+        "movingAverage": "Moving average",
+        "previous": "Previous available group",
+        "ytd": "Year cumulative (queried range)",
+        "mtd": "Month cumulative (queried range)"
+      }
     },
     "sharedLibrary": "Dashboard library",
     "libraryError": "Dashboard library operation failed.",

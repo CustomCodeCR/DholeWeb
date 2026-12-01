@@ -1,9 +1,10 @@
 export interface StudioField { key:string;label:string;labelEn:string;type:'text'|'number'|'boolean'|'date';unit?:string|null }
 export interface StudioDataset {key:string;label:string;labelEn:string;dateField:string;fields:StudioField[]}
-export interface StudioMeasure {label:string;expression:string}
+export type StudioWindow='rank'|'movingAverage'|'ytd'|'mtd'|'previous'
+export interface StudioMeasure {label:string;expression:string;window?:StudioWindow|null;windowSize?:number|null}
 export interface StudioFilter {field:string;value:string}
 export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null}
-export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[];dimensions?:string[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean}
+export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[];dimensions?:string[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean;unmatchedRows?:number|null}
 export type Aggregation='COUNT'|'COUNT_DISTINCT'|'SUM'|'AVG'|'MIN'|'MAX'|'MEDIAN'
 export function aggregationOptions(field?:StudioField):Aggregation[]{
   return field?.type==='number'?['SUM','AVG','MIN','MAX','MEDIAN','COUNT','COUNT_DISTINCT']:field?['COUNT','COUNT_DISTINCT']:['COUNT']
@@ -61,4 +62,26 @@ export function previousRange(from?:string|null,to?:string|null):{from:string;to
   const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z'),day=86400000
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null
   return {from:new Date(start-(end-start+day)).toISOString().slice(0,10),to:new Date(start-day).toISOString().slice(0,10)}
+}
+
+export function visualEligible(kind:string,dimensions:number,measures:number){
+ if(kind==='kpi')return dimensions===0
+ if(kind==='gauge')return dimensions===0&&measures===1
+ if(dimensions===0)return false
+ if(['combo','scatter'].includes(kind))return measures===2
+ if(kind==='heatmap')return dimensions===2&&measures===1
+ if(kind==='pivot')return dimensions>=2
+ if(['doughnut','funnel','treemap','waterfall'].includes(kind))return measures===1
+ return true
+}
+export function waterfallValues(values:(number|null)[]):([number,number]|null)[]{
+ let running=0
+ return values.map(value=>{if(value===null)return null;const start=running;running+=value;return [start,running]})
+}
+export function treemapCells(rows:StudioResult['rows']){
+ const values=rows.map((r,index)=>({label:r.label,value:r.values[0]??0,index})).filter(r=>r.value>0)
+ const total=values.reduce((s,r)=>s+r.value,0)
+ if(total<=0)return []
+ let x=0
+ return values.map(r=>{const width=100*r.value/total;const cell={...r,x,width};x+=width;return cell})
 }
