@@ -1,3 +1,7 @@
+## [1.152.22] - 2026-11-30
+
+- PATCH: sincronizar release con la corrección de continuidad de ventas del reporte comercial de Pricing; sin cambios visuales ni contratos REST/realtime.
+
 ## [1.152.21] - 2026-11-30
 
 - PATCH: ALL IN exclusivo de FCL en borrador, Pantalla 9 y alternativas guardadas; LCL y demás embarques mantienen los rubros individuales aun con flag histórico.
