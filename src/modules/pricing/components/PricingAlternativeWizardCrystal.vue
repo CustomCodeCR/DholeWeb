@@ -6706,9 +6706,10 @@ async function saveRate() {
         replaceExtraDetails: true,
         expectedRevisionNumber: editingRate.value.revisionNumber,
         modificationRequestId: props.modificationRequestId ?? null,
+        operationsLease: props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined,
       } as UpdateRateRequest
       saveRequestSentToBackend.value = true
-      await PricingService.updateRate(editingRate.value.id, updatePayload, props.operationsReviewId && props.operationsLeaseToken ? { reviewId: props.operationsReviewId, token: props.operationsLeaseToken } : undefined)
+      await PricingService.updateRate(editingRate.value.id, updatePayload)
       // A successful HTTP status is not enough: edited prices must be readable
       // from the persisted quotation, otherwise don't show a false success toast.
       const persistedRate = await PricingService.getRate(editingRate.value.id)
