@@ -106,7 +106,12 @@ async function claimReview() {
     lease.value = { reviewId: review.id, token: result.token, ownerName: result.ownerName, expiresAtUtc: result.expiresAtUtc }
     leaseClock.value = Date.now()
     selected.value = { ...selected.value!, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
-    if (!pendingSavedRevision.value) showWizard.value = true
+    if (hasSavedRevision(review) && !pendingSavedRevision.value &&
+        /^Revisión \d+ guardada; conciliación operativa pendiente\.$/i.test(review.decisionReason || '')) {
+      // An in-flight handoff is recoverable without another save. A confirmed
+      // mismatch must still open the wizard so Pricing can correct the cost.
+      void recoverExistingRevision()
+    } else if (!pendingSavedRevision.value) showWizard.value = true
   } catch (cause) {
     if (generation === claimGeneration) leaseWarning.value = cause instanceof Error ? cause.message : 'No se pudo reservar la solicitud.'
   } finally {
@@ -310,7 +315,7 @@ async function handoffSavedRevision() {
       { method: 'POST', body: saved, headers: { 'X-Rate-Request-Lease': token } })
     if (selected.value?.id !== review.id) return
     if (result.caseId !== review.caseId) throw new Error('El trámite devuelto no coincide con la solicitud.')
-    toast.success('Revisión guardada', 'Operations verificará los costos contra los importes registrados en el trámite.')
+    toast.success('Revisión guardada', result.status === 'RESOLVED_MODIFIED' ? 'Solicitud conciliada.' : 'La conciliación se procesa automáticamente con la revisión guardada.')
     await router.replace({ path: `/operations/cases/${review.caseId}`, query: { pricingReview: review.operationsRequestId } })
   } catch (cause) {
     if (selected.value?.id === review.id)
@@ -485,7 +490,8 @@ watch(selected, (current, previous) => {
       <section v-if="isQuoteModification(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
         <div class="min-w-0">
           <p class="text-sm font-black">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Continuar modificación · ' + (selected.quoNumber || 'QUO vinculada') }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los costos de la revisión guardada.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Reintente la conciliación.' : 'Revise los cambios y guarde la tarifa para sincronizar el trámite.' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión guardada.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Reintente la conciliación.' : 'Revise los cambios y guarde la tarifa para sincronizar el trámite.' }}</p>
+          <p v-if="hasSavedRevision(selected) && selected.decisionReason && !pendingSavedRevision" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.decisionReason }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Reintentar conciliación" @click="handoffSavedRevision" />

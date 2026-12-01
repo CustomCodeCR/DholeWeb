@@ -1,3 +1,7 @@
+## [1.154.0] - 2026-11-30
+
+- MINOR: costo adicional de recolecta en pestaña QUO con moneda de Configuración, monto y motivo. Reintento automático al abrir solicitudes con revisión guardada. Reutiliza componentes DH; CI y staging pendientes.
+
 ## [1.153.3] - 2026-11-30
 
 - PATCH: SLA y responsable reales de Operations en bandeja unificada, reserva al abrir, renovación y estados de trabajo; elimina la tarjeta de modificación guardada y mantiene el wizard y una recuperación compacta sin duplicar revisiones. CI y staging pendientes.

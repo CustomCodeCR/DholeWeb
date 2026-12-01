@@ -37,6 +37,7 @@ import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
+import { CatalogItemsService } from '@/core/services/catalogItemsService'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
 
@@ -349,6 +350,54 @@ const checkMessage = ref('')
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
+const pickupOpen = ref(false)
+const pickupAmount = ref('')
+const pickupCurrency = ref('')
+const pickupReason = ref('')
+const pickupBusy = ref(false)
+const pickupError = ref('')
+const pickupCurrencies = ref<{ label: string; value: string }[]>([])
+const pickupDraft = ref<{ caseId: string; snapshotId: string; commercialRevision: number; expectedVersion: number } | null>(null)
+const numericPickupAmount = computed(() => pickupAmount.value.trim() ? Number(pickupAmount.value.trim().replace(',', '.')) : NaN)
+const pickupValid = computed(() => !!pickupDraft.value && Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
+  numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value) &&
+  !!pickupReason.value.trim() && pickupReason.value.trim().length <= 1000)
+async function openPickupCost() {
+  const detail = record.value, context = costChecks.value
+  if (!detail || !context?.canAddPickup || !context.snapshotId || context.commercialRevision == null || pickupBusy.value) return
+  pickupDraft.value = { caseId: detail.id, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version }
+  pickupAmount.value = context.pickup ? String(context.pickup.amount) : ''
+  pickupCurrency.value = context.pickup?.currencyCode || ''
+  pickupReason.value = context.pickup?.reason || ''
+  pickupError.value = ''; pickupOpen.value = true
+  pickupCurrencies.value = []
+  try {
+    const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
+    if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
+    pickupCurrencies.value = items.filter(x => x.isActive).flatMap(x => {
+      const iso = [x.value, x.label, x.slug, x.code].find(value => /^[A-Za-z]{3}$/.test(value?.trim() || ''))?.trim().toUpperCase()
+      return iso ? [{ value: iso, label: iso + ' · ' + x.label }] : []
+    }).filter((x, i, a) => a.findIndex(y => y.value === x.value) === i)
+    if (!pickupCurrencies.value.length) pickupError.value = 'No hay monedas activas verificables en Configuración.'
+  } catch { pickupError.value = 'No se pudo cargar el catálogo de monedas.' }
+}
+async function savePickupCost() {
+  const draft = pickupDraft.value
+  if (!draft || !pickupValid.value || pickupBusy.value || draft.caseId !== caseId.value) return
+  pickupBusy.value = true; pickupError.value = ''
+  try {
+    await operationsApi.savePickupCost(draft.caseId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
+      commercialRevision: draft.commercialRevision, amount: numericPickupAmount.value, currencyCode: pickupCurrency.value,
+      reason: pickupReason.value.trim() })
+    if (caseId.value !== draft.caseId) return
+    pickupOpen.value = false; pickupDraft.value = null
+    await load()
+    if (caseId.value === draft.caseId) checkMessage.value = 'Costo de recolecta guardado. Inclúyalo en la solicitud de modificación a Pricing.'
+  } catch (cause) {
+    if (caseId.value === draft.caseId) pickupError.value = cause instanceof Error ? cause.message : 'No se pudo guardar la recolecta.'
+  } finally { pickupBusy.value = false }
+}
+watch(caseId, () => { pickupOpen.value = false; pickupDraft.value = null; pickupError.value = '' })
 const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId, item])))
 function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
   const detail = record.value, context = costChecks.value
@@ -1233,6 +1282,16 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="pickupOpen" title="Costo de recolecta" @close="!pickupBusy && (pickupOpen = false)">
+      <div class="space-y-3">
+        <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real de recolecta que no está incluido en la QUO. Se enviará como un rubro adicional de origen en la solicitud de modificación.</p>
+        <DhInput v-model="pickupAmount" label="Costo total de recolecta" />
+        <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
+        <DhTextarea v-model="pickupReason" label="Motivo / detalle de la recolecta" :rows="3" />
+        <p v-if="pickupError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ pickupError }}</p>
+      </div>
+      <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo de recolecta" @click="savePickupCost" /></template>
+    </DhModal>
     <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
         <p class="font-semibold">{{ checkDraft.description }}</p>
@@ -1735,13 +1794,25 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         <DhCard v-if="auth.hasScope('operations.cost.read')" title="Costos de la QUO" :subtitle="comparison?.lastReconciledReview ? 'Referencia operativa conciliada · revisión ' + comparison.costReferenceRevision + '. Se conserva la aceptación y la venta original.' : 'Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.'">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
-            <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
+            <div class="flex flex-wrap items-center gap-2">
+              <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
+              <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
+                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview" @click="openPickupCost" />
+            </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
           <p v-else-if="snapshotCosts.length && costs.length !== snapshotCosts.length" class="mb-3 text-xs text-[var(--dh-text-muted)]">La tabla muestra el snapshot original completo. Los rubros pendientes de conciliación no se consideran costos operativos confirmados.</p>
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
+          <div v-if="costChecks?.pickup" class="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--dh-border)] p-3">
+            <div>
+              <p class="font-semibold">Recolecta · costo adicional de origen</p>
+              <p class="text-sm tabular-nums">{{ costChecks.pickup.currencyCode }} {{ amountLabel(costChecks.pickup.amount) }}</p>
+              <p v-if="costChecks.pickup.reason" class="text-xs text-[var(--dh-text-muted)]">{{ costChecks.pickup.reason }}</p>
+            </div>
+            <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
+          </div>
           <DhDataTable :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
             <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
             <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
