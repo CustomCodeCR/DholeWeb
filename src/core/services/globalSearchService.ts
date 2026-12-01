@@ -1,3 +1,4 @@
+import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { VIEW_SCOPES } from '@/core/auth/scopes'
 import { PricingService } from '@/core/services/pricingService'
 import { callEndpoint } from '@/core/api/callEndpoint'
@@ -67,6 +68,22 @@ export async function searchGlobalRecords(
   const restrictedSeller = hasSellerAccess && !hasPricingOperatorAccess
     && !hasScope('pricing.rate-request.view-all')
   const sources: SearchSource[] = [
+    {
+      scope: 'operations.case.read',
+      run: async () => {
+        const response = await operationsApi.cases(1, { q: query }, SEARCH_PAGE_SIZE)
+        return response.items.map((record) => ({
+          id: `operations-case:${record.id}`,
+          title: record.idtra,
+          description: [
+            response.clientNames?.[record.accountId], record.quoteNumber,
+            record.originCountryCode, record.destinationCountryCode,
+          ].filter(Boolean).join(' · '),
+          category: 'Trámite / IDTRA',
+          path: `/operations/cases/${encodeURIComponent(record.id)}`,
+        }))
+      },
+    },
     // Sellers do not have access to the generic /pricing/rates browse endpoint.
     // Their issued quotes must be searchable through the owner-scoped API.
     {
