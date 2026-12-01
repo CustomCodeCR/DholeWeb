@@ -1,3 +1,7 @@
+## [1.159.1] - 2026-12-01
+
+- Remove staging image artifact round trip: build the exact checked-out commit on the persistent self-hosted Docker cache with a three-minute pre-deployment build limit and explicit manual base refresh. Preserve bundle checks, commit-tag validation and readiness; record end-to-end 300s SLO without claiming success on slow or failed runs.
+
 ## [1.159.0] - 2026-12-01
 
 - Replace Analytics formula lab with personal dashboard builder: authorized Pricing, Operations, CRM and SRM indicators, drag/drop and keyboard reorder, bar/table visualizations, date filters, server autosave and realtime invalidation. Reuse DH components; no source records persisted in layouts.
