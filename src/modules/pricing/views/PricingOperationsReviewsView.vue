@@ -103,8 +103,15 @@ const handoffSnapshot = computed(() => ({
   executiveName: selected.value?.quotedContext?.executiveName || '',
   originName: '', destinationName: '', poeName: '', podName: '', priority: '',
 }))
+function isQuoteModification(review: PricingOperationsReview | null) {
+  return review?.serviceCode === 'QUOTE_DISCREPANCY'
+}
+function hasSavedRevision(review: PricingOperationsReview | null) {
+  return Boolean(isQuoteModification(review) && review?.status === 'REVISION_REQUIRED' &&
+    /^(?:Revisión \d+ guardada|La revisión fue guardada|Tarifa modificada)/i.test(review.decisionReason || ''))
+}
 function canEditReview(review: PricingOperationsReview) {
-  return Boolean(review.acceptedOptionId && auth.hasScope('pricing.rate.update') &&
+  return Boolean(isQuoteModification(review) && review.acceptedOptionId && auth.hasScope('pricing.rate.update') &&
     !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(review.status))
 }
 async function loadCurrencies() {
@@ -125,7 +132,7 @@ function openWizard() {
 }
 const reason = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const canSubmit = computed(() => canReview.value && selected.value && !showWizard.value &&
+const canSubmit = computed(() => canReview.value && selected.value && !isQuoteModification(selected.value) && !showWizard.value &&
   !pendingSavedRevision.value && Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
 const columns: DhTableColumn<PricingOperationsReview>[] = [
   { key: 'idtra', label: 'Trámite' },
@@ -175,7 +182,7 @@ async function load() {
       const updated = rows.value.find(row => row.id === selected.value?.id)
       if (updated && updated.version !== selected.value.version && !saving.value && !showWizard.value) {
         selected.value = updated; decision.value = ''; reason.value = ''
-        notice.value = 'La solicitud se actualizó. Revise nuevamente los cambios antes de decidir.'
+        notice.value = 'La solicitud se actualizó.'
       }
     }
     if (autoOpenReviewId) {
@@ -195,8 +202,7 @@ async function load() {
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
   selected.value = review
-  showWizard.value = canEditReview(review) && !(review.status === 'REVISION_REQUIRED' &&
-    /^(?:Revisión \d+ guardada|La revisión fue guardada|Tarifa modificada)/i.test(review.decisionReason || ''))
+  showWizard.value = canEditReview(review) && !hasSavedRevision(review)
   pendingSavedRevision.value = null
   decision.value = ''
   reason.value = ''
@@ -230,7 +236,7 @@ function onOperationsRevisionSaved(result: { rateId: string; revisionNumber: num
 }
 async function recoverExistingRevision() {
   const review = selected.value
-  if (!review?.acceptedOptionId || saving.value) return
+  if (!review?.acceptedOptionId || !canEditReview(review) || saving.value) return
   saving.value = true
   error.value = ''
   try {
@@ -247,7 +253,7 @@ async function recoverExistingRevision() {
   if (pendingSavedRevision.value) await handoffSavedRevision()
 }
 async function submitReview() {
-  if (!selected.value || !canSubmit.value) return
+  if (!selected.value || isQuoteModification(selected.value) || !canSubmit.value) return
   saving.value = true
   error.value = ''
   notice.value = ''
@@ -298,8 +304,8 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
-        <DhButton v-if="selected && canEditReview(selected) && !pendingSavedRevision" variant="secondary" size="sm" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
-        <DhButton v-if="showWizard && selected" variant="secondary" size="sm" :icon="ClipboardCheck" label="Resolver solicitud" @click="showWizard = false" />
+        <DhButton v-if="selected && canEditReview(selected) && !pendingSavedRevision && !hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
+        <DhButton v-if="showWizard && selected" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
       </template>
     </DhPageHeader>
@@ -373,16 +379,25 @@ watch(selected, (current, previous) => { if (!current && previous && !saving.val
           <DhButton variant="secondary" :disabled="saving" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
         </div>
       </DhCard>
-      <DhCard v-else-if="!showWizard" title="Continuar modificación de la QUO" subtitle="Revise y aplique los cambios antes de guardar una nueva revisión.">
+      <DhCard v-else-if="isQuoteModification(selected) && !showWizard && hasSavedRevision(selected)" title="Modificación guardada" subtitle="La revisión existente se utiliza para conciliar Operations. No se necesita otra decisión ni guardar nuevamente.">
+        <p class="text-sm">{{ selected.decisionReason }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <DhButton v-if="canEditReview(selected)" :loading="saving" label="Recuperar revisión guardada" @click="recoverExistingRevision" />
+          <DhButton variant="secondary" :disabled="saving" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
+          <DhButton v-if="canEditReview(selected)" variant="secondary" :disabled="saving" label="Editar si aún hay diferencias" @click="openWizard" />
+        </div>
+      </DhCard>
+      <DhCard v-else-if="isQuoteModification(selected) && !showWizard" :title="selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Modificación de la QUO'" :subtitle="selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los costos de la revisión guardada.' : 'Guarde la modificación para conciliar automáticamente el trámite.'">
         <div class="flex flex-wrap gap-2">
           <DhButton v-if="selected.acceptedOptionId" variant="secondary" label="Consultar QUO" @click="router.push({ name: 'pricing-rate-wizard', params: { rateId: selected.acceptedOptionId }, query: { mode: 'view' } })" />
           <DhButton v-if="canEditReview(selected)" label="Continuar modificación" @click="openWizard" />
+          <DhButton v-if="selected.status === 'RESOLVED_MODIFIED'" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
         </div>
-        <p class="mt-3 text-xs text-[var(--dh-text-muted)]">Al guardar, se enviará la revisión persistida a Operations para verificar los costos. No se registra una nueva aceptación del cliente.</p>
+        <p v-if="canEditReview(selected)" class="mt-3 text-xs text-[var(--dh-text-muted)]">Guardar envía automáticamente la revisión a Operations y regresa al trámite. No requiere otra decisión ni una nueva aceptación del cliente.</p>
       </DhCard>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
         :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" @operations-revision-saved="onOperationsRevisionSaved" />
-      <DhCard v-if="!showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Resolución comercial" subtitle="Acción independiente de la edición de la QUO; no es una revisión previa obligatoria.">
+      <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
           <DhTextarea v-model="reason" label="Motivo obligatorio de resolución" placeholder="Describa la evaluación comercial y el siguiente paso autorizado." />

@@ -1,3 +1,7 @@
+## [1.153.1] - 2026-11-30
+
+- PATCH: eliminar resolución comercial manual de modificaciones QUO de Operations; guardar inicia conciliación y retorno al IDTRA. Recuperación de revisión existente. Se conservan decisiones de servicios adicionales y cambios concurrentes de develop. CI y staging pendientes.
+
 ## [1.153.0] - 2026-11-30
 
 - Synchronize ecosystem release metadata for Analytics foundation; preserve concurrent changes through 1.152.22. No UI changes. CI and staging pending.

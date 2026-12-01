@@ -19,7 +19,9 @@ test('Pricing Operations review queue uses shared DH UI and backend permission r
   assert.match(view, /<DhTextarea v-model="reason"/)
 })
 
-test('Decisions include version, explicit rationale, no automatic price mutation', () => {
+test('Legacy additional service decisions include version, rationale and never resolve a quote discrepancy manually', () => {
+  assert.match(view, /<DhCard v-if="!isQuoteModification\(selected\) && /)
+  assert.match(view, /if \(!selected\.value \|\| isQuoteModification\(selected\.value\) \|\| !canSubmit\.value\) return/)
   assert.match(view, /expectedVersion: selected\.value\.version/)
   assert.match(view, /reason\.value\.trim\(\)\.length >= 10/)
   assert.match(view, /NO_PRICE_CHANGE_REQUIRED/)

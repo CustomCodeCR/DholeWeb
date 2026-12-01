@@ -18,7 +18,7 @@ test('Pricing dashboard combines persisted Operations reviews and seller request
   assert.match(parent, /:seller-access="canManageSellerRequests" :operations-access="canReadOperationsReviews"/)
   assert.doesNotMatch(dashboard, /Solicitudes de modificación desde Operations|loadOperationsReviews/)
 })
-test('Operations review opens its own decision flow and never uses seller completion controls', () => {
+test('Operations modification opens its own save flow and never uses seller completion controls', () => {
   const view = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
   const inbox = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
   assert.match(view, /query: \{ reviewId: review\.id \}/)
@@ -53,7 +53,7 @@ test('Sales and Operations use the same read-only before/after handoff; Operatio
   assert.match(handoff, /Después · solicitado/)
   assert.match(handoff, /<DhDataTable/)
   assert.match(ops, /selected\.value = review\s+showWizard\.value = canEditReview\(review\)/)
-  assert.match(ops, /<DhCard v-if="!showWizard && !pendingSavedRevision && !\[/)
+  assert.match(ops, /<DhCard v-if="!isQuoteModification\(selected\) && !showWizard && !pendingSavedRevision/)
   assert.match(ops, /Solicitud histórica sin evidencia estructurada/)
   assert.match(sales, /warehouseName: resolveWarehouse\(form\.warehouseId\)/)
 })
@@ -86,7 +86,8 @@ test('Operations uses the shared automatic update reason without invoking the se
   const amendments = read('build/pricingSellerModificationWizard.ts')
   assert.match(ops, /:operations-review-id="selected\.id"/)
   assert.doesNotMatch(ops, /:modification-request-id=|Salir de la edición para registrar decisión/)
-  assert.match(ops, /label="Resolver solicitud"/)
+  assert.doesNotMatch(ops, /label="Resolver solicitud"|title="Resolución comercial"/)
+  assert.match(ops, /label="Volver a la solicitud"/)
   assert.match(wizard, /operationsReviewId\?: string \| null/)
   assert.match(requirements, /props\.operationsReviewId \? 'Solicitado por operativo'/)
   assert.match(requirements, /updateReason: automaticModificationReason\.value \|\| updateReason\.value\.trim\(\)/)
@@ -111,4 +112,18 @@ test('verified Operations save returns to the exact case and never asserts recon
   assert.match(detail, /comparison\.value\?\.history\.find\(review => review\.id === returnedPricingReviewId\.value\)/)
   assert.match(detail, /returnedPricingReview\?\.status === 'RESOLVED_MODIFIED'/)
   assert.match(detail, /Conciliación pendiente de verificar/)
+})
+
+
+test('saving the QUO is the only completion action for quote discrepancies; existing revision is recoverable', () => {
+  const ops = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  assert.match(ops, /review\?\.serviceCode === 'QUOTE_DISCREPANCY'/)
+  assert.match(ops, /if \(!selected\.value \|\| isQuoteModification\(selected\.value\) \|\| !canSubmit\.value\) return/)
+  assert.match(ops, /<DhCard v-if="!isQuoteModification\(selected\) && [^"]+" title="Solicitud de servicio adicional"/)
+  assert.match(ops, /showWizard\.value = canEditReview\(review\) && !hasSavedRevision\(review\)/)
+  assert.match(ops, /title="Modificación guardada"/)
+  assert.match(ops, /label="Recuperar revisión guardada" @click="recoverExistingRevision"/)
+  assert.match(ops, /pendingSavedRevision\.value = result\s+showWizard\.value = false\s+void handoffSavedRevision\(\)/)
+  assert.match(ops, /Operations confirmó los costos de la revisión guardada/)
+  assert.doesNotMatch(ops, /title="Resolución comercial"|label="Resolver solicitud"/)
 })
