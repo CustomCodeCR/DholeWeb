@@ -15,7 +15,7 @@ import { downloadExcelWorkbook } from '@/core/utils/excel'
 import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow, type WorkspaceRevision, type SharedDashboard } from '../model/dashboardModel'
-import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate } from '../services/analyticsApi'
+import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery, loadHistory, loadRevision, loadLibrary, publishTemplate, revokeTemplate, loadSharedDashboard } from '../services/analyticsApi'
 import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, pivotResult, tabularResult, studioCsv, previousRange, effectiveDataset, canRemoveRelation, visualEligible, waterfallValues, treemapCells, STUDIO_MAX_DIMENSIONS, STUDIO_MAX_MEASURES, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioWindow } from '../model/studioModel'
 const props=withDefaults(defineProps<{homeMode?:boolean}>(),{homeMode:false})
 const {t,locale}=useI18n()
@@ -23,6 +23,8 @@ const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
 const workspace=ref<Workspace>({revision:0,document:{dashboards:[]}})
 const libraryOpen=ref(false),libraryBusy=ref(false),libraryError=ref(''),libraryItems=ref<SharedDashboard[]>([]),historyItems=ref<WorkspaceRevision[]>([]),selectedRevision=ref(''),revisionDashboards=ref<Dashboard[]>([]),audienceKind=ref<'user'|'role'>('user'),audience=ref(''),audienceOptions=ref<{value:string;label:string}[]>([]),libraryGeneration=ref(0)
+const shareMode=ref('copy'),liveItem=ref<SharedDashboard|null>(null),liveId=ref<string|null>(null)
+let liveGeneration=0,liveTimer:number|undefined
 const activeId=ref(''), selectedId=ref<string|null>(null), pendingDeleteId=ref<string|null>(null)
 const loaded=ref(false), loading=ref(false), saving=ref(false), dirty=ref(false), error=ref(''), conflict=ref(false)
 const catalog=ref<StudioDataset[]>([]), catalogError=ref(false), studioResults=ref<Record<string,StudioResult>>({}), studioErrors=ref<Record<string,string>>({}), studioLoading=ref<Record<string,boolean>>({})
@@ -32,10 +34,10 @@ let catalogGeneration=0,studioRefreshGeneration=0
 const editing=ref(false), inspectorId=ref<string|null>(null), report=ref<OperationalReport|null>(null)
 const dataBusy=ref(false), price=ref<PricingRow[]|null>(null), counts=ref<Record<string,number>>({}), failed=ref<string[]>([])
 let identity=0, dataGeneration=0, editGeneration=0, timer:ReturnType<typeof setTimeout>|undefined
-const dashboard=computed(()=>workspace.value.document.dashboards.find(d=>d.id===activeId.value))
+const dashboard=computed(()=>liveId.value?liveItem.value?.dashboard:workspace.value.document.dashboards.find(d=>d.id===activeId.value))
 const canCreate=computed(()=>loaded.value&&has('analytics.dashboard.create'))
-const canEdit=computed(()=>loaded.value&&has('analytics.dashboard.edit'))
-const canDelete=computed(()=>loaded.value&&has('analytics.dashboard.delete'))
+const canEdit=computed(()=>loaded.value&&!liveId.value&&has('analytics.dashboard.edit'))
+const canDelete=computed(()=>loaded.value&&!liveId.value&&has('analytics.dashboard.delete'))
 const allowed=computed(()=>metrics.filter(m=>allowedMetric(m,has)))
 const permissionKey=computed(()=>[auth.userId,...allowed.value.map(m=>m.id),has('analytics.dashboard.view'),has('analytics.datasource.query'),has('analytics.formula.create')].join('|'))
 const nameOf=(id:string)=>id==='studio'?t('analyticsBuilder.studio.title'):t('analyticsBuilder.metrics.'+id.replaceAll('.','_'))
@@ -62,7 +64,7 @@ async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
 function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
 async function openWorkspace(){
-  const seq=++identity;++dataGeneration;clearTimer();resetStudio();libraryOpen.value=false;libraryItems.value=[];historyItems.value=[];revisionDashboards.value=[];audience.value='';audienceOptions.value=[];++libraryGeneration.value
+  const seq=++identity;++dataGeneration;clearTimer();resetStudio();++liveGeneration;liveItem.value=null;liveId.value=null;libraryOpen.value=false;libraryItems.value=[];historyItems.value=[];revisionDashboards.value=[];audience.value='';audienceOptions.value=[];++libraryGeneration.value
   workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;pendingDeleteId.value=null;loaded.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;report.value=null;counts.value={};failed.value=[];dataBusy.value=false;editing.value=false;inspectorId.value=null
   if(!auth.userId||!has('analytics.dashboard.view'))return
   loading.value=true
@@ -82,6 +84,7 @@ async function save(){
 }
 function createDashboard(){
   if(!canCreate.value||workspace.value.document.dashboards.length>=30)return
+  closeLive(false)
   const d:Dashboard={id:createUuid(),name:t('analyticsBuilder.newName')+' '+(workspace.value.document.dashboards.length+1),from:null,to:null,widgets:[]}
   workspace.value.document.dashboards.push(d);activeId.value=d.id;editing.value=true;changed()
 }
@@ -92,7 +95,7 @@ function deleteDashboard(){
   workspace.value.document.dashboards=workspace.value.document.dashboards.filter(d=>d.id!==activeId.value)
   activeId.value=workspace.value.document.dashboards[0]?.id??'';changed()
 }
-function setHome(){if(!dashboard.value||!loaded.value)return;workspace.value.document.homeDashboardId=workspace.value.document.homeDashboardId===dashboard.value.id?null:dashboard.value.id;changed()}
+function setHome(){if(!dashboard.value||!loaded.value||liveId.value)return;workspace.value.document.homeDashboardId=workspace.value.document.homeDashboardId===dashboard.value.id?null:dashboard.value.id;changed()}
 async function openLibrary(){libraryOpen.value=true;selectedRevision.value='';revisionDashboards.value=[];await refreshLibrary();if(libraryOpen.value)void loadAudience()}
 async function refreshLibrary(){
  const seq=++libraryGeneration.value,owner=identity;libraryBusy.value=true;libraryError.value=''
@@ -109,9 +112,9 @@ async function loadAudience(){
  }}catch{/* Authorized directory may be unavailable; explicit identifier fallback. */}
 }
 async function publish(){
- if(!dashboard.value||dirty.value||saving.value||!has('analytics.dashboard.share')||!audience.value.trim()||libraryBusy.value)return
+ if(!dashboard.value||liveId.value||dirty.value||saving.value||!has('analytics.dashboard.share')||!audience.value.trim()||libraryBusy.value)return
  const owner=identity;libraryBusy.value=true;libraryError.value=''
- try{await publishTemplate(dashboard.value.id,audienceKind.value,audience.value.trim());if(owner===identity){audience.value='';await refreshLibrary()}}
+ try{await publishTemplate(dashboard.value.id,audienceKind.value,audience.value.trim(),shareMode.value==='live');if(owner===identity){audience.value='';await refreshLibrary()}}
  catch{if(owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}
  finally{if(owner===identity)libraryBusy.value=false}
 }
@@ -120,9 +123,16 @@ async function inspectRevision(value:string){
  selectedRevision.value=value;revisionDashboards.value=[];if(!value)return
  const owner=identity;try{const result=await loadRevision(Number(value));if(owner===identity&&selectedRevision.value===value)revisionDashboards.value=result.document.dashboards}catch{if(owner===identity)libraryError.value=t('analyticsBuilder.libraryError')}
 }
+function closeLive(refresh=true){++liveGeneration;liveId.value=null;liveItem.value=null;editing.value=false;inspectorId.value=null;if(refresh)void refreshData()}
+async function openLive(id:string){if(!loaded.value||dirty.value||saving.value)return;liveId.value=id;liveItem.value=null;libraryOpen.value=false;editing.value=false;inspectorId.value=null;dashboardFilters.value=[];comparePrevious.value=false;await refreshLive()}
+async function refreshLive(){
+ const id=liveId.value;if(!id)return;const owner=identity,seq=++liveGeneration
+ try{const item=await loadSharedDashboard(id);if(owner!==identity||seq!==liveGeneration||liveId.value!==id)return;if(!item.live||item.available===false){closeLive();error.value=t('analyticsBuilder.liveUnavailable');return}const changedLayout=!liveItem.value||item.layoutRevision!==liveItem.value.layoutRevision;liveItem.value=item;if(changedLayout){dashboardFilters.value=[];comparePrevious.value=false;void refreshData()}}
+ catch{if(owner===identity&&seq===liveGeneration&&liveId.value===id){closeLive();error.value=t('analyticsBuilder.liveUnavailable')}}
+}
 function importDashboard(source:Dashboard){
  if(!canCreate.value||workspace.value.document.dashboards.length>=30)return
- const d=JSON.parse(JSON.stringify(source)) as Dashboard;d.id=createUuid();d.name=(source.name+' · '+t('analyticsBuilder.copy')).slice(0,120);d.widgets=d.widgets.map(w=>({...w,id:createUuid()}))
+ closeLive(false);const d=JSON.parse(JSON.stringify(source)) as Dashboard;d.id=createUuid();d.name=(source.name+' · '+t('analyticsBuilder.copy')).slice(0,120);d.widgets=d.widgets.map(w=>({...w,id:createUuid()}))
  workspace.value.document.dashboards.push(d);activeId.value=d.id;editing.value=true;libraryOpen.value=false;changed()
 }
 function addMetric(id:string){
@@ -311,13 +321,14 @@ function renderCharts(){
 watch([visibleWidgets,price,report,counts,studioResults,activeId,()=>dashboard.value?.from,()=>dashboard.value?.to,editing,locale],()=>{void nextTick().then(renderCharts)},{deep:true,flush:'post'})
 watch(()=>auth.userId,()=>{void openWorkspace()})
 watch(()=>props.homeMode,()=>{if(props.homeMode&&workspace.value.document.homeDashboardId)activeId.value=workspace.value.document.homeDashboardId})
-watch(permissionKey,async()=>{resetStudio();await refreshCatalog();void refreshData()})
+watch(permissionKey,async()=>{resetStudio();await refreshCatalog();if(liveId.value)await refreshLive();void refreshData()})
 watch(activeId,()=>{selectedId.value=null;inspectorId.value=null;filterDraft.value={};measureDraft.value={};pendingDeleteId.value=null;dashboardFilters.value=[];globalField.value='';globalValue.value='';comparePrevious.value=false;void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/pricing','/api/operations','/api/crm','/api/config','/api/auth','/api/auditlogs','/api/storage','/api/notifications','/api/data-extraction','/api/ai'],refresh:refreshData})
 useOperationsDashboardRealtime(()=>{void refreshData()})
-function onFocus(){void refreshData();if(!dirty.value&&!saving.value&&loaded.value){const seq=identity;void loadWorkspace().then(r=>{if(seq===identity&&!dirty.value&&!saving.value&&r.revision!==workspace.value.revision){workspace.value=r;if(!r.document.dashboards.some(d=>d.id===activeId.value))activeId.value=r.document.dashboards[0]?.id??'';void refreshData()}}).catch(()=>{})}}
-onMounted(()=>{void openWorkspace();window.addEventListener('focus',onFocus)})
-onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();window.removeEventListener('focus',onFocus);for(const chart of charts.values())chart.destroy();charts.clear();chartNodes.clear()})
+useRealtimeListRefresh({prefixes:['/api/analytics'],refresh:async()=>{if(libraryOpen.value)await refreshLibrary();if(liveId.value)await refreshLive()}})
+function onFocus(){if(liveId.value){void refreshLive();void refreshData();return}void refreshData();if(!dirty.value&&!saving.value&&loaded.value){const seq=identity;void loadWorkspace().then(r=>{if(seq===identity&&!dirty.value&&!saving.value&&r.revision!==workspace.value.revision){workspace.value=r;if(!r.document.dashboards.some(d=>d.id===activeId.value))activeId.value=r.document.dashboards[0]?.id??'';void refreshData()}}).catch(()=>{})}}
+onMounted(()=>{void openWorkspace();window.addEventListener('focus',onFocus);liveTimer=window.setInterval(()=>{if(liveId.value&&document.visibilityState==='visible')void refreshLive()},15000)})
+onBeforeUnmount(()=>{++identity;++dataGeneration;++liveGeneration;if(liveTimer!==undefined)window.clearInterval(liveTimer);clearTimer();resetStudio();window.removeEventListener('focus',onFocus);for(const chart of charts.values())chart.destroy();charts.clear();chartNodes.clear()})
 </script>
 <template>
   <section class="flex min-w-0 flex-col gap-4">
@@ -327,25 +338,27 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
         <DhButton :label="t('analyticsBuilder.sharedLibrary')" variant="secondary" :disabled="!loaded" @click="openLibrary"/>
         <DhButton :label="t('analyticsBuilder.newDashboard')" :icon="Plus" :disabled="!canCreate" @click="createDashboard"/>
         <DhButton v-if="dashboard&&canEdit" :label="t(editing?'analyticsBuilder.viewMode':'analyticsBuilder.editMode')" variant="secondary" @click="editing=!editing;inspectorId=null"/>
-        <DhButton :label="t('analyticsBuilder.save')" :icon="Save" variant="secondary" :disabled="!dirty||conflict||invalid" :loading="saving" @click="save"/>
+        <DhButton v-if="!liveId" :label="t('analyticsBuilder.save')" :icon="Save" variant="secondary" :disabled="!dirty||conflict||invalid" :loading="saving" @click="save"/>
         <DhButton :label="t('common.refresh')" :icon="RefreshCw" variant="secondary" :loading="dataBusy" @click="refreshData"/>
       </template>
     </DhPageHeader>
     <p v-if="loading" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ t('analyticsBuilder.loading') }}</p>
     <DhCard v-if="error" padding="sm"><p role="alert" class="text-sm text-[var(--dh-text)]">{{error}}</p><DhButton v-if="conflict||!loaded" class="mt-2" :label="t('analyticsBuilder.reload')" variant="secondary" @click="openWorkspace"/></DhCard>
     <template v-if="loaded">
-      <DhEmptyState v-if="!dashboard" :icon="LayoutDashboard" :title="t('analyticsBuilder.empty')" :description="t('analyticsBuilder.emptyHint')" :action-label="canCreate?t('analyticsBuilder.newDashboard'):undefined" @action="createDashboard"/>
+      <DhCard v-if="liveId&&!dashboard" padding="sm"><p>{{t('analyticsBuilder.loading')}}</p><DhButton :label="t('analyticsBuilder.closeLive')" @click="closeLive()"/></DhCard>
+      <DhEmptyState v-else-if="!dashboard" :icon="LayoutDashboard" :title="t('analyticsBuilder.empty')" :description="t('analyticsBuilder.emptyHint')" :action-label="canCreate?t('analyticsBuilder.newDashboard'):undefined" @action="createDashboard"/>
       <template v-else>
         <DhCard padding="sm">
           <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <DhSelect :model-value="activeId" :label="t('analyticsBuilder.myDashboards')" :options="choices" @update:model-value="activeId=String($event)"/>
+            <DhButton v-if="liveId" variant="secondary" :label="t('analyticsBuilder.closeLive')" @click="closeLive()"/>
+            <DhSelect v-else :model-value="activeId" :label="t('analyticsBuilder.myDashboards')" :options="choices" @update:model-value="activeId=String($event)"/>
             <DhInput :model-value="dashboard.name" :label="t('analyticsBuilder.name')" :disabled="!canEdit||!editing" @update:model-value="setName"/>
             <DhInput :model-value="dashboard.from" type="date" :label="t('analyticsBuilder.from')" :disabled="!canEdit" @update:model-value="setDate('from',$event)"/>
             <DhInput :model-value="dashboard.to" type="date" :label="t('analyticsBuilder.to')" :disabled="!canEdit" @update:model-value="setDate('to',$event)"/>
           </div>
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-[var(--dh-text-muted)]">{{ invalid?t('analyticsBuilder.invalid'):t('analyticsBuilder.dateHint') }} · {{ dirty?t('analyticsBuilder.unsaved'):t('analyticsBuilder.saved') }}</p>
-            <DhButton :label="t(workspace.document.homeDashboardId===dashboard.id?'analyticsBuilder.unsetHome':'analyticsBuilder.setHome')" variant="secondary" size="sm" @click="setHome"/>
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ liveId?t('analyticsBuilder.liveReadOnly'):invalid?t('analyticsBuilder.invalid'):t('analyticsBuilder.dateHint') }} · {{ liveId?t('analyticsBuilder.live'):dirty?t('analyticsBuilder.unsaved'):t('analyticsBuilder.saved') }}</p>
+            <DhButton v-if="!liveId" :label="t(workspace.document.homeDashboardId===dashboard.id?'analyticsBuilder.unsetHome':'analyticsBuilder.setHome')" variant="secondary" size="sm" @click="setHome"/>
             <DhButton v-if="canDelete" :label="t('analyticsBuilder.delete')" :icon="Trash2" variant="danger" size="sm" @click="pendingDeleteId=activeId"/>
           </div>
           <div v-if="globalFields.length" class="mt-3 grid gap-2 sm:grid-cols-3">
@@ -462,20 +475,21 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
     <DhModal :open="libraryOpen" :title="t('analyticsBuilder.sharedLibrary')" size="xl" surface="solid" @close="libraryOpen=false">
       <div class="grid gap-4">
         <p v-if="libraryError" role="alert" class="text-sm text-[var(--dh-text)]">{{libraryError}}</p>
-        <DhCard v-if="dashboard&&has('analytics.dashboard.share')" :title="t('analyticsBuilder.publishTemplate')" padding="sm">
-          <p class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.shareNotice')}}</p>
+        <DhCard v-if="dashboard&&!liveId&&has('analytics.dashboard.share')" :title="t('analyticsBuilder.publishTemplate')" padding="sm">
+          <DhSelect :model-value="shareMode" :options="[{value:'copy',label:t('analyticsBuilder.publishTemplate')},{value:'live',label:t('analyticsBuilder.live')}]" @update:model-value="shareMode=String($event)"/>
+          <p class="text-xs text-[var(--dh-text-muted)]">{{t(shareMode==='live'?'analyticsBuilder.liveNotice':'analyticsBuilder.shareNotice')}}</p>
           <div class="grid gap-2 sm:grid-cols-2">
             <DhSelect :model-value="audienceKind" :options="[{value:'user',label:t('analyticsBuilder.shareUser')},...(has('analytics.dashboard.publish')?[{value:'role',label:t('analyticsBuilder.shareRole')}]:[])]" @update:model-value="audienceKind=$event==='role'?'role':'user';void loadAudience()"/>
             <DhSelect v-if="audienceOptions.length" searchable :model-value="audience" :options="audienceOptions" @update:model-value="audience=String($event)"/>
             <DhInput v-else :model-value="audience" :label="t(audienceKind==='user'?'analyticsBuilder.userIdentifier':'analyticsBuilder.roleIdentifier')" @update:model-value="audience=$event"/>
           </div>
-          <DhButton class="mt-2" :label="t('analyticsBuilder.publishTemplate')" :disabled="dirty||saving||!audience.trim()" :loading="libraryBusy" @click="publish"/>
+          <DhButton class="mt-2" :label="t(shareMode==='live'?'analyticsBuilder.live':'analyticsBuilder.publishTemplate')" :disabled="dirty||saving||!audience.trim()" :loading="libraryBusy" @click="publish"/>
         </DhCard>
         <DhCard :title="t('analyticsBuilder.availableTemplates')" padding="sm">
           <p v-if="!libraryItems.length" class="text-xs text-[var(--dh-text-muted)]">{{t('analyticsBuilder.noRows')}}</p>
           <div v-for="item in libraryItems" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
-            <div><p class="text-sm font-semibold text-[var(--dh-text)]">{{item.dashboard.name}}</p><p class="text-xs text-[var(--dh-text-muted)]">{{item.dashboard.widgets.length}} · {{t(item.audienceKind==='role'?'analyticsBuilder.shareRole':'analyticsBuilder.shareUser')}}</p></div>
-            <div class="flex gap-2"><DhButton size="sm" variant="secondary" :disabled="!canCreate" :label="t('analyticsBuilder.copy')" @click="importDashboard(item.dashboard)"/><DhButton v-if="item.ownerId===auth.userId" size="sm" variant="danger" :label="t('analyticsBuilder.revoke')" @click="revoke(item.id)"/></div>
+            <div><p class="text-sm font-semibold text-[var(--dh-text)]">{{item.dashboard.name}}</p><p class="text-xs text-[var(--dh-text-muted)]">{{item.dashboard.widgets.length}} · {{t(item.audienceKind==='role'?'analyticsBuilder.shareRole':'analyticsBuilder.shareUser')}} · {{item.live?t('analyticsBuilder.live'):t('analyticsBuilder.publishTemplate')}} {{item.available===false?t('analyticsBuilder.liveUnavailable'):''}}</p></div>
+            <div class="flex gap-2"><DhButton v-if="item.live" size="sm" variant="secondary" :disabled="item.available===false||dirty||saving" :label="t('analyticsBuilder.openLive')" @click="openLive(item.id)"/><DhButton v-else size="sm" variant="secondary" :disabled="!canCreate" :label="t('analyticsBuilder.copy')" @click="importDashboard(item.dashboard)"/><DhButton v-if="item.ownerId===auth.userId" size="sm" variant="danger" :label="t('analyticsBuilder.revoke')" @click="revoke(item.id)"/></div>
           </div>
         </DhCard>
         <DhCard :title="t('analyticsBuilder.revisionHistory')" padding="sm">

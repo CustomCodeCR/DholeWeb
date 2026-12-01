@@ -126,4 +126,4 @@ export function filterOptions(metric:string,group:WidgetGroup,price:PricingRow[]
 }
 
 export interface WorkspaceRevision {revision:number;savedAtUtc:string}
-export interface SharedDashboard {id:string;ownerId:string;audienceKind:'user'|'role';audience:string;publishedAtUtc:string;dashboard:Dashboard}
+export interface SharedDashboard {id:string;ownerId:string;audienceKind:'user'|'role';audience:string;publishedAtUtc:string;dashboard:Dashboard;live?:boolean;available?:boolean;layoutRevision?:number|null}

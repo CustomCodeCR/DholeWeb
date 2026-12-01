@@ -2474,6 +2474,12 @@
     "revisionHistory": "Historial de versiones",
     "setHome": "Usar como inicio",
     "unsetHome": "Quitar de inicio",
-    "standardHome": "Ver dashboard por rol"
+    "standardHome": "Ver dashboard por rol",
+    "live": "Compartir dashboard en vivo",
+    "openLive": "Abrir dashboard compartido",
+    "closeLive": "Volver a mis dashboards",
+    "liveNotice": "Comparte la configuración vigente en modo lectura; los destinatarios consultan con sus propios permisos. Solo fórmulas guiadas sin filtros literales. Los títulos de widgets se ocultan. Si la configuración deja de ser compatible, se suspende el acceso.",
+    "liveUnavailable": "Dashboard compartido revocado o no disponible.",
+    "liveReadOnly": "Vista compartida de solo lectura"
   }
 }

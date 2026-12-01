@@ -39,5 +39,7 @@ import type { WorkspaceRevision, SharedDashboard } from '../model/dashboardModel
 export const loadHistory=()=>fetchClient<WorkspaceRevision[]>('/api/analytics/workspace/history',{method:'GET'})
 export const loadRevision=(revision:number)=>fetchClient<Workspace>('/api/analytics/workspace/history/'+revision,{method:'GET'})
 export const loadLibrary=()=>fetchClient<SharedDashboard[]>('/api/analytics/workspace/library',{method:'GET'})
-export const publishTemplate=(dashboardId:string,audienceKind:'user'|'role',audience:string)=>fetchClient<SharedDashboard>('/api/analytics/workspace/library',{method:'POST',body:{dashboardId,audienceKind,audience}})
+export const publishTemplate=(dashboardId:string,audienceKind:'user'|'role',audience:string,live=false)=>fetchClient<SharedDashboard>('/api/analytics/workspace/library',{method:'POST',body:{dashboardId,audienceKind,audience,live}})
 export const revokeTemplate=(id:string)=>fetchClient<unknown>('/api/analytics/workspace/library/'+encodeURIComponent(id),{method:'DELETE'})
+
+export const loadSharedDashboard=(id:string)=>fetchClient<SharedDashboard>('/api/analytics/workspace/library/'+encodeURIComponent(id),{method:'GET'})
