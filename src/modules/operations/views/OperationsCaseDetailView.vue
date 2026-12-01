@@ -905,6 +905,65 @@ const protectedDocuments = ref<OperationsDocumentsV2 | null>(null)
 const protectedDocumentsError = ref(false)
 const protectedDownloadError = ref('')
 const protectedDownloadBusy = ref<string | null>(null)
+const documentOwner = ref('')
+const documentType = ref('HBL')
+const documentFile = ref<File | null>(null)
+const documentPending = ref<{ ownerId: string; type: string; fileId: string } | null>(null)
+const documentSaving = ref(false)
+const documentUploadError = ref('')
+const documentUploadMessage = ref('')
+const documentTypes = [
+  { value: 'HBL', label: 'House Bill of Lading' }, { value: 'MBL', label: 'Master Bill of Lading' },
+  { value: 'BOOKING', label: 'Booking' }, { value: 'SHIPPING_ORDER', label: 'Shipping Order' },
+  { value: 'PACKING_LIST', label: 'Lista de empaque' }, { value: 'AIR_WAYBILL', label: 'Guía aérea' },
+  { value: 'CERTIFICATE_OF_ORIGIN', label: 'Certificado de origen' }, { value: 'DELIVERY_ORDER', label: 'Orden de entrega' },
+  { value: 'PROOF_OF_DELIVERY', label: 'Comprobante de entrega' }, { value: 'CUSTOMS_DECLARATION', label: 'Declaración aduanera' },
+  { value: 'OPERATIONAL_OTHER', label: 'Otro documento operativo' },
+]
+const documentOwnerOptions = computed(() =>
+  protectedDocuments.value?.caseId === caseId.value
+    ? (protectedDocuments.value.uploadStages ?? []).map(s => ({ value: s.id, label: operationalDepartmentLabel(s.departmentCode) }))
+    : [])
+function resetDocumentUpload() {
+  documentOwner.value = ''; documentType.value = 'HBL'; documentFile.value = null
+  documentPending.value = null; documentSaving.value = false; documentUploadError.value = ''; documentUploadMessage.value = ''
+}
+function queueOperationalDocument(files: File[]) {
+  if (documentSaving.value || documentPending.value) return
+  documentFile.value = files[0] ?? null
+  documentUploadError.value = ''
+  documentUploadMessage.value = ''
+}
+async function saveOperationalDocument() {
+  if (documentSaving.value || !record.value || !documentFile.value || !documentOwnerOptions.value.some(s => s.value === documentOwner.value)) return
+  const id = caseId.value
+  const actor = auth.userId
+  const same = () => caseId.value === id && auth.userId === actor && record.value?.id === id
+  documentSaving.value = true; documentUploadError.value = ''; documentUploadMessage.value = ''
+  try {
+    if (!documentPending.value) {
+      const ownerId = documentOwner.value
+      const type = documentType.value
+      const result = await StorageService.uploadProtectedOperationsDocument(ownerId, documentFile.value)
+      if (!same()) return
+      documentPending.value = { ownerId, type, fileId: result.id }
+    }
+    const pending = documentPending.value
+    const latest = await operationsApi.caseDetail(id)
+    if (!same()) return
+    await operationsApi.registerDocumentV2(id, {
+      ownerStageId: pending.ownerId, documentTypeCode: pending.type, storageFileId: pending.fileId, expectedVersion: latest.version,
+    })
+    if (!same()) return
+    documentPending.value = null; documentFile.value = null
+    documentUploadMessage.value = 'Documento registrado correctamente.'
+    await load(true)
+  } catch {
+    if (same()) documentUploadError.value = documentPending.value
+      ? 'El archivo fue cargado, pero falta registrarlo. Reintente sin volver a cargarlo.'
+      : 'No se pudo cargar el archivo. Verifique el formato y los permisos.'
+  } finally { if (same()) documentSaving.value = false }
+}
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
   selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
 const protectedDocumentGroups = computed(() => operationalDocumentGroups(protectedDocumentRows.value))
@@ -1254,7 +1313,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
-    protectedDocuments.value = null; origin.value = null; originProfile.value = null
+    protectedDocuments.value = null; resetDocumentUpload(); origin.value = null; originProfile.value = null
     itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
     notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
     selectedTab.value = 'RESUMEN'; editing.value = false
@@ -1280,7 +1339,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   return load(true)
 })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; resetDocumentUpload(); selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -1898,9 +1957,9 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         </DhCard>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+      <div v-else class="grid items-start gap-4" :class="selectedTab === 'DOCUMENTACION' ? 'grid-cols-1' : 'xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div class="space-y-4">
-          <DhCard :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
             <div v-if="currentStage" class="space-y-3">
               <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(currentStage.status) }}</DhBadge><DhBadge variant="neutral">{{ level(selectedTab) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -1998,7 +2057,22 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             </div>
             <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
-          <DhCard v-if="(selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN') && (protectedDocuments?.enabled || protectedDocumentsError)" title="Documentación operativa" subtitle="Referencias únicas por etapa; la descarga se autoriza en el servidor.">
+          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" title="Documentación operativa" subtitle="Repositorio transversal del expediente. La descarga se autoriza en el servidor.">
+            <template v-if="selectedTab === 'DOCUMENTACION' && protectedDocuments?.enabled">
+              <div v-if="documentOwnerOptions.length" class="mb-4 space-y-3 border-b border-[var(--dh-border)] pb-4">
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <DhSelect v-model="documentOwner" label="Área responsable" :options="documentOwnerOptions" :disabled="documentSaving || !!documentPending" />
+                  <DhSelect v-model="documentType" label="Tipo de documento" :options="documentTypes" :disabled="documentSaving || !!documentPending" />
+                </div>
+                <DhDropZone title="Arrastre el documento aquí" description="PDF operativo del expediente" accept=".pdf,application/pdf" :disabled="documentSaving || !!documentPending" browse-label="Seleccionar archivo" @files="queueOperationalDocument" @rejected="documentUploadError = 'Solo se admiten documentos PDF.'" />
+                <p v-if="documentFile" class="break-all text-sm">{{ documentFile.name }}</p>
+                <DhButton :label="documentPending ? 'Reintentar registro' : 'Subir documento'" :loading="documentSaving" :disabled="!documentOwner || !documentFile" @click="saveOperationalDocument" />
+              </div>
+              <p v-else class="mb-3 text-sm text-[var(--dh-text-muted)]">Puede consultar los documentos del expediente. No hay áreas habilitadas para cargar con sus permisos actuales.</p>
+              <p v-if="documentUploadError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
+              <p v-if="documentUploadMessage" role="status" class="mb-2 text-sm">{{ documentUploadMessage }}</p>
+            </template>
+            <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro documental no está habilitado en este entorno.</p>
             <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
             <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">No hay documentos operativos verificados.</p>
             <template v-else>
@@ -2046,7 +2120,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p>
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
-          <DhCard title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ milestone.title }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(milestone.status) }} · {{ dateLabel(milestone.actualAtUtc || milestone.plannedAtUtc) }}</p>
@@ -2065,7 +2139,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
           </DhCard>
         </div>
-        <div class="space-y-4">
+        <div v-if="selectedTab !== 'DOCUMENTACION'" class="space-y-4">
           <DhCard title="Tareas del departamento">
             <div v-for="task in currentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ task.title }}</p>
