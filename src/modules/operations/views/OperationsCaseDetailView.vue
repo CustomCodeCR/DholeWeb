@@ -500,6 +500,24 @@ const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
       const item = x as Record<string, unknown>
       return [readable(item.quantity), readable(item.equipmentName) || readable(item.equipmentType)].filter(Boolean).join(' × ')
     }).filter(Boolean) : [])
+const quoteCargoRows = computed(() => Array.isArray(quoteData.value.cargoLines)
+  ? quoteData.value.cargoLines.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)).map((x, index) => ({
+      id: String(index), description: readable(x.description) || 'Sin descripción registrada',
+      packages: readable(x.packages) || '—', pallets: readable(x.pallets) || '—',
+      weight: readable(x.weightKg) || '—', volume: readable(x.volumeCbm) || '—',
+      dimensions: [x.lengthCm, x.widthCm, x.heightCm].map(v => readable(v) || '—').join(' × '),
+      stackable: x.isStackable === true ? 'Sí' : x.isStackable === false ? 'No' : '—',
+      billableVolume: readable(x.billableVolumeCbm) || '—', deadSpace: readable(x.deadSpaceCbm) || '—',
+      unitType: readable(x.unitType) || '—',
+    })) : [])
+const quoteCargoColumns: DhTableColumn<(typeof quoteCargoRows.value)[number]>[] = [
+  { key: 'description', label: 'Mercancía' }, { key: 'unitType', label: 'Tipo de unidad' },
+  { key: 'packages', label: 'Bultos' }, { key: 'pallets', label: 'Paletas' },
+  { key: 'weight', label: 'Peso (kg)' }, { key: 'volume', label: 'Volumen (CBM)' },
+  { key: 'dimensions', label: 'L × A × H (cm)' }, { key: 'stackable', label: 'Estibable' },
+  { key: 'billableVolume', label: 'CBM cobrable' }, { key: 'deadSpace', label: 'Espacio muerto (CBM)' },
+]
+const { openingDocuments: quoteDocuments, downloadDocument: downloadQuoteDocument, documentError: quoteDocumentError } = useOpeningDocuments(() => quoteData.value.supportDocuments)
 const quoteTotals = computed(() => {
   const grouped = new Map<string, { cost: number; completeCost: boolean }>()
   for (const row of snapshotCosts.value) {
@@ -1727,6 +1745,18 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <div v-if="quoteServices.length" class="flex flex-wrap gap-2"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
                 <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin servicios en el snapshot.</p>
               </div>
+            </div>
+            <div v-if="quoteCargoRows.length" class="mt-4 border-t border-[var(--dh-border)] pt-3">
+              <p class="mb-2 text-sm font-semibold">Detalle de mercancía de la QUO</p>
+              <DhDataTable :columns="quoteCargoColumns" :rows="quoteCargoRows" />
+            </div>
+            <div v-if="quoteDocuments.length" class="mt-4 border-t border-[var(--dh-border)] pt-3">
+              <p class="mb-2 text-sm font-semibold">Documentos comerciales ({{ quoteDocuments.length }})</p>
+              <div v-for="document in quoteDocuments" :key="document.id" class="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span>{{ document.fileName }}</span>
+                <DhButton v-if="document.storageId" size="sm" variant="secondary" label="Descargar" @click="downloadQuoteDocument(document)" />
+              </div>
+              <p v-if="quoteDocumentError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ quoteDocumentError }}</p>
             </div>
             <div v-if="quoteTotals.length" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <p class="mb-2 text-sm font-semibold">Costos cotizados por moneda</p>
