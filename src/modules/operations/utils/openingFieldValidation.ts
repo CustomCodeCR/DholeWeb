@@ -35,3 +35,34 @@ const fields: Record<string, string> = {
 export const openingFieldLabel = (code: string) => fields[code] ?? code
 export const openingStatusLabel = (status: OpeningFieldStatus) => labels[status] ?? status
 export const openingStatusVariant = (status: OpeningFieldStatus) => variants[status] ?? 'neutral'
+
+/** Only known fields with an existing authorized editor receive a navigation action. */
+export const openingCaptureTargets: Readonly<Record<string, string>> = {
+  accountId: 'accountId', executiveUserId: 'accountId', crmDivisionId: 'accountId', contactIds: 'accountId',
+  modality: 'modality', transportType: 'modality', shipmentType: 'shipmentType',
+  incoterm: 'incoterm', pol: 'pol', poe: 'poe', pod: 'pod',
+  polTerminalType: 'pol', poeTerminalType: 'poe', podTerminalType: 'pod',
+  pickupAddress: 'pickupAddress', pickupLocations: 'pickupAddress',
+  deliveryLocations: 'deliveryLocations', destinationAddress: 'deliveryLocations',
+  whsName: 'whsName', agentReference: 'agentReference', carrierReference: 'carrierReference',
+  services: 'services', cargoDescription: 'cargoDescription', cabysCode: 'cargoDescription',
+  estimatedWeight: 'estimatedWeight', volume: 'volume', packageCount: 'packageCount',
+  packageType: 'packageType', dimensions: 'dimensions', equipment: 'equipment',
+  consolidation: 'consolidation', isImo: 'isImo', imoClass: 'imoClass', unNumber: 'unNumber',
+  stackable: 'stackable', overweight: 'overweight', overweightNotes: 'overweightNotes',
+  portHandlingMode: 'portHandlingMode', supportDocuments: 'supportDocuments',
+  cargoNature: 'cargoNature', observations: 'observations', provenance: 'provenance',
+}
+export const originCaptureTargets: Readonly<Record<string, string>> = {
+  actualWeight: 'actualWeight', etm: 'etm', eta: 'eta', bookingNumber: 'bookingNumber',
+  blNumber: 'blNumber', containerNumber: 'containerNumber',
+}
+export function focusOpeningField(target: string, root: HTMLElement = document.body): boolean {
+  const element = root.querySelector<HTMLElement>('[data-opening-field="' + target + '"]')
+  if (!element || !element.getClientRects().length) return false
+  element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  const input = element.matches('input,textarea,button,[tabindex="0"]') ? element :
+    element.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]),textarea:not([disabled]),button:not([disabled]),[tabindex="0"]')
+  input?.focus({ preventScroll: true })
+  return true
+}

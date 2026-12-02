@@ -248,7 +248,7 @@ async function loadCurrencies() {
   try {
     const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
     if (user !== auth.userId) return
-    currencyLabels.value = Object.fromEntries(items.flatMap(item => {
+    currencyLabels.value = Object.fromEntries(items.filter(item => item.isActive).flatMap(item => {
       const iso = [item.value, item.label, item.slug, item.code].find(value => /^[A-Za-z]{3}$/.test(value || ''))?.toUpperCase()
       return iso ? [item.id, item.code, item.value, item.label].filter(Boolean).map(key => [key.toLowerCase(), iso]) : []
     }))

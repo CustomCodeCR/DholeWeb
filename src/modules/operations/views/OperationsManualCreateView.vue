@@ -8,7 +8,7 @@ import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness } from '../services/operationsApi'
-import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
+import { openingFieldLabel, openingStatusLabel, openingStatusVariant, openingCaptureTargets, focusOpeningField } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
 import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
@@ -644,7 +644,7 @@ const selectedIncoterm = computed(() => form.value.incoterm
   : '')
 const requiresWarehouse = computed(() => ['LCL', 'LTL'].includes(effectiveShipment.value) ||
   (selectedIncoterm.value === 'FCA' && (needsEquipment.value || Boolean(editingId.value))))
-const showCarrier = computed(() => editingId.value ? isMaritime.value : effectiveShipment.value === 'FCL')
+const showCarrier = computed(() => effectiveShipment.value === 'FCL')
 const showPod = computed(() => isMaritime.value)
 const clientCountry = computed(() => resolveCrmCountryCode(form.value.clientCountryId, currentCatalog('countries')) ||
   resolveCrmCountryCode(form.value.clientCountryOverrideId, currentCatalog('countries')))
@@ -1320,7 +1320,7 @@ watch([previewPayload, activeStep, editingId, canEdit, retryCompleteness], () =>
   completeness.value = null
   completenessError.value = ''
   completenessLoading.value = false
-  if (activeStep.value !== 3 || (editingId.value && !canEdit.value)) return
+  if ((!editingId.value && activeStep.value !== 3) || (editingId.value && !canEdit.value)) return
   completenessLoading.value = true
   const payload = previewPayload.value
   const account = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.accountId)
@@ -1592,6 +1592,10 @@ onMounted(async () => {
       savedEditFingerprint.value = existingEditFingerprint.value
       hydratedEditActor = auth.userId
       editReady.value = true
+      await nextTick()
+      const field = typeof route.query.field === 'string' ? route.query.field : ''
+      if (field && openingCaptureTargets[field] && !focusOpeningField(openingCaptureTargets[field]))
+        error.value = 'El campo solicitado no está disponible para la modalidad actual.'
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'No fue posible abrir la captura.'
     } finally { restoringOpening = false }
@@ -1642,16 +1646,16 @@ onMounted(async () => {
           <div class="min-w-0">
             <p class="text-[10px] font-black uppercase tracking-[.18em] text-[var(--dh-primary)]">OPERATIONS · APERTURAS</p>
             <h2 class="text-xl font-black tracking-tight text-[var(--dh-text)] sm:text-2xl">{{ editingId ? 'Actualizar expediente' : 'Crear expediente operativo' }}</h2>
-            <p class="mt-1 text-xs font-medium text-[var(--dh-text-muted)]">Completa una etapa a la vez. Los cambios se guardan automáticamente; el IDTRA se crea al confirmar.</p>
+            <p class="mt-1 text-xs font-medium text-[var(--dh-text-muted)]">{{ editingId ? 'Edite todos los datos de apertura en una sola página. Los permisos y los datos propios de Origen se conservan.' : 'Completa una etapa a la vez. Los cambios se guardan automáticamente; el IDTRA se crea al confirmar.' }}</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <DhBadge variant="neutral">IDTRA automático</DhBadge>
           <DhBadge variant="primary">{{ editingId ? 'Modificación' : 'Apertura manual' }}</DhBadge>
-          <DhBadge variant="neutral">Paso {{ activeStep }} de {{ wizardSteps.length }}</DhBadge>
+          <DhBadge v-if="!editingId" variant="neutral">Paso {{ activeStep }} de {{ wizardSteps.length }}</DhBadge>
         </div>
       </div>
-      <div class="mt-5 h-1.5 overflow-hidden rounded-full bg-[var(--dh-input)]">
+      <div v-if="!editingId" class="mt-5 h-1.5 overflow-hidden rounded-full bg-[var(--dh-input)]">
         <div class="h-full rounded-full bg-[var(--dh-primary)] transition-all duration-300" :style="{ width: (activeStep / wizardSteps.length * 100) + '%' }" />
       </div>
     </div>
@@ -1665,7 +1669,7 @@ onMounted(async () => {
       <DhButton variant="secondary" label="Inicializar equipos" :loading="initializing" @click="initializeWorkspace" />
     </DhCard>
 
-    <PricingWizardStepper
+    <PricingWizardStepper v-if="!editingId"
       :steps="wizardSteps"
       :active-step="activeStep"
       aria-label="Etapas de creación de apertura"
@@ -1673,7 +1677,7 @@ onMounted(async () => {
     />
 
     <section class="scroll-mt-36 overflow-visible rounded-[26px] border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)]">
-      <header class="flex flex-wrap items-center gap-3 rounded-t-[26px] border-b border-[var(--dh-border)] p-5 sm:p-6">
+      <header v-if="!editingId" class="flex flex-wrap items-center gap-3 rounded-t-[26px] border-b border-[var(--dh-border)] p-5 sm:p-6">
         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[rgb(var(--dh-primary-rgb)/0.10)] text-[var(--dh-primary)]">
           <Route v-if="activeStep === 1" class="h-5 w-5" />
           <Package v-else-if="activeStep === 2" class="h-5 w-5" />
@@ -1716,12 +1720,12 @@ onMounted(async () => {
           </div>
         </DhCard>
 
-        <DhCard v-show="activeStep === 1" title="Modalidad y embarque" :icon="Truck" padding="sm">
+        <DhCard v-show="editingId || activeStep === 1" title="Modalidad y embarque" :icon="Truck" padding="sm">
           <div class="grid gap-4 md:grid-cols-2">
-            <DhSelect label="Modalidad de transporte" :model-value="form.transportType"
+            <DhSelect label="Modalidad de transporte" data-opening-field="modality" :model-value="form.transportType"
               :options="transportSelectionOptions" placeholder="Seleccionar modalidad"
               @update:model-value="selectTransport(String($event))" />
-            <DhSelect label="Tipo de embarque" :model-value="effectiveShipment"
+            <DhSelect label="Tipo de embarque" data-opening-field="shipmentType" :model-value="effectiveShipment"
               :options="shipmentOptions" :disabled="!shipmentOptions.length" placeholder="Seleccionar embarque"
               @update:model-value="selectShipment(String($event))" />
           </div>
@@ -1729,7 +1733,7 @@ onMounted(async () => {
             Expediente histórico multimodal. Para nuevas aperturas selecciona marítimo, aéreo o terrestre.
           </p>
         </DhCard>
-        <div v-show="activeStep === 1" class="mt-6 space-y-5">
+        <div v-show="editingId || activeStep === 1" class="mt-6 space-y-5">
           <div class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/60 p-4 sm:p-5">
             <div class="mb-4">
               <h4 class="text-base font-black">Cuenta y responsable comercial</h4>
@@ -1737,7 +1741,7 @@ onMounted(async () => {
             </div>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="space-y-3 md:col-span-2">
-                <PricingCrmClientSelect v-model="accountId" mode="operations" :initial-name="selectedClientName" :disabled="Boolean(editingId)" :inline-results="true" @selected="onCrmClientSelected" />
+                <PricingCrmClientSelect data-opening-field="accountId" v-model="accountId" mode="operations" :initial-name="selectedClientName" :disabled="Boolean(editingId)" :inline-results="true" @selected="onCrmClientSelected" />
                 <div role="status" aria-live="polite"
                   class="flex flex-wrap items-center gap-3 rounded-2xl border p-4"
                   :class="executiveAssigned ? 'border-[var(--dh-primary)]/35 bg-[rgb(var(--dh-primary-rgb)/0.09)]' : 'border-amber-500/35 bg-amber-500/5'">
@@ -1755,7 +1759,7 @@ onMounted(async () => {
                   <CircleAlert v-else-if="accountId && !executiveLoading" class="h-5 w-5 shrink-0 text-amber-500" />
                 </div>
               </div>
-              <DhSelect v-if="editingId" v-model="form.provenance" label="Asignación recibida desde" :options="originOptions" />
+              <DhSelect data-opening-field="provenance" v-if="editingId" v-model="form.provenance" label="Asignación recibida desde" :options="originOptions" />
               <p v-if="editingId && form.clientPoReference" class="text-sm text-[var(--dh-text-muted)]">PO: {{ form.clientPoReference }} · Editable en Coordinación Origen.</p>
               <!-- Flat form layout: no nested glass cards, duplicate summaries or oversized choices. -->
               <section class="min-w-0 border-t border-[var(--dh-border)] pt-4 md:col-span-2"
@@ -1827,9 +1831,9 @@ onMounted(async () => {
 
 
 
-        <div v-show="activeStep === 1" class="mt-6 space-y-5">
+        <div v-show="editingId || activeStep === 1" class="mt-6 space-y-5">
           <div class="grid gap-4 md:grid-cols-2">
-            <DhSelect v-model="form.incoterm" label="Incoterm" :options="incotermChoices" />
+            <DhSelect data-opening-field="incoterm" v-model="form.incoterm" label="Incoterm" :options="incotermChoices" />
             <div v-if="!editingId" class="space-y-2">
               <p class="text-xs font-bold">Sentido de operación</p>
               <DhBadge :variant="operation ? 'primary' : 'neutral'">{{ operationLabel || 'Pendiente de cliente y ruta' }}</DhBadge>
@@ -1838,7 +1842,7 @@ onMounted(async () => {
               <DhSelect v-if="showOperationOverride || (!operation && accountId && selectedPol && selectedPoe)" v-model="form.operationOverride" label="Importación / exportación" :options="[{ value: 'Import', label: 'Importación' }, { value: 'Export', label: 'Exportación' }, { value: 'TransitDomestic', label: 'Tránsito / doméstico' }]" />
               <DhButton v-if="form.operationOverride" variant="ghost" size="sm" @click="form.operationOverride = ''">Usar cálculo automático</DhButton>
             </div>
-            <DhSelect v-if="editingId" v-model="form.cargoNature" label="Naturaleza de la carga"
+            <DhSelect data-opening-field="cargoNature" v-if="editingId" v-model="form.cargoNature" label="Naturaleza de la carga"
               :options="cargoNatureChoiceOptions" placeholder="Seleccione la naturaleza de la carga" />
           </div>
           <div class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4 sm:p-5">
@@ -1848,23 +1852,23 @@ onMounted(async () => {
             </div>
             <div class="grid gap-4" :class="showPod ? 'md:grid-cols-3' : 'md:grid-cols-2'">
               <div>
-                <PricingLocationSearchSelect v-if="polOptions.length" v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" search-placeholder="Nombre, código o país…" :options="polOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
-                <DhInput v-else v-model="form.pol" label="Origen / POL" placeholder="Puerto o lugar de origen" />
+                <PricingLocationSearchSelect v-if="polOptions.length" data-opening-field="pol" v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" search-placeholder="Nombre, código o país…" :options="polOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
+                <DhInput data-opening-field="pol" v-else v-model="form.pol" label="Origen / POL" placeholder="Puerto o lugar de origen" />
                 <DhInput v-if="form.pol && !selectedPol && polOptions.length" v-model="form.pol" label="Origen registrado / texto libre" />
               </div>
               <div>
-                <PricingLocationSearchSelect v-if="poeOptions.length" v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" search-placeholder="Nombre, código o país…" :options="poeOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
-                <DhInput v-else v-model="form.poe" label="Entrada / POE" placeholder="Puerto de entrada" />
+                <PricingLocationSearchSelect v-if="poeOptions.length" data-opening-field="poe" v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" search-placeholder="Nombre, código o país…" :options="poeOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
+                <DhInput data-opening-field="poe" v-else v-model="form.poe" label="Entrada / POE" placeholder="Puerto de entrada" />
                 <DhInput v-if="form.poe && !selectedPoe && poeOptions.length" v-model="form.poe" label="POE registrado / texto libre"  />
               </div>
               <div v-if="showPod">
-                <PricingLocationSearchSelect v-if="podOptions.length" v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" search-placeholder="Nombre, código o país…" :options="podOptions" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
-                <DhInput v-else v-model="form.pod" label="Destino final / POD" placeholder="Destino" />
+                <PricingLocationSearchSelect v-if="podOptions.length" data-opening-field="pod" v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" search-placeholder="Nombre, código o país…" :options="podOptions" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
+                <DhInput data-opening-field="pod" v-else v-model="form.pod" label="Destino final / POD" placeholder="Destino" />
                 <DhInput v-if="form.pod && !selectedPod && podOptions.length" v-model="form.pod" label="POD registrado / texto libre" />
               </div>
             </div>
           </div>
-          <DhCard v-if="requiresWarehouse" title="WHS · Almacén de origen" :icon="Package" padding="sm" class="space-y-3">
+          <DhCard data-opening-field="whsName" v-if="requiresWarehouse" title="WHS · Almacén de origen" :icon="Package" padding="sm" class="space-y-3">
             <p class="text-xs text-[var(--dh-text-muted)]">Selecciona primero el agente de origen y luego el WHS. Los almacenes sin propietario registrado se identifican por separado.</p>
             <DhSelect v-if="!editingId" searchable :disabled="!selectedPol || catalogLoading" :model-value="form.agentId"
               :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen"
@@ -1893,7 +1897,7 @@ onMounted(async () => {
             <p class="text-sm font-semibold">{{ originTeamPreview }}</p>
             <p class="mt-1 text-xs text-[var(--dh-text-muted)]">El servidor confirma el equipo y asigna un operativo autorizado según disponibilidad y carga del pool.</p>
           </DhCard>
-          <DhCard title="Servicios solicitados y proveedores" padding="sm">
+          <DhCard data-opening-field="services" title="Servicios solicitados y proveedores" padding="sm">
             <p class="mb-3 text-xs text-[var(--dh-text-muted)]">Selecciona los servicios acordados. Los proveedores pueden confirmarse en Origen; no se crean costos ni tarifas.</p>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="md:col-span-2" v-if="!editingId">
@@ -1901,25 +1905,25 @@ onMounted(async () => {
                 <p v-if="!serviceOptions.length" class="mt-2 text-xs text-[var(--dh-text-muted)]">Catálogo de servicios no disponible. <DhButton size="sm" variant="secondary" label="Reintentar" @click="loadPricingCatalogs" /></p>
               </div>
               <div v-else class="md:col-span-2"><p class="mb-2 text-xs font-bold text-[var(--dh-text-muted)]">Servicios registrados</p><div class="flex flex-wrap gap-2"><DhBadge v-for="service in selectedServiceLabels" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!selectedServiceLabels.length" class="text-xs text-[var(--dh-text-muted)]">Sin servicios registrados</span></div></div>
-              <DhSelect v-if="showCarrier" searchable :model-value="form.carrierId" :options="providerOptions('carriers', form.carrierReference, form.carrierId)" label="Naviera" placeholder="Por confirmar" @update:model-value="setProvider('carrier', String($event || ''))" />
-              <DhSelect v-if="editingId || !requiresWarehouse" searchable :disabled="!selectedPol" :model-value="form.agentId" :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen" placeholder="Por confirmar" @update:model-value="setProvider('agent', String($event || ''))" />
+              <DhSelect data-opening-field="carrierReference" v-if="showCarrier" searchable :model-value="form.carrierId" :options="providerOptions('carriers', form.carrierReference, form.carrierId)" label="Naviera" placeholder="Por confirmar" @update:model-value="setProvider('carrier', String($event || ''))" />
+              <DhSelect data-opening-field="agentReference" v-if="editingId || !requiresWarehouse" searchable :disabled="!selectedPol" :model-value="form.agentId" :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen" placeholder="Por confirmar" @update:model-value="setProvider('agent', String($event || ''))" />
               <p v-if="(editingId || !requiresWarehouse) && selectedPol && !eligibleAgents.length && !catalogLoading" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">No hay agentes activos con cobertura para el país de origen. Puede confirmarse en Coordinación Origen.</p>
               <div v-if="!editingId && requiresWarehouse" class="text-sm"><span class="text-xs font-semibold text-[var(--dh-text-muted)]">Agente de origen (paso 1)</span><p class="font-semibold">{{ form.agentReference || 'Por seleccionar' }}</p></div>
               <DhSelect v-if="editingId && isMaritime && deliveryRequired" searchable v-model="form.haulageMode" :options="[{ value: 'Merchant', label: 'Merchant Haulage' }, { value: 'Carrier', label: 'Carrier Haulage' }]" label="Transporte en destino" placeholder="Por confirmar" />
               <DhInput v-if="editingId && form.transportType === 'AIR'" v-model="form.airline" label="Referencia de aerolínea (si se conoce)" />
               <DhInput v-if="editingId && form.transportType === 'ROAD'" v-model="form.roadCarrierReference" label="Referencia de transportista (si se conoce)" />
-              <div v-if="editingId" class="md:col-span-2"><DhTextarea v-model="form.observations" label="Observaciones / instrucciones para Origen" :rows="3" /></div>
+              <div v-if="editingId" class="md:col-span-2"><DhTextarea data-opening-field="observations" v-model="form.observations" label="Observaciones / instrucciones para Origen" :rows="3" /></div>
             </div>
           </DhCard>
-          <PricingInlandServiceLocation v-if="pickupRequired"
+          <PricingInlandServiceLocation data-opening-field="pickupAddress" v-if="pickupRequired"
             v-model="pickupPoint" v-model:locations="form.pickupLocations" kind="pickup" operational
             :operation-type="operation || undefined" :incoterm-code="selectedIncoterm" />
-          <PricingInlandServiceLocation v-if="deliveryRequired"
+          <PricingInlandServiceLocation data-opening-field="deliveryLocations" v-if="deliveryRequired"
             v-model="deliveryPoint" v-model:locations="form.deliveryLocations" kind="delivery" operational
             :operation-type="operation || undefined" :incoterm-code="selectedIncoterm" />
         </div>
 
-        <div v-show="activeStep === 2" class="space-y-5">
+        <div v-show="editingId || activeStep === 2" class="space-y-5">
           <div class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4">
             <h4 class="text-base font-black">Descripción de carga y CABYS</h4>
             <div class="flex flex-wrap items-end gap-3">
@@ -1937,24 +1941,24 @@ onMounted(async () => {
             </div>
             <p v-if="form.cabysCode" class="text-xs font-black">CABYS seleccionado: {{ form.cabysCode }}</p>
           </div>
-          <DhTextarea v-model="form.cargoDescription" label="Descripción de la mercancía" :rows="3" />
+          <DhTextarea data-opening-field="cargoDescription" v-model="form.cargoDescription" label="Descripción de la mercancía" :rows="3" />
           <p class="text-xs text-[var(--dh-text-muted)]">Registra las medidas estimadas. Coordinación Origen confirma el peso real y las fechas de transporte.</p>
           <div v-if="effectiveShipment === 'LCL'" class="space-y-2">
-            <DhSelect searchable :model-value="selectedConsolidation?.id || form.consolidationId || ''" :options="consolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationLoading" @update:model-value="selectConsolidation" />
+            <DhSelect data-opening-field="consolidation" searchable :model-value="selectedConsolidation?.id || form.consolidationId || ''" :options="consolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationLoading" @update:model-value="selectConsolidation" />
             <p v-if="consolidationLoading" class="text-xs text-[var(--dh-text-muted)]">Consultando consolidados…</p>
             <p v-else-if="consolidationError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationError }} <DhButton size="sm" variant="secondary" label="Reintentar" @click="loadConsolidations" /></p>
             <p v-if="!selectedConsolidation && form.consolidationReference" class="text-xs text-[var(--dh-text-muted)]">Referencia guardada: {{ form.consolidationReference }}</p>
           </div>
-          <DhInput v-else-if="effectiveShipment === 'LTL'" v-model="form.consolidationReference" label="Nombre del consolidado" placeholder="Por confirmar si aún no está disponible" />
+          <DhInput data-opening-field="consolidation" v-else-if="effectiveShipment === 'LTL'" v-model="form.consolidationReference" label="Nombre del consolidado" placeholder="Por confirmar si aún no está disponible" />
           <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-            <DhInput v-model="form.packageCount" label="Cantidad de bultos" type="number" :min="0" />
-            <DhSelect v-if="editingId" v-model="form.packageType" label="Tipo de bulto" :options="packageTypeChoiceOptions" placeholder="Seleccione tipo de bulto" />
-            <DhInput v-model="form.estimatedWeightValue" label="Peso estimado" type="number" :min="0" />
+            <DhInput data-opening-field="packageCount" v-model="form.packageCount" label="Cantidad de bultos" type="number" :min="0" />
+            <DhSelect data-opening-field="packageType" v-if="editingId" v-model="form.packageType" label="Tipo de bulto" :options="packageTypeChoiceOptions" placeholder="Seleccione tipo de bulto" />
+            <DhInput data-opening-field="estimatedWeight" v-model="form.estimatedWeightValue" label="Peso estimado" type="number" :min="0" />
             <DhSelect v-model="weightUnitSelection" label="Unidad de peso" :options="[{ label: 'KG', value: 'KG' }, { label: 'LB', value: 'LB' }]" />
-            <DhInput v-model="form.volumeValue" label="Volumen" type="number" :min="0" />
+            <DhInput data-opening-field="volume" v-model="form.volumeValue" label="Volumen" type="number" :min="0" />
             <DhSelect v-model="volumeUnitSelection" label="Unidad de volumen" :options="[{ label: 'CBM', value: 'CBM' }, { label: 'CFT', value: 'CFT' }]" />
             <template v-if="editingId && effectiveShipment === 'AIR'">
-              <DhInput v-model="form.lengthValue" label="Largo" type="number" :min="0" />
+              <DhInput data-opening-field="dimensions" v-model="form.lengthValue" label="Largo" type="number" :min="0" />
               <DhSelect v-model="form.lengthUnit" label="Unidad de largo" :options="dimensionOptions" />
               <DhInput v-model="form.widthValue" label="Ancho" type="number" :min="0" />
               <DhSelect v-model="form.widthUnit" label="Unidad de ancho" :options="dimensionOptions" />
@@ -1974,11 +1978,11 @@ onMounted(async () => {
               <div><h4 class="text-sm font-black">Condiciones especiales</h4><p class="text-xs text-[var(--dh-text-muted)]">Se mostrarán únicamente los campos que correspondan.</p></div>
             </div>
             <div class="flex flex-wrap gap-3">
-              <DhButton class="min-w-[150px]" :variant="form.isImo === true ? 'primary' : 'secondary'" :aria-pressed="form.isImo === true" :label="'IMO / Peligrosa · ' + conditionLabel(form.isImo)" @click="form.isImo = toggleCondition(form.isImo)" />
-              <DhButton v-if="stackableApplicable" class="min-w-[150px]" :variant="form.stackable === true ? 'primary' : 'secondary'" :aria-pressed="form.stackable === true" :label="'Estibable · ' + conditionLabel(form.stackable)" @click="form.stackable = toggleCondition(form.stackable)" />
-              <DhButton class="min-w-[150px]" :variant="form.overweight === true ? 'primary' : 'secondary'" :aria-pressed="form.overweight === true" :label="'Sobrepeso · ' + conditionLabel(form.overweight)" @click="form.overweight = toggleCondition(form.overweight)" />
+              <DhButton data-opening-field="isImo" class="min-w-[150px]" :variant="form.isImo === true ? 'primary' : 'secondary'" :aria-pressed="form.isImo === true" :label="'IMO / Peligrosa · ' + conditionLabel(form.isImo)" @click="form.isImo = toggleCondition(form.isImo)" />
+              <DhButton data-opening-field="stackable" v-if="stackableApplicable" class="min-w-[150px]" :variant="form.stackable === true ? 'primary' : 'secondary'" :aria-pressed="form.stackable === true" :label="'Estibable · ' + conditionLabel(form.stackable)" @click="form.stackable = toggleCondition(form.stackable)" />
+              <DhButton data-opening-field="overweight" class="min-w-[150px]" :variant="form.overweight === true ? 'primary' : 'secondary'" :aria-pressed="form.overweight === true" :label="'Sobrepeso · ' + conditionLabel(form.overweight)" @click="form.overweight = toggleCondition(form.overweight)" />
             </div>
-            <div v-if="editingId && isMaritime" class="mt-4 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-input)]/30 p-4">
+            <div v-if="isMaritime" data-opening-field="portHandlingMode" class="mt-4 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-input)]/30 p-4">
               <div class="mb-3">
                 <h5 class="text-sm font-black">Muellaje en destino</h5>
                 <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Opciones excluyentes; selecciona únicamente la que corresponda.</p>
@@ -2011,12 +2015,12 @@ onMounted(async () => {
               </div>
             </div>
             <div class="mt-3 grid gap-3 md:grid-cols-2">
-              <DhInput v-if="form.isImo" v-model="form.imoClass" label="Clase IMO" />
-              <DhInput v-if="form.isImo" v-model="form.unNumber" label="Número UN" />
-              <DhInput v-if="form.overweight" v-model="form.overweightNotes" label="Requerimientos por sobrepeso" />
+              <DhInput data-opening-field="imoClass" v-if="form.isImo" v-model="form.imoClass" label="Clase IMO" />
+              <DhInput data-opening-field="unNumber" v-if="form.isImo" v-model="form.unNumber" label="Número UN" />
+              <DhInput data-opening-field="overweightNotes" v-if="form.overweight" v-model="form.overweightNotes" label="Requerimientos por sobrepeso" />
             </div>
           </div>
-          <div v-if="needsEquipment" class="overflow-hidden rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)]">
+          <div data-opening-field="equipment" v-if="needsEquipment" class="overflow-hidden rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)]">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dh-border)] bg-[rgb(var(--dh-primary-rgb)/0.04)] px-5 py-4">
               <div>
                 <h4 class="text-base font-black">{{ effectiveShipment === 'FTL' ? 'Distribución de furgones FTL' : 'Distribución de contenedores FCL' }}</h4>
@@ -2072,7 +2076,7 @@ onMounted(async () => {
               </div>
             </div>
           </div>
-          <div v-if="editingId || form.supportDocuments.length" class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/35 p-4 sm:p-5">
+          <div data-opening-field="supportDocuments" v-if="editingId || form.supportDocuments.length" class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/35 p-4 sm:p-5">
             <h4 class="text-base font-black">Documentos de respaldo</h4>
             <p class="text-xs text-[var(--dh-text-muted)]">Imágenes, PDF, Word y Excel quedan almacenados en Storage y asociados a esta apertura.</p>
             <div v-if="editingId" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -2131,7 +2135,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div v-if="editingId && activeStep === 3" class="space-y-5">
+        <div v-if="editingId" class="space-y-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h4 class="text-lg font-black">Revisión de apertura</h4>
@@ -2272,13 +2276,13 @@ onMounted(async () => {
     </section>
 
     <footer class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] bg-[var(--dh-card-solid,var(--dh-card))] p-3 sm:p-4" :class="editingId ? 'sticky bottom-3 z-30 shadow-xl' : ''">
-      <DhButton variant="secondary" :icon="ChevronLeft" label="Anterior" :disabled="activeStep <= 1" @click="goToStep(activeStep - 1)" />
-      <div class="hidden text-center sm:block">
+      <DhButton v-if="!editingId" variant="secondary" :icon="ChevronLeft" label="Anterior" :disabled="activeStep <= 1" @click="goToStep(activeStep - 1)" />
+      <div v-if="!editingId" class="hidden text-center sm:block">
         <p class="text-xs font-black">{{ activeStepMeta.label }}</p>
         <p class="text-[11px] text-[var(--dh-text-muted)]">Paso {{ activeStep }} / {{ wizardSteps.length }}</p>
       </div>
       <div class="flex items-center gap-2">
-        <DhButton v-if="activeStep < wizardSteps.length" :icon="ChevronRight" label="Siguiente" @click="goToStep(activeStep + 1)" />
+        <DhButton v-if="!editingId && activeStep < wizardSteps.length" :icon="ChevronRight" label="Siguiente" @click="goToStep(activeStep + 1)" />
         <DhButton v-else :icon="editingId ? Save : FolderPlus"
           :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
           :disabled="loading || saving || (!valid && !assignmentPendingId) || (!editingId && (blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId)" :loading="saving" @click="save" />

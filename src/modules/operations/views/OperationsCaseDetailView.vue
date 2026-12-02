@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { workspaceTabKey } from '@/core/stores/workspaceTabPolicy'
@@ -30,7 +30,7 @@ import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
-import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
+import { openingFieldLabel, openingStatusLabel, openingStatusVariant, openingCaptureTargets, originCaptureTargets, focusOpeningField } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
@@ -374,6 +374,46 @@ const checkDraft = ref<{ caseId: string; lineId: string; description: string; cu
 const checkActual = ref('')
 const checkReason = ref('')
 const pickupOpen = ref(false)
+const additionalKind = ref<import('../services/operationsApi').OperationsAdditionalCostKind>('pickup')
+const additionalLabel = computed(() => ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso', custom: 'Rubro adicional' })[additionalKind.value])
+const additionalId = ref('')
+const additionalName = ref('')
+const selectedCatalogItemId = ref('')
+const additionalCatalog = ref<import('../services/operationsApi').OperationsCatalogCharge[]>([])
+const additionalCatalogBusy = ref(false)
+const selectedCatalogItem = computed(() => additionalCatalog.value.find(item => item.id === selectedCatalogItemId.value))
+const additionalSection = ref('')
+const additionalChargeBasis = ref('PerShipment')
+const pickupCostMode = ref('pending')
+const sectionLabels: Record<string, string> = { pickup_origin: 'Recolecta', origin_charges: 'Cargos en origen', international_freight: 'Flete internacional', destination_charges: 'Cargos en destino', delivery_destination: 'Entrega' }
+const chargeBasisLabels: Record<string, string> = { PerShipment: 'Por embarque', PerService: 'Por servicio', PerContainer: 'Por contenedor', PerTruck: 'Por camión', PerTeu: 'Por TEU', PerPickup: 'Por recolecta', PerCbm: 'Por CBM', PerChargeableCbm: 'Por CBM facturable', PerCft: 'Por CFT', PerChargeableCft: 'Por CFT facturable', PerKg: 'Por kg', PerLb: 'Por lb', Per100Kg: 'Por 100 kg', PerTon: 'Por tonelada', PerPallet: 'Por tarima', PerPackage: 'Por bulto', PerDocument: 'Por documento' }
+const sectionOptions = computed(() => (costChecks.value?.allowedSections || []).map(value => ({ value, label: sectionLabels[value] || value })))
+const catalogSectionOptions = computed(() => {
+  const type = selectedCatalogItem.value?.costDetailType
+  const sections = type === 'Freight' ? ['international_freight'] :
+    type === 'OriginCharge' ? ['origin_charges'] : type === 'DestinationCharge' ? ['destination_charges'] :
+    type === 'InlandTransport' ? ['pickup_origin','delivery_destination'] :
+    type === 'Documentation' ? ['origin_charges','international_freight','destination_charges'] :
+    type === 'Insurance' ? ['international_freight','destination_charges'] : ['origin_charges','destination_charges']
+  return sectionOptions.value.filter(item => sections.includes(item.value))
+})
+const additionalCatalogOptions = computed(() => additionalCatalog.value
+  .map(item => ({value:item.id, label: item.name + ' · ' + costCategoryLabel(item.costDetailType) + ' · ' + (chargeBasisLabels[item.chargeBasis] || item.chargeBasis)})))
+function selectCatalogItem(id: string) {
+  selectedCatalogItemId.value = id
+  const item = selectedCatalogItem.value
+  additionalName.value = item?.name || ''
+  additionalChargeBasis.value = item?.chargeBasis || 'PerShipment'
+  if (!catalogSectionOptions.value.some(x => x.value === additionalSection.value))
+    additionalSection.value = catalogSectionOptions.value[0]?.value || ''
+  // Selection supplies identity only: no catalog amounts or currency enter this form.
+}
+const additionalBasisOptions = computed(() => (costChecks.value?.manualChargeBases || []).map(value => ({ value, label: chargeBasisLabels[value] || value })))
+const additionalRows = computed(() => costChecks.value?.additional ?? (costChecks.value?.canAddPickup || costChecks.value?.pickup ? [{
+  kind: 'pickup' as const, label: 'Recolecta', canEdit: !!costChecks.value.canAddPickup,
+  amount: costChecks.value.pickup?.amount ?? null, currencyCode: costChecks.value.pickup?.currencyCode ?? null,
+  reason: costChecks.value.pickup?.reason ?? null, pendingCost: false
+}] : []))
 const pickupAmount = ref('')
 const pickupCurrency = ref('')
 const pickupReason = ref('')
@@ -382,18 +422,42 @@ const pickupError = ref('')
 const pickupCurrencies = ref<{ label: string; value: string }[]>([])
 const pickupDraft = ref<{ caseId: string; snapshotId: string; commercialRevision: number; expectedVersion: number } | null>(null)
 const numericPickupAmount = computed(() => pickupAmount.value.trim() ? Number(pickupAmount.value.trim().replace(',', '.')) : NaN)
-const pickupValid = computed(() => !!pickupDraft.value && Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
-  numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value) &&
+const pickupValid = computed(() => !!pickupDraft.value &&
+  (pickupCostMode.value === 'pending' || (Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
+  numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value))) &&
+  (additionalKind.value !== 'custom' || (!!selectedCatalogItem.value && !!additionalName.value.trim() && additionalName.value.trim().length <= 200 &&
+    catalogSectionOptions.value.some(x => x.value === additionalSection.value) && additionalBasisOptions.value.some(x => x.value === additionalChargeBasis.value))) &&
   !!pickupReason.value.trim() && pickupReason.value.trim().length <= 1000)
-async function openPickupCost() {
+async function openPickupCost(kind: import('../services/operationsApi').OperationsAdditionalCostKind = 'pickup', charge?: import('../services/operationsApi').OperationsRequestedCharge) {
   const detail = record.value, context = costChecks.value
-  if (!detail || !context?.canAddPickup || !context.snapshotId || context.commercialRevision == null || pickupBusy.value) return
+  const additional = kind === 'custom' ? charge : additionalRows.value.find(row => row.kind === kind && row.canEdit)
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || pickupBusy.value ||
+    (kind === 'custom' ? (!sectionOptions.value.length || (charge && !charge.canEdit)) : !additional)) return
+  additionalKind.value = kind
+  additionalId.value = kind === 'custom' ? charge?.id || crypto.randomUUID() : ''
+  additionalCatalog.value = []
+  selectedCatalogItemId.value = charge?.catalogItemId || ''
+  additionalName.value = charge?.name || ''
+  additionalSection.value = charge?.section || sectionOptions.value[0]?.value || ''
+  additionalChargeBasis.value = charge?.chargeBasis || 'PerShipment'
+  pickupCostMode.value = additional?.amount != null && !additional?.pendingCost ? 'known' : 'pending'
   pickupDraft.value = { caseId: detail.id, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version }
-  pickupAmount.value = context.pickup ? String(context.pickup.amount) : ''
-  pickupCurrency.value = context.pickup?.currencyCode || ''
-  pickupReason.value = context.pickup?.reason || ''
+  pickupAmount.value = additional?.amount == null ? '' : String(additional.amount)
+  pickupCurrency.value = additional?.currencyCode || ''
+  pickupReason.value = additional?.reason || ''
   pickupError.value = ''; pickupOpen.value = true
   pickupCurrencies.value = []
+  if (kind === 'custom') {
+    additionalCatalogBusy.value = true
+    try {
+      const items = await operationsApi.costCatalogItems()
+      if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
+      additionalCatalog.value = items
+      if (selectedCatalogItemId.value) selectCatalogItem(selectedCatalogItemId.value)
+      if (!items.length) pickupError.value = 'No hay ítems activos de costos y recargos en Pricing.'
+    } catch { pickupError.value = 'No se pudo cargar el catálogo de costos y recargos de Pricing.' }
+    finally { additionalCatalogBusy.value = false }
+  }
   try {
     const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
     if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
@@ -410,12 +474,15 @@ async function savePickupCost() {
   pickupBusy.value = true; pickupError.value = ''
   try {
     await operationsApi.savePickupCost(draft.caseId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
-      commercialRevision: draft.commercialRevision, amount: numericPickupAmount.value, currencyCode: pickupCurrency.value,
-      reason: pickupReason.value.trim() })
+      commercialRevision: draft.commercialRevision, amount: pickupCostMode.value === 'pending' ? 0 : numericPickupAmount.value,
+      currencyCode: pickupCostMode.value === 'pending' ? '' : pickupCurrency.value, pendingCost: pickupCostMode.value === 'pending',
+      reason: pickupReason.value.trim(), ...(additionalKind.value === 'custom' ? { additionalId: additionalId.value, name: additionalName.value.trim(),
+        section: additionalSection.value, chargeBasis: additionalChargeBasis.value, catalogItemId: selectedCatalogItemId.value,
+        detailType: selectedCatalogItem.value?.costDetailType } : {}) }, additionalKind.value)
     if (caseId.value !== draft.caseId) return
     pickupOpen.value = false; pickupDraft.value = null
     await load(true)
-    if (caseId.value === draft.caseId) checkMessage.value = 'Costo de recolecta guardado. Inclúyalo en la solicitud de modificación a Pricing.'
+    if (caseId.value === draft.caseId) checkMessage.value = 'Costo adicional guardado. Inclúyalo en la solicitud de modificación a Pricing.'
   } catch (cause) {
     if (caseId.value === draft.caseId) pickupError.value = cause instanceof Error ? cause.message : 'No se pudo guardar la recolecta.'
   } finally { pickupBusy.value = false }
@@ -1445,6 +1512,37 @@ function selectCaseTab(key: string) {
   editing.value = false
 }
 const canEditSummary = computed(() => level('RESUMEN') === 'EDITABLE')
+const canEditOrigin = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE')
+function canNavigateOpeningField(code: string) {
+  return (canEditSummary.value && Boolean(openingCaptureTargets[code])) ||
+    (canEditOrigin.value && Boolean(originCaptureTargets[code]))
+}
+async function navigateOpeningField(code: string) {
+  if (!record.value || !canNavigateOpeningField(code)) return
+  if (originPlanningSaving.value || originPlanningDirty.value || weightDirty.value) {
+    error.value = 'Guarde o descarte los cambios pendientes antes de abrir otro campo.'
+    return
+  }
+  const originTarget = originCaptureTargets[code]
+  if (originTarget && canEditOrigin.value) {
+    selectCaseTab('COORDINACION_ORIGEN')
+    if (!originEditing.value) await startOriginEditing()
+    await nextTick()
+    if (!focusOpeningField(originTarget)) error.value = 'El campo no está disponible para la modalidad o etapa actual.'
+    return
+  }
+  if (canEditSummary.value && openingCaptureTargets[code])
+    await router.push({ name: 'operations-case-edit', params: { id: record.value.id }, query: { field: code } })
+}
+function openGlobalCapture() {
+  if (!record.value) return
+  if (originPlanningDirty.value || weightDirty.value || originPlanningSaving.value) {
+    error.value = 'Guarde o descarte los cambios pendientes de Origen.'
+    return
+  }
+  if (canEditSummary.value) void router.push({ name: 'operations-case-edit', params: { id: record.value.id } })
+  else if (canEditOrigin.value) { selectCaseTab('COORDINACION_ORIGEN'); void startOriginEditing() }
+}
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.departmentCode === selectedTab.value))
 const currentTasks = computed(() =>
@@ -1925,21 +2023,30 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
         <DhButton v-if="collaboration?.writable && managerOptions.length" :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
-        <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
-          <DhButton :icon="Pencil" label="Completar o modificar apertura" />
-        </RouterLink>
+        <DhButton v-if="record && (canEditSummary || canEditOrigin)" :icon="Pencil" label="Modificar trámite" :disabled="loading || originPlanningSaving" @click="openGlobalCapture" />
+        <DhButton v-if="originEditing && canEditOrigin" :icon="Save" label="Finalizar edición de Origen" :loading="originPlanningSaving" @click="finishOriginEditing" />
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
-    <DhModal :open="pickupOpen" title="Costo de recolecta" @close="!pickupBusy && (pickupOpen = false)">
+    <DhModal :open="pickupOpen" :title="'Costo · ' + additionalLabel" @close="!pickupBusy && (pickupOpen = false)">
       <div class="space-y-3">
-        <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real de recolecta que no está incluido en la QUO. Se enviará como un rubro adicional de origen en la solicitud de modificación.</p>
-        <DhInput v-model="pickupAmount" label="Costo total de recolecta" />
-        <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
-        <DhTextarea v-model="pickupReason" label="Motivo / detalle de la recolecta" :rows="3" />
+        <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real que no está incluido en la QUO. Pricing recibirá el importe como rubro adicional para establecer la venta.</p>
+        <template v-if="additionalKind === 'custom'">
+          <DhSelect searchable :model-value="selectedCatalogItemId" label="Ítem de costos y recargos" placeholder="Buscar ítem de Pricing" :options="additionalCatalogOptions" :disabled="additionalCatalogBusy" @update:model-value="selectCatalogItem(String($event))" />
+          <DhSelect v-model="additionalSection" label="Etapa" :options="catalogSectionOptions" :disabled="!!costChecks?.requestedCharges?.some(x => x.id === additionalId)" />
+          <DhSelect v-model="additionalChargeBasis" label="Base de cobro" :options="additionalBasisOptions" disabled />
+          <p class="text-xs text-[var(--dh-text-muted)]">El catálogo aporta únicamente el ítem, no los importes comerciales.</p>
+        </template>
+        <DhSelect v-model="pickupCostMode" label="Disponibilidad del costo" :options="[{value:'known',label:'Costo confirmado por Operations'},{value:'pending',label:'Pricing debe definir costo y venta'}]" />
+        <template v-if="pickupCostMode === 'known'">
+          <DhInput v-model="pickupAmount" label="Costo total del rubro" />
+          <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
+        </template>
+        <p v-else class="text-xs text-[var(--dh-text-muted)]">El rubro se enviará sin costo confirmado. No equivale a un costo de cero.</p>
+        <DhTextarea v-model="pickupReason" label="Motivo / detalle del rubro" :rows="3" />
         <p v-if="pickupError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ pickupError }}</p>
       </div>
-      <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo de recolecta" @click="savePickupCost" /></template>
+      <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo adicional" @click="savePickupCost" /></template>
     </DhModal>
     <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
@@ -2067,6 +2174,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         :case-id="record.id"
         :version="record.version"
         :can-edit="canEditSummary"
+        :can-edit-origin="canEditOrigin"
+        @navigate-field="navigateOpeningField"
         @updated="load(true)"
         @approved="leaveApprovedCase"
       />
@@ -2282,6 +2391,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div v-for="field in visibleCompleteness" :key="field.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
                   <div class="min-w-0 flex-1"><p class="text-xs font-medium">{{ field.label }}</p><p v-if="field.reason" class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ field.reason }}</p></div>
                   <DhBadge :variant="openingStatusVariant(field.completionStatus)">{{ openingStatusLabel(field.completionStatus) }}</DhBadge>
+                  <DhButton v-if="field.completionStatus !== 'NO_APLICA' && field.completionStatus !== 'CONFIRMADO' && canNavigateOpeningField(field.fieldCode)" size="sm" variant="secondary" label="Ir al campo" @click="navigateOpeningField(field.fieldCode)" />
                 </div>
                 <p v-if="!visibleCompleteness.length" class="py-3 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
               </div>
@@ -2477,8 +2587,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
-              <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
-                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview" @click="openPickupCost" />
+              <DhButton v-if="sectionOptions.length" :icon="Plus" size="sm" variant="primary" label="Agregar rubro o servicio" :disabled="pickupBusy || requestingReview" @click="openPickupCost('custom')" />
+              <DhButton v-for="item in additionalRows.filter(row => row.canEdit && (row.amount != null || row.pendingCost))" :key="item.kind" :icon="item.amount != null ? Pencil : Plus" size="sm" variant="secondary"
+                :label="(item.amount != null ? 'Editar costo · ' : 'Agregar costo · ') + item.label" :disabled="pickupBusy || requestingReview" @click="openPickupCost(item.kind)" />
             </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
@@ -2486,14 +2597,24 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
-          <div v-if="costChecks?.pickup" class="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--dh-border)] p-3">
-            <div>
-              <p class="font-semibold">Recolecta · costo adicional de origen</p>
-              <p class="text-sm tabular-nums">{{ costChecks.pickup.currencyCode }} {{ amountLabel(costChecks.pickup.amount) }}</p>
-              <p v-if="costChecks.pickup.reason" class="text-xs text-[var(--dh-text-muted)]">{{ costChecks.pickup.reason }}</p>
+          <DhCard v-for="item in costChecks?.requestedCharges || []" :key="item.id" padding="compact" class="mb-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div><p class="font-semibold">{{ item.name }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ sectionLabels[item.section] || item.section }} · {{ chargeBasisLabels[item.chargeBasis] || item.chargeBasis }}</p>
+                <p class="text-sm tabular-nums">{{ item.pendingCost ? 'Pricing debe definir costo y venta' : item.currencyCode + ' ' + amountLabel(item.amount) + ' · Pricing define venta' }}</p>
+                <p v-if="item.reason" class="text-xs text-[var(--dh-text-muted)]">{{ item.reason }}</p></div>
+              <DhButton v-if="item.canEdit" size="sm" variant="secondary" :icon="Pencil" label="Editar rubro" @click="openPickupCost('custom', item)" />
             </div>
-            <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
-          </div>
+          </DhCard>
+          <DhCard v-for="item in additionalRows.filter(row => row.amount != null || row.pendingCost)" :key="item.kind" padding="compact" class="mb-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div><p class="font-semibold">{{ item.label }} · costo adicional</p>
+                <p class="text-sm tabular-nums">{{ item.amount == null ? 'Costo por definir en Pricing' : item.currencyCode + ' ' + amountLabel(item.amount) }}</p>
+                <p v-if="item.reason" class="text-xs text-[var(--dh-text-muted)]">{{ item.reason }}</p>
+              </div>
+              <DhBadge variant="warning">{{ item.amount == null ? 'Pendiente de costo' : 'Pendiente de incorporar a la QUO' }}</DhBadge>
+            </div>
+          </DhCard>
           <DhDataTable :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
             <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
             <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
@@ -2591,8 +2712,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Datos operativos, seguimiento, carga y participantes.">
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
-                <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
+                <DhInput data-opening-field="etm" v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
+                <DhInput data-opening-field="eta" v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
@@ -2607,7 +2728,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.</p>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhInput v-model="originPlanning.shippingOrderDate" type="date" label="Fecha de Shipping Order" :disabled="originPlanningSaving" />
-                  <DhInput v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" :disabled="originPlanningSaving" />
+                  <DhInput data-opening-field="bookingNumber" v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" :disabled="originPlanningSaving" />
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Fecha de confirmación de booking" :disabled="originPlanningSaving" />
                 </div>
               </section>
@@ -2620,7 +2741,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                         :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
                         :searchable="field.type === 'catalog'" :disabled="originPlanningSaving || originCatalogFieldBusy(field)"
                         @update:model-value="originDetailsDraft.values[field.key] = String($event)" />
-                      <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
+                      <DhInput v-else :data-opening-field="['mblNumber', 'hblNumber', 'blNumber'].includes(field.key) ? 'blNumber' : field.key" :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
                         :min="field.type === 'number' ? 0 : undefined" :step="field.key === 'packageCount' ? 1 : 'any'"
                         :disabled="originPlanningSaving" @update:model-value="originDetailsDraft.values[field.key] = $event" />
@@ -2648,7 +2769,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
                     <p class="text-sm font-semibold">Equipo {{ index + 1 }} · {{ originEquipmentTypes?.[index] || 'Sin tipo conciliado' }}</p>
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      <DhInput v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
+                      <DhInput data-opening-field="containerNumber" v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                     </div>
@@ -2659,7 +2780,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <section class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                 <h3 class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" :disabled="originPlanningSaving" />
+                  <DhInput data-opening-field="actualWeight" v-model="originWeightValue" label="Peso real" type="number" :min="0" :disabled="originPlanningSaving" />
                   <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" :disabled="originPlanningSaving" />
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                 </div>

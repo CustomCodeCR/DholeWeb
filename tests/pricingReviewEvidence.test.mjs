@@ -109,3 +109,33 @@ test('Operations mixed weight and cost amendment verifies the exact historical w
   assert.equal(buildOperationsWeightDraft(rows, revisions, 2, rateId), null)
   assert.equal(buildOperationsWeightDraft([{ ...rows[0], original: '17000 kg' }], revisions, 1, rateId), null)
 })
+
+test('Operations additional costs use verified active currency and preserve the supplied total', async () => {
+  const { buildOperationsCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const currencyId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 1, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 1, Details: [] }) }]
+  const rows = parseReviewEvidence(JSON.stringify({schemaVersion: 1, commercialRevision: 1, rows: [
+    {Field:'cost:redestino:unquoted', Label:'Costo · Redestino', Quoted:null, Current:'USD 80 (diferencia +80; motivo: proveedor)', Status:'CHANGED'}
+  ]})).rows
+  assert.equal(buildOperationsCostDraft(rows, revisions, 1, rateId, {}) .length, 0)
+  const draft = buildOperationsCostDraft(rows, revisions, 1, rateId, {[currencyId]:'USD'})
+  assert.equal(draft[0].requestedUnitCost, 80)
+  assert.equal(draft[0].additionalKind, 'redestino')
+})
+
+test('generic Operations additional charge keeps arbitrary name, stage, basis and unknown cost', async () => {
+  const { buildOperationsCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const extraId = 'c7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{revisionNumber: 1, snapshotJson: JSON.stringify({Id:rateId, RevisionNumber:1, Details:[]})}]
+  const rows = parseReviewEvidence(JSON.stringify({schemaVersion:1, commercialRevision:1, rows:[{
+    Field:'cost:'+extraId, Label:'Costo · Picking e inventario', Quoted:null, Current:'Pendiente de costo en Pricing', Status:'CHANGED',
+    Additional:{Name:'Picking e inventario',Section:'origin_charges',ChargeBasis:'PerPackage',PendingCost:true,CurrencyCode:null,TotalCost:null,Reason:'Sin costo confirmado'}
+  }]})).rows
+  const draft = buildOperationsCostDraft(rows,revisions,1,rateId,{})
+  assert.equal(draft.length,1)
+  assert.equal(draft[0].additional.name,'Picking e inventario')
+  assert.equal(draft[0].additional.pendingCost,true)
+  assert.equal(draft[0].additional.totalCost,null)
+})

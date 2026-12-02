@@ -1,3 +1,7 @@
+## [1.186.0] - 2026-12-02
+
+- Candidate: select active Pricing catalog item identity without copying costs, sales or currency; default to pending cost and preserve category and basis. Generic additional service/charge by Pricing stage and charge basis, with confirmed or pending cost; reuse DH modal and existing manual rate rows. Global opening navigation and additional cost entry, prefill known verified new charges in existing Pricing wizard; retain prior commercial approval and realtime behavior. CI and staging pending.
+
 ## [1.185.5] - 2026-12-02 · DH-20261202-OPERATIONS-MODIFICATION-REAPPROVAL
 
 - PATCH candidate: apply verified Operations weight and cost changes to the shared wizard, derive individual-unit overweight through existing pricing rules, retain original before/after evidence and prevent saving a mismatched verified proposal. Ambiguous unit distributions and additional fields require manual confirmation. CI/staging pending.

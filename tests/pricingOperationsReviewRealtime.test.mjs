@@ -150,11 +150,16 @@ test('Operations sends the exact review identity and lease on quote save', () =>
   assert.match(service, /X-Rate-Request-Lease/)
 })
 
-test('QUO allows authorized pickup cost registration via existing DH controls', () => {
+test('QUO allows authorized catalog charge registration via existing DH controls', () => {
   const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
-  assert.match(view, /Agregar costo de recolecta/)
-  assert.match(view, /costChecks\?\.canAddPickup/)
+  assert.match(view, /Agregar rubro o servicio/)
+  assert.match(view, /Ítem de costos y recargos/)
+  assert.match(view, /operationsApi\.costCatalogItems\(\)/)
+  assert.match(view, /const pickupCostMode = ref\('pending'\)/)
+  assert.match(view, /catalogItemId: selectedCatalogItemId\.value/)
+  assert.match(api, /\/api\/pricing\/costs\/operations-items/)
+  assert.doesNotMatch(view, /<DhInput v-model="additionalName"/)
   assert.match(view, /CatalogItemsService\.select\(\{ catalogGroupSlug: 'currencies' \}\)/)
   assert.match(view, /operationsApi\.savePickupCost/)
   assert.match(api, /commercial\/cost-checks\/pickup/)
