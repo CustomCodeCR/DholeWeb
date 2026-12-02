@@ -438,6 +438,7 @@ watch(
   // catalog watchers settle; Object.assign alone cannot hydrate separate refs.
   for (const [functionName, sourceExpression, marker] of [
     ['hydrateSellerRequestEdit', 'request.payload?.form', '    step.value = 4'],
+    ['hydrateSellerRequestDuplicate', 'request.payload?.form', '    step.value = 4'],
     ['hydrateSellerModificationSource', 'source.form', '    step.value = 3'],
   ] as const) {
     const start = code.indexOf('async function ' + functionName + '() {')
@@ -448,6 +449,9 @@ watch(
     const restore = [
       '    await nextTick()',
       '    const savedEquipment = ' + sourceExpression + ' as Record<string, unknown> | undefined',
+      '    if (shipmentModeForApi.value === "Fcl") restoreRequestedFclContainers(savedEquipment?.fclContainers)',
+      '    if (shipmentModeForApi.value === "Ftl") restoreRequestedLandContainers(savedEquipment?.landContainers)',
+      '    await nextTick()',
       '    const savedUnits = shipmentModeForApi.value === "Fcl" ? savedEquipment?.fclContainers : savedEquipment?.landContainers',
       '    if (Array.isArray(savedUnits)) restoreFclUnitWeights(savedUnits as Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] }>, number(savedEquipment?.cargoWeightKg))',
       marker,
