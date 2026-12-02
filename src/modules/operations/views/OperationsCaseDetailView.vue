@@ -2411,7 +2411,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales (incluido el peso, si cambió) no forman parte de la solicitud anterior. No se enviarán como una segunda solicitud mientras la revisión siga abierta.</p>
               <DhTextarea v-if="reviewComment.trim()" v-model="reviewComment" label="Justificación pendiente de enviar" :disabled="requestingReview" :rows="3" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
-              <DhButton v-if="auth.hasScope('pricing.rate.update') && auth.hasScope('operations.cost.read')" size="sm" variant="secondary" label="Abrir solicitud en Pricing" @click="router.push({ name: 'pricing-operations-reviews', query: { reviewId: openCommercialReview.id } })" />
+              <DhButton v-if="auth.hasScope('pricing.rate.update') && auth.hasScope('operations.cost.read')" size="sm" variant="secondary" label="Ir a solicitudes de Pricing" @click="router.push({ name: 'pricing-operations-reviews' })" />
               <DhButton variant="secondary" size="sm" :icon="RefreshCw" label="Actualizar estado de Pricing" :loading="requestingReview" @click="refreshCommercialReview" />
             </div>
             <div v-else-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
