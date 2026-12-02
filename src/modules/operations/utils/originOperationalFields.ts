@@ -89,3 +89,22 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
   }
   return patch
 }
+
+// All tabs consume the same operational case. The nested legacy representation
+// is only accepted as a read compatibility projection, never a separate draft store.
+const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
+const sharedKeys = ['cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
+export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','whsName','consolidationId','consolidationNumber','consolidationReference'])
+export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...raw }
+  const legacy = raw.originDetails
+  if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
+    for (const key of sharedKeys) if (Object.hasOwn(legacy, key)) result[aliases[key] || key] = (legacy as Record<string, unknown>)[key]
+  }
+  delete result.originDetails
+  return result
+}
+export function hydrateSharedOriginDetails(data: Record<string, unknown>, expectedCount?: number) {
+  const source = Object.fromEntries(sharedKeys.filter(key => Object.hasOwn(data, aliases[key] || key)).map(key => [key, data[aliases[key] || key]]))
+  return hydrateOriginDetails(source, expectedCount)
+}

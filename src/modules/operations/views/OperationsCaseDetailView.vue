@@ -33,7 +33,7 @@ import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperat
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
-import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
+import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -73,7 +73,7 @@ const openingData = computed<Record<string, unknown>>(() => {
     const value = JSON.parse(record.value?.openingDataJson || '{}') as unknown
     return value && typeof value === 'object' && !Array.isArray(value)
       ? (() => {
-          const raw = value as Record<string, unknown>
+          const raw = sharedOperationalCase(value as Record<string, unknown>)
           const merged = record.value?.apertureType === 'MANUAL' ? { ...raw } : mergeCommercialOpening(raw, workspace.value?.commercialData, supplemental.value)
           // Quoted measurements are estimates, not proof of real cargo weight.
           merged.estimatedWeightValue = raw.estimatedWeightValue ?? raw.quotedWeightKg ?? (record.value?.apertureType === 'AUTOMATIC' ? merged.weightValue : undefined)
@@ -145,6 +145,9 @@ const openingSections = computed(() => {
       { label: 'Unidad de volumen', key: 'volumeUnit' },
     ] },
     { title: 'Coordinación y proveedores', rows: [
+      { label: 'Booking', key: 'bookingNumber' }, { label: 'HBL', key: 'hblNumber' }, { label: 'MBL', key: 'mblNumber' },
+      { label: 'Barco', key: 'departureVessel' }, { label: 'Viaje', key: 'departureVoyage' },
+      { label: 'Shipper', key: 'shippers' }, { label: 'Consignatario', key: 'consignee' }, { label: 'Notify', key: 'notify' },
       { label: 'Nombre del consolidado', key: 'consolidationReference' },
       { label: 'Dirección de recolecta', key: 'pickupAddress' },
       { label: 'WHS', key: 'whsName' },
@@ -168,7 +171,8 @@ const openingSections = computed(() => {
   return sections.map(section => ({
     title: section.title,
     rows: section.rows.filter(row => (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key)) && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
-      const raw = row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') : openingField(row.key, data)
+      const raw = row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') :
+        originPartyRoles.some(party => party.key === row.key) ? originPartyLabel(row.key as OriginPartyKey) : openingField(row.key, data)
       const unitKey = units[row.key]
       const value = unitKey ? summaryMeasure(raw, openingField(unitKey, data)) : raw
       return { label: row.label, value: value || (
@@ -710,34 +714,33 @@ const originPartyBusy = ref<Record<OriginPartyKey, boolean>>({ shippers: false, 
 const originPartySequence: Record<OriginPartyKey, number> = { shippers: 0, consignee: 0, notify: 0 }
 async function loadOriginPartyOptions(key: OriginPartyKey) {
   const role = originPartyRoles.find(item => item.key === key)
-  if (!role || !record.value || selectedTab.value !== 'COORDINACION_ORIGEN' || !originMaritimeProfile.value) return
+  if (!role || !record.value) return
   const seq = ++originPartySequence[key], id = caseId.value, actor = auth.userId
   const current = () => seq === originPartySequence[key] && id === caseId.value && actor === auth.userId
   originPartyBusy.value[key] = true
   originPartyErrors.value[key] = ''
-  const selected = [...originDetailsDraft.value.parties[key]]
-  const query = originPartyQueries.value[key].trim()
+  const selected = hydrateSharedOriginDetails(openingData.value).parties[key]
   const request = (params: Record<string, string>) => crmRequest<OriginPartyResponse>(
     crmPath('pricing-client-options') + '?' + new URLSearchParams({ mode: 'operations', originPartyRole: role.role, pageSize: '25', ...params }))
   try {
-    const responses = await Promise.all([request(query ? { q: query } : {}), ...(selected.length ? [request({ selectedPartyIds: selected.join(',') })] : [])])
+    const responses = selected.length ? [await request({ selectedPartyIds: selected.join(',') })] : []
     if (!current()) return
     if (responses.some(result => result.originPartyRole !== role.role || !Array.isArray(result.items))) throw new Error('El filtro CRM de participantes no está disponible.')
     const options = new Map<string, OriginPartyOption>()
     for (const result of responses) for (const account of result.items) if (account.kind === 'account' && account.id && account.displayName)
       options.set(account.id, { value: account.id, label: account.displayName })
-    for (const value of originDetailsDraft.value.parties[key]) if (!options.has(value))
+    for (const value of selected) if (!options.has(value))
       options.set(value, { value, label: 'Cuenta vinculada no disponible para este rol' })
     originPartyOptions.value[key] = [...options.values()]
   } catch (cause) {
     if (current()) {
       originPartyErrors.value[key] = cause instanceof Error ? cause.message : 'No se pudieron consultar cuentas CRM.'
-      originPartyOptions.value[key] = originDetailsDraft.value.parties[key].map(value => ({ value, label: 'Cuenta vinculada no verificada' }))
+      originPartyOptions.value[key] = selected.map(value => ({ value, label: 'Cuenta vinculada no verificada' }))
     }
   } finally { if (current()) originPartyBusy.value[key] = false }
 }
 function originPartyLabel(key: OriginPartyKey) {
-  return originDetailsDraft.value.parties[key].map(id => originPartyOptions.value[key].find(option => option.value === id)?.label || 'Cuenta vinculada no verificada').join(', ') || 'Por confirmar'
+  return hydrateSharedOriginDetails(openingData.value).parties[key].map(id => originPartyOptions.value[key].find(option => option.value === id)?.label || 'Cuenta vinculada no verificada').join(', ') || 'Por confirmar'
 }
 function setOriginParty(key: OriginPartyKey, index: number, value: string) {
   const values = [...originDetailsDraft.value.parties[key]]
@@ -815,8 +818,8 @@ function hydrateOriginPlanning() {
   originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
   originPlanning.value = { ...originPlanningBase.value }
   const count = originEquipmentTypes.value?.length
-  originDetailsBase.value = hydrateOriginDetails(data.originDetails, count)
-  originDetailsDraft.value = hydrateOriginDetails(data.originDetails, count)
+  originDetailsBase.value = hydrateSharedOriginDetails(data, count)
+  originDetailsDraft.value = hydrateSharedOriginDetails(data, count)
   originRouteBase.value = { pol: String(data.polCatalogId ?? ''), poe: String(data.poeCatalogId ?? ''), pod: String(data.podCatalogId ?? ''), incoterm: String(data.incoterm ?? '').match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i)?.[0]?.toUpperCase() || '' }
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
@@ -1150,6 +1153,17 @@ async function generateCaseDocument() {
     if (!stillCurrent() || latest.id !== id) return
     if (latest.version !== fresh.version) throw new Error('El trámite cambió durante la consulta. Genere nuevamente.')
     const quote = work.quotes.find(x => x.isPrimary)?.quoteNumber || ''
+    // Resolve the same persisted CRM IDs for the fresh case; no manual re-entry or stale labels.
+    for (const party of originPartyRoles) {
+      const ids = hydrateSharedOriginDetails(data).parties[party.key]
+      if (!ids.length) continue
+      const params = new URLSearchParams({ mode: 'operations', originPartyRole: party.role, selectedPartyIds: ids.join(','), pageSize: '25' })
+      const result = await crmRequest<OriginPartyResponse>(crmPath('pricing-client-options') + '?' + params)
+      if (result.originPartyRole !== party.role || ids.some(id => !result.items.some(row => row.id === id && row.kind === 'account')))
+        throw new Error('No se pudieron verificar los participantes CRM del expediente.')
+      data[party.key === 'shippers' ? 'shipperName' : party.key + 'Name'] = ids.map(id => result.items.find(row => row.id === id)?.displayName || '').join(' · ')
+    }
+    if (!stillCurrent() || (await operationsApi.caseDetail(id)).version !== fresh.version) throw new Error('El trámite cambió durante la consulta. Genere nuevamente.')
     const fields = documentCaseFields(data, fresh, readable(data.clientName) || accountName.value, quote)
     if (openingField('incoterm',data)) { const field = fields.find(x => x.label === 'Incoterm'); if (field) field.value = openingField('incoterm',data) }
     const payload = buildOperationsDocument(documentLabel(type), fields, readable(data.observations))
@@ -1704,7 +1718,7 @@ watch([selectedTab, () => record.value?.id], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && level('COORDINACION_ORIGEN') === 'EDITABLE') void loadOriginRouteCatalogs()
 }, { flush: 'post' })
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile], () => {
-  if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value && level('COORDINACION_ORIGEN') === 'READ_ONLY')
+  if (record.value)
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
 }, { flush: 'post' })
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
