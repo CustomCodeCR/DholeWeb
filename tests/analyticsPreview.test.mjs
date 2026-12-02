@@ -14,3 +14,23 @@ test('Analytics route, active sidebar and visual builder use DH components',()=>
   for(const l of ['es','en'])assert.ok(JSON.parse(read('src/core/i18n/'+l+'.json')).analyticsBuilder.metrics.pricing_sales_count)
 })
 test('Analytics monitoring uses Gateway readiness',()=>assert.match(read('src/core/services/monitoringService.ts'),/key: 'analytics',[\s\S]*?url: buildGatewayHealthUrl\('analytics'\),\s*critical: true/))
+
+test('Analytics extends DH sortable for optional resize and preserves advanced relationship controls',()=>{
+ const v=read('src/modules/analytics/views/AnalyticsPreviewView.vue')
+ const sortable=read('src/shared/components/organisms/DhSortable.vue')
+ assert.match(v,/@resize="resizeWidget"/)
+ assert.match(v,/duplicateWidget/)
+ assert.match(v,/setJoinMode/)
+ assert.match(sortable,/resizable\?: boolean/)
+ assert.match(sortable,/setPointerCapture/)
+ assert.match(sortable,/keyboardResize/)
+})
+
+test('Dashboard workbook includes coverage and current authorization',()=>{
+ const v=read('src/modules/analytics/views/AnalyticsPreviewView.vue')
+ assert.match(v,/function exportDashboardWorkbook/)
+ assert.match(v,/if\(!studioAllowed\(w\)\)continue/)
+ assert.match(v,/coverageSheet/)
+ assert.match(v,/groupsLimited/)
+ assert.match(v,/visualResultEligible/)
+})

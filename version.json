@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.172.6",
-  "ecosystemVersion": "1.172.6",
-  "releaseId": "DH-20261202-OPERATIONS-REALTIME-414",
+  "version": "1.173.0",
+  "ecosystemVersion": "1.184.0",
+  "releaseId": "DH-20261201-ANALYTICS-CROSS-DOMAIN",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261202-OPERATIONS-REALTIME-414"
+  "businessReleaseId": "DH-20261201-ANALYTICS-CROSS-DOMAIN"
 }
