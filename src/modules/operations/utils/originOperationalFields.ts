@@ -15,7 +15,7 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
     { title: 'Documentación y seguimiento', fields: [
       f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'),
       f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'),
-      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos'), f('carrier', 'Naviera operativa', 'catalog')] : []),
+      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : []),
       ...(mode === 'LCL' ? [f('clientPoReference', 'PO (embarque)'), f('invoiceReference', 'Factura (embarque)')] : []),
     ] },
     { title: 'Información real de mercancía', fields: [
@@ -94,7 +94,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
 const sharedKeys = ['cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
-export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','whsName','consolidationId','consolidationNumber','consolidationReference'])
+export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
   const legacy = raw.originDetails
@@ -114,4 +114,25 @@ export function originRouteSeed(data: Record<string, unknown>, labels: Record<'p
   const selected = (key: 'pol' | 'poe' | 'pod') => String(data[key + 'CatalogId'] ?? '').trim() || (labels[key].trim() ? 'saved:' + key : '')
   return { pol: selected('pol'), poe: selected('poe'), pod: selected('pod'),
     incoterm: labels.incoterm.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i)?.[0]?.toUpperCase() || '' }
+}
+
+export const originTransportOptions = [{value:'MARITIME',label:'Marítimo'},{value:'AIR',label:'Aéreo'},{value:'ROAD',label:'Terrestre'},{value:'MULTIMODAL',label:'Multimodal'}]
+export function originShipmentOptions(transport: string) {
+  const codes = transport === 'MARITIME' ? ['FCL','LCL'] : transport === 'AIR' ? ['AIR'] : transport === 'ROAD' ? ['FTL','LTL'] : transport === 'MULTIMODAL' ? ['FCL','LCL','FTL','LTL'] : []
+  const labels: Record<string,string> = {FCL:'FCL · Contenedor completo',LCL:'LCL · Consolidado',AIR:'Carga aérea',FTL:'FTL · Furgón completo',LTL:'LTL · Consolidado'}
+  return codes.map(value => ({value,label:labels[value] || value}))
+}
+export function originTransportCode(value: unknown, shipment: unknown) {
+  const key = String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase()
+  if (['MARITIME','MARITIMO','SEA','OCEAN'].includes(key)) return 'MARITIME'
+  if (['AIR','AEREO'].includes(key)) return 'AIR'
+  if (['ROAD','LAND','TERRESTRE'].includes(key)) return 'ROAD'
+  if (key === 'MULTIMODAL') return key
+  return ['FTL','LTL'].includes(String(shipment)) ? 'ROAD' : ['AIR','AIRCONSOL'].includes(String(shipment)) ? 'AIR' : shipment === 'MULTIMODAL' ? 'MULTIMODAL' : ['FCL','LCL'].includes(String(shipment)) ? 'MARITIME' : ''
+}
+export function originShipmentSeed(data: Record<string,unknown>, modality: string) {
+  const shipmentType = String(data.shipmentType || modality).trim().toUpperCase()
+  const transportType = originTransportCode(data.transportType, modality)
+  const provider = (key: 'carrier'|'agent') => String(data[key+'Id'] ?? '').trim() || (String(data[key+'Reference'] ?? '').trim() ? 'saved:'+key : '')
+  return { shipmentType, transportType, carrier:provider('carrier'), agent:provider('agent') }
 }

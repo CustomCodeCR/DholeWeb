@@ -1,3 +1,7 @@
+## [1.172.0] - 2026-12-02
+
+- Edit shipment, transport, carrier and agent in Origin; retain explicit editing, show focused department sections instead of the generic shared panel, and preserve canonical case data.
+
 ## [1.171.1] - 2026-12-01
 
 - Display the same shared case information in Origin and other authorized sections, enter edit mode explicitly, preserve legacy route labels and resolve Incoterm from the shared display value, and hydrate after complementary data loads.
