@@ -62,3 +62,15 @@ test('Returned seller request opens the shared edit wizard with server return co
   assert.match(duplicateTransform, /sellerReturnedRequest \? 'Volver a enviar a Pricing' : 'Guardar cambios'/)
   assert.match(transform, /props\.sellerEditRequestId \? 'PUT' : 'POST'/)
 })
+
+test('pending modification linked to a QUO is editable in both seller views without creating another request', () => {
+  const detail = read('src/modules/pricing/views/PricingSellerRateDetailView.vue')
+  assert.match(seller, /request.kind === 'Modification' && request.status === 'Open' && !request.preparedRevisionNumber/)
+  assert.match(seller, /if \(existing\) \{ editRequest\(existing\); return \}/)
+  assert.match(seller, /Editar modificación/)
+  assert.match(detail, /requestId: editableModificationId.value/)
+  assert.match(edit, /request.kind === 'Modification' && request.status === 'Open' && !request.preparedRevisionNumber/)
+  assert.match(transform, /modification && request.status === 'Open' && !prepared/)
+  assert.match(transform, /!modification && requestWithOwner.poeId/)
+  assert.match(transform, /props\.sellerEditRequestId \? 'PUT' : 'POST'/)
+})
