@@ -447,8 +447,12 @@ function isRequestClaimed(request: SellerRateRequestDto): boolean {
 }
 
 function canEditRequest(request: SellerRateRequestDto) {
+  if (request.rateId && request.kind === 'Modification') {
+    const rate = visibleRatesById.value.get(request.rateId)
+    if (!rate || !canRequestModification(rate)) return false
+  }
   return (!props.adminPreview || (props.enableSellerActions && ownRequestIds.value.has(request.id)))
-    && ['Open', 'Returned'].includes(request.status) && !request.rateId && !isRequestClaimed(request)
+    && ['Open', 'Returned'].includes(request.status) && (!request.rateId || (request.kind === 'Modification' && request.status === 'Open' && !request.preparedRevisionNumber)) && !isRequestClaimed(request)
 }
 
 function linkedQuoNumber(request: SellerRateRequestDto): string {
@@ -564,7 +568,15 @@ function canRequestModification(rate: RateDto): boolean {
   return canManageRate(rate) && canSellerRequestRateModification(rate)
 }
 
+function editableModification(rate: RateDto) {
+  return allRequests.value.find(request => request.rateId === rate.id
+    && request.kind === 'Modification' && canEditRequest(request))
+}
+
 function openModification(rate: RateDto) {
+  if (!canRequestModification(rate)) return
+  const existing = editableModification(rate)
+  if (existing) { editRequest(existing); return }
   if (!canRequestModification(rate) || pendingModification(rate)) return
   const continueToWizard = () => { void router.push({
     name: 'pricing-seller-rate-request', query: { modifyRateId: rate.id },
@@ -1019,7 +1031,7 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="canActOnRate(rate) || canRequestModification(rate) || canRespondToRate(rate)" class="mt-3 flex flex-wrap gap-2">
                 <DhButton v-if="canActOnRate(rate)" label="Ver tarifa" size="sm" variant="secondary" @click="openSellerRate(rate)" />
-                <DhButton v-if="canRequestModification(rate)" :label="pendingModification(rate) ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" size="sm" variant="secondary" :disabled="pendingModification(rate)" @click="openModification(rate)" />
+                <DhButton v-if="canRequestModification(rate)" :label="editableModification(rate) ? 'Editar modificación' : pendingModification(rate) ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" size="sm" variant="secondary" :disabled="pendingModification(rate) && !editableModification(rate)" @click="openModification(rate)" />
                 <DhButton v-if="canMarkReceived(rate)" label="Marcar recibida" size="sm"
                   :loading="receivingIds.includes(rate.id)" @click="markReceived(rate)" />
                 <template v-if="canRespondToRate(rate)">
@@ -1059,7 +1071,7 @@ onBeforeUnmount(() => {
                     <div v-if="canActOnRate(rate) || canRequestModification(rate) || canRespondToRate(rate) || canEditCreatedPricingRate(rate)" class="flex flex-wrap gap-1.5">
                       <template v-if="canManageRate(rate)">
                         <DhButton v-if="canActOnRate(rate)" label="Ver tarifa" size="sm" variant="secondary" @click="openSellerRate(rate)" />
-                        <DhButton v-if="canRequestModification(rate)" :label="pendingModification(rate) ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" size="sm" variant="secondary" :disabled="pendingModification(rate)" @click="openModification(rate)" />
+                        <DhButton v-if="canRequestModification(rate)" :label="editableModification(rate) ? 'Editar modificación' : pendingModification(rate) ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" size="sm" variant="secondary" :disabled="pendingModification(rate) && !editableModification(rate)" @click="openModification(rate)" />
                         <DhButton v-if="canMarkReceived(rate)" label="Marcar recibida" size="sm"
                           :loading="receivingIds.includes(rate.id)" @click="markReceived(rate)" />
                         <template v-if="canRespondToRate(rate)">
