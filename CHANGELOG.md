@@ -1,3 +1,7 @@
+## [1.171.1] - 2026-12-01
+
+- Display the same shared case information in Origin and other authorized sections, enter edit mode explicitly, preserve legacy route labels and resolve Incoterm from the shared display value, and hydrate after complementary data loads.
+
 ## [1.171.0] - 2026-12-01
 
 - Show a single Destination tab based on the POD; resolve document area labels dynamically by country, preserving existing internal stage identifiers.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails } from '../src/modules/operations/utils/originOperationalFields.ts'
+import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails, originRouteSeed } from '../src/modules/operations/utils/originOperationalFields.ts'
 const fields = (mode, gcf = false, us = false) => originFieldGroups(mode, gcf, us).flatMap(group => group.fields)
 test('fields respect modality and team', () => {
   const fcl = fields('FCL').map(f => f.key), lcl = fields('LCL', true, true).map(f => f.key)
@@ -43,4 +43,12 @@ test('shared case hydration uses the same quantities and values as other teams',
   assert.equal(draft.values.packageCount, '7')
   assert.equal(draft.equipment.length, 2)
   assert.equal(draft.equipment[0].containerNumber, 'A')
+})
+
+test('legacy route without IDs and UUID-based Incoterm keep the visible case values', () => {
+  const data = { pol: 'Chennai, India', poe: 'Puerto Caldera, Costa Rica', pod: 'Alajuela, Costa Rica', incoterm: 'legacy-catalog-uuid' }
+  const labels = { pol: data.pol, poe: data.poe, pod: data.pod, incoterm: 'FOB' }
+  assert.deepEqual(originRouteSeed(data, labels), { pol: 'saved:pol', poe: 'saved:poe', pod: 'saved:pod', incoterm: 'FOB' })
+  assert.equal(originRouteSeed({ ...data, polCatalogId: 'port-id' }, labels).pol, 'port-id')
+  assert.equal(originRouteSeed({}, { pol: '', poe: '', pod: '', incoterm: '' }).pol, '')
 })
