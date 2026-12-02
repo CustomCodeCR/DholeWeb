@@ -1,3 +1,7 @@
+## [1.172.1] - 2026-12-02
+
+- PATCH: Pricing request dashboard resolves equipment UUIDs using existing land and maritime catalogs; preserves labels and consolidated shipments, hides unresolved IDs. No REST or realtime contract changes.
+
 ## [1.172.0] - 2026-12-02
 
 - Edit shipment, transport, carrier and agent in Origin; retain explicit editing, show focused department sections instead of the generic shared panel, and preserve canonical case data.

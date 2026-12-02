@@ -11,6 +11,7 @@ import { unwrapListResponse } from '@/core/api/apiResponse'
 import type { SystemNotificationPush } from '@/core/realtime/notificationRealtime'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
+import { resolveRequestEquipmentLabel } from '@/modules/pricing/utils/requestEquipmentLabel'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { isWarehouseField, parseReviewEvidence, parseLegacyReviewCosts } from '@/modules/pricing/utils/pricingReviewEvidence'
@@ -225,9 +226,22 @@ function equipmentLabel(request: RateRequestDto) {
   if (isConsolidated(request)) {
     return shipmentMode(request) === 'LTL' ? 'LTL · Consolidado terrestre' : 'LCL · Consolidado'
   }
-  return request.equipmentType?.trim()
-    || stringValue(request, 'equipmentType', 'equipmentSize')
-    || 'Sin definir'
+  const catalogs = [
+    ...pricingCatalogs.landEquipmentSizes.value,
+    ...pricingCatalogs.landEquipmentTypes.value,
+    ...pricingCatalogs.containerTypes.value,
+    ...pricingCatalogs.containerSizes.value,
+    ...pricingCatalogs.landEquipmentKinds.value,
+    ...pricingCatalogs.containerKinds.value,
+  ]
+  return resolveRequestEquipmentLabel([
+    request.equipmentType,
+    objectValue(request, 'equipmentType'),
+    objectValue(request, 'equipmentName'),
+    objectValue(request, 'equipmentSize'),
+    objectValue(request, 'equipmentId'),
+    objectValue(request, 'containerTypeId'),
+  ], catalogs)
 }
 
 function equipmentQuantity(request: RateRequestDto) {
