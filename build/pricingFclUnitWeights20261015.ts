@@ -438,7 +438,7 @@ watch(
   // catalog watchers settle; Object.assign alone cannot hydrate separate refs.
   for (const [functionName, sourceExpression, marker] of [
     ['hydrateSellerRequestEdit', 'request.payload?.form', '    step.value = 4'],
-    ['hydrateSellerRequestDuplicate', 'request.payload?.form', '    step.value = 4'],
+    ['hydrateSellerRequestDuplicate', 'original.payload?.form', '    step.value = 4'],
     ['hydrateSellerModificationSource', 'source.form', '    step.value = 3'],
   ] as const) {
     const start = code.indexOf('async function ' + functionName + '() {')
@@ -458,6 +458,19 @@ watch(
     ].join('\n')
     code = code.slice(0, start) + section.replace(marker, restore) + code.slice(end)
   }
+  const previewAnchor = '    const requested = form[key as keyof typeof form]'
+  if (code.split(previewAnchor).length !== 2) throw new Error('[pricingFclUnitWeights] Missing amendment preview')
+  code = code.replace(previewAnchor, previewAnchor + [
+    '',
+    '    if (key === "cargoWeightKg" && (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl")) {',
+    '      const units = shipmentModeForApi.value === "Fcl" ? fclContainerAllocations.value : landEquipmentAllocations.value',
+    '      const beforeRows = source.form[shipmentModeForApi.value === "Fcl" ? "fclContainers" : "landContainers"]',
+    '      const describe = (rows: unknown) => Array.isArray(rows) ? rows.map(row => String(row.containerTypeId) + ": " + (Array.isArray(row.unitWeightsKg) ? row.unitWeightsKg.join(", ") : "")).sort().join("; ") : ""',
+    '      const before = describe(beforeRows)',
+    '      const after = describe(units.map(row => ({ ...row, unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity) })))',
+    '      if (before !== after) return [{ field: "Pesos individuales (kg)", action: "Modificar", original: before || "No indicado", requested: after }]',
+    '    }',
+  ].join('\n'))
   const modificationForm = '    const requestedForm = JSON.parse(JSON.stringify(form)) as Record<string, unknown>'
   if (code.split(modificationForm).length !== 2) throw new Error('[pricingFclUnitWeights] Missing modification form')
   code = code.replace(modificationForm, modificationForm + [
