@@ -1748,7 +1748,9 @@ async function requestCommercialReview() {
     comparison.value = result.comparison
     reviewDraftChanged.value = result.kind === 'contended'
     if (result.kind === 'open') {
-      reviewFeedback.value = 'Ya existe una solicitud abierta en Pricing. Las diferencias nuevas aún no se han enviado. Se conservó su justificación.'
+      reviewFeedback.value = openCommercialReview.value?.matchesCurrentComparison
+        ? 'Ya existe una solicitud abierta para esta comparación.'
+        : 'Ya existe una solicitud abierta en Pricing. Las diferencias nuevas aún no se han enviado. Se conservó su justificación.'
       return
     }
     if (result.kind === 'changed') {
@@ -2400,15 +2402,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhBadge variant="danger">Recotización integral requerida</DhBadge>
               <p class="text-sm">Cambio de condiciones de la operación o múltiples costos. La alerta continúa hasta conciliar la revisión comercial.</p>
             </div>
-            <div v-if="openCommercialReview && !openCommercialReview.matchesCurrentComparison" class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
+            <div v-if="openCommercialReview && (!openCommercialReview.matchesCurrentComparison || !comparison.currentReview)" class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge variant="warning">{{ statusLabel(openCommercialReview.status) }}</DhBadge>
                 <span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(openCommercialReview.requestedAtUtc) }}</span>
               </div>
               <p class="text-sm font-semibold">Ya existe una solicitud abierta en Pricing</p>
-              <p class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales (incluido el peso, si cambió) no forman parte de la solicitud anterior. No se enviarán como una segunda solicitud mientras la revisión siga abierta.</p>
+              <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales (incluido el peso, si cambió) no forman parte de la solicitud anterior. No se enviarán como una segunda solicitud mientras la revisión siga abierta.</p>
               <DhTextarea v-if="reviewComment.trim()" v-model="reviewComment" label="Justificación pendiente de enviar" :disabled="requestingReview" :rows="3" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
+              <DhButton v-if="auth.hasScope('pricing.rate.update') && auth.hasScope('operations.cost.read')" size="sm" variant="secondary" label="Abrir solicitud en Pricing" @click="router.push({ name: 'pricing-operations-reviews', query: { reviewId: openCommercialReview.id } })" />
               <DhButton variant="secondary" size="sm" :icon="RefreshCw" label="Actualizar estado de Pricing" :loading="requestingReview" @click="refreshCommercialReview" />
             </div>
             <div v-else-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">

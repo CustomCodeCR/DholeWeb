@@ -37,7 +37,7 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
     const comparison = await deps.read()
     if (!deps.active()) return { kind: 'aborted' }
     const open = activeCommercialReview(comparison)
-    if (open) return { kind: 'open', comparison }
+    if (open) return { kind: open.matchesCurrentComparison && comparison.currentReview ? 'existing' : 'open', comparison }
     if (comparison.fingerprint !== original.fingerprint) return { kind: 'changed', comparison }
     if (!comparison.hasSnapshot || !comparison.canRequest || !comparison.rows.some(row => row.status === 'CHANGED'))
       return { kind: 'blocked', comparison }
