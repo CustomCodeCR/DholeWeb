@@ -1,6 +1,6 @@
 ## [1.186.0] - 2026-12-02
 
-- Candidate: generic additional service/charge by Pricing stage and charge basis, with confirmed or pending cost; reuse DH modal and existing manual rate rows. Global opening navigation and additional cost entry, prefill known verified new charges in existing Pricing wizard; retain prior commercial approval and realtime behavior. CI and staging pending.
+- Candidate: select active Pricing catalog item identity without copying costs, sales or currency; default to pending cost and preserve category and basis. Generic additional service/charge by Pricing stage and charge basis, with confirmed or pending cost; reuse DH modal and existing manual rate rows. Global opening navigation and additional cost entry, prefill known verified new charges in existing Pricing wizard; retain prior commercial approval and realtime behavior. CI and staging pending.
 
 ## [1.185.5] - 2026-12-02 · DH-20261202-OPERATIONS-MODIFICATION-REAPPROVAL
 

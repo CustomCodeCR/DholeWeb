@@ -378,12 +378,36 @@ const additionalKind = ref<import('../services/operationsApi').OperationsAdditio
 const additionalLabel = computed(() => ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso', custom: 'Rubro adicional' })[additionalKind.value])
 const additionalId = ref('')
 const additionalName = ref('')
+const selectedCatalogItemId = ref('')
+const additionalCatalog = ref<import('../services/operationsApi').OperationsCatalogCharge[]>([])
+const additionalCatalogBusy = ref(false)
+const selectedCatalogItem = computed(() => additionalCatalog.value.find(item => item.id === selectedCatalogItemId.value))
 const additionalSection = ref('')
 const additionalChargeBasis = ref('PerShipment')
-const pickupCostMode = ref('known')
+const pickupCostMode = ref('pending')
 const sectionLabels: Record<string, string> = { pickup_origin: 'Recolecta', origin_charges: 'Cargos en origen', international_freight: 'Flete internacional', destination_charges: 'Cargos en destino', delivery_destination: 'Entrega' }
 const chargeBasisLabels: Record<string, string> = { PerShipment: 'Por embarque', PerService: 'Por servicio', PerContainer: 'Por contenedor', PerTruck: 'Por camión', PerTeu: 'Por TEU', PerPickup: 'Por recolecta', PerCbm: 'Por CBM', PerChargeableCbm: 'Por CBM facturable', PerCft: 'Por CFT', PerChargeableCft: 'Por CFT facturable', PerKg: 'Por kg', PerLb: 'Por lb', Per100Kg: 'Por 100 kg', PerTon: 'Por tonelada', PerPallet: 'Por tarima', PerPackage: 'Por bulto', PerDocument: 'Por documento' }
 const sectionOptions = computed(() => (costChecks.value?.allowedSections || []).map(value => ({ value, label: sectionLabels[value] || value })))
+const catalogSectionOptions = computed(() => {
+  const type = selectedCatalogItem.value?.costDetailType
+  const sections = type === 'Freight' ? ['international_freight'] :
+    type === 'OriginCharge' ? ['origin_charges'] : type === 'DestinationCharge' ? ['destination_charges'] :
+    type === 'InlandTransport' ? ['pickup_origin','delivery_destination'] :
+    type === 'Documentation' ? ['origin_charges','international_freight','destination_charges'] :
+    type === 'Insurance' ? ['international_freight','destination_charges'] : ['origin_charges','destination_charges']
+  return sectionOptions.value.filter(item => sections.includes(item.value))
+})
+const additionalCatalogOptions = computed(() => additionalCatalog.value
+  .map(item => ({value:item.id, label: item.name + ' · ' + costCategoryLabel(item.costDetailType) + ' · ' + (chargeBasisLabels[item.chargeBasis] || item.chargeBasis)})))
+function selectCatalogItem(id: string) {
+  selectedCatalogItemId.value = id
+  const item = selectedCatalogItem.value
+  additionalName.value = item?.name || ''
+  additionalChargeBasis.value = item?.chargeBasis || 'PerShipment'
+  if (!catalogSectionOptions.value.some(x => x.value === additionalSection.value))
+    additionalSection.value = catalogSectionOptions.value[0]?.value || ''
+  // Selection supplies identity only: no catalog amounts or currency enter this form.
+}
 const additionalBasisOptions = computed(() => (costChecks.value?.manualChargeBases || []).map(value => ({ value, label: chargeBasisLabels[value] || value })))
 const additionalRows = computed(() => costChecks.value?.additional ?? (costChecks.value?.canAddPickup || costChecks.value?.pickup ? [{
   kind: 'pickup' as const, label: 'Recolecta', canEdit: !!costChecks.value.canAddPickup,
@@ -401,8 +425,8 @@ const numericPickupAmount = computed(() => pickupAmount.value.trim() ? Number(pi
 const pickupValid = computed(() => !!pickupDraft.value &&
   (pickupCostMode.value === 'pending' || (Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
   numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value))) &&
-  (additionalKind.value !== 'custom' || (!!additionalName.value.trim() && additionalName.value.trim().length <= 200 &&
-    sectionOptions.value.some(x => x.value === additionalSection.value) && additionalBasisOptions.value.some(x => x.value === additionalChargeBasis.value))) &&
+  (additionalKind.value !== 'custom' || (!!selectedCatalogItem.value && !!additionalName.value.trim() && additionalName.value.trim().length <= 200 &&
+    catalogSectionOptions.value.some(x => x.value === additionalSection.value) && additionalBasisOptions.value.some(x => x.value === additionalChargeBasis.value))) &&
   !!pickupReason.value.trim() && pickupReason.value.trim().length <= 1000)
 async function openPickupCost(kind: import('../services/operationsApi').OperationsAdditionalCostKind = 'pickup', charge?: import('../services/operationsApi').OperationsRequestedCharge) {
   const detail = record.value, context = costChecks.value
@@ -411,16 +435,29 @@ async function openPickupCost(kind: import('../services/operationsApi').Operatio
     (kind === 'custom' ? (!sectionOptions.value.length || (charge && !charge.canEdit)) : !additional)) return
   additionalKind.value = kind
   additionalId.value = kind === 'custom' ? charge?.id || crypto.randomUUID() : ''
+  additionalCatalog.value = []
+  selectedCatalogItemId.value = charge?.catalogItemId || ''
   additionalName.value = charge?.name || ''
   additionalSection.value = charge?.section || sectionOptions.value[0]?.value || ''
   additionalChargeBasis.value = charge?.chargeBasis || 'PerShipment'
-  pickupCostMode.value = additional?.pendingCost ? 'pending' : 'known'
+  pickupCostMode.value = additional?.amount != null && !additional?.pendingCost ? 'known' : 'pending'
   pickupDraft.value = { caseId: detail.id, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version }
   pickupAmount.value = additional?.amount == null ? '' : String(additional.amount)
   pickupCurrency.value = additional?.currencyCode || ''
   pickupReason.value = additional?.reason || ''
   pickupError.value = ''; pickupOpen.value = true
   pickupCurrencies.value = []
+  if (kind === 'custom') {
+    additionalCatalogBusy.value = true
+    try {
+      const items = await operationsApi.costCatalogItems()
+      if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
+      additionalCatalog.value = items
+      if (selectedCatalogItemId.value) selectCatalogItem(selectedCatalogItemId.value)
+      if (!items.length) pickupError.value = 'No hay ítems activos de costos y recargos en Pricing.'
+    } catch { pickupError.value = 'No se pudo cargar el catálogo de costos y recargos de Pricing.' }
+    finally { additionalCatalogBusy.value = false }
+  }
   try {
     const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
     if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
@@ -440,7 +477,8 @@ async function savePickupCost() {
       commercialRevision: draft.commercialRevision, amount: pickupCostMode.value === 'pending' ? 0 : numericPickupAmount.value,
       currencyCode: pickupCostMode.value === 'pending' ? '' : pickupCurrency.value, pendingCost: pickupCostMode.value === 'pending',
       reason: pickupReason.value.trim(), ...(additionalKind.value === 'custom' ? { additionalId: additionalId.value, name: additionalName.value.trim(),
-        section: additionalSection.value, chargeBasis: additionalChargeBasis.value } : {}) }, additionalKind.value)
+        section: additionalSection.value, chargeBasis: additionalChargeBasis.value, catalogItemId: selectedCatalogItemId.value,
+        detailType: selectedCatalogItem.value?.costDetailType } : {}) }, additionalKind.value)
     if (caseId.value !== draft.caseId) return
     pickupOpen.value = false; pickupDraft.value = null
     await load(true)
@@ -1994,9 +2032,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       <div class="space-y-3">
         <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real que no está incluido en la QUO. Pricing recibirá el importe como rubro adicional para establecer la venta.</p>
         <template v-if="additionalKind === 'custom'">
-          <DhInput v-model="additionalName" label="Nombre del rubro o servicio" placeholder="Ej. Picking, embalaje, inventario, flete, entrega..." />
-          <DhSelect v-model="additionalSection" label="Etapa" :options="sectionOptions" :disabled="!!costChecks?.requestedCharges?.some(x => x.id === additionalId)" />
-          <DhSelect v-model="additionalChargeBasis" label="Base de cobro" :options="additionalBasisOptions" />
+          <DhSelect searchable :model-value="selectedCatalogItemId" label="Ítem de costos y recargos" placeholder="Buscar ítem de Pricing" :options="additionalCatalogOptions" :disabled="additionalCatalogBusy" @update:model-value="selectCatalogItem(String($event))" />
+          <DhSelect v-model="additionalSection" label="Etapa" :options="catalogSectionOptions" :disabled="!!costChecks?.requestedCharges?.some(x => x.id === additionalId)" />
+          <DhSelect v-model="additionalChargeBasis" label="Base de cobro" :options="additionalBasisOptions" disabled />
+          <p class="text-xs text-[var(--dh-text-muted)]">El catálogo aporta únicamente el ítem, no los importes comerciales.</p>
         </template>
         <DhSelect v-model="pickupCostMode" label="Disponibilidad del costo" :options="[{value:'known',label:'Costo confirmado por Operations'},{value:'pending',label:'Pricing debe definir costo y venta'}]" />
         <template v-if="pickupCostMode === 'known'">

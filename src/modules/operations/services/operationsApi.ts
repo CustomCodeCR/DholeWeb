@@ -182,8 +182,10 @@ export interface OperationsAdditionalCost {
   kind: OperationsAdditionalCostKind; label: string; canEdit: boolean
   amount: number | null; currencyCode: string | null; reason: string | null; pendingCost?: boolean
 }
+export interface OperationsCatalogCharge { id: string; name: string; costDetailType: string; chargeBasis: string }
 export interface OperationsRequestedCharge {
   id: string; name: string; section: string; chargeBasis: string; canEdit: boolean; pendingCost: boolean
+  catalogItemId?: string | null; detailType?: string | null
   amount: number | null; currencyCode: string | null; reason: string | null
 }
 export interface OperationsCostChecks {
@@ -439,10 +441,11 @@ export const operationsApi = {
     `/api/operations/cases/${id}/workspace`),
   caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
     `/api/operations/cases/${id}/commercial/costs`),
+  costCatalogItems: () => request<OperationsCatalogCharge[]>('/api/pricing/costs/operations-items'),
   caseCostChecks: (id: string) => request<OperationsCostChecks>(`/api/operations/cases/${id}/commercial/cost-checks`),
   saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
-  savePickupCost: (id: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; amount: number; currencyCode: string; reason: string; pendingCost?: boolean; additionalId?: string; name?: string; section?: string; chargeBasis?: string }, kind: OperationsAdditionalCostKind = 'pickup') =>
+  savePickupCost: (id: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; amount: number; currencyCode: string; reason: string; pendingCost?: boolean; additionalId?: string; name?: string; section?: string; chargeBasis?: string; catalogItemId?: string; detailType?: string }, kind: OperationsAdditionalCostKind = 'pickup') =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/pickup?kind=${encodeURIComponent(kind)}`, 'PUT', body),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),

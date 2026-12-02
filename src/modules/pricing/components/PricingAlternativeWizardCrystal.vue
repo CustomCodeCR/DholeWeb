@@ -3388,7 +3388,7 @@ function explicitSectionFromName(name = ''): RateSection | null {
 function sectionForDetail(type: CostDetailType, name = '', notes?: string | null): RateSection {
   const section = /OperationsAdditional:[0-9a-f-]{36}:([a-z_]+)/i.exec(notes || '')?.[1]
   if (section && ['pickup_origin','origin_charges','international_freight','destination_charges','delivery_destination'].includes(section) &&
-    sectionForManual(section as RateSection) === type) return section as RateSection
+    /OperationsAdditional:[0-9a-f-]{36}:[a-z_]+/i.test(notes || '')) return section as RateSection
   const normalized = normalizeCatalogValue(name)
   const explicitSection = type === 'Freight' ? null : explicitSectionFromName(name)
 
@@ -5443,13 +5443,13 @@ function applyOperationsCostDraft() {
       if (!currency || existing.length > 1) { toastStore.warning('Costo adicional por verificar', extra.name); return }
       const section = extra.section as RateSection
       const line: RateLine = existing[0] ?? {
-        key: 'operations:' + change.detailId, section, name: extra.name, costDetailType: sectionForManual(section),
+        key: 'operations:' + change.detailId, section, name: extra.name, costDetailType: extra.detailType ? extra.detailType as CostDetailType : sectionForManual(section),
         costType: 'Variable', chargeBasis: extra.chargeBasis as ChargeBasis, notes: marker,
         currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
         costAmount: 0, saleAmount: 0, included: true, optional: false, manual: true,
       }
       const quantity = quantityForRateLine(line)
-      if (quantity <= 0 || line.name !== extra.name || line.section !== section || effectiveChargeBasisForLine(line) !== extra.chargeBasis ||
+      if (quantity <= 0 || line.name !== extra.name || line.section !== section || effectiveChargeBasisForLine(line) !== extra.chargeBasis || (extra.detailType && line.costDetailType !== extra.detailType) ||
         (!extra.pendingCost && line.currencyId.toLowerCase() !== change.currencyId.toLowerCase())) {
         toastStore.warning('Costo adicional por verificar', extra.name); return
       }
@@ -5519,7 +5519,7 @@ function operationsKnownChangesMatch() {
       const matches = rateLines.value.filter(line => line.included && String(line.notes || '').includes('OperationsAdditional:' + change.detailId + ':' + extra.section))
       const line = matches[0]
       if (matches.length !== 1 || !line || line.name !== extra.name || line.section !== extra.section ||
-        effectiveChargeBasisForLine(line) !== extra.chargeBasis || !line.currencyId || quantityForRateLine(line) <= 0 || line.saleAmount <= 0) return false
+        effectiveChargeBasisForLine(line) !== extra.chargeBasis || (extra.detailType && line.costDetailType !== extra.detailType) || !line.currencyId || quantityForRateLine(line) <= 0 || line.saleAmount <= 0) return false
       return extra.pendingCost ? line.costAmount > 0 :
         line.currencyId.toLowerCase() === change.currencyId.toLowerCase() &&
         Math.abs(line.costAmount * quantityForRateLine(line) - change.requestedUnitCost) <= 0.01
