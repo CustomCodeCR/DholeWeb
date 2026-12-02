@@ -148,7 +148,7 @@ watch(()=>[props.mode,props.sellerUserId,props.originPartyRole] as const,()=>{
   query.value = props.initialName
   items.value=[]
   current.value=null
-  void load()
+  if (!props.originPartyRole) void load()
 },{immediate:true})
 watch(() => [props.modelValue, props.mode, props.sellerUserId, props.originPartyRole] as const, ([id]) => {
   ++linkedClientLookupId

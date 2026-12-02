@@ -1,3 +1,7 @@
+## [1.171.0] - 2026-12-01
+
+- Reuse the CRM client search for Origin parties, project fixed container rows from Aperturas or accepted QUO, expose catalog-backed route and Incoterm edits, widen the workspace, and consolidate operational planning and weight saves with debounced autosave.
+
 ## [1.170.0] - 2026-12-01
 
 - Add editable maritime origin facts, cargo details, warehouse references, and multiple containers using existing DH controls and narrow versioned planning updates.

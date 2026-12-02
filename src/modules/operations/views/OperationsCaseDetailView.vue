@@ -694,6 +694,8 @@ async function loadOriginRouteCatalogs() {
 }
 const originPlanningSaving = ref(false)
 const originPlanningStale = ref(false)
+let originAutosaveTimer: ReturnType<typeof setTimeout> | undefined
+const originAutosaveFailed = ref(false)
 const originDetailsDraft = ref(hydrateOriginDetails(null))
 const originDetailsBase = ref(hydrateOriginDetails(null))
 const originGroups = computed(() => originMaritimeProfile.value ? originFieldGroups(record.value?.modalityCode || '',
@@ -822,7 +824,10 @@ function hydrateOriginPlanning() {
 async function saveOriginPlanning() {
   const detail = record.value
   if (!detail || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
+  if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
+  const actor = auth.userId
   originPlanningSaving.value = true
+  originAutosaveFailed.value = false
   error.value = ''
   try {
     const patch = buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
@@ -844,9 +849,16 @@ async function saveOriginPlanning() {
     }
     if (Object.keys(patch).length === 1) return
     await operationsApi.updateOriginPlanning(detail.id, patch)
-    if (caseId.value === detail.id) { await load(true); message.value = 'Datos de Coordinación Origen actualizados.' }
+    if (caseId.value === detail.id && auth.userId === actor) { await load(true); message.value = 'Datos de Coordinación Origen actualizados.' }
   } catch (cause) {
-    if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; if (cause instanceof ApiError && cause.status === 409) originPlanningStale.value = true }
+    if (caseId.value === detail.id && auth.userId === actor) {
+      originAutosaveFailed.value = true
+      const code = cause instanceof ApiError ? cause.code : ''
+      error.value = code === 'OPERATIONS_ORIGIN_ROUTE_COUNTRY_REVIEW_REQUIRED' ? 'El cambio de país requiere revisión de equipos y destino.' :
+        code === 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario existente requiere revisión antes de cambiar la ruta.' :
+        cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'
+      if (code === 'OPERATIONS_CASE_VERSION_CONFLICT') originPlanningStale.value = true
+    }
   } finally { originPlanningSaving.value = false }
 }
 const weightUnitOptions = [{ label: 'KG', value: 'KG' }, { label: 'LB', value: 'LB' }]
@@ -1670,6 +1682,8 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   return load(true)
 })
 watch([caseId, () => auth.userId], () => {
+  if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
+  originAutosaveFailed.value = false
   ++originRouteSequence
   originRouteCatalogs.value = { pol: [], poe: [], pod: [] }
   originRouteLoading.value = false
@@ -1690,12 +1704,27 @@ watch([selectedTab, () => record.value?.id], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && level('COORDINACION_ORIGEN') === 'EDITABLE') void loadOriginRouteCatalogs()
 }, { flush: 'post' })
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile], () => {
-  if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value)
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value && level('COORDINACION_ORIGEN') === 'READ_ONLY')
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
 }, { flush: 'post' })
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value) void loadOriginCatalogs()
 }, { flush: 'post' })
+// Debounced autosave uses the same versioned mutation, not a second endpoint.
+watch([originPlanning, originDetailsDraft, originRouteDraft, originWeightValue, originWeightUnit], () => {
+  if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
+  if (loading.value || originPlanningSaving.value || selectedTab.value !== 'COORDINACION_ORIGEN' ||
+      level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningStale.value || originWeightStale.value ||
+      (!originPlanningDirty.value && !weightDirty.value)) return
+  originAutosaveFailed.value = false
+  const id = caseId.value, actor = auth.userId
+  originAutosaveTimer = setTimeout(() => {
+    if (caseId.value !== id || auth.userId !== actor || selectedTab.value !== 'COORDINACION_ORIGEN' || loading.value ||
+        (weightDirty.value && pendingWeightKg.value == null)) return
+    void saveOriginPlanning()
+  }, 1800)
+}, { deep: true, flush: 'post' })
+onBeforeUnmount(() => { if (originAutosaveTimer) clearTimeout(originAutosaveTimer) })
 watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
@@ -2397,7 +2426,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                   </div>
                 </section>
               </template>
-              <p v-if="originPlanningStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice antes de guardar.</p>
+              <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice antes de guardar.</p>
               <section class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                 <h3 class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2408,7 +2437,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Días de tránsito: {{ estimatedTransitLabel }}</p>
               </section>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originPlanningDirty || weightDirty ? 'Cambios pendientes' : 'Datos guardados' }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
                 <DhButton :icon="Save" label="Guardar cambios de Origen" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || (!originPlanningDirty && !weightDirty)" @click="saveOriginPlanning" />
               </div>
             </div>
