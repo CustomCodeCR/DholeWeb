@@ -91,3 +91,21 @@ test('Operations cost draft verifies historical IDs, currency and quantities bef
   assert.deepEqual(buildOperationsCostDraft([{ ...rows[0], quantity: 1 }], revisions, 1, rateId, {}), [])
   assert.deepEqual(buildOperationsCostDraft(rows, revisions, 2, rateId, {}), [])
 })
+
+
+test('Operations mixed weight and cost amendment verifies the exact historical weight and signed delta', async () => {
+  const { buildOperationsWeightDraft, buildOperationsCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const currencyId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 1, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 1,
+    TotalWeightKg: 18000, ContainerQuantity: 1, Details: [{ Id: lineId, CurrencyId: currencyId, CurrencyCode: 'USD', CostAmount: 5803, Quantity: 1 }] }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 1,
+    rows: [{ Field: 'weightValue', Label: 'Peso (kg)', Quoted: '18000 kg', Current: '23000 kg', Status: 'CHANGED' },
+      { Field: 'cost:' + lineId, Label: 'Costo · Flete', Quoted: 'USD 5803', Current: 'USD 5850 (diferencia +47; motivo: booking)', Status: 'CHANGED' }],
+    costs: [{ lineId, CurrencyCode: 'USD', Quantity: 1 }] })).rows
+  assert.equal(rows[0].difference, '+5000 kg')
+  assert.deepEqual(buildOperationsWeightDraft(rows, revisions, 1, rateId), { originalWeightKg: 18000, requestedWeightKg: 23000 })
+  assert.equal(buildOperationsCostDraft(rows.filter(row => row.field.startsWith('cost:')), revisions, 1, rateId, {})[0].requestedUnitCost, 5850)
+  assert.equal(buildOperationsWeightDraft(rows, revisions, 2, rateId), null)
+  assert.equal(buildOperationsWeightDraft([{ ...rows[0], original: '17000 kg' }], revisions, 1, rateId), null)
+})

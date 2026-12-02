@@ -1,3 +1,7 @@
+## [1.185.5] - 2026-12-02 · DH-20261202-OPERATIONS-MODIFICATION-REAPPROVAL
+
+- PATCH candidate: apply verified Operations weight and cost changes to the shared wizard, derive individual-unit overweight through existing pricing rules, retain original before/after evidence and prevent saving a mismatched verified proposal. Ambiguous unit distributions and additional fields require manual confirmation. CI/staging pending.
+
 ## [1.185.4] - 2026-12-02 · DH-20261202-OPERATIONS-REVIEW-AMENDMENT
 
 - PATCH candidate: explicitly update the open Pricing request from current verified comparison; reuse DH controls, preserve context and prevent duplicate requests and stale Pricing claims. CI and staging required; do not merge independently.
