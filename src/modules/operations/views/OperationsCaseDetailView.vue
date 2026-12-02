@@ -33,6 +33,7 @@ import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperat
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
+import { submitCommercialReview } from '../utils/commercialReviewSubmission'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
@@ -478,6 +479,8 @@ const comparisonError = ref(false)
 const reviewComment = ref('')
 const requestingReview = ref(false)
 const reviewDraftChanged = ref(false)
+const reviewFeedback = ref('')
+let reviewGeneration = 0
 const returnedPricingReviewId = computed(() => typeof route.query.pricingReview === 'string' ? route.query.pricingReview : '')
 const returnedPricingReview = computed(() => comparison.value?.history.find(review => review.id === returnedPricingReviewId.value))
 const comparisonRows = computed(() => (comparison.value?.rows || []).map(row => ({ ...row, id: row.field })))
@@ -1701,21 +1704,55 @@ async function retryCommercialReviewDelivery() {
 async function requestCommercialReview() {
   const selected = comparison.value
   const id = record.value?.id
+  const comment = reviewComment.value.trim()
   if (!id || !selected?.canRequest || selected.currentReview || !discrepancyCount.value ||
-      requestingReview.value || reviewDraftChanged.value || !reviewComment.value.trim() || reviewComment.value.trim().length > 300) return
+      requestingReview.value || !comment || comment.length > 300) return
+  const generation = ++reviewGeneration
+  const actor = auth.userId
+  const active = () => generation === reviewGeneration && !leaving && caseId.value === id &&
+    record.value?.id === id && auth.userId === actor
   requestingReview.value = true
   error.value = ''
+  reviewFeedback.value = ''
   try {
-    await operationsApi.requestQuoteReview(id, {
-      expectedVersion: selected.version, fingerprint: selected.fingerprint, comment: reviewComment.value.trim(),
+    const result = await submitCommercialReview(selected, {
+      active,
+      read: () => operationsApi.caseQuoteComparison(id),
+      send: selected => operationsApi.requestQuoteReview(id, {
+        expectedVersion: selected.version, fingerprint: selected.fingerprint, comment,
+      }),
+      isConflict: cause => cause instanceof ApiError &&
+        ['OPERATIONS_CASE_VERSION_CONFLICT', 'OPERATIONS_DISCREPANCY_CHANGED'].includes(cause.code ?? ''),
     })
-    if (caseId.value !== id) return
+    if (!active() || result.kind === 'aborted') return
+    comparison.value = result.comparison
+    reviewDraftChanged.value = result.kind === 'contended'
+    if (result.kind === 'changed') {
+      reviewFeedback.value = 'Las diferencias comerciales cambiaron. Revise la comparación actualizada y confirme nuevamente. Se conservó su justificación.'
+      return
+    }
+    if (result.kind === 'blocked') {
+      reviewFeedback.value = 'La comparación ya no permite solicitar una revisión.'
+      return
+    }
+    if (result.kind === 'contended') {
+      reviewFeedback.value = 'El trámite sigue actualizándose. Intente enviar nuevamente; se conservó su justificación.'
+      return
+    }
     reviewComment.value = ''
     await load(true)
-    message.value = 'Diferencias registradas; solicitud registrada para envío a Pricing.'
+    if (active()) message.value = result.kind === 'existing' || result.kind === 'sent' && result.response.duplicate
+      ? 'La revisión ya está registrada. No se creó otra solicitud.'
+      : 'Diferencias registradas; solicitud registrada para envío a Pricing.'
   } catch (cause) {
-    if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo enviar la revisión. Actualice y verifique las diferencias.'
-  } finally { requestingReview.value = false }
+    if (active()) {
+      reviewDraftChanged.value = true
+      reviewFeedback.value = cause instanceof Error ? cause.message : 'No se pudo enviar la revisión. Intente nuevamente.'
+      error.value = reviewFeedback.value
+    }
+  } finally {
+    if (generation === reviewGeneration) requestingReview.value = false
+  }
 }
 async function addNote() {
   if (!record.value || !canWriteNote.value || !noteText.value.trim() || postingNote.value) return
@@ -1744,6 +1781,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
+    ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
     protectedDocuments.value = null; origin.value = null; originProfile.value = null
     itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
@@ -1815,8 +1853,8 @@ watch([originPlanning, originDetailsDraft, originRouteDraft, originWeightValue, 
     void saveOriginPlanning()
   }, 1800)
 }, { deep: true, flush: 'post' })
-onBeforeUnmount(() => { if (originAutosaveTimer) clearTimeout(originAutosaveTimer) })
-watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+onBeforeUnmount(() => { ++reviewGeneration; if (originAutosaveTimer) clearTimeout(originAutosaveTimer) })
+watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -2346,12 +2384,13 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
             <div v-else-if="comparison.canRequest && discrepancyCount" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <p class="text-sm font-semibold">Solicitud de modificación a Pricing · {{ record.idtra }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán juntas {{ discrepancyCount }} diferencias confirmadas, incluyendo los costos conciliados autorizados y los cambios de operación. La QUO aceptada no se modificará automáticamente.</p>
-              <DhTextarea v-model="reviewComment" label="Justificación de la revisión comercial" placeholder="Explique por qué cambian las condiciones de la operación." :rows="3" />
+              <DhTextarea v-model="reviewComment" :disabled="requestingReview" label="Justificación de la revisión comercial" placeholder="Explique por qué cambian las condiciones de la operación." :rows="3" />
               <p class="text-xs text-[var(--dh-text-muted)]">{{ reviewComment.trim().length }} / 300 caracteres</p>
-              <div v-if="reviewDraftChanged" class="flex flex-wrap items-center gap-2" role="alert"><p class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice la comparación antes de enviar.</p><DhButton variant="secondary" size="sm" label="Actualizar comparación" :loading="loading" @click="load()" /></div>
+              <p v-if="reviewFeedback" class="text-sm text-[var(--dh-text-muted)]" role="alert">{{ reviewFeedback }}</p>
+              <p v-else-if="reviewDraftChanged" class="text-sm text-[var(--dh-text-muted)]" role="status">El expediente cambió. Al enviar se verificará la comparación vigente antes de registrar la solicitud.</p>
               <div class="flex justify-end">
                 <DhButton label="Solicitar revisión / recotización" :loading="requestingReview"
-                  :disabled="reviewDraftChanged || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
+                  :disabled="requestingReview || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
               </div>
             </div>
             <p v-else-if="discrepancyCount && !comparison.canRequest && !comparison.currentReview" class="mt-3 text-xs text-[var(--dh-text-muted)]">No tienes autorización para solicitar la revisión de este trámite.</p>
