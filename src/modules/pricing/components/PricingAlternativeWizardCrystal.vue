@@ -3,7 +3,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
-import type { OperationsCostDraftChange } from '@/modules/pricing/utils/pricingReviewEvidence'
+import type { OperationsCostDraftChange, OperationsWeightDraftChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -240,6 +240,10 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
   operationsCostDraft?: OperationsCostDraftChange[]
+  operationsWeightDraft?: OperationsWeightDraftChange | null
+  operationsHasWeightChange?: boolean
+  operationsExpectedCostChanges?: number
+  operationsOtherChanges?: string[]
   operationsLeaseValid?: boolean
   operationsLeaseToken?: string | null
 }>(), {
@@ -251,6 +255,10 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId: null,
   operationsReviewId: null,
   operationsCostDraft: () => [],
+  operationsWeightDraft: null,
+  operationsHasWeightChange: false,
+  operationsExpectedCostChanges: 0,
+  operationsOtherChanges: () => [],
   operationsLeaseValid: false,
   operationsLeaseToken: null,
 })
@@ -5399,12 +5407,54 @@ async function hydrateExistingRate() {
 }
 
 const operationsDraftApplied = ref(false)
+function applyOperationsRequestedWeight(change: OperationsWeightDraftChange): boolean {
+  if (Math.abs(number(form.cargoWeightKg) - change.requestedWeightKg) <= 0.0001) return true
+  if (Math.abs(number(form.cargoWeightKg) - change.originalWeightKg) > 0.0001) return false
+  // The existing unit-weight transform supplies the FCL/FTL implementation.
+  if (shipmentModeForApi.value === 'Fcl' || shipmentModeForApi.value === 'Ftl') return false
+  // Consolidated cargo weight is calculated from physical cargo lines; do not guess distribution.
+  if (shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl') return false
+  form.cargoWeightKg = change.requestedWeightKg
+  return true
+}
 function applyOperationsCostDraft() {
-  if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || !props.operationsCostDraft.length) return
+  if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value) return
+  if (props.operationsHasWeightChange && (!props.operationsWeightDraft || !applyOperationsRequestedWeight(props.operationsWeightDraft))) {
+    toastStore.warning('Peso pendiente de verificar', 'Indique los pesos individuales reales de la solicitud. No se distribuirá automáticamente un peso total entre varias unidades.')
+    return
+  }
+  if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length) {
+    toastStore.warning('Costos pendientes de verificar', 'Revise los rubros solicitados que no tienen una referencia histórica verificable.')
+    return
+  }
   const simpleBases = ['PerShipment', 'PerContainer', 'PerTruck', 'PerService', 'PerDocument']
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
   const matches: { line: RateLine; requested: number }[] = []
+  const additions: RateLine[] = []
   for (const change of props.operationsCostDraft) {
+    if (change.additionalKind) {
+      const name = ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso' })[change.additionalKind]
+      const section: RateSection = change.additionalKind === 'pickup' ? 'pickup_origin' : 'destination_charges'
+      const existing = rateLines.value.filter(line => line.included && line.section === section &&
+        normalizeCatalogValue(line.name).startsWith(normalizeCatalogValue(name)))
+      const currency = catalogs.currencies.find(item => item.id.toLowerCase() === change.currencyId.toLowerCase())
+      if (!currency || existing.length > 1) { toastStore.warning('Costo adicional por verificar', name); return }
+      const draft: RateLine = existing[0] ?? {
+        key: 'operations:' + change.detailId, section, name, costDetailType: sectionForManual(section),
+        costType: 'Variable', chargeBasis: change.additionalKind === 'pickup' && shipmentModeForApi.value === 'Fcl' ? 'PerContainer' : 'PerShipment',
+        currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
+        costAmount: 0, saleAmount: 0, included: true, optional: false, manual: true,
+      }
+      const quantity = quantityForRateLine(draft)
+      if (quantity <= 0 || draft.currencyId.toLowerCase() !== change.currencyId.toLowerCase()) {
+        toastStore.warning('Costo adicional por verificar', name); return
+      }
+      const unitCost = Math.round(change.requestedUnitCost / quantity * 10000) / 10000
+      if (!same(unitCost * quantity, change.requestedUnitCost)) { toastStore.warning('Costo adicional por verificar', name); return }
+      matches.push({ line: draft, requested: unitCost })
+      if (!existing.length) additions.push(draft)
+      continue
+    }
     const lines = rateLines.value.filter(line => line.detailId?.toLowerCase() === change.detailId.toLowerCase())
     const line = lines[0]
     const persisted = editingRate.value.rateDetails.find(detail => detail.id.toLowerCase() === change.detailId.toLowerCase())
@@ -5423,12 +5473,26 @@ function applyOperationsCostDraft() {
   }
   // All rows verified before touching the draft. Preserve sale prices and IDs.
   for (const match of matches) match.line.costAmount = match.requested
+  rateLines.value.push(...additions)
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
   operationsDraftApplied.value = true
-  step.value = 7
 }
-watch(() => props.operationsCostDraft, () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsCostDraft, props.operationsWeightDraft], () => { operationsDraftApplied.value = false })
+function operationsKnownChangesMatch() {
+  if (!props.operationsReviewId) return true
+  if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
+      Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
+  if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length) return false
+  return props.operationsCostDraft.every(change => {
+    const matches = rateLines.value.filter(line => line.included && (change.additionalKind ?
+      line.section === (change.additionalKind === 'pickup' ? 'pickup_origin' : 'destination_charges') &&
+      normalizeCatalogValue(line.name).startsWith(normalizeCatalogValue(({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso' })[change.additionalKind]))
+      : line.detailId?.toLowerCase() === change.detailId.toLowerCase()))
+    return matches.length === 1 && matches[0]!.currencyId.toLowerCase() === change.currencyId.toLowerCase() &&
+      Math.abs(matches[0]!.costAmount * quantityForRateLine(matches[0]!) - change.requestedUnitCost * change.quantity) <= 0.01
+  })
+}
 
 function editCurrentRate() {
   if (!editingRate.value) return
@@ -6251,6 +6315,10 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
+  if (!operationsKnownChangesMatch()) {
+    toastStore.warning('Cambios solicitados pendientes', 'El peso o los costos verificados no coinciden con la solicitud de Operations. Revise el borrador antes de guardar.')
+    return
+  }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
     return
@@ -6813,6 +6881,8 @@ async function saveRate() {
       }
       rateId = editingRate.value.id
       if (props.operationsReviewId) {
+        if (props.operationsWeightDraft && Math.abs(resolvePersistedCargoWeightKg(persistedRate.shipmentMode, persistedRate.totalWeightKg, persistedRate.cargoLines) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)
+          throw new Error('La revisión guardada no contiene el peso solicitado. Verifique la QUO antes de enviarla.')
         const revisionNumber = Number(persistedRate.revisionNumber)
         if (!Number.isInteger(revisionNumber) || revisionNumber <= (editingRate.value.revisionNumber || 1))
           throw new Error('No se verificó una nueva revisión persistida. No vuelva a guardar sin consultar la QUO.')

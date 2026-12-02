@@ -1,6 +1,10 @@
 ## [1.186.0] - 2026-12-02
 
-- Candidate: direct opening validation links to existing authorized editors, single-page existing opening capture, global modification action, FCL-only carrier selector and maritime port handling in manual openings. Existing account and service ownership constraints retained. CI/staging pending.
+- Candidate: global opening navigation and additional cost entry, prefill known verified new charges in existing Pricing wizard; retain prior commercial approval and realtime behavior. CI and staging pending.
+
+## [1.185.5] - 2026-12-02 · DH-20261202-OPERATIONS-MODIFICATION-REAPPROVAL
+
+- PATCH candidate: apply verified Operations weight and cost changes to the shared wizard, derive individual-unit overweight through existing pricing rules, retain original before/after evidence and prevent saving a mismatched verified proposal. Ambiguous unit distributions and additional fields require manual confirmation. CI/staging pending.
 
 ## [1.185.4] - 2026-12-02 · DH-20261202-OPERATIONS-REVIEW-AMENDMENT
 

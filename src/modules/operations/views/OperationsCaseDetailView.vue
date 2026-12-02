@@ -374,6 +374,13 @@ const checkDraft = ref<{ caseId: string; lineId: string; description: string; cu
 const checkActual = ref('')
 const checkReason = ref('')
 const pickupOpen = ref(false)
+const additionalKind = ref<import('../services/operationsApi').OperationsAdditionalCostKind>('pickup')
+const additionalLabel = computed(() => ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso' })[additionalKind.value])
+const additionalRows = computed(() => costChecks.value?.additional ?? (costChecks.value?.canAddPickup || costChecks.value?.pickup ? [{
+  kind: 'pickup' as const, label: 'Recolecta', canEdit: !!costChecks.value.canAddPickup,
+  amount: costChecks.value.pickup?.amount ?? null, currencyCode: costChecks.value.pickup?.currencyCode ?? null,
+  reason: costChecks.value.pickup?.reason ?? null
+}] : []))
 const pickupAmount = ref('')
 const pickupCurrency = ref('')
 const pickupReason = ref('')
@@ -385,13 +392,15 @@ const numericPickupAmount = computed(() => pickupAmount.value.trim() ? Number(pi
 const pickupValid = computed(() => !!pickupDraft.value && Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
   numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value) &&
   !!pickupReason.value.trim() && pickupReason.value.trim().length <= 1000)
-async function openPickupCost() {
+async function openPickupCost(kind: import('../services/operationsApi').OperationsAdditionalCostKind = 'pickup') {
   const detail = record.value, context = costChecks.value
-  if (!detail || !context?.canAddPickup || !context.snapshotId || context.commercialRevision == null || pickupBusy.value) return
+  const additional = additionalRows.value.find(row => row.kind === kind && row.canEdit)
+  if (!detail || !additional || !context?.snapshotId || context.commercialRevision == null || pickupBusy.value) return
+  additionalKind.value = kind
   pickupDraft.value = { caseId: detail.id, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version }
-  pickupAmount.value = context.pickup ? String(context.pickup.amount) : ''
-  pickupCurrency.value = context.pickup?.currencyCode || ''
-  pickupReason.value = context.pickup?.reason || ''
+  pickupAmount.value = additional.amount == null ? '' : String(additional.amount)
+  pickupCurrency.value = additional.currencyCode || ''
+  pickupReason.value = additional.reason || ''
   pickupError.value = ''; pickupOpen.value = true
   pickupCurrencies.value = []
   try {
@@ -411,11 +420,11 @@ async function savePickupCost() {
   try {
     await operationsApi.savePickupCost(draft.caseId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
       commercialRevision: draft.commercialRevision, amount: numericPickupAmount.value, currencyCode: pickupCurrency.value,
-      reason: pickupReason.value.trim() })
+      reason: pickupReason.value.trim() }, additionalKind.value)
     if (caseId.value !== draft.caseId) return
     pickupOpen.value = false; pickupDraft.value = null
     await load(true)
-    if (caseId.value === draft.caseId) checkMessage.value = 'Costo de recolecta guardado. Inclúyalo en la solicitud de modificación a Pricing.'
+    if (caseId.value === draft.caseId) checkMessage.value = 'Costo adicional guardado. Inclúyalo en la solicitud de modificación a Pricing.'
   } catch (cause) {
     if (caseId.value === draft.caseId) pickupError.value = cause instanceof Error ? cause.message : 'No se pudo guardar la recolecta.'
   } finally { pickupBusy.value = false }
@@ -1961,15 +1970,15 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
-    <DhModal :open="pickupOpen" title="Costo de recolecta" @close="!pickupBusy && (pickupOpen = false)">
+    <DhModal :open="pickupOpen" :title="'Costo · ' + additionalLabel" @close="!pickupBusy && (pickupOpen = false)">
       <div class="space-y-3">
-        <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real de recolecta que no está incluido en la QUO. Se enviará como un rubro adicional de origen en la solicitud de modificación.</p>
-        <DhInput v-model="pickupAmount" label="Costo total de recolecta" />
+        <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real que no está incluido en la QUO. Pricing recibirá el importe como rubro adicional para establecer la venta.</p>
+        <DhInput v-model="pickupAmount" label="Costo total del rubro" />
         <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
-        <DhTextarea v-model="pickupReason" label="Motivo / detalle de la recolecta" :rows="3" />
+        <DhTextarea v-model="pickupReason" label="Motivo / detalle del rubro" :rows="3" />
         <p v-if="pickupError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ pickupError }}</p>
       </div>
-      <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo de recolecta" @click="savePickupCost" /></template>
+      <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo adicional" @click="savePickupCost" /></template>
     </DhModal>
     <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
@@ -2510,8 +2519,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
-              <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
-                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview" @click="openPickupCost" />
+              <DhButton v-for="item in additionalRows.filter(row => row.canEdit)" :key="item.kind" :icon="item.amount != null ? Pencil : Plus" size="sm" variant="secondary"
+                :label="(item.amount != null ? 'Editar costo · ' : 'Agregar costo · ') + item.label" :disabled="pickupBusy || requestingReview" @click="openPickupCost(item.kind)" />
             </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
@@ -2519,14 +2528,15 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
-          <div v-if="costChecks?.pickup" class="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--dh-border)] p-3">
-            <div>
-              <p class="font-semibold">Recolecta · costo adicional de origen</p>
-              <p class="text-sm tabular-nums">{{ costChecks.pickup.currencyCode }} {{ amountLabel(costChecks.pickup.amount) }}</p>
-              <p v-if="costChecks.pickup.reason" class="text-xs text-[var(--dh-text-muted)]">{{ costChecks.pickup.reason }}</p>
+          <DhCard v-for="item in additionalRows" :key="item.kind" padding="compact" class="mb-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div><p class="font-semibold">{{ item.label }} · costo adicional</p>
+                <p class="text-sm tabular-nums">{{ item.amount == null ? 'Costo por definir en Pricing' : item.currencyCode + ' ' + amountLabel(item.amount) }}</p>
+                <p v-if="item.reason" class="text-xs text-[var(--dh-text-muted)]">{{ item.reason }}</p>
+              </div>
+              <DhBadge variant="warning">{{ item.amount == null ? 'Pendiente de costo' : 'Pendiente de incorporar a la QUO' }}</DhBadge>
             </div>
-            <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
-          </div>
+          </DhCard>
           <DhDataTable :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
             <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
             <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>

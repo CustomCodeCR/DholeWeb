@@ -17,6 +17,7 @@ export interface ReviewEvidence { revision: number | null; rows: ReviewChange[];
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const empty = (value: string) => !value || value === '—'
+const weightKg = (value: string) => { const match = /^(\d+(?:\.\d+)?)\s+kg$/i.exec(value.trim()); return match ? Number(match[1]) : NaN }
 export const isUuid = (value: string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value.trim())
 export const isWarehouseField = (field: string) => /^(bodega|almac[eé]n(?: de origen)?|whs(?: global)?|warehouse(?:id)?)$/i.test(field.trim())
 export function warehouseLabel(value: string | null | undefined, labels: Record<string, string>) {
@@ -28,7 +29,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const original = text(raw.Quoted), current = text(raw.Current)
   const detail = field.startsWith('cost:') ? /^(.*) \(diferencia ([+-]?[\d.]+); motivo: ([\s\S]*)\)$/.exec(current) : null
   return { field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
-    original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? '', reason: detail?.[3] ?? '',
+    original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
     unit: text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }
 }
@@ -139,7 +140,7 @@ export function operationsHandoffReference(
       snapshot: {
         form: {
           shipmentMode, equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
-          incotermCode: pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
+          incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
           cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
           cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
         } as Record<string, unknown>,
@@ -149,7 +150,7 @@ export function operationsHandoffReference(
         originName: text(snapshot.PolName), destinationName: text(snapshot.PoeName),
         poeName: text(snapshot.PoeName), podName: text(snapshot.PodName), priority: '',
       },
-      equipmentLabel: text(snapshot.ContainerTypeName), incotermLabel: text(snapshot.IncotermCode) || text(snapshot.IncotermName),
+      equipmentLabel: text(snapshot.ContainerTypeName), incotermLabel: text(snapshot.IncotermName) || text(snapshot.IncotermCode),
       serviceLabels: parseArray(snapshot.Services).map(item => text(record(item).ServiceName)).filter(Boolean).join(', '),
       isLand: ['FTL', 'LTL'].includes(shipmentMode),
     }
@@ -158,6 +159,7 @@ export function operationsHandoffReference(
 
 export type OperationsCostDraftChange = {
   detailId: string; currencyId: string; quantity: number; originalUnitCost: number; requestedUnitCost: number
+  additionalKind?: 'pickup' | 'redestino' | 'anticipado' | 'overweight'; currencyIso?: string
 }
 // Only apply an entire cost-only proposal verified against its exact original revision.
 export function buildOperationsCostDraft(
@@ -178,6 +180,17 @@ export function buildOperationsCostDraft(
     const result: OperationsCostDraftChange[] = []
     for (const row of rows) {
       const detailId = row.field.startsWith('cost:') ? row.field.slice(5) : ''
+      const extraKind = /^(pickup|redestino|anticipado|overweight):unquoted$/.exec(detailId)?.[1] as OperationsCostDraftChange['additionalKind']
+      if (extraKind && row.action === 'Agregar') {
+        const match = /^([A-Z]{3})\s+(\d+(?:\.\d+)?)$/.exec(row.requested)
+        const requested = match ? Number(match[2]) : NaN
+        const currencies = Object.entries(labels).filter(([id, value]) => isUuid(id) && value === match?.[1])
+        if (currencies.length !== 1 || !Number.isFinite(requested) || requested <= 0 ||
+          Number(row.difference) !== requested || result.some(x => x.detailId === detailId)) return []
+        result.push({ detailId, currencyId: currencies[0]![0], currencyIso: match![1], quantity: 1,
+          originalUnitCost: 0, requestedUnitCost: requested, additionalKind: extraKind })
+        continue
+      }
       if (!isUuid(detailId) || row.action !== 'Modificar' || result.some(x => x.detailId.toLowerCase() === detailId.toLowerCase())) return []
       const matching = details.filter(d => text(d.Id).toLowerCase() === detailId.toLowerCase())
       if (matching.length !== 1) return []
@@ -200,4 +213,20 @@ export function buildOperationsCostDraft(
     }
     return result
   } catch { return [] }
+}
+
+export type OperationsWeightDraftChange = { originalWeightKg: number; requestedWeightKg: number }
+export function buildOperationsWeightDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined,
+): OperationsWeightDraftChange | null {
+  const changes = rows.filter(row => row.field === 'weightValue')
+  if (changes.length !== 1 || changes[0]!.action !== 'Modificar') return null
+  const original = operationsHandoffReference(revisions, revision, rateId)
+  const before = weightKg(changes[0]!.original)
+  const after = weightKg(changes[0]!.requested)
+  const stored = original?.snapshot.form.cargoWeightKg
+  if (typeof stored !== 'number' || !Number.isFinite(before) || !Number.isFinite(after) ||
+      after <= 0 || Math.abs(stored - before) > 0.0001) return null
+  return { originalWeightKg: before, requestedWeightKg: after }
 }
