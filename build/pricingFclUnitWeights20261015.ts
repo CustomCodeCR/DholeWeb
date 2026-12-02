@@ -430,6 +430,39 @@ watch(
     + requestHydration.replace(requestHydrationAnchor, requestRestoration)
     + code.slice(requestHydrationEnd)
 
+  // All seller entry points must restore allocation state after the form and
+  // catalog watchers settle; Object.assign alone cannot hydrate separate refs.
+  for (const [functionName, sourceExpression, marker] of [
+    ['hydrateSellerRequestEdit', 'request.payload?.form', '    step.value = 4'],
+    ['hydrateSellerModificationSource', 'source.form', '    step.value = 3'],
+  ] as const) {
+    const start = code.indexOf('async function ' + functionName + '() {')
+    const end = code.indexOf('\n}\n', start)
+    if (start < 0 || end < 0) throw new Error('[pricingFclUnitWeights] Missing ' + functionName)
+    const section = code.slice(start, end)
+    if (section.split(marker).length !== 2) throw new Error('[pricingFclUnitWeights] Missing hydration marker ' + functionName)
+    const restore = [
+      '    await nextTick()',
+      '    const savedEquipment = ' + sourceExpression + ' as Record<string, unknown> | undefined',
+      '    const savedUnits = shipmentModeForApi.value === "Fcl" ? savedEquipment?.fclContainers : savedEquipment?.landContainers',
+      '    if (Array.isArray(savedUnits)) restoreFclUnitWeights(savedUnits as Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] }>, number(savedEquipment?.cargoWeightKg))',
+      marker,
+    ].join('\n')
+    code = code.slice(0, start) + section.replace(marker, restore) + code.slice(end)
+  }
+  const modificationForm = '    const requestedForm = JSON.parse(JSON.stringify(form)) as Record<string, unknown>'
+  if (code.split(modificationForm).length !== 2) throw new Error('[pricingFclUnitWeights] Missing modification form')
+  code = code.replace(modificationForm, modificationForm + [
+    '',
+    '    if (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl") {',
+    '      if (fclMissingUnitCount.value > 0) { step.value = 3; toastStore.error("Indique el peso en kg de cada unidad."); return }',
+    '      const units = shipmentModeForApi.value === "Fcl" ? fclContainerAllocations.value : landEquipmentAllocations.value',
+    '      const rows = units.map(row => ({ ...row, unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity) }))',
+    '      requestedForm[shipmentModeForApi.value === "Fcl" ? "fclContainers" : "landContainers"] = rows',
+    '      requestedForm.cargoWeightKg = rows.flatMap(row => row.unitWeightsKg).reduce((sum, kg) => sum + kg, 0)',
+    '    }',
+  ].join('\n'))
+
   // The seller previously could send a positive aggregate with an empty unit
   // weight. Use it only for one container; multiple containers must be explicit.
   const saveRequestAnchor = 'async function saveOpenRequest() {'
