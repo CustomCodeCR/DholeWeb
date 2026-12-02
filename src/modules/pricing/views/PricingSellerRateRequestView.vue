@@ -37,6 +37,7 @@ interface SellerEditContext {
   lockedByName?: string | null
   lockExpiresAtUtc?: string | null
   kind?: string | null
+  preparedRevisionNumber?: number | null
   clientName?: string | null
   sellerName?: string | null
   executiveName?: string | null
@@ -97,7 +98,7 @@ async function verifySellerEditAccess() {
       || request.payload?.pricingReturn || request.payload?.pricingReturnHistory?.length ? request : null
     const claimed = Boolean(request.lockedByUserId && request.lockExpiresAtUtc
       && new Date(request.lockExpiresAtUtc).getTime() > Date.now())
-    if (!['Open', 'Returned'].includes(request.status) || request.rateId || claimed) {
+    if (!['Open', 'Returned'].includes(request.status) || (request.rateId && !(request.kind === 'Modification' && request.status === 'Open' && !request.preparedRevisionNumber)) || claimed) {
       editGuardRedirected = true
       toast.warning('Edición bloqueada', claimed
         ? (request.lockedByName || 'Pricing') + ' ya tomó esta solicitud. Sus cambios no se pueden guardar.'
