@@ -650,8 +650,7 @@ const originRouteFields = computed(() => [
   { label: 'POE · Entrada', value: openingField('poe', openingData.value) },
   { label: 'POD · Destino', value: openingField('pod', openingData.value) },
   { label: 'Incoterm', value: openingField('incoterm', openingData.value) },
-  { label: 'Embarque', value: openingField('shipmentType', openingData.value) },
-  { label: 'Modalidad', value: record.value?.modalityCode || '' },
+  { label: 'Tipo de embarque', value: openingField('shipmentType', openingData.value) || record.value?.modalityCode || '' },
   { label: 'Transporte', value: openingField('transportType', openingData.value) },
   { label: 'Naviera vigente', value: openingField('carrierReference', openingData.value) },
   { label: 'Agente vigente', value: openingField('agentReference', openingData.value) },
@@ -2581,14 +2580,19 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               </template>
               <section v-for="group in originGroups" :key="group.title" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
                 <h3 class="text-sm font-bold">{{ group.title }}</h3>
-                <div class="grid gap-2 sm:grid-cols-2"><p v-for="field in group.fields" :key="field.key">{{ field.label }}: {{ originFieldLabelValue(field) }}</p></div>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div></div>
               </section>
               <section v-if="originMaritimeProfile" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
                 <h3 class="text-sm font-bold">Participantes del embarque · CRM</h3>
                 <p v-for="party in originPartyRoles" :key="party.key">{{ party.label }}: {{ originPartyLabel(party.key) }}</p>
               </section>
               <section v-if="record?.modalityCode === 'FCL'" class="col-span-full space-y-2">
-                <p v-for="(equipment, index) in originDetailsDraft.equipment" :key="index">{{ equipment.containerNumber }} · {{ equipment.sealNumber || 'Sin marchamo' }} · {{ equipment.equipmentLoadedDate || 'Fecha pendiente' }}</p>
+                <h3 class="text-sm font-bold">Contenedores y marchamos</h3>
+                <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }} · {{ originEquipmentTypes?.[index] || 'Equipo' }}</p><p class="text-sm font-semibold">{{ equipment.containerNumber || 'Pendiente' }}</p></div>
+                  <div><p class="text-xs text-[var(--dh-text-muted)]">Marchamo</p><p class="text-sm font-semibold">{{ equipment.sealNumber || 'Pendiente' }}</p></div>
+                  <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de cargue</p><p class="text-sm font-semibold">{{ equipment.equipmentLoadedDate || 'Pendiente' }}</p></div>
+                </div>
               </section>
             </div>
           </DhCard>

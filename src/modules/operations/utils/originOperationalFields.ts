@@ -15,7 +15,7 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
     { title: 'Documentación y seguimiento', fields: [
       f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'),
       f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'),
-      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos'), f('carrier', 'Naviera operativa', 'catalog')] : []),
+      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : []),
       ...(mode === 'LCL' ? [f('clientPoReference', 'PO (embarque)'), f('invoiceReference', 'Factura (embarque)')] : []),
     ] },
     { title: 'Información real de mercancía', fields: [
@@ -120,7 +120,7 @@ export const originTransportOptions = [{value:'MARITIME',label:'Marítimo'},{val
 export function originShipmentOptions(transport: string) {
   const codes = transport === 'MARITIME' ? ['FCL','LCL'] : transport === 'AIR' ? ['AIR'] : transport === 'ROAD' ? ['FTL','LTL'] : transport === 'MULTIMODAL' ? ['FCL','LCL','FTL','LTL'] : []
   const labels: Record<string,string> = {FCL:'FCL · Contenedor completo',LCL:'LCL · Consolidado',AIR:'Carga aérea',FTL:'FTL · Furgón completo',LTL:'LTL · Consolidado'}
-  return codes.map(value => ({value,label:labels[value]}))
+  return codes.map(value => ({value,label:labels[value] || value}))
 }
 export function originTransportCode(value: unknown, shipment: unknown) {
   const key = String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase()
