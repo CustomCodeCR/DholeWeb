@@ -2,6 +2,7 @@
 import SellerGuideButton from '@/modules/pricing/components/SellerGuideButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useRoute, useRouter } from 'vue-router'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { callEndpoint } from '@/core/api/callEndpoint'
@@ -317,6 +318,7 @@ function refreshExpiryDecision(event: Event) {
   if (detail?.notificationType?.startsWith('pricing.rate.expired-update.')) void load()
 }
 useRealtimeListRefresh({ prefixes: ['/api/pricing'], refresh: refreshSellerRateOnFocus })
+useRealtimeListRefresh({ prefixes: ['/api/pricing'], refresh: load })
 onMounted(() => {
   window.addEventListener('dhole:notification:received', refreshExpiryDecision)
   void load()
