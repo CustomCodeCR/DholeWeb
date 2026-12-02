@@ -33,7 +33,7 @@ import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperat
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
-import { buildOriginDetailsPatch, emptyEquipment, hydrateOriginDetails, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
+import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -44,6 +44,8 @@ import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
 import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
+import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
+import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable, countryLabel, useOpeningDocuments } from '../utils/commercialPresentation'
 
@@ -657,6 +659,39 @@ const originWeightSaving = ref(false)
 const originWeightStale = ref(false)
 const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', consolidationId: '', consolidationNumber: null as number | null, clientPoReference: '', invoiceReference: '', bookingNumber: '', bookingConfirmedDate: '', shippingOrderDate: '' })
 const originPlanningBase = ref({ ...originPlanning.value })
+const originRouteKeys = ['pol', 'poe', 'pod'] as const
+type OriginRouteKey = typeof originRouteKeys[number]
+const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
+const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '' })
+const originRouteBase = ref({ ...originRouteDraft.value })
+const originRouteCatalogs = ref<Record<OriginRouteKey, CatalogItemSelectDto[]>>({ pol: [], poe: [], pod: [] })
+const originRouteLoading = ref(false)
+const originRouteError = ref('')
+let originRouteSequence = 0
+const originEquipmentTypes = computed(() => record.value?.modalityCode === 'FCL' ? openingEquipmentTypes(openingData.value.equipment) : null)
+const originRouteTerminal = computed(() => ['AIR','AIRCONSOL'].includes(record.value?.modalityCode || '') ? 'APT' : ['FTL','LTL'].includes(record.value?.modalityCode || '') ? 'SD' : 'CY')
+const originIncotermOptions = computed(() => ['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'].filter(code => originRouteTerminal.value === 'CY' || !['FAS','FOB','CFR','CIF'].includes(code)).map(code => ({ value: code, label: code })))
+function routeItemType(item: CatalogItemSelectDto, key: OriginRouteKey) {
+  try { const value = String(JSON.parse(item.metadataJson || '{}').terminalType || '').toUpperCase(); if (['CY','SD','APT'].includes(value)) return value } catch { /* legacy catalog */ }
+  return item.code.toUpperCase().split('_').find(value => ['CY','SD','APT'].includes(value)) || (key === 'pod' ? 'SD' : 'CY')
+}
+function originRouteOptions(key: OriginRouteKey) {
+  const options = originRouteCatalogs.value[key].filter(item => item.isActive && item.value?.trim() && routeItemType(item, key) === (key === 'pod' ? 'SD' : originRouteTerminal.value)).map(item => ({ value: item.id, label: item.value }))
+  const saved = originRouteBase.value[key]
+  if (!options.some(option => option.value === saved)) options.unshift({ value: saved, label: openingField(key, openingData.value) || 'Por confirmar' })
+  return options
+}
+async function loadOriginRouteCatalogs() {
+  const seq = ++originRouteSequence, id = caseId.value, actor = auth.userId
+  const current = () => seq === originRouteSequence && caseId.value === id && auth.userId === actor
+  originRouteLoading.value = true
+  originRouteError.value = ''
+  try {
+    const entries = await Promise.all(originRouteKeys.map(async key => [key, await CatalogItemsService.select({ catalogGroupSlug: key })] as const))
+    if (current()) originRouteCatalogs.value = Object.fromEntries(entries) as Record<OriginRouteKey, CatalogItemSelectDto[]>
+  } catch { if (current()) originRouteError.value = 'No se pudieron consultar los catálogos de ruta.' }
+  finally { if (current()) originRouteLoading.value = false }
+}
 const originPlanningSaving = ref(false)
 const originPlanningStale = ref(false)
 const originDetailsDraft = ref(hydrateOriginDetails(null))
@@ -702,10 +737,12 @@ async function loadOriginPartyOptions(key: OriginPartyKey) {
 function originPartyLabel(key: OriginPartyKey) {
   return originDetailsDraft.value.parties[key].map(id => originPartyOptions.value[key].find(option => option.value === id)?.label || 'Cuenta vinculada no verificada').join(', ') || 'Por confirmar'
 }
-function selectOriginParties(key: OriginPartyKey, values: string[]) {
-  const limit = key === 'shippers' ? 25 : 1
-  if (values.length > limit) { originPartyErrors.value[key] = 'Máximo de cuentas alcanzado.'; return }
-  originDetailsDraft.value.parties[key] = [...values]
+function setOriginParty(key: OriginPartyKey, index: number, value: string) {
+  const values = [...originDetailsDraft.value.parties[key]]
+  if (value && values.some((id, position) => id === value && position !== index)) return
+  if (value) values[index] = value
+  else values.splice(index, 1)
+  originDetailsDraft.value.parties[key] = values.filter(Boolean).slice(0, key === 'shippers' ? 25 : 1)
 }
 type OriginCatalogKey = 'whs' | 'carrier'
 const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>({ whs: [], carrier: [] })
@@ -760,7 +797,7 @@ function originFieldLabelValue(field: OriginField) {
   return field.type === 'flag' ? (value === 'true' ? 'Sí' : 'No') : value
 }
 const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
-  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value))
+  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value))
 const originConsolidationApplicable = computed(() => ['LCL','LTL'].includes(record.value?.modalityCode || ''))
 const originSelectedConsolidation = computed(() => consolidationRows.value.find(row => originPlanning.value.consolidationId ? row.id === originPlanning.value.consolidationId : originPlanning.value.consolidationNumber != null ? row.number === originPlanning.value.consolidationNumber : false))
 const originConsolidationOptions = computed(() => [{ label: 'Por confirmar / sin consolidado propio', value: '' }, ...consolidationRows.value.filter(row => row.isActive || row.id === originSelectedConsolidation.value?.id).map(row => ({ label: row.name, value: row.id }))])
@@ -775,13 +812,16 @@ function hydrateOriginPlanning() {
   const date = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 10) : ''
   originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
   originPlanning.value = { ...originPlanningBase.value }
-  originDetailsBase.value = hydrateOriginDetails(data.originDetails)
-  originDetailsDraft.value = hydrateOriginDetails(data.originDetails)
+  const count = originEquipmentTypes.value?.length
+  originDetailsBase.value = hydrateOriginDetails(data.originDetails, count)
+  originDetailsDraft.value = hydrateOriginDetails(data.originDetails, count)
+  originRouteBase.value = { pol: String(data.polCatalogId ?? ''), poe: String(data.poeCatalogId ?? ''), pod: String(data.podCatalogId ?? ''), incoterm: String(data.incoterm ?? '').match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i)?.[0]?.toUpperCase() || '' }
+  originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
 async function saveOriginPlanning() {
   const detail = record.value
-  if (!detail || level('COORDINACION_ORIGEN') !== 'EDITABLE' || !originPlanningDirty.value || originPlanningStale.value || originPlanningSaving.value) return
+  if (!detail || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   originPlanningSaving.value = true
   error.value = ''
   try {
@@ -790,9 +830,21 @@ async function saveOriginPlanning() {
     const originDetails = buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
       originGroups.value.flatMap(group => group.fields), originMaritimeProfile.value && detail.modalityCode === 'FCL')
     if (Object.keys(originDetails).length) patch.originDetails = originDetails
+    for (const key of originRouteKeys) {
+      if (originRouteDraft.value[key] === originRouteBase.value[key]) continue
+      const item = originRouteCatalogs.value[key].find(row => row.id === originRouteDraft.value[key] && row.isActive)
+      if (!item) throw new Error('Seleccione una ubicación vigente para ' + key.toUpperCase())
+      ;(patch.route ??= {})[key] = { id: item.id, code: item.code, label: item.value }
+    }
+    if (originRouteDraft.value.incoterm !== originRouteBase.value.incoterm) patch.incoterm = originRouteDraft.value.incoterm
+    if (weightDirty.value) {
+      if (pendingWeightKg.value == null) throw new Error('Indique un peso real válido o conserve el peso anterior.')
+      patch.actualWeightValue = Number(originWeightValue.value)
+      patch.actualWeightUnit = originWeightUnit.value
+    }
     if (Object.keys(patch).length === 1) return
     await operationsApi.updateOriginPlanning(detail.id, patch)
-    if (caseId.value === detail.id) { await load(true); message.value = 'Planificación de Origen actualizada.' }
+    if (caseId.value === detail.id) { await load(true); message.value = 'Datos de Coordinación Origen actualizados.' }
   } catch (cause) {
     if (caseId.value === detail.id) { error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'; if (cause instanceof ApiError && cause.status === 409) originPlanningStale.value = true }
   } finally { originPlanningSaving.value = false }
@@ -814,25 +866,6 @@ function hydrateOriginWeight() {
   originWeightValue.value = String(openingData.value.actualWeightValue ?? '')
   originWeightUnit.value = String(openingData.value.actualWeightUnit ?? 'KG')
   originWeightStale.value = false
-}
-async function confirmOriginWeight() {
-  if (originPlanningDirty.value || originPlanningSaving.value) return
-  const detail = record.value
-  if (!detail || level('COORDINACION_ORIGEN') !== 'EDITABLE' || pendingWeightKg.value == null ||
-      !weightDirty.value || originWeightStale.value || originWeightSaving.value) return
-  originWeightSaving.value = true
-  error.value = ''
-  try {
-    await operationsApi.confirmOriginWeight(detail.id, { expectedVersion: detail.version, value: Number(originWeightValue.value), unit: originWeightUnit.value })
-    if (caseId.value !== detail.id) return
-    await load(true)
-    message.value = 'Peso real confirmado. El peso estimado se conserva.'
-  } catch (cause) {
-    if (caseId.value === detail.id) {
-      error.value = cause instanceof Error ? cause.message : 'No se pudo confirmar el peso.'
-      originWeightStale.value = true
-    }
-  } finally { originWeightSaving.value = false }
 }
 const originStatusChoices = computed(() => {
   const pickup = openingData.value.requiresPickup === true ? [{ label: 'Recolecta de carga', value: 'CARGO_PICKUP' }] : []
@@ -1537,7 +1570,7 @@ async function saveEdit() {
   } finally { saving.value = false }
 }
 async function saveOriginStatus() {
-  if (originPlanningDirty.value || originPlanningSaving.value) return
+  if (originPlanningDirty.value || weightDirty.value || originPlanningSaving.value) return
   if (!record.value || !origin.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || savingOrigin.value) return
   savingOrigin.value = true
   error.value = ''
@@ -1637,6 +1670,10 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   return load(true)
 })
 watch([caseId, () => auth.userId], () => {
+  ++originRouteSequence
+  originRouteCatalogs.value = { pol: [], poe: [], pod: [] }
+  originRouteLoading.value = false
+  originRouteError.value = ''
   ++originCatalogSequence
   originCatalogOptions.value = { whs: [], carrier: [] }
   originCatalogError.value = { whs: '', carrier: '' }
@@ -1649,6 +1686,9 @@ watch([caseId, () => auth.userId], () => {
     originPartyBusy.value[key] = false
   }
 })
+watch([selectedTab, () => record.value?.id], () => {
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && level('COORDINACION_ORIGEN') === 'EDITABLE') void loadOriginRouteCatalogs()
+}, { flush: 'post' })
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value)
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
@@ -2274,19 +2314,25 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         </DhCard>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+      <div v-else :class="selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN' ? 'space-y-4' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div class="space-y-4">
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y datos del embarque" subtitle="Datos vigentes del expediente.">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <DhSelect v-for="key in originRouteKeys" :key="key" :label="originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading || originPlanningSaving" @update:model-value="originRouteDraft[key] = String($event)" />
+              <DhSelect v-model="originRouteDraft.incoterm" label="Incoterm" :options="originIncotermOptions" :disabled="originPlanningSaving" searchable />
+              <div v-for="field in originRouteFields.slice(4)" :key="field.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p></div>
+              <p v-if="originRouteError" role="alert" class="col-span-full text-sm text-[var(--dh-text-muted)]">{{ originRouteError }}</p>
+            </div>
+            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Planificación de transporte" subtitle="Fechas estimadas y referencia operativa de consolidación.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Datos operativos, seguimiento, carga y participantes.">
             <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
                 <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
@@ -2296,12 +2342,12 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                   <p v-if="originPlanning.consolidationNumber !== null" class="text-xs text-[var(--dh-text-muted)]">Número del consolidado: {{ originPlanning.consolidationNumber }}</p>
                   <p v-if="consolidationCatalogError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }}</p>
                 </div>
-                <DhInput v-else-if="originConsolidationApplicable" v-model="originPlanning.consolidationReference" label="Nombre del consolidado" />
+                <DhInput v-else-if="originConsolidationApplicable" v-model="originPlanning.consolidationReference" label="Nombre del consolidado" :disabled="originPlanningSaving" />
               </div>
               <section v-if="originMaritimeProfile" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                 <h3 class="text-sm font-bold">Booking y Shipping Order</h3>
                 <p class="text-xs text-[var(--dh-text-muted)]">El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.</p>
-                <div class="grid gap-3 sm:grid-cols-2">
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhInput v-model="originPlanning.shippingOrderDate" type="date" label="Fecha de Shipping Order" :disabled="originPlanningSaving" />
                   <DhInput v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" :disabled="originPlanningSaving" />
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Fecha de confirmación de booking" :disabled="originPlanningSaving" />
@@ -2310,7 +2356,7 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <template v-if="originMaritimeProfile">
                 <section v-for="group in originGroups" :key="group.title" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                   <h3 class="text-sm font-bold">{{ group.title }}</h3>
-                  <div class="grid gap-3 sm:grid-cols-2">
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <template v-for="field in group.fields" :key="field.key">
                       <DhSelect v-if="field.type === 'flag' || field.type === 'unit' || field.type === 'catalog' || field.type === 'consolidationType'" :label="field.label"
                         :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
@@ -2326,36 +2372,47 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 </section>
                 <section class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                   <h3 class="text-sm font-bold">Participantes del embarque · CRM</h3>
-                  <div v-for="party in originPartyRoles" :key="party.key" class="space-y-2">
-                    <div class="flex flex-wrap items-end gap-2">
-                      <div class="min-w-0 flex-1"><DhInput v-model="originPartyQueries[party.key]" :label="'Buscar ' + party.label" :disabled="originPlanningSaving" /></div>
-                      <DhButton variant="secondary" label="Buscar cuentas" :loading="originPartyBusy[party.key]" :disabled="originPlanningSaving" @click="loadOriginPartyOptions(party.key)" />
+                  <div class="grid gap-3 lg:grid-cols-3">
+                    <div v-for="party in originPartyRoles" :key="party.key" class="space-y-2">
+                      <PricingCrmClientSelect v-for="(id, index) in (party.key === 'shippers' ? [...originDetailsDraft.parties.shippers, ...(originDetailsDraft.parties.shippers.length < 25 ? [''] : [])] : [originDetailsDraft.parties[party.key][0] || ''])"
+                        :key="id || 'new'" :model-value="id" mode="operations" :origin-party-role="party.role"
+                        :label="party.key === 'shippers' && !id && index > 0 ? 'Otro shipper' : party.label" :excluded-ids="originDetailsDraft.parties[party.key]"
+                        :inline-results="true" :disabled="originPlanningSaving" @update:model-value="setOriginParty(party.key, index, $event)" />
                     </div>
-                    <DhMultiSelect :model-value="originDetailsDraft.parties[party.key]" :label="party.label"
-                      :options="originPartyOptions[party.key]" :single="party.key !== 'shippers'" :disabled="originPlanningSaving || originPartyBusy[party.key]"
-                      @update:model-value="selectOriginParties(party.key, $event)" />
-                    <p v-if="originPartyErrors[party.key]" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ originPartyErrors[party.key] }}</p>
                   </div>
                 </section>
                 <section v-if="record?.modalityCode === 'FCL'" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-sm font-bold">Contenedores y marchamos</h3>
-                    <DhButton :icon="Plus" label="Agregar contenedor" variant="secondary" :disabled="originPlanningSaving || originDetailsDraft.equipment.length >= 100" @click="originDetailsDraft.equipment.push(emptyEquipment())" />
+                    <DhBadge variant="neutral">{{ originEquipmentTypes?.length ?? 'Sin cantidad' }} equipos de Aperturas / QUO</DhBadge>
                   </div>
+                  <p v-if="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" role="alert" class="text-sm text-[var(--dh-text-muted)]">La cantidad de equipos de Aperturas no coincide con los registros existentes. Debe conciliarse antes de editar contenedores.</p>
                   <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-                    <div class="grid gap-3 sm:grid-cols-2">
-                      <DhInput v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving" />
-                      <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="originPlanningSaving" />
-                      <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="originPlanningSaving" />
+                    <p class="text-sm font-semibold">Equipo {{ index + 1 }} · {{ originEquipmentTypes?.[index] || 'Sin tipo conciliado' }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <DhInput v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
+                      <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
+                      <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                     </div>
-                    <DhButton variant="secondary" label="Quitar contenedor" :disabled="originPlanningSaving" @click="originDetailsDraft.equipment.splice(index, 1)" />
                   </div>
                 </section>
               </template>
               <p v-if="originPlanningStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice antes de guardar.</p>
-              <div class="flex justify-end"><DhButton :icon="Save" label="Guardar planificación" :loading="originPlanningSaving" :disabled="originPlanningStale || !originPlanningDirty" @click="saveOriginPlanning" /></div>
+              <section class="space-y-3 border-t border-[var(--dh-border)] pt-4">
+                <h3 class="text-sm font-bold">Peso real de la mercancía</h3>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" :disabled="originPlanningSaving" />
+                  <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" :disabled="originPlanningSaving" />
+                  <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
+                </div>
+                <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Días de tránsito: {{ estimatedTransitLabel }}</p>
+              </section>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originPlanningDirty || weightDirty ? 'Cambios pendientes' : 'Datos guardados' }}</p>
+                <DhButton :icon="Save" label="Guardar cambios de Origen" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || (!originPlanningDirty && !weightDirty)" @click="saveOriginPlanning" />
+              </div>
             </div>
-            <div v-else class="grid gap-3 sm:grid-cols-2">
+            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <p>ETD: {{ originPlanningBase.etd || 'Por confirmar' }}</p><p>ETA: {{ originPlanningBase.eta || 'Por confirmar' }}</p>
               <template v-if="originHasShippingReferences"><p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></template>
               <p v-if="originConsolidationApplicable">Consolidado: {{ consolidationName || originPlanningBase.consolidationReference || 'Por confirmar' }}</p>
@@ -2401,8 +2458,8 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
                 <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
                 <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc" class="mt-4 space-y-2">
                   <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
-                  <DhButton :icon="Save" label="Guardar estado de Origen" :loading="savingOrigin"
-                    :disabled="originPlanningDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
+                  <DhButton :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
+                    :disabled="originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
                   <p class="text-xs text-[var(--dh-text-muted)]">La transición a Tránsito requiere confirmación de salida real con evidencia. Este formulario no la simula.</p>
                 </div>
               </div>
@@ -2414,16 +2471,6 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Real (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(confirmedWeightKg) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(weightDifference) }}</p></div>
-            </div>
-            <div v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" class="mt-4 space-y-3">
-              <div class="grid gap-3 sm:grid-cols-2">
-                <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
-                <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" />
-              </div>
-              <p class="text-sm text-[var(--dh-text-muted)]">Equivalencia: {{ amountLabel(pendingWeightKg) }} kg</p>
-              <p v-if="originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Actualice antes de confirmar el peso.</p>
-              <div class="flex justify-end"><DhButton :icon="Save" label="Confirmar peso real" :loading="originWeightSaving"
-                :disabled="originPlanningDirty || originPlanningSaving || originWeightStale || !weightDirty || pendingWeightKg == null" @click="confirmOriginWeight" /></div>
             </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo y tránsito estimado">

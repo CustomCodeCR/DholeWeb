@@ -128,7 +128,7 @@ function clear(){
 }
 function typeSearch(value:string){
   query.value=value
-  if(current.value && value!==current.value.displayName){
+  if(!props.originPartyRole && current.value && value!==current.value.displayName){
     current.value=null
     emit('update:modelValue','')
     emit('selected',null)
