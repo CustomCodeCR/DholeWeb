@@ -322,6 +322,7 @@ export interface OperationsQuoteComparison {
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
+  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; matchesCurrentComparison: boolean } | null
   history: OperationsQuoteDiscrepancyReview[]; canRequest: boolean
   costReferenceRevision?: number | null
   lastReconciledReview?: OperationsQuoteDiscrepancyReview | null

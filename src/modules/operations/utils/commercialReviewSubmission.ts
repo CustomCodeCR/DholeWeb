@@ -3,7 +3,7 @@ import type { OperationsQuoteComparison } from '../services/operationsApi'
 type ReviewResponse = { reviewId: string; status: string; duplicate: boolean }
 type SubmissionResult =
   | { kind: 'aborted' }
-  | { kind: 'changed' | 'blocked' | 'existing' | 'contended'; comparison: OperationsQuoteComparison }
+  | { kind: 'changed' | 'blocked' | 'existing' | 'contended' | 'open'; comparison: OperationsQuoteComparison }
   | { kind: 'sent'; comparison: OperationsQuoteComparison; response: ReviewResponse }
 
 type Dependencies = {
@@ -11,6 +11,21 @@ type Dependencies = {
   read: () => Promise<OperationsQuoteComparison>
   send: (comparison: OperationsQuoteComparison) => Promise<ReviewResponse>
   isConflict: (cause: unknown) => boolean
+  isAlreadyOpen?: (cause: unknown) => boolean
+}
+
+/** Legacy API fallback during coordinated rollout; the new API queries all open reviews. */
+export function activeCommercialReview(comparison: OperationsQuoteComparison | null) {
+  if (!comparison) return null
+  if (comparison.openReview !== undefined) return comparison.openReview
+  const existing = comparison.history.find(review =>
+    review.commercialRevision === comparison.costReferenceRevision &&
+    ['PENDING_PRICING', 'REVIEWING'].includes(review.status))
+  return existing ? {
+    id: existing.id, status: existing.status, requestedAtUtc: existing.requestedAtUtc,
+    commercialRevision: existing.commercialRevision,
+    matchesCurrentComparison: existing.fingerprint === comparison.fingerprint,
+  } : null
 }
 
 /** The server fingerprint covers the quote revision and confirmed differences, not the case version.
@@ -21,6 +36,8 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
     if (!deps.active()) return { kind: 'aborted' }
     const comparison = await deps.read()
     if (!deps.active()) return { kind: 'aborted' }
+    const open = activeCommercialReview(comparison)
+    if (open) return { kind: open.matchesCurrentComparison && comparison.currentReview ? 'existing' : 'open', comparison }
     if (comparison.fingerprint !== original.fingerprint) return { kind: 'changed', comparison }
     if (!comparison.hasSnapshot || !comparison.canRequest || !comparison.rows.some(row => row.status === 'CHANGED'))
       return { kind: 'blocked', comparison }
@@ -30,6 +47,12 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
       const response = await deps.send(comparison)
       return deps.active() ? { kind: 'sent', comparison, response } : { kind: 'aborted' }
     } catch (cause) {
+      if (deps.isAlreadyOpen?.(cause)) {
+        // Never resubmit against a competing open business request.
+        const latest = await deps.read()
+        if (!deps.active()) return { kind: 'aborted' }
+        return { kind: activeCommercialReview(latest) ? 'open' : 'changed', comparison: latest }
+      }
       if (!deps.isConflict(cause)) throw cause
     }
   }
