@@ -39,8 +39,7 @@ function belongsToCountry(port: Port, expected: 'PA' | 'CR'): boolean {
 
 /**
  * ALL IN is a PDF/commercial presentation mode, not an additional charge.
- * Mandatory only for FCL with explicit multimodal routes or a configured final POD outside
- * Panama, independently for each MultiQUO alternative. Legacy export name retained.
+ * Mandatory only for FCL with a multimodal route, independently for each MultiQUO alternative. Legacy export name retained.
  */
 export function shouldUseFclPanamaCostaRicaAllIn(route: {
   modality: string | null | undefined
@@ -56,7 +55,7 @@ export function shouldUseFclPanamaCostaRicaAllIn(route: {
       if (JSON.parse(route.poe.metadataJson)?.multimodalViaPanama === true) return true
     } catch { /* Invalid metadata must not invent a multimodal route. */ }
   }
-  return Boolean(route.pod && (metadataCountryCode(route.pod) || [route.pod.code, route.pod.label, route.pod.value, route.pod.slug].some(value => Boolean(value?.trim()))) && !belongsToCountry(route.pod, 'PA'))
+  return Boolean(belongsToCountry(route.poe, 'PA') && route.pod && (metadataCountryCode(route.pod) || [route.pod.code, route.pod.label, route.pod.value, route.pod.slug].some(value => Boolean(value?.trim()))) && !belongsToCountry(route.pod, 'PA'))
 }
 
 type SavedCommercialRate = Pick<import('@/core/interfaces/pricing').RateDto,
@@ -65,7 +64,8 @@ type SavedCommercialRate = Pick<import('@/core/interfaces/pricing').RateDto,
 
 export function savedRateUsesAllIn(rate: SavedCommercialRate | null | undefined): boolean {
   if (!rate || normalized(rate.shipmentMode).trim() !== 'FCL') return false
-  return Boolean(rate.useAllInPresentation) || shouldUseFclPanamaCostaRicaAllIn({
+  // Historical flags may have been set by the superseded destination-only rule.
+  return shouldUseFclPanamaCostaRicaAllIn({
     modality: null, shipmentMode: rate.shipmentMode,
     poe: { code: rate.poeCode, label: rate.poeName },
     pod: { code: rate.podCode ?? undefined, label: rate.podName ?? undefined },
