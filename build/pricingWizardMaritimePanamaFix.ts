@@ -41,7 +41,7 @@ function patchWizard(source: string) {
   const routeAwareMultimodalDetector = `function isMultimodalViaPanama(item: CatalogItemSelectDto | null | undefined) {
   if (isExplicitMultimodalViaPanama(item)) return true
   if (!item || item.id !== form.destinationId) return false
-  if (form.modality !== 'Maritime' || shipmentModeForApi.value !== 'Fcl') return false
+  if (!['Maritime', 'Multimodal'].includes(String(form.modality)) || shipmentModeForApi.value !== 'Fcl') return false
 
   const pod = findById(catalogs.pod, form.podId)
   return Boolean(isPanamaCatalogItem(item) && pod && !isPanamaCatalogItem(pod))
