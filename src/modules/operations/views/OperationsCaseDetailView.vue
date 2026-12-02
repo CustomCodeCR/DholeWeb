@@ -1709,13 +1709,40 @@ async function refreshCommercialReview() {
   const actor = auth.userId
   requestingReview.value = true
   try {
+    const selected = comparison.value
+    const selectedReview = activeCommercialReview(selected)
+    const active = () => generation === reviewGeneration && !leaving && caseId.value === id &&
+      auth.userId === actor && record.value?.id === id
     const latest = await operationsApi.caseQuoteComparison(id)
-    if (generation !== reviewGeneration || leaving || caseId.value !== id || auth.userId !== actor || record.value?.id !== id) return
+    if (!active()) return
     comparison.value = latest
     reviewDraftChanged.value = false
     reviewFeedback.value = ''
-  } catch {
-    if (generation === reviewGeneration) reviewFeedback.value = 'No se pudo actualizar la revisión comercial. Intente nuevamente.'
+    const open = activeCommercialReview(latest)
+    if (!selectedReview || selectedReview.matchesCurrentComparison || !selected?.canRequest ||
+        !auth.hasScope('operations.cost.read') || !latest.canRequest || !open || open.id !== selectedReview.id ||
+        open.matchesCurrentComparison) return
+    if (latest.fingerprint !== selected.fingerprint) {
+      reviewFeedback.value = 'Las diferencias cambiaron. Revise la comparación y pulse nuevamente para actualizar Pricing.'
+      return
+    }
+    const result = await operationsApi.requestQuoteReview(id, {
+      reviewId: open.id, expectedVersion: latest.version, fingerprint: latest.fingerprint,
+      comment: reviewComment.value.trim(),
+    })
+    if (!active()) return
+    if (result.reviewId !== open.id) throw new Error('Unexpected review identity')
+    reviewComment.value = ''
+    message.value = result.duplicate
+      ? 'La solicitud ya contiene estas diferencias. No se creó otra.'
+      : 'Se registró la actualización de la misma solicitud para envío a Pricing.'
+    const refreshed = await operationsApi.caseQuoteComparison(id)
+    if (active()) comparison.value = refreshed
+  } catch (cause) {
+    if (generation === reviewGeneration) {
+      reviewFeedback.value = 'No se pudo confirmar la actualización de la solicitud. Revise las diferencias e intente nuevamente.'
+      error.value = cause instanceof Error ? cause.message : reviewFeedback.value
+    }
   } finally {
     if (generation === reviewGeneration) requestingReview.value = false
   }
@@ -2408,10 +2435,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(openCommercialReview.requestedAtUtc) }}</span>
               </div>
               <p class="text-sm font-semibold">Ya existe una solicitud abierta en Pricing</p>
-              <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales (incluido el peso, si cambió) no forman parte de la solicitud anterior. No se enviarán como una segunda solicitud mientras la revisión siga abierta.</p>
-              <DhTextarea v-if="reviewComment.trim()" v-model="reviewComment" label="Justificación pendiente de enviar" :disabled="requestingReview" :rows="3" />
+              <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales aún no forman parte de la solicitud abierta. Los usuarios autorizados pueden actualizar la misma solicitud sin crear otra.</p>
+              <DhTextarea v-if="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison" v-model="reviewComment" label="Observación de la actualización (opcional)" :disabled="requestingReview" :rows="3" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
-              <DhButton variant="secondary" size="sm" :icon="RefreshCw" label="Actualizar estado de Pricing" :loading="requestingReview" @click="refreshCommercialReview" />
+              <DhButton variant="secondary" size="sm" :icon="RefreshCw"  :label="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison ? 'Actualizar solicitud en Pricing' : 'Actualizar estado de Pricing'" :loading="requestingReview" :disabled="reviewComment.trim().length > 300" @click="refreshCommercialReview" />
             </div>
             <div v-else-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2"><DhBadge :variant="comparison.currentReview.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'success' : comparison.currentReview.status === 'REJECTED' ? 'danger' : 'warning'">{{ statusLabel(comparison.currentReview.status) }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(comparison.currentReview.requestedAtUtc) }}</span></div>

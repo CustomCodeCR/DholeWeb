@@ -1,3 +1,7 @@
+## [1.185.4] - 2026-12-02 · DH-20261202-OPERATIONS-REVIEW-AMENDMENT
+
+- PATCH candidate: explicitly update the open Pricing request from current verified comparison; reuse DH controls, preserve context and prevent duplicate requests and stale Pricing claims. CI and staging required; do not merge independently.
+
 ## [1.185.3] - 2026-12-02 · DH-20261202-PRICING-LOW-MARGIN-NOTIFICATION-ACL
 
 - PATCH: sincronizar la versión global con DholeSystem por el hotfix de confidencialidad de Pricing. Sin cambios de interfaz, componentes DH ni comportamiento Web.

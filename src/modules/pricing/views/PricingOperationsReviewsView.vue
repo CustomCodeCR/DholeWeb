@@ -102,6 +102,16 @@ async function claimReview() {
       if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
       return
     }
+    if (result.version !== review.version) {
+      await fetchClient('/api/pricing/operations-reviews/' + review.id + '/release',
+        { method: 'POST', body: { token: result.token } }).catch(() => undefined)
+      sessionStorage.removeItem(key)
+      if (generation === claimGeneration) {
+        await load()
+        leaseWarning.value = 'La solicitud cambió. Revise las diferencias actualizadas y vuelva a tomarla.'
+      }
+      return
+    }
     sessionStorage.setItem(key, result.token)
     lease.value = { reviewId: review.id, token: result.token, ownerName: result.ownerName, expiresAtUtc: result.expiresAtUtc }
     leaseClock.value = Date.now()
