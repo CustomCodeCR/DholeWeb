@@ -159,3 +159,16 @@ test('QUO allows authorized pickup cost registration via existing DH controls', 
   assert.match(view, /operationsApi\.savePickupCost/)
   assert.match(api, /commercial\/cost-checks\/pickup/)
 })
+
+
+test('updates the same open request with latest version and rejects a stale claim', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  const inbox = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  assert.match(detail, /Actualizar solicitud en Pricing/)
+  assert.match(detail, /reviewId: open\.id, expectedVersion: latest\.version, fingerprint: latest\.fingerprint/)
+  assert.match(detail, /latest\.fingerprint !== selected\.fingerprint/)
+  assert.match(detail, /result\.reviewId !== open\.id/)
+  assert.match(api, /reviewId\?: string/)
+  assert.match(inbox, /result\.version !== review\.version/)
+})

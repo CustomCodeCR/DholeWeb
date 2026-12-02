@@ -411,7 +411,7 @@ export const operationsApi = {
   retryQuoteReviewDelivery: (id: string, reviewId: string) =>
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review/${reviewId}/retry`, 'POST'),
   caseQuoteComparison: (id: string) => request<OperationsQuoteComparison>(`/api/operations/cases/${id}/commercial/comparison`),
-  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string }) =>
+  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string }) =>
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review`, 'POST', input),
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
