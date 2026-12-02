@@ -56,3 +56,21 @@ test('physical weights survive seller amendment hydration and submission', () =>
   assert.match(plugin, /applyPricingModification/)
   assert.match(plugin, /totalUnitWeight > 0 \? restored : \{\}/)
 })
+
+test('seller quote distinguishes logistics context from the published commercial revision', () => {
+  assert.match(detail, /const sellerFields = computed/)
+  assert.match(detail, /sellerFields\.weight\.value/)
+  assert.match(detail, /sellerFields\.carrier\.value/)
+  assert.match(detail, /referencia logística/)
+  assert.match(detail, /No publicada en esta revisión/)
+  assert.match(detail, /money\(rate.totalSaleAmount, rate\)/)
+})
+test('seller create, edit, duplicate and amendment hydration preserve individual equipment weights', () => {
+  const weights = source('build/pricingFclUnitWeights20261015.ts')
+  for (const flow of ['hydrateSellerRequestEdit', 'hydrateSellerRequestDuplicate', 'hydrateSellerModificationSource'])
+    assert.ok(weights.includes(flow))
+  assert.match(weights, /restoreRequestedFclContainers\(savedEquipment/)
+  assert.match(weights, /restoreRequestedLandContainers\(savedEquipment/)
+  assert.match(weights, /requestedForm\[shipmentModeForApi.value/)
+  assert.match(weights, /Pesos individuales \(kg\)/)
+})
