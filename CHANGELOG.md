@@ -1,3 +1,7 @@
+## [1.172.1] - 2026-12-02
+
+- PATCH: Pricing request dashboard resolves equipment UUIDs using existing land and maritime catalogs; preserves labels and consolidated shipments, hides unresolved IDs. No REST or realtime contract changes.
+
 ## [1.162.5] - 2026-12-01
 
 - Selectively backport hosted Web image build using only public Vite configuration, guarded production deployment, exact artifact checks and SLO telemetry. Preserve production bundle checks and business baseline.

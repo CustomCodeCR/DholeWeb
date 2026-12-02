@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.162.5",
-  "ecosystemVersion": "1.162.5",
-  "releaseId": "DH-20261201-DEPLOY-OPTIMIZATION-MASTER",
-  "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261201-DEPLOY-OPTIMIZATION-MASTER"
+  "version": "1.172.1",
+  "ecosystemVersion": "1.172.1",
+  "releaseId": "DH-20261202-PRICING-EQUIPMENT-LABEL",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261202-PRICING-EQUIPMENT-LABEL"
 }
