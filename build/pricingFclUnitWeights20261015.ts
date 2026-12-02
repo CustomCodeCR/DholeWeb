@@ -144,8 +144,12 @@ function restoreFclUnitWeights(
     && !(restored[value[0]!.containerTypeId] ?? []).some((kg) => kg > 0)) {
     restored[value[0]!.containerTypeId] = [Math.max(0, number(aggregateWeightKg))]
   }
-  fclUnitWeightsKg.value = restored
   const totalUnitWeight = Object.values(restored).flat().reduce((sum, kg) => sum + number(kg), 0)
+  // Legacy zero arrays are placeholders, not an instruction to erase a
+  // previously declared aggregate. Explicit edits still update the total.
+  fclUnitWeightsKg.value = totalUnitWeight > 0 ? restored : {}
+  if (totalUnitWeight <= 0 && number(aggregateWeightKg) > 0)
+    form.cargoWeightKg = Math.max(0, number(aggregateWeightKg))
   if (totalUnitWeight > 0 && (shipmentModeForApi.value === 'Fcl' || shipmentModeForApi.value === 'Ftl'))
     form.cargoWeightKg = totalUnitWeight
 }
