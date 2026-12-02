@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.172.4",
-  "ecosystemVersion": "1.172.4",
-  "releaseId": "DH-20261202-SELLER-COMMERCIAL-CONTEXT-UNIT-WEIGHTS",
+  "version": "1.172.5",
+  "ecosystemVersion": "1.172.5",
+  "releaseId": "DH-20261202-OPERATIONS-REVIEW-VERSION-CONFLICT",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261202-SELLER-COMMERCIAL-CONTEXT-UNIT-WEIGHTS"
+  "businessReleaseId": "DH-20261202-OPERATIONS-REVIEW-VERSION-CONFLICT"
 }

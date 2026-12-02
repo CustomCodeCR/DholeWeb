@@ -1,3 +1,8 @@
+## [1.172.5] - 2026-12-02 · DH-20261202-OPERATIONS-REVIEW-VERSION-CONFLICT
+
+- PATCH: revalidar la comparación comercial antes de enviar, recuperar conflictos de versión con un reintento acotado únicamente si la huella comercial permanece idéntica; conservar justificación y exigir confirmación si cambia la evidencia. No duplicar solicitudes ni modificar la QUO.
+- CI y staging pendientes.
+
 ## [1.172.4] - 2026-12-02 · DH-20261202-SELLER-COMMERCIAL-CONTEXT-UNIT-WEIGHTS
 
 - PATCH: recuperar información logística para Ventas, distinguir fuentes y mantener intactos los importes de la revisión publicada.
