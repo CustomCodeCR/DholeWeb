@@ -18,7 +18,7 @@ function patchWizard(source: string) {
 const panamaProductionNoSearchActive = computed(() =>
   ['Maritime', 'Multimodal'].includes(String(form.modality))
   && shipmentModeForApi.value === 'Fcl'
-  && (isMultimodalViaPanama(selectedDestination.value) || multimodalAllInPresentation.value),
+  && isMultimodalViaPanama(selectedDestination.value),
 )
 
 function panamaProductionFinalDestination() {
