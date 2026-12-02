@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails, originRouteSeed } from '../src/modules/operations/utils/originOperationalFields.ts'
+import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails, originRouteSeed, originShipmentSeed, originShipmentOptions } from '../src/modules/operations/utils/originOperationalFields.ts'
 const fields = (mode, gcf = false, us = false) => originFieldGroups(mode, gcf, us).flatMap(group => group.fields)
 test('fields respect modality and team', () => {
   const fcl = fields('FCL').map(f => f.key), lcl = fields('LCL', true, true).map(f => f.key)
@@ -51,4 +51,11 @@ test('legacy route without IDs and UUID-based Incoterm keep the visible case val
   assert.deepEqual(originRouteSeed(data, labels), { pol: 'saved:pol', poe: 'saved:poe', pod: 'saved:pod', incoterm: 'FOB' })
   assert.equal(originRouteSeed({ ...data, polCatalogId: 'port-id' }, labels).pol, 'port-id')
   assert.equal(originRouteSeed({}, { pol: '', poe: '', pod: '', incoterm: '' }).pol, '')
+})
+
+test('transport and shipment use the same supported combinations as Aperturas', () => {
+  assert.deepEqual(originShipmentOptions('MARITIME').map(x=>x.value), ['FCL','LCL'])
+  assert.deepEqual(originShipmentOptions('ROAD').map(x=>x.value), ['FTL','LTL'])
+  assert.deepEqual(originShipmentOptions('AIR').map(x=>x.value), ['AIR'])
+  assert.deepEqual(originShipmentSeed({shipmentType:'FCL',transportType:'Marítimo',carrierReference:'MAERSK',agentReference:'RS'},'FCL'), {shipmentType:'FCL',transportType:'MARITIME',carrier:'saved:carrier',agent:'saved:agent'})
 })
