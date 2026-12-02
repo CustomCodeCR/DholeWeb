@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups } from '../src/modules/operations/utils/originOperationalFields.ts'
+import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes } from '../src/modules/operations/utils/originOperationalFields.ts'
 const fields = (mode, gcf = false, us = false) => originFieldGroups(mode, gcf, us).flatMap(group => group.fields)
 test('fields respect modality and team', () => {
   const fcl = fields('FCL').map(f => f.key), lcl = fields('LCL', true, true).map(f => f.key)
@@ -19,4 +19,15 @@ test('equipment must have unique numbers', () => {
   const draft = hydrateOriginDetails({ equipment: [{ containerNumber: 'A' }, { containerNumber: 'a' }] })
   assert.throws(() => buildOriginDetailsPatch(draft, base, fields('FCL'), true))
   assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('LCL'), false), {})
+})
+
+test('opening equipment quantity expands to fixed typed rows', () => {
+  const types = openingEquipmentTypes([{ equipmentType: '40HC', quantity: 2 }, { equipmentName: '20GP', quantity: 1 }])
+  assert.deepEqual(types, ['40HC', '40HC', '20GP'])
+  assert.equal(openingEquipmentTypes([{ quantity: 0 }]), null)
+  const base = hydrateOriginDetails(null, 3), next = hydrateOriginDetails(null, 3)
+  next.equipment[0].containerNumber = 'A'
+  assert.equal(buildOriginDetailsPatch(next, base, fields('FCL'), true).equipment.length, 3)
+  next.equipment.pop()
+  assert.throws(() => buildOriginDetailsPatch(next, base, fields('FCL'), true))
 })

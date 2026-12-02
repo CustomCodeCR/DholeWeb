@@ -15,6 +15,7 @@ interface PricingCrmClient {
   executiveName: string
 }
 interface ClientPage {
+  originPartyRole?: string
   items: PricingCrmClient[]
   total: number
   page: number
@@ -28,6 +29,9 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   inlineResults?: boolean
   error?: string
+  label?: string
+  originPartyRole?: 'shipper' | 'consignee' | 'notify'
+  excludedIds?: string[]
 }>(), {sellerUserId:'',initialName:'',disabled:false,inlineResults:false,error:''})
 const emit = defineEmits<{
   'update:modelValue': [id:string]
@@ -53,11 +57,13 @@ async function hydrateLinkedClient(id: string) {
     const params = new URLSearchParams({
       mode: props.mode,
       selectedClientId: id,
+      ...(props.originPartyRole ? { originPartyRole: props.originPartyRole } : {}),
       pageSize: '1',
       ...(props.sellerUserId ? { sellerUserId: props.sellerUserId } : {}),
     })
     const result = await crmRequest<ClientPage>(crmPath('pricing-client-options') + '?' + params)
     if (seq !== linkedClientLookupId || props.modelValue !== id) return
+    if (props.originPartyRole && result.originPartyRole !== props.originPartyRole) throw new Error('Filtro CRM no disponible.')
     const client = result.items.find(item => item.id.toLowerCase() === id.toLowerCase())
     if (!client) {
       failure.value = 'La cuenta vinculada no está disponible en CRM. Revise sus permisos o seleccione una cuenta vigente.'
@@ -82,11 +88,13 @@ async function load(reset=true) {
   try{
     const params=new URLSearchParams({
       mode:props.mode, page:String(page.value),
+      ...(props.originPartyRole ? { originPartyRole: props.originPartyRole } : {}),
       ...(props.sellerUserId?{sellerUserId:props.sellerUserId}:{}),
       ...(query.value.trim()?{q:query.value.trim()}:{}),
     })
     const result=await crmRequest<ClientPage>(crmPath('pricing-client-options')+'?'+params)
     if(seq!==requestId)return
+    if (props.originPartyRole && result.originPartyRole !== props.originPartyRole) throw new Error('Filtro CRM no disponible.')
     items.value=reset?result.items:[...items.value,...result.items.filter(x=>!items.value.some(y=>x.id===y.id))]
     total.value=result.total
   }catch(cause){
@@ -101,7 +109,9 @@ function debounceSearch(){
   if(searchTimer)clearTimeout(searchTimer)
   searchTimer=setTimeout(()=>{void load()},280)
 }
+const visibleItems = computed(() => items.value.filter(item => item.id === props.modelValue || !props.excludedIds?.includes(item.id)))
 function choose(client:PricingCrmClient){
+  if (props.excludedIds?.includes(client.id) && client.id !== props.modelValue) return
   current.value=client
   query.value=client.displayName
   emit('update:modelValue',client.id)
@@ -131,7 +141,7 @@ async function nextPage(){
   page.value++
   await load(false)
 }
-watch(()=>[props.mode,props.sellerUserId] as const,()=>{
+watch(()=>[props.mode,props.sellerUserId,props.originPartyRole] as const,()=>{
   ++requestId
   if(searchTimer)clearTimeout(searchTimer)
   // Restore the saved commercial label even for legacy QUOs without a CRM ID.
@@ -140,7 +150,7 @@ watch(()=>[props.mode,props.sellerUserId] as const,()=>{
   current.value=null
   void load()
 },{immediate:true})
-watch(() => [props.modelValue, props.mode, props.sellerUserId] as const, ([id]) => {
+watch(() => [props.modelValue, props.mode, props.sellerUserId, props.originPartyRole] as const, ([id]) => {
   ++linkedClientLookupId
   if (!id) {
     current.value = null
@@ -172,7 +182,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="relative min-w-0">
     <label class="mb-1.5 block text-xs font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">
-      {{ mode === 'operations' ? 'Cuenta CRM *' : 'Cuenta o prospecto CRM *' }}
+      {{ label || (mode === 'operations' ? 'Cuenta CRM *' : 'Cuenta o prospecto CRM *') }}
     </label>
     <div class="relative">
       <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dh-primary)]"/>
@@ -181,7 +191,7 @@ onBeforeUnmount(() => {
         class="h-11 w-full rounded-[18px] border border-[var(--dh-border)] bg-[var(--dh-input)] pl-10 pr-10 text-sm font-semibold outline-none dh-focus-primary disabled:opacity-60"
         @input="typeSearch(($event.target as HTMLInputElement).value)"
         @focus="open=true;void load()" @keydown.escape="open=false"/>
-      <button v-if="modelValue&&!disabled" type="button" aria-label="Quitar cliente"
+      <button v-if="modelValue&&!disabled" type="button" :aria-label="label ? 'Quitar ' + label : 'Quitar cliente'"
         class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 hover:bg-[var(--dh-card-hover)]"
         @click="clear"><X class="h-4 w-4"/></button>
       <ChevronDown v-else class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dh-text-muted)]"/>
@@ -194,7 +204,7 @@ onBeforeUnmount(() => {
       class="mt-2 w-full overflow-y-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card-solid)] p-1.5 shadow-2xl"
       :class="inlineResults ? 'relative z-10 max-h-60' : 'absolute z-[150] max-h-72'"
     >
-      <button v-for="client in items" :key="client.id" type="button"
+      <button v-for="client in visibleItems" :key="client.id" type="button"
         class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left hover:bg-[var(--dh-card-hover)]"
         @click="choose(client)">
         <span class="min-w-0">
@@ -203,16 +213,16 @@ onBeforeUnmount(() => {
             <span class="shrink-0 rounded-md border border-[var(--dh-border)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">{{client.kind === 'lead' ? 'Prospecto' : 'Cuenta'}}</span>
           </span>
           <span class="block truncate text-xs text-[var(--dh-text-muted)]">
-            {{client.taxId || client.legalName}} · {{client.executiveName}}
+            {{client.taxId || client.legalName}}<template v-if="!originPartyRole"> · {{client.executiveName}}</template>
           </span>
         </span>
         <Check v-if="client.id===modelValue" class="h-4 w-4 shrink-0 text-[var(--dh-primary)]"/>
       </button>
-      <p v-if="loading" class="p-3 text-center text-xs text-[var(--dh-text-muted)]">Buscando clientes…</p>
+      <p v-if="loading" class="p-3 text-center text-xs text-[var(--dh-text-muted)]">Buscando cuentas…</p>
       <p v-else-if="!items.length && !failure" class="p-3 text-center text-xs text-[var(--dh-text-muted)]">No hay cuentas o prospectos disponibles para esta búsqueda.</p>
       <button v-if="canLoadMore && !loading" type="button"
         class="w-full rounded-lg px-3 py-2 text-xs font-bold text-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)]"
-        @click="nextPage">Ver más clientes ({{items.length}} de {{total}})</button>
+        @click="nextPage">Ver más resultados ({{items.length}} de {{total}})</button>
     </div>
   </div>
 </template>

@@ -34,7 +34,18 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
     ]),
   ]
 }
-export function hydrateOriginDetails(raw: unknown): OriginDetailsDraft {
+export function openingEquipmentTypes(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || !raw.length) return null
+  const types: string[] = []
+  for (const row of raw) {
+    const count = Number(row?.quantity)
+    if (!Number.isInteger(count) || count < 1 || types.length + count > 100) return null
+    const type = String(row?.equipmentName || row?.equipmentType || 'Equipo')
+    for (let i = 0; i < count; i++) types.push(type)
+  }
+  return types
+}
+export function hydrateOriginDetails(raw: unknown, expectedCount?: number): OriginDetailsDraft {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const values: Record<string, string> = {}
   for (const [key, value] of Object.entries(source)) if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') values[key] = String(value)
@@ -46,6 +57,9 @@ export function hydrateOriginDetails(raw: unknown): OriginDetailsDraft {
     consignee: typeof source.consignee === 'string' && source.consignee ? [source.consignee] : [],
     notify: typeof source.notify === 'string' && source.notify ? [source.notify] : [],
   }
+  // Never silently truncate legacy rows: mismatches require an explicit correction.
+  if (expectedCount !== undefined && equipment.length < expectedCount)
+    while (equipment.length < expectedCount) equipment.push(emptyEquipment())
   return { values, equipment, parties }
 }
 export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: OriginDetailsDraft, fields: OriginField[], fcl: boolean): Record<string, unknown> {
@@ -69,8 +83,8 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     patch[key] = key === 'shippers' ? next : next[0] || null
   }
   if (fcl && JSON.stringify(current.equipment) !== JSON.stringify(baseline.equipment)) {
-    const numbers = current.equipment.map(row => row.containerNumber.trim().toUpperCase())
-    if (numbers.some(n => !n) || new Set(numbers).size !== numbers.length) throw new Error('Registre números de contenedor únicos.')
+    const numbers = current.equipment.map(row => row.containerNumber.trim().toUpperCase()).filter(Boolean)
+    if (current.equipment.length !== baseline.equipment.length || new Set(numbers).size !== numbers.length) throw new Error('Registre números de contenedor únicos.')
     patch.equipment = current.equipment.map(row => ({ ...row, containerNumber: row.containerNumber.trim(), sealNumber: row.sealNumber.trim() }))
   }
   return patch
