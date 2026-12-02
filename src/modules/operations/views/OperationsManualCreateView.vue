@@ -1722,10 +1722,10 @@ onMounted(async () => {
 
         <DhCard v-show="editingId || activeStep === 1" title="Modalidad y embarque" :icon="Truck" padding="sm">
           <div class="grid gap-4 md:grid-cols-2">
-            <DhSelect data-opening-field="modality" label="Modalidad de transporte" :model-value="form.transportType"
+            <DhSelect label="Modalidad de transporte" data-opening-field="modality" :model-value="form.transportType"
               :options="transportSelectionOptions" placeholder="Seleccionar modalidad"
               @update:model-value="selectTransport(String($event))" />
-            <DhSelect data-opening-field="shipmentType" label="Tipo de embarque" :model-value="effectiveShipment"
+            <DhSelect label="Tipo de embarque" data-opening-field="shipmentType" :model-value="effectiveShipment"
               :options="shipmentOptions" :disabled="!shipmentOptions.length" placeholder="Seleccionar embarque"
               @update:model-value="selectShipment(String($event))" />
           </div>
@@ -1852,17 +1852,17 @@ onMounted(async () => {
             </div>
             <div class="grid gap-4" :class="showPod ? 'md:grid-cols-3' : 'md:grid-cols-2'">
               <div>
-                <PricingLocationSearchSelect data-opening-field="pol" v-if="polOptions.length" v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" search-placeholder="Nombre, código o país…" :options="polOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
+                <PricingLocationSearchSelect v-if="polOptions.length" data-opening-field="pol" v-model="selectedPol" :label="routeTerminal === 'APT' ? 'Aeropuerto de origen / POL' : 'Origen / POL'" placeholder="Buscar ubicación…" search-placeholder="Nombre, código o país…" :options="polOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.pol = '')" />
                 <DhInput data-opening-field="pol" v-else v-model="form.pol" label="Origen / POL" placeholder="Puerto o lugar de origen" />
                 <DhInput v-if="form.pol && !selectedPol && polOptions.length" v-model="form.pol" label="Origen registrado / texto libre" />
               </div>
               <div>
-                <PricingLocationSearchSelect data-opening-field="poe" v-if="poeOptions.length" v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" search-placeholder="Nombre, código o país…" :options="poeOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
+                <PricingLocationSearchSelect v-if="poeOptions.length" data-opening-field="poe" v-model="selectedPoe" :label="routeTerminal === 'APT' ? 'Aeropuerto destino (POE)' : 'Destino (POE)'" placeholder="Buscar ubicación de entrada…" search-placeholder="Nombre, código o país…" :options="poeOptions" :terminal-type="routeTerminal" @update:model-value="!$event && (form.poe = '')" />
                 <DhInput data-opening-field="poe" v-else v-model="form.poe" label="Entrada / POE" placeholder="Puerto de entrada" />
                 <DhInput v-if="form.poe && !selectedPoe && poeOptions.length" v-model="form.poe" label="POE registrado / texto libre"  />
               </div>
               <div v-if="showPod">
-                <PricingLocationSearchSelect data-opening-field="pod" v-if="podOptions.length" v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" search-placeholder="Nombre, código o país…" :options="podOptions" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
+                <PricingLocationSearchSelect v-if="podOptions.length" data-opening-field="pod" v-model="selectedPod" label="Destino final / POD" placeholder="Buscar destino…" search-placeholder="Nombre, código o país…" :options="podOptions" terminal-type="SD" @update:model-value="!$event && (form.pod = '')" />
                 <DhInput data-opening-field="pod" v-else v-model="form.pod" label="Destino final / POD" placeholder="Destino" />
                 <DhInput v-if="form.pod && !selectedPod && podOptions.length" v-model="form.pod" label="POD registrado / texto libre" />
               </div>

@@ -3385,7 +3385,10 @@ function explicitSectionFromName(name = ''): RateSection | null {
   return null
 }
 
-function sectionForDetail(type: CostDetailType, name = ''): RateSection {
+function sectionForDetail(type: CostDetailType, name = '', notes?: string | null): RateSection {
+  const section = /OperationsAdditional:[0-9a-f-]{36}:([a-z_]+)/i.exec(notes || '')?.[1]
+  if (section && ['pickup_origin','origin_charges','international_freight','destination_charges','delivery_destination'].includes(section) &&
+    sectionForManual(section as RateSection) === type) return section as RateSection
   const normalized = normalizeCatalogValue(name)
   const explicitSection = type === 'Freight' ? null : explicitSectionFromName(name)
 
@@ -5353,7 +5356,7 @@ async function hydrateExistingRate() {
       return {
         key: `existing:${detail.id}`,
         detailId: detail.id,
-        section: sectionForDetail(detail.costDetailType, detail.name),
+        section: sectionForDetail(detail.costDetailType, detail.name, detail.notes),
         name: detail.name,
         costDetailType: detail.costDetailType,
         costType: detail.costType,
@@ -5434,7 +5437,7 @@ function applyOperationsCostDraft() {
   for (const change of props.operationsCostDraft) {
     if (change.additional) {
       const extra = change.additional
-      const marker = 'OperationsAdditional:' + change.detailId
+      const marker = 'OperationsAdditional:' + change.detailId + ':' + extra.section
       const existing = rateLines.value.filter(line => line.included && String(line.notes || '').includes(marker))
       const currency = extra.pendingCost ? selectedCurrency.value : catalogs.currencies.find(item => item.id.toLowerCase() === change.currencyId.toLowerCase())
       if (!currency || existing.length > 1) { toastStore.warning('Costo adicional por verificar', extra.name); return }
@@ -5513,7 +5516,7 @@ function operationsKnownChangesMatch() {
   return props.operationsCostDraft.every(change => {
     if (change.additional) {
       const extra = change.additional
-      const matches = rateLines.value.filter(line => line.included && String(line.notes || '').includes('OperationsAdditional:' + change.detailId))
+      const matches = rateLines.value.filter(line => line.included && String(line.notes || '').includes('OperationsAdditional:' + change.detailId + ':' + extra.section))
       const line = matches[0]
       if (matches.length !== 1 || !line || line.name !== extra.name || line.section !== extra.section ||
         effectiveChargeBasisForLine(line) !== extra.chargeBasis || !line.currencyId || quantityForRateLine(line) <= 0 || line.saleAmount <= 0) return false
