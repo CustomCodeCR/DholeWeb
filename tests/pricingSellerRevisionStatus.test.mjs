@@ -50,7 +50,7 @@ test('seller detail keeps published commercial data separate from recovered logi
 })
 test('physical weights survive seller amendment hydration and submission', () => {
   const plugin = source('build/pricingFclUnitWeights20261015.ts')
-  assert.match(plugin, /requestedForm.cargoWeightKg = equipment.reduce/)
+  assert.match(plugin, /requestedForm.cargoWeightKg = rows.flatMap/)
   assert.match(plugin, /hydrateSellerRequestEdit/)
   assert.match(plugin, /hydrateSellerModificationSource/)
   assert.match(plugin, /applyPricingModification/)
