@@ -59,7 +59,7 @@ function openExpiryHistory() {
 }
 
 function requestModification() {
-  if (!rate.value) return
+  if (!rate.value || !canRequestModification.value) return
   if (editableModificationId.value) {
     void router.push({ name: 'pricing-seller-rate-request-edit', params: { requestId: editableModificationId.value } })
     return
@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
         <div data-seller-guide="detail-modify" class="mt-4 flex flex-wrap gap-2">
           <DhButton variant="secondary" label="Historial de vencimientos" @click="openExpiryHistory" />
           <DhButton variant="secondary" label="Descargar cotización PDF" :loading="downloading" :disabled="revisionPending" @click="downloadPdf" />
-          <DhButton v-if="canRequestModification || editableModificationId" :label="editableModificationId ? 'Editar modificación' : pendingModification ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" variant="secondary" :disabled="pendingModification && !editableModificationId" @click="requestModification" />
+          <DhButton v-if="canRequestModification" :label="editableModificationId ? 'Editar modificación' : pendingModification ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" variant="secondary" :disabled="pendingModification && !editableModificationId" @click="requestModification" />
         </div>
         <div v-if="revisionPending || pendingModification" class="mt-3 space-y-1 text-xs font-semibold text-amber-500">
           <p v-if="revisionPending">{{ revisionWorkActive
