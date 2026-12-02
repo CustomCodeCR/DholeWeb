@@ -1,3 +1,7 @@
+## [1.186.0] - 2026-12-02
+
+- Candidate: direct opening validation links to existing authorized editors, single-page existing opening capture, global modification action, FCL-only carrier selector and maritime port handling in manual openings. Existing account and service ownership constraints retained. CI/staging pending.
+
 ## [1.185.4] - 2026-12-02 · DH-20261202-OPERATIONS-REVIEW-AMENDMENT
 
 - PATCH candidate: explicitly update the open Pricing request from current verified comparison; reuse DH controls, preserve context and prevent duplicate requests and stale Pricing claims. CI and staging required; do not merge independently.

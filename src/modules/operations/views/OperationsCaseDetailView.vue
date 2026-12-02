@@ -30,7 +30,7 @@ import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../utils/caseOverview'
-import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
+import { openingFieldLabel, openingStatusLabel, openingStatusVariant, openingCaptureTargets, originCaptureTargets, focusOpeningField } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
@@ -1445,6 +1445,37 @@ function selectCaseTab(key: string) {
   editing.value = false
 }
 const canEditSummary = computed(() => level('RESUMEN') === 'EDITABLE')
+const canEditOrigin = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE')
+function canNavigateOpeningField(code: string) {
+  return (canEditSummary.value && Boolean(openingCaptureTargets[code])) ||
+    (canEditOrigin.value && Boolean(originCaptureTargets[code]))
+}
+async function navigateOpeningField(code: string) {
+  if (!record.value || !canNavigateOpeningField(code)) return
+  if (originPlanningSaving.value || originPlanningDirty.value || weightDirty.value) {
+    error.value = 'Guarde o descarte los cambios pendientes antes de abrir otro campo.'
+    return
+  }
+  const originTarget = originCaptureTargets[code]
+  if (originTarget && canEditOrigin.value) {
+    selectCaseTab('COORDINACION_ORIGEN')
+    if (!originEditing.value) await startOriginEditing()
+    await nextTick()
+    if (!focusOpeningField(originTarget)) error.value = 'El campo no está disponible para la modalidad o etapa actual.'
+    return
+  }
+  if (canEditSummary.value && openingCaptureTargets[code])
+    await router.push({ name: 'operations-case-edit', params: { id: record.value.id }, query: { field: code } })
+}
+function openGlobalCapture() {
+  if (!record.value) return
+  if (originPlanningDirty.value || weightDirty.value || originPlanningSaving.value) {
+    error.value = 'Guarde o descarte los cambios pendientes de Origen.'
+    return
+  }
+  if (canEditSummary.value) void router.push({ name: 'operations-case-edit', params: { id: record.value.id } })
+  else if (canEditOrigin.value) { selectCaseTab('COORDINACION_ORIGEN'); void startOriginEditing() }
+}
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.departmentCode === selectedTab.value))
 const currentTasks = computed(() =>
@@ -1925,9 +1956,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
         <DhButton v-if="collaboration?.writable && managerOptions.length" :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
-        <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
-          <DhButton :icon="Pencil" label="Completar o modificar apertura" />
-        </RouterLink>
+        <DhButton v-if="record && (canEditSummary || canEditOrigin)" :icon="Pencil" label="Modificar trámite" :disabled="loading || originPlanningSaving" @click="openGlobalCapture" />
+        <DhButton v-if="originEditing && canEditOrigin" :icon="Save" label="Finalizar edición de Origen" :loading="originPlanningSaving" @click="finishOriginEditing" />
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
@@ -2067,6 +2097,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         :case-id="record.id"
         :version="record.version"
         :can-edit="canEditSummary"
+        :can-edit-origin="canEditOrigin"
+        @navigate-field="navigateOpeningField"
         @updated="load(true)"
         @approved="leaveApprovedCase"
       />
@@ -2282,6 +2314,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div v-for="field in visibleCompleteness" :key="field.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
                   <div class="min-w-0 flex-1"><p class="text-xs font-medium">{{ field.label }}</p><p v-if="field.reason" class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ field.reason }}</p></div>
                   <DhBadge :variant="openingStatusVariant(field.completionStatus)">{{ openingStatusLabel(field.completionStatus) }}</DhBadge>
+                  <DhButton v-if="field.completionStatus !== 'NO_APLICA' && field.completionStatus !== 'CONFIRMADO' && canNavigateOpeningField(field.fieldCode)" size="sm" variant="secondary" label="Ir al campo" @click="navigateOpeningField(field.fieldCode)" />
                 </div>
                 <p v-if="!visibleCompleteness.length" class="py-3 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
               </div>
@@ -2591,8 +2624,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Datos operativos, seguimiento, carga y participantes.">
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
-                <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
+                <DhInput data-opening-field="etm" v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
+                <DhInput data-opening-field="eta" v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
@@ -2607,7 +2640,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.</p>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhInput v-model="originPlanning.shippingOrderDate" type="date" label="Fecha de Shipping Order" :disabled="originPlanningSaving" />
-                  <DhInput v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" :disabled="originPlanningSaving" />
+                  <DhInput data-opening-field="bookingNumber" v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" :disabled="originPlanningSaving" />
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Fecha de confirmación de booking" :disabled="originPlanningSaving" />
                 </div>
               </section>
@@ -2620,7 +2653,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                         :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
                         :searchable="field.type === 'catalog'" :disabled="originPlanningSaving || originCatalogFieldBusy(field)"
                         @update:model-value="originDetailsDraft.values[field.key] = String($event)" />
-                      <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
+                      <DhInput v-else :data-opening-field="['mblNumber', 'hblNumber', 'blNumber'].includes(field.key) ? 'blNumber' : field.key" :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
                         :min="field.type === 'number' ? 0 : undefined" :step="field.key === 'packageCount' ? 1 : 'any'"
                         :disabled="originPlanningSaving" @update:model-value="originDetailsDraft.values[field.key] = $event" />
@@ -2648,7 +2681,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
                     <p class="text-sm font-semibold">Equipo {{ index + 1 }} · {{ originEquipmentTypes?.[index] || 'Sin tipo conciliado' }}</p>
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      <DhInput v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
+                      <DhInput data-opening-field="containerNumber" v-model="equipment.containerNumber" label="Número de contenedor" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="originPlanningSaving || !originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                     </div>
@@ -2659,7 +2692,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <section class="space-y-3 border-t border-[var(--dh-border)] pt-4">
                 <h3 class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" :disabled="originPlanningSaving" />
+                  <DhInput data-opening-field="actualWeight" v-model="originWeightValue" label="Peso real" type="number" :min="0" :disabled="originPlanningSaving" />
                   <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" :disabled="originPlanningSaving" />
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                 </div>

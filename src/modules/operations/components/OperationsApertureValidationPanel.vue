@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { operationsLabel } from '../utils/caseOverview'
-import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
+import { openingFieldLabel, openingStatusLabel, openingStatusVariant, openingCaptureTargets, originCaptureTargets } from '../utils/openingFieldValidation'
 import { computed, ref, watch } from 'vue'
 import { ShieldCheck, UsersRound, Pencil } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhTextarea } from '@/shared/components/atoms'
@@ -8,8 +8,8 @@ import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness } from '../services/operationsApi'
 
-const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean }>()
-const emit = defineEmits<{ updated: []; approved: [] }>()
+const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; canEditOrigin?: boolean }>()
+const emit = defineEmits<{ updated: []; approved: []; 'navigate-field': [code: string] }>()
 const auth = useAuthStore()
 const canAssign = computed(() => auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage'))
 const pair = ref<ValidationPair | null>(null)
@@ -92,6 +92,7 @@ function label(status: string) { return operationsLabel(status) }
         <div v-for="field in visibleFields" :key="field.fieldCode" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
           <span class="text-xs font-medium">{{ openingFieldLabel(field.fieldCode) }}</span>
           <DhBadge :variant="openingStatusVariant(field.completionStatus)">{{ openingStatusLabel(field.completionStatus) }}</DhBadge>
+          <DhButton v-if="field.completionStatus !== 'NO_APLICA' && field.completionStatus !== 'CONFIRMADO' && ((canEdit && openingCaptureTargets[field.fieldCode]) || (canEditOrigin && originCaptureTargets[field.fieldCode]))" size="sm" variant="secondary" label="Ir al campo" @click="emit('navigate-field', field.fieldCode)" />
         </div>
         <p v-if="!visibleFields.length" class="py-2 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
         </div>
