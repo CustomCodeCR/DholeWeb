@@ -513,6 +513,40 @@ watch(
     '}))',
   ].join('\n'))
 
+  // The seller amendment and edit paths are injected before this plugin.
+  // They must use the same physical equipment distribution as a new request.
+  const modificationForm = '    const requestedForm = JSON.parse(JSON.stringify(form)) as Record<string, unknown>'
+  if (code.includes(modificationForm)) {
+    code = code.replace(modificationForm, modificationForm + '\n' + [
+      '    if (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl") {',
+      '      const rows = shipmentModeForApi.value === "Fcl" ? fclContainerAllocations.value : landEquipmentAllocations.value',
+      '      const equipment = rows.map(row => ({ ...row, unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity) }))',
+      '      requestedForm[shipmentModeForApi.value === "Fcl" ? "fclContainers" : "landContainers"] = equipment',
+      '      requestedForm.cargoWeightKg = equipment.reduce((sum, row) => sum + row.unitWeightsKg.reduce((total, kg) => total + kg, 0), 0)',
+      '    }',
+    ].join('\n'))
+  }
+  const restoreSellerWeights = [
+    '    const weightForm = SELLER_WEIGHT_FORM as Record<string, unknown> | undefined',
+    '    const weightRows = shipmentModeForApi.value === "Fcl" ? weightForm?.fclContainers : weightForm?.landContainers',
+    '    if (Array.isArray(weightRows) && weightRows.length) {',
+    '      restoreFclUnitWeights(weightRows as Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] }>, number(weightForm?.cargoWeightKg))',
+    '    }',
+  ].join('\n')
+  for (const [fn, anchor, formExpression] of [
+    ['hydrateSellerRequestEdit', '    rateRequestPriority.value = request.priority', 'request.payload.form'],
+    ['hydrateSellerModificationSource', '    step.value = 3', 'source.form'],
+    ['applyPricingModification', '  pricingModificationApplied.value = true', 'proposal'],
+  ]) {
+    const start = code.indexOf('async function ' + fn + '() {')
+    if (start < 0) continue
+    const end = code.indexOf('\n}\n', start)
+    const body = code.slice(start, end)
+    if (end < 0 || body.split(anchor).length !== 2) throw new Error('[pricingFclUnitWeights] missing ' + fn + ' weight hydration')
+    code = code.slice(0, start) + body.replace(anchor,
+      restoreSellerWeights.replace('SELLER_WEIGHT_FORM', formExpression) + '\n' + anchor) + code.slice(end)
+  }
+
   // Preserve individual weights for saved rate create/update and request context.
   if (!code.includes('unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity)')) {
     throw new Error('[pricingFclUnitWeights] No se incluyeron los pesos por unidad en el payload.')
