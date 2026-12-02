@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.171.0",
-  "ecosystemVersion": "1.171.0",
-  "releaseId": "DH-20261201-ORIGIN-WORKSPACE-PARITY",
+  "version": "1.171.1",
+  "ecosystemVersion": "1.171.1",
+  "releaseId": "DH-20261201-OPERATIONS-SHARED-READ-EDIT",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261201-ORIGIN-WORKSPACE-PARITY"
+  "businessReleaseId": "DH-20261201-OPERATIONS-SHARED-READ-EDIT"
 }

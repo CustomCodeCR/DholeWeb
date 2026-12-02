@@ -108,3 +108,10 @@ export function hydrateSharedOriginDetails(data: Record<string, unknown>, expect
   const source = Object.fromEntries(sharedKeys.filter(key => Object.hasOwn(data, aliases[key] || key)).map(key => [key, data[aliases[key] || key]]))
   return hydrateOriginDetails(source, expectedCount)
 }
+
+// Legacy routes can have a saved label but no catalog ID. Retain that value until explicitly changed.
+export function originRouteSeed(data: Record<string, unknown>, labels: Record<'pol' | 'poe' | 'pod' | 'incoterm', string>) {
+  const selected = (key: 'pol' | 'poe' | 'pod') => String(data[key + 'CatalogId'] ?? '').trim() || (labels[key].trim() ? 'saved:' + key : '')
+  return { pol: selected('pol'), poe: selected('poe'), pod: selected('pod'),
+    incoterm: labels.incoterm.match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i)?.[0]?.toUpperCase() || '' }
+}
