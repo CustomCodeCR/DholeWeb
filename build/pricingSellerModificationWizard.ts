@@ -478,7 +478,25 @@ watch([pricingModificationWorkItem, editingRate, loadingExistingRate, hydratingE
 watch(() => [step.value, pricingModificationApplied.value, hydratingExistingRate.value,
   catalogs.currencies.length, rateLines.value.map(line => line.key + ':' + line.included).join('|')],
   () => { if (step.value === 7) syncSellerModificationInsurance() }, { flush: 'post' })
-onMounted(() => { void loadPricingModificationWorkItem() })
+onMounted(() => {
+  void loadPricingModificationWorkItem()
+  // Same hydration/draft readiness gate as the seller modification. Wait for
+  // historical evidence and catalog verification before applying it once.
+  let lastOperationsProposal = ''
+  watch(() => [props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft,
+    props.operationsHasWeightChange, props.operationsExpectedCostChanges, editingRate.value?.id,
+    loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, () => {
+    if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
+        !pricingDraftReady.value || pricingDraftRestoring.value ||
+        (props.operationsHasWeightChange && !props.operationsWeightDraft) ||
+        props.operationsExpectedCostChanges !== props.operationsCostDraft.length ||
+        (!props.operationsWeightDraft && !props.operationsCostDraft.length)) return
+    const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft])
+    if (signature === lastOperationsProposal) return
+    lastOperationsProposal = signature
+    applyOperationsCostDraft()
+  }, { immediate: true, flush: 'post' })
+})
 `
 
   code = once(code,
@@ -636,14 +654,17 @@ onMounted(() => { void loadPricingModificationWorkItem() })
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-sm font-black">Preparar la modificación solicitada</p>
-          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Compare los costos originales y solicitados en el resumen anterior.</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los cambios verificados se cargan en el borrador, incluido el peso. Revise los campos pendientes y los rubros recalculados.</p>
         </div>
-        <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || !props.operationsCostDraft.length" @click="applyOperationsCostDraft">
-          {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados y continuar en Pantalla 7' }}
+        <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft)" @click="applyOperationsCostDraft">
+          {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
         </DhButton>
       </div>
       <p class="text-xs text-[var(--dh-text-muted)]">
-        {{ props.operationsCostDraft.length ? 'La carga no guarda la QUO ni modifica los precios de venta.' : 'No hay evidencia suficiente para precargar costos automáticamente. Revise los cambios de forma manual.' }}
+        {{ props.operationsCostDraft.length || props.operationsWeightDraft ? 'La carga no guarda la QUO ni modifica automáticamente los precios de venta existentes.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
+      </p>
+      <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
+        Campos adicionales que requieren revisión manual: {{ props.operationsOtherChanges.join(', ') }}
       </p>
     </section>
     <section v-if="pricingModificationWorkItem" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">

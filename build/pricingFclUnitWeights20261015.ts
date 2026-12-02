@@ -226,6 +226,20 @@ watch(
   if (code.includes('function resetWizard() {'))
     code = code.replace('function resetWizard() {', 'function resetWizard() {\n  fclUnitWeightsKg.value = {}\n  fclWeightEditorOpen.value = {}')
 
+  // Apply Operations' verified aggregate to the physical unit, never fabricate a multi-unit distribution.
+  const operationsWeightAnchor = "  if (shipmentModeForApi.value === 'Fcl' || shipmentModeForApi.value === 'Ftl') return false"
+  if (code.includes(operationsWeightAnchor)) {
+    code = code.replace(operationsWeightAnchor, [
+      "  if (shipmentModeForApi.value === 'Fcl' || shipmentModeForApi.value === 'Ftl') {",
+      "    const allocations = shipmentModeForApi.value === 'Fcl' ? fclContainerAllocations.value : landEquipmentAllocations.value",
+      "    if (allocations.length !== 1 || number(allocations[0]!.quantity) !== 1) return false",
+      "    setFclUnitWeight(allocations[0]!.containerTypeId, 0, change.requestedWeightKg)",
+      "    form.cargoWeightKg = change.requestedWeightKg",
+      "    return true",
+      "  }",
+    ].join('\n'))
+  }
+
   // Pantalla 8 puede guardar directamente una revisión: no admitir unidades sin peso.
   const saveRateAnchor = 'async function saveRate() {'
   if (code.includes(saveRateAnchor))
