@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SellerGuideButton from '@/modules/pricing/components/SellerGuideButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useRoute, useRouter } from 'vue-router'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { callEndpoint } from '@/core/api/callEndpoint'
@@ -25,7 +26,102 @@ const modal = useModalStore()
 const toast = useToastStore()
 
 const rateId = computed(() => String(route.params.rateId || ''))
-const rate = ref<RateDto | null>(null)
+interface SellerLogisticsValues {
+  revisionNumber?: number
+  requestedAtUtc?: string
+  incoterm?: string | null
+  carrierName?: string | null
+  agentName?: string | null
+  weightKg?: number | null
+  packages?: number | null
+  pallets?: number | null
+  volumeCbm?: number | null
+  cargoValue?: number | null
+  description?: string | null
+  observations?: string | null
+  pickupAddress?: string | null
+  deliveryAddress?: string | null
+  cargoReadyDate?: string | null
+  portHandlingMode?: string | null
+  services?: string[]
+}
+type SellerCommercialRate = RateDto & {
+  sellerLogistics?: {
+    originalRequest?: SellerLogisticsValues | null
+    pendingRequest?: SellerLogisticsValues | null
+    currentPricing?: SellerLogisticsValues | null
+  } | null
+  cargoDescription?: string | null
+  commercialServiceNames?: string[]
+}
+const rate = ref<SellerCommercialRate | null>(null)
+const logisticsSources = computed(() => {
+  const data = rate.value?.sellerLogistics
+  return [
+    { title: 'Datos actuales de Pricing', value: data?.currentPricing },
+    { title: 'Modificación solicitada por Ventas', value: data?.pendingRequest },
+    { title: 'Solicitud original de Ventas', value: data?.originalRequest },
+  ].filter((source): source is { title: string; value: SellerLogisticsValues } => !!source.value)
+})
+function logisticsRows(value: SellerLogisticsValues) {
+  const number = (input?: number | null, suffix = '') =>
+    typeof input === 'number' && Number.isFinite(input) && input > 0
+      ? input.toLocaleString('es-CR', { maximumFractionDigits: 3 }) + suffix : null
+  return [
+    { label: 'Incoterm', value: value.incoterm },
+    { label: 'Naviera / transportista', value: value.carrierName },
+    { label: 'Agente', value: value.agentName },
+    { label: 'Peso', value: number(value.weightKg, ' kg') },
+    { label: 'Bultos', value: number(value.packages) },
+    { label: 'Tarimas', value: number(value.pallets) },
+    { label: 'Volumen', value: number(value.volumeCbm, ' CBM') },
+    { label: 'Valor declarado de la carga', value: number(value.cargoValue) },
+    { label: 'Descripción', value: value.description },
+    { label: 'Recolección', value: value.pickupAddress },
+    { label: 'Entrega', value: value.deliveryAddress },
+    { label: 'Carga lista', value: value.cargoReadyDate },
+    { label: 'Muellaje', value: value.portHandlingMode },
+    { label: 'Servicios', value: value.services?.join(', ') },
+    { label: 'Observaciones de Ventas', value: value.observations },
+  ].filter(row => typeof row.value === 'string' && row.value.trim())
+}
+// A missing field on an older issued revision is not the same as a missing
+// field on the associated request. Label every fallback; never overwrite
+// the issued commercial DTO or present a draft value as published.
+function logisticsField(published: string | number | null | undefined,
+  key: 'incoterm' | 'carrierName' | 'agentName' | 'weightKg' | 'packages' | 'volumeCbm',
+  suffix = '') {
+  const display = (value: unknown) => typeof value === 'number'
+    ? Number.isFinite(value) && value > 0 ? value.toLocaleString('es-CR', { maximumFractionDigits: 3 }) + suffix : ''
+    : typeof value === 'string' ? value.trim() : ''
+  const issued = display(published)
+  if (issued) return { value: issued, source: '' }
+  for (const source of logisticsSources.value) {
+    const value = display(source.value[key])
+    if (value) return { value, source: source.title + (source.value.revisionNumber != null ? ' · REV ' + source.value.revisionNumber : '') }
+  }
+  return { value: 'No indicado', source: '' }
+}
+const sellerFields = computed(() => ({
+  incoterm: logisticsField(rate.value?.incotermName || rate.value?.incotermCode, 'incoterm'),
+  carrier: logisticsField(rate.value?.carrierName, 'carrierName'),
+  agent: logisticsField(rate.value?.agentName, 'agentName'),
+  packages: logisticsField(rate.value?.totalPackages, 'packages'),
+  weight: logisticsField(rate.value?.totalWeightKg, 'weightKg', ' kg'),
+  volume: logisticsField(rate.value?.totalVolumeCbm, 'volumeCbm', ' CBM'),
+}))
+const logisticsContextRows = computed(() => logisticsSources.value
+  .map(source => ({ ...source, rows: logisticsRows(source.value) })).filter(source => source.rows.length))
+const publishedCargoRows = computed(() => {
+  const item = rate.value
+  return item ? logisticsRows({
+    pallets: item.totalPallets,
+    cargoValue: item.cargoValue,
+    description: item.cargoDescription,
+    pickupAddress: item.pickupAddress,
+    services: item.commercialServiceNames,
+  }) : []
+})
 const currencies = ref<CatalogItemSelectDto[]>([])
 const loading = ref(false)
 const receiving = ref(false)
@@ -115,7 +211,7 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    rate.value = await callEndpoint<RateDto>({
+    rate.value = await callEndpoint<SellerCommercialRate>({
       method: 'GET',
       path: `/api/pricing/seller-rates/${encodeURIComponent(rateId.value)}`,
       headers: { Accept: 'application/json' },
@@ -220,6 +316,7 @@ function refreshExpiryDecision(event: Event) {
   const detail = (event as CustomEvent<{ notificationType?: string }>).detail
   if (detail?.notificationType?.startsWith('pricing.rate.expired-update.')) void load()
 }
+useRealtimeListRefresh({ prefixes: ['/api/pricing'], refresh: refreshSellerRateOnFocus })
 onMounted(() => {
   window.addEventListener('dhole:notification:received', refreshExpiryDecision)
   void load()
@@ -333,7 +430,8 @@ onBeforeUnmount(() => {
           <div v-if="[1, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
             <p class="text-[11px] font-black uppercase tracking-wider text-[var(--dh-text-muted)]">Identificación y modalidad</p>
             <p class="mt-2 break-words text-sm font-black text-[var(--dh-text)]">{{ rate.quoNumber || rate.rateCode }}</p>
-            <p class="mt-1 text-sm text-[var(--dh-text)]">{{ rate.shipmentMode }} · {{ rate.incotermName || rate.incotermCode || 'Incoterm no indicado' }}</p>
+            <p class="mt-1 text-sm text-[var(--dh-text)]">{{ rate.shipmentMode }} · {{ sellerFields.incoterm.value }}</p>
+            <p v-if="sellerFields.incoterm.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.incoterm.source }} · referencia logística</p>
             <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Revisión {{ rate.revisionNumber || 1 }}</p>
           </div>
           <div v-if="[2, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
@@ -361,9 +459,37 @@ onBeforeUnmount(() => {
           <h3 class="text-sm font-black text-[var(--dh-text)]">Carga y equipo</h3>
           <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold text-[var(--dh-text)]">{{ rate.containerQuantity || 1 }} × {{ rate.containerTypeName || rate.shipmentMode }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Bultos</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalPackages ?? 'No indicado' }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Peso</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalWeightKg == null ? 'No indicado' : `${rate.totalWeightKg} kg` }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Volumen</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalVolumeCbm == null ? 'No indicado' : `${rate.totalVolumeCbm} CBM` }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Bultos</p><p class="font-bold text-[var(--dh-text)]">{{ sellerFields.packages.value }}</p><p v-if="sellerFields.packages.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.packages.source }} · referencia logística</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Peso</p><p class="font-bold text-[var(--dh-text)]">{{ sellerFields.weight.value }}</p><p v-if="sellerFields.weight.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.weight.source }} · referencia logística</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Volumen</p><p class="font-bold text-[var(--dh-text)]">{{ sellerFields.volume.value }}</p><p v-if="sellerFields.volume.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.volume.source }} · referencia logística</p></div>
+          </div>
+        </section>
+
+        <section v-if="[4, 9].includes(activeStep) && publishedCargoRows.length" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
+          <h3 class="text-sm font-black text-[var(--dh-text)]">Información adicional de la revisión publicada</h3>
+          <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div v-for="row in publishedCargoRows" :key="row.label">
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</p>
+              <p class="whitespace-pre-line break-words font-bold text-[var(--dh-text)]">{{ row.value }}</p>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="[4, 6, 9].includes(activeStep) && logisticsContextRows.length" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
+          <h3 class="text-sm font-black text-[var(--dh-text)]">Información logística y solicitudes</h3>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Datos de referencia separados de la revisión comercial enviada. No modifican los precios ni las condiciones publicados.</p>
+          <div v-for="source in logisticsContextRows" :key="source.title" class="mt-4 border-t border-[var(--dh-border)] pt-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="text-sm font-bold text-[var(--dh-text)]">{{ source.title }}</h4>
+              <DhBadge v-if="source.value.revisionNumber != null" :label="'REV ' + source.value.revisionNumber" variant="neutral" />
+              <DhBadge v-if="source.value.revisionNumber != null && source.value.revisionNumber !== rate.revisionNumber" label="No publicada en esta revisión" variant="warning" />
+            </div>
+            <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div v-for="row in source.rows" :key="row.label">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</p>
+                <p class="whitespace-pre-line break-words font-bold text-[var(--dh-text)]">{{ row.value }}</p>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -375,7 +501,10 @@ onBeforeUnmount(() => {
 
         <section v-if="[6, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
           <p class="text-xs font-black uppercase tracking-wider text-[var(--dh-text-muted)]">Proveedor y transporte</p>
-          <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">{{ rate.carrierName || 'Naviera no indicada' }}<span v-if="rate.agentName"> · Agente: {{ rate.agentName }}</span></p>
+          <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">Naviera / transportista: {{ sellerFields.carrier.value }}</p>
+          <p v-if="sellerFields.carrier.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.carrier.source }} · referencia logística</p>
+          <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">Agente: {{ sellerFields.agent.value }}</p>
+          <p v-if="sellerFields.agent.source" class="text-xs text-[var(--dh-text-muted)]">{{ sellerFields.agent.source }} · referencia logística</p>
         </section>
 
         <section v-if="[7, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">

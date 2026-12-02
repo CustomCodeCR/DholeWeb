@@ -144,8 +144,12 @@ function restoreFclUnitWeights(
     && !(restored[value[0]!.containerTypeId] ?? []).some((kg) => kg > 0)) {
     restored[value[0]!.containerTypeId] = [Math.max(0, number(aggregateWeightKg))]
   }
-  fclUnitWeightsKg.value = restored
   const totalUnitWeight = Object.values(restored).flat().reduce((sum, kg) => sum + number(kg), 0)
+  // Legacy zero arrays are placeholders, not an instruction to erase a
+  // previously declared aggregate. Explicit edits still update the total.
+  fclUnitWeightsKg.value = totalUnitWeight > 0 ? restored : {}
+  if (totalUnitWeight <= 0 && number(aggregateWeightKg) > 0)
+    form.cargoWeightKg = Math.max(0, number(aggregateWeightKg))
   if (totalUnitWeight > 0 && (shipmentModeForApi.value === 'Fcl' || shipmentModeForApi.value === 'Ftl'))
     form.cargoWeightKg = totalUnitWeight
 }
@@ -430,6 +434,56 @@ watch(
     + requestHydration.replace(requestHydrationAnchor, requestRestoration)
     + code.slice(requestHydrationEnd)
 
+  // All seller entry points must restore allocation state after the form and
+  // catalog watchers settle; Object.assign alone cannot hydrate separate refs.
+  for (const [functionName, sourceExpression, marker] of [
+    ['hydrateSellerRequestEdit', 'request.payload?.form', '    step.value = 4'],
+    ['hydrateSellerRequestDuplicate', 'original.payload?.form', '    step.value = 4'],
+    ['hydrateSellerModificationSource', 'source.form', '    step.value = 3'],
+  ] as const) {
+    const start = code.indexOf('async function ' + functionName + '() {')
+    const end = code.indexOf('\n}\n', start)
+    if (start < 0 || end < 0) throw new Error('[pricingFclUnitWeights] Missing ' + functionName)
+    const section = code.slice(start, end)
+    if (section.split(marker).length !== 2) throw new Error('[pricingFclUnitWeights] Missing hydration marker ' + functionName)
+    const restore = [
+      '    await nextTick()',
+      '    const savedEquipment = ' + sourceExpression + ' as Record<string, unknown> | undefined',
+      '    if (shipmentModeForApi.value === "Fcl") restoreRequestedFclContainers(savedEquipment?.fclContainers)',
+      '    if (shipmentModeForApi.value === "Ftl") restoreRequestedLandContainers(savedEquipment?.landContainers)',
+      '    await nextTick()',
+      '    const savedUnits = shipmentModeForApi.value === "Fcl" ? savedEquipment?.fclContainers : savedEquipment?.landContainers',
+      '    if (Array.isArray(savedUnits)) restoreFclUnitWeights(savedUnits as Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] }>, number(savedEquipment?.cargoWeightKg))',
+      marker,
+    ].join('\n')
+    code = code.slice(0, start) + section.replace(marker, restore) + code.slice(end)
+  }
+  const previewAnchor = '    const requested = form[key as keyof typeof form]'
+  if (code.split(previewAnchor).length !== 2) throw new Error('[pricingFclUnitWeights] Missing amendment preview')
+  code = code.replace(previewAnchor, previewAnchor + [
+    '',
+    '    if (key === "cargoWeightKg" && (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl")) {',
+    '      const units = shipmentModeForApi.value === "Fcl" ? fclContainerAllocations.value : landEquipmentAllocations.value',
+    '      const beforeRows = source.form[shipmentModeForApi.value === "Fcl" ? "fclContainers" : "landContainers"]',
+    '      const describe = (rows: unknown) => Array.isArray(rows) ? rows.map(row => String(row.containerTypeId) + ": " + (Array.isArray(row.unitWeightsKg) ? row.unitWeightsKg.join(", ") : "")).sort().join("; ") : ""',
+    '      const before = describe(beforeRows)',
+    '      const after = describe(units.map(row => ({ ...row, unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity) })))',
+    '      if (before !== after) return [{ field: "Pesos individuales (kg)", action: "Modificar", original: before || "No indicado", requested: after }]',
+    '    }',
+  ].join('\n'))
+  const modificationForm = '    const requestedForm = JSON.parse(JSON.stringify(form)) as Record<string, unknown>'
+  if (code.split(modificationForm).length !== 2) throw new Error('[pricingFclUnitWeights] Missing modification form')
+  code = code.replace(modificationForm, modificationForm + [
+    '',
+    '    if (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl") {',
+    '      if (fclMissingUnitCount.value > 0) { step.value = 3; toastStore.error("Indique el peso en kg de cada unidad."); return }',
+    '      const units = shipmentModeForApi.value === "Fcl" ? fclContainerAllocations.value : landEquipmentAllocations.value',
+    '      const rows = units.map(row => ({ ...row, unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity) }))',
+    '      requestedForm[shipmentModeForApi.value === "Fcl" ? "fclContainers" : "landContainers"] = rows',
+    '      requestedForm.cargoWeightKg = rows.flatMap(row => row.unitWeightsKg).reduce((sum, kg) => sum + kg, 0)',
+    '    }',
+  ].join('\n'))
+
   // The seller previously could send a positive aggregate with an empty unit
   // weight. Use it only for one container; multiple containers must be explicit.
   const saveRequestAnchor = 'async function saveOpenRequest() {'
@@ -479,6 +533,20 @@ watch(
     '  ...row, unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity),',
     '}))',
   ].join('\n'))
+
+  // Apply the actual proposed equipment weights after Pricing loads the amendment.
+  const applyStart = code.indexOf('async function applyPricingModification() {')
+  const applyEnd = code.indexOf('\n}\n', applyStart)
+  if (applyStart < 0 || applyEnd < 0) throw new Error('[pricingFclUnitWeights] Missing Pricing modification apply')
+  const applyBody = code.slice(applyStart, applyEnd)
+  const applied = '  pricingModificationApplied.value = true'
+  if (applyBody.split(applied).length !== 2) throw new Error('[pricingFclUnitWeights] Missing apply marker')
+  code = code.slice(0, applyStart) + applyBody.replace(applied, [
+    '  const proposedUnits = shipmentModeForApi.value === "Fcl" ? proposal.fclContainers : proposal.landContainers',
+    '  if (Array.isArray(proposedUnits) && proposedUnits.length)',
+    '    restoreFclUnitWeights(proposedUnits as Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] }>, number(proposal.cargoWeightKg))',
+    applied,
+  ].join('\n')) + code.slice(applyEnd)
 
   // Preserve individual weights for saved rate create/update and request context.
   if (!code.includes('unitWeightsKg: fclUnitWeightsFor(row.containerTypeId, row.quantity)')) {
