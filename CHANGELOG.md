@@ -1,3 +1,7 @@
+## [1.185.2] - 2026-12-02
+
+- Synchronize Web and ecosystem versions for mandatory version checks; reconcile Analytics studio with develop, preserving the current direct and multimodal Pricing corrections and Operations fixes. CI and staging pending.
+
 ## [1.172.9] - 2026-12-02 · DH-20261202-ALL-IN-MULTIMODAL-ONLY
 
 - PATCH: exigir POE Panamá y POD distinto de Panamá para ALL IN FCL, sin excepción por modalidad o etiqueta histórica; POE sintético de Panamá conserva la misma condición. CI y staging pendientes.
@@ -10,6 +14,10 @@
 ## [1.172.7] - 2026-12-02 · DH-20261202-OPERATIONS-OPEN-REVIEW
 
 - PATCH: show existing open Pricing review even when new changes alter the commercial fingerprint, avoid duplicate POSTs and refresh on competing-request conflicts; distinguish unsent new differences and retain justification.
+
+## [1.173.0] - 2026-12-02
+
+- Reconcile Analytics dashboard designer, formula builder, shared DH sortable component and i18n with current develop, retaining all concurrent Pricing and Operations fixes and existing build guards. CI and staging pending.
 
 ## [1.172.6] - 2026-12-02 · DH-20261202-OPERATIONS-REALTIME-414
 
