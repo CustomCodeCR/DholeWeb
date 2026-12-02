@@ -142,9 +142,11 @@ test('DH-398: server-applicable Panama land Freight is reconciled on async P7 ar
     '<div>{{ line.name }}</div>',
   ].join('\n')
   const code = patchPricingP7Reconcile391(fixture)
+  assert.match(code, /if \(shipmentModeForApi.value === 'Fcl'\) return isMultimodalViaPanama\(selectedDestination.value\)/)
+  assert.doesNotMatch(code, /if \(multimodalAllInPresentation.value\) return true/)
   assert.match(code, /costResolvedByBackendContext\(cost\)/,
     'only the active request-context applicable master may create CostId-backed freight')
-  assert.match(code, /form\.modality === 'Multimodal' \|\| p7IsPanamaCorridor391\(\)/,
+  assert.match(code, /shipmentModeForApi\.value === 'Fcl' && p7IsPanamaCorridor391\(\)/,
     'Panama road leg is independent from the maritime part of the modality selector')
   assert.match(code, /form\.serviceIds\.join\('\|'\), costs\.value/,
     'watch the resolved server-applicable list, not only initial navigation')
