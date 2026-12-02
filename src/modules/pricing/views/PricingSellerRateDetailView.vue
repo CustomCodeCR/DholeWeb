@@ -32,6 +32,7 @@ const receiving = ref(false)
 const downloading = ref(false)
 const loadError = ref('')
 const pendingModification = ref(false)
+const editableModificationId = ref<string | null>(null)
 const activePricingModification = ref(false)
 const activeStep = ref(9)
 const steps = ['Modalidad', 'Embarque', 'Ruta', 'Carga', 'Tarifa', 'Proveedor', 'Líneas', 'Borrador', 'Vista completa'] as const
@@ -58,7 +59,12 @@ function openExpiryHistory() {
 }
 
 function requestModification() {
-  if (!rate.value || !canRequestModification.value || pendingModification.value) return
+  if (!rate.value) return
+  if (editableModificationId.value) {
+    void router.push({ name: 'pricing-seller-rate-request-edit', params: { requestId: editableModificationId.value } })
+    return
+  }
+  if (!canRequestModification.value || pendingModification.value) return
   const selectedRate = rate.value
   const continueToWizard = () => { void router.push({
     name: 'pricing-seller-rate-request', query: { modifyRateId: selectedRate.id },
@@ -121,6 +127,9 @@ async function load() {
         headers: { Accept: 'application/json' },
       })
       const modificationRequests = unwrapListResponse<{
+        id: string
+        lockedByUserId?: string | null
+        lockExpiresAtUtc?: string | null
         rateId?: string | null
         kind?: string
         status: string
@@ -129,6 +138,9 @@ async function load() {
         payload?: { modification?: { sourceRevisionNumber?: number | null } } | null
       }>(response).filter(request =>
         request.rateId === rateId.value && request.kind === 'Modification')
+      editableModificationId.value = modificationRequests.find(request => request.status === 'Open'
+        && !request.preparedRevisionNumber
+        && !(request.lockExpiresAtUtc && new Date(request.lockExpiresAtUtc).getTime() > Date.now()))?.id ?? null
       activePricingModification.value = modificationRequests.some(request => request.status === 'Open')
       pendingModification.value = modificationRequests.some(request => {
         if (request.status === 'Open') return true
@@ -139,6 +151,7 @@ async function load() {
             Number(request.payload?.modification?.sourceRevisionNumber || 0))
       })
     } catch {
+      editableModificationId.value = null
       activePricingModification.value = false
       pendingModification.value = false
     }
@@ -257,7 +270,7 @@ onBeforeUnmount(() => {
         <div data-seller-guide="detail-modify" class="mt-4 flex flex-wrap gap-2">
           <DhButton variant="secondary" label="Historial de vencimientos" @click="openExpiryHistory" />
           <DhButton variant="secondary" label="Descargar cotización PDF" :loading="downloading" :disabled="revisionPending" @click="downloadPdf" />
-          <DhButton v-if="canRequestModification" :label="pendingModification ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" variant="secondary" :disabled="pendingModification" @click="requestModification" />
+          <DhButton v-if="canRequestModification || editableModificationId" :label="editableModificationId ? 'Editar modificación' : pendingModification ? 'Modificación pendiente' : isSellerRateExpired(rate) ? 'Solicitar actualización' : 'Solicitar modificación'" variant="secondary" :disabled="pendingModification && !editableModificationId" @click="requestModification" />
         </div>
         <div v-if="revisionPending || pendingModification" class="mt-3 space-y-1 text-xs font-semibold text-amber-500">
           <p v-if="revisionPending">{{ revisionWorkActive
