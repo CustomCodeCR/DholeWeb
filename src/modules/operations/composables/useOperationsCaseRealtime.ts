@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
+import { requestOperationsSocketUrl } from '../utils/operationsRealtimeTicket'
 import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason } from '../utils/realtimeReconciler'
 
 /**
@@ -70,12 +71,9 @@ function useOperationsRealtime(
       if (disposed || expected !== generation) return
       if (!token) { schedule(id, expected); return }
       const base = resolveGatewayBaseUrl(import.meta.env.VITE_API_URL) || window.location.origin
-      const url = new URL('/hubs/operations', base)
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-      // Browsers cannot set a Bearer Authorization header on WebSocket.
-      // The Hub explicitly reads access_token only for its authorized path.
-      url.searchParams.set('access_token', token)
-      const ws = new WebSocket(url.toString())
+      const socketUrl = await requestOperationsSocketUrl(base, token)
+      if (disposed || expected !== generation || !canSubscribe()) return
+      const ws = new WebSocket(socketUrl)
       socket = ws
       let buffer = ''
       let handshaken = false

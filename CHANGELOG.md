@@ -1,3 +1,8 @@
+## [1.172.6] - 2026-12-02 · DH-20261202-OPERATIONS-REALTIME-414
+
+- PATCH: Operations requests a short-lived opaque ticket using the bearer header before each WebSocket connection; never includes the full JWT in the URL. Prevents URI-too-long failures for users with large scope sets. Retains the preceding commercial review conflict fix.
+- CI and staging pending.
+
 ## [1.172.5] - 2026-12-02 · DH-20261202-OPERATIONS-REVIEW-VERSION-CONFLICT
 
 - PATCH: revalidar la comparación comercial antes de enviar, recuperar conflictos de versión con un reintento acotado únicamente si la huella comercial permanece idéntica; conservar justificación y exigir confirmación si cambia la evidencia. No duplicar solicitudes ni modificar la QUO.
