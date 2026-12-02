@@ -21,3 +21,17 @@ test('automatic generation uses persisted case fields and never exports arbitrar
   assert.ok(!JSON.stringify(fields).includes('secret'))
   assert.equal(generatedDocumentDepartment('DELIVERY_ORDER','CR'),'COSTA_RICA')
 })
+
+test('documents consume shared operational data, not stale quote labels', () => {
+  const fields = documentCaseFields({pol:'Puerto actual',polName:'Puerto cotizado',departureVessel:'Nave real',equipmentUnits:[{containerNumber:'ABC123',sealNumber:'S1'}],originDetails:{packageCount:5}}, {idtra:'IDTRA1',modalityCode:'FCL'},'Cliente','QUO1')
+  assert.equal(fields.find(x=>x.label==='Origen / POL').value,'Puerto actual')
+  assert.equal(fields.find(x=>x.label==='Barco').value,'Nave real')
+  assert.equal(fields.find(x=>x.label==='Contenedor').value,'Equipo 1: ABC123')
+  assert.equal(fields.find(x=>x.label==='Bultos').value,'5')
+})
+
+test('destination documents follow POD country rather than a fixed country list', () => {
+  assert.equal(generatedDocumentDepartment('ARRIVAL_NOTICE','DE'),'DESTINO_DE')
+  assert.equal(generatedDocumentDepartment('DELIVERY_ORDER','PA'),'PANAMA')
+  assert.equal(generatedDocumentDepartment('DELIVERY_ORDER',null),'DOCUMENTACION')
+})

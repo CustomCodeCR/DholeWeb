@@ -5,6 +5,7 @@ import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
 import { PricingService } from '@/core/services/pricingService'
 import type { OperationsCaseWorkspace } from '../services/operationsApi'
+import { canonicalCaseKeys, sharedOperationalCase } from './originOperationalFields'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const internal = /^[A-Z][A-Z0-9]+-\d{4}-\d+$/i
@@ -37,7 +38,7 @@ export function countryLabel(code: unknown, place: unknown): string {
   return parts.length > 1 ? parts[parts.length - 1]! : ''
 }
 export function mergeCommercialOpening(opening: Record<string, unknown>, summary: Record<string, unknown> | null | undefined, supplemental?: Record<string, unknown>) {
-  const result: Record<string, unknown> = { ...opening }
+  const result: Record<string, unknown> = sharedOperationalCase(opening)
   for (const data of [summary, supplemental]) {
     if (!data) continue
     for (const [key,value] of Object.entries(data)) {
@@ -51,7 +52,7 @@ export function mergeCommercialOpening(opening: Record<string, unknown>, summary
           if (id) documents.set(id.toLowerCase(), { ...documents.get(id.toLowerCase()), ...doc })
         }
         result[key] = [...documents.values()]
-      } else if ((result[key] === null || result[key] === undefined || result[key] === '') && value !== null && value !== undefined && value !== '')
+      } else if (!(canonicalCaseKeys.has(key) && Object.hasOwn(result, key)) && (result[key] === null || result[key] === undefined || result[key] === '') && value !== null && value !== undefined && value !== '')
         result[key] = value
     }
   }

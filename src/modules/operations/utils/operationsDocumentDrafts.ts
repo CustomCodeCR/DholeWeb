@@ -1,3 +1,5 @@
+import { sharedOperationalCase } from './originOperationalFields.ts'
+
 export const draftDocumentTypes = [
   'BOOKING_REQUEST', 'SHIPPING_ORDER', 'SHIPPING_INSTRUCTIONS', 'HBL', 'PACKING_LIST',
   'PRE_ALERT', 'ARRIVAL_NOTICE', 'DELIVERY_ORDER', 'TRANSPORT_INSTRUCTIONS', 'CARGO_MANIFEST',
@@ -11,51 +13,56 @@ export function buildOperationsDocument(title: string, fields: Array<{ label: st
 
 // Explicit allowlist; no UUIDs, internal notes, commercial prices or private data.
 export function documentCaseFields(data: Record<string, unknown>, detail: { idtra: string; modalityCode: string; originCountryCode?: string | null; destinationCountryCode?: string | null }, customer: string, quote: string) {
+  data = sharedOperationalCase(data)
   const display = (value: unknown): string => {
     if (typeof value === 'string') return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim()) ? '' : value.trim()
     if (typeof value === 'number') return Number.isFinite(value) ? String(value) : ''
     if (Array.isArray(value)) return value.map(display).filter(Boolean).join(', ')
     if (value && typeof value === 'object') {
       const row = value as Record<string, unknown>
-      return [row.name ?? row.displayName ?? row.label, row.quantity, row.size ?? row.containerSize, row.type ?? row.containerType].map(display).filter(Boolean).join(' · ')
+      return [row.name ?? row.displayName ?? row.label, row.quantity, row.size ?? row.containerSize, row.equipmentName ?? row.equipmentType ?? row.type ?? row.containerType].map(display).filter(Boolean).join(' · ')
     }
     return ''
   }
   const pick = (...keys: string[]) => keys.map(k => display(data[k])).find(Boolean) || ''
+  const canonical = (key: string, ...fallback: string[]) => Object.hasOwn(data, key) ? display(data[key]) : pick(...fallback)
+  const equipment = Array.isArray(data.equipmentUnits) ? data.equipmentUnits as Record<string, unknown>[] : []
+  const equipmentValues = (key: string) => equipment.map((row, i) => display(row?.[key]) ? 'Equipo ' + (i + 1) + ': ' + display(row[key]) : '').filter(Boolean).join(' · ')
   const measure = (value: string, unit: string) => [value, unit].filter(Boolean).join(' ')
   return [
     { label: 'IDTRA', value: detail.idtra }, { label: 'QUO', value: quote },
     { label: 'Cliente', value: customer || pick('clientName') },
     { label: 'Modalidad', value: detail.modalityCode },
-    { label: 'Origen / POL', value: pick('polName','pol') || detail.originCountryCode || '' },
-    { label: 'Puerto de entrada / POE', value: pick('poeName','poe') },
-    { label: 'Destino / POD', value: pick('podName','pod') || detail.destinationCountryCode || '' },
-    { label: 'Incoterm', value: pick('incotermName','incoterm') },
+    { label: 'Origen / POL', value: canonical('pol','polName') || detail.originCountryCode || '' },
+    { label: 'Puerto de entrada / POE', value: canonical('poe','poeName') },
+    { label: 'Destino / POD', value: canonical('pod','podName') || detail.destinationCountryCode || '' },
+    { label: 'Incoterm', value: canonical('incoterm','incotermName') },
     { label: 'Shipper', value: pick('shipperName','shippers','shipper') },
     { label: 'Consignatario', value: pick('consigneeName','consignee') },
     { label: 'Notify', value: pick('notifyName','notify') },
-    { label: 'Naviera / transportista', value: pick('carrierName','carrier') },
-    { label: 'Agente', value: pick('agentName','agent') },
+    { label: 'Naviera / transportista', value: canonical('carrierReference','carrierName','carrier') },
+    { label: 'Agente', value: canonical('agentReference','agentName','agent') },
     { label: 'Booking', value: pick('bookingNumber','booking') },
     { label: 'HBL', value: pick('hblNumber','hbl') }, { label: 'MBL', value: pick('mblNumber','mbl') },
-    { label: 'Barco', value: pick('vesselName','vessel') }, { label: 'Viaje', value: pick('voyageNumber','voyage') },
-    { label: 'ETD', value: pick('etd','etm') }, { label: 'ETA', value: pick('eta') },
-    { label: 'Contenedor', value: pick('containerNumber','containerNumbers') }, { label: 'Marchamo', value: pick('sealNumber','sealNumbers') },
+    { label: 'Barco', value: canonical('departureVessel','vesselName','vessel') }, { label: 'Viaje', value: canonical('departureVoyage','voyageNumber','voyage') },
+    { label: 'ETD', value: canonical('etm','etd') }, { label: 'ETA', value: pick('eta') },
+    { label: 'Contenedor', value: Object.hasOwn(data, 'equipmentUnits') ? equipmentValues('containerNumber') : pick('containerNumber','containerNumbers') }, { label: 'Marchamo', value: Object.hasOwn(data, 'equipmentUnits') ? equipmentValues('sealNumber') : pick('sealNumber','sealNumbers') },
     { label: 'Equipo', value: pick('equipment') },
     { label: 'Descripción de la carga', value: pick('cargoDescription') }, { label: 'Bultos', value: pick('packageCount') },
     { label: 'Peso real', value: measure(pick('actualWeightValue'),pick('actualWeightUnit')) },
     { label: 'Peso estimado', value: measure(pick('estimatedWeightValue','weightValue'),pick('estimatedWeightUnit','weightUnit')) },
     { label: 'Volumen', value: measure(pick('volumeValue'),pick('volumeUnit')) },
     { label: 'Referencia cliente / PO', value: pick('clientPoReference','quoteReferences') },
-    { label: 'Factura', value: pick('invoiceReference','invoiceNumber') }, { label: 'WHS', value: pick('warehouseName','whsName','whs') },
+    { label: 'Factura', value: pick('invoiceReference','invoiceNumber') }, { label: 'WHS', value: canonical('whsName','warehouseName','whs') },
     { label: 'Consolidado', value: pick('consolidationReference','consolidationNumber') },
     { label: 'Recolecta', value: pick('pickupAddress') }, { label: 'Entrega', value: pick('destinationAddress') },
   ].map(row => ({ ...row, value: row.value || 'No registrado' }))
 }
 export function generatedDocumentDepartment(type: string, destination: string | null | undefined): string {
   if (type === 'ARRIVAL_NOTICE' || type === 'DELIVERY_ORDER') {
-    const areas: Record<string,string> = { CR:'COSTA_RICA',PA:'PANAMA',NI:'DESTINO_NI',HN:'DESTINO_HN',SV:'DESTINO_SV',GT:'DESTINO_GT',US:'DESTINO_US' }
-    return areas[destination || ''] || 'DOCUMENTACION'
+    const code = destination?.trim().toUpperCase() || ''
+    if (!/^[A-Z]{2}$/.test(code)) return 'DOCUMENTACION'
+    return code === 'CR' ? 'COSTA_RICA' : code === 'PA' ? 'PANAMA' : 'DESTINO_' + code
   }
   if (type === 'PRE_ALERT' || type === 'CARGO_MANIFEST') return 'TRANSITO'
   if (type === 'HBL' || type === 'PACKING_LIST') return 'DOCUMENTACION'

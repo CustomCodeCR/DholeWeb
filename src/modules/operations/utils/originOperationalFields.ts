@@ -34,7 +34,18 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
     ]),
   ]
 }
-export function hydrateOriginDetails(raw: unknown): OriginDetailsDraft {
+export function openingEquipmentTypes(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || !raw.length) return null
+  const types: string[] = []
+  for (const row of raw) {
+    const count = Number(row?.quantity)
+    if (!Number.isInteger(count) || count < 1 || types.length + count > 100) return null
+    const type = String(row?.equipmentName || row?.equipmentType || 'Equipo')
+    for (let i = 0; i < count; i++) types.push(type)
+  }
+  return types
+}
+export function hydrateOriginDetails(raw: unknown, expectedCount?: number): OriginDetailsDraft {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const values: Record<string, string> = {}
   for (const [key, value] of Object.entries(source)) if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') values[key] = String(value)
@@ -46,6 +57,9 @@ export function hydrateOriginDetails(raw: unknown): OriginDetailsDraft {
     consignee: typeof source.consignee === 'string' && source.consignee ? [source.consignee] : [],
     notify: typeof source.notify === 'string' && source.notify ? [source.notify] : [],
   }
+  // Never silently truncate legacy rows: mismatches require an explicit correction.
+  if (expectedCount !== undefined && equipment.length < expectedCount)
+    while (equipment.length < expectedCount) equipment.push(emptyEquipment())
   return { values, equipment, parties }
 }
 export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: OriginDetailsDraft, fields: OriginField[], fcl: boolean): Record<string, unknown> {
@@ -69,9 +83,28 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     patch[key] = key === 'shippers' ? next : next[0] || null
   }
   if (fcl && JSON.stringify(current.equipment) !== JSON.stringify(baseline.equipment)) {
-    const numbers = current.equipment.map(row => row.containerNumber.trim().toUpperCase())
-    if (numbers.some(n => !n) || new Set(numbers).size !== numbers.length) throw new Error('Registre números de contenedor únicos.')
+    const numbers = current.equipment.map(row => row.containerNumber.trim().toUpperCase()).filter(Boolean)
+    if (current.equipment.length !== baseline.equipment.length || new Set(numbers).size !== numbers.length) throw new Error('Registre números de contenedor únicos.')
     patch.equipment = current.equipment.map(row => ({ ...row, containerNumber: row.containerNumber.trim(), sealNumber: row.sealNumber.trim() }))
   }
   return patch
+}
+
+// All tabs consume the same operational case. The nested legacy representation
+// is only accepted as a read compatibility projection, never a separate draft store.
+const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
+const sharedKeys = ['cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
+export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','whsName','consolidationId','consolidationNumber','consolidationReference'])
+export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...raw }
+  const legacy = raw.originDetails
+  if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
+    for (const key of sharedKeys) if (Object.hasOwn(legacy, key)) result[aliases[key] || key] = (legacy as Record<string, unknown>)[key]
+  }
+  delete result.originDetails
+  return result
+}
+export function hydrateSharedOriginDetails(data: Record<string, unknown>, expectedCount?: number) {
+  const source = Object.fromEntries(sharedKeys.filter(key => Object.hasOwn(data, aliases[key] || key)).map(key => [key, data[aliases[key] || key]]))
+  return hydrateOriginDetails(source, expectedCount)
 }

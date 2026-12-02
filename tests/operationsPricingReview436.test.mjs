@@ -30,7 +30,9 @@ test('Legacy service request API is retained for compatible callers', () => {
 
 test('Origin actual weight is independently captured and commercial reviews require justification', () => {
   assert.match(detail, /title="Peso de la mercancía"/)
-  assert.match(detail, /operationsApi\.confirmOriginWeight/)
+  assert.match(detail, /operationsApi\.updateOriginPlanning/)
+  assert.match(detail, /patch\.actualWeightValue = Number\(originWeightValue\.value\)/)
+  assert.match(detail, /patch\.actualWeightUnit = originWeightUnit\.value/)
   assert.match(detail, /level\('COORDINACION_ORIGEN'\) === 'EDITABLE'/)
   assert.match(detail, /merged\.actualWeightValue = raw\.actualWeightValue/)
   assert.match(detail, /!reviewComment\.trim\(\)/)

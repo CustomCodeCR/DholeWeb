@@ -1,3 +1,11 @@
+## [1.171.0] - 2026-12-01
+
+- Show a single Destination tab based on the POD; resolve document area labels dynamically by country, preserving existing internal stage identifiers.
+
+- Share the current case data across authorized departments and document generation; prefer canonical operational fields, resolve CRM participants from saved identities, and stop restoring cleared values from the historical QUO.
+
+- Reuse the CRM client search for Origin parties, project fixed container rows from Aperturas or accepted QUO, expose catalog-backed route and Incoterm edits, widen the workspace, and consolidate operational planning and weight saves with debounced autosave.
+
 ## [1.170.0] - 2026-12-01
 
 - Add editable maritime origin facts, cargo details, warehouse references, and multiple containers using existing DH controls and narrow versioned planning updates.
