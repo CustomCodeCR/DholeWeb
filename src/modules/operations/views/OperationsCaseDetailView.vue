@@ -643,9 +643,9 @@ const originRouteFields = computed(() => [
   { label: 'Embarque', value: openingField('shipmentType', openingData.value) },
   { label: 'Modalidad', value: record.value?.modalityCode || '' },
   { label: 'Transporte', value: openingField('transportType', openingData.value) },
-  { label: 'Naviera cotizada', value: openingField('carrierReference', openingData.value) },
-  { label: 'Agente cotizado', value: openingField('agentReference', openingData.value) },
-  ...(record.value?.modalityCode === 'LCL' ? [{ label: 'WHS cotizado', value: openingField('whsName', openingData.value) }] : []),
+  { label: 'Naviera vigente', value: openingField('carrierReference', openingData.value) },
+  { label: 'Agente vigente', value: openingField('agentReference', openingData.value) },
+  ...(record.value?.modalityCode === 'LCL' ? [{ label: 'WHS vigente', value: openingField('whsName', openingData.value) }] : []),
 ])
 const estimatedTransitLabel = computed(() => {
   const duration = originProfileCurrent.value?.estimatedTransit
@@ -708,7 +708,6 @@ const originGroups = computed(() => originMaritimeProfile.value ? originFieldGro
 type OriginPartyOption = { value: string; label: string }
 type OriginPartyResponse = { originPartyRole?: string; items: { id: string; displayName: string; kind: string }[] }
 const originPartyOptions = ref<Record<OriginPartyKey, OriginPartyOption[]>>({ shippers: [], consignee: [], notify: [] })
-const originPartyQueries = ref<Record<OriginPartyKey, string>>({ shippers: '', consignee: '', notify: '' })
 const originPartyErrors = ref<Record<OriginPartyKey, string>>({ shippers: '', consignee: '', notify: '' })
 const originPartyBusy = ref<Record<OriginPartyKey, boolean>>({ shippers: false, consignee: false, notify: false })
 const originPartySequence: Record<OriginPartyKey, number> = { shippers: 0, consignee: 0, notify: 0 }
@@ -1709,7 +1708,6 @@ watch([caseId, () => auth.userId], () => {
   for (const { key } of originPartyRoles) {
     ++originPartySequence[key]
     originPartyOptions.value[key] = []
-    originPartyQueries.value[key] = ''
     originPartyErrors.value[key] = ''
     originPartyBusy.value[key] = false
   }
@@ -1911,6 +1909,46 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
         </template>
       </DhTabs>
 
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN' && selectedTab !== 'QUO' && ['EDITABLE', 'READ_ONLY'].includes(level(selectedTab))" padding="sm" title="Información logística compartida" subtitle="Datos vigentes del mismo expediente · no se vuelven a digitar por departamento.">
+            <div class="mb-4 border-b border-[var(--dh-border)] pb-3">
+              <h4 class="mb-2 text-sm font-semibold">Servicios contratados y operativos</h4>
+              <div class="flex flex-wrap gap-2"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!openingServices.length" class="text-xs text-[var(--dh-text-muted)]">Sin servicios registrados</span></div>
+            </div>
+            <div class="space-y-4">
+              <section v-for="section in openingSections.filter(section => section.rows.length)" :key="section.title">
+                <h4 class="mb-2 text-sm font-bold">{{ section.title }}</h4>
+                <div class="grid gap-x-5 gap-y-1 sm:grid-cols-2 2xl:grid-cols-3">
+                  <div v-for="field in section.rows" :key="field.label" class="min-w-0 border-b border-[var(--dh-border)] py-2">
+                    <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                    <p class="mt-1 break-words text-sm font-semibold">{{ field.value }}</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <div v-if="Array.isArray(openingData.equipment) && openingData.equipment.length" class="mt-4">
+              <h4 class="mb-2 text-sm font-semibold">Equipos</h4>
+              <div v-for="(item, index) in openingData.equipment" :key="index" class="mb-1 rounded-lg bg-[var(--dh-input)] px-3 py-2 text-sm">
+                {{ (item as { quantity: number; equipmentType: string }).quantity }} × {{ (item as { equipmentType: string }).equipmentType }}
+              </div>
+            </div>
+            <div v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" class="mt-4">
+              <h4 class="mb-2 text-sm font-semibold">Contenedores y marchamos</h4>
+              <div v-for="(unit, index) in openingData.equipmentUnits" :key="index" class="mb-1 grid gap-2 rounded-lg bg-[var(--dh-input)] px-3 py-2 text-sm sm:grid-cols-3">
+                <span>Equipo {{ index + 1 }} · {{ readable((unit as Record<string, unknown>).containerNumber) || 'Pendiente' }}</span>
+                <span>Marchamo: {{ readable((unit as Record<string, unknown>).sealNumber) || 'Pendiente' }}</span>
+                <span>Cargue: {{ readable((unit as Record<string, unknown>).equipmentLoadedDate) || 'Pendiente' }}</span>
+              </div>
+            </div>
+            <div v-if="selectedTab === 'RESUMEN'" class="mt-4 border-t border-[var(--dh-border)] pt-3">
+              <h4 class="mb-2 text-sm font-semibold">Documentación ({{ openingDocuments.length }})</h4>
+              <p v-if="!openingDocuments.length" class="text-xs text-[var(--dh-text-muted)]">Sin adjuntos de apertura.</p>
+              <div v-for="document in openingDocuments" :key="document.id" class="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="break-words">{{ document.label }} · {{ document.fileName }}</span>
+                <DhButton v-if="document.storageId" size="sm" variant="secondary" label="Descargar" @click="downloadDocument(document)" />
+              </div>
+              <p v-if="documentError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ documentError }}</p>
+            </div>
+          </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div class="min-w-0 space-y-4">
           <DhCard padding="sm" title="Detalles de la cuenta" subtitle="Información general y contactos operativos de CRM">
@@ -1990,38 +2028,6 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
               <p v-for="(file,index) in item.attachments" :key="index" class="break-all text-xs">{{ file.fileName }}</p>
             </div>
             <p v-if="notificationHistoryTruncated" class="mt-2 text-xs text-[var(--dh-text-muted)]">Confirmaciones limitadas a los últimos 500 registros del trámite.</p>
-          </DhCard>
-          <DhCard padding="sm" title="Información logística" subtitle="Campos de apertura y datos del embarque">
-            <div class="mb-4 border-b border-[var(--dh-border)] pb-3">
-              <h4 class="mb-2 text-sm font-semibold">Servicios contratados y operativos</h4>
-              <div class="flex flex-wrap gap-2"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!openingServices.length" class="text-xs text-[var(--dh-text-muted)]">Sin servicios registrados</span></div>
-            </div>
-            <div class="space-y-4">
-              <section v-for="section in openingSections.filter(section => section.rows.length)" :key="section.title">
-                <h4 class="mb-2 text-sm font-bold">{{ section.title }}</h4>
-                <div class="grid gap-x-5 gap-y-1 sm:grid-cols-2 2xl:grid-cols-3">
-                  <div v-for="field in section.rows" :key="field.label" class="min-w-0 border-b border-[var(--dh-border)] py-2">
-                    <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
-                    <p class="mt-1 break-words text-sm font-semibold">{{ field.value }}</p>
-                  </div>
-                </div>
-              </section>
-            </div>
-            <div v-if="Array.isArray(openingData.equipment) && openingData.equipment.length" class="mt-4">
-              <h4 class="mb-2 text-sm font-semibold">Equipos</h4>
-              <div v-for="(item, index) in openingData.equipment" :key="index" class="mb-1 rounded-lg bg-[var(--dh-input)] px-3 py-2 text-sm">
-                {{ (item as { quantity: number; equipmentType: string }).quantity }} × {{ (item as { equipmentType: string }).equipmentType }}
-              </div>
-            </div>
-            <div class="mt-4 border-t border-[var(--dh-border)] pt-3">
-              <h4 class="mb-2 text-sm font-semibold">Documentación ({{ openingDocuments.length }})</h4>
-              <p v-if="!openingDocuments.length" class="text-xs text-[var(--dh-text-muted)]">Sin adjuntos de apertura.</p>
-              <div v-for="document in openingDocuments" :key="document.id" class="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="break-words">{{ document.label }} · {{ document.fileName }}</span>
-                <DhButton v-if="document.storageId" size="sm" variant="secondary" label="Descargar" @click="downloadDocument(document)" />
-              </div>
-              <p v-if="documentError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ documentError }}</p>
-            </div>
           </DhCard>
           <DhCard padding="sm" title="Departamentos y responsables" subtitle="Etapas, equipos, operativos y validadores del expediente.">
             <div v-for="stage in workspace.stages" :key="stage.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3 last:mb-0">

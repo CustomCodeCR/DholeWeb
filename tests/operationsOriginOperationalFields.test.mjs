@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes } from '../src/modules/operations/utils/originOperationalFields.ts'
+import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails } from '../src/modules/operations/utils/originOperationalFields.ts'
 const fields = (mode, gcf = false, us = false) => originFieldGroups(mode, gcf, us).flatMap(group => group.fields)
 test('fields respect modality and team', () => {
   const fcl = fields('FCL').map(f => f.key), lcl = fields('LCL', true, true).map(f => f.key)
@@ -30,4 +30,17 @@ test('opening equipment quantity expands to fixed typed rows', () => {
   assert.equal(buildOriginDetailsPatch(next, base, fields('FCL'), true).equipment.length, 3)
   next.equipment.pop()
   assert.throws(() => buildOriginDetailsPatch(next, base, fields('FCL'), true))
+})
+
+test('shared case hydration uses the same quantities and values as other teams', () => {
+  const raw = { equipment: [{equipmentType:'40HC',quantity:2}], packageCount: 4, isImo: false, originDetails: { packageCount: 7, imo: true, equipment: [{ containerNumber:'A' }] } }
+  const shared = sharedOperationalCase(raw)
+  assert.equal(shared.packageCount, 7)
+  assert.equal(shared.isImo, true)
+  assert.equal(shared.equipment.length, 1)
+  assert.equal(shared.originDetails, undefined)
+  const draft = hydrateSharedOriginDetails(shared, 2)
+  assert.equal(draft.values.packageCount, '7')
+  assert.equal(draft.equipment.length, 2)
+  assert.equal(draft.equipment[0].containerNumber, 'A')
 })
