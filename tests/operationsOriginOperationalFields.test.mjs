@@ -1,0 +1,22 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups } from '../src/modules/operations/utils/originOperationalFields.ts'
+const fields = (mode, gcf = false, us = false) => originFieldGroups(mode, gcf, us).flatMap(group => group.fields)
+test('fields respect modality and team', () => {
+  const fcl = fields('FCL').map(f => f.key), lcl = fields('LCL', true, true).map(f => f.key)
+  assert.ok(fcl.includes('estimatedLoadingDate')); assert.ok(!fcl.includes('warehouseEntryDate'))
+  assert.ok(lcl.includes('warehouseEntryDate')); assert.ok(!lcl.includes('estimatedLoadingDate'))
+  assert.ok(lcl.includes('tracking')); assert.ok(!fcl.includes('tracking'))
+})
+test('narrow patch preserves false, zero and explicit clear', () => {
+  const base = hydrateOriginDetails({ departureVessel: 'Old', imo: true, packageCount: 2 })
+  const next = hydrateOriginDetails({ departureVessel: '', imo: false, packageCount: 0 })
+  assert.deepEqual(buildOriginDetailsPatch(next, base, fields('FCL'), true), { departureVessel: null, imo: false, packageCount: 0 })
+  assert.deepEqual(buildOriginDetailsPatch(base, base, fields('FCL'), true), {})
+})
+test('equipment must have unique numbers', () => {
+  const base = hydrateOriginDetails(null)
+  const draft = hydrateOriginDetails({ equipment: [{ containerNumber: 'A' }, { containerNumber: 'a' }] })
+  assert.throws(() => buildOriginDetailsPatch(draft, base, fields('FCL'), true))
+  assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('LCL'), false), {})
+})

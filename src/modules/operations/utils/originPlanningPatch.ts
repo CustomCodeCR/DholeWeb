@@ -43,3 +43,19 @@ export function buildOriginPlanningPatch(
   }
   return patch
 }
+
+/** Matches OperationsOriginBookingPolicy.Applies; independent of profile request freshness. */
+export function supportsOriginMaritimeBooking(modality: unknown, transport: unknown): boolean {
+  const mode = typeof modality === 'string' ? modality.trim().toUpperCase() : ''
+  const kind = typeof transport === 'string' ? transport.trim().toUpperCase() : ''
+  return (mode === 'FCL' || mode === 'LCL') && (kind === '' || ['MARITIME', 'SEA', 'OCEAN'].includes(kind))
+}
+
+/** Use persisted codes, not a synthesized localized label from commercial display data. */
+export function supportsPersistedOriginMaritimeBooking(modality: unknown, openingDataJson: string | null | undefined): boolean {
+  try {
+    const raw: unknown = JSON.parse(openingDataJson || '{}')
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+    return supportsOriginMaritimeBooking(modality, (raw as Record<string, unknown>).transportType)
+  } catch { return false }
+}
