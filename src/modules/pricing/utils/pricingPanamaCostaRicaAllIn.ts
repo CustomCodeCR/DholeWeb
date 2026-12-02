@@ -48,14 +48,14 @@ export function shouldUseFclPanamaCostaRicaAllIn(route: {
   pod: Port
 }): boolean {
   if (normalized(route.shipmentMode).trim() !== 'FCL') return false
+  // The legacy synthetic POE represents Panama, never a separate country.
+  // Modality and persisted flags cannot override the country pair.
   const poe = normalized([route.poe?.code, route.poe?.slug, route.poe?.label, route.poe?.value].filter(Boolean).join(' ')).replaceAll('_', ' ')
-  if (normalized(route.modality) === 'MULTIMODAL' || /\bMULTIMODAL\b/.test(poe)) return true
-  if (route.poe?.metadataJson) {
-    try {
-      if (JSON.parse(route.poe.metadataJson)?.multimodalViaPanama === true) return true
-    } catch { /* Invalid metadata must not invent a multimodal route. */ }
-  }
-  return Boolean(belongsToCountry(route.poe, 'PA') && route.pod && (metadataCountryCode(route.pod) || [route.pod.code, route.pod.label, route.pod.value, route.pod.slug].some(value => Boolean(value?.trim()))) && !belongsToCountry(route.pod, 'PA'))
+  const panamaPoe = belongsToCountry(route.poe, 'PA')
+    || (!metadataCountryCode(route.poe) && /\bMULTIMODAL VIA PANAMA\b/.test(poe))
+  return Boolean(panamaPoe && route.pod
+    && (metadataCountryCode(route.pod) || [route.pod.code, route.pod.label, route.pod.value, route.pod.slug].some(value => Boolean(value?.trim())))
+    && !belongsToCountry(route.pod, 'PA'))
 }
 
 type SavedCommercialRate = Pick<import('@/core/interfaces/pricing').RateDto,
