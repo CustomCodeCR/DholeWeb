@@ -1,3 +1,7 @@
+## [1.185.3] - 2026-12-02 · DH-20261202-PRICING-LOW-MARGIN-NOTIFICATION-ACL
+
+- PATCH: sincronizar la versión global con DholeSystem por el hotfix de confidencialidad de Pricing. Sin cambios de interfaz, componentes DH ni comportamiento Web.
+
 ## [1.172.9] - 2026-12-02 · DH-20261202-ALL-IN-MULTIMODAL-ONLY
 
 - PATCH: exigir POE Panamá y POD distinto de Panamá para ALL IN FCL, sin excepción por modalidad o etiqueta histórica; POE sintético de Panamá conserva la misma condición. CI y staging pendientes.
