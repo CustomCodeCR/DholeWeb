@@ -1042,7 +1042,7 @@ const destinationNavigationError = ref(false)
 const destinationStageSections = computed(() => (destinationNavigation.value?.caseId === caseId.value
   ? destinationNavigation.value.destinationStages ?? [] : []).filter(stage =>
   !authorizedDestinations.value.some(section => section.stageId === stage.stageId)))
-const destinationCountryName = (code: string) => new Intl.DisplayNames(['es'], { type: 'region' }).of(code) || code
+const destinationCountryName = (code: string) => new Intl.DisplayNames(['es'], { type: 'region', fallback: 'none' }).of(code) || code
 const legDraft = ref<LegEstimateDraft | null>(null)
 const legSaving = ref(false)
 const legStale = ref(false)
@@ -1185,7 +1185,9 @@ async function registerGeneratedDocument() {
     const fresh = await operationsApi.caseDetail(id)
     if (caseId.value !== id || auth.userId !== actor) return
     if (fresh.version !== documentGeneratedVersion.value) { resetGeneratedFile(); documentGenerateError.value = 'El trámite cambió. Genere el documento nuevamente.'; return }
-    documentUploadOwner.value = generatedDocumentDepartment(documentGenerateType.value, fresh.destinationCountryCode)
+    const department = generatedDocumentDepartment(documentGenerateType.value, fresh.destinationCountryCode)
+    if (!documentOwnerOptions.value.some(option => option.value === department)) throw new Error('El área documental del destino todavía no está disponible. Actualice el expediente.')
+    documentUploadOwner.value = department
     documentUploadType.value = 'GENERATED_' + documentGenerateType.value
     documentUploadFiles.value = [documentGeneratedFile.value]
     resetGeneratedFile()
@@ -2344,6 +2346,10 @@ watch([caseId, () => auth.userId], () => { leaving = false; ++sequence; access.v
       </div>
 
       <div v-else-if="selectedTab === 'DESTINO'" class="space-y-4">
+        <DhCard title="Destino final" subtitle="País determinado por el POD del expediente. Los servicios intermedios solo aparecen cuando existe un tramo operativo autorizado.">
+          <p class="text-sm font-semibold">{{ openingField('pod', openingData) || 'POD por confirmar' }}</p>
+          <p v-if="record.destinationCountryCode" class="text-xs text-[var(--dh-text-muted)]">{{ destinationCountryName(record.destinationCountryCode) }}</p>
+        </DhCard>
         <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="destinationCountryName(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
           <div class="space-y-2">
             <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>

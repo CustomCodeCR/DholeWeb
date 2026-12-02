@@ -60,8 +60,9 @@ export function documentCaseFields(data: Record<string, unknown>, detail: { idtr
 }
 export function generatedDocumentDepartment(type: string, destination: string | null | undefined): string {
   if (type === 'ARRIVAL_NOTICE' || type === 'DELIVERY_ORDER') {
-    const areas: Record<string,string> = { CR:'COSTA_RICA',PA:'PANAMA',NI:'DESTINO_NI',HN:'DESTINO_HN',SV:'DESTINO_SV',GT:'DESTINO_GT',US:'DESTINO_US' }
-    return areas[destination || ''] || 'DOCUMENTACION'
+    const code = destination?.trim().toUpperCase() || ''
+    if (!/^[A-Z]{2}$/.test(code)) return 'DOCUMENTACION'
+    return code === 'CR' ? 'COSTA_RICA' : code === 'PA' ? 'PANAMA' : 'DESTINO_' + code
   }
   if (type === 'PRE_ALERT' || type === 'CARGO_MANIFEST') return 'TRANSITO'
   if (type === 'HBL' || type === 'PACKING_LIST') return 'DOCUMENTACION'
