@@ -1,3 +1,7 @@
+## [1.172.7] - 2026-12-02 · DH-20261202-OPERATIONS-OPEN-REVIEW
+
+- PATCH: show existing open Pricing review even when new changes alter the commercial fingerprint, avoid duplicate POSTs and refresh on competing-request conflicts; distinguish unsent new differences and retain justification.
+
 ## [1.172.6] - 2026-12-02 · DH-20261202-OPERATIONS-REALTIME-414
 
 - PATCH: Operations requests a short-lived opaque ticket using the bearer header before each WebSocket connection; never includes the full JWT in the URL. Prevents URI-too-long failures for users with large scope sets. Retains the preceding commercial review conflict fix.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { submitCommercialReview } from '../src/modules/operations/utils/commercialReviewSubmission.ts'
+import { activeCommercialReview, submitCommercialReview } from '../src/modules/operations/utils/commercialReviewSubmission.ts'
 import type { OperationsQuoteComparison } from '../src/modules/operations/services/operationsApi.ts'
 
 const snapshot = (version: number, fingerprint = 'A'): OperationsQuoteComparison => ({
@@ -68,4 +68,24 @@ test('does not retry unrelated failures', async () => {
   const { deps } = make([snapshot(18)])
   deps.send = async () => { throw new Error('network') }
   await assert.rejects(submitCommercialReview(snapshot(17), deps), /network/)
+})
+
+test('open review with a different fingerprint prevents a second POST and preserves the pending state', async () => {
+  const openReview = { id: 'older-review', status: 'PENDING_PRICING', requestedAtUtc: '2026-12-02', commercialRevision: 2, matchesCurrentComparison: false }
+  const { deps, versions } = make([{ ...snapshot(18, 'B'), openReview }])
+  assert.equal((await submitCommercialReview(snapshot(17), deps)).kind, 'open')
+  assert.deepEqual(versions, [])
+})
+test('already-open race refreshes once without resubmitting', async () => {
+  const openReview = { id: 'older-review', status: 'REVIEWING', requestedAtUtc: '2026-12-02', commercialRevision: 2, matchesCurrentComparison: false }
+  const { deps, versions } = make([snapshot(18), { ...snapshot(19), openReview }], 1)
+  const result = await submitCommercialReview(snapshot(17), { ...deps, isAlreadyOpen: e => e === conflict })
+  assert.equal(result.kind, 'open')
+  assert.deepEqual(versions, [18])
+})
+test('legacy response finds pending review by commercial revision, not fingerprint', () => {
+  const current = { ...snapshot(18), costReferenceRevision: 2, history: [{ id: 'existing', status: 'PENDING_PRICING', commercialRevision: 2, fingerprint: 'OLD' } as NonNullable<OperationsQuoteComparison['currentReview']>] }
+  assert.equal(activeCommercialReview(current)?.id, 'existing')
+  assert.equal(activeCommercialReview(current)?.matchesCurrentComparison, false)
+  assert.equal(activeCommercialReview({ ...current, openReview: null }), null)
 })
