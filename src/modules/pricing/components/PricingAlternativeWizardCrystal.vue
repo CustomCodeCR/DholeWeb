@@ -5432,6 +5432,32 @@ function applyOperationsCostDraft() {
   const matches: { line: RateLine; requested: number }[] = []
   const additions: RateLine[] = []
   for (const change of props.operationsCostDraft) {
+    if (change.additional) {
+      const extra = change.additional
+      const marker = 'OperationsAdditional:' + change.detailId
+      const existing = rateLines.value.filter(line => line.included && String(line.notes || '').includes(marker))
+      const currency = extra.pendingCost ? selectedCurrency.value : catalogs.currencies.find(item => item.id.toLowerCase() === change.currencyId.toLowerCase())
+      if (!currency || existing.length > 1) { toastStore.warning('Costo adicional por verificar', extra.name); return }
+      const section = extra.section as RateSection
+      const line: RateLine = existing[0] ?? {
+        key: 'operations:' + change.detailId, section, name: extra.name, costDetailType: sectionForManual(section),
+        costType: 'Variable', chargeBasis: extra.chargeBasis as ChargeBasis, notes: marker,
+        currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
+        costAmount: 0, saleAmount: 0, included: true, optional: false, manual: true,
+      }
+      const quantity = quantityForRateLine(line)
+      if (quantity <= 0 || line.name !== extra.name || line.section !== section || effectiveChargeBasisForLine(line) !== extra.chargeBasis ||
+        (!extra.pendingCost && line.currencyId.toLowerCase() !== change.currencyId.toLowerCase())) {
+        toastStore.warning('Costo adicional por verificar', extra.name); return
+      }
+      if (!extra.pendingCost) {
+        const unit = Math.round(change.requestedUnitCost / quantity * 10000) / 10000
+        if (!same(unit * quantity, change.requestedUnitCost)) { toastStore.warning('Costo adicional por verificar', extra.name); return }
+        matches.push({ line, requested: unit })
+      }
+      if (!existing.length) additions.push(line)
+      continue
+    }
     if (change.additionalKind) {
       const name = ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso' })[change.additionalKind]
       const section: RateSection = change.additionalKind === 'pickup' ? 'pickup_origin' : 'destination_charges'
@@ -5485,6 +5511,16 @@ function operationsKnownChangesMatch() {
       Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
   if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length) return false
   return props.operationsCostDraft.every(change => {
+    if (change.additional) {
+      const extra = change.additional
+      const matches = rateLines.value.filter(line => line.included && String(line.notes || '').includes('OperationsAdditional:' + change.detailId))
+      const line = matches[0]
+      if (matches.length !== 1 || !line || line.name !== extra.name || line.section !== extra.section ||
+        effectiveChargeBasisForLine(line) !== extra.chargeBasis || !line.currencyId || quantityForRateLine(line) <= 0 || line.saleAmount <= 0) return false
+      return extra.pendingCost ? line.costAmount > 0 :
+        line.currencyId.toLowerCase() === change.currencyId.toLowerCase() &&
+        Math.abs(line.costAmount * quantityForRateLine(line) - change.requestedUnitCost) <= 0.01
+    }
     const matches = rateLines.value.filter(line => line.included && (change.additionalKind ?
       line.section === (change.additionalKind === 'pickup' ? 'pickup_origin' : 'destination_charges') &&
       normalizeCatalogValue(line.name).startsWith(normalizeCatalogValue(({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso' })[change.additionalKind]))
@@ -6316,7 +6352,7 @@ async function retrySavedModificationDelivery() {
 
 async function saveRate() {
   if (!operationsKnownChangesMatch()) {
-    toastStore.warning('Cambios solicitados pendientes', 'El peso o los costos verificados no coinciden con la solicitud de Operations. Revise el borrador antes de guardar.')
+    toastStore.warning('Cambios solicitados pendientes', 'Revise peso, rubros y costos solicitados. Para los rubros nuevos debe completar la venta y, si está pendiente, el costo.')
     return
   }
   if (props.operationsReviewId && !props.operationsLeaseValid) {

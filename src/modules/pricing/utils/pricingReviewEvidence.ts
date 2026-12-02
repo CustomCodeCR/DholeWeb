@@ -12,6 +12,7 @@ export type ReviewChange = {
   unit: string
   quantity: number | null
   supplier: string
+  additional?: { name: string; section: string; chargeBasis: string; pendingCost: boolean; currencyCode: string; totalCost: number | null; reason: string }
 }
 export interface ReviewEvidence { revision: number | null; rows: ReviewChange[]; structured: boolean }
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -28,10 +29,15 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const field = text(raw.Field), label = text(raw.Label)
   const original = text(raw.Quoted), current = text(raw.Current)
   const detail = field.startsWith('cost:') ? /^(.*) \(diferencia ([+-]?[\d.]+); motivo: ([\s\S]*)\)$/.exec(current) : null
-  return { field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
-    original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
-    currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
-    unit: text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }
+  const extra = record(raw.Additional)
+  const additional = text(extra.Name) && text(extra.Section) && text(extra.ChargeBasis) && typeof extra.PendingCost === 'boolean' ? {
+    name: text(extra.Name), section: text(extra.Section), chargeBasis: text(extra.ChargeBasis), pendingCost: extra.PendingCost,
+    currencyCode: text(extra.CurrencyCode), totalCost: typeof extra.TotalCost === 'number' ? extra.TotalCost : null, reason: text(extra.Reason)
+  } : undefined
+  return { field, label, additional, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
+    original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: additional?.reason || detail?.[3] || '',
+    currencyCode: additional?.currencyCode || text(cost.CurrencyCode) || text(cost.CurrencyName), category: additional?.section || text(cost.CostDetailType),
+    unit: additional?.chargeBasis || text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }
 }
 export function parseReviewEvidence(json: string | null | undefined): ReviewEvidence {
   try {
@@ -160,6 +166,7 @@ export function operationsHandoffReference(
 export type OperationsCostDraftChange = {
   detailId: string; currencyId: string; quantity: number; originalUnitCost: number; requestedUnitCost: number
   additionalKind?: 'pickup' | 'redestino' | 'anticipado' | 'overweight'; currencyIso?: string
+  additional?: NonNullable<ReviewChange['additional']>
 }
 // Only apply an entire cost-only proposal verified against its exact original revision.
 export function buildOperationsCostDraft(
@@ -180,6 +187,18 @@ export function buildOperationsCostDraft(
     const result: OperationsCostDraftChange[] = []
     for (const row of rows) {
       const detailId = row.field.startsWith('cost:') ? row.field.slice(5) : ''
+      if (row.additional) {
+        const extra = row.additional
+        if (!isUuid(detailId) || row.action !== 'Agregar' || details.some(d => text(d.Id).toLowerCase() === detailId.toLowerCase()) ||
+          result.some(x => x.detailId === detailId) || !['pickup_origin','origin_charges','international_freight','destination_charges','delivery_destination'].includes(extra.section) ||
+          !['PerShipment','PerService','PerContainer','PerTruck','PerTeu','PerPickup','PerCbm','PerChargeableCbm','PerCft','PerChargeableCft','PerKg','PerLb','Per100Kg','PerTon','PerPallet','PerPackage','PerDocument'].includes(extra.chargeBasis)) return []
+        const currencies = Object.entries(labels).filter(([id, value]) => isUuid(id) && value === extra.currencyCode)
+        if (extra.pendingCost ? (extra.totalCost !== null || !!extra.currencyCode) :
+          (currencies.length !== 1 || extra.totalCost === null || !Number.isFinite(extra.totalCost) || extra.totalCost <= 0 || Number(row.difference) !== extra.totalCost)) return []
+        result.push({ detailId, currencyId: extra.pendingCost ? '' : currencies[0]![0], currencyIso: extra.currencyCode,
+          quantity: 1, originalUnitCost: 0, requestedUnitCost: extra.totalCost ?? 0, additional: extra })
+        continue
+      }
       const extraKind = /^(pickup|redestino|anticipado|overweight):unquoted$/.exec(detailId)?.[1] as OperationsCostDraftChange['additionalKind']
       if (extraKind && row.action === 'Agregar') {
         const match = /^([A-Z]{3})\s+(\d+(?:\.\d+)?)$/.exec(row.requested)

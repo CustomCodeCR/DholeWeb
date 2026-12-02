@@ -123,3 +123,19 @@ test('Operations additional costs use verified active currency and preserve the 
   assert.equal(draft[0].requestedUnitCost, 80)
   assert.equal(draft[0].additionalKind, 'redestino')
 })
+
+test('generic Operations additional charge keeps arbitrary name, stage, basis and unknown cost', async () => {
+  const { buildOperationsCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const extraId = 'c7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{revisionNumber: 1, snapshotJson: JSON.stringify({Id:rateId, RevisionNumber:1, Details:[]})}]
+  const rows = parseReviewEvidence(JSON.stringify({schemaVersion:1, commercialRevision:1, rows:[{
+    Field:'cost:'+extraId, Label:'Costo · Picking e inventario', Quoted:null, Current:'Pendiente de costo en Pricing', Status:'CHANGED',
+    Additional:{Name:'Picking e inventario',Section:'origin_charges',ChargeBasis:'PerPackage',PendingCost:true,CurrencyCode:null,TotalCost:null,Reason:'Sin costo confirmado'}
+  }]})).rows
+  const draft = buildOperationsCostDraft(rows,revisions,1,rateId,{})
+  assert.equal(draft.length,1)
+  assert.equal(draft[0].additional.name,'Picking e inventario')
+  assert.equal(draft[0].additional.pendingCost,true)
+  assert.equal(draft[0].additional.totalCost,null)
+})

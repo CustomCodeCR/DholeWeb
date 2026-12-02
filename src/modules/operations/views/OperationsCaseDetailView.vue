@@ -375,11 +375,20 @@ const checkActual = ref('')
 const checkReason = ref('')
 const pickupOpen = ref(false)
 const additionalKind = ref<import('../services/operationsApi').OperationsAdditionalCostKind>('pickup')
-const additionalLabel = computed(() => ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso' })[additionalKind.value])
+const additionalLabel = computed(() => ({ pickup: 'Recolecta', redestino: 'Redestino', anticipado: 'Anticipado', overweight: 'Sobrepeso', custom: 'Rubro adicional' })[additionalKind.value])
+const additionalId = ref('')
+const additionalName = ref('')
+const additionalSection = ref('')
+const additionalChargeBasis = ref('PerShipment')
+const pickupCostMode = ref('known')
+const sectionLabels: Record<string, string> = { pickup_origin: 'Recolecta', origin_charges: 'Cargos en origen', international_freight: 'Flete internacional', destination_charges: 'Cargos en destino', delivery_destination: 'Entrega' }
+const chargeBasisLabels: Record<string, string> = { PerShipment: 'Por embarque', PerService: 'Por servicio', PerContainer: 'Por contenedor', PerTruck: 'Por camión', PerTeu: 'Por TEU', PerPickup: 'Por recolecta', PerCbm: 'Por CBM', PerChargeableCbm: 'Por CBM facturable', PerCft: 'Por CFT', PerChargeableCft: 'Por CFT facturable', PerKg: 'Por kg', PerLb: 'Por lb', Per100Kg: 'Por 100 kg', PerTon: 'Por tonelada', PerPallet: 'Por tarima', PerPackage: 'Por bulto', PerDocument: 'Por documento' }
+const sectionOptions = computed(() => (costChecks.value?.allowedSections || []).map(value => ({ value, label: sectionLabels[value] || value })))
+const additionalBasisOptions = computed(() => (costChecks.value?.manualChargeBases || []).map(value => ({ value, label: chargeBasisLabels[value] || value })))
 const additionalRows = computed(() => costChecks.value?.additional ?? (costChecks.value?.canAddPickup || costChecks.value?.pickup ? [{
   kind: 'pickup' as const, label: 'Recolecta', canEdit: !!costChecks.value.canAddPickup,
   amount: costChecks.value.pickup?.amount ?? null, currencyCode: costChecks.value.pickup?.currencyCode ?? null,
-  reason: costChecks.value.pickup?.reason ?? null
+  reason: costChecks.value.pickup?.reason ?? null, pendingCost: false
 }] : []))
 const pickupAmount = ref('')
 const pickupCurrency = ref('')
@@ -389,18 +398,27 @@ const pickupError = ref('')
 const pickupCurrencies = ref<{ label: string; value: string }[]>([])
 const pickupDraft = ref<{ caseId: string; snapshotId: string; commercialRevision: number; expectedVersion: number } | null>(null)
 const numericPickupAmount = computed(() => pickupAmount.value.trim() ? Number(pickupAmount.value.trim().replace(',', '.')) : NaN)
-const pickupValid = computed(() => !!pickupDraft.value && Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
-  numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value) &&
+const pickupValid = computed(() => !!pickupDraft.value &&
+  (pickupCostMode.value === 'pending' || (Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
+  numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value))) &&
+  (additionalKind.value !== 'custom' || (!!additionalName.value.trim() && additionalName.value.trim().length <= 200 &&
+    sectionOptions.value.some(x => x.value === additionalSection.value) && additionalBasisOptions.value.some(x => x.value === additionalChargeBasis.value))) &&
   !!pickupReason.value.trim() && pickupReason.value.trim().length <= 1000)
-async function openPickupCost(kind: import('../services/operationsApi').OperationsAdditionalCostKind = 'pickup') {
+async function openPickupCost(kind: import('../services/operationsApi').OperationsAdditionalCostKind = 'pickup', charge?: import('../services/operationsApi').OperationsRequestedCharge) {
   const detail = record.value, context = costChecks.value
-  const additional = additionalRows.value.find(row => row.kind === kind && row.canEdit)
-  if (!detail || !additional || !context?.snapshotId || context.commercialRevision == null || pickupBusy.value) return
+  const additional = kind === 'custom' ? charge : additionalRows.value.find(row => row.kind === kind && row.canEdit)
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || pickupBusy.value ||
+    (kind === 'custom' ? (!sectionOptions.value.length || (charge && !charge.canEdit)) : !additional)) return
   additionalKind.value = kind
+  additionalId.value = kind === 'custom' ? charge?.id || crypto.randomUUID() : ''
+  additionalName.value = charge?.name || ''
+  additionalSection.value = charge?.section || sectionOptions.value[0]?.value || ''
+  additionalChargeBasis.value = charge?.chargeBasis || 'PerShipment'
+  pickupCostMode.value = additional?.pendingCost ? 'pending' : 'known'
   pickupDraft.value = { caseId: detail.id, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version }
-  pickupAmount.value = additional.amount == null ? '' : String(additional.amount)
-  pickupCurrency.value = additional.currencyCode || ''
-  pickupReason.value = additional.reason || ''
+  pickupAmount.value = additional?.amount == null ? '' : String(additional.amount)
+  pickupCurrency.value = additional?.currencyCode || ''
+  pickupReason.value = additional?.reason || ''
   pickupError.value = ''; pickupOpen.value = true
   pickupCurrencies.value = []
   try {
@@ -419,8 +437,10 @@ async function savePickupCost() {
   pickupBusy.value = true; pickupError.value = ''
   try {
     await operationsApi.savePickupCost(draft.caseId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
-      commercialRevision: draft.commercialRevision, amount: numericPickupAmount.value, currencyCode: pickupCurrency.value,
-      reason: pickupReason.value.trim() }, additionalKind.value)
+      commercialRevision: draft.commercialRevision, amount: pickupCostMode.value === 'pending' ? 0 : numericPickupAmount.value,
+      currencyCode: pickupCostMode.value === 'pending' ? '' : pickupCurrency.value, pendingCost: pickupCostMode.value === 'pending',
+      reason: pickupReason.value.trim(), ...(additionalKind.value === 'custom' ? { additionalId: additionalId.value, name: additionalName.value.trim(),
+        section: additionalSection.value, chargeBasis: additionalChargeBasis.value } : {}) }, additionalKind.value)
     if (caseId.value !== draft.caseId) return
     pickupOpen.value = false; pickupDraft.value = null
     await load(true)
@@ -1973,8 +1993,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
     <DhModal :open="pickupOpen" :title="'Costo · ' + additionalLabel" @close="!pickupBusy && (pickupOpen = false)">
       <div class="space-y-3">
         <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real que no está incluido en la QUO. Pricing recibirá el importe como rubro adicional para establecer la venta.</p>
-        <DhInput v-model="pickupAmount" label="Costo total del rubro" />
-        <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
+        <template v-if="additionalKind === 'custom'">
+          <DhInput v-model="additionalName" label="Nombre del rubro o servicio" placeholder="Ej. Picking, embalaje, inventario, flete, entrega..." />
+          <DhSelect v-model="additionalSection" label="Etapa" :options="sectionOptions" :disabled="!!costChecks?.requestedCharges?.some(x => x.id === additionalId)" />
+          <DhSelect v-model="additionalChargeBasis" label="Base de cobro" :options="additionalBasisOptions" />
+        </template>
+        <DhSelect v-model="pickupCostMode" label="Disponibilidad del costo" :options="[{value:'known',label:'Costo confirmado por Operations'},{value:'pending',label:'Pricing debe definir costo y venta'}]" />
+        <template v-if="pickupCostMode === 'known'">
+          <DhInput v-model="pickupAmount" label="Costo total del rubro" />
+          <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
+        </template>
+        <p v-else class="text-xs text-[var(--dh-text-muted)]">El rubro se enviará sin costo confirmado. No equivale a un costo de cero.</p>
         <DhTextarea v-model="pickupReason" label="Motivo / detalle del rubro" :rows="3" />
         <p v-if="pickupError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ pickupError }}</p>
       </div>
@@ -2519,7 +2548,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
-              <DhButton v-for="item in additionalRows.filter(row => row.canEdit)" :key="item.kind" :icon="item.amount != null ? Pencil : Plus" size="sm" variant="secondary"
+              <DhButton v-if="sectionOptions.length" :icon="Plus" size="sm" variant="primary" label="Agregar rubro o servicio" :disabled="pickupBusy || requestingReview" @click="openPickupCost('custom')" />
+              <DhButton v-for="item in additionalRows.filter(row => row.canEdit && (row.amount != null || row.pendingCost))" :key="item.kind" :icon="item.amount != null ? Pencil : Plus" size="sm" variant="secondary"
                 :label="(item.amount != null ? 'Editar costo · ' : 'Agregar costo · ') + item.label" :disabled="pickupBusy || requestingReview" @click="openPickupCost(item.kind)" />
             </div>
           </div>
@@ -2528,7 +2558,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
-          <DhCard v-for="item in additionalRows" :key="item.kind" padding="compact" class="mb-3">
+          <DhCard v-for="item in costChecks?.requestedCharges || []" :key="item.id" padding="compact" class="mb-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div><p class="font-semibold">{{ item.name }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ sectionLabels[item.section] || item.section }} · {{ chargeBasisLabels[item.chargeBasis] || item.chargeBasis }}</p>
+                <p class="text-sm tabular-nums">{{ item.pendingCost ? 'Pricing debe definir costo y venta' : item.currencyCode + ' ' + amountLabel(item.amount) + ' · Pricing define venta' }}</p>
+                <p v-if="item.reason" class="text-xs text-[var(--dh-text-muted)]">{{ item.reason }}</p></div>
+              <DhButton v-if="item.canEdit" size="sm" variant="secondary" :icon="Pencil" label="Editar rubro" @click="openPickupCost('custom', item)" />
+            </div>
+          </DhCard>
+          <DhCard v-for="item in additionalRows.filter(row => row.amount != null || row.pendingCost)" :key="item.kind" padding="compact" class="mb-3">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div><p class="font-semibold">{{ item.label }} · costo adicional</p>
                 <p class="text-sm tabular-nums">{{ item.amount == null ? 'Costo por definir en Pricing' : item.currencyCode + ' ' + amountLabel(item.amount) }}</p>
