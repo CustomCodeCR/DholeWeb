@@ -1,3 +1,12 @@
+## [1.172.9] - 2026-12-02 · DH-20261202-ALL-IN-MULTIMODAL-ONLY
+
+- PATCH: exigir POE Panamá y POD distinto de Panamá para ALL IN FCL, sin excepción por modalidad o etiqueta histórica; POE sintético de Panamá conserva la misma condición. CI y staging pendientes.
+
+## [1.172.8] - 2026-12-02 · DH-20261202-ALL-IN-MULTIMODAL-ONLY
+
+- PATCH: ALL IN exclusivo de FCL multimodal; las rutas marítimas directas conservan el desglose comercial, incluso con indicadores históricos erróneos. No cambia importes, rutas ni contratos REST/realtime.
+- CI y staging pendientes; sin autorización de producción.
+
 ## [1.172.7] - 2026-12-02 · DH-20261202-OPERATIONS-OPEN-REVIEW
 
 - PATCH: show existing open Pricing review even when new changes alter the commercial fingerprint, avoid duplicate POSTs and refresh on competing-request conflicts; distinguish unsent new differences and retain justification.
