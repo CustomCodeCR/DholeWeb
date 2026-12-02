@@ -349,8 +349,8 @@ onBeforeUnmount(() => {
           <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold text-[var(--dh-text)]">{{ rate.containerQuantity || 1 }} × {{ rate.containerTypeName || rate.shipmentMode }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Bultos</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalPackages ?? 'No indicado' }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Peso</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalWeightKg ?? 0 }} kg</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Volumen</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalVolumeCbm ?? 0 }} CBM</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Peso</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalWeightKg == null ? 'No indicado' : `${rate.totalWeightKg} kg` }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Volumen</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalVolumeCbm == null ? 'No indicado' : `${rate.totalVolumeCbm} CBM` }}</p></div>
           </div>
         </section>
 
@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
 
         <section v-if="[6, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
           <p class="text-xs font-black uppercase tracking-wider text-[var(--dh-text-muted)]">Proveedor y transporte</p>
-          <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">{{ rate.carrierName || rate.agentName || 'No indicado en la cotización comercial' }}</p>
+          <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">{{ rate.carrierName || 'Naviera no indicada' }}<span v-if="rate.agentName"> · Agente: {{ rate.agentName }}</span></p>
         </section>
 
         <section v-if="[7, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
