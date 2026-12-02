@@ -1,3 +1,7 @@
+## [1.173.0] - 2026-12-02
+
+- Reconcile Analytics dashboard designer, formula builder, shared DH sortable component and i18n with current develop, retaining all concurrent Pricing and Operations fixes and existing build guards. CI and staging pending.
+
 ## [1.172.6] - 2026-12-02 · DH-20261202-OPERATIONS-REALTIME-414
 
 - PATCH: Operations requests a short-lived opaque ticket using the bearer header before each WebSocket connection; never includes the full JWT in the URL. Prevents URI-too-long failures for users with large scope sets. Retains the preceding commercial review conflict fix.
@@ -68,6 +72,38 @@
 ## [1.162.2] - 2026-12-01
 
 - Route staging/production jobs to dedicated runner labels, coordinate shared host deployment leases and remove per-deploy image pruning. Preserve health checks, migrations and realtime contracts. Synchronize release registry.
+
+## [1.171.0] - 2026-12-01
+
+- Coordinate Analytics warehouse persistence candidate 0.17.0; metadata only, no new warehouse query or UI enabled. CI/staging pending.
+
+## [1.170.0] - 2026-12-01
+
+- Analytics conditional builder: typed numeric thresholds with catalog units, local calendar-day comparisons, date control and safe validation; existing DH controls retained. Candidate pending CI/staging.
+
+## [1.169.0] - 2026-12-01
+
+- Analytics Studio: guided conditional indicator creation from authorized fields, safe literal construction, formula permission enforcement and preview; COUNT_IF, SUM_IF, AVG_IF, MIN_IF and MAX_IF without manual syntax. Candidate pending CI and staging.
+
+## [1.167.0] - 2026-12-01
+
+- Analytics Studio: read-only indicator drill-down with selected group, authorized dimension picker, preserved measures and filters, DH modal/table, realtime refresh and stale-response protection. Window measures are excluded until group-aware drill semantics are defined. Candidate pending CI/staging.
+
+## [1.166.0] - 2026-12-01
+
+- Analytics Studio: optional many-to-one relationships preserving source records, explicit coverage, duplicate widgets and responsive pointer/keyboard resizing through the existing DhSortable component. Add regression checks. Add consolidated multi-sheet dashboard Excel export with source coverage and omitted/limited indicators, radar and polar-area charts, additive running totals, percent of total and dense ranking. CI and staging pending.
+
+## [1.165.0] - 2026-12-01
+
+- Analytics Studio: type-aware filter selector for comparisons, text matching and null checks; preserves legacy equality filters and existing DH controls. Candidate pending CI and staging.
+
+## [1.164.0] - 2026-12-01
+
+- Analytics Studio: guided indicator creation from authorized catalog fields, automatic numeric aggregation and visual recommendation, single-step creation with existing DH components and unit coverage. Candidate only; CI and staging pending. Full BI acceptance remains incomplete.
+
+## [1.163.0] - 2026-12-01
+
+- Analytics candidate: cross-domain source datasets, guided calculations, all requested chart types with initial rendering, pivot tables, filters, comparisons, goal thresholds, CSV/Excel/browser PDF, private revision history, user/role template copies, personal home preference. Reconcile concurrent origin-booking changes. Add selectable authorized related data sources with dependency-aware removal. Add read-only live shared dashboards, owner revision reconciliation and revocation checks. Add team and department publication choices from verified active Operations membership. Full BI acceptance still pending; not authorized for merge or production.
 
 ## [1.162.1] - 2026-12-01
 
