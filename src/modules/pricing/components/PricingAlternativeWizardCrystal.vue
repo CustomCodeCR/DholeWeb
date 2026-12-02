@@ -8651,8 +8651,8 @@ onMounted(async () => {
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
                   {{ multimodalAllInPresentation
-                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para FCL multimodal o con POD fuera de Panamá.'
-                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es exclusivo de FCL multimodal o con POD fuera de Panamá.' }}
+                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para FCL multimodal.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es exclusivo de FCL multimodal.' }}
                 </p>
               </div>
             </div>

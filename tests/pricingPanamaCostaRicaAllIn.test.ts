@@ -11,18 +11,38 @@ const costaRica = port('San José, Costa Rica', 'CRSJO', 'CR')
 const honduras = port('Puerto Cortés, Honduras', 'HNPCR', 'HN')
 const multimodal = port('Multimodal Vía Panamá', 'MULTIMODAL_VIA_PANAMA')
 
-test('mandatory ALL IN for FCL only with final POD outside Panama', () => {
+test('mandatory ALL IN for FCL with a real Panama transshipment route only', () => {
   for (const [modality, shipmentMode] of [['Maritime', 'Fcl'], ['Maritime', 'Lcl'], ['Land', 'Ftl'], ['Land', 'Ltl'], ['Air', 'Air']]) {
     for (const pod of [honduras, costaRica, port('Cartagena, Colombia')]) {
       assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality, shipmentMode, poe: panama, pod }), shipmentMode === 'Fcl')
     }
   }
-  assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Maritime', shipmentMode: 'Fcl', poe: port('Caldera', 'CRCAL'), pod: costaRica }), true)
+  assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Maritime', shipmentMode: 'Fcl', poe: port('Caldera', 'CRCAL'), pod: costaRica }), false)
 })
 
-test('explicit multimodal is mandatory even when final POD is Panama or not yet assigned', () => {
-  assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode: 'Fcl', poe: panama, pod: null }), true)
-  assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Maritime', shipmentMode: 'Fcl', poe: multimodal, pod: panama }), true)
+test('direct FCL to Caldera, Moín and other destinations remains itemized even with a historical flag', () => {
+  for (const poe of [port('Caldera, Costa Rica', 'CRCAL', 'CR'), port('Moín, Costa Rica', 'CRMOB', 'CR'), honduras]) {
+    for (const pod of [costaRica, honduras, null]) {
+      assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Maritime', shipmentMode: 'Fcl', poe, pod }), false)
+      const rate = { useAllInPresentation: true, shipmentMode: 'Fcl', poeCode: poe.code, poeName: poe.label,
+        podCode: pod?.code, podName: pod?.label, currencyCode: 'USD', currencyName: 'USD', rateDetails: [] } as unknown as Parameters<typeof savedAllInSummary>[0]
+      assert.equal(savedRateUsesAllIn(rate), false)
+      assert.equal(savedAllInSummary(rate), null)
+    }
+  }
+})
+
+test('only the country pair activates ALL IN, including the legacy synthetic Panama POE', () => {
+  for (const poe of [panama, multimodal]) {
+    for (const pod of [panama, null]) {
+      assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode: 'Fcl', poe, pod }), false)
+    }
+    assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Maritime', shipmentMode: 'Fcl', poe, pod: costaRica }), true)
+  }
+  for (const poe of [costaRica, honduras, null, port('Multimodal genérico')]) {
+    assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode: 'Fcl', poe, pod: costaRica }), false)
+  }
+  assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode: 'Fcl', poe: port('Multimodal Vía Panamá', 'MULTIMODAL_VIA_PANAMA', 'CR'), pod: costaRica }), false)
 })
 
 test('direct Panama and unknown POD are not mandatory, country metadata is authoritative', () => {

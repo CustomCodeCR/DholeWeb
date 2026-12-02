@@ -209,7 +209,7 @@ function shouldBrowseAllPanamaRates() {
     `const multimodalAllInPresentation = computed(() => shouldUseFclPanamaCostaRicaAllIn({\n  modality: form.modality,\n  shipmentMode: shipmentModeForApi.value,\n  poe: selectedDestination.value,\n  pod: findById(catalogs.pod, form.podId),\n}))\nconst selectedPod =`,
   )
 
-  // ALL IN is mandatory for multimodal or a final POD outside Panama. Do not rewrite the wizard UI/state to
+  // ALL IN is mandatory only for a multimodal FCL route. Do not rewrite the wizard UI/state to
   // force it globally. The wizard owns the route-aware computed rule; keep a
   // compatibility replacement only for older source variants.
   if (code.includes('const multimodalAllInPresentation = computed(() => {')) {
