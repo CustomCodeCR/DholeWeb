@@ -25,7 +25,77 @@ const modal = useModalStore()
 const toast = useToastStore()
 
 const rateId = computed(() => String(route.params.rateId || ''))
-const rate = ref<RateDto | null>(null)
+interface SellerLogisticsValues {
+  revisionNumber?: number
+  requestedAtUtc?: string
+  incoterm?: string | null
+  carrierName?: string | null
+  agentName?: string | null
+  weightKg?: number | null
+  packages?: number | null
+  pallets?: number | null
+  volumeCbm?: number | null
+  cargoValue?: number | null
+  description?: string | null
+  observations?: string | null
+  pickupAddress?: string | null
+  deliveryAddress?: string | null
+  cargoReadyDate?: string | null
+  portHandlingMode?: string | null
+  services?: string[]
+}
+type SellerCommercialRate = RateDto & {
+  sellerLogistics?: {
+    originalRequest?: SellerLogisticsValues | null
+    pendingRequest?: SellerLogisticsValues | null
+    currentPricing?: SellerLogisticsValues | null
+  } | null
+  cargoDescription?: string | null
+  commercialServiceNames?: string[]
+}
+const rate = ref<SellerCommercialRate | null>(null)
+const logisticsSources = computed(() => {
+  const data = rate.value?.sellerLogistics
+  return [
+    { title: 'Datos actuales de Pricing', value: data?.currentPricing },
+    { title: 'Modificación solicitada por Ventas', value: data?.pendingRequest },
+    { title: 'Solicitud original de Ventas', value: data?.originalRequest },
+  ].filter((source): source is { title: string; value: SellerLogisticsValues } => !!source.value)
+})
+function logisticsRows(value: SellerLogisticsValues) {
+  const number = (input?: number | null, suffix = '') =>
+    typeof input === 'number' && Number.isFinite(input) && input > 0
+      ? input.toLocaleString('es-CR', { maximumFractionDigits: 3 }) + suffix : null
+  return [
+    { label: 'Incoterm', value: value.incoterm },
+    { label: 'Naviera / transportista', value: value.carrierName },
+    { label: 'Agente', value: value.agentName },
+    { label: 'Peso', value: number(value.weightKg, ' kg') },
+    { label: 'Bultos', value: number(value.packages) },
+    { label: 'Tarimas', value: number(value.pallets) },
+    { label: 'Volumen', value: number(value.volumeCbm, ' CBM') },
+    { label: 'Valor declarado de la carga', value: number(value.cargoValue) },
+    { label: 'Descripción', value: value.description },
+    { label: 'Recolección', value: value.pickupAddress },
+    { label: 'Entrega', value: value.deliveryAddress },
+    { label: 'Carga lista', value: value.cargoReadyDate },
+    { label: 'Muellaje', value: value.portHandlingMode },
+    { label: 'Servicios', value: value.services?.join(', ') },
+    { label: 'Observaciones de Ventas', value: value.observations },
+  ].filter(row => typeof row.value === 'string' && row.value.trim())
+}
+const logisticsContextRows = computed(() => logisticsSources.value
+  .map(source => ({ ...source, rows: logisticsRows(source.value) })).filter(source => source.rows.length))
+const publishedCargoRows = computed(() => {
+  const item = rate.value
+  return item ? logisticsRows({
+    pallets: item.totalPallets,
+    cargoValue: item.cargoValue,
+    description: item.cargoDescription,
+    pickupAddress: item.pickupAddress,
+    services: item.commercialServiceNames,
+  }) : []
+})
 const currencies = ref<CatalogItemSelectDto[]>([])
 const loading = ref(false)
 const receiving = ref(false)
@@ -364,6 +434,34 @@ onBeforeUnmount(() => {
             <div><p class="text-xs text-[var(--dh-text-muted)]">Bultos</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalPackages ?? 'No indicado' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Peso</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalWeightKg == null ? 'No indicado' : `${rate.totalWeightKg} kg` }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Volumen</p><p class="font-bold text-[var(--dh-text)]">{{ rate.totalVolumeCbm == null ? 'No indicado' : `${rate.totalVolumeCbm} CBM` }}</p></div>
+          </div>
+        </section>
+
+        <section v-if="[4, 9].includes(activeStep) && publishedCargoRows.length" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
+          <h3 class="text-sm font-black text-[var(--dh-text)]">Información adicional de la revisión publicada</h3>
+          <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div v-for="row in publishedCargoRows" :key="row.label">
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</p>
+              <p class="whitespace-pre-line break-words font-bold text-[var(--dh-text)]">{{ row.value }}</p>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="[4, 6, 9].includes(activeStep) && logisticsContextRows.length" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
+          <h3 class="text-sm font-black text-[var(--dh-text)]">Información logística y solicitudes</h3>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Datos de referencia separados de la revisión comercial enviada. No modifican los precios ni las condiciones publicados.</p>
+          <div v-for="source in logisticsContextRows" :key="source.title" class="mt-4 border-t border-[var(--dh-border)] pt-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="text-sm font-bold text-[var(--dh-text)]">{{ source.title }}</h4>
+              <DhBadge v-if="source.value.revisionNumber != null" :label="'REV ' + source.value.revisionNumber" variant="neutral" />
+              <DhBadge v-if="source.value.revisionNumber != null && source.value.revisionNumber !== rate.revisionNumber" label="No publicada en esta revisión" variant="warning" />
+            </div>
+            <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div v-for="row in source.rows" :key="row.label">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</p>
+                <p class="whitespace-pre-line break-words font-bold text-[var(--dh-text)]">{{ row.value }}</p>
+              </div>
+            </div>
           </div>
         </section>
 
