@@ -498,6 +498,7 @@ async function applyScreen7DatabaseCosts() {
       screen7OwnLclRefreshContext.value = requestedContext
       rateLines.value = next
       costs.value = []
+      if (typeof quoteEditRestoreOwnLclInsurance388 === 'function') quoteEditRestoreOwnLclInsurance388()
       syncOwnLclCrcAgencyLine(true)
       if (lclSelectedSource.value?.kind === 'Own') {
         lclSelectedSource.value = {

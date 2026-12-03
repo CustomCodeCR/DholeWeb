@@ -1,3 +1,7 @@
+## [1.186.11] - 2026-12-03 · DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY
+
+- PATCH: conservar el RateDetail ID y los importes negociados del seguro independiente en LCL propio al recalcular Incoterm o guardar; evitar duplicados automáticos y respetar eliminaciones explícitas. CI y staging pendientes.
+
 ## [1.186.10] - 2026-12-03 · DH-20261203-PRICING-OWN-LCL-INCOTERM-RECONCILE
 
 - PATCH: recalcular la matriz LCL propia al cambiar Incoterm; no recuperar cargos de catálogo genérico; regenerar términos comerciales, distinguir recolección EXW automática y preservar líneas independientes. CI y staging pendientes.
