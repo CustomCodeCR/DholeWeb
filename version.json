@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.185.7",
-  "ecosystemVersion": "1.185.7",
-  "releaseId": "DH-20261202-SELLER-MODIFICATION-RETRY",
+  "version": "1.185.8",
+  "ecosystemVersion": "1.185.8",
+  "releaseId": "DH-20261202-OPERATIONS-FCA-EXW",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261202-SELLER-MODIFICATION-RETRY"
+  "businessReleaseId": "DH-20261202-OPERATIONS-FCA-EXW"
 }
