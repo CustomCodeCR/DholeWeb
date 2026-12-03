@@ -574,11 +574,11 @@ export function patchPricingQuotationEditDelta387(source: string): string {
   const haulageClick = 'function dholeChooseHaulage(mode: DholeHaulageChoice) {'
   if (s.includes(haulageClick)) {
     const start = s.indexOf(haulageClick)
-    const end = s.indexOf('\\n}', start)
+    const end = s.indexOf('\n}', start)
     const choose = s.slice(start, end)
     const anchor = "  form.merchantHaulage = mode === 'merchant'"
     s = s.slice(0, start) + replaceSingle(choose, anchor,
-      '  quoteEditRecordHaulage387(mode)\\n' + anchor, 'explicit haulage choice') + s.slice(end)
+      '  quoteEditRecordHaulage387(mode)\n' + anchor, 'explicit haulage choice') + s.slice(end)
   }
   // No silent catalog imports into a persisted quote during hydration/navigation/save.
   const legacy = 'applicableConfiguredCosts().forEach(appendConfiguredCostToPersistedEdit)'
