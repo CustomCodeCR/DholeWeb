@@ -64,3 +64,20 @@ test('commercial snapshot cost metadata and terms use shared controls and financ
   assert.match(detail, /auth\.hasScope\('operations\.finance\.manage'\) && commercialConditions/)
   assert.match(detail, /commercialConditions\.value = null/)
 })
+
+
+test('origin consolidates logistics fields and places controls beside the main workspace', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(detail, /2xl:grid-cols-\[minmax\(0,2fr\)_minmax\(320px,1fr\)\]/)
+  assert.doesNotMatch(detail, /title="Peso de la mercancía"/)
+  assert.doesNotMatch(detail, /title="Perfil operativo y tránsito estimado"/)
+  assert.match(detail, /<h3 class="text-sm font-bold">Peso de la mercancía<\/h3>/)
+  assert.match(detail, /label: 'Días de tránsito estimados', value: estimatedTransitLabel/)
+  const sidebar = detail.slice(detail.indexOf('class="min-w-0 space-y-4"'))
+  assert.match(sidebar, /title="Transferencia a Tránsito"/)
+  assert.match(sidebar, /title="Documentos de embarque"/)
+  assert.match(sidebar, /title="Tareas del departamento"/)
+  assert.match(detail, /@click="finishOriginEditing"/)
+  assert.match(detail, /@click="openOriginDocumentUpload\(item.code\)"/)
+  assert.match(detail, /@click="confirmTransfer"/)
+})
