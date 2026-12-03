@@ -827,7 +827,7 @@ function toggleCondition(value: boolean | null) { return value !== true }
 const saveValidationIssues = computed(() => {
   const issues: string[] = []
   if (editingId.value ? !canEdit.value : !/^[0-9a-f-]{36}$/i.test(companyId.value)) issues.push(editingId.value ? 'Permiso de edición' : 'Empresa')
-  if (!modalOptions.some(x => x.value === modality.value) && !(editingId.value && modality.value === 'MULTIMODAL')) issues.push('Modalidad del expediente')
+  if (!modalOptions.some(x => x.value === modality.value) && !(Boolean(editingId.value) && modality.value === 'MULTIMODAL')) issues.push('Modalidad del expediente')
   if (!/^[0-9a-f-]{36}$/i.test(accountId.value)) issues.push('Identificador del cliente CRM')
   if (!(priority.value >= 1 && priority.value <= 5)) issues.push('Prioridad (1 a 5)')
   if (!(complexity.value > 0)) issues.push('Complejidad mayor que cero')
