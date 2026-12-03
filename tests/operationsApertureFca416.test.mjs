@@ -20,11 +20,11 @@ test('EXW and inland stops share Pricing location component; contact and window 
 })
 
 const inland = readFileSync(new URL('../src/modules/pricing/components/PricingInlandServiceLocation.vue', import.meta.url), 'utf8')
-test('EXW automatically includes the active pickup catalog ID and requires a physical pickup', () => {
+test('EXW automatically includes the active pickup catalog ID and uses one pickup editor', () => {
   assert.ok(opening.includes('item.isActive && isPickupService(item)'))
   assert.ok(opening.includes('!pickupServiceSelected.value && pickupCatalogOption.value'))
   assert.ok(opening.includes('new Set([...form.value.services, pickupCatalogOption.value.id])'))
-  assert.ok(opening.includes('requiresExwPickup.value && !validPoints(form.value.pickupLocations)'))
+  assert.ok(opening.includes('requiresExwPickup.value && !pickupServiceSelected.value'))
   assert.equal((opening.match(/kind="pickup" operational/g) || []).length, 1)
   assert.ok(opening.includes(':single-point="requiresExwPickup"'))
 })
