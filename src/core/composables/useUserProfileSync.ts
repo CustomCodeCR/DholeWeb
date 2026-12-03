@@ -97,8 +97,11 @@ export function useUserProfileSync(enabled: () => boolean) {
   const onReload = () => { void reload() }
   const onOnline = () => { void flushProfileQueue().then(reload) }
   const onVisibility = () => { if (!document.hidden) onReload() }
+  let reconciliationTimer: ReturnType<typeof setInterval> | undefined
   onMounted(() => {
     window.addEventListener('dhole:profile:changed', onReload)
+    window.addEventListener('dhole:notification:realtime-connected', onReload)
+    reconciliationTimer = setInterval(onVisibility, 60_000)
     window.addEventListener('online', onOnline)
     document.addEventListener('visibilitychange', onVisibility)
     onReload()
@@ -106,6 +109,8 @@ export function useUserProfileSync(enabled: () => boolean) {
   onBeforeUnmount(() => {
     stop()
     window.removeEventListener('dhole:profile:changed', onReload)
+    window.removeEventListener('dhole:notification:realtime-connected', onReload)
+    if (reconciliationTimer !== undefined) clearInterval(reconciliationTimer)
     window.removeEventListener('online', onOnline)
     document.removeEventListener('visibilitychange', onVisibility)
   })
