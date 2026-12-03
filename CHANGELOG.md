@@ -1,3 +1,7 @@
+## [1.186.4] - 2026-12-02 · DH-20261202-OPERATIONS-SUMMARY-VISUAL-FIDELITY
+
+- PATCH: fidelidad visual del resumen: línea de cinco etapas sin inventar estados, ruta conectada, cabecera compacta, checklist y auditoría compactos, secciones secundarias agrupadas. Reutiliza DH y timeline existente. CI y staging pendientes.
+
 ## [1.186.3] - 2026-12-02 · DH-20261202-OPERATIONS-SUMMARY-CONTROL-CENTER
 
 - PATCH: resumen operativo compacto con etapas reales, indicadores, ruta, pendientes y seguimiento comercial; detalles secundarios desplegables, permisos, acciones existentes y realtime conservados. CI y staging pendientes.
