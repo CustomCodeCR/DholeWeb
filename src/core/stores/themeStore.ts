@@ -1,6 +1,7 @@
 // src/core/stores/themeStore.ts
 
 import { defineStore } from 'pinia'
+import { currentProfileIdentity, queueProfileSection, type ProfilePatch } from '@/core/services/userProfileService'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -100,6 +101,21 @@ export const useThemeStore = defineStore('theme', {
   },
 
   actions: {
+    applyProfile(data: ProfilePatch = {}) {
+      this.mode = data.mode === 'light' || data.mode === 'dark' ? data.mode : 'system'
+      this.liquidBlur = data.liquidBlur == null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(data.liquidBlur)
+      const colors = data.textColors as Partial<Record<TextColorMode, unknown>> | null
+      this.textColors = { light: normalizeTextColor(colors?.light), dark: normalizeTextColor(colors?.dark) }
+      this.applyTheme()
+    },
+    importLegacyPreferences() {
+      const mode = localStorage.getItem(STORAGE_KEY)
+      const blur = localStorage.getItem(LIQUID_BLUR_STORAGE_KEY)
+      const data = { mode: mode === 'light' || mode === 'dark' ? mode : 'system',
+        liquidBlur: blur == null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(blur), textColors: readTextColors() }
+      this.applyProfile(data)
+      queueProfileSection('theme', data)
+    },
     applyTheme() {
       if (!systemThemeListenerInitialized) {
         const query = window.matchMedia('(prefers-color-scheme: dark)')
@@ -119,7 +135,8 @@ export const useThemeStore = defineStore('theme', {
 
     setTheme(mode: ThemeMode) {
       this.mode = mode
-      localStorage.setItem(STORAGE_KEY, mode)
+      if (!currentProfileIdentity()) localStorage.setItem(STORAGE_KEY, mode)
+      queueProfileSection('theme', { mode })
       this.applyTheme()
     },
 
@@ -129,7 +146,8 @@ export const useThemeStore = defineStore('theme', {
 
     setLiquidBlur(value: number) {
       this.liquidBlur = normalizeLiquidBlur(value)
-      localStorage.setItem(LIQUID_BLUR_STORAGE_KEY, String(this.liquidBlur))
+      if (!currentProfileIdentity()) localStorage.setItem(LIQUID_BLUR_STORAGE_KEY, String(this.liquidBlur))
+      queueProfileSection('theme', { liquidBlur: this.liquidBlur })
       applyLiquidBlur(this.liquidBlur)
     },
 
@@ -141,18 +159,19 @@ export const useThemeStore = defineStore('theme', {
       const color = normalizeTextColor(value)
       if (!color) return
       this.textColors = { ...this.textColors, [mode]: color }
-      localStorage.setItem(
-        mode === 'light' ? TEXT_COLOR_LIGHT_STORAGE_KEY : TEXT_COLOR_DARK_STORAGE_KEY,
-        color,
+      if (!currentProfileIdentity()) localStorage.setItem(
+        mode === 'light' ? TEXT_COLOR_LIGHT_STORAGE_KEY : TEXT_COLOR_DARK_STORAGE_KEY, color,
       )
+      queueProfileSection('theme', { textColors: this.textColors })
       if (this.resolvedTheme === mode) applyTextColor(color)
     },
 
     resetTextColor(mode: TextColorMode) {
       this.textColors = { ...this.textColors, [mode]: null }
-      localStorage.removeItem(
+      if (!currentProfileIdentity()) localStorage.removeItem(
         mode === 'light' ? TEXT_COLOR_LIGHT_STORAGE_KEY : TEXT_COLOR_DARK_STORAGE_KEY,
       )
+      queueProfileSection('theme', { textColors: this.textColors })
       if (this.resolvedTheme === mode) applyTextColor(null)
     },
   },

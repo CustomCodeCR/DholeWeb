@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { queueProfileSection, type ProfilePatch } from '@/core/services/userProfileService'
 
 export const AVATAR_EXPRESSIONS = [
   'mad', 'happy', 'sad', 'surprised', 'wink', 'sleepy', 'smug',
@@ -71,9 +72,16 @@ export const useAvatarAppearanceStore = defineStore('avatarAppearance', () => {
     syncRotation()
   }
 
+  function applyProfile(data: ProfilePatch = {}) {
+    automatic.value = data.automatic !== false
+    expression.value = AVATAR_EXPRESSIONS.find(mood => mood === data.expression) ?? null
+    syncRotation()
+  }
+
   function setAutomatic(value: boolean) {
     automatic.value = value
     saveSetting(keyFor('mode'), value ? 'auto' : 'fixed')
+    queueProfileSection('avatar', { automatic: value, expression: expression.value })
     syncRotation()
   }
 
@@ -83,15 +91,18 @@ export const useAvatarAppearanceStore = defineStore('avatarAppearance', () => {
     saveSetting(keyFor('expression'), mood)
     automatic.value = false
     saveSetting(keyFor('mode'), 'fixed')
+    queueProfileSection('avatar', { automatic: false, expression: mood })
     syncRotation()
   }
 
   function nextExpression() {
     rotate()
+    if (!automatic.value) queueProfileSection('avatar', { expression: expression.value })
     syncRotation()
   }
 
   function handleStorage(event: StorageEvent) {
+    if (userId.value) return // Auth is authoritative for signed-in preferences.
     if (event.key === keyFor('mode')) automatic.value = event.newValue !== 'fixed'
     if (event.key === keyFor('expression')) {
       expression.value = AVATAR_EXPRESSIONS.find((mood) => mood === event.newValue) ?? null
@@ -121,5 +132,5 @@ export const useAvatarAppearanceStore = defineStore('avatarAppearance', () => {
     window.removeEventListener('storage', handleStorage)
   }
 
-  return { userId, expression, automatic, selectUser, setAutomatic, nextExpression, setExpression, start, stop }
+  return { userId, expression, automatic, selectUser, applyProfile, setAutomatic, nextExpression, setExpression, start, stop }
 })
