@@ -1,3 +1,7 @@
+## [1.188.0] - 2026-12-03
+
+- Candidate: synchronize personal appearance, profile and mascot images, wallpaper, locale, shortcuts and workspace preferences through Auth; preserve DH components and add owner-session guards. Requires coordinated Auth release and staging validation.
+
 ## [1.187.1] - 2026-12-03 · DH-20261203-OPENING-PRICING-PROJECTION
 
 - PATCH: excluir la proyección de solo lectura originDetails del PATCH de apertura de expedientes existentes, preservando medidas de Origen y el autoguardado versionado.

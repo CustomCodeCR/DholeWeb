@@ -54,10 +54,7 @@ const avatarExpressionOptions = computed(() => AVATAR_EXPRESSIONS.map(mood => ({
 function selectAvatarExpression(value: string | number) {
   avatarAppearance.setExpression(value as AvatarExpression)
 }
-watch(() => authStore.userId, (id) => {
-  avatarAppearance.selectUser(id)
-  avatarMascot.selectUser(id)
-}, { immediate: true })
+// Profile identity is coordinated by App.
 onMounted(() => { avatarAppearance.start(); avatarMascot.start() })
 onBeforeUnmount(() => { avatarAppearance.stop(); avatarMascot.stop() })
 function cycleAvatarExpression() {
