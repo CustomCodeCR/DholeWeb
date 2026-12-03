@@ -1,3 +1,7 @@
+## [1.186.12] - 2026-12-03 · DH-20261203-ERP-NUCLEO-LOGO
+
+- PATCH: adoptar SVG DHOLE ERP Núcleo modular en login y navegación, símbolo compacto y favicon SVG; conservar tokens de tema y componentes DH. Solo develop; CI y staging pendientes.
+
 ## [1.186.11] - 2026-12-03 · DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY
 
 - PATCH: conservar el RateDetail ID y los importes negociados del seguro independiente en LCL propio al recalcular Incoterm o guardar; evitar duplicados automáticos y respetar eliminaciones explícitas. CI y staging pendientes.
