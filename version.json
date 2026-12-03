@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.7",
-  "ecosystemVersion": "1.186.7",
-  "releaseId": "DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE",
+  "version": "1.186.8",
+  "ecosystemVersion": "1.186.8",
+  "releaseId": "DH-20261203-PRICING-EXW-PICKUP-LABEL",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE"
+  "businessReleaseId": "DH-20261203-PRICING-EXW-PICKUP-LABEL"
 }
