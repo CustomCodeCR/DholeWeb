@@ -34,7 +34,7 @@ import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
-import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
+import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -115,6 +115,8 @@ watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.
 }, { immediate: true })
 const openingSections = computed(() => {
   const data = openingData.value
+  const routeMode = originShipmentSeed(data, record.value?.modalityCode || '')
+  const consolidationType = String(data.consolidationType || (data.consolidationId || data.consolidationNumber ? 'OWN' : ''))
   const sections: Array<{ title: string; rows: Array<{ label: string; key: string }> }> = [
     { title: 'Ruta y transporte', rows: [
       { label: 'Tipo de embarque', key: 'shipmentType' },
@@ -181,7 +183,7 @@ const openingSections = computed(() => {
   const conditional = new Set(['estimatedLoadingDate','gcf','tracking','warehouseEntryNumber','warehouseEntryDate','estimatedWarehouseEntryDate','cargoValue','consolidationType','externalConsolidationReference'])
   return sections.map(section => ({
     title: section.title,
-    rows: section.rows.filter(row => (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key)) && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
+    rows: section.rows.filter(row => (row.key !== 'pod' || routeMode.transportType !== 'AIR') && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key)) && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
       const raw = row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') :
         originPartyRoles.some(party => party.key === row.key) ? originPartyLabel(row.key as OriginPartyKey) : row.key === 'consolidationType' ? ({ OWN: 'Propio', EXTERNAL: 'De terceros' }[String(data[row.key]) as 'OWN' | 'EXTERNAL'] || openingField(row.key, data)) : openingField(row.key, data)
       const unitKey = units[row.key]
@@ -663,10 +665,12 @@ const originRouteFields = computed(() => [
 ])
 const draftTransitLabel = computed(() => {
   const { etd, eta } = originPlanning.value
-  if (!etd || !eta) return 'Por confirmar'
-  const days = (Date.parse(eta) - Date.parse(etd)) / 86400000
-  if (!Number.isFinite(days) || days < 0) return 'Fechas incoherentes'
-  return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(days) + ' días (fechas calendario)'
+  const result = originTransitPreview(
+    etd === originPlanningBase.value.etd ? String(openingData.value.etm ?? etd) : etd,
+    eta === originPlanningBase.value.eta ? String(openingData.value.eta ?? eta) : eta)
+  if (result.state === 'INVALID') return 'Fechas incoherentes o de precisión diferente'
+  if (result.state === 'PENDING' || result.days == null) return 'Por confirmar'
+  return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(result.days) + ' días' + (result.calendar ? ' (fechas calendario)' : '')
 })
 const estimatedTransitLabel = computed(() => {
   const duration = originProfileCurrent.value?.estimatedTransit
@@ -690,9 +694,6 @@ const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key 
 const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
 const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '' })
 const originRouteBase = ref({ ...originRouteDraft.value })
-function originCarrierApplicable(route: { transportType: string; shipmentType: string }, consolidationType?: string) {
-  return ['MARITIME','MULTIMODAL'].includes(route.transportType) && (route.shipmentType === 'FCL' || (route.shipmentType === 'LCL' && consolidationType === 'OWN'))
-}
 const originCarrierVisible = computed(() => originCarrierApplicable(originRouteDraft.value, originDetailsDraft.value.values.consolidationType))
 const originRouteCatalogs = ref<Record<OriginRouteKey, CatalogItemSelectDto[]>>({ pol: [], poe: [], pod: [] })
 const originProviderCatalogs = ref<Record<'carrier' | 'agent', CatalogItemSelectDto[]>>({ carrier: [], agent: [] })
@@ -910,12 +911,6 @@ function captureOriginDraft() {
   }
 }
 type OriginDraftSnapshot = ReturnType<typeof captureOriginDraft>
-function rebaseOriginFields<T extends object>(server: T, submitted: T, current: T): T {
-  const merged = { ...server }
-  for (const key of Object.keys(current) as (keyof T)[])
-    if (JSON.stringify(current[key]) !== JSON.stringify(submitted[key])) merged[key] = current[key]
-  return merged
-}
 // Refresh the authorized case and Origin projections without clearing the workspace
 // or recreating form controls. The committed server revision remains authoritative.
 async function refreshOriginSnapshot(expectedVersion?: number, submitted?: OriginDraftSnapshot): Promise<boolean> {
@@ -1067,12 +1062,8 @@ const weightDifference = computed(() => estimatedWeightKg.value != null && confi
   ? confirmedWeightKg.value - estimatedWeightKg.value : null)
 const draftWeightDifference = computed(() => estimatedWeightKg.value != null && pendingWeightKg.value != null ? pendingWeightKg.value - estimatedWeightKg.value : null)
 const draftVolumeEquivalence = computed(() => {
-  const raw = originDetailsDraft.value.values.volumeValue
-  const unit = originDetailsDraft.value.values.volumeUnit
-  const amount = Number(raw)
-  if (!raw?.trim() || !Number.isFinite(amount) || amount < 0 || !['CBM','CFT'].includes(unit || '')) return ''
-  const cbm = unit === 'CFT' ? amount / 35.3146667 : amount
-  return `${amountLabel(cbm)} CBM · ${amountLabel(cbm * 35.3146667)} CFT`
+  const result = originVolumeEquivalence(originDetailsDraft.value.values.volumeValue || '', originDetailsDraft.value.values.volumeUnit || '')
+  return result ? `${amountLabel(result.cbm)} CBM · ${amountLabel(result.cft)} CFT` : ''
 })
 const weightDirty = computed(() => originWeightValue.value !== String(openingData.value.actualWeightValue ?? '') ||
   originWeightUnit.value !== String(openingData.value.actualWeightUnit ?? 'KG'))
