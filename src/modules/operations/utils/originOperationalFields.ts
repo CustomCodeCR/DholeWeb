@@ -94,7 +94,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
 const sharedKeys = ['cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
-export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference'])
+export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
   const legacy = raw.originDetails
@@ -135,4 +135,33 @@ export function originShipmentSeed(data: Record<string,unknown>, modality: strin
   const transportType = originTransportCode(data.transportType, modality)
   const provider = (key: 'carrier'|'agent') => String(data[key+'Id'] ?? '').trim() || (String(data[key+'Reference'] ?? '').trim() ? 'saved:'+key : '')
   return { shipmentType, transportType, carrier:provider('carrier'), agent:provider('agent') }
+}
+
+/** Carrier selection is operational only for full containers or own LCL. */
+export function originCarrierApplicable(route: { transportType: string; shipmentType: string }, consolidationType?: string) {
+  return ['MARITIME','MULTIMODAL'].includes(route.transportType) && (route.shipmentType === 'FCL' || (route.shipmentType === 'LCL' && consolidationType === 'OWN'))
+}
+export function rebaseOriginFields<T extends object>(server: T, submitted: T, current: T): T {
+  const merged = { ...server }
+  for (const key of Object.keys(current) as (keyof T)[])
+    if (JSON.stringify(current[key]) !== JSON.stringify(submitted[key])) merged[key] = current[key]
+  return merged
+}
+export function originVolumeEquivalence(raw: string, unit: string) {
+  const amount = Number(raw)
+  if (!raw?.trim() || !Number.isFinite(amount) || amount < 0 || !['CBM','CFT'].includes(unit)) return null
+  const cbm = unit === 'CFT' ? amount * 0.028316846592 : amount
+  return { cbm, cft: cbm / 0.028316846592 }
+}
+/** Match date-only and explicitly offset server timestamp precision. */
+export function originTransitPreview(etd: string, eta: string): { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days?: number; calendar?: boolean } {
+  if (!etd || !eta) return { state: 'PENDING' }
+  const date = /^\d{4}-\d{2}-\d{2}$/
+  const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$/
+  const calendar = date.test(etd) && date.test(eta)
+  if (!calendar && !(instant.test(etd) && instant.test(eta))) return { state: 'INVALID' }
+  const a = Date.parse(etd), b = Date.parse(eta)
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return { state: 'INVALID' }
+  if (calendar && (new Date(a).toISOString().slice(0,10) !== etd || new Date(b).toISOString().slice(0,10) !== eta)) return { state: 'INVALID' }
+  return { state: 'CALCULATED', days: (b-a)/86400000, calendar }
 }
