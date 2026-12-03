@@ -10,7 +10,7 @@ test('EXW selects the real pickup service and shares its editor with other Incot
   assert.match(wizard, /<div v-if="showFcaWarehouseEditor" class="crystal-soft space-y-4/)
   assert.match(wizard, /const showFcaWarehouseEditor = computed\(\(\) => selectedIncotermCode\.value === 'FCA'\)/)
   assert.doesNotMatch(wizard, /<div v-if="selectedIncotermCode === 'EXW' \|\| selectedIncotermCode === 'FCA'"/)
-  assert.match(picker, /Transporte de recolección/)
+  assert.match(picker, /const title = computed\(\(\) => isPickup\.value \? 'Ubicación de recolección' : 'Ubicación de entrega'\)/)
 })
 test('one set of stops feeds legacy EXW and current transport contracts', () => {
   assert.match(wizard, /pickupLocations\.value = legacy/)
