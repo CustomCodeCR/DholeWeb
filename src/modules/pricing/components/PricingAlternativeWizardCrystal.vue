@@ -1739,8 +1739,7 @@ const warehouseMapMarkers = computed(() =>
 )
 // DH-20261120-INCOTERM-TEMP-UNBLOCK-353: EXW/FCA pickup and WHS are optional
 // until the contractual responsibility rules are corrected.
-const exwLocationReady = computed(() => selectedIncotermCode.value !== 'EXW' ||
-  ((props.viewOnly || Boolean(requiredExwPickupService.value)) && pickupLocations.value.length > 0 && !form.pickupAddress.trim()))
+const exwLocationReady = computed(() => true)
 const showFcaWarehouseEditor = computed(() => selectedIncotermCode.value === 'FCA')
 const fcaLocationReady = computed(() => true)
 const selectedServices = computed(() => catalogs.services.filter((item) => form.serviceIds.includes(item.id)))
