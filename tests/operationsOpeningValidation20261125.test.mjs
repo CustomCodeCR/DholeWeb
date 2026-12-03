@@ -54,7 +54,9 @@ test('opening states come from the backend and approval requires zero blockers',
   assert.ok(source.includes('operationsApi.previewOpeningCompleteness'))
   assert.ok(source.includes('serverBlockers.value > 0'))
   assert.ok(panel.includes('operationsApi.openingCompleteness'))
-  assert.ok(panel.includes('!completeness.value?.canPassFieldValidation'))
+  assert.ok(panel.includes('completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length'))
+  assert.ok(panel.includes("decision === 'APPROVED' && !readyToApprove.value"))
+  assert.ok(panel.includes(':disabled="!readyToApprove"'))
   assert.ok(api.includes('/apertures/drafts/completeness'))
 })
 

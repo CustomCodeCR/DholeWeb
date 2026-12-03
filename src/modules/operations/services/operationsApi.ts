@@ -37,6 +37,7 @@ export interface OperationsAudit {
 }
 export interface OperationsValidator {
   canReview?: boolean
+  supervisoryReview?: boolean
   id: string
   slot: number
   userId: string
@@ -104,6 +105,8 @@ export interface ApertureRow {
   validators: OperationsValidator[]
 }
 export interface ValidationPair {
+  canAssign?: boolean
+  reviewBlockedReason?: string | null
   stage: { id: string; status: string; teamId: string | null }
   requiredReviewers: number
   validators: OperationsValidator[]
@@ -539,10 +542,10 @@ export const operationsApi = {
     request<unknown>(`/api/operations/cases/${caseId}/aperture-validations/assign`,
       'POST', { teamId: teamId || null }),
   decide: (caseId: string, validationId: string,
-    decision: 'APPROVED' | 'REJECTED', comment?: string) =>
+    decision: 'APPROVED' | 'REJECTED', comment?: string, expectedVersion?: number) =>
     request<{ id: string; status: string; approved?: boolean; originAssigned?: boolean; duplicate?: boolean }>(
       `/api/operations/cases/${caseId}/aperture-validations/${validationId}/decision`,
-      'POST', { decision, comment }),
+      'POST', { decision, comment, expectedVersion }),
   caseAudit: (caseId: string) =>
     request<OperationsAudit[]>(`/api/operations/cases/${caseId}/audit`),
 }
