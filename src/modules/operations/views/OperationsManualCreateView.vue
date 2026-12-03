@@ -1546,7 +1546,7 @@ async function save() {
             error.value = 'Modificaciones guardadas. El expediente cambió durante la validación; actualice antes de aprobar.'
             return
           }
-          const decision = await operationsApi.decide(id, reviewer.id, 'APPROVED')
+          const decision = await operationsApi.decide(id, reviewer.id, 'APPROVED', undefined, detail.version)
           if (decision.status !== 'APPROVED' && decision.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
           approved = true
           originAssigned = decision.originAssigned === true

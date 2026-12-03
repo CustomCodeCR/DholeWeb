@@ -9,9 +9,9 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness } from '../services/operationsApi'
 
 const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean }>()
-const emit = defineEmits<{ updated: []; approved: [] }>()
+const emit = defineEmits<{ updated: []; approved: [originAssigned: boolean] }>()
 const auth = useAuthStore()
-const canAssign = computed(() => auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage'))
+const canAssign = computed(() => pair.value?.canAssign ?? (auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage')))
 const pair = ref<ValidationPair | null>(null)
 const completeness = ref<OpeningCompleteness | null>(null)
 const group = ref('PENDIENTE_BLOQUEANTE')
@@ -20,6 +20,16 @@ const apertureFields = computed(() => (completeness.value?.fields || []).filter(
 const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({key:status,label:openingStatusLabel(status) + ' (' + apertureFields.value.filter(f => f.completionStatus === status).length + ')'})))
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
+const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length))
+const reviewBlockedMessage = computed(() => {
+  if (!pair.value || myPendingReview.value) return ''
+  switch (pair.value.reviewBlockedReason) {
+    case 'REVIEW_SCOPE_REQUIRED': return 'Tu usuario no tiene permiso para aprobar aperturas.'
+    case 'REVIEW_NOT_OPEN': return 'La etapa todavía no está habilitada para revisión.'
+    case 'REVIEW_NOT_ASSIGNED': return 'La apertura espera la asignación de un revisor autorizado.'
+    default: return 'La validación corresponde a otro revisor. Solicita al responsable o a un supervisor autorizado que la apruebe.'
+  }
+})
 const busy = ref(false)
 const error = ref('')
 const comment = ref('')
@@ -49,7 +59,7 @@ async function assign() {
 }
 async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   if (!pair.value?.validators.some(v => v.id === id && v.canReview === true) || busy.value) return
-  if (decision === 'APPROVED' && !completeness.value?.canPassFieldValidation) {
+  if (decision === 'APPROVED' && !readyToApprove.value) {
     error.value = 'Completa los campos bloqueantes antes de aprobar la apertura.'
     return
   }
@@ -60,12 +70,13 @@ async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   busy.value = true
   error.value = ''
   try {
-    await operationsApi.decide(props.caseId, id, decision, comment.value.trim())
+    const result = await operationsApi.decide(props.caseId, id, decision, comment.value.trim(), completeness.value?.version ?? props.version)
     comment.value = ''
     if (decision === 'APPROVED') {
+      if (result.status !== 'APPROVED' && result.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
       ++sequence
       pair.value = null
-      emit('approved')
+      emit('approved', result.originAssigned === true)
       return
     }
     await load()
@@ -85,7 +96,7 @@ function label(status: string) { return operationsLabel(status) }
         <p class="text-sm font-bold">Estados individuales de validación</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Sin bloqueantes' }}</DhBadge>
-          <RouterLink v-if="canEdit" :to="{ name: 'operations-case-edit', params: { id: caseId } }"><DhButton size="sm" :icon="Pencil" label="Completar datos de apertura" /></RouterLink>
+          <RouterLink v-if="canEdit" :to="{ name: 'operations-case-edit', params: { id: caseId } }"><DhButton size="sm" :icon="Pencil"  :label="readyToApprove ? 'Modificar datos de apertura' : 'Completar datos de apertura'" /></RouterLink>
         </div>
         <DhTabs v-model="group" :items="groups" aria-label="Estados de validación de Aperturas" />
         <div class="max-h-64 overflow-y-auto space-y-2">
@@ -96,10 +107,12 @@ function label(status: string) { return operationsLabel(status) }
         <p v-if="!visibleFields.length" class="py-2 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
         </div>
       </div>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Tienes una validación asignada. Tu aprobación enviará el expediente a Coordinación Origen.</p>
+      <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Puedes aprobar y enviar el expediente a Coordinación Origen.</p>
+      <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>
-        <DhButton v-if="canAssign && !pair.validators.length && pair.stage.status === 'PENDING_VALIDATION'"
+        <DhButton v-if="canAssign && !pair.validators.length && ['PENDING', 'PENDING_VALIDATION'].includes(pair.stage.status)"
           :icon="UsersRound" label="Asignar operativo" :loading="busy" @click="assign" />
       </div>
       <p v-if="!pair.validators.length" class="text-sm text-[var(--dh-text-muted)]">Pendiente de asignar un operativo autorizado.</p>
@@ -110,9 +123,10 @@ function label(status: string) { return operationsLabel(status) }
         </div>
         <p v-if="validator.comment" class="whitespace-pre-wrap text-sm text-[var(--dh-text-soft)]">{{ validator.comment }}</p>
         <div v-if="validator.canReview === true">
+          <p v-if="validator.supervisoryReview" class="text-xs text-[var(--dh-text-muted)]">Aprobación supervisora: se auditará tu identidad y se conservará el revisor asignado.</p>
           <DhTextarea v-model="comment" label="Observación de validación" :rows="2" />
           <div class="mt-2 flex flex-wrap gap-2">
-            <DhButton size="sm" label="Aprobar apertura" :disabled="!completeness?.canPassFieldValidation" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
+            <DhButton size="sm" label="Aprobar y enviar a Coordinación Origen" :disabled="!readyToApprove" :loading="busy" @click="decide(validator.id, 'APPROVED')" />
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>
