@@ -1279,7 +1279,7 @@ function buildOpeningData() {
       incotermName: selectedIncoterm.value,
       // Origin-owned measurements are preserved by the server; never write them from Aperturas.
       weightValue: undefined, weightUnit: undefined, weightKg: undefined,
-      actualWeightValue: undefined, actualWeightUnit: undefined, actualWeightKg: undefined, equipmentUnits: undefined,
+      actualWeightValue: undefined, actualWeightUnit: undefined, actualWeightKg: undefined, equipmentUnits: undefined, originDetails: undefined,
       ...(!editingId.value ? { pickupContact: undefined, pickupWindow: undefined } : {}),
       estimatedWeightKg: estimatedKg.value,
       stackable: stackableApplicable.value ? form.value.stackable : null,

@@ -21,3 +21,11 @@ test('detail stays mounted after saves and displays scoped historical cargo', ()
   assert.match(detail, /quoteDocuments/)
   assert.doesNotMatch(detail, /location\.reload/)
 })
+
+test('Aperturas never echoes the read-only originDetails projection in a PATCH', () => {
+  const payload = editor.slice(editor.indexOf('function buildOpeningData()'), editor.indexOf('const completeness ='))
+  assert.match(payload, /\.\.\.form\.value/)
+  assert.match(payload, /originDetails: undefined/)
+  assert.match(payload, /actualWeightKg: undefined/)
+  assert.match(payload, /volumeValue: editingId\.value && Number\(form\.value\.volumeValue\) === 0 \? null/)
+})
