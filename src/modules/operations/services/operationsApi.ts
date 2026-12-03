@@ -135,6 +135,7 @@ export interface OperationsCaseWorkspace {
   caseId: string
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
+  quoteDocumentStorageIds?: string[]
   people?: Record<string, string>
   stages: Array<{
     id: string; departmentCode: string; status: string; teamId: string | null
@@ -204,7 +205,7 @@ export interface OperationsInternalNote {
 }
 export interface OperationsDocumentVersionV2 {
   id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
-  uploadedBy: string; uploadedAtUtc: string; reviewStatus: string
+  uploadedBy: string; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
 export interface OperationsDocumentV2 {
   id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string
@@ -437,7 +438,7 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs/v2`),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
-  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string }) =>
+  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null }) =>
     request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
   originTransitionChecklist: (id: string) => request<OperationsOriginTransitionChecklist>(
     `/api/operations/cases/${id}/origin/transition-checklist`),

@@ -53,3 +53,27 @@ export function operationalDepartmentLabel(code: string): string {
   }
   return labels[code] ?? code
 }
+
+/** Shared search and exact document-type filter for uploaded, generated and linked documents. */
+export function matchesDocumentFilter(type: string, fields: string[], selected: string, search: string): boolean {
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  if (selected !== 'ALL' && normalize(type) !== normalize(selected)) return false
+  const query = normalize(search)
+  return !query || [type, ...fields].some(value => normalize(value).includes(query))
+}
+
+/** Preserve typed metadata while recovering bare Storage IDs from the accepted snapshot. */
+export function mergeQuoteDocumentReferences(source: unknown, storageIds?: string[]): Record<string, unknown>[] {
+  const documents = new Map<string, Record<string, unknown>>()
+  if (Array.isArray(source)) for (const value of source) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+    const doc = value as Record<string, unknown>
+    const id = String(doc.storageId || doc.id || '').trim()
+    if (id) documents.set(id.toLowerCase(), doc)
+  }
+  for (const id of storageIds || []) {
+    if (typeof id !== 'string' || !id.trim()) continue
+    if (!documents.has(id.toLowerCase())) documents.set(id.toLowerCase(), { storageId: id, categoryLabel: 'Documento de cotización' })
+  }
+  return [...documents.values()]
+}

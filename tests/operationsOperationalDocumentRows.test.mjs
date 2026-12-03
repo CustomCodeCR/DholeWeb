@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel } from '../src/modules/operations/utils/operationalDocumentRows.ts'
+import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences } from '../src/modules/operations/utils/operationalDocumentRows.ts'
 
 const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
@@ -45,4 +45,17 @@ test('authorized documents group by owner, including each country, without chang
   assert.equal(operationalDepartmentLabel('DESTINO_DE'), 'Destino · Alemania')
   assert.equal(operationalDepartmentLabel('PANAMA'), 'Destino · Panamá')
   assert.deepEqual(operationalDocumentGroups([]), [])
+})
+
+test('type filter and normalized text search apply together to all document sources', () => {
+  assert.equal(matchesDocumentFilter('Factura comercial', ['Revisión de carga'], 'Factura comercial', 'revision'), true)
+  assert.equal(matchesDocumentFilter('HBL', ['factura.pdf'], 'Factura comercial', 'factura'), false)
+  assert.equal(matchesDocumentFilter('Documento de cotización', ['QUO'], 'ALL', 'quo'), true)
+})
+test('accepted quote storage IDs supplement existing typed attachments without duplicating', () => {
+  const source = [{ storageId: 'abc', categoryLabel: 'Booking' }]
+  assert.deepEqual(mergeQuoteDocumentReferences(source, ['ABC', 'def', 'def']), [
+    source[0], { storageId: 'def', categoryLabel: 'Documento de cotización' },
+  ])
+  assert.deepEqual(mergeQuoteDocumentReferences(undefined), [])
 })
