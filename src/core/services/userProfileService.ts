@@ -1,6 +1,7 @@
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 import { useAuthStore } from '@/core/stores/authStore'
 import { shallowRef } from 'vue'
+import { invalidateCachedProfile } from '@/core/utils/userProfileCache'
 
 export type ProfileSection = 'theme' | 'avatar' | 'mascot' | 'background' | 'locale' | 'shortcuts' | 'workspace'
 export type ProfileImageKind = 'avatar' | 'mascot' | 'background'
@@ -75,6 +76,7 @@ export function queueProfileSection(section: ProfileSection, patch: ProfilePatch
   const identity = currentProfileIdentity()
   if (!identity) return
   resetProfileQueue(identity)
+  invalidateCachedProfile(identity)
   mutationEpoch++
   const copy = JSON.parse(JSON.stringify(patch)) as ProfilePatch
   pending.set(section, { ...pending.get(section), ...copy })

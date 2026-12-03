@@ -1,3 +1,7 @@
+## [1.188.4] - 2026-12-03
+
+- Cache authenticated profile preferences by user in localStorage and versioned images in IndexedDB. Reconcile on invalidations and connection recovery instead of periodic database polling. Compatible with GalagoWeb shared Auth profiles.
+
 ## [1.188.2] - 2026-12-03
 
 - Promote persistent Auth profile preferences with compatible private Notifications SignalR and reconnect reconciliation. No unrelated develop functionality.
