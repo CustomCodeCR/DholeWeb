@@ -1,3 +1,7 @@
+## [1.186.9] - 2026-12-03 · DH-20261203-PRICING-RECOVER-CONTRACTED-COSTS
+
+- PATCH: en P7 de edición, recuperar cargos configurados faltantes de los servicios contratados usando el contexto actual; conservar RateDetails, precios manuales y exclusiones explícitas. No inventar precios ni agregar opcionales sin selección. CI y staging pendientes.
+
 ## [1.186.8] - 2026-12-03 · DH-20261203-PRICING-EXW-PICKUP-LABEL
 
 - PATCH: conservar el título Ubicación de recolección para el único editor EXW; promoción aislada de la corrección de recolección automática a master. CI y staging pendientes.
