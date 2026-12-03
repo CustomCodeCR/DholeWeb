@@ -32,7 +32,6 @@ export function useUserProfileSync(enabled: () => boolean) {
     if (cached) return cached
     if (cacheOnly) return undefined
     const blob = await readProfileImage(kind)
-    if (currentProfileIdentity() === identity) await writeCachedProfileImage(identity, kind, version, blob)
     return blob
   }
   async function reload(force = false) {
@@ -95,11 +94,11 @@ export function useUserProfileSync(enabled: () => boolean) {
       if (mascotBlob !== undefined) mascotVersion = snapshot.mascotVersion
       if (background !== undefined) backgroundVersion = snapshot.backgroundVersion
       if (!cacheOnly) {
+        if (avatarBlob !== undefined) await writeCachedProfileImage(identity, 'avatar', snapshot.avatarVersion, avatarBlob)
+        if (mascotBlob !== undefined) await writeCachedProfileImage(identity, 'mascot', snapshot.mascotVersion, mascotBlob)
+        if (background !== undefined) await writeCachedProfileImage(identity, 'background', snapshot.backgroundVersion, background)
+        if (currentProfileIdentity() !== identity || generation !== loadGeneration || epoch !== profileEpoch() || profileHasPending()) return
         writeCachedProfile(identity, snapshot)
-        for (const kind of ['avatar','mascot','background'] as const) {
-          const exists = kind === 'avatar' ? snapshot.hasAvatar : kind === 'mascot' ? snapshot.hasMascot : snapshot.hasBackground
-          if (!exists) void writeCachedProfileImage(identity, kind, 0, null)
-        }
       }
       if (missing) refreshRequested = true
       warned = false

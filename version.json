@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.188.3",
-  "ecosystemVersion": "1.188.3",
-  "releaseId": "DH-20261203-OPENING-SAVE-APPROVE-SUMMARY-1883",
+  "version": "1.188.4",
+  "ecosystemVersion": "1.188.4",
+  "releaseId": "DH-20261203-PROFILE-LOCAL-CACHE",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-OPENING-SAVE-APPROVE-SUMMARY-1883"
+  "businessReleaseId": "DH-20261203-PROFILE-LOCAL-CACHE"
 }
