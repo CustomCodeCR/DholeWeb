@@ -49,6 +49,9 @@ function fixture() {
     normalizeCatalogValue: (v: unknown) => String(v ?? '').toLowerCase(),
     displayValue: (v: any) => v?.value ?? v?.name ?? '',
     shipmentModeForApi: { value: 'Fcl' },
+    dholeSelectedHaulageCosts: { value: [] as any[] },
+    dismissedAutomaticOptionalCostIds: { value: new Set<string>() },
+    dholeHaulageOptionalAssociation: (cost: any) => cost.mode ?? null,
     applicableConfiguredCosts: () => root.costs.value,
     loadApplicableCosts: async () => { root.costs.value = [customs, insurance]; return true },
     appendConfiguredCostToPersistedEdit: (cost: any) => {
@@ -69,7 +72,7 @@ function fixture() {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const ctx = vm.createContext(root)
-  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387 })', ctx) as any
+  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387 })', ctx) as any
   operations.original.value = operations.snapshot()
   return { root, ...operations }
 }
@@ -114,6 +117,7 @@ test('DH-387: a different provider may add associated fixed costs, but not globa
   assert.deepEqual(Array.from(q.requested(), (c: any) => c.id), ['NEW'])
   assert.deepEqual(q.root.rateLines.value.map((l: any) => l.saleAmount), [5800, 290])
 })
+
 
 test('DH-390: switching Redestino to Anticipado removes only the original detail and is reversible', async () => {
   const q = fixture()
@@ -258,6 +262,7 @@ test('identical concurrent cost reconciliation shares request and neither caller
   assert.equal(await second, true)
 })
 
+
 test('Air price-only edit retains negotiated charges without a live catalog lookup', async () => {
   const q = fixture()
   q.root.form.modality = 'Air'
@@ -287,6 +292,7 @@ test('Context reconciliation retries one transient failure without bypassing per
   assert.equal(queries, 2)
   assert.equal(JSON.stringify(q.root.rateLines.value), previous)
 })
+
 
 test('P7 verified context is reused at P8 after CRM reselect, without querying costs again', async () => {
   const q = fixture()
@@ -589,4 +595,58 @@ test('direct edit with declared value persists effective insurance service and r
   assert.equal(await q.apply(), true)
   assert.ok(q.root.form.serviceIds.includes('SEGURO'))
   assert.equal(q.root.rateLines.value.filter((line: any) => line.costDetailType === 'Insurance').length, 1)
+})
+
+
+test('explicit Merchant selection removes missing saved Carrier IDs and adds every selected P6 charge', async () => {
+  const q = fixture()
+  const oldInland = { id: 'CARRIER', detailId: 'CARRIER', key: 'existing:CARRIER',
+    name: 'Inland Caldera a GAM (Naviera)', costType: 'Optional',
+    costDetailType: 'DestinationCharge', costId: 'CARRIER-COST',
+    included: false, costAmount: 500, saleAmount: 700, serviceIds: [] }
+  const oldVip = { ...oldInland, id: 'VIP', detailId: 'VIP', key: 'existing:VIP',
+    costId: 'VIP-COST', name: 'Pase VIP (Inland Naviera E.I.)', costAmount: 45, saleAmount: 95 }
+  q.root.editingRate.value.rateDetails.push(oldInland, oldVip)
+  q.root.rateLines.value.push({ ...oldInland }) // VIP was already hidden by P7.
+  const merchant = { id: 'MERCHANT', name: 'Inland Caldera al GAM (Merchant)',
+    costType: 'Optional', costDetailType: 'DestinationCharge', mode: 'merchant',
+    costAmount: 590, saleAmount: 780, services: [] }
+  const fee = { ...merchant, id: 'FEE', name: 'Merchant', costAmount: 125, saleAmount: 0 }
+  q.root.dholeSelectedHaulageCosts.value = [merchant, fee]
+  q.root.loadApplicableCosts = async () => { q.root.costs.value = [merchant]; return true }
+  q.choose('merchant')
+  q.root.form.merchantHaulage = true
+  q.root.form.carrierHaulage = false
+  assert.equal(await q.apply(), true)
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.has('CARRIER'), true)
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.has('VIP'), true)
+  assert.equal(q.root.rateLines.value.some((l: any) => l.detailId === 'CARRIER' || l.detailId === 'VIP'), false)
+  assert.deepEqual(q.root.rateLines.value.filter((l: any) => ['MERCHANT', 'FEE'].includes(l.costId))
+    .map((l: any) => [l.costId, l.costAmount, l.saleAmount, l.included]),
+    [['MERCHANT', 590, 780, true], ['FEE', 125, 0, true]])
+  assert.equal(q.root.rateLines.value.find((l: any) => l.detailId === 'D').saleAmount, 290)
+  assert.equal(await q.verify(), true)
+  assert.equal(q.root.rateLines.value.filter((l: any) => l.costId === 'FEE').length, 1)
+  q.choose('carrier')
+  q.root.form.carrierHaulage = true
+  q.root.form.merchantHaulage = false
+  q.root.dholeSelectedHaulageCosts.value = []
+  assert.equal(await q.apply(), true)
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0)
+  assert.equal(q.root.rateLines.value.find((l: any) => l.detailId === 'VIP').saleAmount, 95)
+  assert.equal(q.root.rateLines.value.some((l: any) => ['MERCHANT', 'FEE'].includes(l.costId)), false)
+})
+
+test('automatic recommendation alone must not authorize removal of a saved haulage charge', async () => {
+  const q = fixture()
+  const saved = { id: 'VIP', detailId: 'VIP', key: 'existing:VIP', costId: 'VIP-COST',
+    name: 'Pase VIP (Inland Naviera E.I.)', costType: 'Optional',
+    costDetailType: 'DestinationCharge', included: false, serviceIds: [] }
+  q.root.editingRate.value.rateDetails.push(saved)
+  q.root.rateLines.value.push({ ...saved })
+  q.root.form.merchantHaulage = true
+  q.root.form.carrierHaulage = false
+  q.root.loadApplicableCosts = async () => { q.root.costs.value = []; return true }
+  assert.equal(await q.apply(), true)
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.has('VIP'), false)
 })

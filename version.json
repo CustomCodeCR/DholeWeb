@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.4",
-  "ecosystemVersion": "1.186.4",
-  "releaseId": "DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH",
+  "version": "1.186.7",
+  "ecosystemVersion": "1.186.7",
+  "releaseId": "DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH"
+  "businessReleaseId": "DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE"
 }

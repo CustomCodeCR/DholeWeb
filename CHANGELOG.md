@@ -1,3 +1,7 @@
+## [1.186.7] - 2026-12-03 · DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE
+
+- PATCH: promoción aislada de la corrección Naviera/Merchant en QUO existente, incluyendo cargos P6/P7 y bajas explícitas de históricos de la opción anterior. Sin cambios REST/realtime. CI y staging obligatorios.
+
 ## [1.186.4] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH
 
 - PATCH: sincronización global con corrección de autorización al editar solicitudes existentes de Pricing. Sin cambios de interfaz ni contratos. CI/staging pendientes.
