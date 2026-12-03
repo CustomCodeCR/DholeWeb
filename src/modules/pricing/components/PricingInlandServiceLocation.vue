@@ -81,7 +81,7 @@ const error = ref('')
 const confirmedAddress = ref('')
 
 const isPickup = computed(() => props.kind === 'pickup')
-const title = computed(() => isPickup.value ? (props.incotermCode === 'EXW' && !props.operational ? 'Transporte de recolección' : 'Ubicación de recolección') : 'Ubicación de entrega')
+const title = computed(() => isPickup.value ? 'Ubicación de recolección' : 'Ubicación de entrega')
 const address = computed({
   get: () => draft.value.address,
   set: (value: string) => {
