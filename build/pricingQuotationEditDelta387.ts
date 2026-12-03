@@ -470,9 +470,39 @@ async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
     const before = JSON.stringify([props.rateId, quoteEditContext387()])
     const ok = await quoteEditApplyDelta387()
     await nextTickForPoe()
+    if (ok) quoteEditRestoreOwnLclInsurance388()
     if (before === JSON.stringify([props.rateId, quoteEditContext387()])) return ok
   }
   return false
+}
+// The consolidation is authoritative only for matrix lines. Restore independent
+// saved insurance by RateDetail ID, even if an earlier source watcher hid it.
+function quoteEditRestoreOwnLclInsurance388() {
+  if (props.viewOnly || hydratingExistingRate.value || !editingRate.value
+      || typeof isOwnLclMatrixContext !== 'function' || !isOwnLclMatrixContext()) return
+  const isInsurance = (line: { name?: string | null; costDetailType?: string | null }) =>
+    line.costDetailType === 'Insurance' || /seguro.*carga|cargo.*insurance|^seguro$/.test(normalizeCatalogValue(line.name ?? ''))
+  const historical = editingRate.value.rateDetails.filter(detail =>
+    isInsurance(detail) && !/LCL\s*PROPIO|Fuente LCL:\s*Propio|Consolidado(Id)?:/i.test(String(detail.notes ?? '')))
+  for (const detail of historical) {
+    if (!detail.id || explicitlyRemovedPersistedDetailIds.value.has(detail.id)) continue
+    const persisted = persistedRateLineForEdit(detail)
+    if (typeof screen7LineWasRemoved === 'function' && screen7LineWasRemoved(persisted)) continue
+    const existing = rateLines.value.find(line => line.detailId === detail.id)
+    if (existing) {
+      existing.included = true
+      existing.costDetailType = 'Insurance'
+      continue
+    }
+    const restored = { ...persisted, detailId: detail.id, costDetailType: 'Insurance' as const, included: true }
+    // Replace only an unpersisted automatic insurance placeholder, never another
+    // negotiated RateDetail or a manual line. Preserve the original ID and prices.
+    const alias = historical.length === 1 ? rateLines.value.findIndex(line =>
+      !line.detailId && !line.manual && isInsurance(line)
+      && ['cargo-insurance:auto', 'quote-edit:insurance'].includes(line.key)) : -1
+    if (alias >= 0) rateLines.value.splice(alias, 1, restored)
+    else rateLines.value.push(restored)
+  }
 }
 // Repair missing declared cargo insurance in saved quotes, even on direct edit.
 function quoteEditRecoverDeclaredInsurance387() {
@@ -540,8 +570,11 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
       if (screen7RefreshBusy.value) return false
       await applyScreen7DatabaseCosts()
     }
-    return screen7OwnLclRefreshContext.value === context && pricingDraftLineContextKey() === context
+    const verified = screen7OwnLclRefreshContext.value === context && pricingDraftLineContextKey() === context
+    if (verified) quoteEditRestoreOwnLclInsurance388()
+    return verified
   }
+  quoteEditRestoreOwnLclInsurance388()
   quoteEditRecoverDeclaredInsurance387()
   if (!recoverMissing && quoteEditSellerInsuranceOnly387()) {
     return rateLines.value.some(line => line.costDetailType === 'Insurance' && line.included
