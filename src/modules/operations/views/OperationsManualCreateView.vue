@@ -1432,11 +1432,12 @@ function scheduleExistingEdit() {
   if (!valid.value || !canEdit.value || saving.value) return
   editTimer = setTimeout(() => { void persistExistingOpening() }, 1000)
 }
-function persistExistingOpening(): Promise<boolean> {
+function persistExistingOpening(force = false): Promise<boolean> {
   if (editTimer) clearTimeout(editTimer)
   if (editWrite) return editWrite
   if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !canEdit.value || !valid.value) return Promise.resolve(false)
-  if (!existingEditDirty.value) return Promise.resolve(true)
+  // Only background autosave may skip an unchanged snapshot. An explicit save must be confirmed by the API.
+  if (!force && !existingEditDirty.value) return Promise.resolve(true)
   const id = editingId.value
   const actor = auth.userId
   const fingerprint = existingEditFingerprint.value
@@ -1519,10 +1520,9 @@ async function save() {
       return
     }
     error.value = ''
-    const hadChanges = existingEditDirty.value
-    const saved = await persistExistingOpening()
+    const saved = await persistExistingOpening(true)
     if (saved && !existingEditDirty.value && editReady.value) {
-      manualSaveMessage.value = hadChanges ? 'Modificaciones guardadas correctamente.' : 'Todas las modificaciones ya están guardadas.'
+      manualSaveMessage.value = 'Modificaciones guardadas correctamente.'
     }
     return
   }

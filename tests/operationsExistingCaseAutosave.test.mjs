@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { stripTypeScriptTypes } from 'node:module'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const editor = read('src/modules/operations/views/OperationsManualCreateView.vue')
 const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
@@ -31,14 +33,74 @@ test('Aperturas never echoes the read-only originDetails projection in a PATCH',
 })
 
 
-test('explicit opening save reports validation and already-persisted changes', () => {
+test('explicit opening save reports validation and server-confirmed changes', () => {
   assert.match(editor, /const saveValidationIssues = computed/)
   assert.match(editor, /const valid = computed\(\(\) => saveValidationIssues.value.length === 0\)/)
   assert.match(editor, /const result: string\[\] = \[\.\.\.\(editingId.value \? saveValidationIssues.value : \[\]\)\]/)
   assert.equal((editor.match(/:disabled="editingId \? existingSaveDisabled :/g) || []).length, 2)
   const save = editor.slice(editor.indexOf('async function save()'), editor.indexOf('watch(selectedPol'))
   assert.match(save, /saveValidationIssues.value.join/)
-  assert.match(save, /await persistExistingOpening\(\)/)
+  assert.match(save, /await persistExistingOpening\(true\)/)
   assert.match(save, /saved && !existingEditDirty.value && editReady.value/)
-  assert.match(save, /Todas las modificaciones ya están guardadas/)
+  assert.match(save, /Modificaciones guardadas correctamente/)
+})
+
+ 
+// Execute the real script functions, not a reimplementation, with an API spy.
+function openingHarness({ dirty = false, valid = true, reject = false } = {}) {
+  const ref = value => ({ value })
+  const requests = []
+  const ctx = {
+    editingId: ref('case-123'), editReady: ref(true), hydratedEditActor: 'actor',
+    auth: { userId: 'actor' }, canEdit: ref(true), valid: ref(valid),
+    existingEditDirty: ref(dirty), existingSaveDisabled: ref(false),
+    existingEditPayload: ref({ modalityCode: 'FCL', openingData: { cargoDescription: 'Carga' } }),
+    existingEditFingerprint: ref(JSON.stringify({ modalityCode: 'FCL', openingData: { cargoDescription: 'Carga' } })),
+    savedEditFingerprint: ref(''), existingVersion: ref(7), saving: ref(false),
+    autosaveState: ref('saved'), error: ref(''), lastAutoSaveAt: ref(''),
+    manualSaveMessage: ref(''), saveValidationIssues: ref(['Cantidad de equipos']),
+    editTimer: undefined, editWrite: null, clearTimeout, Error, scheduleExistingEdit() {},
+    operationsApi: { async updateCase(id, body) {
+      requests.push({ id, body })
+      if (reject) throw new Error('Conflicto de versión')
+      ctx.existingEditDirty.value = false
+      return { version: 8, updatedAtUtc: '2026-12-03T19:00:00Z' }
+    } },
+  }
+  const persist = editor.slice(editor.indexOf('function persistExistingOpening'), editor.indexOf('watch(existingEditFingerprint'))
+  const save = editor.slice(editor.indexOf('async function save()'), editor.indexOf('  if (saving.value || quoteBusy.value', editor.indexOf('async function save()'))) + '\n}'
+  const fns = runInNewContext(stripTypeScriptTypes(persist + '\n' + save + '\n;({ persistExistingOpening, save })'), ctx)
+  return { ...fns, ctx, requests }
+}
+test('clicking either save button issues a versioned PATCH even with a clean autosaved snapshot', async () => {
+  const { save, ctx, requests } = openingHarness()
+  await save()
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].id, 'case-123')
+  assert.equal(requests[0].body.expectedVersion, 7)
+  assert.equal(requests[0].body.openingData.cargoDescription, 'Carga')
+  assert.equal(ctx.existingVersion.value, 8)
+  assert.equal(ctx.manualSaveMessage.value, 'Modificaciones guardadas correctamente.')
+})
+test('unchanged background autosave makes no request, but dirty background autosave does', async () => {
+  const clean = openingHarness()
+  await clean.persistExistingOpening()
+  assert.equal(clean.requests.length, 0)
+  const dirty = openingHarness({ dirty: true })
+  await dirty.persistExistingOpening()
+  assert.equal(dirty.requests.length, 1)
+})
+test('explicit save failure never reports success and preserves the version token', async () => {
+  const { save, ctx, requests } = openingHarness({ reject: true })
+  await save()
+  assert.equal(requests.length, 1)
+  assert.equal(ctx.existingVersion.value, 7)
+  assert.equal(ctx.manualSaveMessage.value, '')
+  assert.match(ctx.error.value, /Conflicto de versión/)
+})
+test('explicit save with invalid data reports validation instead of sending an invalid PATCH', async () => {
+  const { save, ctx, requests } = openingHarness({ valid: false })
+  await save()
+  assert.equal(requests.length, 0)
+  assert.match(ctx.error.value, /Cantidad de equipos/)
 })
