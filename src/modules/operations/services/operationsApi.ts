@@ -540,7 +540,7 @@ export const operationsApi = {
       'POST', { teamId: teamId || null }),
   decide: (caseId: string, validationId: string,
     decision: 'APPROVED' | 'REJECTED', comment?: string) =>
-    request<unknown>(
+    request<{ id: string; status: string; approved?: boolean; originAssigned?: boolean; duplicate?: boolean }>(
       `/api/operations/cases/${caseId}/aperture-validations/${validationId}/decision`,
       'POST', { decision, comment }),
   caseAudit: (caseId: string) =>

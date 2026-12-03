@@ -1525,6 +1525,7 @@ async function save() {
     const current = () => editingId.value === id && auth.userId === actor && editReady.value
     finalizingOpening.value = true
     let approved = false
+    let originAssigned = false
     try {
       const saved = await persistExistingOpening(true)
       if (!(saved && !existingEditDirty.value && editReady.value) || !current()) return
@@ -1545,28 +1546,30 @@ async function save() {
             error.value = 'Modificaciones guardadas. El expediente cambió durante la validación; actualice antes de aprobar.'
             return
           }
-          await operationsApi.decide(id, reviewer.id, 'APPROVED')
+          const decision = await operationsApi.decide(id, reviewer.id, 'APPROVED')
+          if (decision.status !== 'APPROVED' && decision.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
           approved = true
+          originAssigned = decision.originAssigned === true
           if (!current()) return
         }
       }
       if (existingEditDirty.value) { error.value = 'Hay cambios nuevos sin guardar. Guarde nuevamente antes de salir.'; return }
       // The former reviewer may legitimately lose case access after the handoff.
       if (approved) {
-        manualSaveMessage.value = 'Apertura aprobada. Coordinación Origen recibe la asignación por pool.'
+        manualSaveMessage.value = originAssigned ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada; asignación a Coordinación Origen pendiente de confirmación del pool.'
         try {
           const tabs = await operationsApi.caseTabs(id)
           if (!current()) return
           if (!tabs.tabs.some(t => t.code === 'RESUMEN' && ['EDITABLE', 'READ_ONLY'].includes(t.accessLevel))) {
-            await router.replace({ name: 'operations-cases', query: { openingApproved: '1' } })
+            await router.replace({ name: 'operations-cases', query: { openingApproved: originAssigned ? 'assigned' : 'pending' } })
             return
           }
         } catch {
-          if (current()) await router.replace({ name: 'operations-cases', query: { openingApproved: '1' } })
+          if (current()) await router.replace({ name: 'operations-cases', query: { openingApproved: originAssigned ? 'assigned' : 'pending' } })
           return
         }
       }
-      if (current()) await router.replace({ name: 'operations-case-detail', params: { id } })
+      if (current()) await router.replace({ name: 'operations-case-detail', params: { id }, ...(approved ? { query: { openingApproved: originAssigned ? 'assigned' : 'pending' } } : {}) })
     } catch (cause) {
       if (current()) error.value = (approved ? 'La apertura fue aprobada; no se pudo abrir la vista de destino. ' : 'No se pudo finalizar la apertura. Los cambios confirmados se conservan. ') + (cause instanceof Error ? cause.message : '')
     } finally {

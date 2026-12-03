@@ -47,7 +47,7 @@ test('explicit opening save reports validation and server-confirmed changes', ()
 
  
 // Execute the real script functions, not a reimplementation, with an API spy.
-function openingHarness({ dirty = false, valid = true, reject = false, pending = false, reviewer = true, complete = true, approvalFails = false, summaryAccess = true } = {}) {
+function openingHarness({ dirty = false, valid = true, reject = false, pending = false, reviewer = true, complete = true, approvalFails = false, summaryAccess = true, assigned = true } = {}) {
   const ref = value => ({ value })
   const requests = [], decisions = [], routes = [], order = []
   const ctx = {
@@ -71,7 +71,7 @@ function openingHarness({ dirty = false, valid = true, reject = false, pending =
     async caseDetail() { return { apertureType: 'AUTOMATIC', status: pending ? 'PENDING_VALIDATION' : 'APERTURA_VALIDADA', version: 8 } },
     async validations() { return { stage: {status:'PENDING_VALIDATION'}, validators: [{id:'review-1',userId:'actor',status:'PENDING',canReview:reviewer}] } },
     async openingCompleteness() { return { version: 8, canPassFieldValidation: complete, missingFields: complete ? [] : ['cargoDescription'] } },
-    async decide(id, validationId, decision) { decisions.push({id,validationId,decision}); order.push('approve'); if(approvalFails) throw new Error('APERTURE_REVIEW_CLOSED') },
+    async decide(id, validationId, decision) { decisions.push({id,validationId,decision}); order.push('approve'); if(approvalFails) throw new Error('APERTURE_REVIEW_CLOSED'); return {status:'APPROVED',approved:true,originAssigned:assigned} },
     async caseTabs() { return {tabs:[{code:'RESUMEN',accessLevel:summaryAccess?'READ_ONLY':'LOCKED'}]} },
     },
   }
@@ -146,4 +146,11 @@ test('completed approval respects revoked summary access and ordinary edits do n
   await later.save()
   assert.equal(later.decisions.length,0)
   assert.equal(later.routes[0].name,'operations-case-detail')
+})
+
+test('pending pool assignment is not reported as completed', async () => {
+  const h = openingHarness({pending:true,assigned:false})
+  await h.save()
+  assert.equal(h.routes[0].query.openingApproved,'pending')
+  assert.match(h.ctx.manualSaveMessage.value,/pendiente/)
 })
