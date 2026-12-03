@@ -49,6 +49,7 @@ import DhCommandPalette, {
 } from '@/shared/components/organisms/DhCommandPalette.vue'
 import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
+import { currentProfileIdentity, profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { useShortcutStore, eventToShortcut } from '@/core/stores/shortcutStore'
 import { useThemeStore } from '@/core/stores/themeStore'
 import { useLocale } from '@/core/stores/locale'
@@ -104,9 +105,18 @@ const splitFrameUrl = computed(() => {
   return url.toString()
 })
 
+let applyingProfileWorkspace = false
+watch(profileWorkspace, (data) => {
+  applyingProfileWorkspace = true
+  sidebarCollapsed.value = data.sidebarCollapsed === true
+  splitRatio.value = typeof data.splitRatio === 'number' ? Math.min(70, Math.max(30, data.splitRatio)) : 50
+  applyingProfileWorkspace = false
+}, { immediate: true, flush: 'sync' })
 watch(sidebarCollapsed, (value) => {
-  localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(value))
-})
+  if (applyingProfileWorkspace) return
+  if (!currentProfileIdentity()) localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(value))
+  queueProfileSection('workspace', { sidebarCollapsed: value })
+}, { flush: 'sync' })
 
 watch(
   () => router.currentRoute.value.fullPath,
@@ -139,7 +149,8 @@ function stopSplitResize() {
   if (!splitResizing.value) return
 
   splitResizing.value = false
-  localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, splitRatio.value.toFixed(2))
+  if (!currentProfileIdentity()) localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, splitRatio.value.toFixed(2))
+  queueProfileSection('workspace', { splitRatio: splitRatio.value })
   document.documentElement.style.cursor = ''
   document.documentElement.style.userSelect = ''
   window.removeEventListener('pointermove', handleSplitPointerMove)
@@ -160,7 +171,8 @@ function startSplitResize(event: PointerEvent) {
 
 function resetSplitRatio() {
   splitRatio.value = 50
-  localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, '50')
+  if (!currentProfileIdentity()) localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, '50')
+  queueProfileSection('workspace', { splitRatio: 50 })
 }
 
 function toggleSidebar() {

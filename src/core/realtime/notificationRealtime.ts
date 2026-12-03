@@ -179,7 +179,21 @@ function showPricingVariation(notification: SystemNotificationPush) {
 
 const recentPolicyEventIds = new Set<string>()
 
+const recentProfileEventIds = new Set<string>()
 function handleNotification(notification: SystemNotificationPush) {
+  if (notification.notificationType === 'system.user-profile.changed') {
+    const auth = useAuthStore()
+    if (!auth.isAuthenticated || auth.isImpersonating ||
+      notification.userId?.toLowerCase() !== auth.userId?.toLowerCase()) return
+    if (recentProfileEventIds.has(notification.notificationId)) return
+    recentProfileEventIds.add(notification.notificationId)
+    if (recentProfileEventIds.size > 128) {
+      const oldest = recentProfileEventIds.values().next().value
+      if (oldest) recentProfileEventIds.delete(oldest)
+    }
+    window.dispatchEvent(new CustomEvent('dhole:profile:changed'))
+    return
+  }
   if (notification.notificationType === 'system.version-update-policy.changed') {
     if (recentPolicyEventIds.has(notification.notificationId)) return
     recentPolicyEventIds.add(notification.notificationId)
