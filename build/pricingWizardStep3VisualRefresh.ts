@@ -39,7 +39,7 @@ function patchWizard(source: string) {
 
   code = code.slice(0, generalCardStart) + refreshedGeneralOpen + code.slice(generalCardOpenEnd + 1)
 
-  const exwMarker = `<div v-if="selectedIncotermCode === 'FCA'"`
+  const exwMarker = `<div v-if="showFcaWarehouseEditor"`
   const exwStart = code.indexOf(exwMarker, generalCardStart)
   if (exwStart < 0) {
     throw new Error('[pricingWizardStep3VisualRefresh] EXW/FCA block was not found after Step 3 form.')
