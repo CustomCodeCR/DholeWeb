@@ -1,3 +1,7 @@
+## [1.187.1] - 2026-12-03 · DH-20261203-OPENING-PRICING-PROJECTION
+
+- PATCH: excluir la proyección de solo lectura originDetails del PATCH de apertura de expedientes existentes, preservando medidas de Origen y el autoguardado versionado.
+
 ## [1.187.0] - 2026-12-03 · DH-20261203-OPERATIONS-ORIGIN-LIVE-FIELDS
 
 - MINOR: cálculo local de tránsito, peso y volumen; conciliación de Origen sin recargar formulario, protección de cambios locales, aerolínea para AIR y selector por número/nombre de consolidado propio de Pricing. Aplicabilidad de POD y naviera por transporte/tipo. CI y staging pendientes.
