@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.11",
-  "ecosystemVersion": "1.186.11",
-  "releaseId": "DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY"
+  "version": "1.186.12",
+  "ecosystemVersion": "1.186.12",
+  "releaseId": "DH-20261203-ERP-NUCLEO-LOGO",
+  "releaseStatus": "master-candidate-ci-pending",
+  "businessReleaseId": "DH-20261203-ERP-NUCLEO-LOGO"
 }

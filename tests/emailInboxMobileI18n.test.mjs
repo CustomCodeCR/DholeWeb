@@ -76,7 +76,7 @@ test('Dhole mark appears in login, sidebar and browser without legacy branding',
   const version = JSON.parse(source('version.json'))
   assert.ok(auth.includes('dhole-logo.svg?raw'))
   assert.ok(sidebar.includes('dhole-brand-mark'))
-  assert.ok(index.includes('favicon.ico'))
+  assert.match(index, /rel="icon" type="image\/svg\+xml" href="\/dhole-mark\.svg\?v=/)
   assert.ok(index.includes('<title>DHOLE ERP</title>'))
   assert.ok(main.includes('DHOLE ERP'))
   assert.ok(login.includes('Bienvenido a DHOLE ERP'))
