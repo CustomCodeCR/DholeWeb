@@ -11,6 +11,7 @@ import AiAssistantFloatingButton from '@/modules/ai/components/AiAssistantFloati
 import DhMascot from '@/shared/components/atoms/DhMascot.vue'
 import { useAvatarMascotStore } from '@/core/stores/avatarMascotStore'
 import { useAuthStore } from '@/core/stores/authStore'
+import { useUserProfileSync } from '@/core/composables/useUserProfileSync'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { useBrandingStore } from '@/core/stores/brandingStore'
 import { useToastStore } from '@/core/stores/toastStore'
@@ -25,13 +26,15 @@ const router = useRouter()
 const { t } = useI18n()
 const authStore = useAuthStore()
 const mascot = useAvatarMascotStore()
-watch(() => authStore.userId, (id) => mascot.selectUser(id), { immediate: true })
 const tabsStore = useWorkspaceTabsStore()
 const brandingStore = useBrandingStore()
 const toastStore = useToastStore()
 let uninstallNativeValidation: (() => void) | undefined
 const isPublicRoute = computed(() => router.currentRoute.value.meta.public === true)
 const isEmbedded = new URLSearchParams(window.location.search).get('dhEmbed') === '1'
+useUserProfileSync(() => !isPublicRoute.value)
+const profileSaveFailed = () => toastStore.warning(t('appearance.profileSaveFailed'), t('appearance.profileSaveRetry'))
+const profileLoadFailed = () => toastStore.warning(t('appearance.profileLoadFailed'))
 
 function handleAuthExpired() {
   // Public origin pages must never redirect to Login because they intentionally work
@@ -83,6 +86,8 @@ function handleAuthRefreshed(event: Event) {
 onMounted(() => {
   uninstallNativeValidation = installNativeFormValidation()
   mascot.start()
+  window.addEventListener('dhole:profile:save-failed', profileSaveFailed)
+  window.addEventListener('dhole:profile:load-failed', profileLoadFailed)
   brandingStore.applyCachedOrDefault()
 
   // The public origin page is a deliberately isolated surface: no Pricing offline
@@ -119,9 +124,18 @@ onMounted(() => {
   window.addEventListener('dhole:auth:refreshed', handleAuthRefreshed)
 })
 
+watch(() => [authStore.isAuthenticated, authStore.userId, isPublicRoute.value] as const,
+  ([authenticated, userId, publicRoute]) => {
+    if (publicRoute || isEmbedded) return
+    if (authenticated && userId) void startNotificationRealtime()
+    else void stopNotificationRealtime()
+  })
+
 onBeforeUnmount(() => {
   uninstallNativeValidation?.()
   mascot.stop()
+  window.removeEventListener('dhole:profile:save-failed', profileSaveFailed)
+  window.removeEventListener('dhole:profile:load-failed', profileLoadFailed)
   if (!isPublicRoute.value && !isEmbedded) void stopNotificationRealtime()
   ;(window as Window & { __dholeConnectivityCleanup?: () => void }).__dholeConnectivityCleanup?.()
   window.removeEventListener('dhole:auth:expired', handleAuthExpired)

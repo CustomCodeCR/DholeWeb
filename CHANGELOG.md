@@ -1,3 +1,7 @@
+## [1.188.2] - 2026-12-03
+
+- Promote persistent Auth profile preferences with compatible private Notifications SignalR and reconnect reconciliation. No unrelated develop functionality.
+
 ## [1.186.12] - 2026-12-03 · DH-20261203-ERP-NUCLEO-LOGO
 
 - PATCH: promoción aislada del SVG DHOLE ERP Núcleo modular validado en staging (run 47142639305). Mantener el mecanismo de máscara empaquetada de master. CI de master pendiente.

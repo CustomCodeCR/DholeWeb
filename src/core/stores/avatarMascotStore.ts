@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { currentProfileIdentity, deleteProfileImage, queueProfileSection, uploadProfileImage, type ProfilePatch } from '@/core/services/userProfileService'
 import { MASCOT_ACCESSORIES, MASCOT_ACCESSORY_SLOT, normalizeMascotAccessories, type MascotAccessory } from '@/shared/components/atoms/mascotAccessoryCatalog'
 
 export type MascotMovement = 'fixed' | 'roam'
@@ -22,10 +23,11 @@ function normalizedPosition(value: MascotPosition): MascotPosition {
   }
 }
 
-/** Per-account local mascot preferences; no private photo is sent to an API. */
+/** Per-account preferences, with legacy user-keyed cache for migration. */
 export const useAvatarMascotStore = defineStore('avatarMascot', () => {
   const userId = ref<string | null>(null)
   const photo = ref<string | null>(null)
+  const mascotPhoto = ref<string | null>(null)
   const name = ref(DEFAULT_NAME)
   const movement = ref<MascotMovement>('fixed')
   const accessories = ref<Exclude<MascotAccessory, 'none'>[]>([])
@@ -81,31 +83,58 @@ export const useAvatarMascotStore = defineStore('avatarMascot', () => {
     const next = String(value ?? '').trim() || null
     if (userId.value === next) return
     userId.value = next
+    mascotPhoto.value = null
     hydrate()
   }
 
-  function setPhoto(dataUrl: string | null) {
+  function applyProfile(data: ProfilePatch = {}, avatarImage?: string | null, mascotImage?: string | null) {
+    name.value = normalizeName(typeof data.name === 'string' ? data.name : DEFAULT_NAME)
+    movement.value = data.movement === 'roam' ? 'roam' : 'fixed'
+    accessories.value = normalizeMascotAccessories(Array.isArray(data.accessories) ? data.accessories : [])
+    visible.value = data.visible !== false
+    const saved = data.position as Partial<MascotPosition> | null
+    position.value = saved && typeof saved.x === 'number' && typeof saved.y === 'number'
+      ? normalizedPosition({ x: saved.x, y: saved.y }) : { ...DEFAULT_POSITION }
+    if (avatarImage !== undefined) photo.value = avatarImage
+    if (mascotImage !== undefined) mascotPhoto.value = mascotImage
+  }
+
+  async function setPhoto(dataUrl: string | null, kind: 'avatar' | 'mascot' = 'avatar') {
     if (dataUrl !== null &&
       (!/^data:image\/(?:png|jpeg|webp);base64,/i.test(dataUrl) || dataUrl.length > 750_000))
       throw new Error('Invalid or oversized profile image')
-    write('photo', dataUrl)
-    photo.value = dataUrl
+    const identity = currentProfileIdentity()
+    if (!identity) throw new Error('No active profile session')
+    if (dataUrl === null) await deleteProfileImage(kind)
+    else {
+      const image = await (await fetch(dataUrl)).blob()
+      if (currentProfileIdentity() !== identity) throw new Error('Profile session changed')
+      await uploadProfileImage(kind, image)
+    }
+    if (currentProfileIdentity() !== identity) return
+    if (kind === 'avatar') {
+      try { write('photo', dataUrl) } catch { /* server remains authoritative */ }
+      photo.value = dataUrl
+    } else mascotPhoto.value = dataUrl
   }
 
   function setName(value: string) {
     name.value = normalizeName(value)
     write('name', name.value)
+    queueProfileSection('mascot', { name: name.value })
   }
 
   function setMovement(value: MascotMovement) {
     movement.value = value === 'roam' ? 'roam' : 'fixed'
     write('movement', movement.value)
+    queueProfileSection('mascot', { movement: movement.value })
   }
 
   function setAccessories(values: readonly MascotAccessory[]) {
     accessories.value = normalizeMascotAccessories(values)
     write('accessories', JSON.stringify(accessories.value))
     write('accessory', accessories.value[0] ?? 'none')
+    queueProfileSection('mascot', { accessories: accessories.value })
   }
 
   function toggleAccessory(value: MascotAccessory) {
@@ -126,14 +155,19 @@ export const useAvatarMascotStore = defineStore('avatarMascot', () => {
   function setVisible(value: boolean) {
     visible.value = Boolean(value)
     write('visible', String(visible.value))
+    queueProfileSection('mascot', { visible: visible.value })
   }
 
-  function setPosition(value: MascotPosition) {
+  function setPosition(value: MascotPosition, persist = true) {
     position.value = normalizedPosition(value)
-    write('position', JSON.stringify(position.value))
+    if (persist) {
+      write('position', JSON.stringify(position.value))
+      queueProfileSection('mascot', { position: position.value })
+    }
   }
 
   function handleStorage(event: StorageEvent) {
+    if (userId.value) return // Auth is authoritative for signed-in preferences.
     if (userId.value && event.key?.startsWith(KEY_PREFIX + encodeURIComponent(userId.value) + ':'))
       hydrate()
   }
@@ -150,6 +184,6 @@ export const useAvatarMascotStore = defineStore('avatarMascot', () => {
       window.removeEventListener('storage', handleStorage)
   }
 
-  return { userId, photo, name, movement, accessory, accessories, visible, position,
-    selectUser, setPhoto, setName, setMovement, setAccessory, setAccessories, toggleAccessory, setVisible, setPosition, start, stop }
+  return { userId, photo, mascotPhoto, name, movement, accessory, accessories, visible, position,
+    selectUser, applyProfile, setPhoto, setName, setMovement, setAccessory, setAccessories, toggleAccessory, setVisible, setPosition, start, stop }
 })

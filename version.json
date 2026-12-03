@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.12",
-  "ecosystemVersion": "1.186.12",
-  "releaseId": "DH-20261203-ERP-NUCLEO-LOGO",
-  "releaseStatus": "master-candidate-ci-pending",
-  "businessReleaseId": "DH-20261203-ERP-NUCLEO-LOGO"
+  "version": "1.188.2",
+  "ecosystemVersion": "1.188.2",
+  "releaseId": "DH-20261203-AUTH-PROFILE-REALTIME-COMPAT",
+  "releaseStatus": "master-candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261203-AUTH-PROFILE-REALTIME-COMPAT"
 }

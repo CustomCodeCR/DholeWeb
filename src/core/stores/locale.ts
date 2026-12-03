@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { currentProfileIdentity, queueProfileSection, type ProfilePatch } from '@/core/services/userProfileService'
 
 export type LocaleCode = 'es' | 'en'
 
@@ -19,9 +20,12 @@ export const useLocale = defineStore('locale', {
       return this.locale
     },
 
+    applyProfile(data: ProfilePatch = {}) { this.locale = data.locale === 'en' ? 'en' : 'es' },
+    importLegacyPreferences() { this.setLocale(savedLocale()) },
     setLocale(locale: LocaleCode) {
       this.locale = locale
-      localStorage.setItem(STORAGE_KEY, locale)
+      if (!currentProfileIdentity()) localStorage.setItem(STORAGE_KEY, locale)
+      queueProfileSection('locale', { locale })
     },
 
     toggleLocale() {

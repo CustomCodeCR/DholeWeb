@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -183,6 +184,15 @@ const canManageSellerRequests = computed(() =>
 // Pricing + Vendedor puede alternar, aunque no tenga el rol SuperUsuario.
 type DashboardRole = 'pricing' | 'seller' | 'operations'
 const selectedDashboardRole = ref<DashboardRole>('pricing')
+let applyingProfileRole = false
+watch(profileWorkspace, (data) => {
+  applyingProfileRole = true
+  selectedDashboardRole.value = data.dashboardRole === 'seller' || data.dashboardRole === 'operations' ? data.dashboardRole : 'pricing'
+  applyingProfileRole = false
+}, { immediate: true, flush: 'sync' })
+watch(selectedDashboardRole, role => {
+  if (!applyingProfileRole) queueProfileSection('workspace', { dashboardRole: role })
+}, { flush: 'sync' })
 const canUseOperations = computed(() => authStore.hasScope('operations.case.read'))
 const dashboardRoleOptions = computed(() => [
   ...(canUsePricing.value ? [{ value: 'pricing', label: 'Pricing' }] : []),
