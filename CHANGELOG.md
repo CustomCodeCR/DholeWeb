@@ -1,3 +1,7 @@
+## [1.186.7] - 2026-12-03 · DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE
+
+- PATCH: cambio explícito Naviera/Merchant en una QUO existente registra bajas de los cargos de la opción anterior, incorpora cargos seleccionados en P6 y conserva rubros comunes y precios negociados al revertir. Sin cambios REST/realtime. CI y staging pendientes.
+
 ## [1.186.6] - 2026-12-02 · DH-20261202-PRICING-EXW-SINGLE-PICKUP
 
 - PATCH: EXW selecciona automáticamente PICKUP y utiliza un único formulario de transporte de recolección; sincroniza ubicaciones históricas y conserva contratos REST, múltiples paradas y mapa opcional. CI/staging pendientes.
