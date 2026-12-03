@@ -932,8 +932,8 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       return false
     }
     if (detail.version < (record.value?.version ?? 0)) return false
-    if (expectedVersion !== undefined && detail.version !== expectedVersion ||
-        expectedVersion === undefined && detail.version !== record.value?.version && (originPlanningDirty.value || weightDirty.value)) {
+    if ((expectedVersion !== undefined && detail.version !== expectedVersion) ||
+        (expectedVersion === undefined && detail.version !== record.value?.version && (originPlanningDirty.value || weightDirty.value))) {
       originPlanningStale.value = true
       originWeightStale.value = true
       error.value = 'El expediente cambió. Se conservaron los cambios locales; revise la versión antes de guardar.'
@@ -957,7 +957,10 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
         if (latestDraft.unit !== submitted.unit) originWeightUnit.value = latestDraft.unit
       }
       captureEdit(detail)
-    } else workspace.value = work
+    } else {
+      workspace.value = work
+      if (!originPlanningDirty.value && !weightDirty.value) { originPlanningStale.value = false; originWeightStale.value = false }
+    }
     originPartialSnapshot = true
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
@@ -2006,7 +2009,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   transferRequest.value = null
   if (originPlanningSaving.value) { originRealtimePending = true; return }
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value)
-    return refreshOriginSnapshot()
+    return refreshOriginSnapshot().then(() => {})
   if (originPlanningDirty.value) { originPlanningStale.value = true; return }
   if (weightDirty.value || originWeightSaving.value) {
     originWeightStale.value = true
