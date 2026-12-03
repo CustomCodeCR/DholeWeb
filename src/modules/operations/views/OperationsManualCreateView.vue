@@ -643,7 +643,7 @@ const selectedIncoterm = computed(() => form.value.incoterm
   ? normalizeIncotermCode(form.value.incoterm, form.value.incotermName)
   : '')
 const requiresWarehouse = computed(() => ['LCL', 'LTL'].includes(effectiveShipment.value) ||
-  (selectedIncoterm.value === 'FCA' && (needsEquipment.value || Boolean(editingId.value))))
+  selectedIncoterm.value === 'FCA')
 const showCarrier = computed(() => editingId.value ? isMaritime.value : effectiveShipment.value === 'FCL')
 const showPod = computed(() => isMaritime.value)
 const clientCountry = computed(() => resolveCrmCountryCode(form.value.clientCountryId, currentCatalog('countries')) ||
@@ -803,12 +803,23 @@ watch(effectiveShipment, (mode, previous) => {
 }, { immediate: true })
 watch(activeStep, step => { if (step === 2 && effectiveShipment.value === 'LCL' && !consolidationLoading.value && (!consolidationRows.value.length || consolidationError.value)) void loadConsolidations() })
 watch(selectedConsolidation, row => { if (row && effectiveShipment.value === 'LCL') { form.value.consolidationId = row.id; form.value.consolidationNumber = row.number; form.value.consolidationReference = row.name } })
-const pickupServiceSelected = computed(() => (form.value.services as unknown[]).some(service => {
+function isPickupService(service: unknown) {
   const item = typeof service === 'string' ? currentCatalog('pricing-services').find(row => row.id === service) : service
   const row = item && typeof item === 'object' ? item as unknown as Record<string, unknown> : {}
   const key = [typeof service === 'string' ? service : '', row.code, row.slug, row.label, row.value, row.name, row.serviceName, row.serviceCode].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  return /recolec|pick[\s_-]*up/.test(key)
-}))
+  return /recolec|recolect|pick[\s_-]*up/.test(key)
+}
+const pickupServiceSelected = computed(() => (form.value.services as unknown[]).some(isPickupService))
+const pickupCatalogOption = computed(() => {
+  const candidates = currentCatalog('pricing-services').filter(item => item.isActive && isPickupService(item))
+  return candidates.find(item => /^(recolecci[oó]n|recolecta|pickup|pick.up)$/i.test(optionText(item).trim())) || candidates[0]
+})
+// EXW is mandatory pickup for a new opening. Use the real catalog ID and retain other selected services.
+watch([requiresExwPickup, pickupServiceSelected, pickupCatalogOption], () => {
+  if (!editingId.value && requiresExwPickup.value && !pickupServiceSelected.value && pickupCatalogOption.value) {
+    form.value.services = [...new Set([...form.value.services, pickupCatalogOption.value.id])]
+  }
+}, { immediate: true })
 const pickupRequired = computed(() => requiresExwPickup.value || pickupServiceSelected.value)
 const stackableApplicable = computed(() => ['LCL', 'LTL', 'AIR', 'AIRCONSOL'].includes(effectiveShipment.value))
 function conditionLabel(value: boolean | null) { return value === true ? 'Sí' : value === false ? 'No' : 'Por confirmar' }
@@ -827,6 +838,8 @@ const blockers = computed(() => {
   if (!editingId.value && quoteRateId.value && !quoteHydrated.value) result.push('Cargar datos de la QUO')
   if (!editingId.value && quoteBusy.value) result.push('Cargando cotización')
   if (!editingId.value && !form.value.services.length) result.push('Servicios solicitados')
+  if (!editingId.value && requiresExwPickup.value && !pickupServiceSelected.value) result.push('Servicio de recolección EXW (catálogo)')
+  if (!editingId.value && requiresExwPickup.value && !validPoints(form.value.pickupLocations)) result.push('Dirección y tipo de carga de recolección EXW')
   if (!accountId.value) result.push('Cliente CRM')
   else if (!executiveLoading.value && !executiveAssigned.value) result.push('Ejecutivo comercial por asignar en CRM')
   if (!form.value.transportType) result.push('Modalidad de transporte')
@@ -1898,6 +1911,7 @@ onMounted(async () => {
             <div class="grid gap-4 md:grid-cols-2">
               <div class="md:col-span-2" v-if="!editingId">
                 <DhMultiSelect v-model="form.services" :options="serviceOptions" label="Servicios solicitados" placeholder="Seleccionar servicios" show-selected-labels search-placeholder="Buscar servicio..." />
+                <p v-if="requiresExwPickup" class="mt-2 text-xs text-[var(--dh-text-muted)]">EXW incluye automáticamente el servicio de recolección.</p>
                 <p v-if="!serviceOptions.length" class="mt-2 text-xs text-[var(--dh-text-muted)]">Catálogo de servicios no disponible. <DhButton size="sm" variant="secondary" label="Reintentar" @click="loadPricingCatalogs" /></p>
               </div>
               <div v-else class="md:col-span-2"><p class="mb-2 text-xs font-bold text-[var(--dh-text-muted)]">Servicios registrados</p><div class="flex flex-wrap gap-2"><DhBadge v-for="service in selectedServiceLabels" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!selectedServiceLabels.length" class="text-xs text-[var(--dh-text-muted)]">Sin servicios registrados</span></div></div>
@@ -1912,7 +1926,7 @@ onMounted(async () => {
             </div>
           </DhCard>
           <PricingInlandServiceLocation v-if="pickupRequired"
-            v-model="pickupPoint" v-model:locations="form.pickupLocations" kind="pickup" operational
+            v-model="pickupPoint" v-model:locations="form.pickupLocations" kind="pickup" operational :single-point="requiresExwPickup"
             :operation-type="operation || undefined" :incoterm-code="selectedIncoterm" />
           <PricingInlandServiceLocation v-if="deliveryRequired"
             v-model="deliveryPoint" v-model:locations="form.deliveryLocations" kind="delivery" operational
