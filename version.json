@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.2",
-  "ecosystemVersion": "1.186.2",
-  "releaseId": "DH-20261202-SELLER-MODIFICATION-HISTORICAL-EXPIRY",
+  "version": "1.186.3",
+  "ecosystemVersion": "1.186.3",
+  "releaseId": "DH-20261202-OPERATIONS-SUMMARY-CONTROL-CENTER",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261202-SELLER-MODIFICATION-HISTORICAL-EXPIRY"
+  "businessReleaseId": "DH-20261202-OPERATIONS-SUMMARY-CONTROL-CENTER"
 }

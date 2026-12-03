@@ -1,3 +1,7 @@
+## [1.186.3] - 2026-12-02 · DH-20261202-OPERATIONS-SUMMARY-CONTROL-CENTER
+
+- PATCH: resumen operativo compacto con etapas reales, indicadores, ruta, pendientes y seguimiento comercial; detalles secundarios desplegables, permisos, acciones existentes y realtime conservados. CI y staging pendientes.
+
 ## [1.186.2] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-HISTORICAL-EXPIRY
 
 - PATCH: sincronizar versión global con la corrección del vencimiento histórico de solicitudes de modificación de Pricing. Sin cambios de interfaz, componentes DH ni contratos. CI y staging pendientes.
