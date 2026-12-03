@@ -13,6 +13,32 @@ interface QuoteEditContext387 {
 }
 const quoteEditOriginalContext387 = ref<QuoteEditContext387 | null>(null)
 const quoteEditAutoRemovedIds387 = new Set<string>()
+// Only a real P6 click authorizes replacing an existing haulage alternative.
+let quoteEditChosenHaulage387: 'merchant' | 'carrier' | null = null
+function quoteEditRecordHaulage387(mode: 'merchant' | 'carrier') {
+  if (!props.rateId || props.viewOnly || hydratingExistingRate.value
+      || !quoteEditOriginalContext387.value) return
+  quoteEditChosenHaulage387 = mode
+  quoteEditVerifiedSignature387 = ''
+}
+function quoteEditActiveHaulage387() {
+  const mode = quoteEditChosenHaulage387
+  return mode && (mode === 'merchant'
+    ? form.merchantHaulage && !form.carrierHaulage
+    : form.carrierHaulage && !form.merchantHaulage) ? mode : null
+}
+function quoteEditOppositeHaulage387(line: RateLine) {
+  const mode = quoteEditActiveHaulage387()
+  if (!mode || line.section === 'pickup_origin' || line.costDetailType === 'Freight') return false
+  const master = line.costId && (allCosts.value.find(cost => cost.id === line.costId)
+    || costs.value.find(cost => cost.id === line.costId))
+  // A historical name may be the only surviving identity after a catalog refresh.
+  const name = normalizeCatalogValue(line.name)
+  const association = (master ? dholeHaulageOptionalAssociation(master) : null)
+    ?? quoteEditPersistedInlandMode(line)
+    ?? (name === 'merchant' || (name === 'gate' && line.costType === 'Optional') ? 'merchant' : null)
+  return association !== null && association !== mode
+}
 let quoteEditRequest387 = 0
 let quoteEditVerifiedSignature387 = ''
 let quoteEditPending387: { signature: string; promise: Promise<boolean> } | null = null
@@ -207,8 +233,20 @@ function quoteEditRequestedCosts387(): CostSelectDto[] {
       /inland|haulage|muellaje|redestino|anticipado/i.test(cost.name))
     || ((changed.has('overweight') || changed.has('dangerous')) &&
       /sobrepeso|overweight|imo|peligros/i.test(cost.name))
-  return applicableConfiguredCosts().filter(cost => {
+  const selectedMode = quoteEditActiveHaulage387()
+  // The comparison may include optional CostIds absent from the generic P7 list.
+  const selectedCosts = selectedMode && (changed.has('merchant') || changed.has('carrier'))
+    ? dholeSelectedHaulageCosts.value : []
+  const selectedIds = new Set(selectedCosts.map(cost => cost.id))
+  const candidates = new Map(applicableConfiguredCosts().map(cost => [cost.id, cost]))
+  for (const cost of selectedCosts) candidates.set(cost.id, cost)
+  return [...candidates.values()].filter(cost => {
     if (cost.isActive === false) return false
+    if (selectedMode && selectedIds.has(cost.id)) return true
+    if (selectedMode) {
+      const association = dholeHaulageOptionalAssociation(cost)
+      if (association && association !== selectedMode) return false
+    }
     const name = normalizeCatalogValue(cost.name)
     const contextChanged = quoteEditTransportChanged387()
       || changed.has('merchant') || changed.has('carrier')
@@ -258,6 +296,7 @@ function quoteEditRemoveInvalidDetails387() {
   // Only metadata with a relationship to an explicitly modified dimension may
   // authorize removal. Unknown old CostIds, manual prices and unrelated rows stay.
   const outdated = (line: RateLine) => {
+    if (quoteEditOppositeHaulage387(line)) return true
     if (!line.costId || line.manual) return false
     // A changed muellaje mode explicitly removes the opposite persisted line.
     // All unrelated saved charges and their negotiated prices remain intact.
@@ -284,7 +323,17 @@ function quoteEditRemoveInvalidDetails387() {
       || (changed.has('podId') && (Boolean(master.podId) || Boolean(master.pods?.length)))
       || (changed.has('incotermId') && Boolean(master.incoterms?.length))
   }
+  // Persisted rows may already have vanished from P7 after syncHaulageOptionalLines.
+  // Register their IDs as explicit removals, never bypass the missing-ID guard.
+  for (const detail of rate.rateDetails) {
+    if (!detail.id || explicitlyRemovedPersistedDetailIds.value.has(detail.id)) continue
+    if (quoteEditOppositeHaulage387(persistedRateLineForEdit(detail))) {
+      quoteEditAutoRemovedIds387.add(detail.id)
+      explicitlyRemovedPersistedDetailIds.value.add(detail.id)
+    }
+  }
   rateLines.value = rateLines.value.filter(line => {
+    if (quoteEditOppositeHaulage387(line)) return false
     if (line.key.startsWith('edit-incoterm-cost:') || line.key === 'quote-edit:insurance') {
       // Unsaved additions have no RateDetailId. Removing an opposite
       // muellaje choice must precede the legacy keep-if-no-service shortcut.
@@ -469,6 +518,12 @@ async function quoteEditApplyDelta387(): Promise<boolean> {
     quoteEditRestorePersistedInland()
     quoteEditRequestedCosts387().forEach(cost => {
       appendConfiguredCostToPersistedEdit(cost)
+      if (quoteEditActiveHaulage387()
+          && dholeSelectedHaulageCosts.value.some(selected => selected.id === cost.id)) {
+        const line = rateLines.value.find(item => item.costId === cost.id)
+        if (line && !(line.detailId && explicitlyRemovedPersistedDetailIds.value.has(line.detailId))
+            && !dismissedAutomaticOptionalCostIds.value.has(cost.id)) line.included = true
+      }
     })
     quoteEditEnsureRequestedServices387()
     quoteEditRecoverDeclaredInsurance387()
@@ -515,6 +570,16 @@ export function patchPricingQuotationEditDelta387(source: string): string {
     throw new Error('[pricingQuotationEditDelta387] Explicit deletion safeguard missing')
   }
 
+  // Capture explicit P6 selection, not automatic recommendations or hydration.
+  const haulageClick = 'function dholeChooseHaulage(mode: DholeHaulageChoice) {'
+  if (s.includes(haulageClick)) {
+    const start = s.indexOf(haulageClick)
+    const end = s.indexOf('\\n}', start)
+    const choose = s.slice(start, end)
+    const anchor = "  form.merchantHaulage = mode === 'merchant'"
+    s = s.slice(0, start) + replaceSingle(choose, anchor,
+      '  quoteEditRecordHaulage387(mode)\\n' + anchor, 'explicit haulage choice') + s.slice(end)
+  }
   // No silent catalog imports into a persisted quote during hydration/navigation/save.
   const legacy = 'applicableConfiguredCosts().forEach(appendConfiguredCostToPersistedEdit)'
   const oldCount = s.split(legacy).length - 1
@@ -565,7 +630,8 @@ export function patchPricingQuotationEditDelta387(source: string): string {
   s = replaceSingle(s,
     '    persistedRateLineBaselines.clear()',
     '    quoteEditOriginalContext387.value = quoteEditContext387()\n'
-      + '    quoteEditAutoRemovedIds387.clear()\n'
+       + '    quoteEditAutoRemovedIds387.clear()\n'
+       + '    quoteEditChosenHaulage387 = null\n'
       + '    persistedRateLineBaselines.clear()',
     'original context snapshot')
 
