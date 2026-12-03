@@ -3,6 +3,10 @@
 - Candidato coordinado con DholeSystem y Operations en ramas `feature/`, conforme a los controles existentes de versión; validación de CI y staging pendiente.
 - Comentarios opcionales al adjuntar documentos; filtro por tipo y búsqueda transversal en archivos operativos, generados y vinculados; recuperación de referencias originales de la QUO aceptada. Reutiliza DhTextarea, DhSelect, DhDataTable y permisos existentes. CI y staging pendientes.
 
+## [1.185.8] - 2026-12-02 · DH-20261202-OPERATIONS-FCA-EXW
+
+- PATCH: WHS para FCA aéreo y cualquier modalidad FCA; inclusión automática del servicio de recolección EXW, un único editor de punto y conservación de datos históricos. Política backend V9 coordinada; CI y staging pendientes.
+
 ## [1.185.7] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-RETRY
 
 - PATCH: alineación del versionamiento global por corrección backend de edición de solicitudes de modificación en Pricing. Sin cambios de interfaz ni contratos. CI y staging pendientes.
