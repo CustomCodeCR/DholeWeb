@@ -1413,7 +1413,8 @@ const discardEditOpen = ref(false)
 let hydratedEditActor: string | null | undefined
 const savedEditFingerprint = ref('')
 const manualSaveMessage = ref('')
-const existingSaveDisabled = computed(() => loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
+const finalizingOpening = ref(false)
+const existingSaveDisabled = computed(() => finalizingOpening.value || loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
 let editTimer: ReturnType<typeof setTimeout> | undefined
 let editWrite: Promise<boolean> | null = null
 const existingEditPayload = computed(() => ({
@@ -1520,9 +1521,56 @@ async function save() {
       return
     }
     error.value = ''
-    const saved = await persistExistingOpening(true)
-    if (saved && !existingEditDirty.value && editReady.value) {
+    const id = editingId.value, actor = auth.userId
+    const current = () => editingId.value === id && auth.userId === actor && editReady.value
+    finalizingOpening.value = true
+    let approved = false
+    try {
+      const saved = await persistExistingOpening(true)
+      if (!(saved && !existingEditDirty.value && editReady.value) || !current()) return
       manualSaveMessage.value = 'Modificaciones guardadas correctamente.'
+      const detail = await operationsApi.caseDetail(id)
+      if (!current()) return
+      // Never repeat approval for a case already handed off or for a normal later-stage edit.
+      if (detail.apertureType === 'AUTOMATIC' && detail.status === 'PENDING_VALIDATION') {
+        const [pair, fields] = await Promise.all([operationsApi.validations(id), operationsApi.openingCompleteness(id)])
+        if (!current() || existingEditDirty.value) return
+        const reviewer = pair.validators.find(v => v.canReview === true && v.userId === actor && v.status === 'PENDING')
+        if (pair.stage.status === 'PENDING_VALIDATION' && reviewer) {
+          if (!fields.canPassFieldValidation || fields.missingFields.length) {
+            error.value = 'Modificaciones guardadas. No se puede enviar a Coordinación Origen: ' + fields.missingFields.map(openingFieldLabel).join('; ')
+            return
+          }
+          if (detail.version !== existingVersion.value || (fields.version != null && fields.version !== detail.version)) {
+            error.value = 'Modificaciones guardadas. El expediente cambió durante la validación; actualice antes de aprobar.'
+            return
+          }
+          await operationsApi.decide(id, reviewer.id, 'APPROVED')
+          approved = true
+          if (!current()) return
+        }
+      }
+      if (existingEditDirty.value) { error.value = 'Hay cambios nuevos sin guardar. Guarde nuevamente antes de salir.'; return }
+      // The former reviewer may legitimately lose case access after the handoff.
+      if (approved) {
+        manualSaveMessage.value = 'Apertura aprobada. Coordinación Origen recibe la asignación por pool.'
+        try {
+          const tabs = await operationsApi.caseTabs(id)
+          if (!current()) return
+          if (!tabs.tabs.some(t => t.code === 'RESUMEN' && ['EDITABLE', 'READ_ONLY'].includes(t.accessLevel))) {
+            await router.replace({ name: 'operations-cases', query: { openingApproved: '1' } })
+            return
+          }
+        } catch {
+          if (current()) await router.replace({ name: 'operations-cases', query: { openingApproved: '1' } })
+          return
+        }
+      }
+      if (current()) await router.replace({ name: 'operations-case-detail', params: { id } })
+    } catch (cause) {
+      if (current()) error.value = (approved ? 'La apertura fue aprobada; no se pudo abrir la vista de destino. ' : 'No se pudo finalizar la apertura. Los cambios confirmados se conservan. ') + (cause instanceof Error ? cause.message : '')
+    } finally {
+      finalizingOpening.value = false
     }
     return
   }
@@ -1638,7 +1686,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div id="operations-opening-wizard" class="mx-auto w-full max-w-[1440px] space-y-5 px-3 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 scroll-mt-36">
+  <div id="operations-opening-wizard" :inert="finalizingOpening" :aria-busy="finalizingOpening" class="mx-auto w-full max-w-[1440px] space-y-5 px-3 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 scroll-mt-36">
     <RouterLink to="/operations/cases" class="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wide text-[var(--dh-primary)]">
       <ArrowLeft class="h-4 w-4" /> Trámites
     </RouterLink>

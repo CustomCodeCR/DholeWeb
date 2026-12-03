@@ -47,9 +47,9 @@ test('explicit opening save reports validation and server-confirmed changes', ()
 
  
 // Execute the real script functions, not a reimplementation, with an API spy.
-function openingHarness({ dirty = false, valid = true, reject = false } = {}) {
+function openingHarness({ dirty = false, valid = true, reject = false, pending = false, reviewer = true, complete = true, approvalFails = false, summaryAccess = true } = {}) {
   const ref = value => ({ value })
-  const requests = []
+  const requests = [], decisions = [], routes = [], order = []
   const ctx = {
     editingId: ref('case-123'), editReady: ref(true), hydratedEditActor: 'actor',
     auth: { userId: 'actor' }, canEdit: ref(true), valid: ref(valid),
@@ -59,18 +59,26 @@ function openingHarness({ dirty = false, valid = true, reject = false } = {}) {
     savedEditFingerprint: ref(''), existingVersion: ref(7), saving: ref(false),
     autosaveState: ref('saved'), error: ref(''), lastAutoSaveAt: ref(''),
     manualSaveMessage: ref(''), saveValidationIssues: ref(['Cantidad de equipos']),
+    finalizingOpening: ref(false), openingFieldLabel: x => x,
+    router: { async replace(route) { routes.push(route); order.push('route') } },
     editTimer: undefined, editWrite: null, clearTimeout, Error, scheduleExistingEdit() {},
     operationsApi: { async updateCase(id, body) {
-      requests.push({ id, body })
+      requests.push({ id, body }); order.push('patch')
       if (reject) throw new Error('Conflicto de versión')
       ctx.existingEditDirty.value = false
       return { version: 8, updatedAtUtc: '2026-12-03T19:00:00Z' }
-    } },
+    },
+    async caseDetail() { return { apertureType: 'AUTOMATIC', status: pending ? 'PENDING_VALIDATION' : 'APERTURA_VALIDADA', version: 8 } },
+    async validations() { return { stage: {status:'PENDING_VALIDATION'}, validators: [{id:'review-1',userId:'actor',status:'PENDING',canReview:reviewer}] } },
+    async openingCompleteness() { return { version: 8, canPassFieldValidation: complete, missingFields: complete ? [] : ['cargoDescription'] } },
+    async decide(id, validationId, decision) { decisions.push({id,validationId,decision}); order.push('approve'); if(approvalFails) throw new Error('APERTURE_REVIEW_CLOSED') },
+    async caseTabs() { return {tabs:[{code:'RESUMEN',accessLevel:summaryAccess?'READ_ONLY':'LOCKED'}]} },
+    },
   }
   const persist = editor.slice(editor.indexOf('function persistExistingOpening'), editor.indexOf('watch(existingEditFingerprint'))
   const save = editor.slice(editor.indexOf('async function save()'), editor.indexOf('  if (saving.value || quoteBusy.value', editor.indexOf('async function save()'))) + '\n}'
   const fns = runInNewContext(stripTypeScriptTypes(persist + '\n' + save + '\n;({ persistExistingOpening, save })'), ctx)
-  return { ...fns, ctx, requests }
+  return { ...fns, ctx, requests, decisions, routes, order }
 }
 test('clicking either save button issues a versioned PATCH even with a clean autosaved snapshot', async () => {
   const { save, ctx, requests } = openingHarness()
@@ -103,4 +111,39 @@ test('explicit save with invalid data reports validation instead of sending an i
   await save()
   assert.equal(requests.length, 0)
   assert.match(ctx.error.value, /Cantidad de equipos/)
+})
+
+test('assigned reviewer saves, approves, then returns to summary in order', async () => {
+  const h = openingHarness({ pending: true })
+  await h.save()
+  assert.deepEqual(h.order, ['patch','approve','route'])
+  assert.equal(h.decisions[0].validationId, 'review-1')
+  assert.equal(h.routes[0].name, 'operations-case-detail')
+})
+test('blocked or unauthorized opening never approves', async () => {
+  const blocked = openingHarness({pending:true, complete:false})
+  await blocked.save()
+  assert.equal(blocked.decisions.length,0)
+  assert.equal(blocked.routes.length,0)
+  assert.match(blocked.ctx.error.value,/cargoDescription/)
+  const other = openingHarness({pending:true,reviewer:false})
+  await other.save()
+  assert.equal(other.decisions.length,0)
+  assert.equal(other.routes[0].name,'operations-case-detail')
+})
+test('approval error preserves saved data and does not navigate or report transfer', async () => {
+  const h = openingHarness({pending:true,approvalFails:true})
+  await h.save()
+  assert.equal(h.ctx.existingVersion.value,8)
+  assert.equal(h.routes.length,0)
+  assert.match(h.ctx.error.value,/APERTURE_REVIEW_CLOSED/)
+})
+test('completed approval respects revoked summary access and ordinary edits do not reapprove', async () => {
+  const h = openingHarness({pending:true,summaryAccess:false})
+  await h.save()
+  assert.equal(h.routes[0].name,'operations-cases')
+  const later = openingHarness()
+  await later.save()
+  assert.equal(later.decisions.length,0)
+  assert.equal(later.routes[0].name,'operations-case-detail')
 })
