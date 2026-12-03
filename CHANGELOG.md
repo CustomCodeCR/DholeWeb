@@ -1,3 +1,7 @@
+## [1.185.6] - 2026-12-02 · DH-20261202-OPERATIONS-ORIGIN-LAYOUT
+
+- PATCH: organiza Coordinación Origen en columnas adaptables, concentra fechas y tránsito estimado, integra peso en coordinación y coloca transferencia, documentación de embarque y controles de naviera en el panel operativo. Mantiene autoguardado, permisos, contratos y realtime. CI y staging pendientes.
+
 ## [1.185.5] - 2026-12-02 · DH-20261202-OPERATIONS-MODIFICATION-REAPPROVAL
 
 - PATCH candidate: apply verified Operations weight and cost changes to the shared wizard, derive individual-unit overweight through existing pricing rules, retain original before/after evidence and prevent saving a mismatched verified proposal. Ambiguous unit distributions and additional fields require manual confirmation. CI/staging pending.
