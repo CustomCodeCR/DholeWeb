@@ -24,12 +24,12 @@ test('Manual aperture no longer has any dedicated services or coordination scree
   assert.doesNotMatch(opening, /v-show="activeStep === [456]"/)
 })
 
-test('Consolidated and full FCA manual openings use WHS; legacy edits preserve FCA', () => {
+test('Consolidated and all FCA manual openings use WHS, including air', () => {
   assert.match(opening, /const requiresWarehouse = computed/)
   assert.match(opening, /const selectedIncoterm = computed/)
   assert.match(opening, /normalizeIncotermCode\(form\.value\.incoterm, form\.value\.incotermName\)/)
   assert.match(opening, /requiresWarehouse = computed\(\(\) => \['LCL', 'LTL'\]\.includes\(effectiveShipment\.value\)/)
-  assert.match(opening, /selectedIncoterm\.value === 'FCA' && \(needsEquipment\.value \|\| Boolean\(editingId\.value\)\)/)
+  assert.match(opening, /selectedIncoterm\.value === 'FCA'\)/)
   assert.ok(opening.includes('if (requiresWarehouse.value && !(warehouse.value'))
   assert.match(opening, /<DhCard v-if="requiresWarehouse"/)
   assert.match(opening, /label="WHS global"/)
