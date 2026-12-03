@@ -1,3 +1,7 @@
+## [1.186.11] - 2026-12-03 · DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY
+
+- PATCH: preservar ID e importes del seguro contratado al recalcular LCL propio y guardar; respetar eliminación explícita. Promoción aislada de la corrección.
+
 ## [1.186.10] - 2026-12-03 · DH-20261203-PRICING-OWN-LCL-INCOTERM-RECONCILE
 
 - PATCH: recalcular la matriz LCL propia al cambiar Incoterm; no recuperar cargos de catálogo genérico; regenerar términos comerciales, distinguir recolección EXW automática y preservar líneas independientes. CI y staging pendientes.
