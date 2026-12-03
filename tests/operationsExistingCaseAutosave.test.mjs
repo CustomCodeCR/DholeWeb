@@ -59,7 +59,7 @@ function openingHarness({ dirty = false, valid = true, reject = false } = {}) {
     savedEditFingerprint: ref(''), existingVersion: ref(7), saving: ref(false),
     autosaveState: ref('saved'), error: ref(''), lastAutoSaveAt: ref(''),
     manualSaveMessage: ref(''), saveValidationIssues: ref(['Cantidad de equipos']),
-    editTimer: undefined, editWrite: null, clearTimeout, scheduleExistingEdit() {},
+    editTimer: undefined, editWrite: null, clearTimeout, Error, scheduleExistingEdit() {},
     operationsApi: { async updateCase(id, body) {
       requests.push({ id, body })
       if (reject) throw new Error('Conflicto de versión')
