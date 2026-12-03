@@ -1,3 +1,7 @@
+## [1.186.8] - 2026-12-03 · DH-20261203-PRICING-EXW-PICKUP-LABEL
+
+- PATCH: EXW selecciona automáticamente transporte de recolección y muestra únicamente Ubicación de recolección. Se conservan ubicaciones históricas y contratos.
+
 ## [1.186.7] - 2026-12-03 · DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE
 
 - PATCH: promoción aislada de la corrección Naviera/Merchant en QUO existente, incluyendo cargos P6/P7 y bajas explícitas de históricos de la opción anterior. Sin cambios REST/realtime. CI y staging obligatorios.
