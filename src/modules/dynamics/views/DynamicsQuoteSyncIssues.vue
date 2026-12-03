@@ -121,6 +121,7 @@ type QuoteIssue = {
   nextAttemptAtUtc?: string | null
   completedAtUtc?: string | null
   currentRateRevision?: number | null
+  currentRateStatus?: string | null
   retryBlockReason?: string | null
 }
 type WriteReadiness = {
@@ -498,14 +499,23 @@ const lastQueueUpdate = ref<string | null>(null)
 let queueRefreshTimer: ReturnType<typeof setInterval> | null = null
 let readinessRefreshTimer: ReturnType<typeof setInterval> | null = null
 
-function syncStateLabel(status: string, rateId?: string): string {
+function ledgerKey(rateId: string, revision: number): string {
+  return `${rateId.toLowerCase()}:${revision}`
+}
+function issueKey(issue: QuoteIssue): string {
+  return ledgerKey(issue.rateId, issue.revisionNumber)
+}
+function isHistoricalIssue(issue: QuoteIssue): boolean {
+  return (issue.currentRateRevision ?? 0) > issue.revisionNumber
+}
+function syncStateLabel(status: string, rateId?: string, revision?: number): string {
   switch (status) {
     case 'Pending': return workerStatus.value && !workerStatus.value.ready
       ? 'En cola · envío pausado' : 'En cola'
     case 'Processing': return 'Enviando a Dynamics'
     case 'Retry': return 'Reintento programado'
     case 'NeedsAttention': return 'Requiere atención'
-    case 'Completed': return rateId && ledgerByRate.value[rateId]?.live?.confirmed
+    case 'Completed': return rateId && revision !== undefined && ledgerByRate.value[ledgerKey(rateId, revision)]?.live?.confirmed
       ? 'Verificada en Dynamics' : 'Completada (sin verificar)'
     default: return status
   }
@@ -536,7 +546,7 @@ const noEffectEvidenceConfirmed = ref<Record<string, boolean>>({})
 const confirmingNoEffectRateId = ref<string | null>(null)
 const noEffectMessages = ref<Record<string, string>>({})
 function canConfirmNoEffect(issue: QuoteIssue): boolean {
-  const ledger = ledgerByRate.value[issue.rateId]
+  const ledger = ledgerByRate.value[issueKey(issue)]
   return isAdministrator.value && issue.status === 'NeedsAttention' &&
     !issue.retryBlockReason && ledger?.header.recordId == null &&
     (ledger?.header.status === 'reserved' || ledger?.header.status === 'ambiguous') &&
@@ -544,12 +554,12 @@ function canConfirmNoEffect(issue: QuoteIssue): boolean {
 }
 async function confirmNoDataverseWrite(issue: QuoteIssue) {
   if (!canConfirmNoEffect(issue) ||
-      !noEffectEvidenceConfirmed.value[issue.rateId] ||
+      !noEffectEvidenceConfirmed.value[issueKey(issue)] ||
       confirmingNoEffectRateId.value) return
-  const operationId = ledgerByRate.value[issue.rateId]!.header.operationId
+  const operationId = ledgerByRate.value[issueKey(issue)]!.header.operationId
   if (!operationId) return
   confirmingNoEffectRateId.value = issue.rateId
-  noEffectMessages.value = { ...noEffectMessages.value, [issue.rateId]: '' }
+  noEffectMessages.value = { ...noEffectMessages.value, [issueKey(issue)]: '' }
   try {
     // This changes only the write ledger, never Dataverse.
     // The operator must separately authorize a new recovery generation.
@@ -566,13 +576,13 @@ async function confirmNoDataverseWrite(issue: QuoteIssue) {
             'efecto descartado y verificado manualmente.'
         }
       })
-    noEffectEvidenceConfirmed.value[issue.rateId] = false
+    noEffectEvidenceConfirmed.value[issueKey(issue)] = false
     noEffectMessages.value = { ...noEffectMessages.value,
-      [issue.rateId]: 'Conciliación registrada. Verificá el historial y recuperá la revisión solo después de comprobar el estado. No se escribió en Dataverse.' }
+      [issueKey(issue)]: 'Conciliación registrada. Verificá el historial y recuperá la revisión solo después de comprobar el estado. No se escribió en Dataverse.' }
     await verifyQuoteLedger(issue)
   } catch (error) {
     noEffectMessages.value = { ...noEffectMessages.value,
-      [issue.rateId]: error instanceof ApiError
+      [issueKey(issue)]: error instanceof ApiError
         ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
         : error instanceof Error ? error.message : 'No se pudo conciliar la operación.' }
   } finally {
@@ -587,16 +597,16 @@ const linkingLegacyRateId = ref<string | null>(null)
 const legacyLinkMessages = ref<Record<string, string>>({})
 
 async function linkLegacyAndResume(issue: QuoteIssue) {
-  const legacy = ledgerByRate.value[issue.rateId]?.legacy
+  const legacy = ledgerByRate.value[issueKey(issue)]?.legacy
   const quoteId = legacy?.uniqueQuoteId
   if (!isAdministrator.value || issue.status !== 'NeedsAttention' ||
       issue.error?.providerCode !== 'legacy_quote_requires_rate_key_linking' ||
       issue.retryBlockReason || linkingLegacyRateId.value ||
       !quoteId || !legacy?.liveQuoteExists || legacy.historyTruncated ||
-      !legacyConfirmed.value[issue.rateId]) return
+      !legacyConfirmed.value[issueKey(issue)]) return
   linkingLegacyRateId.value = issue.rateId
   legacyLinkMessages.value = { ...legacyLinkMessages.value,
-    [issue.rateId]: 'Verificando la QUO histórica y su clave alternativa...' }
+    [issueKey(issue)]: 'Verificando la QUO histórica y su clave alternativa...' }
   try {
     // Step 1: admin action only PATCHes the unique existing historical Quote
     // with the immutable RateId, guarded by an ETag and live reads.
@@ -607,19 +617,19 @@ async function linkLegacyAndResume(issue: QuoteIssue) {
           method: 'POST', body: { quoteId, confirmExistingQuote: true },
         })
     legacyLinkMessages.value = { ...legacyLinkMessages.value,
-      [issue.rateId]: 'Vínculo confirmado. Comprobando que se puede reanudar sin duplicados...' }
+      [issueKey(issue)]: 'Vínculo confirmado. Comprobando que se puede reanudar sin duplicados...' }
     // Step 2: Pricing independently asks the keyed connector to confirm
     // the link by the ACTIVE alternate key and that v8 was never written.
     const resumed = await fetchClient<{ message: string; existingQuoteId: string }>(
       '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
       '/dynamics-sync/resume-linked-legacy', { method: 'POST' })
     legacyLinkMessages.value = { ...legacyLinkMessages.value,
-      [issue.rateId]: resumed.message || 'Reanudada la QUO existente sin crear otra.' }
-    legacyConfirmed.value = { ...legacyConfirmed.value, [issue.rateId]: false }
+      [issueKey(issue)]: resumed.message || 'Reanudada la QUO existente sin crear otra.' }
+    legacyConfirmed.value = { ...legacyConfirmed.value, [issueKey(issue)]: false }
     await refresh()
   } catch (error) {
     legacyLinkMessages.value = { ...legacyLinkMessages.value,
-      [issue.rateId]: error instanceof ApiError
+      [issueKey(issue)]: error instanceof ApiError
         ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
         : error instanceof Error ? error.message :
           'No se pudo confirmar el vínculo o reanudar la tarifa. No se creó otra QUO.' }
@@ -631,7 +641,7 @@ async function linkLegacyAndResume(issue: QuoteIssue) {
 
 
 async function recoverRejected(issue: QuoteIssue) {
-  const ledger = ledgerByRate.value[issue.rateId]
+  const ledger = ledgerByRate.value[issueKey(issue)]
   if (!isAdministrator.value || recoveringRateId.value || issue.retryBlockReason ||
       issue.status !== 'NeedsAttention' ||
       !(ledger?.header.status === 'rejected' ||
@@ -640,7 +650,7 @@ async function recoverRejected(issue: QuoteIssue) {
       ledger.total.status !== 'not_sent' ||
       ledger.header.recordId || ledger.total.recordId) return
   recoveringRateId.value = issue.rateId
-  recoveryMessages.value = { ...recoveryMessages.value, [issue.rateId]: '' }
+  recoveryMessages.value = { ...recoveryMessages.value, [issueKey(issue)]: '' }
   try {
     const result = await fetchClient<{ recoveryAttempt: number }>(
       `/api/pricing/rates/${encodeURIComponent(issue.rateId)}/dynamics-sync/recover-rejected`,
@@ -648,13 +658,13 @@ async function recoverRejected(issue: QuoteIssue) {
         method: 'POST',
       })
     recoveryMessages.value = { ...recoveryMessages.value,
-      [issue.rateId]: `Reenvío r${result.recoveryAttempt} autorizado. Dynamics está procesando la creación de la QUO y su línea; el resultado se actualizará automáticamente.` }
+      [issueKey(issue)]: `Reenvío r${result.recoveryAttempt} autorizado. Dynamics está procesando la creación de la QUO y su línea; el resultado se actualizará automáticamente.` }
     await refresh()
   } catch (error) {
     const message = error instanceof ApiError
       ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
       : error instanceof Error ? error.message : 'No fue posible autorizar la recuperación.'
-    recoveryMessages.value = { ...recoveryMessages.value, [issue.rateId]: message }
+    recoveryMessages.value = { ...recoveryMessages.value, [issueKey(issue)]: message }
   } finally {
     recoveringRateId.value = null
   }
@@ -662,30 +672,30 @@ async function recoverRejected(issue: QuoteIssue) {
 
 
 async function resumePartial(issue: QuoteIssue, adoptUnmanagedLine = false) {
-  const ledger = ledgerByRate.value[issue.rateId]
+  const ledger = ledgerByRate.value[issueKey(issue)]
   if (!isAdministrator.value || recoveringRateId.value ||
       issue.status !== 'NeedsAttention' || issue.retryBlockReason ||
       ledger?.header.status !== 'succeeded' || !ledger.header.recordId ||
       ledger.total.status !== 'not_sent' ||
       ledger.live?.headerExists !== true ||
       (adoptUnmanagedLine && (!needsSingleLineAdoption(issue) ||
-        !singleLineAdoptionConfirmed.value[issue.rateId])) ||
+        !singleLineAdoptionConfirmed.value[issueKey(issue)])) ||
       (!adoptUnmanagedLine && needsSingleLineAdoption(issue))) return
   recoveringRateId.value = issue.rateId
-  recoveryMessages.value = { ...recoveryMessages.value, [issue.rateId]: '' }
+  recoveryMessages.value = { ...recoveryMessages.value, [issueKey(issue)]: '' }
   try {
     const result = await fetchClient<{ message: string }>(
       '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
         (adoptUnmanagedLine ? '/dynamics-sync/adopt-single-line' :
           '/dynamics-sync/resume-partial'), { method: 'POST' })
     recoveryMessages.value = { ...recoveryMessages.value,
-      [issue.rateId]: result.message ||
+      [issueKey(issue)]: result.message ||
         'Se reanudó la línea de venta en la QUO existente, sin duplicar cabecera.' }
     if (adoptUnmanagedLine)
-      singleLineAdoptionConfirmed.value[issue.rateId] = false
+      singleLineAdoptionConfirmed.value[issueKey(issue)] = false
     await refresh()
   } catch (error) {
-    recoveryMessages.value = { ...recoveryMessages.value, [issue.rateId]:
+    recoveryMessages.value = { ...recoveryMessages.value, [issueKey(issue)]:
       error instanceof ApiError
         ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
         : error instanceof Error ? error.message :
@@ -696,7 +706,7 @@ async function resumePartial(issue: QuoteIssue, adoptUnmanagedLine = false) {
 }
 
 function canReadOnlyReconcileSale(issue: QuoteIssue): boolean {
-  const ledger = ledgerByRate.value[issue.rateId]
+  const ledger = ledgerByRate.value[issueKey(issue)]
   if (!ledger || ledger.header.status !== 'succeeded' ||
       !ledger.header.recordId || ledger.live?.headerExists !== true) return false
   if (ledger.total.status === 'not_sent') return true
@@ -709,23 +719,25 @@ function canReadOnlyReconcileSale(issue: QuoteIssue): boolean {
 }
 
 async function reconcileExistingSale(issue: QuoteIssue) {
-  const ledger = ledgerByRate.value[issue.rateId]
+  const ledger = ledgerByRate.value[issueKey(issue)]
   if (!isAdministrator.value || reconcilingRateId.value ||
-      issue.status !== 'NeedsAttention' || issue.retryBlockReason ||
+      issue.status !== 'NeedsAttention' ||
+      (issue.retryBlockReason && !isHistoricalIssue(issue)) ||
       !canReadOnlyReconcileSale(issue)) return
   reconcilingRateId.value = issue.rateId
-  reconcileMessages.value = { ...reconcileMessages.value, [issue.rateId]: '' }
+  reconcileMessages.value = { ...reconcileMessages.value, [issueKey(issue)]: '' }
   try {
     const result = await fetchClient<{ message: string }>(
       '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
-        '/dynamics-sync/reconcile-existing', { method: 'POST' })
+        '/dynamics-sync/reconcile-existing-revision?revisionNumber=' +
+        encodeURIComponent(String(issue.revisionNumber)), { method: 'POST' })
     reconcileMessages.value = { ...reconcileMessages.value,
-      [issue.rateId]: result.message ||
+      [issueKey(issue)]: result.message ||
         'La línea existente coincide con la venta. No se escribió nada en Dynamics.' }
     await refresh()
   } catch (error) {
     reconcileMessages.value = { ...reconcileMessages.value,
-      [issue.rateId]: error instanceof ApiError
+      [issueKey(issue)]: error instanceof ApiError
         ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
         : error instanceof Error ? error.message :
           'La venta existente no se pudo confirmar. No se generó ninguna escritura.' }
@@ -735,24 +747,25 @@ async function reconcileExistingSale(issue: QuoteIssue) {
 }
 
 async function reconcileConfirmed(issue: QuoteIssue) {
-  const ledger = ledgerByRate.value[issue.rateId]
+  const ledger = ledgerByRate.value[issueKey(issue)]
   if (!isAdministrator.value || reconcilingRateId.value ||
       issue.status !== 'NeedsAttention' ||
       ledger?.header.status !== 'succeeded' || !ledger.header.recordId ||
       ledger?.total.status !== 'succeeded') return
   reconcilingRateId.value = issue.rateId
-  reconcileMessages.value = { ...reconcileMessages.value, [issue.rateId]: '' }
+  reconcileMessages.value = { ...reconcileMessages.value, [issueKey(issue)]: '' }
   try {
     const result = await fetchClient<{ status: string; message: string }>(
       '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
-        '/dynamics-sync/reconcile-confirmed', { method: 'POST' })
+        '/dynamics-sync/reconcile-confirmed-revision?revisionNumber=' +
+        encodeURIComponent(String(issue.revisionNumber)), { method: 'POST' })
     reconcileMessages.value = { ...reconcileMessages.value,
-      [issue.rateId]: result.message ||
+      [issueKey(issue)]: result.message ||
         'QUO y línea conciliadas contra el historial sin reenviar a Dynamics.' }
     await refresh()
   } catch (error) {
     reconcileMessages.value = { ...reconcileMessages.value,
-      [issue.rateId]: error instanceof ApiError
+      [issueKey(issue)]: error instanceof ApiError
         ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
         : error instanceof Error ? error.message :
           'No se pudo confirmar la QUO en el historial. No se modificó la tarifa.' }
@@ -763,19 +776,21 @@ async function reconcileConfirmed(issue: QuoteIssue) {
 
 async function verifyQuoteLedger(issue: QuoteIssue): Promise<QuoteLedger | null> {
   if (!isAdministrator.value || checkingLedgerRateId.value) return null
-  checkingLedgerRateId.value = issue.rateId
-  ledgerErrors.value = { ...ledgerErrors.value, [issue.rateId]: '' }
+  checkingLedgerRateId.value = issueKey(issue)
+  ledgerErrors.value = { ...ledgerErrors.value, [issueKey(issue)]: '' }
   try {
     const result = await fetchClient<QuoteLedger>(
       '/api/dynamics-admin/connections/principal/quote-sync-ledger/' +
         encodeURIComponent(issue.rateId) + '/' +
         encodeURIComponent(String(issue.revisionNumber)), { method: 'GET' })
-    if (!result?.noPostExecuted || !result.header || !result.total)
-      throw new Error('El conector devolvió un diagnóstico incompleto.')
-    ledgerByRate.value = { ...ledgerByRate.value, [issue.rateId]: result }
+    if (!result?.noPostExecuted || !result.header || !result.total ||
+        result.rateId?.toLowerCase() !== issue.rateId.toLowerCase() ||
+        result.revisionNumber !== issue.revisionNumber)
+      throw new Error('El conector devolvió un diagnóstico incompleto o de otra revisión.')
+    ledgerByRate.value = { ...ledgerByRate.value, [issueKey(issue)]: result }
     return result
   } catch (error) {
-    ledgerErrors.value = { ...ledgerErrors.value, [issue.rateId]:
+    ledgerErrors.value = { ...ledgerErrors.value, [issueKey(issue)]:
       error instanceof ApiError && error.status === 404
         ? 'La consulta de operaciones todavía no está disponible en el conector de producción (endpoint 404). Se requiere desplegar la versión correspondiente del conector; no significa que la oferta no exista.'
         : error instanceof ApiError && error.status === 403
@@ -839,49 +854,54 @@ async function retryWithoutDuplicate(issue: QuoteIssue) {
   if (retryDecisionRateId.value || retryingRateId.value || recoveringRateId.value) return
   const rateId = issue.rateId
   retryDecisionRateId.value = rateId
-  retryMessages.value = { ...retryMessages.value, [rateId]: '' }
+  retryMessages.value = { ...retryMessages.value, [issueKey(issue)]: '' }
   try {
     if (!isAdministrator.value) {
-      retryMessages.value = { ...retryMessages.value, [rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'La acción es visible, pero la recuperación y verificación requieren permisos de administrador de Dynamics.' }
       return
     }
     if (issue.retryBlockReason) {
-      retryMessages.value = { ...retryMessages.value, [rateId]:
-        'No se enviará una revisión desactualizada: ' + issue.retryBlockReason }
+      // Historical writes remain blocked, but the old ledger can be checked
+      // and reconciled without a Dataverse POST.
+      const historicalLedger = isHistoricalIssue(issue) ? await verifyQuoteLedger(issue) : null
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
+        historicalLedger
+          ? 'Revisión histórica verificada. Conciliá la operación anterior con las acciones de solo lectura; después consultá la revisión actual en la cola. No se realizó otro envío.'
+          : 'No se enviará esta revisión: ' + issue.retryBlockReason }
       return
     }
     if (issue.status === 'Pending' || issue.status === 'Processing' || issue.status === 'Retry') {
       await refresh()
-      retryMessages.value = { ...retryMessages.value, [rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'Este trabajo ya está en cola, en proceso o programado para reintentar. No se generó otra oferta.' }
       return
     }
 
     const ledger = await verifyQuoteLedger(issue)
     if (!ledger) {
-      retryMessages.value = { ...retryMessages.value, [rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'No fue posible verificar el historial de Dataverse. No se envió otra QUO; consultá el error de verificación.' }
       return
     }
     if (ledger.header.status === 'succeeded' && ledger.total.status === 'succeeded') {
       if (issue.status === 'NeedsAttention') {
         await reconcileConfirmed(issue)
-        retryMessages.value = { ...retryMessages.value, [rateId]:
-          'El conector ya registró cabecera y línea. Se comprobó la conciliación sin generar una segunda QUO.' }
+        // The reconciliation action owns its own success/error feedback.
+        // Never report success if its proof request failed.
       } else {
-        retryMessages.value = { ...retryMessages.value, [rateId]:
+        retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
           'Cabecera y línea registradas. No se intentó crear otra oferta.' }
       }
       return
     }
     if (issue.status === 'Completed') {
-      retryMessages.value = { ...retryMessages.value, [rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'El trabajo está completado en Pricing. Verificá la existencia en Dataverse: no se vuelve a crear.' }
       return
     }
     if (issue.status !== 'NeedsAttention') {
-      retryMessages.value = { ...retryMessages.value, [rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'El estado actual no admite un nuevo envío. Se consultó el historial sin escribir en Dynamics.' }
       return
     }
@@ -910,7 +930,7 @@ async function retryWithoutDuplicate(issue: QuoteIssue) {
       return
     }
     if (ledger.header.status !== 'not_sent' || ledger.total.status !== 'not_sent') {
-      retryMessages.value = { ...retryMessages.value, [rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'Hay una cabecera o línea previa, reservada o con resultado incierto. Conciliá antes de intentar otra escritura para evitar duplicados.' }
       return
     }
@@ -918,7 +938,7 @@ async function retryWithoutDuplicate(issue: QuoteIssue) {
       await retryConfirmedPreWrite(issue)
       return
     }
-    retryMessages.value = { ...retryMessages.value, [rateId]:
+    retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
       'No existe confirmación de fallo seguro anterior a la escritura. Revisá el historial; no se creó una QUO nueva.' }
   } finally {
     retryDecisionRateId.value = null
@@ -930,11 +950,11 @@ async function retryConfirmedPreWrite(issue: QuoteIssue) {
       issue.status !== 'NeedsAttention' || !issue.retryableWithoutDuplicateRisk ||
       issue.retryBlockReason) return
   retryingRateId.value = issue.rateId
-  retryMessages.value = { ...retryMessages.value, [issue.rateId]: '' }
+  retryMessages.value = { ...retryMessages.value, [issueKey(issue)]: '' }
   try {
     const readiness = await checkWriteReadiness()
     if (!readiness.ready) {
-      retryMessages.value = { ...retryMessages.value, [issue.rateId]:
+      retryMessages.value = { ...retryMessages.value, [issueKey(issue)]:
         'No se encoló: ' + readiness.message + ' (' + readiness.code + ').' }
       return
     }
@@ -943,7 +963,7 @@ async function retryConfirmedPreWrite(issue: QuoteIssue) {
       path: `/api/pricing/rates/${encodeURIComponent(issue.rateId)}/dynamics-sync/retry`,
     })
     retryMessages.value = { ...retryMessages.value,
-      [issue.rateId]: 'Reintento encolado con la misma revisión e identificador.' }
+      [issueKey(issue)]: 'Reintento encolado con la misma revisión e identificador.' }
     await refresh()
   } catch (error) {
     // Preserve the provider code instead of hiding code-only 404/409 responses
@@ -952,7 +972,7 @@ async function retryConfirmedPreWrite(issue: QuoteIssue) {
       ? (error.code ? '[' + error.code + '] ' : 'HTTP ' + error.status + ': ') +
         getApiErrorMessage(error)
       : error instanceof Error ? error.message : 'No se pudo reintentar. Revisá el estado actual.'
-    retryMessages.value = { ...retryMessages.value, [issue.rateId]: message }
+    retryMessages.value = { ...retryMessages.value, [issueKey(issue)]: message }
   } finally {
     retryingRateId.value = null
   }
@@ -1113,7 +1133,7 @@ onUnmounted(() => {
               <p class="quote-sync-client">{{ rate.clientName }}</p>
               <p class="quote-sync-meta">{{ rate.rateName }}</p>
               <p class="quote-sync-meta">IDTRA: {{ rate.idtraNumber }} · REV {{ rate.revisionNumber }}
-                · {{ syncStateLabel(rate.jobStatus, rate.rateId) }}</p>
+                · {{ syncStateLabel(rate.jobStatus, rate.rateId, rate.revisionNumber) }}</p>
             </div>
             <div class="quote-sync-actions">
               <button type="button" class="dynamics-primary-button"
@@ -1178,7 +1198,7 @@ onUnmounted(() => {
         </button>
       </div>
       <template v-if="trackedDelivery">
-        <p><strong>Estado real en Pricing:</strong> {{ syncStateLabel(trackedDelivery.status, trackedRateId) }}
+        <p><strong>Estado real en Pricing:</strong> {{ syncStateLabel(trackedDelivery.status, trackedRateId, trackedDelivery.revisionNumber) }}
           · {{ trackedDelivery.attempts }} intento{{ trackedDelivery.attempts === 1 ? '' : 's' }}</p>
         <p v-if="trackedDelivery.error?.stage" class="quote-sync-meta">
           Etapa: {{ trackedDelivery.error.stage }}
@@ -1368,7 +1388,7 @@ onUnmounted(() => {
         <div class="quote-sync-main">
           <div class="quote-sync-head">
             <strong class="quote-sync-id">{{ issue.rate?.rateCode || issue.rate?.rateName || ('Tarifa ' + issue.rateId) }}</strong>
-            <span class="quote-sync-state">{{ syncStateLabel(issue.status, issue.rateId) }}</span>
+            <span class="quote-sync-state">{{ syncStateLabel(issue.status, issue.rateId, issue.revisionNumber) }}</span>
           </div>
           <p class="quote-sync-client">
             {{ issue.rate?.clientName || 'Cliente no disponible en la revisión registrada' }}
@@ -1426,20 +1446,20 @@ onUnmounted(() => {
               <strong v-if="issue.error?.providerCode === 'legacy_quote_requires_rate_key_linking'">
                 Ya existe una cabecera CREATE histórica — falta vincular el RateId
               </strong>
-              <strong v-else-if="ledgerByRate[issue.rateId]?.header.status === 'rejected' &&
-                ledgerByRate[issue.rateId]?.total.status === 'not_sent'">
+              <strong v-else-if="ledgerByRate[issueKey(issue)]?.header.status === 'rejected' &&
+                ledgerByRate[issueKey(issue)]?.total.status === 'not_sent'">
                 Cabecera rechazada en Dataverse — requiere corregir el HTTP 400
               </strong>
-              <strong v-else-if="ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-                ledgerByRate[issue.rateId]?.total.status === 'not_sent' &&
-                ledgerByRate[issue.rateId]?.live?.headerExists === true">
+              <strong v-else-if="ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+                ledgerByRate[issueKey(issue)]?.total.status === 'not_sent' &&
+                ledgerByRate[issueKey(issue)]?.live?.headerExists === true">
                 {{ needsSingleLineAdoption(issue)
                   ? 'Existe una línea de venta con otro nombre — confirmar su actualización'
                   : 'Cabecera existente — falta completar la línea de venta' }}
               </strong>
-              <strong v-else-if="ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-                ['reserved', 'ambiguous'].includes(ledgerByRate[issue.rateId]?.total.status || '') &&
-                ledgerByRate[issue.rateId]?.live?.actualLines?.length === 1">
+              <strong v-else-if="ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+                ['reserved', 'ambiguous'].includes(ledgerByRate[issueKey(issue)]?.total.status || '') &&
+                ledgerByRate[issueKey(issue)]?.live?.actualLines?.length === 1">
                 Línea registrada en Dataverse con escritura sin confirmar — comprobar sin reenviar
               </strong>
               <strong v-else-if="issue.lastError?.includes('quote_line_postwrite_verification_failed')">
@@ -1453,16 +1473,16 @@ onUnmounted(() => {
                 Dynamics la revisión histórica y enlazá su RateId antes de continuar.
                 No generés otra oferta.
               </p>
-              <p v-else-if="ledgerByRate[issue.rateId]?.header.status === 'rejected' &&
-                ledgerByRate[issue.rateId]?.total.status === 'not_sent'">
+              <p v-else-if="ledgerByRate[issueKey(issue)]?.header.status === 'rejected' &&
+                ledgerByRate[issueKey(issue)]?.total.status === 'not_sent'">
                 Resultado real del conector: cabecera rechazada
-                (HTTP {{ ledgerByRate[issue.rateId]?.header.httpStatus ?? 'desconocido' }}).
+                (HTTP {{ ledgerByRate[issueKey(issue)]?.header.httpStatus ?? 'desconocido' }}).
                 No se registró intento de la línea de venta. El HTTP 409 es la respuesta
                 histórica de Pricing, no una confirmación de creación.
               </p>
-              <p v-else-if="ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-                ledgerByRate[issue.rateId]?.total.status === 'not_sent' &&
-                ledgerByRate[issue.rateId]?.live?.headerExists === true">
+              <p v-else-if="ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+                ledgerByRate[issueKey(issue)]?.total.status === 'not_sent' &&
+                ledgerByRate[issueKey(issue)]?.live?.headerExists === true">
                 <template v-if="needsSingleLineAdoption(issue)">
                   Dynamics confirmó la cabecera y encontró una línea existente cuyo nombre
                   no es el administrado por Dhole. Abrí el registro en Dynamics para revisar
@@ -1475,9 +1495,9 @@ onUnmounted(() => {
                   sin duplicar la oferta.
                 </template>
               </p>
-              <p v-else-if="ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-                ['reserved', 'ambiguous'].includes(ledgerByRate[issue.rateId]?.total.status || '') &&
-                ledgerByRate[issue.rateId]?.live?.actualLines?.length === 1">
+              <p v-else-if="ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+                ['reserved', 'ambiguous'].includes(ledgerByRate[issueKey(issue)]?.total.status || '') &&
+                ledgerByRate[issueKey(issue)]?.live?.actualLines?.length === 1">
                 Dataverse muestra una línea, pero el registro de idempotencia sigue incierto.
                 Utilizá «Comprobar si la venta ya coincide» para cotejar RateId, línea,
                 cantidad e importe mediante lectura; nunca reenviés un POST.
@@ -1490,48 +1510,48 @@ onUnmounted(() => {
               </p>
               <p v-else>Dynamics pudo crear la cabecera, la línea de venta o ambas.
                 El HTTP 409 no confirma que la operación no se haya ejecutado.</p>
-              <p v-if="ledgerByRate[issue.rateId]?.header.status === 'rejected' &&
-                ledgerByRate[issue.rateId]?.total.status === 'not_sent'">
+              <p v-if="ledgerByRate[issueKey(issue)]?.header.status === 'rejected' &&
+                ledgerByRate[issueKey(issue)]?.total.status === 'not_sent'">
                 Dataverse rechazó la cabecera sin crear la línea. Podés reintentar
                 desde el botón de abajo: el servidor verifica el historial, los vínculos
                 permitidos y los límites de texto antes de generar otro envío.
               </p>
               <p v-else-if="issue.error?.providerCode !== 'legacy_quote_requires_rate_key_linking' &&
-                !(ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-                  ledgerByRate[issue.rateId]?.total.status === 'not_sent' &&
-                  ledgerByRate[issue.rateId]?.live?.headerExists === true)">Consultá las operaciones <code>dhole-pricing-quote-{{ issue.rateId.replaceAll('-', '') }}-v{{ issue.revisionNumber }}-header</code>
+                !(ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+                  ledgerByRate[issueKey(issue)]?.total.status === 'not_sent' &&
+                  ledgerByRate[issueKey(issue)]?.live?.headerExists === true)">Consultá las operaciones <code>dhole-pricing-quote-{{ issue.rateId.replaceAll('-', '') }}-v{{ issue.revisionNumber }}-header</code>
                 y <code>...-total</code> en el registro de idempotencia de Dynamics antes de volver a enviar.</p>
             </div>
           </div>
-          <div v-if="ledgerByRate[issue.rateId]?.legacy?.hasPriorSuccessfulCreate"
+          <div v-if="ledgerByRate[issueKey(issue)]?.legacy?.hasPriorSuccessfulCreate"
             class="quote-sync-diagnosis" role="alert">
             <AlertCircle :size="17" />
             <div>
               <strong>Cabecera CREATE encontrada en una revisión anterior</strong>
               <p>
-                {{ ledgerByRate[issue.rateId]!.legacy!.priorHeaderCount }}
+                {{ ledgerByRate[issueKey(issue)]!.legacy!.priorHeaderCount }}
                 operación(es) CREATE exitosa(s) registrada(s) para esta tarifa.
-                <template v-if="ledgerByRate[issue.rateId]!.legacy!.historyTruncated">
+                <template v-if="ledgerByRate[issueKey(issue)]!.legacy!.historyTruncated">
                   El historial está limitado y requiere revisión administrativa completa.
                 </template>
               </p>
-              <p v-for="(candidate, index) in ledgerByRate[issue.rateId]!.legacy!.candidates"
+              <p v-for="(candidate, index) in ledgerByRate[issueKey(issue)]!.legacy!.candidates"
                 :key="index">
                 Revisión {{ candidate.revisionNumber }} ·
                 Quote ID: <code>{{ candidate.quoteId || 'No registrado' }}</code>
               </p>
-              <p v-if="ledgerByRate[issue.rateId]!.legacy!.uniqueQuoteId">
+              <p v-if="ledgerByRate[issueKey(issue)]!.legacy!.uniqueQuoteId">
                 Identificador único candidato:
-                <code>{{ ledgerByRate[issue.rateId]!.legacy!.uniqueQuoteId }}</code>
+                <code>{{ ledgerByRate[issueKey(issue)]!.legacy!.uniqueQuoteId }}</code>
                 · Estado de lectura en Dynamics:
-                {{ ledgerByRate[issue.rateId]!.legacy!.liveQuoteStatus }}
+                {{ ledgerByRate[issueKey(issue)]!.legacy!.liveQuoteStatus }}
               </p>
               <p v-else>
                 No existe un identificador histórico único y completo. Se requiere
                 conciliación manual del historial antes de cualquier escritura.
               </p>
-              <a v-if="quoteUrl(ledgerByRate[issue.rateId]!.legacy!.uniqueQuoteId)"
-                :href="quoteUrl(ledgerByRate[issue.rateId]!.legacy!.uniqueQuoteId) || undefined"
+              <a v-if="quoteUrl(ledgerByRate[issueKey(issue)]!.legacy!.uniqueQuoteId)"
+                :href="quoteUrl(ledgerByRate[issueKey(issue)]!.legacy!.uniqueQuoteId) || undefined"
                 target="_blank" rel="noopener noreferrer" class="dynamics-outline-button">
                 <ExternalLink :size="15" /> Inspeccionar QUO histórica en Dynamics
               </a>
@@ -1543,57 +1563,57 @@ onUnmounted(() => {
               </p>
               <label v-if="isAdministrator && issue.status === 'NeedsAttention' &&
                 issue.error?.providerCode === 'legacy_quote_requires_rate_key_linking' &&
-                ledgerByRate[issue.rateId]!.legacy!.uniqueQuoteId &&
-                ledgerByRate[issue.rateId]!.legacy!.liveQuoteExists === true &&
-                !ledgerByRate[issue.rateId]!.legacy!.historyTruncated &&
+                ledgerByRate[issueKey(issue)]!.legacy!.uniqueQuoteId &&
+                ledgerByRate[issueKey(issue)]!.legacy!.liveQuoteExists === true &&
+                !ledgerByRate[issueKey(issue)]!.legacy!.historyTruncated &&
                 !issue.retryBlockReason"
                 class="quote-sync-recovery-check">
                 <input type="checkbox"
-                  :checked="Boolean(legacyConfirmed[issue.rateId])"
+                  :checked="Boolean(legacyConfirmed[issueKey(issue)])"
                   :disabled="Boolean(linkingLegacyRateId)"
-                  @change="legacyConfirmed[issue.rateId] = ($event.target as HTMLInputElement).checked" />
+                  @change="legacyConfirmed[issueKey(issue)] = ($event.target as HTMLInputElement).checked" />
                 Confirmo que revisé el registro existente, el cliente y el IDTRA.
               </label>
               <button v-if="isAdministrator && issue.status === 'NeedsAttention' &&
                 issue.error?.providerCode === 'legacy_quote_requires_rate_key_linking'"
                 type="button" class="dynamics-primary-button"
-                :disabled="!legacyConfirmed[issue.rateId] || Boolean(linkingLegacyRateId) ||
-                  !ledgerByRate[issue.rateId]!.legacy!.uniqueQuoteId ||
-                  ledgerByRate[issue.rateId]!.legacy!.liveQuoteExists !== true ||
-                  ledgerByRate[issue.rateId]!.legacy!.historyTruncated ||
+                :disabled="!legacyConfirmed[issueKey(issue)] || Boolean(linkingLegacyRateId) ||
+                  !ledgerByRate[issueKey(issue)]!.legacy!.uniqueQuoteId ||
+                  ledgerByRate[issueKey(issue)]!.legacy!.liveQuoteExists !== true ||
+                  ledgerByRate[issueKey(issue)]!.legacy!.historyTruncated ||
                   Boolean(issue.retryBlockReason)"
                 @click="linkLegacyAndResume(issue)">
                 <RefreshCw :size="15" />
                 {{ linkingLegacyRateId === issue.rateId
                   ? 'Vinculando y verificando...' : 'Vincular QUO existente y reenviar revisión' }}
               </button>
-              <p v-if="legacyLinkMessages[issue.rateId]" role="status"
-                class="quote-sync-meta">{{ legacyLinkMessages[issue.rateId] }}</p>
+              <p v-if="legacyLinkMessages[issueKey(issue)]" role="status"
+                class="quote-sync-meta">{{ legacyLinkMessages[issueKey(issue)] }}</p>
             </div>
           </div>
-          <div v-if="ledgerByRate[issue.rateId]?.live" class="quote-sync-diagnosis"
+          <div v-if="ledgerByRate[issueKey(issue)]?.live" class="quote-sync-diagnosis"
             role="status">
-            <CheckCircle2 v-if="ledgerByRate[issue.rateId]?.live?.confirmed" :size="16" />
+            <CheckCircle2 v-if="ledgerByRate[issueKey(issue)]?.live?.confirmed" :size="16" />
             <AlertCircle v-else :size="16" />
             <div>
-              <strong>{{ ledgerByRate[issue.rateId]?.live?.confirmed
+              <strong>{{ ledgerByRate[issueKey(issue)]?.live?.confirmed
                 ? 'Existencia verificada directamente en Dynamics'
                 : 'Existencia en Dynamics no confirmada' }}</strong>
-              <p>Cabecera: {{ ledgerByRate[issue.rateId]?.live?.headerStatus }} ·
-                Línea: {{ ledgerByRate[issue.rateId]?.live?.detailStatus }}</p>
-              <p v-if="ledgerByRate[issue.rateId]?.live?.quoteLineLookupStatus === 'verified'">
+              <p>Cabecera: {{ ledgerByRate[issueKey(issue)]?.live?.headerStatus }} ·
+                Línea: {{ ledgerByRate[issueKey(issue)]?.live?.detailStatus }}</p>
+              <p v-if="ledgerByRate[issueKey(issue)]?.live?.quoteLineLookupStatus === 'verified'">
                 Líneas reales vinculadas: {{
-                  ledgerByRate[issue.rateId]?.live?.actualLines?.length ?? 0
+                  ledgerByRate[issueKey(issue)]?.live?.actualLines?.length ?? 0
                 }}.
               </p>
-              <p v-for="line in ledgerByRate[issue.rateId]?.live?.actualLines || []"
+              <p v-for="line in ledgerByRate[issueKey(issue)]?.live?.actualLines || []"
                 :key="line.recordId">
                 <strong>{{ line.name }}</strong> · ID <code>{{ line.recordId }}</code>
                 · Cantidad: {{ line.quantity ?? 'sin confirmar' }}
                 · Precio unitario: {{ line.pricePerUnit ?? 'sin confirmar' }}
                 · Importe: {{ line.lineAmount ?? 'sin confirmar' }}
               </p>
-              <p v-if="ledgerByRate[issue.rateId]?.live?.quoteLineLookupStatus === 'verification_unavailable'">
+              <p v-if="ledgerByRate[issueKey(issue)]?.live?.quoteLineLookupStatus === 'verification_unavailable'">
                 No fue posible leer las líneas reales. No reintentes escrituras
                 ni presupongás que faltan líneas.
               </p>
@@ -1601,41 +1621,42 @@ onUnmounted(() => {
                 no una confirmación de que el registro no exista.</p>
             </div>
           </div>
-          <div v-if="ledgerByRate[issue.rateId]" class="quote-sync-diagnosis" role="status">
+          <div v-if="ledgerByRate[issueKey(issue)]" class="quote-sync-diagnosis" role="status">
             <SearchCheck :size="17" />
             <div>
               <strong>Operaciones verificadas en Dynamics (solo lectura)</strong>
-              <p>Cabecera: {{ ledgerLabel(ledgerByRate[issue.rateId]!.header) }}
-                <template v-if="ledgerByRate[issue.rateId]!.header.httpStatus">
-                  · HTTP {{ ledgerByRate[issue.rateId]!.header.httpStatus }}
+              <p>Cabecera: {{ ledgerLabel(ledgerByRate[issueKey(issue)]!.header) }}
+                <template v-if="ledgerByRate[issueKey(issue)]!.header.httpStatus">
+                  · HTTP {{ ledgerByRate[issueKey(issue)]!.header.httpStatus }}
                 </template>
-                <template v-if="ledgerByRate[issue.rateId]!.header.providerCode">
-                  · Código {{ ledgerByRate[issue.rateId]!.header.providerCode }}
+                <template v-if="ledgerByRate[issueKey(issue)]!.header.providerCode">
+                  · Código {{ ledgerByRate[issueKey(issue)]!.header.providerCode }}
                 </template>
               </p>
-              <p v-if="ledgerByRate[issue.rateId]!.header.operationId">
-                Operación cabecera: <code>{{ ledgerByRate[issue.rateId]!.header.operationId }}</code>
+              <p v-if="ledgerByRate[issueKey(issue)]!.header.operationId">
+                Operación cabecera: <code>{{ ledgerByRate[issueKey(issue)]!.header.operationId }}</code>
               </p>
-              <p>Línea de venta: {{ ledgerLabel(ledgerByRate[issue.rateId]!.total) }}
-                <template v-if="ledgerByRate[issue.rateId]!.total.httpStatus">
-                  · HTTP {{ ledgerByRate[issue.rateId]!.total.httpStatus }}
+              <p>Línea de venta: {{ ledgerLabel(ledgerByRate[issueKey(issue)]!.total) }}
+                <template v-if="ledgerByRate[issueKey(issue)]!.total.httpStatus">
+                  · HTTP {{ ledgerByRate[issueKey(issue)]!.total.httpStatus }}
                 </template>
               </p>
               <p>Esta consulta no reintenta ni crea QUO. Una cabecera rechazada
                 requiere corregir el fallo y realizar una recuperación controlada.</p>
             </div>
           </div>
-          <p v-if="noEffectMessages[issue.rateId]" class="quote-sync-meta" role="status">
-            {{ noEffectMessages[issue.rateId] }}
+          <p v-if="noEffectMessages[issueKey(issue)]" class="quote-sync-meta" role="status">
+            {{ noEffectMessages[issueKey(issue)] }}
           </p>
-          <p v-if="recoveryMessages[issue.rateId]" class="quote-sync-meta" role="status">
-            {{ recoveryMessages[issue.rateId] }}
+          <p v-if="recoveryMessages[issueKey(issue)]" class="quote-sync-meta" role="status">
+            {{ recoveryMessages[issueKey(issue)] }}
           </p>
-          <p v-if="ledgerErrors[issue.rateId]" class="quote-sync-error-detail" role="alert">
-            {{ ledgerErrors[issue.rateId] }}
+          <p v-if="ledgerErrors[issueKey(issue)]" class="quote-sync-error-detail" role="alert">
+            {{ ledgerErrors[issueKey(issue)] }}
           </p>
           <p v-if="issue.retryBlockReason" class="quote-sync-error-detail" role="alert">
             Reintento bloqueado: {{ issue.retryBlockReason }}
+            <template v-if="issue.currentRateStatus"> · Estado actual en Pricing: {{ issue.currentRateStatus }}</template>
             <template v-if="issue.currentRateRevision && issue.currentRateRevision !== issue.revisionNumber">
               (revisión actual: {{ issue.currentRateRevision }})
             </template>
@@ -1655,8 +1676,8 @@ onUnmounted(() => {
             Hay una referencia de cliente o IDTRA que no coincide con Dynamics.
             Usá «Diagnosticar» para identificar la relación antes de reintentar.
           </p>
-          <p v-if="retryMessages[issue.rateId]" class="quote-sync-meta" role="status">
-            {{ retryMessages[issue.rateId] }}
+          <p v-if="retryMessages[issueKey(issue)]" class="quote-sync-meta" role="status">
+            {{ retryMessages[issueKey(issue)] }}
           </p>
           <div v-if="diagnoses[issue.rateId]" class="quote-sync-diagnosis" :class="{ 'quote-sync-ok': diagnoses[issue.rateId]?.valid }" role="status">
             <CheckCircle2 v-if="diagnoses[issue.rateId]?.valid" :size="16" />
@@ -1683,10 +1704,10 @@ onUnmounted(() => {
             class="dynamics-outline-button" :disabled="Boolean(checkingLedgerRateId)"
             @click="verifyQuoteLedger(issue)">
             <SearchCheck :size="15" />
-            {{ checkingLedgerRateId === issue.rateId ? 'Verificando...' : 'Verificar en Dynamics' }}
+            {{ checkingLedgerRateId === issueKey(issue) ? 'Verificando...' : 'Verificar en Dynamics' }}
           </button>
-          <a v-if="quoteUrl(ledgerByRate[issue.rateId]?.header.recordId || issue.crm?.quoteId)"
-            :href="quoteUrl(ledgerByRate[issue.rateId]?.header.recordId || issue.crm?.quoteId) || undefined"
+          <a v-if="quoteUrl(ledgerByRate[issueKey(issue)]?.header.recordId || issue.crm?.quoteId)"
+            :href="quoteUrl(ledgerByRate[issueKey(issue)]?.header.recordId || issue.crm?.quoteId) || undefined"
             target="_blank" rel="noopener noreferrer" class="dynamics-outline-button">
             <ExternalLink :size="15" /> Abrir registro en Dynamics
           </a>
@@ -1694,12 +1715,12 @@ onUnmounted(() => {
             <p>Una reserva sin ID no prueba ausencia. Buscá la QUO manualmente
               por RateId, IDTRA y cliente en Dataverse antes de continuar.</p>
             <label>
-              <input v-model="noEffectEvidenceConfirmed[issue.rateId]" type="checkbox" />
+              <input v-model="noEffectEvidenceConfirmed[issueKey(issue)]" type="checkbox" />
               Confirmo que comprobé que esta operación NO creó cabecera
               y que tampoco existe otra QUO vinculada.
             </label>
             <button type="button" class="dynamics-outline-button"
-              :disabled="!noEffectEvidenceConfirmed[issue.rateId] ||
+              :disabled="!noEffectEvidenceConfirmed[issueKey(issue)] ||
                 Boolean(confirmingNoEffectRateId)"
               @click="confirmNoDataverseWrite(issue)">
               <SearchCheck :size="15" />
@@ -1708,9 +1729,9 @@ onUnmounted(() => {
             </button>
           </div>
           <button v-if="isAdministrator && issue.status === 'NeedsAttention' &&
-              ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-              ledgerByRate[issue.rateId]?.header.recordId &&
-              ledgerByRate[issue.rateId]?.total.status === 'succeeded'"
+              ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+              ledgerByRate[issueKey(issue)]?.header.recordId &&
+              ledgerByRate[issueKey(issue)]?.total.status === 'succeeded'"
             type="button" class="dynamics-primary-button"
             :disabled="Boolean(reconcilingRateId)" @click="reconcileConfirmed(issue)">
             <CheckCircle2 :size="15" />
@@ -1718,7 +1739,7 @@ onUnmounted(() => {
               'Verificar y conciliar venta registrada (sin duplicar)' }}
           </button>
           <button v-if="isAdministrator && issue.status === 'NeedsAttention' &&
-              !issue.retryBlockReason && canReadOnlyReconcileSale(issue)"
+              (!issue.retryBlockReason || isHistoricalIssue(issue)) && canReadOnlyReconcileSale(issue)"
             type="button" class="dynamics-outline-button"
             :disabled="Boolean(reconcilingRateId)"
             @click="reconcileExistingSale(issue)">
@@ -1728,10 +1749,10 @@ onUnmounted(() => {
           </button>
           <button v-if="isAdministrator && issue.status === 'NeedsAttention' &&
               !issue.retryBlockReason &&
-              ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-              ledgerByRate[issue.rateId]?.header.recordId &&
-              ledgerByRate[issue.rateId]?.total.status === 'not_sent' &&
-              ledgerByRate[issue.rateId]?.live?.headerExists === true &&
+              ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+              ledgerByRate[issueKey(issue)]?.header.recordId &&
+              ledgerByRate[issueKey(issue)]?.total.status === 'not_sent' &&
+              ledgerByRate[issueKey(issue)]?.live?.headerExists === true &&
               !needsSingleLineAdoption(issue)"
             type="button" class="dynamics-primary-button"
             :disabled="Boolean(recoveringRateId) || Boolean(retryDecisionRateId)"
@@ -1742,19 +1763,19 @@ onUnmounted(() => {
           </button>
           <div v-if="isAdministrator && issue.status === 'NeedsAttention' &&
               !issue.retryBlockReason && needsSingleLineAdoption(issue) &&
-              ledgerByRate[issue.rateId]?.header.status === 'succeeded' &&
-              ledgerByRate[issue.rateId]?.header.recordId &&
-              ledgerByRate[issue.rateId]?.total.status === 'not_sent' &&
-              ledgerByRate[issue.rateId]?.live?.headerExists === true"
+              ledgerByRate[issueKey(issue)]?.header.status === 'succeeded' &&
+              ledgerByRate[issueKey(issue)]?.header.recordId &&
+              ledgerByRate[issueKey(issue)]?.total.status === 'not_sent' &&
+              ledgerByRate[issueKey(issue)]?.live?.headerExists === true"
             class="quote-sync-adoption">
             <label>
-              <input v-model="singleLineAdoptionConfirmed[issue.rateId]"
+              <input v-model="singleLineAdoptionConfirmed[issueKey(issue)]"
                 type="checkbox" />
               Revisé la QUO en Dynamics y autorizo reemplazar los importes de
               su única línea de venta por los valores de esta revisión.
             </label>
             <button type="button" class="dynamics-primary-button"
-              :disabled="!singleLineAdoptionConfirmed[issue.rateId] ||
+              :disabled="!singleLineAdoptionConfirmed[issueKey(issue)] ||
                 Boolean(recoveringRateId) || Boolean(retryDecisionRateId)"
               @click="resumePartial(issue, true)">
               <RefreshCw :size="15" />
@@ -1762,8 +1783,8 @@ onUnmounted(() => {
                 'Actualizar única línea existente (sin duplicar QUO)' }}
             </button>
           </div>
-          <p v-if="reconcileMessages[issue.rateId]" class="quote-sync-meta" role="status">
-            {{ reconcileMessages[issue.rateId] }}
+          <p v-if="reconcileMessages[issueKey(issue)]" class="quote-sync-meta" role="status">
+            {{ reconcileMessages[issueKey(issue)] }}
           </p>
           <button v-if="issue.status === 'NeedsAttention' || issue.status === 'Retry'"
             type="button" class="dynamics-primary-button"
