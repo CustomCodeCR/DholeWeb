@@ -729,7 +729,7 @@ async function reconcileExistingSale(issue: QuoteIssue) {
   try {
     const result = await fetchClient<{ message: string }>(
       '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
-        '/dynamics-sync/reconcile-existing?revisionNumber=' +
+        '/dynamics-sync/reconcile-existing-revision?revisionNumber=' +
         encodeURIComponent(String(issue.revisionNumber)), { method: 'POST' })
     reconcileMessages.value = { ...reconcileMessages.value,
       [issueKey(issue)]: result.message ||
@@ -757,7 +757,7 @@ async function reconcileConfirmed(issue: QuoteIssue) {
   try {
     const result = await fetchClient<{ status: string; message: string }>(
       '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
-        '/dynamics-sync/reconcile-confirmed?revisionNumber=' +
+        '/dynamics-sync/reconcile-confirmed-revision?revisionNumber=' +
         encodeURIComponent(String(issue.revisionNumber)), { method: 'POST' })
     reconcileMessages.value = { ...reconcileMessages.value,
       [issueKey(issue)]: result.message ||
