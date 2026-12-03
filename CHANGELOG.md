@@ -1,3 +1,7 @@
+## [1.188.6] - 2026-12-03 · DH-20261203-DYNAMICS-REVISION-RECONCILIATION-1886
+
+- PATCH: separar evidencia, confirmaciones y mensajes de Dynamics por RateId y revisión; verificar identidad del ledger y solicitar conciliación histórica explícita sin reenviar. Mostrar el estado comercial actual sin confundirlo con una revisión anterior. CI y staging pendientes.
+
 ## [1.188.4] - 2026-12-03
 
 - Cache authenticated profile preferences by user in localStorage and versioned images in IndexedDB. Reconcile on invalidations and connection recovery instead of periodic database polling. Compatible with GalagoWeb shared Auth profiles.
