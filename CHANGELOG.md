@@ -1,3 +1,7 @@
+## [1.186.8] - 2026-12-03 · DH-20261203-PRICING-EXW-PICKUP-LABEL
+
+- PATCH: promoción aislada de EXW: servicio PICKUP automático, un único editor Ubicación de recolección, compatibilidad con las ubicaciones históricas; CI y staging pendientes.
+
 ## [1.186.4] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH
 
 - PATCH: sincronización global con corrección de autorización al editar solicitudes existentes de Pricing. Sin cambios de interfaz ni contratos. CI/staging pendientes.
