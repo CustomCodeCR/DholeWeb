@@ -41,6 +41,7 @@ const avatarAppearance = useAvatarAppearanceStore()
 const avatarMascot = useAvatarMascotStore()
 const mascotNameDraft = ref('')
 const profileFileInput = ref<HTMLInputElement | null>(null)
+const mascotFileInput = ref<HTMLInputElement | null>(null)
 const profileUploadBusy = ref(false)
 const profileUploadError = ref('')
 watch(() => avatarMascot.name, value => { mascotNameDraft.value = value }, { immediate: true })
@@ -53,10 +54,7 @@ const avatarExpressionOptions = computed(() => AVATAR_EXPRESSIONS.map(mood => ({
 function selectAvatarExpression(value: string | number) {
   avatarAppearance.setExpression(value as AvatarExpression)
 }
-watch(() => authStore.userId, (id) => {
-  avatarAppearance.selectUser(id)
-  avatarMascot.selectUser(id)
-}, { immediate: true })
+// Profile identity is coordinated by App.
 onMounted(() => { avatarAppearance.start(); avatarMascot.start() })
 onBeforeUnmount(() => { avatarAppearance.stop(); avatarMascot.stop() })
 function cycleAvatarExpression() {
@@ -77,7 +75,7 @@ const mascotVisibleAccessories = computed(() => MASCOT_ACCESSORIES.filter(
   (kind): kind is Exclude<MascotAccessory, 'none'> => kind !== 'none' && MASCOT_ACCESSORY_CATEGORY[kind] === mascotCategory.value,
 ))
 
-async function handleProfilePhotoChange(event: Event) {
+async function handleProfilePhotoChange(event: Event, kind: 'avatar' | 'mascot' = 'avatar') {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -105,7 +103,7 @@ async function handleProfilePhotoChange(event: Event) {
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    avatarMascot.setPhoto(canvas.toDataURL('image/jpeg', 0.8))
+    await avatarMascot.setPhoto(canvas.toDataURL('image/jpeg', 0.8), kind)
   } catch {
     profileUploadError.value = t('appearance.mascotSaveError')
   } finally {
@@ -114,6 +112,10 @@ async function handleProfilePhotoChange(event: Event) {
   }
 }
 
+async function removeProfilePhoto(kind: 'avatar' | 'mascot') {
+  try { await avatarMascot.setPhoto(null, kind) }
+  catch { profileUploadError.value = t('appearance.mascotSaveError') }
+}
 const localeStore = useLocale()
 const shortcutStore = useShortcutStore()
 const tabsStore = useWorkspaceTabsStore()
@@ -297,6 +299,19 @@ async function refreshAppearanceSettings() {
   await brandingStore.loadCurrentClientBranding()
   syncBrandingForm()
 }
+async function importLegacyPreferences() {
+  try {
+    await brandingStore.importLegacyBackground()
+    themeStore.importLegacyPreferences()
+    localeStore.importLegacyPreferences()
+    shortcutStore.importLegacyPreferences()
+    syncBrandingForm()
+  } catch (error) { toastStore.backendError(error, t('appearance.profileSaveFailed')) }
+}
+watch(() => [brandingStore.settings.primaryColor, brandingStore.localBackgroundOverlayOpacity] as const, syncBrandingForm)
+watch(() => themeStore.textColors, colors => {
+  textColorInputs.value = { light: colors.light ?? '#030202', dark: colors.dark ?? '#ffffff' }
+})
 
 useViewShortcuts({ save: saveBranding, refresh: refreshAppearanceSettings, autoRefresh: false })
 
@@ -438,6 +453,7 @@ onMounted(refreshAppearanceSettings)
             <div class="relative flex h-48 w-48 items-center justify-center">
               <DhAvatar
                 :id="authStore.userId"
+                :src="avatarMascot.mascotPhoto"
                 :name="avatarMascot.name"
                 size="xl"
                 animate="always"
@@ -473,8 +489,11 @@ onMounted(refreshAppearanceSettings)
             v-if="avatarMascot.photo"
             :label="t('appearance.mascotRemovePhoto')"
             variant="secondary"
-            @click="avatarMascot.setPhoto(null)"
+            @click="removeProfilePhoto('avatar')"
           />
+          <input ref="mascotFileInput" type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" @change="(event) => handleProfilePhotoChange(event, 'mascot')" />
+          <DhButton :label="t('appearance.mascotCustomImage')" variant="secondary" :disabled="profileUploadBusy" @click="mascotFileInput?.click()" />
+          <DhButton v-if="avatarMascot.mascotPhoto" :label="t('appearance.mascotRemoveCustomImage')" variant="secondary" @click="removeProfilePhoto('mascot')" />
         </div>
         <div class="min-w-0 space-y-5">
           <p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('appearance.mascotLocalHelp') }}</p>
@@ -705,10 +724,11 @@ onMounted(refreshAppearanceSettings)
             padding="sm"
           >
             <div class="flex flex-wrap gap-2">
+              <DhButton :label="t('appearance.importLegacyPreferences')" variant="secondary" @click="importLegacyPreferences" />
               <input
                 ref="backgroundInput"
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 class="hidden"
                 @change="handleBackgroundSelected"
               />

@@ -268,7 +268,10 @@ test('Profile photo replaces topbar Blobatar while mascot is per user and global
 
   assert.ok(topbar.includes(':src="avatarMascot.photo"'))
   assert.ok(app.includes('authStore.isAuthenticated && !isPublicRoute && !isEmbedded'))
-  assert.ok(app.includes('mascot.selectUser(id)'))
+  const profileSync = readFileSync(new URL('../src/core/composables/useUserProfileSync.ts', import.meta.url), 'utf8')
+  assert.ok(app.includes('useUserProfileSync('))
+  assert.ok(profileSync.includes('mascot.selectUser(identity ? auth.userId : null)'))
+  assert.ok(profileSync.includes('currentProfileIdentity() !== identity'))
   assert.ok(mascot.includes('size="lg"'))
   assert.ok(mascot.includes('mascot.movement === \'roam\''))
   assert.ok(mascot.includes('pointerDown') && mascot.includes('pointerMove') && mascot.includes('pointerUp'))
@@ -281,7 +284,10 @@ test('Profile photo replaces topbar Blobatar while mascot is per user and global
   assert.ok(storage.includes('setPhoto') && storage.includes('setName') && storage.includes('setMovement'))
   assert.ok(appearance.includes('handleProfilePhotoChange'))
   assert.ok(appearance.includes("canvas.toDataURL('image/jpeg', 0.8)"))
-  assert.ok(appearance.includes('avatarMascot.setPhoto(null)'))
+  assert.ok(appearance.includes("removeProfilePhoto('avatar')"))
+  assert.ok(appearance.includes('avatarMascot.setPhoto(null, kind)'))
+  assert.ok(storage.includes('await deleteProfileImage(kind)'))
+  assert.ok(storage.includes('await uploadProfileImage(kind, image)'))
   assert.ok(appearance.includes('<DhSelect'))
 })
 
@@ -343,4 +349,24 @@ test('Combinable Blobatar accessories are localized, layered and safely persiste
   }
   assert.ok(mascot.includes('document.hidden'))
   assert.ok(mascot.includes('prefers-reduced-motion: reduce'))
+})
+
+
+test('Authenticated profile changes use Auth, never send roaming frames, and reconcile on session changes', () => {
+  const read = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+  const api = read('core/services/userProfileService.ts')
+  const sync = read('core/composables/useUserProfileSync.ts')
+  const mascot = read('shared/components/atoms/DhMascot.vue')
+  const store = read('core/stores/avatarMascotStore.ts')
+  const branding = read('core/stores/brandingStore.ts')
+  assert.ok(api.includes("'/api/auth/profile/me'"))
+  assert.ok(api.includes('currentProfileIdentity() !== identity'))
+  assert.ok(api.includes('!auth.isImpersonating'))
+  assert.ok(sync.includes('resetProfileQueue(identity)'))
+  assert.ok(sync.includes('branding.resetProfileAppearance()'))
+  assert.ok(sync.includes('snapshot.avatarVersion === avatarVersion'))
+  assert.ok(mascot.includes('}, false)'))
+  assert.ok(store.includes('if (persist) {'))
+  assert.ok(branding.includes("saveProfileSection('theme', { primaryColor: color })"))
+  assert.ok(branding.includes("uploadProfileImage('background', file)"))
 })
