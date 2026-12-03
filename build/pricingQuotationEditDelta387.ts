@@ -222,6 +222,8 @@ function quoteEditRequestedInsuranceIds387() {
     .map(service => service.id)
 }
 function quoteEditRequestedCosts387(): CostSelectDto[] {
+  // Own LCL is priced by its consolidation matrix, not generic route masters.
+  if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()) return []
   if (!editingRate.value || props.viewOnly || !quoteEditOriginalContext387.value) return []
   const changed = quoteEditChangedKeys387()
   if (!changed.size || quoteEditAirReviewedAmounts387() || quoteEditFtlAgentOnly387()) return []
@@ -297,6 +299,7 @@ function quoteEditRequestedCosts387(): CostSelectDto[] {
 // Recover only current, server-validated service-associated charges; never
 // reprice saved rows, re-create deleted rows, or invent prices for a service.
 function quoteEditRecoverContractedCosts387() {
+  if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()) return
   const selected = new Set(form.serviceIds.map(quoteEditId387))
   const current = applicableConfiguredCosts().filter(cost => {
     if (cost.isActive === false || cost.costDetailType === 'Freight') return false
@@ -529,6 +532,16 @@ async function quoteEditApplyDelta387(): Promise<boolean> {
 async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Promise<boolean> {
   if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value) return true
   if (!quoteEditOriginalContext387.value) return false
+  if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()
+      && quoteEditChangedKeys387().has('incotermId')) {
+    // A changed Incoterm requires the server-calculated own matrix before save.
+    const context = pricingDraftLineContextKey()
+    if (screen7OwnLclRefreshContext.value !== context) {
+      if (screen7RefreshBusy.value) return false
+      await applyScreen7DatabaseCosts()
+    }
+    return screen7OwnLclRefreshContext.value === context && pricingDraftLineContextKey() === context
+  }
   quoteEditRecoverDeclaredInsurance387()
   if (!recoverMissing && quoteEditSellerInsuranceOnly387()) {
     return rateLines.value.some(line => line.costDetailType === 'Insurance' && line.included
