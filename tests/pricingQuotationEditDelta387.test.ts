@@ -734,3 +734,41 @@ test('own LCL does not approve a changed Incoterm after failed matrix calculatio
   q.root.applyScreen7DatabaseCosts = async () => {}
   assert.equal(await q.recover(), false)
 })
+
+test('own LCL EXW to FOB restores missing saved insurance identity and negotiated amounts after matrix refresh', async () => {
+  const q = fixture()
+  q.root.shipmentModeForApi.value = 'Lcl'
+  q.root.form.shipmentMode = 'LCL'
+  q.root.form.incotermId = 'EXW'
+  q.root.form.serviceIds.push('SEGURO')
+  q.original.value = q.snapshot()
+  q.root.form.incotermId = 'FOB'
+  q.root.isOwnLclMatrixContext = () => true
+  q.root.pricingDraftLineContextKey = () => q.root.form.incotermId
+  q.root.screen7OwnLclRefreshContext = { value: '' }
+  q.root.screen7RefreshBusy = { value: false }
+  const detail = { id: 'INS-SAVED', detailId: 'INS-SAVED', name: 'Seguro de carga',
+    costDetailType: 'Insurance', costType: 'Optional', costId: null, notes: '',
+    costAmount: 49.6, saleAmount: 161.2, included: true, currencyCode: 'USD' }
+  q.root.editingRate.value.rateDetails.push(detail)
+  q.root.applyScreen7DatabaseCosts = async () => {
+    q.root.rateLines.value = [{ key: 'cargo-insurance:auto', name: detail.name, costDetailType: 'Insurance',
+      included: true, manual: false, costAmount: 35, saleAmount: 95 }]
+    q.root.screen7OwnLclRefreshContext.value = 'FOB'
+  }
+  assert.equal(await q.recover(), true)
+  assert.equal(await q.verify(), true)
+  const insurance = q.root.rateLines.value.filter((line: any) => line.costDetailType === 'Insurance')
+  assert.equal(insurance.length, 1)
+  assert.equal(insurance[0].detailId, detail.id)
+  assert.equal(insurance[0].costAmount, 49.6)
+  assert.equal(insurance[0].saleAmount, 161.2)
+  assert.equal(insurance[0].included, true)
+  insurance[0].saleAmount = 170
+  await q.verify()
+  assert.equal(insurance[0].saleAmount, 170)
+  q.root.explicitlyRemovedPersistedDetailIds.value.add(detail.id)
+  q.root.rateLines.value = []
+  await q.verify()
+  assert.equal(q.root.rateLines.value.length, 0)
+})
