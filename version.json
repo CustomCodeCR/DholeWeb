@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.12",
-  "ecosystemVersion": "1.186.12",
-  "releaseId": "DH-20261203-ERP-NUCLEO-LOGO",
+  "version": "1.187.0",
+  "ecosystemVersion": "1.187.0",
+  "releaseId": "DH-20261203-OPERATIONS-ORIGIN-LIVE-FIELDS",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-ERP-NUCLEO-LOGO"
+  "businessReleaseId": "DH-20261203-OPERATIONS-ORIGIN-LIVE-FIELDS"
 }
