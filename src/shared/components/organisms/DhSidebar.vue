@@ -27,8 +27,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 // Build the compact mask from the same bundled SVG as the expanded brand.
 // No stable public URL: a previous browser-cached mark cannot leak into a new release.
-const compactBrandPath = dholeLogo.match(/<path id="red"[^>]*\/>/)?.[0] ?? ''
-const compactBrandSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-53 0 470 470">${compactBrandPath}</svg>`
+const compactBrandPath = dholeLogo.match(/<g id="erp-symbol"[\s\S]*?<\/g>/)?.[0] ?? ''
+const compactBrandSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 74 360 360">${compactBrandPath}</svg>`
 const compactBrandMask = `url("data:image/svg+xml,${encodeURIComponent(compactBrandSvg)}")`
 
 const compact = computed(() => Boolean(props.collapsed && !props.mobileOpen))

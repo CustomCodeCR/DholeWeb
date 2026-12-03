@@ -1,3 +1,7 @@
+## [1.186.12] - 2026-12-03 · DH-20261203-ERP-NUCLEO-LOGO
+
+- PATCH: promoción aislada del SVG DHOLE ERP Núcleo modular validado en staging (run 47142639305). Mantener el mecanismo de máscara empaquetada de master. CI de master pendiente.
+
 ## [1.186.11] - 2026-12-03 · DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY
 
 - PATCH: preservar ID e importes del seguro contratado al recalcular LCL propio y guardar; respetar eliminación explícita. Promoción aislada de la corrección.
