@@ -2060,6 +2060,7 @@ const exwLocationReady = computed(() =>
   selectedIncotermCode.value !== 'EXW' ||
   ((props.viewOnly || Boolean(requiredExwPickupService.value)) && pickupLocations.value.length > 0 && !form.pickupAddress.trim()),
 )
+const showFcaWarehouseEditor = computed(() => selectedIncotermCode.value === 'FCA')
 const fcaLocationReady = computed(() =>
   selectedIncotermCode.value !== 'FCA' ||
   (catalogs.warehouses.length
@@ -8046,7 +8047,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="selectedIncotermCode === 'FCA'" class="crystal-soft space-y-4 p-4 md:p-5">
+          <div v-if="showFcaWarehouseEditor" class="crystal-soft space-y-4 p-4 md:p-5">
             <div>
               <p class="font-black">{{ selectedIncotermCode === 'EXW' ? 'Lugar de recolección EXW' : 'WHS de entrega FCA' }}</p>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
