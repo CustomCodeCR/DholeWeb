@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 
 const source = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const es = JSON.parse(source('src/core/i18n/es.json'))
@@ -44,21 +45,17 @@ test('supplied SVG geometry remains intact and follows the theme', () => {
   const logo = source('src/assets/dhole-logo.svg')
   const mark = source('public/dhole-mark.svg')
   const theme = source('src/assets/theme.css')
-  const favicon = readFileSync(new URL('../public/favicon.ico', import.meta.url))
+  assert.equal(createHash('sha256').update(logo).digest('hex'), '1d6bcd2800b218088d11764d5478a072c5c4ef6575edee2061148e416d08574c')
   assert.match(logo, /viewBox="0 0 1463 509"/)
-  assert.match(logo, /id="red" fill="#A90E19" fill-rule="evenodd"/)
-  assert.match(logo, /id="black" fill="#000000" fill-rule="evenodd"/)
-  assert.equal((logo.match(/<path /g) || []).length, 2)
-  assert.doesNotMatch(logo, /<rect\b|<mask\b/)
-  assert.match(theme, /\.dhole-brand-lockup svg #red \{ fill: var\(--dh-primary\); \}/)
-  assert.match(theme, /\.dhole-brand-lockup svg #black \{ fill: var\(--dh-text\); \}/)
-  assert.match(mark, /viewBox="-53 0 470 470"/)
-  assert.equal(mark.match(/d="([^"]+)"\/>/)[1], logo.match(/id="red"[^>]+ d="([^"]+)"/)[1])
+  assert.equal((logo.match(/<path /g) || []).length, 6)
+  const symbol = logo.match(/<g id="erp-symbol"[\s\S]*?<\/g>/)[0]
+  assert.ok(mark.includes(symbol))
+  assert.match(mark, /viewBox="0 74 360 360"/)
+  assert.match(theme, /\.dhole-brand-lockup svg #erp-symbol,/)
+  assert.ok(theme.includes('#original-wordmark path[fill="#A90E19"] { fill: var(--dh-primary); }'))
+  assert.ok(theme.includes('#original-wordmark path[fill="#000000"] { fill: var(--dh-text); }'))
   assert.match(theme, /background-color: var\(--dh-primary\)/)
-  assert.equal(favicon.readUInt16LE(2), 1)
-  assert.equal(favicon.readUInt16LE(4), 3)
-  assert.ok(favicon.includes(Buffer.from([169, 14, 25])))
-  assert.match(source('index.html'), /href="\/favicon\.ico\?v=/)
+  assert.match(source('index.html'), /href="\/dhole-mark\.svg\?v=/)
   const sidebar = source('src/shared/components/organisms/DhSidebar.vue')
   assert.match(sidebar, /v-if="compact" key="compact" role="img"[^>]+dhole-brand-mark/)
   assert.match(sidebar, /v-else key="expanded"[\s\S]*?dhole-brand-lockup[^>]+v-html="dholeLogo\.replace/)

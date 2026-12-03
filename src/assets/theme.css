@@ -408,5 +408,6 @@ textarea {
 }
 
 /* Keep the supplied SVG byte-for-byte intact; theme colors are applied externally. */
-.dhole-brand-lockup svg #red { fill: var(--dh-primary); }
-.dhole-brand-lockup svg #black { fill: var(--dh-text); }
+.dhole-brand-lockup svg #erp-symbol,
+.dhole-brand-lockup svg #original-wordmark path[fill="#A90E19"] { fill: var(--dh-primary); }
+.dhole-brand-lockup svg #original-wordmark path[fill="#000000"] { fill: var(--dh-text); }
