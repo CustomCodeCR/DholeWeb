@@ -1,3 +1,7 @@
+## [1.187.0] - 2026-12-03 · DH-20261203-OPERATIONS-ORIGIN-LIVE-FIELDS
+
+- MINOR: cálculo local de tránsito, peso y volumen; conciliación de Origen sin recargar formulario, protección de cambios locales, aerolínea para AIR y selector por número/nombre de consolidado propio de Pricing. Aplicabilidad de POD y naviera por transporte/tipo. CI y staging pendientes.
+
 ## [1.186.12] - 2026-12-03 · DH-20261203-ERP-NUCLEO-LOGO
 
 - PATCH: adoptar SVG DHOLE ERP Núcleo modular en login y navegación, símbolo compacto y favicon SVG; conservar tokens de tema y componentes DH. Solo develop; CI y staging pendientes.
