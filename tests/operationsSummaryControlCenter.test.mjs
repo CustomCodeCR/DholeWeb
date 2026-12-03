@@ -60,3 +60,16 @@ test('checklist can target a catalog team without an assigned stage and retains 
   assert.match(detail, /collaborationTask\(id,\{requestId:crypto.randomUUID\(\),teamId,title/)
   assert.doesNotMatch(detail, /flatMap\(t => t.stageIds.map/)
 })
+
+
+test('summary prioritizes real stages and pending tasks while retaining expandable details', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
+  assert.ok(summary.indexOf('title="Progreso del trámite"') < summary.indexOf('title="Información logística"'))
+  assert.ok(summary.indexOf('title="Pendientes operativos"') < summary.indexOf('Historial de anotaciones internas'))
+  assert.match(summary, /pendingSummaryTasks\.slice\(0,5\)/)
+  assert.match(summary, /workspace\.stages/)
+  assert.match(summary, /Ver checklist completo/)
+  assert.match(summary, /<details/)
+  assert.match(summary, /operations\.audit\.read/)
+})
