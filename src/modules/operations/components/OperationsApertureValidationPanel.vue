@@ -108,7 +108,7 @@ function label(status: string) { return operationsLabel(status) }
         </div>
       </div>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
-      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Puedes aprobar y enviar el expediente a Coordinación Origen.</p>
+      <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Tu aprobación enviará el expediente a Coordinación Origen.</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <DhBadge variant="neutral">{{ label(pair.stage.status) }}</DhBadge>
