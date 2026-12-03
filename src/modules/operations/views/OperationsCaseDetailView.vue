@@ -38,7 +38,7 @@ import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, h
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
-import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
+import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
 import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
@@ -543,7 +543,7 @@ const quoteCargoColumns: DhTableColumn<(typeof quoteCargoRows.value)[number]>[] 
   { key: 'dimensions', label: 'L × A × H (cm)' }, { key: 'stackable', label: 'Estibable' },
   { key: 'billableVolume', label: 'CBM cobrable' }, { key: 'deadSpace', label: 'Espacio muerto (CBM)' },
 ]
-const { openingDocuments: quoteDocuments, downloadDocument: downloadQuoteDocument, documentError: quoteDocumentError } = useOpeningDocuments(() => quoteData.value.supportDocuments)
+const { openingDocuments: quoteDocuments, downloadDocument: downloadQuoteDocument, documentError: quoteDocumentError } = useOpeningDocuments(() => mergeQuoteDocumentReferences(quoteData.value.supportDocuments, workspace.value?.quoteDocumentStorageIds))
 const quoteTotals = computed(() => {
   const grouped = new Map<string, { cost: number; completeCost: boolean }>()
   for (const row of snapshotCosts.value) {
@@ -1151,13 +1151,16 @@ const protectedDownloadError = ref('')
 const protectedDownloadBusy = ref<string | null>(null)
 const documentUploadOwner = ref('')
 const documentUploadType = ref('')
+const documentUploadComment = ref('')
+const documentCommentError = computed(() => documentUploadComment.value.trim().length > 2000 ? 'Máximo 2000 caracteres.' : '')
 const documentUploadFiles = ref<File[]>([])
-const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string } | null>(null)
+const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null } | null>(null)
 const documentUploadBusy = ref(false)
 const documentUploadError = ref('')
 const documentUploadMessage = ref('')
 const documentAction = ref<'upload' | 'generate' | null>(null)
 const documentSearch = ref('')
+const documentTypeFilter = ref('ALL')
 const documentGenerateType = ref('')
 const documentGenerateBusy = ref(false)
 const documentGenerateError = ref('')
@@ -1259,6 +1262,7 @@ async function registerGeneratedDocument() {
     if (!documentOwnerOptions.value.some(option => option.value === department)) throw new Error('El área documental del destino todavía no está disponible. Actualice el expediente.')
     documentUploadOwner.value = department
     documentUploadType.value = 'GENERATED_' + documentGenerateType.value
+    documentUploadComment.value = ''
     documentUploadFiles.value = [documentGeneratedFile.value]
     resetGeneratedFile()
     documentAction.value = 'upload'
@@ -1310,10 +1314,10 @@ function openOriginDocumentUpload(type: string) {
   openDocumentAction('upload')
 }
 const linkedCaseDocuments = computed(() => {
-  const seen = new Set<string>()
-  return [...openingDocuments.value.map(item => ({ item, source: 'Apertura' as const })),
-    ...quoteDocuments.value.map(item => ({ item, source: 'QUO' as const }))].filter(({ item }) => {
-    const key = item.storageId || item.id
+  const seen = new Set(protectedDocumentRows.value.map(row => row.storageFileId.toLowerCase()))
+  return [...quoteDocuments.value.map(item => ({ item, source: 'QUO' as const })),
+    ...openingDocuments.value.map(item => ({ item, source: 'Apertura' as const }))].filter(({ item }) => {
+    const key = (item.storageId || item.id).toLowerCase()
     if (seen.has(key)) return false
     seen.add(key)
     return true
@@ -1331,7 +1335,7 @@ function queueCaseDocuments(files: File[]) {
   documentUploadFiles.value = next
 }
 async function uploadCaseDocuments() {
-  if (documentUploadBusy.value || (!documentUploadFiles.value.length && !documentUploadPending.value)) return
+  if (documentUploadBusy.value || (!documentUploadFiles.value.length && !documentUploadPending.value) || documentCommentError.value) return
   const id = caseId.value, actor = auth.userId
   const current = () => caseId.value === id && auth.userId === actor
   const documentDepartmentCode = documentUploadPending.value?.documentDepartmentCode || documentUploadOwner.value
@@ -1352,7 +1356,7 @@ async function uploadCaseDocuments() {
         if (!file) break
         const uploaded = await StorageService.uploadProtectedOperationsDocument(ownerStageId, file)
         if (!current()) return
-        documentUploadPending.value = { ownerStageId, documentTypeCode, documentDepartmentCode, storageFileId: uploaded.id }
+        documentUploadPending.value = { ownerStageId, documentTypeCode, documentDepartmentCode, storageFileId: uploaded.id, comment: documentUploadComment.value.trim() || null }
       }
       const fresh = await operationsApi.caseDetail(id)
       if (!current() || fresh.id !== id) return
@@ -1368,7 +1372,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       if (documents.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null }
+    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = '' }
   } catch {
     if (current()) documentUploadError.value = documentUploadPending.value
       ? 'El archivo ya se cargó. Reintente registrar su asociación sin volver a subirlo.'
@@ -1378,24 +1382,31 @@ async function uploadCaseDocuments() {
   }
 }
 watch([caseId, () => auth.userId], () => {
-  documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []
+  documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentUploadComment.value = ''
   documentUploadPending.value = null; documentUploadBusy.value = false
   documentUploadError.value = ''; documentUploadMessage.value = ''
-  documentAction.value = null; documentSearch.value = ''; documentGenerateType.value = ''
+  documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
   documentGenerateError.value = ''; documentGenerateBusy.value = false
   resetGeneratedFile(); closeDocumentPreview()
 })
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
   selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
+const documentFilterOptions = computed(() => {
+  const types = new Set([...protectedDocumentRows.value.map(row => documentLabel(row.documentTypeCode)),
+    ...linkedCaseDocuments.value.map(entry => entry.item.label)])
+  return [{ value: 'ALL', label: 'Todos los tipos' }, ...[...types].sort((a,b) => a.localeCompare(b,'es')).map(label => ({ value: label, label }))]
+})
+const filteredLinkedDocuments = computed(() => linkedCaseDocuments.value.filter(({ item, source }) =>
+  matchesDocumentFilter(item.label, [item.fileName, source], documentTypeFilter.value, documentSearch.value)))
 const filteredDocumentRows = computed(() => {
-  const query = documentSearch.value.trim().toLowerCase()
-  if (!query || selectedTab.value !== 'DOCUMENTACION') return protectedDocumentRows.value
-  return protectedDocumentRows.value.filter(row => [row.fileName, documentLabel(row.documentTypeCode), operationalDepartmentLabel(row.departmentCode)].some(value => value.toLowerCase().includes(query)))
+  if (selectedTab.value !== 'DOCUMENTACION') return protectedDocumentRows.value
+  return protectedDocumentRows.value.filter(row => matchesDocumentFilter(documentLabel(row.documentTypeCode),
+    [row.fileName, operationalDepartmentLabel(row.departmentCode), row.comment || ''], documentTypeFilter.value, documentSearch.value))
 })
 const protectedDocumentGroups = computed(() => operationalDocumentGroups(filteredDocumentRows.value))
 const protectedDocumentColumns: DhTableColumn<OperationalDocumentRow>[] = [
   { key: 'departmentCode', label: 'Área' }, { key: 'documentTypeCode', label: 'Tipo' },
-  { key: 'fileName', label: 'Archivo' }, { key: 'versionNumber', label: 'Versión' },
+  { key: 'fileName', label: 'Archivo' }, { key: 'comment', label: 'Comentario' }, { key: 'versionNumber', label: 'Versión' },
   { key: 'uploadedAtUtc', label: 'Fecha' }, { key: 'reviewStatus', label: 'Validación' },
 ]
 async function downloadProtectedDocument(row: OperationalDocumentRow) {
@@ -2758,7 +2769,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro protegido no está habilitado en este entorno.</p>
               <p v-else-if="protectedDocuments?.enabled && !canUploadCaseDocuments" class="text-sm text-[var(--dh-text-muted)]">Consulta disponible. La carga requiere permiso documental y una etapa asignada autorizada.</p>
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
-              <DhInput v-model="documentSearch" label="Buscar documentos operativos" placeholder="Nombre, tipo o departamento" />
+              <div class="grid gap-3 sm:grid-cols-2">
+                <DhInput v-model="documentSearch" label="Buscar documentos" placeholder="Nombre, tipo, departamento o comentario" />
+                <DhSelect v-model="documentTypeFilter" label="Filtrar por tipo de documento" :options="documentFilterOptions" searchable />
+              </div>
             </div>
             <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
@@ -2771,7 +2785,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="documentUploadFiles = documentUploadFiles.filter((_,i) => i !== index)" />
               </div>
-              <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!documentUploadPending && (!documentUploadOwner || !documentUploadType || !documentUploadFiles.length)" @click="uploadCaseDocuments" />
+              <DhTextarea v-model="documentUploadComment" label="Comentario (opcional)" placeholder="Observaciones sobre los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
+              <p class="text-xs text-[var(--dh-text-muted)]">El comentario se guardará en cada archivo seleccionado. {{ documentUploadComment.trim().length }} / 2000</p>
+              <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!!documentCommentError || (!documentUploadPending && (!documentUploadOwner || !documentUploadType || !documentUploadFiles.length))" @click="uploadCaseDocuments" />
               <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
 
@@ -2797,7 +2813,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
             </DhModal>
             <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
-            <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">{{ documentSearch.trim() && selectedTab === 'DOCUMENTACION' ? 'No hay documentos que coincidan con la búsqueda.' : 'No hay documentos operativos verificados.' }}</p>
+            <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">{{ (documentSearch.trim() || documentTypeFilter !== 'ALL') && selectedTab === 'DOCUMENTACION' ? 'No hay documentos que coincidan con la búsqueda.' : 'No hay documentos operativos verificados.' }}</p>
             <template v-else>
             <div v-for="group in protectedDocumentGroups" :key="group.departmentCode" class="space-y-2">
             <p class="text-sm font-semibold">{{ operationalDepartmentLabel(group.departmentCode) }}</p>
@@ -2809,6 +2825,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
                 </div>
               </template>
+              <template #cell-comment="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.comment || '—' }}</span></template>
               <template #cell-departmentCode="{ row }">{{ operationalDepartmentLabel(row.departmentCode) }}</template>
               <template #cell-documentTypeCode="{ row }">{{ documentLabel(row.documentTypeCode) }}</template>
               <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
@@ -2819,9 +2836,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Documentos vinculados" subtitle="Documentos existentes de apertura y cotización, sin duplicar referencias.">
-            <p v-if="!linkedCaseDocuments.length" class="text-sm text-[var(--dh-text-muted)]">No hay documentos vinculados.</p>
-            <div v-for="entry in linkedCaseDocuments" :key="entry.item.storageId || entry.item.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span class="break-words">{{ entry.source }} · {{ entry.item.fileName }}</span>
+            <p v-if="!filteredLinkedDocuments.length" class="text-sm text-[var(--dh-text-muted)]">{{ linkedCaseDocuments.length ? 'No hay documentos vinculados que coincidan con los filtros.' : 'No hay documentos vinculados.' }}</p>
+            <div v-for="entry in filteredLinkedDocuments" :key="entry.item.storageId || entry.item.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span class="break-words">{{ entry.source }} · {{ entry.item.label }} · {{ entry.item.fileName }}</span>
               <DhButton v-if="entry.item.storageId && previewableFileName(entry.item.fileName)" size="sm" variant="secondary" label="Vista previa" @click="previewLinkedDocument(entry.item)" />
               <DhButton v-if="entry.item.storageId" size="sm" variant="secondary" label="Descargar" @click="entry.source === 'Apertura' ? downloadDocument(entry.item) : downloadQuoteDocument(entry.item)" />
             </div>
