@@ -1,3 +1,7 @@
+## [1.188.2] - 2026-12-03
+
+- Reconcile private Auth profiles through the existing Notifications SignalR channel and recover missed events on reconnect/visible periodic reconciliation. Preserve all existing components and workflows.
+
 ## [1.188.1] - 2026-12-03 · DH-20261203-OPENING-FORCE-EXPLICIT-PATCH-1881
 
 - PATCH: guardado explícito de apertura con PATCH versionado aun cuando el autoguardado haya persistido los datos. Incluye pruebas ejecutables del manejador real con API espía. Reaplicado sobre 1.188.0 para preservar perfiles Auth. CI y staging pendientes.

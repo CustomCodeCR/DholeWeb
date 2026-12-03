@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.188.1",
-  "ecosystemVersion": "1.188.1",
-  "releaseId": "DH-20261203-OPENING-FORCE-EXPLICIT-PATCH-1881",
+  "version": "1.188.2",
+  "ecosystemVersion": "1.188.2",
+  "releaseId": "DH-20261203-AUTH-PROFILE-REALTIME-COMPAT",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-OPENING-FORCE-EXPLICIT-PATCH-1881"
+  "businessReleaseId": "DH-20261203-AUTH-PROFILE-REALTIME-COMPAT"
 }
