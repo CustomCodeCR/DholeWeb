@@ -1,3 +1,7 @@
+## [1.186.0] - 2026-12-02
+
+- Comentarios opcionales al adjuntar documentos; filtro por tipo y búsqueda transversal en archivos operativos, generados y vinculados; recuperación de referencias originales de la QUO aceptada. Reutiliza DhTextarea, DhSelect, DhDataTable y permisos existentes. CI y staging pendientes.
+
 ## [1.185.7] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-RETRY
 
 - PATCH: alineación del versionamiento global por corrección backend de edición de solicitudes de modificación en Pricing. Sin cambios de interfaz ni contratos. CI y staging pendientes.
