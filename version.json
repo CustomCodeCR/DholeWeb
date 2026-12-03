@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.9",
-  "ecosystemVersion": "1.186.9",
-  "releaseId": "DH-20261203-PRICING-RECOVER-CONTRACTED-COSTS",
+  "version": "1.186.10",
+  "ecosystemVersion": "1.186.10",
+  "releaseId": "DH-20261203-PRICING-OWN-LCL-INCOTERM-RECONCILE",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-PRICING-RECOVER-CONTRACTED-COSTS"
+  "businessReleaseId": "DH-20261203-PRICING-OWN-LCL-INCOTERM-RECONCILE"
 }

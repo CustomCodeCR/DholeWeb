@@ -380,6 +380,13 @@ async function screen7RefreshOwnLclMatrix(previous: RateLine[]) {
   const currency = selectedCurrency.value ?? catalogs.currencies[0]
   if (!currency) throw new Error('No está disponible la divisa de la cotización LCL.')
   const existingMatrix = previous.filter(screen7OwnLclMatrixMarker)
+  // Watchers may have discarded prior matrix rows before the new Incoterm is calculated.
+  // Recover their IDs only for exact identity reconciliation, never their membership.
+  for (const detail of editingRate.value?.rateDetails ?? []) {
+    if (explicitlyRemovedPersistedDetailIds.value.has(detail.id)) continue
+    const historic = persistedOwnLclRateLine(detail)
+    if (screen7OwnLclMatrixMarker(historic) && !existingMatrix.some(line => line.detailId === detail.id)) existingMatrix.push(historic)
+  }
   const used = new Set<number>()
   const fresh: RateLine[] = calculation.lines.map((item, index) => {
     const type = screen7OwnLclQuoteLineType(item.name)
@@ -475,6 +482,18 @@ async function applyScreen7DatabaseCosts() {
       const { fresh, next, calculation } = await screen7RefreshOwnLclMatrix(previous)
       if (requestedContext !== pricingDraftLineContextKey()) {
         throw new Error('La ruta o el proveedor cambió durante la consulta. Intente actualizar nuevamente.')
+      }
+      // Changing the Incoterm is an explicit context edit. Only matrix rows
+      // rejected by the successful server calculation may be removed here.
+      // Independent/manual negotiated lines still require explicit removal.
+      if (editingRate.value && String(editingRate.value.incotermId ?? '') !== String(form.incotermId ?? '')) {
+        const retained = new Set(next.map(line => line.detailId).filter(Boolean))
+        const removed = new Set(explicitlyRemovedPersistedDetailIds.value)
+        for (const detail of editingRate.value.rateDetails) {
+          if (screen7OwnLclMatrixMarker(persistedOwnLclRateLine(detail)) && !retained.has(detail.id)) removed.add(detail.id)
+        }
+        explicitlyRemovedPersistedDetailIds.value = removed
+        draftCommercialTermsInitialized.value = false
       }
       screen7OwnLclRefreshContext.value = requestedContext
       rateLines.value = next
