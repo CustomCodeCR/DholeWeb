@@ -1,3 +1,7 @@
+## [1.188.3] - 2026-12-03 · DH-20261203-OPENING-SAVE-APPROVE-SUMMARY-1883
+
+- PATCH: guardar apertura, validar campos vigentes, aprobar por revisor asignado, transferir por pool existente y regresar al resumen autorizado. Diferencia asignación confirmada y pendiente. Reaplicado sobre compatibilidad realtime de Auth 1.188.2. CI y staging pendientes.
+
 ## [1.188.2] - 2026-12-03
 
 - Reconcile private Auth profiles through the existing Notifications SignalR channel and recover missed events on reconnect/visible periodic reconciliation. Preserve all existing components and workflows.
