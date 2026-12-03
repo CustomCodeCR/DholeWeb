@@ -2163,10 +2163,35 @@ function syncExwPickupFromService(points: RateInlandServiceLocation[]) {
   if (form.pickupAddress.trim()) resetPickupEditor()
 }
 
+let autoExwPickupServiceId = ''
+let reviewedLegacyExwPickupRateId = ''
+// The mandatory EXW service is not an independent commercial choice. Preserve
+// a pickup selected before entering EXW, and permit an explicit selection later.
+watch(() => selectedIncotermCode.value, (code, previous) => {
+  if (props.viewOnly || hydratingExistingRate.value || previous !== 'EXW' || !code || code === 'EXW') return
+  const service = requiredExwPickupService.value
+  const rate = editingRate.value
+  const matrix = /LCL\s*PROPIO|Fuente LCL:\s*Propio|Consolidado(Id)?:|LCL ORIGEN SIN TARIFA/i
+  // Old own-LCL quotes had no auto/manual service provenance. Only infer the
+  // former EXW default when there is matrix evidence and no independent pickup.
+  const legacyDefault = Boolean(rate && rate.id !== reviewedLegacyExwPickupRateId
+    && rate.shipmentMode === 'Lcl' && normalizeIncotermCode(rate.incotermCode || rate.incotermName || '') === 'EXW'
+    && rate.rateDetails.some(detail => matrix.test(String(detail.notes ?? '')))
+    && !rate.rateDetails.some(detail => /recole|pick\s*up/i.test(normalizeCatalogValue(detail.name))
+      && !matrix.test(String(detail.notes ?? ''))))
+  if (rate) reviewedLegacyExwPickupRateId = rate.id
+  const autoId = autoExwPickupServiceId || (legacyDefault ? service?.id : '')
+  if (autoId) form.serviceIds = form.serviceIds.filter(id => id !== autoId)
+  autoExwPickupServiceId = ''
+})
+
 function hydrateUnifiedExwPickup() {
   if (selectedIncotermCode.value !== 'EXW' || hydratingExistingRate.value) return
   const service = requiredExwPickupService.value
-  if (!props.viewOnly && service && !form.serviceIds.includes(service.id)) form.serviceIds.push(service.id)
+  if (!props.viewOnly && service && !form.serviceIds.includes(service.id)) {
+    autoExwPickupServiceId = service.id
+    form.serviceIds.push(service.id)
+  }
   const points: RateInlandServiceLocation[] = form.inlandPickupLocations.map(point => ({ ...point }))
   if (!points.length && form.inlandPickupLocation.address.trim()) points.push({ ...form.inlandPickupLocation })
   for (const old of pickupLocations.value) {

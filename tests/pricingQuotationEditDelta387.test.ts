@@ -698,3 +698,39 @@ test('P7 recovery does not restore explicitly removed charges, query read-only q
   q.root.loadApplicableCosts = async () => { throw Error('read-only lookup') }
   assert.equal(await q.recover(), true)
 })
+
+test('own LCL EXW to FOB refreshes the consolidation once, not the generic costs catalog', async () => {
+  const q = fixture()
+  q.root.shipmentModeForApi.value = 'Lcl'
+  q.root.form.shipmentMode = 'LCL'
+  q.root.form.incotermId = 'EXW'
+  q.original.value = q.snapshot()
+  q.root.form.incotermId = 'FOB'
+  q.root.isOwnLclMatrixContext = () => true
+  q.root.pricingDraftLineContextKey = () => q.root.form.incotermId
+  q.root.screen7OwnLclRefreshContext = { value: '' }
+  q.root.screen7RefreshBusy = { value: false }
+  let matrixQueries = 0
+  q.root.loadApplicableCosts = async () => { throw Error('generic costs must not be loaded') }
+  q.root.applyScreen7DatabaseCosts = async () => {
+    matrixQueries++
+    q.root.screen7OwnLclRefreshContext.value = q.root.form.incotermId
+  }
+  assert.equal(await q.recover(), true)
+  assert.equal(await q.apply(), true)
+  assert.equal(q.requested().length, 0)
+  assert.equal(matrixQueries, 1)
+})
+
+test('own LCL does not approve a changed Incoterm after failed matrix calculation', async () => {
+  const q = fixture()
+  q.root.isOwnLclMatrixContext = () => true
+  q.root.form.incotermId = 'EXW'
+  q.original.value = q.snapshot()
+  q.root.form.incotermId = 'FOB'
+  q.root.pricingDraftLineContextKey = () => q.root.form.incotermId
+  q.root.screen7OwnLclRefreshContext = { value: '' }
+  q.root.screen7RefreshBusy = { value: false }
+  q.root.applyScreen7DatabaseCosts = async () => {}
+  assert.equal(await q.recover(), false)
+})
