@@ -1,3 +1,7 @@
+## [1.186.8] - 2026-12-03 · DH-20261203-PRICING-EXW-PICKUP-LABEL
+
+- PATCH: conservar el título Ubicación de recolección para el único editor EXW; promoción aislada de la corrección de recolección automática a master. CI y staging pendientes.
+
 ## [1.186.7] - 2026-12-03 · DH-20261203-PRICING-HAULAGE-EDIT-RECONCILE
 
 - PATCH: cambio explícito Naviera/Merchant en una QUO existente registra bajas de los cargos de la opción anterior, incorpora cargos seleccionados en P6 y conserva rubros comunes y precios negociados al revertir. Sin cambios REST/realtime. CI y staging pendientes.
