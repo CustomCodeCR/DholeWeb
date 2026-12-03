@@ -2146,7 +2146,9 @@ const inlandPickupServiceSelected = computed(() => selectedIncotermCode.value ==
 // Keep both existing API representations for historical quotes and cost rules.
 function syncExwPickupFromService(points: RateInlandServiceLocation[]) {
   if (selectedIncotermCode.value !== 'EXW') return
-  const inland = points.map(point => ({ ...point, address: point.address.trim() })).filter(point => point.address)
+  const inland = points.map(point => ({ ...point, address: point.address.trim(),
+    latitude: point.latitude ?? null, longitude: point.longitude ?? null, cargoCondition: point.cargoCondition ?? null,
+  })).filter(point => point.address)
   const legacy = inland.map(point => ({
     address: point.address, latitude: point.latitude ?? null, longitude: point.longitude ?? null,
     cargoCondition: point.cargoCondition ?? null,
@@ -2154,9 +2156,8 @@ function syncExwPickupFromService(points: RateInlandServiceLocation[]) {
   if (JSON.stringify(form.inlandPickupLocations) !== JSON.stringify(inland)) form.inlandPickupLocations = inland
   if (JSON.stringify(pickupLocations.value) !== JSON.stringify(legacy)) pickupLocations.value = legacy
   const first = inland[0] ?? { address: '', latitude: null, longitude: null }
-  if (JSON.stringify(form.inlandPickupLocation) !== JSON.stringify(first)) {
-    form.inlandPickupLocation = { ...first, latitude: first.latitude ?? null, longitude: first.longitude ?? null }
-  }
+  const primary = { address: first.address, latitude: first.latitude ?? null, longitude: first.longitude ?? null }
+  if (JSON.stringify(form.inlandPickupLocation) !== JSON.stringify(primary)) form.inlandPickupLocation = primary
   if (props.sellerRequestMode) form.cargoCondition = inland[0]?.cargoCondition ?? ''
   if (form.pickupAddress.trim()) resetPickupEditor()
 }
