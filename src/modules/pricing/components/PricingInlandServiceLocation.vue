@@ -22,6 +22,7 @@ const props = defineProps<{
   incotermCode?: string
   error?: string
   operational?: boolean
+  singlePoint?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: InlandServiceLocation]
@@ -117,6 +118,10 @@ function saveLocation() {
   }
   // Operations records the physical stop, not a commercial billing decision.
   if (props.operational) delete nextPoint.billingParty
+  if (editingIndex.value == null && props.singlePoint && current.length) {
+    error.value = 'Edite el punto de recolección existente.'
+    return
+  }
   if (editingIndex.value == null) current.push(nextPoint)
   else current.splice(editingIndex.value, 1, nextPoint)
   emit('update:locations', current)
@@ -220,7 +225,8 @@ async function selectPoint(selected: { latitude: number; longitude: number }) {
         </div>
       </div>
     </div>
-    <p class="text-xs font-semibold"> {{ editingIndex == null ? 'Agregar otro punto' : `Modificar punto ${editingIndex + 1}` }} </p>
+    <template v-if="!props.singlePoint || !savedPoints.length || editingIndex != null">
+    <p v-if="!props.singlePoint || editingIndex != null" class="text-xs font-semibold"> {{ editingIndex == null ? 'Agregar otro punto' : `Modificar punto ${editingIndex + 1}` }} </p>
     <DhSelect v-model="cargoCondition" label="Tipo de carga *" :options="cargoOptions" placeholder="Seleccione carga fiscal o nacionalizada" />
     <DhSelect v-if="!props.operational" v-model="billingParty" label="Responsable del costo" :options="payerOptions" placeholder="Automático según operación e Incoterm" />
     <DhInput v-model="address" :error="props.error" :label="isPickup ? 'Dirección de recolección *' : 'Dirección de entrega *'"
@@ -258,5 +264,6 @@ async function selectPoint(selected: { latitude: number; longitude: number }) {
       rel="noopener noreferrer"
       class="inline-flex min-h-11 items-center text-xs font-black text-[var(--dh-primary)]"
     >Ver ubicación en OpenStreetMap</a>
+    </template>
   </section>
 </template>
