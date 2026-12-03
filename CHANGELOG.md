@@ -1,3 +1,7 @@
+## [1.187.3] - 2026-12-03 · DH-20261203-OPENING-FORCE-EXPLICIT-PATCH
+
+- PATCH: el guardado explícito de apertura existente siempre envía PATCH versionado, incluso si el autoguardado ya persistió la captura. Confirmación exclusiva tras respuesta del servidor; autoguardado sin cambios conserva optimización. Pruebas ejecutables con API espía, CI y staging pendientes.
+
 ## [1.187.2] - 2026-12-03 · DH-20261203-OPENING-EXPLICIT-SAVE
 
 - PATCH: unificar validaciones de guardado y revisión en apertura existente, informar campos inválidos y confirmar guardado manual incluso cuando el autoguardado ya persistió los cambios. Mantener permisos y PATCH versionado. CI y staging pendientes.
