@@ -1,3 +1,7 @@
+## [1.185.7] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-RETRY
+
+- PATCH: alineación del versionamiento global por corrección backend de edición de solicitudes de modificación en Pricing. Sin cambios de interfaz ni contratos. CI y staging pendientes.
+
 ## [1.185.6] - 2026-12-02 · DH-20261202-OPERATIONS-ORIGIN-LAYOUT
 
 - PATCH: organiza Coordinación Origen en columnas adaptables, concentra fechas y tránsito estimado, integra peso en coordinación y coloca transferencia, documentación de embarque y controles de naviera en el panel operativo. Mantiene autoguardado, permisos, contratos y realtime. CI y staging pendientes.
