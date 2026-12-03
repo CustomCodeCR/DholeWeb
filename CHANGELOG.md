@@ -1,3 +1,7 @@
+## [1.188.0] - 2026-12-03
+
+- Candidate: synchronize personal appearance, profile and mascot images, wallpaper, locale, shortcuts and workspace preferences through Auth; preserve DH components and add owner-session guards. Requires coordinated Auth release and staging validation.
+
 ## [1.187.2] - 2026-12-03 · DH-20261203-OPENING-EXPLICIT-SAVE
 
 - PATCH: unificar validaciones de guardado y revisión en apertura existente, informar campos inválidos y confirmar guardado manual incluso cuando el autoguardado ya persistió los cambios. Mantener permisos y PATCH versionado. CI y staging pendientes.

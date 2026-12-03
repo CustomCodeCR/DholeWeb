@@ -19,6 +19,18 @@ export const UNIVERSAL_REALTIME_ENABLED =
 
 const CATALOG_LIST_ID = '00000000-0000-4000-8000-000000000042'
 let stopCatalogObserver: (() => void) | null = null
+let stopProfileObserver: (() => void) | null = null
+let profileObserverOwner: string | null = null
+function startProfileInvalidations(userId: string) {
+  if (profileObserverOwner === userId && stopProfileObserver) return
+  stopProfileObserver?.()
+  profileObserverOwner = userId
+  stopProfileObserver = universalRealtimeManager.subscribe({
+    kind: 'auth.user', id: userId,
+    fetchSnapshot: async () => ({ value: true, version: null }),
+    applySnapshot: () => window.dispatchEvent(new CustomEvent('dhole:profile:changed')),
+  })
+}
 
 function startCatalogInvalidations() {
   if (stopCatalogObserver) return
@@ -213,6 +225,7 @@ export async function startUniversalRealtime() {
   startCatalogInvalidations()
   startCollectionInvalidations()
   startModuleInvalidations()
+  if (auth.userId && !auth.isImpersonating) startProfileInvalidations(auth.userId)
 }
 
 export function refreshUniversalRealtimeCredentials() {
@@ -230,6 +243,9 @@ export function refreshUniversalRealtimeCredentials() {
 }
 
 export function stopUniversalRealtime() {
+  stopProfileObserver?.()
+  stopProfileObserver = null
+  profileObserverOwner = null
   stopCatalogObserver?.()
   stopCatalogObserver = null
   for (const dispose of stopCollectionObservers) dispose()

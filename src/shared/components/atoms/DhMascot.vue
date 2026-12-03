@@ -59,7 +59,7 @@ function stopRoaming() {
 
 function roam() {
   if (!roaming.value || dragging.value || document.hidden || !mascot.visible) return
-  mascot.setPosition({ x: 0.05 + Math.random() * 0.9, y: 0.08 + Math.random() * 0.8 })
+  mascot.setPosition({ x: 0.05 + Math.random() * 0.9, y: 0.08 + Math.random() * 0.8 }, false)
 }
 
 function syncRoaming() {
@@ -166,6 +166,7 @@ onBeforeUnmount(() => {
       @click="changeExpression"
     >
       <DhAvatar
+        :src="mascot.mascotPhoto"
         :id="auth.userId"
         :name="mascot.name"
         size="lg"
