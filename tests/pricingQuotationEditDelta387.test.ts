@@ -72,7 +72,7 @@ function fixture() {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const ctx = vm.createContext(root)
-  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387 })', ctx) as any
+  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, recover: () => quoteEditApplyDeltaWithRecovery387(true), verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387 })', ctx) as any
   operations.original.value = operations.snapshot()
   return { root, ...operations }
 }
@@ -649,4 +649,52 @@ test('automatic recommendation alone must not authorize removal of a saved haula
   q.root.loadApplicableCosts = async () => { q.root.costs.value = []; return true }
   assert.equal(await q.apply(), true)
   assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.has('VIP'), false)
+})
+
+
+test('P7 recovers missing contracted costs for an unchanged FTL EXW quote without repricing history', async () => {
+  const q = fixture()
+  Object.assign(q.root.form, { modality: 'Land', shipmentMode: 'FTL', incotermId: 'EXW',
+    serviceIds: ['TRANSPORT', 'PICKUP', 'DELIVERY'], merchantHaulage: false, carrierHaulage: false })
+  q.root.shipmentModeForApi.value = 'Ftl'
+  q.root.operationType = { value: 'TransitDomestic' }
+  q.root.pickupLocations = { value: [{ cargoCondition: 'FiscalCargo' }] }
+  q.root.pickupCargoConditionsMatch = (conditions: string[]) => !conditions.includes('NationalizedCargo')
+  q.root.shouldIncludeOptionalCost = () => false
+  q.original.value = q.snapshot()
+  const pickup = { id: 'P', name: 'Recolecta fiscal', costDetailType: 'InlandTransport', costType: 'Fixed',
+    costAmount: 50, saleAmount: 75, services: [{ id: 'PICKUP' }], operationalConditions: ['FiscalCargo'] }
+  const delivery = { ...pickup, id: 'E', name: 'Entrega', costType: 'Variable', services: [{ id: 'DELIVERY' }], operationalConditions: [] }
+  const optional = { ...pickup, id: 'O', name: 'Espera adicional', costType: 'Optional', operationalConditions: [] }
+  const wrongCargo = { ...pickup, id: 'W', name: 'Recolecta nacionalizada', operationalConditions: ['NationalizedCargo'] }
+  const unrelated = { ...pickup, id: 'U', services: [{ id: 'UNSELECTED' }] }
+  let queries = 0
+  q.root.loadApplicableCosts = async () => { queries++; q.root.costs.value = [pickup, delivery, optional, wrongCargo, unrelated]; return true }
+  assert.equal(await q.recover(), true)
+  assert.deepEqual(q.root.rateLines.value.slice(0, 2).map((l: any) => [l.detailId, l.costAmount, l.saleAmount]), [['F', 5300, 5800], ['D', 225, 290]])
+  assert.deepEqual(q.root.rateLines.value.slice(2).map((l: any) => [l.costId, l.included]), [['P', true], ['E', true], ['O', false]])
+  q.root.rateLines.value.find((l: any) => l.costId === 'P').saleAmount = 88
+  await q.recover()
+  assert.equal(queries, 1)
+  assert.equal(q.root.rateLines.value.find((l: any) => l.costId === 'P').saleAmount, 88)
+  q.root.form.serviceIds = ['TRANSPORT', 'PICKUP']
+  await q.recover()
+  assert.equal(q.root.rateLines.value.some((l: any) => l.costId === 'E'), false)
+  assert.equal(q.root.rateLines.value.find((l: any) => l.costId === 'P').saleAmount, 88)
+})
+
+test('P7 recovery does not restore explicitly removed charges, query read-only quotes, or silently accept failed lookup', async () => {
+  const q = fixture()
+  q.root.form.serviceIds = ['TRANSPORT', 'ADUANAS']
+  q.original.value = q.snapshot()
+  q.root.screen7LineWasRemoved = (line: any) => line.costId === 'AD'
+  q.root.loadApplicableCosts = async () => { q.root.costs.value = q.root.allCosts.value; return true }
+  assert.equal(await q.recover(), true)
+  assert.equal(q.root.rateLines.value.some((l: any) => l.costId === 'AD'), false)
+  q.root.operationType = { value: 'Export' }
+  q.root.loadApplicableCosts = async () => false
+  assert.equal(await q.recover(), false)
+  q.root.props.viewOnly = true
+  q.root.loadApplicableCosts = async () => { throw Error('read-only lookup') }
+  assert.equal(await q.recover(), true)
 })
