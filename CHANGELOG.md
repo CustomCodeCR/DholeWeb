@@ -1,3 +1,7 @@
+## [1.189.0] - 2026-12-03 · DH-20261203-OPERATIONS-SAFE-OFFICE-DOCUMENTS
+
+- MINOR: admitir PDF, Word DOCX, Excel XLSX e imágenes raster en carga protegida de documentos del trámite y adjuntos a anotaciones. Validación común de extensión/MIME; mantener vista previa PDF/imágenes y descarga de Office, permisos y realtime. CI y staging pendientes.
+
 ## [1.188.1] - 2026-12-03 · DH-20261203-OPENING-FORCE-EXPLICIT-PATCH-1881
 
 - PATCH: guardado explícito de apertura con PATCH versionado aun cuando el autoguardado haya persistido los datos. Incluye pruebas ejecutables del manejador real con API espía. Reaplicado sobre 1.188.0 para preservar perfiles Auth. CI y staging pendientes.

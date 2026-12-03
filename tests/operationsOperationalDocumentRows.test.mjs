@@ -59,3 +59,23 @@ test('accepted quote storage IDs supplement existing typed attachments without d
   ])
   assert.deepEqual(mergeQuoteDocumentReferences(undefined), [])
 })
+
+
+import { operationsDocumentAccept, normalizeOperationsDocumentFile } from '../src/modules/operations/utils/operationsDocumentFormats.ts'
+test('protected document selection permits Office and raster formats, not executable or macro formats', () => {
+  for (const [name, mime] of [
+    ['invoice.DOCX', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ['list.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    ['invoice.pdf', 'application/pdf'], ['foto.png', 'image/png'], ['foto.jpeg', 'image/jpeg'],
+    ['foto.gif', 'image/gif'], ['foto.webp', 'image/webp'],
+  ]) {
+    assert.equal(normalizeOperationsDocumentFile(new File(['content'], name, { type: mime }))?.type, mime)
+    assert.equal(normalizeOperationsDocumentFile(new File(['content'], name))?.type, mime)
+  }
+  for (const name of ['x.exe','x.dll','x.js','x.ts','x.py','x.cs','x.sh','x.bat','x.zip','x.docm','x.xlsm','x.svg','x.html','x.pdf.exe','x.doc','x.xls']) {
+    assert.equal(normalizeOperationsDocumentFile(new File(['content'], name)), null)
+  }
+  assert.equal(normalizeOperationsDocumentFile(new File(['content'], 'x.docx', {type:'text/javascript'})), null)
+  assert.ok(operationsDocumentAccept.includes('.docx') && operationsDocumentAccept.includes('.xlsx'))
+  assert.ok(!operationsDocumentAccept.includes('.xlsm'))
+})

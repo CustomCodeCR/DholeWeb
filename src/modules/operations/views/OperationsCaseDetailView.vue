@@ -26,6 +26,7 @@ import {
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
+import { operationsDocumentAccept, operationsDocumentFormatsLabel, operationsDocumentInvalidMessage, normalizeOperationsDocumentFile } from '../utils/operationsDocumentFormats'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
@@ -268,7 +269,14 @@ function openAttachments(note: CollaborationNote) {
   attachmentTarget.value = note; queuedFiles.value = []; attachmentRegistration.value = null
 }
 function queueAttachments(files: File[]) {
-  queuedFiles.value = [...queuedFiles.value, ...files].slice(0, 10)
+  if (collaborationBusy.value || attachmentRegistration.value) return
+  const incoming = files.map(normalizeOperationsDocumentFile)
+  if (queuedFiles.value.length + incoming.length > 10 || incoming.some(file => !file)) {
+    collaborationError.value = 'Máximo 10 archivos. ' + operationsDocumentInvalidMessage
+    return
+  }
+  queuedFiles.value = [...queuedFiles.value, ...incoming.filter((file): file is File => file !== null)]
+  collaborationError.value = ''
 }
 function saveAttachments() {
   const note = attachmentTarget.value
@@ -1464,12 +1472,12 @@ function queueCaseDocuments(files: File[]) {
   if (documentUploadBusy.value || documentUploadPending.value) return
   documentUploadError.value = ''
   documentUploadMessage.value = ''
-  const next = [...documentUploadFiles.value, ...files]
-  if (next.length > 10 || next.some(file => !previewableFileName(file.name) || (file.type && !previewMimes.includes(file.type)))) {
-    documentUploadError.value = 'Seleccione hasta 10 archivos PDF, PNG, JPG, GIF o WebP.'
+  const incoming = files.map(normalizeOperationsDocumentFile)
+  if (documentUploadFiles.value.length + incoming.length > 10 || incoming.some(file => !file)) {
+    documentUploadError.value = 'Máximo 10 archivos. ' + operationsDocumentInvalidMessage
     return
   }
-  documentUploadFiles.value = next
+  documentUploadFiles.value = [...documentUploadFiles.value, ...incoming.filter((file): file is File => file !== null)]
 }
 async function uploadCaseDocuments() {
   if (documentUploadBusy.value || (!documentUploadFiles.value.length && !documentUploadPending.value) || documentCommentError.value) return
@@ -2115,7 +2123,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
     </DhModal>
     <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
       <div class="space-y-3">
-        <DhDropZone title="Arrastre los documentos aquí" description="PDF · hasta 10 archivos por carga" accept=".pdf,application/pdf" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = 'Solo se admiten PDF e imágenes PNG, JPG, GIF o WebP.'" />
+        <DhDropZone title="Arrastre los documentos aquí"  :description="operationsDocumentFormatsLabel + ' · hasta 10 archivos por carga'" :accept="operationsDocumentAccept" multiple :disabled="collaborationBusy || !!attachmentRegistration" browse-label="Seleccionar archivos" @files="queueAttachments" @rejected="collaborationError = operationsDocumentInvalidMessage" />
         <div v-for="(file,index) in queuedFiles" :key="index" class="flex items-center justify-between gap-2 text-sm">
           <span class="break-all">{{ file.name }}</span><DhButton variant="secondary" size="sm" label="Quitar" :disabled="collaborationBusy || !!attachmentRegistration" @click="queuedFiles = queuedFiles.filter((_,i) => i !== index)" />
         </div>
@@ -2973,7 +2981,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
                 <DhSelect v-model="documentUploadType" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
               </div>
-              <DhDropZone title="Arrastre los documentos aquí" description="PDF, PNG, JPG, GIF o WebP · hasta 10 archivos del mismo tipo" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten archivos PDF.'" />
+              <DhDropZone title="Arrastre los documentos aquí"  :description="operationsDocumentFormatsLabel + ' · hasta 10 archivos del mismo tipo'" :accept="operationsDocumentAccept" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = operationsDocumentInvalidMessage" />
               <div v-for="(file,index) in documentUploadFiles" :key="index" class="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="documentUploadFiles = documentUploadFiles.filter((_,i) => i !== index)" />
