@@ -1,5 +1,6 @@
 ## [1.186.0] - 2026-12-02
 
+- Candidato coordinado con DholeSystem y Operations en ramas `feature/`, conforme a los controles existentes de versión; validación de CI y staging pendiente.
 - Comentarios opcionales al adjuntar documentos; filtro por tipo y búsqueda transversal en archivos operativos, generados y vinculados; recuperación de referencias originales de la QUO aceptada. Reutiliza DhTextarea, DhSelect, DhDataTable y permisos existentes. CI y staging pendientes.
 
 ## [1.185.7] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-RETRY
