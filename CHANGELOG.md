@@ -1,3 +1,7 @@
+## [1.185.7] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-RETRY
+
+- PATCH: alineación del versionamiento global por corrección backend de edición de solicitudes de modificación en Pricing. Sin cambios de interfaz ni contratos. CI y staging pendientes.
+
 ## [1.185.3] - 2026-12-02 · DH-20261202-PRICING-LOW-MARGIN-NOTIFICATION-ACL
 
 - PATCH: sincronizar la versión global con DholeSystem por el hotfix de confidencialidad de Pricing. Sin cambios de interfaz, componentes DH ni comportamiento Web.
