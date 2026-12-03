@@ -1,3 +1,7 @@
+## [1.188.4] - 2026-12-03 · DH-20261203-APERTURE-REVIEW-AUTHORITY
+
+- PATCH: distinguir pendientes de QUO y campos bloqueantes; mostrar aprobación explícita al revisor autorizado o supervisor/administrador reconocido por API y explicar restricciones. Decisión versionada y vuelta a resumen autorizado. CI pendiente.
+
 ## [1.188.3] - 2026-12-03 · DH-20261203-OPENING-SAVE-APPROVE-SUMMARY-1883
 
 - PATCH: guardar apertura, validar campos vigentes, aprobar por revisor asignado, transferir por pool existente y regresar al resumen autorizado. Diferencia asignación confirmada y pendiente. Reaplicado sobre compatibilidad realtime de Auth 1.188.2. CI y staging pendientes.
