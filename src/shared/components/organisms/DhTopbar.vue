@@ -30,7 +30,7 @@ const displayEmail = computed(() => authStore.email || t('topbar.activeSession')
 const avatarTapTrigger = ref(0)
 const avatarAppearance = useAvatarAppearanceStore()
 const avatarMascot = useAvatarMascotStore()
-watch(() => authStore.userId, (id) => avatarAppearance.selectUser(id), { immediate: true })
+// Profile identity is coordinated by App.
 onMounted(() => avatarAppearance.start())
 onBeforeUnmount(() => avatarAppearance.stop())
 const searchShortcut = computed(() => shortcutStore.byAction('global.search')?.keys ?? 'ctrl+k')
