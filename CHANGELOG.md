@@ -1,3 +1,7 @@
+## [1.188.4] - 2026-12-03
+
+- Cache authenticated profile preferences by user in localStorage and versioned images in IndexedDB. Reconcile on invalidations and connection recovery instead of periodic database polling. Compatible with GalagoWeb shared Auth profiles.
+
 ## [1.188.3] - 2026-12-03 · DH-20261203-OPENING-SAVE-APPROVE-SUMMARY-1883
 
 - PATCH: guardar apertura, validar campos vigentes, aprobar por revisor asignado, transferir por pool existente y regresar al resumen autorizado. Diferencia asignación confirmada y pendiente. Reaplicado sobre compatibilidad realtime de Auth 1.188.2. CI y staging pendientes.
