@@ -523,7 +523,10 @@ function quoteEditSellerInsuranceOnly387() {
   return [...current].every(id => original.has(id) || insuranceIds.has(id))
     && [...current].some(id => insuranceIds.has(id))
 }
-async function quoteEditApplyDelta387(recoverMissing = false): Promise<boolean> {
+async function quoteEditApplyDelta387(): Promise<boolean> {
+  return quoteEditApplyDeltaWithRecovery387(false)
+}
+async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Promise<boolean> {
   if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value) return true
   if (!quoteEditOriginalContext387.value) return false
   quoteEditRecoverDeclaredInsurance387()
@@ -536,7 +539,7 @@ async function quoteEditApplyDelta387(recoverMissing = false): Promise<boolean> 
   if (quoteEditPending387?.signature === signature) {
     const pending = await quoteEditPending387.promise
     if (!pending || !recoverMissing || quoteEditRecoveredSignature387 === signature) return pending
-    return quoteEditApplyDelta387(true)
+    return quoteEditApplyDeltaWithRecovery387(true)
   }
   // P7 has already reconciled this exact physical context. Do not require a
   // second live catalog round-trip at P8 just to persist the same edited lines.
@@ -618,7 +621,7 @@ watch(
     catalogs.services.length, catalogs.currencies.length] as const,
   () => {
     if (step.value !== 7 || !props.rateId || props.viewOnly || hydratingExistingRate.value) return
-    void quoteEditApplyDelta387(true)
+    void quoteEditApplyDeltaWithRecovery387(true)
   },
   { flush: 'post' },
 )
@@ -785,7 +788,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '<div v-if="isEditing && !viewOnly" class="mt-2 flex flex-wrap items-center gap-2">'
       + '<span v-if="quoteEditCatalogRecoveryBusy387" role="status" class="text-xs text-[var(--dh-text-muted)]">Consultando cargos de servicios contratados…</span>'
       + '<span v-else-if="quoteEditCatalogRecoveryFailed387" role="status" class="text-xs text-[var(--dh-text-muted)]">No se pudieron verificar los cargos faltantes. Los importes anteriores se conservaron.</span>'
-      + '<DhButton v-if="quoteEditCatalogRecoveryFailed387" variant="secondary" size="sm" @click="quoteEditApplyDelta387(true)">Reintentar consulta</DhButton>'
+      + '<DhButton v-if="quoteEditCatalogRecoveryFailed387" variant="secondary" size="sm" @click="quoteEditApplyDeltaWithRecovery387(true)">Reintentar consulta</DhButton>'
       + '</div>', 'contracted charges feedback')
   }
   s = replaceSingle(s, '\n</script>', '\n' + pricingQuotationEditDelta387Runtime + '\n</script>', 'inject delta runtime')
