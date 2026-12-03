@@ -29,3 +29,16 @@ test('Aperturas never echoes the read-only originDetails projection in a PATCH',
   assert.match(payload, /actualWeightKg: undefined/)
   assert.match(payload, /volumeValue: editingId\.value && Number\(form\.value\.volumeValue\) === 0 \? null/)
 })
+
+
+test('explicit opening save reports validation and already-persisted changes', () => {
+  assert.match(editor, /const saveValidationIssues = computed/)
+  assert.match(editor, /const valid = computed\(\(\) => saveValidationIssues.value.length === 0\)/)
+  assert.match(editor, /const result: string\[\] = \[\.\.\.\(editingId.value \? saveValidationIssues.value : \[\]\)\]/)
+  assert.equal((editor.match(/:disabled="editingId \? existingSaveDisabled :/g) || []).length, 2)
+  const save = editor.slice(editor.indexOf('async function save()'), editor.indexOf('watch(selectedPol'))
+  assert.match(save, /saveValidationIssues.value.join/)
+  assert.match(save, /await persistExistingOpening\(\)/)
+  assert.match(save, /saved && !existingEditDirty.value && editReady.value/)
+  assert.match(save, /Todas las modificaciones ya están guardadas/)
+})
