@@ -1,3 +1,7 @@
+## [1.188.6] - 2026-12-03 · DH-20261203-DYNAMICS-REVISION-RECONCILIATION-1886
+
+- PATCH: separar evidencia, confirmaciones y mensajes de Dynamics por RateId y revisión; verificar identidad del ledger y solicitar conciliación histórica explícita sin reenviar. Mostrar el estado comercial actual sin confundirlo con una revisión anterior. CI y staging pendientes.
+
 ## [1.188.5] - 2026-12-03 · DH-20261203-APERTURE-REVIEW-AUTHORITY-1885
 
 - PATCH: distinguir pendientes de QUO y campos bloqueantes, habilitar aprobación de revisor autorizado o supervisor/administrador reconocido por API y explicar restricciones. Decisión versionada; retorno al resumen. Reaplicado sobre caché local Auth 1.188.4. Prueba de regresión exige cero bloqueantes y validación del backend.
