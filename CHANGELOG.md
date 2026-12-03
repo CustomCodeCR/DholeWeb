@@ -1,6 +1,6 @@
 ## [1.185.7] - 2026-12-02 · DH-20261202-OPERATIONS-FCA-EXW
 
-- PATCH: habilitar WHS para FCA aéreo y cualquier FCA; seleccionar automáticamente el servicio activo de recolección en aperturas EXW y limitar a un editor de punto, conservando datos históricos. Reutiliza el componente de Pricing. CI, backend y staging pendientes.
+- PATCH: habilitar WHS para FCA aéreo y cualquier FCA; seleccionar automáticamente el servicio activo de recolección en aperturas EXW y limitar a un editor de punto, conservando datos históricos. Reutiliza el componente de Pricing. Política backend V9 coordinada; CI y staging pendientes.
 
 ## [1.185.6] - 2026-12-02 · DH-20261202-OPERATIONS-ORIGIN-LAYOUT
 
