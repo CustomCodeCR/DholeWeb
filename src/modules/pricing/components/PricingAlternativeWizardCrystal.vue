@@ -2058,8 +2058,9 @@ const warehouseMapMarkers = computed(() =>
 )
 const exwLocationReady = computed(() =>
   selectedIncotermCode.value !== 'EXW' ||
-  (pickupLocations.value.length > 0 && !form.pickupAddress.trim()),
+  ((props.viewOnly || Boolean(requiredExwPickupService.value)) && pickupLocations.value.length > 0 && !form.pickupAddress.trim()),
 )
+const showFcaWarehouseEditor = computed(() => selectedIncotermCode.value === 'FCA')
 const fcaLocationReady = computed(() =>
   selectedIncotermCode.value !== 'FCA' ||
   (catalogs.warehouses.length
@@ -2134,9 +2135,59 @@ function ensureCrcCustomsLine(lines: RateLine[], currency: CatalogItemSelectDto)
 function inlandServiceName(service: CatalogItemSelectDto) {
   return normalizeCatalogValue([displayValue(service), service.label, service.code, service.slug].filter(Boolean).join(' '))
 }
-const inlandPickupServiceSelected = computed(() => selectedServices.value.some(service =>
+const requiredExwPickupService = computed(() =>
+  catalogs.services.find(service => String(service.code ?? '').trim().toUpperCase() === 'PICKUP')
+  ?? catalogs.services.find(service => /transporte.*recole|recole.*transporte|pickup/.test(inlandServiceName(service))),
+)
+const inlandPickupServiceSelected = computed(() => selectedIncotermCode.value === 'EXW' || selectedServices.value.some(service =>
   /transporte.*recole|recole.*transporte|pickup/.test(inlandServiceName(service)),
 ))
+
+// EXW and the pickup transport service represent the same physical stops.
+// Keep both existing API representations for historical quotes and cost rules.
+function syncExwPickupFromService(points: RateInlandServiceLocation[]) {
+  if (selectedIncotermCode.value !== 'EXW') return
+  const inland = points.map(point => ({ ...point, address: point.address.trim(),
+    latitude: point.latitude ?? null, longitude: point.longitude ?? null, cargoCondition: point.cargoCondition ?? null,
+  })).filter(point => point.address)
+  const legacy = inland.map(point => ({
+    address: point.address, latitude: point.latitude ?? null, longitude: point.longitude ?? null,
+    cargoCondition: point.cargoCondition ?? null,
+  }))
+  if (JSON.stringify(form.inlandPickupLocations) !== JSON.stringify(inland)) form.inlandPickupLocations = inland
+  if (JSON.stringify(pickupLocations.value) !== JSON.stringify(legacy)) pickupLocations.value = legacy
+  const first = inland[0] ?? { address: '', latitude: null, longitude: null }
+  const primary = { address: first.address, latitude: first.latitude ?? null, longitude: first.longitude ?? null }
+  if (JSON.stringify(form.inlandPickupLocation) !== JSON.stringify(primary)) form.inlandPickupLocation = primary
+  if (props.sellerRequestMode) form.cargoCondition = inland[0]?.cargoCondition ?? ''
+  if (form.pickupAddress.trim()) resetPickupEditor()
+}
+
+function hydrateUnifiedExwPickup() {
+  if (selectedIncotermCode.value !== 'EXW' || hydratingExistingRate.value) return
+  const service = requiredExwPickupService.value
+  if (!props.viewOnly && service && !form.serviceIds.includes(service.id)) form.serviceIds.push(service.id)
+  const points: RateInlandServiceLocation[] = form.inlandPickupLocations.map(point => ({ ...point }))
+  if (!points.length && form.inlandPickupLocation.address.trim()) points.push({ ...form.inlandPickupLocation })
+  for (const old of pickupLocations.value) {
+    const existing = points.find(point => point.address.trim().toLocaleLowerCase() === old.address.trim().toLocaleLowerCase()
+      && (!point.cargoCondition || !old.cargoCondition || point.cargoCondition === old.cargoCondition)
+      && (point.latitude == null || old.latitude == null || point.latitude === old.latitude)
+      && (point.longitude == null || old.longitude == null || point.longitude === old.longitude))
+    if (existing) {
+      existing.latitude ??= old.latitude ?? null
+      existing.longitude ??= old.longitude ?? null
+      existing.cargoCondition ??= old.cargoCondition ?? null
+    } else points.push({ ...old })
+  }
+  syncExwPickupFromService(points)
+}
+watch(
+  () => [selectedIncotermCode.value, requiredExwPickupService.value?.id, form.serviceIds.join('|'),
+    hydratingExistingRate.value, pickupLocations.value, form.inlandPickupLocations, form.inlandPickupLocation] as const,
+  hydrateUnifiedExwPickup,
+  { deep: true },
+)
 const inlandDeliveryServiceSelected = computed(() => selectedServices.value.some(service =>
   /transporte.*entrega|entrega.*transporte|delivery/.test(inlandServiceName(service)),
 ))
@@ -2146,7 +2197,10 @@ const inlandStopListReady = (locations: RateInlandServiceLocation[]) =>
     && (point.cargoCondition === 'FiscalCargo' || point.cargoCondition === 'NationalizedCargo'),
   )
 const inlandServiceLocationsReady = computed(() =>
-  (!inlandPickupServiceSelected.value || (Boolean(form.inlandPickupLocation?.address?.trim()) && inlandStopListReady(form.inlandPickupLocations)))
+  (!inlandPickupServiceSelected.value || (Boolean(form.inlandPickupLocation?.address?.trim())
+    && (selectedIncotermCode.value === 'EXW' && !props.sellerRequestMode
+      ? form.inlandPickupLocations.length > 0 && form.inlandPickupLocations.every(point => Boolean(point.address?.trim()))
+      : inlandStopListReady(form.inlandPickupLocations))))
   && (!inlandDeliveryServiceSelected.value || (Boolean(form.inlandDeliveryLocation?.address?.trim()) && inlandStopListReady(form.inlandDeliveryLocations))),
 )
 function isStorageService(value: string) {
@@ -3273,7 +3327,8 @@ const requiredStepIssues = computed<RequiredFieldIssue[]>(() => {
     add(!form.serviceIds.length, 'serviceIds', 'Servicios')
     add(!form.loadDate, 'loadDate', 'Fecha de carga lista')
     if (selectedIncotermCode.value === 'EXW') {
-      add(!exwLocationReady.value, 'pickupAddress', 'Recolecta: dirección y botón Agregar recolecta')
+      add(!requiredExwPickupService.value, 'serviceIds', 'Servicio Transporte recolección no disponible en catálogo')
+      add(!exwLocationReady.value, 'inlandPickupLocation', 'Transporte de recolección: guarde la dirección')
       add(!sellerCargoConditionReady.value, 'pickupCargoCondition', 'Condición aduanera de las recolectas')
     } else {
       if (selectedIncotermCode.value === 'FCA') {
@@ -3281,7 +3336,7 @@ const requiredStepIssues = computed<RequiredFieldIssue[]>(() => {
       }
       add(!sellerCargoConditionReady.value, 'cargoCondition', 'Condición de carga')
     }
-    add(inlandPickupServiceSelected.value && !form.inlandPickupLocation?.address?.trim(), 'inlandPickupLocation', 'Dirección del transporte de recolección')
+    add(selectedIncotermCode.value !== 'EXW' && inlandPickupServiceSelected.value && !form.inlandPickupLocation?.address?.trim(), 'inlandPickupLocation', 'Dirección del transporte de recolección')
     add(inlandDeliveryServiceSelected.value && !form.inlandDeliveryLocation?.address?.trim(), 'inlandDeliveryLocation', 'Dirección del transporte de entrega')
   }
   if (step.value === 4) {
@@ -4772,11 +4827,14 @@ function matchConfiguredPol(name: string, code: string | null) {
 }
 
 async function recommendNearestPorts() {
-  if (selectedIncotermCode.value !== 'EXW' || !form.pickupAddress.trim()) return
-  if (!pickupCoordinates.value) {
-    await geocodePickupAddress(false)
-    if (!pickupCoordinates.value) return
-  }
+  if (selectedIncotermCode.value !== 'EXW') return
+  const savedPickup = primaryExwPickup.value
+  if (!form.pickupAddress.trim() && !savedPickup?.address?.trim()) return
+  if (form.pickupAddress.trim() && !pickupCoordinates.value) await geocodePickupAddress(false)
+  const address = form.pickupAddress.trim() || savedPickup?.address?.trim()
+  const latitude = form.pickupAddress.trim() ? form.pickupLatitude : savedPickup?.latitude
+  const longitude = form.pickupAddress.trim() ? form.pickupLongitude : savedPickup?.longitude
+  if (latitude == null || longitude == null) return
 
   try {
     recommendingPorts.value = true
@@ -4786,9 +4844,9 @@ async function recommendNearestPorts() {
       { method: 'POST', path: '/api/ai/logistics/nearest-ports', headers: { Accept: 'application/json' } },
       {
         body: {
-          pickupAddress: form.pickupAddress.trim(),
-          latitude: form.pickupLatitude,
-          longitude: form.pickupLongitude,
+          pickupAddress: address,
+          latitude,
+          longitude,
           maxDistanceKm: 500,
           transportMode: form.modality,
         },
@@ -7963,6 +8021,8 @@ onMounted(async () => {
               v-if="inlandPickupServiceSelected"
               v-model="form.inlandPickupLocation"
               v-model:locations="form.inlandPickupLocations"
+              @update:locations="syncExwPickupFromService"
+              :optional-cargo-condition="selectedIncotermCode === 'EXW' && !sellerRequestMode"
               :operation-type="operationType"
               :incoterm-code="selectedIncotermCode"
               data-required-field="inlandPickupLocation" :error="fieldError('inlandPickupLocation')"
@@ -7987,7 +8047,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="selectedIncotermCode === 'EXW' || selectedIncotermCode === 'FCA'" class="crystal-soft space-y-4 p-4 md:p-5">
+          <div v-if="showFcaWarehouseEditor" class="crystal-soft space-y-4 p-4 md:p-5">
             <div>
               <p class="font-black">{{ selectedIncotermCode === 'EXW' ? 'Lugar de recolección EXW' : 'WHS de entrega FCA' }}</p>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
@@ -8161,7 +8221,19 @@ onMounted(async () => {
               </p>
             </div>
 
-            <div v-if="selectedIncotermCode === 'EXW'" class="space-y-3">
+
+
+            <a
+              class="inline-flex min-h-11 touch-manipulation items-center font-black text-[var(--dh-primary)]"
+              :href="pickupCoordinates
+                ? `https://www.openstreetmap.org/?mlat=${pickupCoordinates.latitude}&mlon=${pickupCoordinates.longitude}#map=12/${pickupCoordinates.latitude}/${pickupCoordinates.longitude}`
+                : `https://www.openstreetmap.org/search?query=${encodeURIComponent(form.pickupAddress)}`"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Abrir ubicación en OpenStreetMap</a>
+          </div>
+
+            <div v-if="selectedIncotermCode === 'EXW'" class="crystal-soft space-y-3 p-4 md:p-5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p class="text-sm font-black">{{ nearbyOriginCopy.title }}</p>
@@ -8169,7 +8241,7 @@ onMounted(async () => {
                 </div>
                 <DhButton
                   variant="secondary"
-                  :disabled="recommendingPorts || !form.pickupAddress.trim()"
+                  :disabled="recommendingPorts || primaryExwPickup?.latitude == null || primaryExwPickup?.longitude == null"
                   @click="recommendNearestPorts"
                 >
                   <Sparkles class="h-4 w-4" /> {{ recommendingPorts ? 'Analizando…' : nearbyOriginCopy.action }}
@@ -8208,16 +8280,6 @@ onMounted(async () => {
                 </button>
               </div>
             </div>
-
-            <a
-              class="inline-flex min-h-11 touch-manipulation items-center font-black text-[var(--dh-primary)]"
-              :href="pickupCoordinates
-                ? `https://www.openstreetmap.org/?mlat=${pickupCoordinates.latitude}&mlon=${pickupCoordinates.longitude}#map=12/${pickupCoordinates.latitude}/${pickupCoordinates.longitude}`
-                : `https://www.openstreetmap.org/search?query=${encodeURIComponent(form.pickupAddress)}`"
-              target="_blank"
-              rel="noopener noreferrer"
-            >Abrir ubicación en OpenStreetMap</a>
-          </div>
 
           <div v-if="selectedEquipment || direction" class="crystal-route-summary">
             <div>

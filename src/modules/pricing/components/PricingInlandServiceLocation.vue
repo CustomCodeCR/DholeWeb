@@ -23,6 +23,7 @@ const props = defineProps<{
   error?: string
   operational?: boolean
   singlePoint?: boolean
+  optionalCargoCondition?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: InlandServiceLocation]
@@ -80,7 +81,7 @@ const error = ref('')
 const confirmedAddress = ref('')
 
 const isPickup = computed(() => props.kind === 'pickup')
-const title = computed(() => isPickup.value ? 'Ubicación de recolección' : 'Ubicación de entrega')
+const title = computed(() => isPickup.value ? (props.incotermCode === 'EXW' && !props.operational ? 'Transporte de recolección' : 'Ubicación de recolección') : 'Ubicación de entrega')
 const address = computed({
   get: () => draft.value.address,
   set: (value: string) => {
@@ -104,7 +105,7 @@ function saveLocation() {
     error.value = 'Escriba una dirección antes de guardar el punto.'
     return
   }
-  if (!cargoCondition.value) {
+  if (!cargoCondition.value && !props.optionalCargoCondition) {
     error.value = 'Seleccione el tipo de carga (fiscal o nacionalizada) para este punto.'
     return
   }
@@ -112,7 +113,7 @@ function saveLocation() {
   const nextPoint: InlandServiceLocation = {
     ...draft.value,
     address: writtenAddress,
-    cargoCondition: cargoCondition.value,
+    cargoCondition: cargoCondition.value || null,
     ...(!props.operational ? { billingParty: billingParty.value || inlandBillingParty(
       props.operationType ?? 'TransitDomestic', props.incotermCode ?? '') } : {}),
   }
@@ -227,7 +228,7 @@ async function selectPoint(selected: { latitude: number; longitude: number }) {
     </div>
     <template v-if="!props.singlePoint || !savedPoints.length || editingIndex != null">
     <p v-if="!props.singlePoint || editingIndex != null" class="text-xs font-semibold"> {{ editingIndex == null ? 'Agregar otro punto' : `Modificar punto ${editingIndex + 1}` }} </p>
-    <DhSelect v-model="cargoCondition" label="Tipo de carga *" :options="cargoOptions" placeholder="Seleccione carga fiscal o nacionalizada" />
+    <DhSelect v-model="cargoCondition" :label="props.optionalCargoCondition ? 'Tipo de carga (opcional)' : 'Tipo de carga *'" :options="cargoOptions" :placeholder="props.optionalCargoCondition ? 'Sin clasificar / seleccione solo si aplica' : 'Seleccione carga fiscal o nacionalizada'" />
     <DhSelect v-if="!props.operational" v-model="billingParty" label="Responsable del costo" :options="payerOptions" placeholder="Automático según operación e Incoterm" />
     <DhInput v-model="address" :error="props.error" :label="isPickup ? 'Dirección de recolección *' : 'Dirección de entrega *'"
       placeholder="Calle, ciudad, provincia/estado y país" />

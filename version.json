@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.5",
-  "ecosystemVersion": "1.186.5",
-  "releaseId": "DH-20261202-OPERATIONS-SUMMARY-VISUAL-FIDELITY",
+  "version": "1.186.6",
+  "ecosystemVersion": "1.186.6",
+  "releaseId": "DH-20261202-PRICING-EXW-SINGLE-PICKUP",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261202-OPERATIONS-SUMMARY-VISUAL-FIDELITY"
+  "businessReleaseId": "DH-20261202-PRICING-EXW-SINGLE-PICKUP"
 }

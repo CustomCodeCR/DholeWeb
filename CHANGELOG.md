@@ -1,3 +1,7 @@
+## [1.186.6] - 2026-12-02 · DH-20261202-PRICING-EXW-SINGLE-PICKUP
+
+- PATCH: EXW selecciona automáticamente PICKUP y utiliza un único formulario de transporte de recolección; sincroniza ubicaciones históricas y conserva contratos REST, múltiples paradas y mapa opcional. CI/staging pendientes.
+
 ## [1.186.5] - 2026-12-02 · DH-20261202-OPERATIONS-SUMMARY-VISUAL-FIDELITY
 
 - PATCH: fidelidad visual del resumen: línea de cinco etapas, ruta conectada, cabecera compacta, checklist y auditoría compactos, secciones secundarias agrupadas. Conserva DH y realtime. CI y staging pendientes.
