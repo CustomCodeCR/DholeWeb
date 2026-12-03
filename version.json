@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.186.10",
-  "ecosystemVersion": "1.186.10",
-  "releaseId": "DH-20261203-PRICING-OWN-LCL-INCOTERM-RECONCILE",
+  "version": "1.186.11",
+  "ecosystemVersion": "1.186.11",
+  "releaseId": "DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-PRICING-OWN-LCL-INCOTERM-RECONCILE"
+  "businessReleaseId": "DH-20261203-PRICING-OWN-LCL-INSURANCE-IDENTITY"
 }
