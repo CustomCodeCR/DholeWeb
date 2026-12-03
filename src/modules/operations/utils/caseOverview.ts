@@ -84,3 +84,23 @@ export function collaborationTaskTeam<T extends {id:string;stageIds:readonly str
   return task.ownerTeamId ? teams.find(t => t.id === task.ownerTeamId) :
     teams.find(t => task.caseStageId !== null && t.stageIds.includes(task.caseStageId))
 }
+
+/** Expected lifecycle checkpoints; missing stages are never marked complete or unlocked. */
+export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmentCode:string;status:string}>, currentId?: string | null, caseStatus?: string | null) {
+  const groups = [
+    { key:'opening', label:'Apertura', codes:['APERTURAS'] },
+    { key:'origin', label:'Origen', codes:['COORDINACION_ORIGEN'] },
+    { key:'transit', label:'Tránsito', codes:['TRANSITO'] },
+    { key:'destination', label:'Destino', codes:['PANAMA','COSTA_RICA','DESTINO'] },
+    { key:'close', label:'Cierre', codes:['FINANZAS','CIERRE'] },
+  ]
+  return groups.map(group => {
+    const matches = stages.filter(stage => group.codes.includes(stage.departmentCode))
+    const active = matches.some(stage => stage.id === currentId && !['COMPLETED','SKIPPED'].includes(stage.status))
+    const completed = matches.length > 0 && matches.every(stage => ['COMPLETED','SKIPPED'].includes(stage.status)) && matches.some(stage => stage.status === 'COMPLETED')
+    const skipped = matches.length > 0 && matches.every(stage => stage.status === 'SKIPPED')
+    const closed = group.key === 'close' && ['CLOSED','COMPLETED'].includes(caseStatus || '')
+    const state = closed || completed ? 'completed' : skipped ? 'skipped' : active ? 'current' : 'pending'
+    return {key:group.key,label:group.label,state,hint:state === 'completed' ? 'Completado' : state === 'skipped' ? 'No aplica' : state === 'current' ? 'En proceso' : matches.length ? 'Pendiente' : 'Por iniciar'}
+  })
+}

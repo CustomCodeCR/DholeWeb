@@ -18,6 +18,7 @@ const props = withDefaults(defineProps<{
   users?: OperationsUser[]
   emptyTitle?: string
   emptyDescription?: string
+  compact?: boolean
 }>(), { users: () => [] })
 
 const { t, locale } = useI18n()
@@ -73,7 +74,8 @@ function rowValue(value: unknown, field: string): string {
 
 <template>
   <div class="min-w-0">
-    <DhEmptyState v-if="!ordered.length"
+    <div v-if="compact" class="space-y-1"><div v-if="ordered[0]" class="flex items-start gap-3"><component :is="iconFor(ordered[0].actionCode)" class="mt-1 h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><div class="min-w-0"><p class="break-words text-sm font-semibold">{{ title(ordered[0]) }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ actorName(ordered[0].actorUserId) }} · {{ when(ordered[0].occurredAtUtc) }}</p><p class="mt-1 break-words text-xs">{{ preview(ordered[0]) }}</p></div></div><p v-else class="text-sm text-[var(--dh-text-muted)]">{{ emptyTitle || t('operations.auditTimeline.empty') }}</p></div>
+    <DhEmptyState v-else-if="!ordered.length"
       :icon="History"
       :title="emptyTitle || t('operations.auditTimeline.empty')"
       :description="emptyDescription || t('operations.auditTimeline.emptyDescription')" />

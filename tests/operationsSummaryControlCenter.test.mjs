@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -65,11 +65,26 @@ test('checklist can target a catalog team without an assigned stage and retains 
 test('summary prioritizes real stages and pending tasks while retaining expandable details', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  assert.ok(summary.indexOf('title="Progreso del trámite"') < summary.indexOf('title="Información logística"'))
+  assert.ok(summary.indexOf('Progreso del trámite') < summary.indexOf('title="Información logística"'))
   assert.ok(summary.indexOf('title="Pendientes operativos"') < summary.indexOf('Historial de anotaciones internas'))
   assert.match(summary, /pendingSummaryTasks\.slice\(0,5\)/)
-  assert.match(summary, /workspace\.stages/)
+  assert.match(summary, /summarySteps/)
   assert.match(summary, /Ver checklist completo/)
   assert.match(summary, /<details/)
   assert.match(summary, /operations\.audit\.read/)
+})
+
+
+test('visual lifecycle includes uncreated future steps without implying completion', () => {
+  const rows = summaryLifecycleSteps([{id:'a',departmentCode:'APERTURAS',status:'SKIPPED'},{id:'o',departmentCode:'COORDINACION_ORIGEN',status:'IN_PROGRESS'}], 'o', 'ACTIVE')
+  assert.deepEqual(rows.map(r => r.state), ['skipped','current','pending','pending','pending'])
+  assert.equal(rows[2].hint, 'Por iniciar')
+  assert.equal(summaryLifecycleSteps([],null,'ACTIVE').every(r => r.state === 'pending'),true)
+})
+test('visual summary connects the route and uses compact audit presentation', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(detail, /aria-label="Ruta POL, POE y POD"/)
+  assert.match(detail, /border-dashed/)
+  assert.match(detail, /:events="latestAudit" :users="actors" compact/)
+  assert.match(detail, /aria-label="Etapas del trámite"/)
 })

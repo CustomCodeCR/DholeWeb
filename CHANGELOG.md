@@ -1,3 +1,7 @@
+## [1.186.5] - 2026-12-02 · DH-20261202-OPERATIONS-SUMMARY-VISUAL-FIDELITY
+
+- PATCH: fidelidad visual del resumen: línea de cinco etapas, ruta conectada, cabecera compacta, checklist y auditoría compactos, secciones secundarias agrupadas. Conserva DH y realtime. CI y staging pendientes.
+
 ## [1.186.4] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH
 
 - PATCH: sincronización global con corrección de autorización al editar solicitudes existentes de Pricing. Sin cambios de interfaz ni contratos. CI/staging pendientes.
