@@ -1,3 +1,7 @@
+## [1.187.2] - 2026-12-03 · DH-20261203-OPENING-EXPLICIT-SAVE
+
+- PATCH: unificar validaciones de guardado y revisión en apertura existente, informar campos inválidos y confirmar guardado manual incluso cuando el autoguardado ya persistió los cambios. Mantener permisos y PATCH versionado. CI y staging pendientes.
+
 ## [1.187.1] - 2026-12-03 · DH-20261203-OPENING-PRICING-PROJECTION
 
 - PATCH: excluir la proyección de solo lectura originDetails del PATCH de apertura de expedientes existentes, preservando medidas de Origen y el autoguardado versionado.

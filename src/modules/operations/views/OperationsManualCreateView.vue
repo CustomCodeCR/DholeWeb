@@ -824,17 +824,24 @@ const pickupRequired = computed(() => requiresExwPickup.value || pickupServiceSe
 const stackableApplicable = computed(() => ['LCL', 'LTL', 'AIR', 'AIRCONSOL'].includes(effectiveShipment.value))
 function conditionLabel(value: boolean | null) { return value === true ? 'Sí' : value === false ? 'No' : 'Por confirmar' }
 function toggleCondition(value: boolean | null) { return value !== true }
-const valid = computed(() =>
-  (editingId.value ? canEdit.value : /^[0-9a-f-]{36}$/i.test(companyId.value)) &&
-  (modalOptions.some(x => x.value === modality.value) || (Boolean(editingId.value) && modality.value === 'MULTIMODAL')) &&
-  /^[0-9a-f-]{36}$/i.test(accountId.value) &&
-  priority.value >= 1 && priority.value <= 5 && complexity.value > 0 &&
-  (!form.value.originCountryCode || /^[A-Za-z]{2}$/.test(form.value.originCountryCode)) &&
-  (!form.value.destinationCountryCode || /^[A-Za-z]{2}$/.test(form.value.destinationCountryCode)) &&
-  (!needsEquipment.value || (form.value.equipment.every(x => Number.isInteger(x.quantity) && x.quantity > 0 && (x.weightKg == null || Number(x.weightKg) >= 0)) &&
-  uniqueEquipment.value)))
+const saveValidationIssues = computed(() => {
+  const issues: string[] = []
+  if (editingId.value ? !canEdit.value : !/^[0-9a-f-]{36}$/i.test(companyId.value)) issues.push(editingId.value ? 'Permiso de edición' : 'Empresa')
+  if (!modalOptions.some(x => x.value === modality.value) && !(editingId.value && modality.value === 'MULTIMODAL')) issues.push('Modalidad del expediente')
+  if (!/^[0-9a-f-]{36}$/i.test(accountId.value)) issues.push('Identificador del cliente CRM')
+  if (!(priority.value >= 1 && priority.value <= 5)) issues.push('Prioridad (1 a 5)')
+  if (!(complexity.value > 0)) issues.push('Complejidad mayor que cero')
+  if (form.value.originCountryCode && !/^[A-Za-z]{2}$/.test(form.value.originCountryCode)) issues.push('Código de país de origen (ISO de dos letras)')
+  if (form.value.destinationCountryCode && !/^[A-Za-z]{2}$/.test(form.value.destinationCountryCode)) issues.push('Código de país de destino (ISO de dos letras)')
+  if (needsEquipment.value) {
+    if (!form.value.equipment.every(x => Number.isInteger(x.quantity) && x.quantity > 0 && (x.weightKg == null || Number(x.weightKg) >= 0))) issues.push('Cantidad o peso de los equipos')
+    if (!uniqueEquipment.value) issues.push('Equipos duplicados: unifica las cantidades')
+  }
+  return issues
+})
+const valid = computed(() => saveValidationIssues.value.length === 0)
 const blockers = computed(() => {
-  const result: string[] = []
+  const result: string[] = [...(editingId.value ? saveValidationIssues.value : [])]
   if (!editingId.value && quoteRateId.value && !quoteHydrated.value) result.push('Cargar datos de la QUO')
   if (!editingId.value && quoteBusy.value) result.push('Cargando cotización')
   if (!editingId.value && !form.value.services.length) result.push('Servicios solicitados')
@@ -870,7 +877,7 @@ const blockers = computed(() => {
   if (requiresWarehouse.value && !(warehouse.value || (!warehouseOptions.value.length && form.value.warehouseAddress.trim()))) result.push('WHS global o dirección del WHS')
   if (editingId.value && form.value.isImo && (!form.value.imoClass || !form.value.unNumber)) result.push('Clase IMO / número UN')
   if (editingId.value && form.value.overweight && !form.value.overweightNotes.trim()) result.push('Observaciones de sobrepeso')
-  return result
+  return [...new Set(result)]
 })
 function addEquipment() { form.value.equipment.push({ equipmentType: '', equipmentCatalogId: '', quantity: 1 }) }
 
@@ -1405,6 +1412,8 @@ const editReady = ref(false)
 const discardEditOpen = ref(false)
 let hydratedEditActor: string | null | undefined
 const savedEditFingerprint = ref('')
+const manualSaveMessage = ref('')
+const existingSaveDisabled = computed(() => loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
 let editTimer: ReturnType<typeof setTimeout> | undefined
 let editWrite: Promise<boolean> | null = null
 const existingEditPayload = computed(() => ({
@@ -1460,7 +1469,10 @@ function persistExistingOpening(): Promise<boolean> {
   })()
   return editWrite
 }
-watch(existingEditFingerprint, scheduleExistingEdit)
+watch(existingEditFingerprint, () => {
+  manualSaveMessage.value = ''
+  scheduleExistingEdit()
+})
 watch(() => auth.userId, actor => {
   if (editReady.value && actor !== hydratedEditActor) {
     if (editTimer) clearTimeout(editTimer)
@@ -1499,7 +1511,21 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', protectPendingExistingEdit)
 })
 async function save() {
-  if (editingId.value) { await persistExistingOpening(); return }
+  if (editingId.value) {
+    manualSaveMessage.value = ''
+    if (existingSaveDisabled.value) return
+    if (!valid.value) {
+      error.value = 'No se pueden guardar las modificaciones: ' + saveValidationIssues.value.join('; ') + '.'
+      return
+    }
+    error.value = ''
+    const hadChanges = existingEditDirty.value
+    const saved = await persistExistingOpening()
+    if (saved && !existingEditDirty.value && editReady.value) {
+      manualSaveMessage.value = hadChanges ? 'Modificaciones guardadas correctamente.' : 'Todas las modificaciones ya están guardadas.'
+    }
+    return
+  }
   if (saving.value || quoteBusy.value || (quoteRateId.value && !quoteHydrated.value && !assignmentPendingId.value) || (editingId.value ? !canEdit.value : !auth.hasScope('operations.case.create'))) return
   if ((!valid.value || blockers.value.length > 0 || serverBlockers.value > 0 || reviewValidationPending.value) && !assignmentPendingId.value && !editingId.value) {
     error.value = 'Completa los campos indispensables antes de crear y asignar el trámite. Los avances se guardan automáticamente en PostgreSQL (con copia local de respaldo).'
@@ -1626,13 +1652,13 @@ onMounted(async () => {
         <div class="flex flex-wrap items-center gap-3">
           <span v-if="!editingId || editReady" role="status" aria-live="polite" class="text-xs font-semibold"
             :class="autosaveState === 'error' ? 'text-amber-500' : 'text-[var(--dh-text-muted)]'">
-            {{ autosaveState === 'error' ? 'Cambios sin guardar · reintentar' : autosaveState === 'pending' ? (editingId && !valid ? 'Cambios pendientes de validación' : 'Guardando cambios…') : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado' }}
+            {{ manualSaveMessage || (autosaveState === 'error' ? 'Cambios sin guardar · reintentar' : autosaveState === 'pending' ? (editingId && !valid ? 'Cambios pendientes de validación' : 'Guardando cambios…') : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado') }}
           </span>
           <RouterLink v-if="editingId && editReady" :to="{ name: 'operations-case-detail', params: { id: editingId } }"><DhButton variant="secondary" label="Ver trámite" /></RouterLink>
           <DhButton v-if="editingId && existingEditDirty" variant="secondary" label="Descartar pendientes" :disabled="saving" @click="discardEditOpen = true" />
           <DhButton v-if="editingId" :icon="Save"
             :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
-            :loading="saving" :disabled="loading || saving || (!valid && !assignmentPendingId) || (!editingId && (blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId)"
+            :loading="saving" :disabled="editingId ? existingSaveDisabled : (loading || saving || (!valid && !assignmentPendingId) || ((blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId))"
             @click="save" />
         </div>
       </template>
@@ -1669,6 +1695,7 @@ onMounted(async () => {
     </div>
 
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm font-semibold text-red-500">{{ error }}</div>
+    <div v-if="manualSaveMessage" role="status" aria-live="polite" class="text-sm font-semibold text-[var(--dh-text)]">{{ manualSaveMessage }}</div>
     <div v-if="assignmentPendingId" role="status" class="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-500">
       El IDTRA ya existe. Confirma para continuar sin generar otro expediente. Operations recuperará las asignaciones pendientes.
     </div>
@@ -2294,7 +2321,7 @@ onMounted(async () => {
         <DhButton v-if="activeStep < wizardSteps.length" :icon="ChevronRight" label="Siguiente" @click="goToStep(activeStep + 1)" />
         <DhButton v-else :icon="editingId ? Save : FolderPlus"
           :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
-          :disabled="loading || saving || (!valid && !assignmentPendingId) || (!editingId && (blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId)" :loading="saving" @click="save" />
+          :disabled="editingId ? existingSaveDisabled : (loading || saving || (!valid && !assignmentPendingId) || ((blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId))" :loading="saving" @click="save" />
       </div>
     </footer>
   </div>
