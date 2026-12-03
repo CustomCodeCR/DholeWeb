@@ -1,4 +1,5 @@
 import { watch, onMounted, onBeforeUnmount } from 'vue'
+import { readCachedProfile, writeCachedProfile, invalidateCachedProfile, readCachedProfileImage, writeCachedProfileImage } from '@/core/utils/userProfileCache'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useThemeStore } from '@/core/stores/themeStore'
 import { useLocale } from '@/core/stores/locale'
@@ -7,7 +8,7 @@ import { useAvatarAppearanceStore } from '@/core/stores/avatarAppearanceStore'
 import { useAvatarMascotStore } from '@/core/stores/avatarMascotStore'
 import { useBrandingStore } from '@/core/stores/brandingStore'
 import { blobDataUrl, currentProfileIdentity, flushProfileQueue, profileEpoch, profileHasPending,
-  profileWorkspace, queueProfileSection, readProfileImage, readUserProfile, resetProfileQueue } from '@/core/services/userProfileService'
+  profileWorkspace, queueProfileSection, readProfileImage, readUserProfile, resetProfileQueue, type UserProfileSnapshot, type ProfileImageKind } from '@/core/services/userProfileService'
 
 /** REST is authoritative; realtime sends only an invalidation. Never apply a response across sessions. */
 export function useUserProfileSync(enabled: () => boolean) {
@@ -22,16 +23,36 @@ export function useUserProfileSync(enabled: () => boolean) {
   let revision = -1, avatarVersion = -1, mascotVersion = -1, backgroundVersion = -1
   let loadGeneration = 0
   let warned = false
-  async function reload() {
+  let refreshRequested = false
+  let running = false
+  let connectedOnce = false
+  async function image(identity: string, kind: ProfileImageKind, version: number, exists: boolean, cacheOnly: boolean) {
+    if (!exists) return null
+    const cached = await readCachedProfileImage(identity, kind, version)
+    if (cached) return cached
+    if (cacheOnly) return undefined
+    const blob = await readProfileImage(kind)
+    if (currentProfileIdentity() === identity) await writeCachedProfileImage(identity, kind, version, blob)
+    return blob
+  }
+  async function reload(force = false) {
+    if (force) refreshRequested = true
+    if (running) return
+    const requested = refreshRequested
     const identity = currentProfileIdentity()
     if (!enabled() || !identity || current !== identity || profileHasPending()) return
+    refreshRequested = false
+    running = true
     const generation = ++loadGeneration
     const epoch = profileEpoch()
     try {
-      const snapshot = await readUserProfile()
+      const cached = readCachedProfile(identity)
+      const cacheOnly = !requested && !!cached
+      if (cacheOnly && cached.dirty) refreshRequested = true
+      const snapshot: UserProfileSnapshot = cacheOnly ? cached.snapshot : await readUserProfile()
       if (currentProfileIdentity() !== identity || generation !== loadGeneration || epoch !== profileEpoch() || profileHasPending()) return
-      if (snapshot.revision === revision) return
-      if (snapshot.revision === 0 && revision === -1) {
+      if (snapshot.revision === revision && !cacheOnly) { writeCachedProfile(identity, snapshot); return }
+      if (!cacheOnly && snapshot.revision === 0 && revision === -1) {
         // Only account-keyed avatar and mascot data migrate automatically.
         // Shared browser/tenant backgrounds and colors require an explicit user action.
         const id = auth.userId
@@ -50,12 +71,17 @@ export function useUserProfileSync(enabled: () => boolean) {
           if (hasAvatar || hasMascot || legacyPhoto) { await flushProfileQueue(); return }
         }
       }
-      const [photo, petPhoto, background] = await Promise.all([
-        snapshot.avatarVersion === avatarVersion ? undefined : snapshot.hasAvatar ? readProfileImage('avatar').then(blobDataUrl) : null,
-        snapshot.mascotVersion === mascotVersion ? undefined : snapshot.hasMascot ? readProfileImage('mascot').then(blobDataUrl) : null,
-        snapshot.backgroundVersion === backgroundVersion ? undefined : snapshot.hasBackground ? readProfileImage('background') : null,
+      const [avatarBlob, mascotBlob, background] = await Promise.all([
+        snapshot.avatarVersion === avatarVersion ? undefined : image(identity, 'avatar', snapshot.avatarVersion, snapshot.hasAvatar, cacheOnly),
+        snapshot.mascotVersion === mascotVersion ? undefined : image(identity, 'mascot', snapshot.mascotVersion, snapshot.hasMascot, cacheOnly),
+        snapshot.backgroundVersion === backgroundVersion ? undefined : image(identity, 'background', snapshot.backgroundVersion, snapshot.hasBackground, cacheOnly),
       ])
+      const photo = avatarBlob ? await blobDataUrl(avatarBlob) : avatarBlob
+      const petPhoto = mascotBlob ? await blobDataUrl(mascotBlob) : mascotBlob
       if (currentProfileIdentity() !== identity || generation !== loadGeneration || epoch !== profileEpoch() || profileHasPending()) return
+      const missing = (snapshot.hasAvatar && avatarBlob === undefined && avatarVersion !== snapshot.avatarVersion)
+        || (snapshot.hasMascot && mascotBlob === undefined && mascotVersion !== snapshot.mascotVersion)
+        || (snapshot.hasBackground && background === undefined && backgroundVersion !== snapshot.backgroundVersion)
       const prefs = snapshot.preferences
       theme.applyProfile(prefs.theme)
       locale.applyProfile(prefs.locale)
@@ -64,22 +90,37 @@ export function useUserProfileSync(enabled: () => boolean) {
       mascot.applyProfile(prefs.mascot, photo, petPhoto)
       branding.applyProfileAppearance(prefs.theme, prefs.background, background)
       profileWorkspace.value = prefs.workspace ?? {}
-      revision = snapshot.revision
-      avatarVersion = snapshot.avatarVersion
-      mascotVersion = snapshot.mascotVersion
-      backgroundVersion = snapshot.backgroundVersion
+      revision = missing ? -1 : snapshot.revision
+      if (avatarBlob !== undefined) avatarVersion = snapshot.avatarVersion
+      if (mascotBlob !== undefined) mascotVersion = snapshot.mascotVersion
+      if (background !== undefined) backgroundVersion = snapshot.backgroundVersion
+      if (!cacheOnly) {
+        writeCachedProfile(identity, snapshot)
+        for (const kind of ['avatar','mascot','background'] as const) {
+          const exists = kind === 'avatar' ? snapshot.hasAvatar : kind === 'mascot' ? snapshot.hasMascot : snapshot.hasBackground
+          if (!exists) void writeCachedProfileImage(identity, kind, 0, null)
+        }
+      }
+      if (missing) refreshRequested = true
       warned = false
     } catch {
+      if (currentProfileIdentity() === identity) refreshRequested = false
       if (currentProfileIdentity() === identity && !warned) {
         warned = true
         window.dispatchEvent(new CustomEvent('dhole:profile:load-failed'))
       }
+    } finally {
+      running = false
+      if (refreshRequested && current && !profileHasPending()) void reload(true)
+      else if (current && current !== identity) void reload()
     }
   }
   function changeIdentity() {
     const identity = enabled() ? currentProfileIdentity() : null
     if (identity === current) return
     current = identity
+    connectedOnce = false
+    refreshRequested = false
     loadGeneration++
     resetProfileQueue(identity)
     revision = avatarVersion = mascotVersion = backgroundVersion = -1
@@ -94,24 +135,39 @@ export function useUserProfileSync(enabled: () => boolean) {
     if (identity) void reload()
   }
   const stop = watch(() => [enabled(), auth.userId, auth.sessionId, auth.isAuthenticated, auth.isImpersonating], changeIdentity, { immediate: true })
-  const onReload = () => { void reload() }
-  const onOnline = () => { void flushProfileQueue().then(reload) }
-  const onVisibility = () => { if (!document.hidden) onReload() }
-  let reconciliationTimer: ReturnType<typeof setInterval> | undefined
+  const onReload = () => {
+    if (current) invalidateCachedProfile(current)
+    void reload(true)
+  }
+  const onConnected = () => {
+    // A connection may have missed changes while the app was closed or offline.
+    // Reconcile once per connection, never on a fixed polling interval.
+    if (!connectedOnce && revision === -1 && running && current && !readCachedProfile(current)) {
+      connectedOnce = true
+      return
+    }
+    connectedOnce = true
+    onReload()
+  }
+  const onOnline = () => { void flushProfileQueue().then(() => reload(true)) }
+  const onStorage = (event: StorageEvent) => {
+    if (!current || event.key !== 'dhole.auth.profile.v1:' + encodeURIComponent(current.split(':')[0])) return
+    // SignalR is the cross-device source. A newer confirmed local snapshot can
+    // hydrate another tab without a database request.
+    if (!profileHasPending() && readCachedProfile(current)?.snapshot.revision !== revision) void reload()
+  }
   onMounted(() => {
     window.addEventListener('dhole:profile:changed', onReload)
-    window.addEventListener('dhole:notification:realtime-connected', onReload)
-    reconciliationTimer = setInterval(onVisibility, 60_000)
+    window.addEventListener('dhole:notification:realtime-connected', onConnected)
     window.addEventListener('online', onOnline)
-    document.addEventListener('visibilitychange', onVisibility)
-    onReload()
+    window.addEventListener('storage', onStorage)
+    if (revision < 0 && !running) void reload()
   })
   onBeforeUnmount(() => {
     stop()
     window.removeEventListener('dhole:profile:changed', onReload)
-    window.removeEventListener('dhole:notification:realtime-connected', onReload)
-    if (reconciliationTimer !== undefined) clearInterval(reconciliationTimer)
+    window.removeEventListener('dhole:notification:realtime-connected', onConnected)
     window.removeEventListener('online', onOnline)
-    document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('storage', onStorage)
   })
 }
