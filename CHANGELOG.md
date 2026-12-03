@@ -1,3 +1,7 @@
+## [1.186.4] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH
+
+- PATCH: sincronización global con corrección de autorización al editar solicitudes existentes de Pricing. Sin cambios de interfaz ni contratos. CI/staging pendientes.
+
 ## [1.186.3] - 2026-12-02 · DH-20261202-OPERATIONS-SUMMARY-CONTROL-CENTER
 
 - PATCH: resumen operativo compacto con etapas reales, indicadores, ruta, pendientes y seguimiento comercial; detalles secundarios desplegables, permisos, acciones existentes y realtime conservados. CI y staging pendientes.
