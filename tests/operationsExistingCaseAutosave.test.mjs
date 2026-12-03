@@ -154,3 +154,14 @@ test('pending pool assignment is not reported as completed', async () => {
   assert.equal(h.routes[0].query.openingApproved,'pending')
   assert.match(h.ctx.manualSaveMessage.value,/pendiente/)
 })
+
+test('summary separates optional fields from approval authorization and exposes supervised decision', () => {
+  const panel = read('src/modules/operations/components/OperationsApertureValidationPanel.vue')
+  assert.match(panel, /reviewBlockedReason/)
+  assert.match(panel, /validator.supervisoryReview/)
+  assert.match(panel, /Aprobar y enviar a Coordinación Origen/)
+  assert.match(panel, /:disabled="!readyToApprove"/)
+  assert.match(panel, /completeness.value\?\.version \?\? props.version/)
+  assert.match(detail, /QUO · Datos por confirmar/)
+  assert.match(detail, /@approved="onApertureApproved"/)
+})

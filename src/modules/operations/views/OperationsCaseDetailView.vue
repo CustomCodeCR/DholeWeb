@@ -596,7 +596,7 @@ const commercialLabel = computed(() => {
     ? 'Recotización requerida' : comparison.value.currentReview?.status === 'REJECTED'
       ? 'Revisión rechazada · requiere atención' : 'Diferencias comerciales detectadas'
   if (commercialSeverity.value === 'YELLOW') return comparison.value.currentReview?.status === 'PENDING_PRICING' || pendingCommercialAlerts.value.length
-    ? 'Pendiente de Pricing' : 'Datos por confirmar'
+    ? 'Pendiente de Pricing' : 'QUO · Datos por confirmar'
   if (commercialSeverity.value === 'GREEN') return comparison.value.currentReview?.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'Conciliado por Pricing' : 'Sin diferencias en campos comparados'
   return 'Pendiente de comparación'
 })
@@ -1640,6 +1640,12 @@ async function leaveApprovedCase() {
   workspaceTabs.closeTab(key)
   await router.replace({ path: '/operations/cases' })
 }
+async function onApertureApproved(originAssigned: boolean) {
+  selectedTab.value = 'RESUMEN'
+  await load(true)
+  if (!record.value) { await leaveApprovedCase(); return }
+  message.value = originAssigned ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.'
+}
 async function load(quiet = Boolean(record.value)) {
   if (!caseId.value || leaving) return
   const current = ++sequence
@@ -2230,7 +2236,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         :version="record.version"
         :can-edit="canEditSummary"
         @updated="load(true)"
-        @approved="leaveApprovedCase"
+        @approved="onApertureApproved"
       />
       <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
         <template #label="{ item }">
