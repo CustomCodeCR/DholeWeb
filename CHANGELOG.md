@@ -1,3 +1,7 @@
+## [1.188.1] - 2026-12-03 · DH-20261203-OPENING-FORCE-EXPLICIT-PATCH-1881
+
+- PATCH: guardado explícito de apertura con PATCH versionado aun cuando el autoguardado haya persistido los datos. Incluye pruebas ejecutables del manejador real con API espía. Reaplicado sobre 1.188.0 para preservar perfiles Auth. CI y staging pendientes.
+
 ## [1.188.0] - 2026-12-03
 
 - Candidate: synchronize personal appearance, profile and mascot images, wallpaper, locale, shortcuts and workspace preferences through Auth; preserve DH components and add owner-session guards. Requires coordinated Auth release and staging validation.
