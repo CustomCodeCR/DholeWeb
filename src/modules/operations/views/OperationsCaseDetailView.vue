@@ -2550,7 +2550,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </DhCard>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN' ? 'space-y-4' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div class="space-y-4">
           <DhCard v-if="selectedTab === 'TRANSITO'" title="Seguimiento del embarque">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2588,11 +2588,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Datos operativos, seguimiento, carga y participantes.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Planificación, referencias, mercancía y participantes.">
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="originPlanningSaving" />
                 <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originPlanningSaving" />
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Días de tránsito estimados guardados</p><p class="text-sm font-semibold">{{ estimatedTransitLabel }}</p><p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar.</p></div>
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <DhInput v-if="originHasShippingReferences" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" :disabled="originPlanningSaving" />
                 <div v-if="record?.modalityCode === 'LCL'" class="space-y-2">
@@ -2663,7 +2664,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" :disabled="originPlanningSaving" />
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                 </div>
-                <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Días de tránsito: {{ estimatedTransitLabel }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Diferencia confirmada: {{ amountLabel(weightDifference) }} kg</p>
               </section>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : originClassificationDirty ? 'Cambio de clasificación pendiente de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
@@ -2674,21 +2675,34 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
             <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <p>ETD: {{ originPlanningBase.etd || 'Por confirmar' }}</p><p>ETA: {{ originPlanningBase.eta || 'Por confirmar' }}</p>
-              <template v-if="originHasShippingReferences"><p>PO: {{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p><p>Factura: {{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></template>
-              <p v-if="originConsolidationApplicable">Consolidado: {{ consolidationName || originPlanningBase.consolidationReference || 'Por confirmar' }}</p>
-              <template v-if="originMaritimeProfile">
-                <p>Booking: {{ originPlanningBase.bookingNumber || 'Por confirmar' }}</p>
-                <p>Confirmación: {{ originPlanningBase.bookingConfirmedDate || 'Por confirmar' }}</p>
-                <p>Shipping Order: {{ originPlanningBase.shippingOrderDate || 'Por confirmar' }}</p>
-              </template>
+              <div v-for="field in [
+                { label: 'Salida estimada (ETD)', value: originPlanningBase.etd },
+                { label: 'Llegada estimada (ETA)', value: originPlanningBase.eta },
+                { label: 'Días de tránsito estimados', value: estimatedTransitLabel },
+                ...(originHasShippingReferences ? [{ label: 'PO / referencia del cliente', value: originPlanningBase.clientPoReference || 'Sin referencia' }, { label: 'Factura', value: originPlanningBase.invoiceReference || 'Sin referencia' }] : []),
+                ...(originConsolidationApplicable ? [{ label: 'Consolidado', value: consolidationName || originPlanningBase.consolidationReference }] : []),
+                ...(originMaritimeProfile ? [{ label: 'Número de booking', value: originPlanningBase.bookingNumber }, { label: 'Fecha de confirmación de booking', value: originPlanningBase.bookingConfirmedDate }, { label: 'Fecha de Shipping Order', value: originPlanningBase.shippingOrderDate }] : [])
+              ]" :key="field.label" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
+              </div>
               <section v-for="group in originGroups" :key="group.title" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
                 <h3 class="text-sm font-bold">{{ group.title }}</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div></div>
               </section>
+              <section class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
+                <h3 class="text-sm font-bold">Peso de la mercancía</h3>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Real (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(confirmedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(weightDifference) }}</p></div>
+            </div>
+              </section>
               <section v-if="originMaritimeProfile" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
                 <h3 class="text-sm font-bold">Participantes del embarque · CRM</h3>
-                <p v-for="party in originPartyRoles" :key="party.key">{{ party.label }}: {{ originPartyLabel(party.key) }}</p>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div v-for="party in originPartyRoles" :key="party.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ party.label }}</p><p class="break-words text-sm font-semibold">{{ originPartyLabel(party.key) }}</p></div>
+                </div>
               </section>
               <section v-if="record?.modalityCode === 'FCL'" class="col-span-full space-y-2">
                 <h3 class="text-sm font-bold">Contenedores y marchamos</h3>
@@ -2700,18 +2714,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </section>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && originMaritimeProfile" title="Documentos de embarque" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
-            <div v-if="protectedDocuments?.enabled" class="space-y-2">
-              <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
-                <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
-                <DhButton v-if="canOpenOriginDocumentUpload" variant="secondary" :icon="Upload" label="Adjuntar" @click="openOriginDocumentUpload(item.code)" />
-              </div>
-              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Guarde los datos de planificación antes de adjuntar.</p>
-              <DhButton v-if="['EDITABLE', 'READ_ONLY'].includes(level('DOCUMENTACION')) && !originPlanningDirty && !weightDirty" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">El registro protegido de documentación no está disponible.</p>
-          </DhCard>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
             <div v-if="currentStage" class="space-y-3">
               <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(currentStage.status) }}</DhBadge><DhBadge variant="neutral">{{ level(selectedTab) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -2731,51 +2734,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">Esta etapa no está activa en el flujo del trámite.</p>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Peso de la mercancía" subtitle="Conserva el peso estimado y confirma el peso real independientemente.">
-            <div class="grid gap-3 sm:grid-cols-3">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Real (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(confirmedWeightKg) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(weightDifference) }}</p></div>
-            </div>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo y tránsito estimado">
-            <div v-if="originProfileCurrent" class="space-y-2">
-              <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
-              <p class="text-sm text-[var(--dh-text-muted)]">Días de tránsito estimados guardados</p>
-              <p class="font-semibold tabular-nums">{{ estimatedTransitLabel }}</p>
-              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Se recalcula al guardar las estimaciones.</p>
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus" title="Integración de naviera" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
-            <div class="space-y-2" aria-live="polite">
-              <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
-              <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
-            </div>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
-            <div v-if="currentTransition" class="space-y-3" aria-live="polite">
-              <div class="flex flex-wrap items-center gap-2">
-                <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
-                <DhBadge v-if="!currentTransition.executionEnabled" variant="neutral">Solo consulta · ejecución deshabilitada</DhBadge>
-                <DhBadge v-if="currentTransition.evaluation.ruleVersion" variant="neutral">Revisión {{ currentTransition.evaluation.ruleVersion }}</DhBadge>
-              </div>
-              <div v-for="check in currentTransition.evaluation.checks" :key="check.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
-                <div><p class="text-sm font-medium">{{ check.code }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ transitionReasonLabel(check.reason) }} · {{ check.source }}</p></div>
-                <DhBadge :variant="openingStatusVariant(transitionCheckStatus(check))">{{ openingStatusLabel(transitionCheckStatus(check)) }}</DhBadge>
-              </div>
-              <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
-              <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito. Las revisiones comerciales pendientes conservarán su estado.</p>
-                <div class="flex flex-wrap justify-end gap-2">
-                  <DhButton variant="secondary" label="Cancelar" :disabled="transferBusy" @click="transferRequest = null" />
-                  <DhButton label="Confirmar transferencia" :loading="transferBusy" :disabled="!canStartTransfer || transferBusy" @click="confirmTransfer" />
-                </div>
-              </div>
-            </div>
-            <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" title="Documentación operativa" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
             <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
@@ -2897,7 +2855,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p>
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)" title="Hitos y seguimiento" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ milestone.title }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(milestone.status) }} · {{ dateLabel(milestone.actualAtUtc || milestone.plannedAtUtc) }}</p>
@@ -2916,7 +2874,53 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
           </DhCard>
         </div>
-        <div v-if="selectedTab !== 'DOCUMENTACION'" class="space-y-4">
+        <div v-if="selectedTab !== 'DOCUMENTACION'" class="min-w-0 space-y-4">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+            <div v-if="currentTransition" class="space-y-3" aria-live="polite">
+              <div class="flex flex-wrap items-center gap-2">
+                <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
+                <DhBadge v-if="!currentTransition.executionEnabled" variant="neutral">Solo consulta · ejecución deshabilitada</DhBadge>
+                <DhBadge v-if="currentTransition.evaluation.ruleVersion" variant="neutral">Revisión {{ currentTransition.evaluation.ruleVersion }}</DhBadge>
+              </div>
+              <div v-for="check in currentTransition.evaluation.checks" :key="check.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
+                <div><p class="text-sm font-medium">{{ check.code }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ transitionReasonLabel(check.reason) }} · {{ check.source }}</p></div>
+                <DhBadge :variant="openingStatusVariant(transitionCheckStatus(check))">{{ openingStatusLabel(transitionCheckStatus(check)) }}</DhBadge>
+              </div>
+              <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
+              <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito. Las revisiones comerciales pendientes conservarán su estado.</p>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <DhButton variant="secondary" label="Cancelar" :disabled="transferBusy" @click="transferRequest = null" />
+                  <DhButton label="Confirmar transferencia" :loading="transferBusy" :disabled="!canStartTransfer || transferBusy" @click="confirmTransfer" />
+                </div>
+              </div>
+            </div>
+            <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && originMaritimeProfile" title="Documentos de embarque" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
+            <div v-if="protectedDocuments?.enabled" class="space-y-2">
+              <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
+                <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
+                <DhButton v-if="canOpenOriginDocumentUpload" variant="secondary" :icon="Upload" label="Adjuntar" @click="openOriginDocumentUpload(item.code)" />
+              </div>
+              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Guarde los datos de planificación antes de adjuntar.</p>
+              <DhButton v-if="['EDITABLE', 'READ_ONLY'].includes(level('DOCUMENTACION')) && !originPlanningDirty && !weightDirty" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">El registro protegido de documentación no está disponible.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus" title="Integración de naviera" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
+            <div class="space-y-2" aria-live="polite">
+              <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
+              <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
+            </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo" padding="sm">
+            <div v-if="originProfileCurrent" class="space-y-2">
+              <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
+          </DhCard>
           <DhCard title="Tareas del departamento">
             <div v-for="task in currentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ task.title }}</p>
@@ -2925,7 +2929,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="!currentTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas para esta etapa.</p>
           </DhCard>
-          <DhCard title="Acceso y responsabilidad">
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad">
             <p class="text-sm text-[var(--dh-text-soft)]">
               {{ level(selectedTab) === 'EDITABLE' ? 'El backend ha autorizado acciones de esta etapa para tu equipo. Las modificaciones disponibles dependen del permiso específico de cada operación.' : 'Puedes consultar esta etapa, pero no modificarla con los permisos actuales.' }}
             </p>
