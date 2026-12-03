@@ -150,7 +150,7 @@ export function useUserProfileSync(enabled: () => boolean) {
   }
   const onOnline = () => { void flushProfileQueue().then(() => reload(true)) }
   const onStorage = (event: StorageEvent) => {
-    if (!current || event.key !== 'dhole.auth.profile.v1:' + encodeURIComponent(current.split(':')[0])) return
+    if (!current || event.key !== 'dhole.auth.profile.v1:' + encodeURIComponent(current.split(':')[0] ?? current)) return
     // SignalR is the cross-device source. A newer confirmed local snapshot can
     // hydrate another tab without a database request.
     if (!profileHasPending() && readCachedProfile(current)?.snapshot.revision !== revision) void reload()

@@ -2,7 +2,7 @@ import { ClientBackgroundStorage } from '@/core/utils/clientBackgroundStorage'
 import type { UserProfileSnapshot, ProfileImageKind } from '@/core/services/userProfileService'
 
 const PREFIX = 'dhole.auth.profile.v1:'
-const ownerKey = (identity: string) => PREFIX + encodeURIComponent(identity.split(':')[0])
+const ownerKey = (identity: string) => PREFIX + encodeURIComponent(identity.split(':')[0] ?? identity)
 interface CachedProfile { snapshot: UserProfileSnapshot; dirty: boolean }
 export function readCachedProfile(identity: string): CachedProfile | null {
   try {
