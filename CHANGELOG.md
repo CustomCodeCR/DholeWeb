@@ -1,3 +1,7 @@
+## [1.186.4] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-EDIT-NO-REAUTH
+
+- PATCH: sincronización global con corrección de autorización al editar solicitudes existentes de Pricing. Sin cambios de interfaz ni contratos. CI/staging pendientes.
+
 ## [1.186.2] - 2026-12-02 · DH-20261202-SELLER-MODIFICATION-HISTORICAL-EXPIRY
 
 - PATCH: sincronizar versión global con la corrección del vencimiento histórico de solicitudes de modificación de Pricing. Sin cambios de interfaz, componentes DH ni contratos. CI y staging pendientes.
