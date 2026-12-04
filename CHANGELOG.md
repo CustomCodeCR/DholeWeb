@@ -1,3 +1,7 @@
+## [3.0.1] - 2026-12-04
+
+- PATCH: synchronize Web metadata with the Auth retry-safe signature scope migration. No frontend behavior changes. CI and staging pending.
+
 ## [3.0.0] - 2026-12-04
 
 - Use signature-specific permissions for the sidebar, route, CRUD and generation. Retired CMS permissions no longer authorize the active module.
