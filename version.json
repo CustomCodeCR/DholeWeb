@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.192.1",
-  "ecosystemVersion": "1.192.1",
-  "releaseId": "DH-20261204-PRICING-MIXED-FCL-1921",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-PRICING-MIXED-FCL-1921"
+  "version": "1.192.2",
+  "ecosystemVersion": "1.192.2",
+  "releaseId": "DH-20261204-COURIER-DASHBOARD-DNS-1922",
+  "releaseStatus": "master-candidate-ci-staging-validated",
+  "businessReleaseId": "DH-20261204-COURIER-DASHBOARD-DNS-1922"
 }

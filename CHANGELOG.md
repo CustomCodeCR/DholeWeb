@@ -1,3 +1,7 @@
+## [1.192.2] - 2026-12-04 · DH-20261204-COURIER-DASHBOARD-DNS-1922
+
+- Synchronize ecosystem metadata for staged Courier dashboard and retired DNS fix; no ERP functional changes.
+
 ## [1.192.1] - 2026-12-04 · DH-20261204-PRICING-MIXED-FCL-1921
 
 - PATCH: preserve every FCL equipment allocation and total in the seller handoff and request dashboard using the existing persisted context/form snapshots; legacy requests retain fallback. Isolated production candidate; staging and production CI gates required.
