@@ -1,3 +1,7 @@
+## [1.195.0] - 2026-12-04 · DH-20261204-UNIFIED-MONITORING-1950
+
+- Promote unified service, website and worker monitoring, personal outage/recovery alerts, and automatic refresh. Preserve unrelated production changes. Production validation pending.
+
 ## [1.193.0] - 2026-12-04 · DH-20261204-GALAGO-MONITORING-1930
 
 - MINOR: monitor Galago Courier API and Outbox worker readiness, plus GalagoWeb availability/version through the existing Gateway and DH table; distinguish an unconfigured website probe from an outage. CI/staging pending.
