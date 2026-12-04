@@ -397,3 +397,11 @@ export const OPERATIONS_SCOPES = {
   },
   realtime: { read: 'operations.realtime.read' },
 } as const
+
+export const SIGNATURE_SCOPES = {
+  view: 'content.signatures.view',
+  create: 'content.signatures.create',
+  edit: 'content.signatures.edit',
+  delete: 'content.signatures.delete',
+} as const
+

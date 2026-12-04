@@ -1,3 +1,7 @@
+## [3.0.0] - 2026-12-04
+
+- Use dedicated signature CRUD scopes in the route, sidebar, editor and generation. Retired CMS scopes no longer grant access to the signature module.
+
 ## [2.0.2] - 2026-12-04
 
 - Promote corporate signature management and runtime error-state fixes from staging.
