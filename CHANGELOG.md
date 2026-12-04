@@ -1,3 +1,7 @@
+## [1.190.2] - 2026-12-04 · DH-20261204-DEVICE-APPEARANCE-1902
+
+- PATCH: adopt GalagoWeb local profile journal and signed-out device appearance; restore saved primary color, theme and language before mount and on logout, preserve corporate Config fallback and account-private photos/background, cache pending preferences before REST, and commit IndexedDB transactions before acknowledgement. CI/staging pending.
+
 ## [1.190.1] - 2026-12-04 · DH-20261204-SESSION-LOCALSTORAGE-1901
 
 - PATCH: coordinate Auth refresh across API and Pinia, serialize same-origin tabs, preserve local credentials during transient failures, reject stale login refreshes and avoid rewriting tokens on navigation. Respect Auth's explicit domain-error codes and avoid repeating forced scope refresh on every navigation. CI/staging pending.

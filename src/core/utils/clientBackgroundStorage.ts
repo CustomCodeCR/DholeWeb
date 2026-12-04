@@ -39,7 +39,7 @@ async function runRequest<T>(
       const transaction = database.transaction(STORE_NAME, mode)
       const request = action(transaction.objectStore(STORE_NAME))
 
-      request.onsuccess = () => resolve(request.result)
+      transaction.oncomplete = () => resolve(request.result)
       request.onerror = () =>
         reject(request.error ?? new Error('No se pudo completar la operación local.'))
       transaction.onabort = () =>

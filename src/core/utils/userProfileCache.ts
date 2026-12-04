@@ -1,5 +1,7 @@
 import { ClientBackgroundStorage } from '@/core/utils/clientBackgroundStorage'
-import type { UserProfileSnapshot, ProfileImageKind } from '@/core/services/userProfileService'
+import type { UserProfileSnapshot, ProfileImageKind, ProfileSection, ProfilePatch } from '@/core/services/userProfileService'
+
+import { emptyLocalProfile, mergeLocalPreferences, readPendingProfile, rememberDeviceAppearance } from '@/core/utils/localProfilePreferences'
 
 const PREFIX = 'dhole.auth.profile.v1:'
 const ownerKey = (identity: string) => PREFIX + encodeURIComponent(identity.split(':')[0] ?? identity)
@@ -20,6 +22,20 @@ export function writeCachedProfile(identity: string, snapshot: UserProfileSnapsh
   try { localStorage.setItem(ownerKey(identity), JSON.stringify({ snapshot, dirty })) }
   catch { /* quota/private mode: REST remains authoritative */ }
 }
+export function cacheLocalProfilePatch(identity: string, section: ProfileSection, patch: ProfilePatch) {
+  const snapshot = readCachedProfile(identity)?.snapshot ?? emptyLocalProfile()
+  const preferences = mergeLocalPreferences(snapshot.preferences, { [section]: patch })
+  writeCachedProfile(identity, { ...snapshot, preferences }, true)
+  if (section === 'theme' || section === 'locale') rememberDeviceAppearance({ [section]: patch })
+}
+export function cachedProfileWithPending(identity: string) {
+  const cached = readCachedProfile(identity)
+  const pending = readPendingProfile(identity)
+  if (!cached && !Object.keys(pending).length) return null
+  const snapshot = cached?.snapshot ?? emptyLocalProfile()
+  return { snapshot: { ...snapshot, preferences: mergeLocalPreferences(snapshot.preferences, pending) },
+    dirty: !cached || cached.dirty || Object.keys(pending).length > 0 }
+}
 export function invalidateCachedProfile(identity: string) {
   const cached = readCachedProfile(identity)
   if (cached) writeCachedProfile(identity, cached.snapshot, true)
@@ -38,4 +54,15 @@ export async function writeCachedProfileImage(identity: string, kind: ProfileIma
     await ClientBackgroundStorage.save({ clientKey, blob, fileName: String(version), mimeType: blob.type,
       size: blob.size, overlayOpacity: 0, updatedAt: new Date().toISOString() })
   } catch { /* do not block UI when browser storage is unavailable */ }
+}
+
+/** A successful image mutation returns HTTP 204 without its server version.
+ * Use a provisional local version until the next canonical snapshot arrives. */
+export async function cacheLocalProfileImage(identity: string, kind: ProfileImageKind, blob: Blob | null) {
+  const provisionalVersion = -1
+  await writeCachedProfileImage(identity, kind, provisionalVersion, blob)
+  const snapshot = readCachedProfile(identity)?.snapshot ?? emptyLocalProfile()
+  const field = kind + 'Version' as 'avatarVersion' | 'mascotVersion' | 'backgroundVersion'
+  const flag = kind === 'avatar' ? 'hasAvatar' : kind === 'mascot' ? 'hasMascot' : 'hasBackground'
+  writeCachedProfile(identity, { ...snapshot, [field]: provisionalVersion, [flag]: blob !== null }, true)
 }

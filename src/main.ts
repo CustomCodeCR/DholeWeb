@@ -15,6 +15,10 @@ import { VIEW_SCOPES } from '@/core/auth/scopes'
 import { useLocale } from '@/core/stores/locale'
 import { useThemeStore } from '@/core/stores/themeStore'
 import { useBrandingStore } from '@/core/stores/brandingStore'
+import { useAuthStore } from '@/core/stores/authStore'
+import { currentProfileIdentity } from '@/core/services/userProfileService'
+import { readDeviceAppearance, rememberDeviceAppearance } from '@/core/utils/localProfilePreferences'
+import { cachedProfileWithPending } from '@/core/utils/userProfileCache'
 import { createUiTextBridge } from '@/core/i18n/uiTextBridge'
 import { installAuditNavigation } from '@/core/audit/installAuditNavigation'
 import { APP_VERSION } from '@/core/version'
@@ -166,6 +170,16 @@ const themeStore = useThemeStore()
 const brandingStore = useBrandingStore()
 themeStore.applyTheme()
 brandingStore.applyCachedOrDefault()
+const authStore = useAuthStore()
+const identity = currentProfileIdentity()
+const appearance = identity ? cachedProfileWithPending(identity)?.snapshot.preferences
+  : !authStore.isAuthenticated ? readDeviceAppearance() : undefined
+if (appearance) {
+  if (identity) rememberDeviceAppearance(appearance, true)
+  themeStore.applyProfile(appearance.theme)
+  localeStore.applyProfile(appearance.locale)
+  brandingStore.applyProfileAppearance(appearance.theme)
+}
 
 i18n.global.locale.value = localeStore.getLocale()
 const uiTextBridge = createUiTextBridge(() => localeStore.getLocale())
