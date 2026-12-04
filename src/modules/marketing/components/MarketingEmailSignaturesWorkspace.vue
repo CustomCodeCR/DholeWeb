@@ -231,8 +231,6 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventList
           <DhButton :label="tr('Copiar imagen','Copy image')" :icon="Copy" variant="secondary" :disabled="!canExport" @click="exportPng(true)" />
           <DhButton :label="tr('Descargar PNG','Download PNG')" :icon="Download" :disabled="!canExport" @click="exportPng(false)" />
         </div>
-        <p v-if="!revision || dirty" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Guarda la firma para habilitar la descarga y la copia de la imagen.', 'Save the signature to enable image download and copying.') }}</p>
-        <p class="text-xs text-[var(--dh-text-muted)]">{{ tr('Plantilla Castro Fallas 1.0.4. Los datos opcionales vacíos no se muestran.', 'Castro Fallas template 1.0.4. Empty optional data is hidden.') }}</p>
       </DhCard>
     </div>
     <template #footer>

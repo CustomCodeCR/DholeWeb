@@ -1,3 +1,7 @@
+## [3.0.4] - 2026-12-04
+
+- Remove the two redundant informational paragraphs from the email signature preview while retaining saved-revision export restrictions and the existing template.
+
 ## [3.0.3] - 2026-12-04
 
 - Wrap long job titles with vector glyph metrics, export directly at doubled pixel dimensions up to 4096 × 1378, and require a saved, unchanged revision for image copy and download. Preserve DH components, existing CRUD and realtime contracts.
