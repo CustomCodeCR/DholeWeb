@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import vm from 'node:vm'
+import ts from 'typescript'
 const root = new URL('../src/modules/marketing/signatures/', import.meta.url)
 const renderer = fs.readFileSync(new URL('signatureRenderer.ts', root), 'utf8')
 const artwork = fs.readFileSync(new URL('signatureArtwork.ts', root), 'utf8')
@@ -63,7 +65,7 @@ test('rendered DH sidebar groups signatures under Marketing with the dedicated r
 
 test('exports vector lettering directly at twice the former pixel dimensions and wraps long job titles', () => {
   assert.match(renderer, /export function signatureJobLines/)
-  assert.ok(renderer.includes('lines.length > maxLines'))
+  assert.ok(renderer.includes('maxLines = 4'))
   assert.ok(renderer.includes('310 + i * 29'))
   assert.ok(renderer.includes('renderTo(output, data)'))
   assert.ok(renderer.includes('target.width / signatureWidth'))
@@ -83,4 +85,32 @@ test('signature preview omits redundant export guidance and template metadata', 
   assert.doesNotMatch(view, /Guarda la firma para habilitar|Plantilla Castro Fallas|Save the signature to enable|Castro Fallas template/)
   assert.ok(view.includes('revision.value > 0 && !dirty.value'))
   assert.equal(view.split(':disabled="!canExport"').length - 1, 2)
+})
+
+
+test('job titles follow the mandatory word-count rule with real vector glyph metrics', () => {
+  const compile = (source, imports = {}) => {
+    const exports = {}
+    const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+    vm.runInNewContext(js, { exports, require: name => imports[name] })
+    return exports
+  }
+  const vector = compile(artwork)
+  const { signatureJobLines, glyphRun } = compile(renderer, { './signatureArtwork': vector, './signatureImages': {} })
+  for (const title of ['Gerente', 'Gerente Comercial', 'Internacionalización Extraordinariamente', '  Gerente   Comercial  ']) {
+    const result = signatureJobLines(title)
+    assert.equal(result.lines.length, 1, title)
+    assert.equal(result.lines.join(' '), title.trim().toLocaleUpperCase('es').replace(/\s+/g, ' '))
+    assert.ok(result.size > 0 && result.size <= 25)
+  }
+  for (const title of ['Jefe de TI', 'Gerente de Desarrollo', 'Gerente de Desarrollo e IA', 'Coordinador Internacional de Operaciones Logísticas y Administración de Proyectos', 'A B C D E F G H I J']) {
+    const { lines, size } = signatureJobLines(title)
+    assert.ok(lines.length >= 2 && lines.length <= 4, title)
+    assert.equal(lines.join(' '), title.toLocaleUpperCase('es'))
+    for (const line of lines) {
+      const run = glyphRun(line, 'details')
+      assert.ok((run.right - run.left) * size / run.units <= 432.000001, title)
+    }
+  }
+  assert.equal(signatureJobLines('  ').lines.length, 0)
 })
