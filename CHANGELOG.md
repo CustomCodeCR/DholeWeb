@@ -1,3 +1,7 @@
+## [3.0.6] - 2026-12-04
+
+- PATCH DH-20261204-PRICING-CLIENT-REASSIGNMENT-306: sincronizar versión global con la corrección del guardado de identidad CRM de QUO en Pricing; sin modificaciones de interfaz. CI y staging pendientes.
+
 ## [3.0.5] - 2026-12-04
 
 - Enforce a single row for job titles of one or two words and two to four balanced rows for longer titles, without splitting words. Keep preview and PNG rendering identical and preserve export restrictions.
