@@ -76,3 +76,11 @@ test('both copy and download require a confirmed saved revision with no unsaved 
   assert.equal(view.split(':disabled="!canExport"').length - 1, 2)
   assert.ok(view.includes('form.value = toForm(result); initial.value = JSON.stringify(form.value)'))
 })
+
+
+test('signature preview omits redundant export guidance and template metadata', () => {
+  const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(view, /Guarda la firma para habilitar|Plantilla Castro Fallas|Save the signature to enable|Castro Fallas template/)
+  assert.ok(view.includes('revision.value > 0 && !dirty.value'))
+  assert.equal(view.split(':disabled="!canExport"').length - 1, 2)
+})
