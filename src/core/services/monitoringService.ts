@@ -1,5 +1,6 @@
-import type { ServiceMonitorDefinition, ServiceMonitorResult } from '@/core/interfaces/monitoring'
-import { readHealthVersion, readReleaseVersions } from './monitoringVersions'
+import type { ServiceMonitorDefinition, ServiceMonitorResult, MonitoringSnapshot } from '@/core/interfaces/monitoring'
+import { callEndpoint } from '@/core/api/callEndpoint'
+import { normalizeServiceVersion, readHealthVersion, readReleaseVersions } from './monitoringVersions'
 
 const gatewayUrl = normalizeBaseUrl((import.meta.env.VITE_API_URL as string | undefined) ?? '')
 
@@ -12,7 +13,7 @@ function buildGatewayHealthUrl(service: string) {
   return gatewayUrl ? `${gatewayUrl}${path}` : path
 }
 
-export const serviceMonitors: ServiceMonitorDefinition[] = [
+const apiAndCourierMonitors: ServiceMonitorDefinition[] = [
   {
     key: 'courier',
     name: 'Galago Courier Service',
@@ -177,6 +178,32 @@ export const serviceMonitors: ServiceMonitorDefinition[] = [
   },
 ]
 
+const workerKeys = ['auth', 'crm', 'operations', 'analytics', 'config', 'auditlogs', 'pricing',
+  'dataExtraction', 'ai', 'agent', 'dynamics-connector', 'reports', 'notifications', 'storage', 'content'] as const
+export function monitorKind(key: string): 'api' | 'worker' | 'web' {
+  return key.endsWith('-workers') ? 'worker' : key === 'web' || key.endsWith('-web') ? 'web' : 'api'
+}
+export function monitorEcosystem(key: string): 'dhole' | 'galago' {
+  return ['courier', 'courier-workers', 'galago-web'].includes(key) ? 'galago' : 'dhole'
+}
+const observedOnly = (key: string) => key === 'web' || key === 'fennec-web' ||
+  (monitorKind(key) === 'worker' && key !== 'courier-workers')
+export const serviceMonitors: ServiceMonitorDefinition[] = [
+  ...apiAndCourierMonitors,
+  { key: 'web', name: 'Dhole ERP Web', description: 'Dhole ERP', descriptionKey: 'monitoring.webDescription', url: gatewayUrl + '/api/monitoring/status', critical: true },
+  { key: 'fennec-web', name: 'Fennec Web', description: 'Sitio web corporativo', descriptionKey: 'monitoring.webDescription', url: gatewayUrl + '/api/monitoring/status', critical: false },
+  ...workerKeys.map((key) => {
+    const parent = apiAndCourierMonitors.find((item) => item.key === key)!
+    return { key: key + '-workers', name: parent.name.replace(/ Service$/, '') + ' Workers',
+      description: 'Procesamiento en segundo plano.', descriptionKey: 'monitoring.workerDescription',
+      url: gatewayUrl + '/api/monitoring/status', critical: parent.critical }
+  }),
+]
+function unknownResult(service: ServiceMonitorDefinition, version: string | null, reason: string): ServiceMonitorResult {
+  return { ...service, status: 'unknown', statusCode: null, latencyMs: null, version,
+    versionSource: version ? 'registered' : 'unavailable', checkedAt: new Date().toISOString(), reason }
+}
+
 const registryUrl = gatewayUrl ? `${gatewayUrl}/api/system/versions` : '/api/system/versions'
 
 async function registeredVersions(): Promise<Record<string, string>> {
@@ -190,6 +217,7 @@ async function registeredVersions(): Promise<Record<string, string>> {
 
 export const MonitoringService = {
   async checkService(service: ServiceMonitorDefinition, registeredVersion: string | null = null): Promise<ServiceMonitorResult> {
+    if (observedOnly(service.key)) return unknownResult(service, registeredVersion, 'observer_unavailable')
     const startedAt = performance.now()
 
     try {
@@ -212,6 +240,7 @@ export const MonitoringService = {
         version: reportedVersion ?? registeredVersion,
         versionSource: reportedVersion ? 'runtime' : registeredVersion ? 'registered' : 'unavailable',
         status: response.ok ? 'online' : service.key === 'galago-web' && response.status === 424 ? 'unknown' : 'offline',
+        verification: service.key === 'courier-workers' ? 'health' : 'http',
         statusCode: response.status,
         latencyMs: Math.round(performance.now() - startedAt),
         checkedAt: new Date().toISOString(),
@@ -233,6 +262,29 @@ export const MonitoringService = {
 
   async checkAll(): Promise<ServiceMonitorResult[]> {
     const versions = await registeredVersions()
-    return Promise.all(serviceMonitors.map((service) => this.checkService(service, versions[service.key] ?? null)))
+    const gateway = serviceMonitors.find((service) => service.key === 'gateway')!
+    const gatewayResult = await this.checkService(gateway, versions[gateway.key] ?? null)
+    return Promise.all(serviceMonitors.map((service) => service.key === 'gateway' ? gatewayResult
+      : gatewayResult.status !== 'online' ? unknownResult(service, versions[service.key] ?? null, 'gateway_unavailable')
+      : this.checkService(service, versions[service.key] ?? null)))
+  },
+
+  async getOverview(): Promise<{services: ServiceMonitorResult[]; snapshot: MonitoringSnapshot | null}> {
+    let snapshot: MonitoringSnapshot | null = null
+    try {
+      const data = await callEndpoint<MonitoringSnapshot>({ method: 'GET', path: '/api/monitoring/status' })
+      if (data?.schemaVersion === 1 && data.checks && Array.isArray(data.incidents)) snapshot = data
+    } catch { /* Explicit legacy REST fallback; never invent worker state. */ }
+    if (!snapshot) return { services: await this.checkAll(), snapshot: null }
+    const versions = await registeredVersions()
+    return { snapshot, services: serviceMonitors.map((service) => {
+      const check = snapshot!.checks[service.key]
+      const registered = versions[service.key] ?? null
+      if (!check || !['online', 'offline', 'unknown'].includes(check.status))
+        return unknownResult(service, registered, 'observer_unavailable')
+      const runtime = normalizeServiceVersion(check.version)
+      return { ...service, ...check, version: runtime ?? registered,
+        versionSource: runtime ? 'runtime' : registered ? 'registered' : 'unavailable' }
+    }) }
   },
 }

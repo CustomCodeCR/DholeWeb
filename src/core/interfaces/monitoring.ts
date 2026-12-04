@@ -15,5 +15,34 @@ export interface ServiceMonitorResult extends ServiceMonitorDefinition {
   version: string | null
   versionSource: 'runtime' | 'registered' | 'unavailable'
   checkedAt: string
+  verification?: 'http' | 'process' | 'health'
+  reason?: string
+  incidentActive?: boolean
   errorMessage?: string | null
+}
+
+export interface MonitoringIncident extends Record<string, unknown> {
+  id: string
+  key: string
+  status: 'online' | 'offline'
+  at: string
+  reason?: string
+}
+export interface MonitoringSnapshot {
+  schemaVersion: number
+  checkedAt: string
+  environment: string
+  checks: Record<string, {
+    status: ServiceMonitorResult['status']
+    verification: 'http' | 'process' | 'health'
+    reason?: string
+    statusCode?: number | null
+    latencyMs?: number | null
+    version?: string | null
+    checkedAt: string
+    incidentActive?: boolean
+  }>
+  incidents: MonitoringIncident[]
+  notificationConfigured: boolean
+  pendingNotifications: number
 }

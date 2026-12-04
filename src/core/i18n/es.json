@@ -702,7 +702,7 @@
   },
   "monitoring": {
     "title": "Monitoreo de servicios",
-    "subtitle": "Estado técnico de los servicios principales. Solo visible para SuperUsuario.",
+    "subtitle": "Disponibilidad de aplicaciones web, APIs y workers de Dhole y Galago.",
     "service": "Servicio",
     "version": "Versión",
     "versionSources": {
@@ -770,6 +770,51 @@
         "name": "Galago Web (Dhole Courier)",
         "description": "Galago · Disponibilidad y versión de la aplicación web."
       }
+    },
+    "kind": "Tipo",
+    "ecosystem": "Ecosistema",
+    "total": "Componentes",
+    "totalHint": "Aplicaciones, APIs y workers registrados.",
+    "alerts": "Alertas e incidencias",
+    "lastScan": "Última comprobación del servidor",
+    "autoRefresh": "Actualización automática cada 30 s",
+    "observerOnline": "Observador activo",
+    "observerUnavailable": "Observador no disponible",
+    "alertsNotConfigured": "Los avisos fuera de esta pantalla aún no están configurados.",
+    "alertsConfigured": "Canales de notificación configurados",
+    "pendingAlerts": "Avisos en cola",
+    "noObservedIncidents": "No hay incidencias observadas en la última comprobación.",
+    "history": "Historial de caídas y recuperaciones",
+    "detail": "Detalle",
+    "downAlert": "Servicio sin conexión",
+    "recoveredAlert": "Servicio recuperado",
+    "processRunning": "Proceso activo",
+    "workerDescription": "Procesamiento en segundo plano.",
+    "webDescription": "Disponibilidad de la aplicación web.",
+    "ecosystems": {
+      "all": "Todos",
+      "dhole": "Dhole",
+      "galago": "Galago"
+    },
+    "kinds": {
+      "all": "Todos los tipos",
+      "api": "API",
+      "worker": "Worker",
+      "web": "Web",
+      "incident": "Incidencias"
+    },
+    "reasons": {
+      "process_only": "Proceso activo; salud funcional no reportada.",
+      "container_missing": "Contenedor no encontrado.",
+      "process_stopped": "Proceso detenido o reiniciando.",
+      "starting": "Comprobación de salud inicializando.",
+      "unhealthy": "Comprobación de salud fallida.",
+      "observer_unavailable": "Sin observación del servidor.",
+      "gateway_unavailable": "Gateway no disponible; estado no confirmado.",
+      "probe_unavailable": "Comprobación no disponible.",
+      "not_configured": "Comprobación no configurada.",
+      "http_failure": "Error de conexión o HTTP.",
+      "invalid_response": "Respuesta de salud o versión inválida."
     }
   },
   "pricing": {
