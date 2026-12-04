@@ -21,6 +21,13 @@ export const serviceMonitors: ServiceMonitorDefinition[] = [
     critical: true,
   },
   {
+    key: 'courier-workers',
+    name: 'Galago Courier Workers',
+    description: 'Galago · Procesamiento de eventos y publicación Outbox.',
+    url: buildGatewayHealthUrl('courier-workers'),
+    critical: true,
+  },
+  {
     key: 'galago-web',
     name: 'Galago Web (Dhole Courier)',
     description: 'Galago · Disponibilidad y versión de la aplicación web.',
