@@ -1,7 +1,7 @@
 import { artwork } from './signatureArtwork'
 import { background, phoneIcon, emailIcon } from './signatureImages'
 
-export const signatureTemplateVersion = '1.0.4'
+export const signatureTemplateVersion = '1.0.5'
 export const signatureWidth = 2048
 export const signatureHeight = 689
 export const signatureResolutions = [4096, 2048, 1600] as const
@@ -39,33 +39,46 @@ export function fitted(run: GlyphRun, max: number, size: number) {
   const width = (run.right - run.left) / run.units
   return width > 0 ? Math.min(size, max / width) : size
 }
-// Wrap using the same vector glyph metrics as the final renderer.
+// Keep one or two words on one line; three or more always use multiple lines.
 export function signatureJobLines(job: string) {
   const words = job.trim().toLocaleUpperCase('es').split(/\s+/).filter(Boolean)
-  const max = 432, maxLines = 4
-  const width = (value: string, size: number) => {
+  const max = 432, nominal = 25, maxLines = 4
+  if (!words.length) return { lines: [], size: nominal }
+  const width = (value: string) => {
     const run = glyphRun(value, 'details')
-    return (run.right - run.left) * size / run.units
+    return (run.right - run.left) * nominal / run.units
   }
-  const wrap = (size: number) => {
-    const lines: string[] = []
-    let line = ''
-    for (const word of words) {
-      const next = line ? line + ' ' + word : word
-      if (width(next, size) <= max) { line = next; continue }
-      if (line) { lines.push(line); line = '' }
-      for (const ch of word) {
-        if (line && width(line + ch, size) > max) { lines.push(line); line = '' }
-        line += ch
+  if (words.length <= 2) {
+    const line = words.join(' ')
+    return { lines: [line], size: fitted(glyphRun(line, 'details'), max, nominal) }
+  }
+  // Find the most balanced contiguous word groups for each allowed line count.
+  // Prefer fewer rows if they fit at the original type size; never split a word.
+  type Layout = { lines: string[]; widest: number }
+  const n = words.length
+  const widths = words.map((_, i) => words.slice(i).map((__, j) => width(words.slice(i, i + j + 1).join(' '))))
+  const dp: Array<Array<Layout | undefined>> = Array.from({ length: maxLines + 1 }, () => Array(n + 1).fill(undefined))
+  dp[0]![0] = { lines: [], widest: 0 }
+  let best: Layout | undefined
+  for (let count = 1; count <= Math.min(maxLines, n); count++) {
+    for (let last = count; last <= n; last++) {
+      for (let split = count - 1; split < last; split++) {
+        const previous = dp[count - 1]![split]
+        if (!previous) continue
+        const widest = Math.max(previous.widest, widths[split]![last - split - 1]!)
+        const current = dp[count]![last]
+        if (!current || widest < current.widest) {
+          dp[count]![last] = { lines: [...previous.lines, words.slice(split, last).join(' ')], widest }
+        }
       }
     }
-    if (line) lines.push(line)
-    return lines
+    if (count < 2) continue
+    const candidate = dp[count]![n]!
+    if (!best || candidate.widest < best.widest) best = candidate
+    if (candidate.widest <= max) break
   }
-  let size = 25
-  let lines = wrap(size)
-  while (lines.length > maxLines && size > 1) { size -= 1; lines = wrap(size) }
-  return { lines, size }
+  const layout = best!
+  return { lines: layout.lines, size: layout.widest > 0 ? Math.min(nominal, nominal * max / layout.widest) : nominal }
 }
 export function signatureContactGroups(data: SignatureData) {
   const phone = data.phone.trim(), ext = data.ext.trim(), alt = data.alt.trim(), email = data.email.trim()
