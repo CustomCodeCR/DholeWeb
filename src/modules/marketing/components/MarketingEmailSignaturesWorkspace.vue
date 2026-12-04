@@ -6,6 +6,7 @@ import { DhCard, DhDataTable, DhPagination, DhSearchInput, DhConfirmDialog, type
 import { DhModal } from '@/shared/components/organisms'
 import { useLocale } from '@/core/stores/locale'
 import { useAuthStore } from '@/core/stores/authStore'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { SignatureService, type SignatureRecord } from '@/modules/marketing/signatures/signatureService'
@@ -59,6 +60,14 @@ const resolutions = computed(() => [
 function toForm(row: SignatureRecord): SignatureData {
   return { name: row.name, surname: row.surname, job: row.job, email: row.email, phone: row.phone, ext: row.ext, alt: row.alt }
 }
+function signatureError(error: unknown, operation: 'list' | 'create' | 'update' | 'delete') {
+  const status = error instanceof ApiError ? error.status : undefined
+  if (status === 404 && (operation === 'list' || operation === 'create')) return tr('El servicio de firmas no tiene disponible la ruta solicitada (HTTP 404). Intenta actualizar más tarde.', 'The signature service route is unavailable (HTTP 404). Try refreshing later.')
+  if (status === 409) return tr('La firma cambió en otra sesión. Actualiza el registro antes de guardar.', 'The signature changed in another session. Refresh the record before saving.')
+  if (status === 401 || status === 403) return tr('No tienes autorización para esta operación.', 'You are not authorized for this operation.')
+  if (status === undefined || status >= 500) return tr('No se pudo conectar con el servicio de firmas. Los cambios no se han confirmado.', 'Could not connect to the signature service. Changes have not been confirmed.')
+  return tr('No se pudo completar la operación de firmas.', 'Could not complete the signature operation.')
+}
 async function load() {
   const sequence = ++listSequence
   if (!canView.value) { rows.value = []; total.value = 0; return }
@@ -71,8 +80,8 @@ async function load() {
   } catch (error) {
     if (sequence !== listSequence) return
     rows.value = []; total.value = 0
-    listError.value = tr('No se pudieron cargar las firmas.', 'Could not load signatures.')
-    toast.backendError(error, listError.value)
+    listError.value = signatureError(error, 'list')
+    toast.error(tr('Error al consultar firmas','Could not load signatures'), listError.value)
   } finally { if (sequence === listSequence) loading.value = false }
 }
 function start(row?: SignatureRecord) {
@@ -120,17 +129,19 @@ async function save() {
     toast.success(tr('Firma guardada.', 'Signature saved.'))
     await load()
   } catch (error) {
-    formError.value = tr('No se guardó la firma. Verifica los datos o si otro usuario la modificó.', 'Signature was not saved. Check the data or whether another user edited it.')
-    toast.backendError(error, formError.value)
+    formError.value = signatureError(error, revision.value ? 'update' : 'create')
+    toast.error(tr('No se guardó la firma','Signature not saved'), formError.value)
   } finally { saving.value = false }
 }
 async function deleteSignature() {
   const row = pendingDelete.value
   if (!row || !canDelete.value) return
-  await SignatureService.remove(row.id, row.revision)
-  pendingDelete.value = null
-  toast.success(tr('Firma eliminada.', 'Signature deleted.'))
-  await load()
+  try {
+    await SignatureService.remove(row.id, row.revision)
+    pendingDelete.value = null
+    toast.success(tr('Firma eliminada.', 'Signature deleted.'))
+    await load()
+  } catch (error) { toast.error(tr('No se eliminó la firma','Signature not deleted'), signatureError(error, 'delete')) }
 }
 watch(canvas, async (element) => {
   const sequence = ++canvasSequence
@@ -192,7 +203,7 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventList
       <DhButton v-if="canCreate" :label="tr('Nueva firma','New signature')" :icon="Plus" @click="start()" />
     </DhCard>
     <p v-if="listError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ listError }}</p>
-    <DhDataTable :columns="columns" :rows="rows" :loading="loading" :empty-text="tr('No hay firmas guardadas.', 'No saved signatures.')" @row-click="start">
+    <DhDataTable v-if="!listError" :columns="columns" :rows="rows" :loading="loading" :empty-text="tr('No hay firmas guardadas.', 'No saved signatures.')" @row-click="start">
       <template #cell-name="{ row }">{{ [row.name,row.surname].filter(Boolean).join(' ') }}</template>
       <template #cell-actions="{ row }">
         <div class="flex flex-wrap gap-2">
@@ -201,7 +212,7 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventList
         </div>
       </template>
     </DhDataTable>
-    <DhPagination v-model:page="page" :page-size="pageSize" :total="total" @update:page-size="value => { page = 1; pageSize = value }" />
+    <DhPagination v-if="!listError" v-model:page="page" :page-size="pageSize" :total="total" @update:page-size="value => { page = 1; pageSize = value }" />
   </div>
   <DhModal :open="open && canView" :title="revision ? tr('Firma del colaborador','Employee signature') : tr('Nueva firma','New signature')" size="xl" @close="close">
     <div class="grid gap-5 lg:grid-cols-2">

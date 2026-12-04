@@ -769,6 +769,10 @@
       "galagoWeb": {
         "name": "Galago Web (Dhole Courier)",
         "description": "Galago · Website availability and version."
+      },
+      "content": {
+        "name": "Content Service · Signatures",
+        "description": "Corporate email signature management and generation."
       }
     },
     "kind": "Type",
