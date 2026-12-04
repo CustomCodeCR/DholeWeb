@@ -36,3 +36,21 @@ test('historical no-effect evidence is scoped and never enables historical recov
   assert.match(source, /async function recoverRejected\(issue: QuoteIssue\) \{[\s\S]*?issue\.retryBlockReason/)
   assert.match(source, /!noEffectEvidenceConfirmed\.value\[issueKey\(issue\)\]/)
 })
+
+
+test('historical closure is separate from successful delivery and never enqueues automatically', () => {
+  const guard = source.match(/function canCloseHistoricalNoEffect\(issue: QuoteIssue\): boolean \{([\s\S]*?)\n\}/)?.[1]
+  assert.ok(guard)
+  const issue = { rateId: 'r', revisionNumber: 2, currentRateStatus: 'AcceptedByClient', status: 'NeedsAttention' }
+  const ledger = { rateId: 'r', revisionNumber: 2, noPostExecuted: true, header: { status: 'reconciled', manuallyConfirmedNotApplied: true, recordId: null }, total: { status: 'not_sent', recordId: null } }
+  const allowed = (i, l, historical = true) => new Function('issue','ledgerByRate','issueKey','isHistoricalIssue','isAdministrator',guard)(i,{value:{key:l}},()=> 'key',()=>historical,{value:true})
+  assert.equal(allowed(issue,ledger),true)
+  assert.equal(allowed(issue,ledger,false),false)
+  assert.equal(allowed(issue,{...ledger,revisionNumber:3}),false)
+  assert.equal(allowed(issue,{...ledger,header:{...ledger.header,manuallyConfirmedNotApplied:false}}),false)
+  assert.equal(allowed(issue,{...ledger,total:{status:'succeeded',recordId:'x'}}),false)
+  const handler = source.match(/async function closeHistoricalNoEffect\(issue: QuoteIssue\) \{([\s\S]*?)\n\}/)?.[1]
+  assert.ok(handler)
+  assert.match(handler,/close-superseded-revision/)
+  assert.doesNotMatch(handler,/enqueueAccepted\(|\/retry|recoverRejected\(/)
+})
