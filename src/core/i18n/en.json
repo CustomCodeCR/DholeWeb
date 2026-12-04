@@ -726,6 +726,18 @@
       "hermes": {
         "name": "Hermes Agent",
         "description": "Web automation engine used by DHOLE ERP Agent."
+      },
+      "courier": {
+        "name": "Galago Courier Service",
+        "description": "Galago · Locker and courier operations API."
+      },
+      "courierWorkers": {
+        "name": "Galago Courier Workers",
+        "description": "Galago · Event processing and Outbox publishing."
+      },
+      "galagoWeb": {
+        "name": "Galago Web (Dhole Courier)",
+        "description": "Galago · Website availability and version."
       }
     }
   },

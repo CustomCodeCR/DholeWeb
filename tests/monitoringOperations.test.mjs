@@ -12,3 +12,10 @@ test('Monitoring differentiates actual version from release manifest fallback', 
   assert.match(file, /versions\[service\.key\]/)
   assert.match(file, /versionSource:\s*reportedVersion\s*\?\s*'runtime'\s*:\s*registeredVersion\s*\?\s*'registered'/)
 })
+
+test('Galago API and web are monitored independently through Gateway', () => {
+  assert.match(file, /key:\s*'courier'[\s\S]*?url:\s*buildGatewayHealthUrl\('courier'\)/)
+  assert.match(file, /key:\s*'courier-workers'[\s\S]*?url:\s*buildGatewayHealthUrl\('courier-workers'\)/)
+  assert.match(file, /key:\s*'galago-web'[\s\S]*?url:\s*buildGatewayHealthUrl\('galago-web'\)/)
+  assert.match(file, /response\.status === 424 \? 'unknown'/)
+})
