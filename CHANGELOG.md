@@ -1,3 +1,8 @@
+## [1.189.1] - 2026-12-03 · DH-20261204-DYNAMICS-HISTORICAL-CLOSE-DB-1891
+
+- PATCH: sincronización SemVer con DholeSystem por el cierre histórico de Dynamics en Pricing 1.35.37; conserva el release Courier y no cambia la interfaz.
+
+
 ## [1.188.8] - 2026-12-03 · DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888
 
 - PATCH: cierre administrativo de revisión histórica no aplicada, con prueba del servidor y seguimiento de revisión vigente; sin reenvío ni encolado automático. Estado Superseded distinto de venta completada. CI y staging pendientes.
