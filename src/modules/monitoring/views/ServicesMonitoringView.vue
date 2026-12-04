@@ -144,7 +144,7 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
         </div>
         <h2 class="mt-3 text-3xl font-black text-[var(--dh-text)]">{{ offlineCount }}</h2>
         <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.offlineHint') }}</p>
-        <p v-if="unknownCount" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.statuses.unknown') }}: {{ unknownCount }}</p>
+        <p v-if="unknownCount" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.notVerified') }}: {{ unknownCount }}</p>
       </article>
 
       <article class="dh-glass dh-liquid rounded-[32px] p-5">
@@ -200,14 +200,14 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
 
         <template #cell-status="{ row }">
           <div class="flex flex-col items-center gap-1">
-            <DhBadge :label="row.status === 'online' && row.verification === 'process' ? t('monitoring.processRunning') : t('monitoring.statuses.' + row.status)" :variant="row.status === 'online' && row.verification === 'process' ? 'neutral' : statusVariant(row.status)" />
+            <DhBadge :label="row.status === 'online' && row.verification === 'process' ? t('monitoring.processRunning') : row.status === 'unknown' ? t(row.reason === 'not_configured' ? 'monitoring.notConfigured' : 'monitoring.notVerified') : t('monitoring.statuses.' + row.status)" :variant="row.status === 'online' && row.verification === 'process' ? 'neutral' : statusVariant(row.status)" />
             <span v-if="row.reason" class="text-xs text-[var(--dh-text-muted)]">{{ t('monitoring.reasons.' + row.reason) }}</span>
           </div>
         </template>
 
         <template #cell-latencyMs="{ value }">{{ value == null ? '—' : value + ' ms' }}</template>
         <template #cell-statusCode="{ value }">{{ value ?? '—' }}</template>
-        <template #cell-checkedAt="{ value }">{{ formatDate(String(value)) }}</template>
+        <template #cell-checkedAt="{ value }">{{ formatDate(value ? String(value) : null) }}</template>
         <template #cell-url="{ value }"><span class="line-clamp-1 max-w-sm">{{ value }}</span></template>
       </DhDataTable>
     </section>
