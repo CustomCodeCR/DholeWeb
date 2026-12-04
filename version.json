@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.195.2",
-  "ecosystemVersion": "1.195.2",
-  "releaseId": "DH-20261204-PRICING-FCA-PICKUP-1952",
+  "version": "1.195.3",
+  "ecosystemVersion": "1.195.3",
+  "releaseId": "DH-20261204-MONITORING-PANGOLIN-1953",
   "releaseStatus": "master-candidate-ci-pending",
-  "businessReleaseId": "DH-20261204-PRICING-FCA-PICKUP-1952"
+  "businessReleaseId": "DH-20261204-MONITORING-PANGOLIN-1953"
 }
