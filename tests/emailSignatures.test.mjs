@@ -18,3 +18,11 @@ test('omits missing contact groups and centers remaining data', () => {
   assert.match(renderer, /if \(email\)/)
   assert.match(renderer, /526 - total \/ 2/)
 })
+
+test('only the signature workspace is mounted in the retired marketing view', () => {
+  const view = fs.readFileSync(new URL('../src/modules/marketing/views/MarketingView.vue', import.meta.url), 'utf8')
+  assert.match(view, /<MarketingEmailSignaturesWorkspace/)
+  assert.doesNotMatch(view, /MarketingVisualEditor|MarketingContentWorkspace|MarketingResourceTab/)
+  const routes = fs.readFileSync(new URL('../src/core/router/index.ts', import.meta.url), 'utf8')
+  assert.match(routes, /path: 'email-signatures'/)
+})

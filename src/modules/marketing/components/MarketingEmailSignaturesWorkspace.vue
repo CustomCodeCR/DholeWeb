@@ -174,7 +174,7 @@ watch(canView, allowed => {
   else void load()
 })
 function reconcile() { if (!open.value) void load() }
-useRealtimeListRefresh({ prefixes: ['/api/content'], refresh: load, isEditing: () => open.value || pendingDelete.value !== null })
+useRealtimeListRefresh({ prefixes: ['/api/content/email-signatures'], refresh: load, isEditing: () => open.value || pendingDelete.value !== null })
 onMounted(() => { void load(); window.addEventListener('online', reconcile); window.addEventListener('focus', reconcile) })
 onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventListener('online', reconcile); window.removeEventListener('focus', reconcile) })
 </script>
@@ -231,7 +231,7 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventList
   <DhModal :open="!!pendingDelete && canDelete" :title="tr('Eliminar firma','Delete signature')" size="sm" @close="pendingDelete = null">
     <DhConfirmDialog :title="tr('Eliminar registro','Delete record')" :message="tr('La firma dejará de aparecer en el directorio.', 'The signature will no longer appear in the directory.')" danger :on-confirm="deleteSignature" :on-cancel="() => pendingDelete = null" />
   </DhModal>
-  <DhModal :open="discard" :title="tr('Cambios sin guardar','Unsaved changes')" size="sm" @close="discard = false">
+  <DhModal priority :open="discard" :title="tr('Cambios sin guardar','Unsaved changes')" size="sm" @close="discard = false">
     <DhConfirmDialog :title="tr('Descartar cambios','Discard changes')" :message="tr('Los cambios no guardados se perderán.', 'Unsaved changes will be lost.')" danger :on-confirm="discardChanges" :on-cancel="() => discard = false" />
   </DhModal>
 </template>

@@ -77,6 +77,13 @@ export const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
+          path: 'email-signatures',
+          name: 'email-signatures',
+          component: () => import('@/modules/marketing/views/MarketingView.vue'),
+          meta: { tabTitleKey: 'sidebar.emailSignatures', closable: true, requiredScope: 'cms.view' },
+        },
+        { path: 'marketing', redirect: { name: 'email-signatures' } },
+        {
           path: 'integrations/third-party',
           name: 'third-party-apis',
           component: () => import('@/modules/integrations/views/ThirdPartyApisView.vue'),

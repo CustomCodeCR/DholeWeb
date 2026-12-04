@@ -137,6 +137,7 @@
   "sidebar": {
     "dynamics": "Dynamics 365",
     "dashboard": "Dashboard",
+    "emailSignatures": "Firmas de correo",
     "security": "Seguridad",
     "users": "Usuarios",
     "roles": "Roles",
