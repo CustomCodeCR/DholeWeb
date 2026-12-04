@@ -1,6 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
+import { useAuthStore } from '@/core/stores/authStore'
+import { resolveAppearancePrimaryColor } from '@/core/utils/localProfilePreferences'
 import { ClientBrandingService } from '@/core/services/clientBrandingService'
 import { ClientBackgroundStorage } from '@/core/utils/clientBackgroundStorage'
 import { currentProfileIdentity, deleteProfileImage, readProfileImage, readUserProfile, saveProfileSection, uploadProfileImage, type ProfilePatch } from '@/core/services/userProfileService'
@@ -212,16 +214,20 @@ export const useBrandingStore = defineStore('branding', () => {
     applyBackgroundCss(localBackgroundUrl.value, localBackgroundOverlayOpacity.value)
   }
 
+  function effectivePrimaryColor(base: ClientBrandingSettings): string {
+    return resolveAppearancePrimaryColor(base.primaryColor, personalColor, useAuthStore().isAuthenticated)
+  }
+
   function applyCachedOrDefault() {
     const currentKey = clientKey.value
     const cached = readCachedSettings(currentKey)
     corporateSettings = cached ?? normalizeSettings(DEFAULT_CLIENT_BRANDING, currentKey)
-    apply({ ...corporateSettings, primaryColor: personalColor ?? corporateSettings.primaryColor })
+    apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
   }
 
   function applyProfileAppearance(theme: ProfilePatch = {}, background: ProfilePatch = {}, blob?: Blob | null) {
     personalColor = typeof theme.primaryColor === 'string' && isHexColor(theme.primaryColor) ? normalizeHexColor(theme.primaryColor) : null
-    apply({ ...corporateSettings, primaryColor: personalColor ?? corporateSettings.primaryColor })
+    apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
     const opacity = typeof background.overlayOpacity === 'number' ? clamp(background.overlayOpacity, 0, 0.95) : Number(DEFAULT_CLIENT_BRANDING.backgroundOverlayOpacity ?? 0.5)
     if (blob === null) clearBackgroundState()
     else if (blob !== undefined) setBackgroundFromBlob(blob, {
@@ -238,7 +244,7 @@ export const useBrandingStore = defineStore('branding', () => {
   function resetProfileAppearance() {
     personalColor = null
     clearBackgroundState()
-    apply(corporateSettings)
+    apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
   }
 
   async function loadLocalBackground() {
@@ -272,7 +278,7 @@ export const useBrandingStore = defineStore('branding', () => {
 
     if (cached) {
       corporateSettings = cached
-      apply({ ...cached, primaryColor: personalColor ?? cached.primaryColor })
+      apply({ ...cached, primaryColor: effectivePrimaryColor(cached) })
     }
 
     loading.value = true
@@ -284,13 +290,13 @@ export const useBrandingStore = defineStore('branding', () => {
 
       writeCachedSettings(currentKey, normalized)
       corporateSettings = normalized
-      apply({ ...normalized, primaryColor: personalColor ?? normalized.primaryColor })
+      apply({ ...normalized, primaryColor: effectivePrimaryColor(normalized) })
       return settings.value
     } catch {
       lastLoadFailed.value = true
       const fallback = cached ?? normalizeSettings(DEFAULT_CLIENT_BRANDING, currentKey)
       corporateSettings = fallback
-      apply({ ...fallback, primaryColor: personalColor ?? fallback.primaryColor })
+      apply({ ...fallback, primaryColor: effectivePrimaryColor(fallback) })
       return settings.value
     } finally {
       loading.value = false
@@ -346,6 +352,13 @@ export const useBrandingStore = defineStore('branding', () => {
     const color = normalizeHexColor(input.primaryColor)
     saving.value = true
     lastSaveSynced.value = null
+    if (!identity) {
+      saving.value = false
+      lastSaveSynced.value = false
+      return { synced: false, settings: settings.value, error: new Error('No active profile session') }
+    }
+    personalColor = color
+    apply({ ...corporateSettings, primaryColor: color })
     try {
       await saveProfileSection('theme', { primaryColor: color })
       if (currentProfileIdentity() !== identity) throw new Error('Profile session changed')
@@ -354,7 +367,7 @@ export const useBrandingStore = defineStore('branding', () => {
       lastSaveSynced.value = true
       return { synced: true, settings: settings.value }
     } catch (error) {
-      if (currentProfileIdentity() === identity) apply({ ...corporateSettings, primaryColor: personalColor ?? corporateSettings.primaryColor })
+      if (currentProfileIdentity() === identity) apply({ ...corporateSettings, primaryColor: effectivePrimaryColor(corporateSettings) })
       lastSaveSynced.value = false
       return { synced: false, settings: settings.value, error }
     } finally { saving.value = false }
