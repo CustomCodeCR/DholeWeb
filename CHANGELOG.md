@@ -1,3 +1,7 @@
+## [1.190.1] - 2026-12-04 · DH-20261204-SESSION-LOCALSTORAGE-1901
+
+- PATCH: coordinate Auth refresh across API and Pinia, serialize same-origin tabs, preserve local credentials during transient failures, reject stale login refreshes and avoid rewriting tokens on navigation. CI/staging pending.
+
 ## [1.190.0] - 2026-12-04 · DH-20261204-COURIER-REALTIME-1900
 
 - Synchronize global release metadata for the Courier realtime integration. Preserve concurrent Dynamics changes and all existing DH UI. CI/staging pending.

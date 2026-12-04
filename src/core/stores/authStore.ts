@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { AuthService } from '@/core/services/authService'
+import { refreshStoredSession } from '@/core/api/fetchConfig'
 import {
   clearTransientAccessToken,
   restoreTransientImpersonation,
@@ -505,21 +506,19 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
 
-    if (!refreshToken.value || isRefreshTokenExpired()) {
-      clearSession()
-      return false
-    }
-
+    const expectedSessionId = sessionId.value
     try {
-      const response = await AuthService.refreshToken({
-        refreshToken: refreshToken.value,
-      })
-
-      setSession(response)
-
-      return true
+      const refreshed = await refreshStoredSession(accessToken.value, expectedSessionId)
+      if (!isImpersonating.value && sessionId.value === expectedSessionId) {
+        if (refreshed && readStringFromStorage(STORAGE_KEYS.sessionId) === expectedSessionId) {
+          restorePersistedSession()
+          return true
+        }
+        if (!readStringFromStorage(STORAGE_KEYS.sessionId)) clearSession()
+      }
+      return false
     } catch {
-      clearSession()
+      // Offline/5xx is not logout. Keep the refresh token for the next attempt.
       return false
     }
   }
@@ -568,6 +567,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function initialize() {
+    if (!isImpersonating.value && (
+      accessToken.value !== readStringFromStorage(STORAGE_KEYS.accessToken) ||
+      refreshToken.value !== readStringFromStorage(STORAGE_KEYS.refreshToken) ||
+      sessionId.value !== readStringFromStorage(STORAGE_KEYS.sessionId)
+    )) restorePersistedSession()
     if (!accessToken.value) {
       return
     }
@@ -611,7 +615,7 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
 
-    persistSession()
+    // Do not rewrite credentials on navigation: another tab may have rotated them.
   }
 
   function hasRole(role: string): boolean {
