@@ -1,3 +1,7 @@
+## [1.190.0] - 2026-12-04 · DH-20261204-COURIER-REALTIME-1900
+
+- Synchronize global release metadata for the Courier realtime integration. Preserve concurrent Dynamics changes and all existing DH UI. CI/staging pending.
+
 ## [1.189.1] - 2026-12-03 · DH-20261204-DYNAMICS-HISTORICAL-CLOSE-DB-1891
 
 - PATCH: sincronización SemVer con DholeSystem por el cierre histórico de Dynamics en Pricing 1.35.37; conserva el release Courier y no cambia la interfaz.
