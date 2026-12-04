@@ -616,7 +616,8 @@ function mapOwnLines(calculation: OwnLclQuoteCalculationDto, unlistedOrigin = fa
       applyDestinationTax: false,
       destinationTaxRate: 0,
     }
-  })
+  }).filter((line) => String(props.incotermCode ?? '').trim().toUpperCase() !== 'FCA'
+    || !/^(recolecta|pick\\s*up)\\b/i.test(line.name))
 }
 
 async function chooseOwn(row: OwnLclConsolidationDto) {

@@ -6399,6 +6399,10 @@ async function saveRate() {
     toastStore.warning('Revisión ya guardada', 'Use Enviar revisión al vendedor sin volver a guardar la QUO.')
     return
   }
+  if (!props.viewOnly && selectedIncotermCode.value === 'FCA' && shipmentModeForApi.value === 'Lcl') {
+    // Drop only the erroneous automatic matrix pickup, not independent manual charges.
+    rateLines.value = rateLines.value.filter(line => !String(line.notes ?? '').includes('LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA'))
+  }
   if (!validateRequiredFields() || !validateWizardReferences()) return
   // Los POL sin matriz propia utilizan la tarifa Guangzhou más alta,
   // pero la recolecta Wuhan → Shanghai siempre debe ser real y editable en Pantalla 7.
@@ -6407,7 +6411,7 @@ async function saveRate() {
     String(line.notes ?? '').includes('LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA')
     && (!line.included || number(line.costAmount) <= 0 || number(line.saleAmount) <= 0),
   )
-  if (shipmentModeForApi.value === 'Lcl' && missingLclOriginPickup) {
+  if (shipmentModeForApi.value === 'Lcl' && selectedIncotermCode.value !== 'FCA' && missingLclOriginPickup) {
     step.value = 7
     toastStore.warning(
       'Recolecta de origen pendiente',

@@ -564,3 +564,77 @@ test('saved-quote wizards forbid automatic cost-catalog merges', () => {
     assert.match(wizard.slice(start, end), /if \(props\.rateId\) return/)
   }
 })
+
+test('FCA Wuhan quote refresh rejects stale automatic pickup even if legacy API returns it', async () => {
+  const { env, events, runRefresh } = refreshHarness([], true)
+  const id = '11111111-1111-4111-8111-111111111111'
+  const matrix = 'LCL PROPIO · ConsolidadoId: ' + id + ' · Consolidado: #56'
+  const pickupNotes = matrix + ' · LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA'
+  env.selectedIncotermCode.value = 'FCA'
+  env.selectedOrigin.value = { name: 'Wuhan, China', code: 'POL-2026-099' }
+  env.editingRate.value = {
+    polName: 'Wuhan, China', polCode: 'POL-2026-099',
+    chargeableQuantity: 1,
+  }
+  env.lclRequestedCbm.value = 1
+  env.lclChargeableCbm.value = 1
+  env.lclCargoLines.value = []
+  env.lclSelectedSource.value = {
+    kind: 'Own', id, requestedCbm: 1, currencyId: 'USD',
+    currencyName: 'USD', currencyCode: 'USD', lines: [],
+  }
+  env.rateLines.value = [
+    { key: 'existing:F', detailId: 'F', name: 'Flete internacional',
+      costDetailType: 'Freight', section: 'international_freight',
+      chargeBasis: 'PerChargeableCbm', notes: matrix, costAmount: 238.38, saleAmount: 244.07 },
+    { key: 'existing:C', detailId: 'C', name: 'CFS', costDetailType: 'OriginCharge',
+      section: 'origin_charges', chargeBasis: 'PerCbm', notes: matrix,
+      costAmount: 8, saleAmount: 8 },
+    { key: 'existing:P', detailId: 'P', name: 'Recolecta Wuhan, China → Shanghai, China',
+      costDetailType: 'OriginCharge', section: 'pickup_origin',
+      chargeBasis: 'PerShipment', notes: pickupNotes, costAmount: 250, saleAmount: 255 },
+    { key: 'existing:EXTRA', detailId: 'EXTRA', name: 'Manejos',
+      costDetailType: 'DestinationCharge', section: 'destination_charges',
+      chargeBasis: 'PerShipment', notes: null, costAmount: 0, saleAmount: 55 },
+    { key: 'existing:GEN', detailId: 'GEN', name: 'Cargos en Origen',
+      costDetailType: 'OriginCharge', section: 'origin_charges',
+      chargeBasis: 'PerShipment', notes: null, costAmount: 0, saleAmount: 0 },
+  ]
+  let request: Record<string, any> | null = null
+  env.OwnLclConsolidationService.calculate = async (_id: string, data: Record<string, any>) => {
+    request = data
+    return {
+      consolidationId: id, consolidationNumber: 56, matrixVersion: 'matrix-56',
+      lines: [
+        { name: 'Flete internacional', chargeBasis: 'CBM', quantity: 1,
+          costUnit: 238.38, saleUnit: 244.07, costTotal: 238.38, saleTotal: 244.07 },
+        { name: 'CFS', chargeBasis: 'CBM', quantity: 1,
+          costUnit: 8, saleUnit: 8, costTotal: 8, saleTotal: 8 },
+        { name: 'Recolecta WUHAN → Shanghai, China', chargeBasis: 'Flat', quantity: 1,
+          costUnit: data.pickupCost, saleUnit: data.pickupSale,
+          costTotal: data.pickupCost, saleTotal: data.pickupSale },
+        { name: 'Manejos', chargeBasis: 'HBL', quantity: 1,
+          costUnit: 25, saleUnit: 55, costTotal: 25, saleTotal: 55 },
+      ],
+      totalCost: 521.38, finalSale: 562.07, profitAmount: 40.69,
+      profitPerCbm: 40.69, profitPercentage: 7.24, meetsMinimumMargin: true,
+    }
+  }
+  await runRefresh()
+  assert.ok(request, 'the quotation should reach Pricing for recalculation')
+  assert.equal(request!.polCode, 'Wuhan, China')
+  assert.equal(request!.useShanghaiPickupFallback, true)
+  assert.equal(request!.pickupCost, 0)
+  assert.equal(request!.pickupSale, 0)
+  assert.deepEqual(Array.from(env.rateLines.value, (line: any) => line.name), [
+    'Flete internacional', 'CFS', 'Manejos',
+  ])
+  assert.equal(env.rateLines.value[1].chargeBasis, 'PerChargeableCbm')
+  assert.equal(env.rateLines.value[1].detailId, 'C', 'legacy CFS ID must survive basis migration')
+  assert.equal(env.rateLines.value.some((line: any) => line.detailId === 'P'), false)
+  assert.equal(env.rateLines.value[2].costAmount, 25)
+  assert.equal(env.rateLines.value[2].saleAmount, 55)
+  assert.equal(env.rateLines.value.some((line: any) => line.detailId === 'EXTRA'), false)
+  assert.ok(events.includes('saved'))
+})
+

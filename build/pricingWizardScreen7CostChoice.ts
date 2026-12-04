@@ -314,7 +314,7 @@ async function screen7RefreshOwnLclMatrix(previous: RateLine[]) {
   if (!consolidationId) {
     throw new Error('La tarifa no contiene un identificador de consolidado propio. No se modificaron sus líneas.')
   }
-  const savedShanghaiPickup = previous.find((line) =>
+  const savedShanghaiPickup = selectedIncotermCode.value === 'FCA' ? undefined : previous.find((line) =>
     /LCL ORIGEN SIN TARIFA/i.test(String(line.notes ?? ''))
       && /recolecta|pickup/i.test(normalizeCatalogValue(line.name)))
   const destinationCode = screen7OwnLclDestinationCode()
@@ -388,7 +388,7 @@ async function screen7RefreshOwnLclMatrix(previous: RateLine[]) {
     if (screen7OwnLclMatrixMarker(historic) && !existingMatrix.some(line => line.detailId === detail.id)) existingMatrix.push(historic)
   }
   const used = new Set<number>()
-  const fresh: RateLine[] = calculation.lines.map((item, index) => {
+  const fresh: RateLine[] = calculation.lines.filter(item => selectedIncotermCode.value !== 'FCA'\n    || !/^(recolecta|pick\\\\s*up)\\\\b/i.test(String(item.name ?? '').trim())).map((item, index) => {
     const type = screen7OwnLclQuoteLineType(item.name)
     const normalized = normalizeCatalogValue(item.name)
     const isPickup = /recolecta|pickup|pick up/.test(normalized)
