@@ -1,3 +1,7 @@
+## [1.195.1] - 2026-12-04 · DH-20261204-AUTH-REUSE-1951
+
+- Ecosystem metadata only: coordinate the Auth soft-deleted identity reuse hotfix. Depends on independently validated monitoring 1.195.0. No frontend behavior changes. CI/staging pending.
+
 ## [1.195.0] - 2026-12-04 · DH-20261204-UNIFIED-MONITORING-1950
 
 - Reconcile unified monitoring release with independently promoted Auth 1.35.1 and Galago 0.7.1 (ecosystem 1.194.1). No rollback of concurrent changes. CI/staging pending.
