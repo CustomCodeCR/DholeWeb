@@ -1,3 +1,7 @@
+## [1.188.7] - 2026-12-03 · DH-20261203-DYNAMICS-HISTORICAL-NO-EFFECT-1887
+
+- PATCH: permitir al administrador registrar evidencia manual de no aplicación de una cabecera histórica, solo con ledger exacto de solo lectura, sin IDs de registros ni envío de línea y revisión vigente aceptada. No reenvía la revisión anterior ni autoriza un envío nuevo. CI y staging pendientes.
+
 ## [1.188.6] - 2026-12-03 · DH-20261203-DYNAMICS-REVISION-RECONCILIATION-1886
 
 - PATCH: separar evidencia, confirmaciones y mensajes de Dynamics por RateId y revisión; verificar identidad del ledger y solicitar conciliación histórica explícita sin reenviar. Mostrar el estado comercial actual sin confundirlo con una revisión anterior. CI y staging pendientes.
