@@ -18,6 +18,7 @@ import {
   Users,
   FileText,
   Mail,
+  Megaphone,
   BrainCircuit,
   HardDrive,
   Bell,
@@ -119,11 +120,18 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         ],
       },
       {
-        labelKey: 'sidebar.emailSignatures',
-        icon: Mail,
-        to: '/email-signatures',
-        name: 'email-signatures',
-        requiredScope: 'content.signatures.view',
+        labelKey: 'sidebar.marketing',
+        icon: Megaphone,
+        name: 'marketing-root',
+        children: [
+          {
+            labelKey: 'sidebar.emailSignatures',
+            icon: Mail,
+            to: '/email-signatures',
+            name: 'email-signatures',
+            requiredScope: 'content.signatures.view',
+          },
+        ],
       },
       {
         labelKey: 'sidebar.security',

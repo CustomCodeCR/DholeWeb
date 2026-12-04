@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.0.1",
-  "ecosystemVersion": "3.0.1",
-  "releaseId": "DH-20261204-SIGNATURE-SEED-RETRY-301",
+  "version": "3.0.2",
+  "ecosystemVersion": "3.0.2",
+  "releaseId": "DH-20261204-MARKETING-SIDEBAR-302",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-SIGNATURE-SEED-RETRY-301"
+  "businessReleaseId": "DH-20261204-MARKETING-SIDEBAR-302"
 }
