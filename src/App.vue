@@ -21,6 +21,7 @@ import {
   startNotificationRealtime,
   stopNotificationRealtime,
 } from '@/core/realtime/notificationRealtime'
+import { startUniversalRealtime, stopUniversalRealtime, refreshUniversalRealtimeCredentials } from '@/core/realtime/universalRealtime'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -53,6 +54,7 @@ function handleAuthExpired() {
   }
 
   void stopNotificationRealtime()
+  stopUniversalRealtime()
   authStore.clearSession()
   tabsStore.clear()
   void brandingStore.loadCurrentClientBranding()
@@ -81,6 +83,7 @@ function handleAuthRefreshed(event: Event) {
   if (isEmbedded) return
 
   void startNotificationRealtime()
+  refreshUniversalRealtimeCredentials()
 }
 
 onMounted(() => {
@@ -119,6 +122,7 @@ onMounted(() => {
 
   void brandingStore.loadCurrentClientBranding()
   void startNotificationRealtime()
+  void startUniversalRealtime()
 
   window.addEventListener('dhole:auth:expired', handleAuthExpired)
   window.addEventListener('dhole:auth:refreshed', handleAuthRefreshed)
@@ -127,8 +131,8 @@ onMounted(() => {
 watch(() => [authStore.isAuthenticated, authStore.userId, isPublicRoute.value] as const,
   ([authenticated, userId, publicRoute]) => {
     if (publicRoute || isEmbedded) return
-    if (authenticated && userId) void startNotificationRealtime()
-    else void stopNotificationRealtime()
+    if (authenticated && userId) { void startNotificationRealtime(); void startUniversalRealtime() }
+    else { void stopNotificationRealtime(); stopUniversalRealtime() }
   })
 
 onBeforeUnmount(() => {
@@ -136,7 +140,7 @@ onBeforeUnmount(() => {
   mascot.stop()
   window.removeEventListener('dhole:profile:save-failed', profileSaveFailed)
   window.removeEventListener('dhole:profile:load-failed', profileLoadFailed)
-  if (!isPublicRoute.value && !isEmbedded) void stopNotificationRealtime()
+  if (!isPublicRoute.value && !isEmbedded) { void stopNotificationRealtime(); stopUniversalRealtime() }
   ;(window as Window & { __dholeConnectivityCleanup?: () => void }).__dholeConnectivityCleanup?.()
   window.removeEventListener('dhole:auth:expired', handleAuthExpired)
   window.removeEventListener('dhole:auth:refreshed', handleAuthRefreshed)

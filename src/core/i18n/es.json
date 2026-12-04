@@ -165,7 +165,8 @@
     "ownConsolidations": "Consolidados propios",
     "marketing": "Mercadeo",
     "marketingContent": "Mercadeo y contenido",
-    "requestRate": "Solicitar tarifa"
+    "requestRate": "Solicitar tarifa",
+    "emailSignatures": "Firmas de correo"
   },
   "auth": {
     "loginTitle": "Iniciar sesión",
@@ -742,6 +743,10 @@
       "galagoWeb": {
         "name": "Galago Web (Dhole Courier)",
         "description": "Galago · Disponibilidad y versión de la aplicación web."
+      },
+      "content": {
+        "name": "Content Service · Firmas",
+        "description": "Administración y generación de firmas corporativas."
       }
     },
     "kind": "Tipo",

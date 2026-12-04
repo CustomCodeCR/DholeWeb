@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.195.6",
-  "ecosystemVersion": "1.195.6",
-  "releaseId": "DH-20261204-PRICING-CARGO-SAVE-1956",
-  "releaseStatus": "master-candidate-staging-pending",
-  "businessReleaseId": "DH-20261204-PRICING-CARGO-SAVE-1956"
+  "version": "2.0.2",
+  "ecosystemVersion": "2.0.2",
+  "releaseId": "DH-20261204-SIGNATURES-RUNTIME-2002",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261204-SIGNATURES-RUNTIME-2002"
 }
