@@ -1,3 +1,7 @@
+## [1.195.6] - 2026-12-04 · DH-20261204-PRICING-CARGO-SAVE-1956
+
+- PATCH: isolated backport of the cargo-only quote amendment fix from develop 2.0.1; preserve negotiated and manual charges; retain dependent-band and matrix validation. Staging and production CI required before promotion.
+
 ## [1.195.5] - 2026-12-04 · DH-20261204-OBSERVER-EVIDENCE-1955
 
 - PATCH: coordinated version metadata for pinned observer staging evidence; no functional application changes.

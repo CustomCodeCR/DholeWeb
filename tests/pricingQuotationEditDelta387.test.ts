@@ -772,3 +772,64 @@ test('own LCL EXW to FOB restores missing saved insurance identity and negotiate
   await q.verify()
   assert.equal(q.root.rateLines.value.length, 0)
 })
+
+
+test('cargo-only amendments preserve negotiated and manual rows without a catalog request', async () => {
+  for (const [modality, mode] of [['Maritime', 'Fcl'], ['Maritime', 'Lcl'], ['Land', 'Ftl'], ['Land', 'Ltl'], ['Multimodal', 'Fcl']]) {
+    const q = fixture()
+    q.root.form.modality = modality
+    q.root.shipmentModeForApi.value = mode
+    q.root.form.cargoWeightKg = 100
+    q.root.form.cargoPackages = 2
+    q.root.form.cargoPallets = 1
+    q.original.value = q.snapshot()
+    q.root.form.cargoWeightKg = 250
+    q.root.form.cargoPackages = 5
+    q.root.form.cargoPallets = 3
+    q.root.rateLines.value[0].saleAmount = 5900
+    q.root.explicitlyRemovedPersistedDetailIds.value.add('D')
+    q.root.rateLines.value = q.root.rateLines.value.filter((line: any) => line.detailId !== 'D')
+    q.root.rateLines.value.push({ key: 'manual:extra', manual: true, included: true, costAmount: 20, saleAmount: 30 })
+    const before = JSON.stringify(q.root.rateLines.value)
+    let calls = 0
+    q.root.loadApplicableCosts = async () => { calls++; return false }
+    assert.equal(await q.verify(), true, modality + '/' + mode)
+    assert.equal(calls, 0)
+    assert.equal(JSON.stringify(q.root.rateLines.value), before)
+    assert.deepEqual(Array.from(q.requested()), [])
+    q.root.form.serviceIds.push('ADUANAS')
+    assert.equal(await q.verify(), false, 'new services still require verified costs')
+    assert.equal(calls, 2)
+  }
+})
+
+test('cargo-only preservation does not bypass dependent bands, own matrix, or invalid values', async () => {
+  for (const kind of ['band', 'matrix', 'invalid']) {
+    const q = fixture()
+    q.root.form.cargoWeightKg = 100
+    q.original.value = q.snapshot()
+    q.root.form.cargoWeightKg = kind === 'invalid' ? -1 : 300
+    if (kind === 'band') {
+      q.root.allCosts.value.push({ id: 'OLD', pricingRulesJson: JSON.stringify([{ dimension: 'WeightKg', minValue: 200 }]) })
+    }
+    if (kind === 'matrix') q.root.isOwnLclMatrixContext = () => true
+    let calls = 0
+    q.root.loadApplicableCosts = async () => { calls++; return false }
+    assert.equal(await q.verify(), false, kind)
+    assert.equal(calls, 2)
+  }
+})
+
+test('quantity-only amendment supersedes stale recovery without changing the reviewed lines', async () => {
+  const q = fixture()
+  q.root.form.cargoWeightKg = 100
+  q.original.value = q.snapshot()
+  q.root.form.cargoWeightKg = 200
+  let release!: (value: boolean) => void
+  q.root.loadApplicableCosts = () => new Promise<boolean>(resolve => { release = resolve })
+  const recovery = q.recover()
+  assert.equal(await q.verify(), true)
+  release(true)
+  assert.equal(await recovery, false)
+  assert.deepEqual(q.root.rateLines.value.map((line: any) => line.detailId), ['F', 'D'])
+})
