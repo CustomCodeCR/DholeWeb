@@ -20,6 +20,7 @@ import {
   ListTree,
   ListChecks,
   LockKeyhole,
+  Megaphone,
   MonitorCheck,
   Palette,
   PanelRightClose,
@@ -47,7 +48,7 @@ import DhWorkspaceTabs from '@/shared/components/organisms/DhWorkspaceTabs.vue'
 import DhCommandPalette, {
   type CommandItem,
 } from '@/shared/components/organisms/DhCommandPalette.vue'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { currentProfileIdentity, profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { useShortcutStore, eventToShortcut } from '@/core/stores/shortcutStore'
@@ -295,6 +296,11 @@ const reportsChildren = computed<SidebarItem[]>(() => {
   return children
 })
 
+const marketingChildren = computed<SidebarItem[]>(() => {
+  if (!canView(SIGNATURE_SCOPES.view)) return []
+  return [{ label: t('sidebar.emailSignatures'), path: '/email-signatures', icon: Mail }]
+})
+
 const monitoringChildren = computed<SidebarItem[]>(() => {
   const children: SidebarItem[] = []
 
@@ -411,6 +417,10 @@ const sidebarItems = computed<SidebarItem[]>(() => {
 
   if (configChildren.value.length > 0) {
     items.push({ label: t('sidebar.config'), icon: BookOpen, children: configChildren.value })
+  }
+
+  if (marketingChildren.value.length > 0) {
+    items.push({ label: t('sidebar.marketing'), icon: Megaphone, children: marketingChildren.value })
   }
 
   if (reportsChildren.value.length > 0) {
