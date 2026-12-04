@@ -1,3 +1,7 @@
+## [1.195.2] - 2026-12-04
+
+- PATCH DH-20261204-PRICING-FCA-PICKUP-1952: FCA LCL: no generar ni exigir recolecta automática del POL comercial a Shanghai; conservar cargos de origen aplicables y no modificar históricos de solo lectura. API conserva referencia Guangzhou únicamente con fallback China explícito. CI/staging pendientes.
+
 ## [1.195.1] - 2026-12-04 · DH-20261204-AUTH-REUSE-1951
 
 - Ecosystem metadata only: coordinate the Auth soft-deleted identity reuse hotfix. Depends on independently validated monitoring 1.195.0. No frontend behavior changes. CI/staging pending.
