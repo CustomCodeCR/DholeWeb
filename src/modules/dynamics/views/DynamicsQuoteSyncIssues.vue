@@ -548,9 +548,11 @@ const noEffectMessages = ref<Record<string, string>>({})
 function canConfirmNoEffect(issue: QuoteIssue): boolean {
   const ledger = ledgerByRate.value[issueKey(issue)]
   return isAdministrator.value && issue.status === 'NeedsAttention' &&
-    !issue.retryBlockReason && ledger?.header.recordId == null &&
-    (ledger?.header.status === 'reserved' || ledger?.header.status === 'ambiguous') &&
-    ledger?.total.status === 'not_sent' && Boolean(ledger.header.operationId)
+    (!issue.retryBlockReason || (isHistoricalIssue(issue) && issue.currentRateStatus === 'AcceptedByClient')) &&
+    ledger?.noPostExecuted === true && ledger.rateId === issue.rateId &&
+    ledger.revisionNumber === issue.revisionNumber && ledger.header.recordId == null &&
+    (ledger.header.status === 'reserved' || ledger.header.status === 'ambiguous') &&
+    ledger.total.status === 'not_sent' && ledger.total.recordId == null && Boolean(ledger.header.operationId)
 }
 async function confirmNoDataverseWrite(issue: QuoteIssue) {
   if (!canConfirmNoEffect(issue) ||
@@ -578,7 +580,9 @@ async function confirmNoDataverseWrite(issue: QuoteIssue) {
       })
     noEffectEvidenceConfirmed.value[issueKey(issue)] = false
     noEffectMessages.value = { ...noEffectMessages.value,
-      [issueKey(issue)]: 'Conciliación registrada. Verificá el historial y recuperá la revisión solo después de comprobar el estado. No se escribió en Dataverse.' }
+      [issueKey(issue)]: isHistoricalIssue(issue)
+        ? 'Operación histórica registrada como no aplicada. No se reenvió la revisión anterior. Verificá la revisión actual en la cola; no se escribió en Dataverse.'
+        : 'Conciliación registrada. Verificá el historial y recuperá la revisión solo después de comprobar el estado. No se escribió en Dataverse.' }
     await verifyQuoteLedger(issue)
   } catch (error) {
     noEffectMessages.value = { ...noEffectMessages.value,
@@ -1713,7 +1717,8 @@ onUnmounted(() => {
           </a>
           <div v-if="canConfirmNoEffect(issue)" class="quote-sync-adoption">
             <p>Una reserva sin ID no prueba ausencia. Buscá la QUO manualmente
-              por RateId, IDTRA y cliente en Dataverse antes de continuar.</p>
+              por RateId, IDTRA y cliente en Dataverse antes de continuar.
+              <template v-if="isHistoricalIssue(issue)"> Esta acción registra únicamente la evidencia de la revisión histórica {{ issue.revisionNumber }}; no la reenvía ni autoriza un nuevo envío.</template></p>
             <label>
               <input v-model="noEffectEvidenceConfirmed[issueKey(issue)]" type="checkbox" />
               Confirmo que comprobé que esta operación NO creó cabecera
