@@ -1,3 +1,7 @@
+## [2.0.1] - 2026-12-04 · DH-20261204-PRICING-CARGO-SAVE-2001
+
+- PATCH: preserve negotiated and manual charges for existing quote quantity-only amendments without a mandatory catalog lookup; retain the gate for changed services, routes, providers, dependent price bands and own-matrix pricing. Regression coverage added; CI/staging pending.
+
 ## [2.0.0] - 2026-12-04 · DH-20261204-SIGNATURES-ONLY-2000
 
 - Replace the old Marketing workspace with an exclusive, permission-controlled corporate email signature directory, live preview and PNG export. Reuse the original artwork and shared DH controls.

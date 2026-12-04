@@ -115,6 +115,43 @@ function quoteEditAirReviewedAmounts387() {
   return [form.cargoWeightKg, form.cargoPackages, form.cargoPallets]
     .every(value => value == null || value === '' || (Number.isFinite(Number(value)) && Number(value) >= 0))
 }
+// Physical corrections to an existing reviewed quotation do not select a new
+// master tariff. Existing unit amounts remain negotiated; quantityForRateLine
+// and the existing save pipeline calculate quantities and totals. Keep the
+// live gate for matrix tariffs and known weight/package-dependent price bands.
+function quoteEditCargoOnlyReviewed387() {
+  if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value
+      || !quoteEditOriginalContext387.value) return false
+  const changed = quoteEditChangedKeys387()
+  const physical = new Set(['cargoWeightKg', 'cargoPackages', 'cargoPallets'])
+  if (!changed.size || [...changed].some(key => !physical.has(key))) return false
+  if (![form.cargoWeightKg, form.cargoPackages, form.cargoPallets]
+      .every(value => value == null || value === '' || (Number.isFinite(Number(value)) && Number(value) >= 0))) return false
+  if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()) return false
+  if (typeof isCfzToSanJoseOwnLtl === 'function'
+      && typeof landLtlCommercialProfile !== 'undefined'
+      && isCfzToSanJoseOwnLtl(
+        selectedOrigin.value ? displayValue(selectedOrigin.value) : resolvedFtlTariff.value?.originName,
+        selectedDestination.value ? displayValue(selectedDestination.value) : resolvedFtlTariff.value?.destinationName,
+        shipmentModeForApi.value, landLtlCommercialProfile.value)) return false
+  if (!rateLines.value.some(line => line.detailId && line.included)) return false
+  const dimensionChanged = (dimension: string) =>
+    (dimension === 'WeightKg' && changed.has('cargoWeightKg'))
+    || (dimension === 'Packages' && (changed.has('cargoPackages') || changed.has('cargoPallets')))
+  // If the available catalog identifies a dependent price band, retain its
+  // authoritative reconciliation instead of treating it as an ordinary unit price.
+  for (const line of rateLines.value) {
+    if (!line.included || !line.costId) continue
+    const cost = allCosts.value.find(item => item.id === line.costId)
+      || costs.value.find(item => item.id === line.costId)
+    if (!cost?.pricingRulesJson) continue
+    try {
+      const rules = JSON.parse(cost.pricingRulesJson)
+      if (!Array.isArray(rules) || rules.some(rule => !rule || dimensionChanged(rule.dimension))) return false
+    } catch { return false }
+  }
+  return true
+}
 // On an existing FTL the agent is an editable header, not a request to reprice
 // negotiated RateDetails. A genuinely changed route or service still reconciles.
 function quoteEditFtlAgentOnly387() {
@@ -172,7 +209,7 @@ function quoteEditRestorePersistedInland() {
 // guess between homonyms, distinct suppliers, equipment or manual charges.
 function quoteEditRestoreUnchangedRequiredDetails() {
   const rate = editingRate.value
-  if (!rate || (quoteEditChangedKeys387().size && !quoteEditAirReviewedAmounts387() && !quoteEditFtlAgentOnly387())) return
+  if (!rate || (quoteEditChangedKeys387().size && !quoteEditAirReviewedAmounts387() && !quoteEditFtlAgentOnly387() && !quoteEditCargoOnlyReviewed387())) return
   const removed = explicitlyRemovedPersistedDetailIds.value
   for (const detail of rate.rateDetails) {
     if (!detail.id || removed.has(detail.id) || detail.costType === 'Optional') continue
@@ -226,7 +263,7 @@ function quoteEditRequestedCosts387(): CostSelectDto[] {
   if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()) return []
   if (!editingRate.value || props.viewOnly || !quoteEditOriginalContext387.value) return []
   const changed = quoteEditChangedKeys387()
-  if (!changed.size || quoteEditAirReviewedAmounts387() || quoteEditFtlAgentOnly387()) return []
+  if (!changed.size || quoteEditAirReviewedAmounts387() || quoteEditFtlAgentOnly387() || quoteEditCargoOnlyReviewed387()) return []
   const added = quoteEditAddedServices387()
   const original = quoteEditOriginalContext387.value
   const relatedToChangedContext = (cost: CostSelectDto) =>
@@ -345,7 +382,7 @@ function quoteEditRecoverContractedCosts387() {
 function quoteEditRemoveInvalidDetails387() {
   const rate = editingRate.value
   const original = quoteEditOriginalContext387.value
-  if (!rate || !original || quoteEditAirReviewedAmounts387() || quoteEditFtlAgentOnly387()) return
+  if (!rate || !original || quoteEditAirReviewedAmounts387() || quoteEditFtlAgentOnly387() || quoteEditCargoOnlyReviewed387()) return
   const selected = new Set(form.serviceIds.map(quoteEditId387))
   const removed = new Set(original.services.filter(id => !selected.has(id)))
   const changed = quoteEditChangedKeys387()
@@ -581,6 +618,18 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
       && Number.isFinite(Number(line.costAmount)) && Number(line.costAmount) > 0
       && Number.isFinite(Number(line.saleAmount)) && Number(line.saleAmount) > 0)
   }
+  if (!recoverMissing && quoteEditCargoOnlyReviewed387()) {
+    // Invalidate an earlier catalog request so it cannot overwrite the edited
+    // rows after a quantity-only save has been accepted.
+    quoteEditRequest387++
+    quoteEditPending387 = null
+    quoteEditVerifiedSignature387 = ''
+    quoteEditCatalogRecoveryBusy387.value = false
+    quoteEditCatalogRecoveryFailed387.value = false
+    quoteEditRestorePersistedInland()
+    quoteEditRestoreUnchangedRequiredDetails()
+    return true
+  }
   const signature = JSON.stringify([props.rateId, quoteEditContext387()])
   if (quoteEditPending387?.signature === signature) {
     const pending = await quoteEditPending387.promise
@@ -667,7 +716,7 @@ watch(
     catalogs.services.length, catalogs.currencies.length] as const,
   () => {
     if (step.value !== 7 || !props.rateId || props.viewOnly || hydratingExistingRate.value) return
-    void quoteEditApplyDeltaWithRecovery387(true)
+    void quoteEditApplyDeltaWithRecovery387(!quoteEditCargoOnlyReviewed387())
   },
   { flush: 'post' },
 )
