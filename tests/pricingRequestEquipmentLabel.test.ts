@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { resolveRequestEquipmentLabel } from '../src/modules/pricing/utils/requestEquipmentLabel.ts'
+import { resolveRequestEquipmentLabel, resolveRequestFclAllocation } from '../src/modules/pricing/utils/requestEquipmentLabel.ts'
 
 const id = 'c2110000-0000-4000-8000-000000000053'
 const rows = [{ id, name: 'Etiqueta', value: 'Furgón de prueba', code: 'FTL' }]
@@ -23,4 +23,27 @@ test('dashboard uses shared catalogs and preserves consolidated labels', () => {
   assert.match(source, /pricingCatalogs\.landEquipmentSizes\.value/)
   assert.match(source, /pricingCatalogs\.containerTypes\.value/)
   assert.match(source, /LTL · Consolidado terrestre/)
+})
+
+test('mixed FCL request preserves two 40HC and one 20DV, without double counting', () => {
+  const containers = [
+    { containerTypeCode: '40HC', quantity: 2 },
+    { containerTypeCode: '20DV', quantity: 1 },
+  ]
+  const expected = [{ label: '40HC', quantity: 2 }, { label: '20DV', quantity: 1 }]
+  assert.deepEqual(resolveRequestFclAllocation({ containers, equipmentQuantity: 3 }, { fclContainers: containers, equipmentQuantity: 2 }), expected)
+  assert.deepEqual(resolveRequestFclAllocation({}, { fclContainers: containers }), expected)
+  assert.deepEqual(resolveRequestFclAllocation({ containers: [] }, { fclContainers: containers }), expected)
+  assert.equal(expected.reduce((total, row) => total + row.quantity, 0), 3)
+})
+test('legacy requests without a breakdown and invalid allocations do not invent equipment', () => {
+  assert.deepEqual(resolveRequestFclAllocation({ equipmentQuantity: 3 }, { equipmentQuantity: 2 }), [])
+  assert.deepEqual(resolveRequestFclAllocation({ containers: [{ containerTypeCode: '40HC', quantity: -1 }] }, {}), [])
+})
+test('both seller handoff and dashboard use the same FCL allocation resolver', () => {
+  const panel = readFileSync(new URL('../src/modules/pricing/components/PricingRateRequestsPanel.vue', import.meta.url), 'utf8')
+  const handoff = readFileSync(new URL('../src/modules/pricing/components/PricingSellerHandoffPreview.vue', import.meta.url), 'utf8')
+  assert.match(panel, /resolveRequestFclAllocation\(request\.payload\?\.requestContext, request\.payload\?\.form/)
+  assert.match(handoff, /resolveRequestFclAllocation\(props\.snapshot\.context, props\.snapshot\.form/)
+  assert.match(handoff, /fclAllocation\.reduce/)
 })
