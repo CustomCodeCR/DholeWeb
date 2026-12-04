@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.192.2",
-  "ecosystemVersion": "1.192.2",
-  "releaseId": "DH-20261204-COURIER-DASHBOARD-DNS-1922",
+  "version": "1.192.3",
+  "ecosystemVersion": "1.192.3",
+  "releaseId": "DH-20261204-COURIER-UPSTREAM-1923",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-COURIER-DASHBOARD-DNS-1922"
+  "businessReleaseId": "DH-20261204-COURIER-UPSTREAM-1923"
 }

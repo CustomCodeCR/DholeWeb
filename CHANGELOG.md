@@ -1,3 +1,7 @@
+## [1.192.3] - 2026-12-04 · DH-20261204-COURIER-UPSTREAM-1923
+
+- Synchronize release metadata for Courier upstream error handling only; no ERP runtime changes.
+
 ## [1.192.2] - 2026-12-04 · DH-20261204-COURIER-DASHBOARD-DNS-1922
 
 - Coordinate Courier dashboard translation fix (GalagoWeb 0.6.1) and remove retired public staging website DNS probe; preserve all active health checks and ERP business logic.
