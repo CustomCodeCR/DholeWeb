@@ -80,7 +80,7 @@ export const router = createRouter({
           path: 'email-signatures',
           name: 'email-signatures',
           component: () => import('@/modules/marketing/views/MarketingView.vue'),
-          meta: { tabTitleKey: 'sidebar.emailSignatures', closable: true, requiredScope: 'cms.view' },
+          meta: { tabTitleKey: 'sidebar.emailSignatures', closable: true, requiredScope: 'content.signatures.view' },
         },
         { path: 'marketing', redirect: { name: 'email-signatures' } },
         {
