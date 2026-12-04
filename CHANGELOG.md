@@ -1,3 +1,7 @@
+## [1.188.9] - 2026-12-03 · DH-20261203-DYNAMICS-HISTORICAL-CLOSE-DB-1889
+
+- PATCH: sincronización de versión con DholeSystem para la corrección de cierre histórico en Pricing 1.35.37. Sin cambios de interfaz ni comportamiento Web.
+
 ## [1.188.8] - 2026-12-03 · DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888
 
 - PATCH: cierre administrativo de revisión histórica no aplicada, con prueba del servidor y seguimiento de revisión vigente; sin reenvío ni encolado automático. Estado Superseded distinto de venta completada. CI y staging pendientes.
