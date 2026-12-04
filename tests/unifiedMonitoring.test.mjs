@@ -16,3 +16,11 @@ test('DH view groups components, distinguishes process health and cleans up time
   assert.match(view,/window\.clearInterval/)
   assert.match(view,/seen = new Set/)
 })
+
+test('Pangolin replaces Fennec and public sites have a direct fallback',()=>{
+  assert.match(service,/key: 'pangolin-web'/)
+  assert.doesNotMatch(service,/fennec-web/)
+  assert.match(service,/buildGatewayHealthUrl\('web'\)/)
+  assert.match(service,/buildGatewayHealthUrl\('pangolin-web'\)/)
+  assert.match(service,/checkedAt: '', reason/)
+})
