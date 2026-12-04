@@ -1,3 +1,7 @@
+## [1.191.0] - 2026-12-03
+
+- Metadata-only candidate for the central System/Web version policy and shared Auth Courier scopes. No DholeWeb functional or visual changes; do not independently trigger ERP production deployment.
+
 ## [1.190.0] - 2026-12-04 · DH-20261204-COURIER-REALTIME-1900
 
 - Synchronize global release metadata for the Courier realtime integration. Preserve concurrent Dynamics changes and all existing DH UI. CI/staging pending.
