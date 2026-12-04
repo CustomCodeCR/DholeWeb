@@ -26,3 +26,10 @@ test('only the signature workspace is mounted in the retired marketing view', ()
   const routes = fs.readFileSync(new URL('../src/core/router/index.ts', import.meta.url), 'utf8')
   assert.match(routes, /path: 'email-signatures'/)
 })
+
+test('does not present failed signature queries as an empty directory', () => {
+  const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
+  assert.ok(view.includes('HTTP 404'))
+  assert.ok(view.includes('v-if="!listError"'))
+  assert.ok(view.includes("signatureError(error, revision.value ? 'update' : 'create')"))
+})

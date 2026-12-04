@@ -172,7 +172,9 @@ const apiAndCourierMonitors: ServiceMonitorDefinition[] = [
   {
     key: 'content',
     name: 'Content Service',
-    description: 'Mercadeo, CMS, medios, SEO, menús y publicación de contenido.',
+    nameKey: 'monitoring.services.content.name',
+    descriptionKey: 'monitoring.services.content.description',
+    description: 'Administración y generación de firmas corporativas.',
     url: buildGatewayHealthUrl('content'),
     critical: true,
   },
@@ -292,9 +294,10 @@ export const MonitoringService = {
       const check = snapshot!.checks[service.key]
       const registered = versions[service.key] ?? (service.key.endsWith('-workers') ? versions[service.key.slice(0, -8)] : null) ?? null
       if (!check || !['online', 'offline', 'unknown'].includes(check.status) || (check.status === 'unknown' && monitorKind(service.key) === 'web')) {
-        return monitorKind(service.key) === 'web' ? this.checkService(service, registered) : unknownResult(service, registered, 'observer_unavailable')
+        return monitorKind(service.key) !== 'worker' ? this.checkService(service, registered) : unknownResult(service, registered, 'observer_unavailable')
       }
       const runtime = normalizeServiceVersion(check.version)
+      if (service.key === 'content' && !runtime) return this.checkService(service, registered)
       return { ...service, ...check, url: check.target || service.url, version: runtime ?? registered,
         versionSource: runtime ? 'runtime' : registered ? 'registered' : 'unavailable' }
     })) }

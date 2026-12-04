@@ -1,3 +1,8 @@
+## [2.0.2] - 2026-12-04
+
+- Distinguish a missing signature API from an empty directory and preserve unsaved form values on failure.
+- Identify Content as the corporate signatures service and verify runtime health when observer evidence is absent.
+
 ## [2.0.1] - 2026-12-04 · DH-20261204-PRICING-CARGO-SAVE-2001
 
 - PATCH: preserve negotiated and manual charges for existing quote quantity-only amendments without a mandatory catalog lookup; retain the gate for changed services, routes, providers, dependent price bands and own-matrix pricing. Regression coverage added; CI/staging pending.
