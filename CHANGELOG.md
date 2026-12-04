@@ -1,3 +1,7 @@
+## [1.189.1] - 2026-12-03 · DH-20261204-DYNAMICS-HISTORICAL-CLOSE-DB-1891
+
+- PATCH: sincronización SemVer con DholeSystem por el cierre histórico de Dynamics en Pricing 1.35.37; conserva el release Courier y no cambia la interfaz.
+
 ## [1.189.0] - 2026-12-04 · DH-20261204-GALAGO-COURIER-GATEWAY
 
 - Synchronize ecosystem release metadata for Galago Courier. No DholeWeb UI changes. CI/staging pending.
