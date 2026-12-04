@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.188.7",
-  "ecosystemVersion": "1.188.7",
-  "releaseId": "DH-20261203-DYNAMICS-HISTORICAL-NO-EFFECT-1887",
+  "version": "1.188.8",
+  "ecosystemVersion": "1.188.8",
+  "releaseId": "DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888",
   "releaseStatus": "master-candidate-ci-pending",
-  "businessReleaseId": "DH-20261203-DYNAMICS-HISTORICAL-NO-EFFECT-1887"
+  "businessReleaseId": "DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888"
 }
