@@ -1,3 +1,7 @@
+## [1.192.2] - 2026-12-04 · DH-20261204-COURIER-DASHBOARD-DNS-1922
+
+- Coordinate Courier dashboard translation fix (GalagoWeb 0.6.1) and remove retired public staging website DNS probe; preserve all active health checks and ERP business logic.
+
 ## [1.192.1] - 2026-12-04 · DH-20261204-PRICING-MIXED-FCL-1921
 
 - PATCH: preserve every FCL equipment allocation and total in the seller handoff and request dashboard using the existing persisted context/form snapshots; legacy requests retain fallback. CI/staging and central manifest coordination pending.
