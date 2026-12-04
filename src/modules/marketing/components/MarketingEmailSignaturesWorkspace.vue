@@ -32,8 +32,9 @@ const initial = ref('')
 const dirty = computed(() => JSON.stringify(form.value) !== initial.value)
 const editable = computed(() => revision.value ? canEdit.value : canCreate.value)
 const canvas = ref<HTMLCanvasElement | null>(null)
-const resolution = ref<string | number>(1024)
+const resolution = ref<string | number>(4096)
 const ready = ref(false), previewError = ref('')
+const canExport = computed(() => canView.value && revision.value > 0 && !dirty.value && ready.value && !saving.value && !exporting.value)
 const renderer = ref<Awaited<ReturnType<typeof createSignatureRenderer>> | null>(null)
 let listSequence = 0, canvasSequence = 0
 const columns = computed<DhTableColumn<SignatureRecord>[]>(() => [
@@ -53,9 +54,9 @@ const fields = computed<Array<{key: keyof SignatureData; label: string; type: 't
   {key:'alt',label:tr('Teléfono alternativo','Alternate phone'),type:'text'},
 ])
 const resolutions = computed(() => [
-  { value: 2048, label: tr('2048 px · Original','2048 px · Original') },
-  { value: 1024, label: tr('1024 px · Correo','1024 px · Email') },
-  { value: 800, label: tr('800 px · Compacto','800 px · Compact') },
+  { value: 4096, label: tr('4096 px · Máxima calidad','4096 px · Highest quality') },
+  { value: 2048, label: tr('2048 px · Correo','2048 px · Email') },
+  { value: 1600, label: tr('1600 px · Compacto','1600 px · Compact') },
 ])
 function toForm(row: SignatureRecord): SignatureData {
   return { name: row.name, surname: row.surname, job: row.job, email: row.email, phone: row.phone, ext: row.ext, alt: row.alt }
@@ -159,12 +160,13 @@ watch(canvas, async (element) => {
 watch(form, data => renderer.value?.render(data), { deep: true })
 async function exportPng(copy: boolean) {
   const engine = renderer.value
-  if (!engine || !ready.value || exporting.value || !canView.value || !valid()) return
+  if (!engine || !canExport.value || !valid()) return
   const width = Number(resolution.value) as SignatureResolution
-  if (![2048,1024,800].includes(width)) return
+  if (![4096,2048,1600].includes(width)) return
+  const savedData = { ...form.value }
   exporting.value = true
   try {
-    const png = engine.png({ ...form.value }, width)
+    const png = engine.png(savedData, width)
     if (copy) {
       if (!navigator.clipboard || !window.ClipboardItem) throw new Error('Clipboard unavailable')
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
@@ -173,7 +175,7 @@ async function exportPng(copy: boolean) {
       const { signatureFilename } = await import('@/modules/marketing/signatures/signatureRenderer')
       const url = URL.createObjectURL(await png)
       const a = document.createElement('a')
-      a.href = url; a.download = signatureFilename(form.value); a.click()
+      a.href = url; a.download = signatureFilename(savedData); a.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 3000)
     }
   } catch (error) { toast.backendError(error, tr('No se pudo exportar. Utiliza Descargar PNG.', 'Could not export. Use Download PNG.')) }
@@ -226,10 +228,11 @@ onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventList
         <p v-if="previewError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ previewError }}</p>
         <DhSelect v-model="resolution" :options="resolutions" :label="tr('Resolución PNG','PNG resolution')" :disabled="exporting" />
         <div class="flex flex-wrap gap-2">
-          <DhButton :label="tr('Copiar imagen','Copy image')" :icon="Copy" variant="secondary" :disabled="!ready || exporting || saving" @click="exportPng(true)" />
-          <DhButton :label="tr('Descargar PNG','Download PNG')" :icon="Download" :disabled="!ready || exporting || saving" @click="exportPng(false)" />
+          <DhButton :label="tr('Copiar imagen','Copy image')" :icon="Copy" variant="secondary" :disabled="!canExport" @click="exportPng(true)" />
+          <DhButton :label="tr('Descargar PNG','Download PNG')" :icon="Download" :disabled="!canExport" @click="exportPng(false)" />
         </div>
-        <p class="text-xs text-[var(--dh-text-muted)]">{{ tr('Plantilla Castro Fallas 1.0.3. Los datos opcionales vacíos no se muestran.', 'Castro Fallas template 1.0.3. Empty optional data is hidden.') }}</p>
+        <p v-if="!revision || dirty" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Guarda la firma para habilitar la descarga y la copia de la imagen.', 'Save the signature to enable image download and copying.') }}</p>
+        <p class="text-xs text-[var(--dh-text-muted)]">{{ tr('Plantilla Castro Fallas 1.0.4. Los datos opcionales vacíos no se muestran.', 'Castro Fallas template 1.0.4. Empty optional data is hidden.') }}</p>
       </DhCard>
     </div>
     <template #footer>
