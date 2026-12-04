@@ -269,6 +269,16 @@ export const MonitoringService = {
       : this.checkService(service, versions[service.key] ?? null)))
   },
 
+  async getSubscription(): Promise<boolean> {
+    const data = await callEndpoint<{enabled: boolean}>({ method: 'GET', path: '/api/monitoring/subscriptions/me' })
+    return data.enabled === true
+  },
+
+  async setSubscription(enabled: boolean): Promise<boolean> {
+    const data = await callEndpoint<{enabled: boolean}>({ method: 'PUT', path: '/api/monitoring/subscriptions/me' }, { body: {enabled} })
+    return data.enabled === true
+  },
+
   async getOverview(): Promise<{services: ServiceMonitorResult[]; snapshot: MonitoringSnapshot | null}> {
     let snapshot: MonitoringSnapshot | null = null
     try {
@@ -279,11 +289,11 @@ export const MonitoringService = {
     const versions = await registeredVersions()
     return { snapshot, services: serviceMonitors.map((service) => {
       const check = snapshot!.checks[service.key]
-      const registered = versions[service.key] ?? null
+      const registered = versions[service.key] ?? (service.key.endsWith('-workers') ? versions[service.key.slice(0, -8)] : null) ?? null
       if (!check || !['online', 'offline', 'unknown'].includes(check.status))
         return unknownResult(service, registered, 'observer_unavailable')
       const runtime = normalizeServiceVersion(check.version)
-      return { ...service, ...check, version: runtime ?? registered,
+      return { ...service, ...check, url: check.target || service.url, version: runtime ?? registered,
         versionSource: runtime ? 'runtime' : registered ? 'registered' : 'unavailable' }
     }) }
   },

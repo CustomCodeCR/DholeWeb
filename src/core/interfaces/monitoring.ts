@@ -41,8 +41,10 @@ export interface MonitoringSnapshot {
     version?: string | null
     checkedAt: string
     incidentActive?: boolean
+    target?: string
   }>
   incidents: MonitoringIncident[]
   notificationConfigured: boolean
+  subscriptionAvailable?: boolean
   pendingNotifications: number
 }

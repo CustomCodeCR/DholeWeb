@@ -713,7 +713,7 @@
     "statusCode": "HTTP status",
     "checkedAt": "Checked at",
     "online": "Online",
-    "onlineHint": "Services responding correctly.",
+    "onlineHint": "Active services; workers without functional checks are identified separately.",
     "offline": "Offline",
     "offlineHint": "Services without response or with errors.",
     "averageLatency": "Average latency",
@@ -814,7 +814,15 @@
       "not_configured": "Probe not configured.",
       "http_failure": "HTTP or connection failure.",
       "invalid_response": "Invalid health or version response."
-    }
+    },
+    "target": "Target / probe",
+    "enableMyAlerts": "Enable my alerts",
+    "disableMyAlerts": "Disable my alerts",
+    "subscribed": "System alerts can arrive even with this page closed when the observer and Notifications are available.",
+    "notSubscribed": "Subscribe to outage and recovery alerts.",
+    "subscriptionUnavailable": "Your subscription could not be loaded.",
+    "subscriptionSaved": "Alert preference saved",
+    "subscriptionError": "Could not save alert preference"
   },
   "pricing": {
     "title": "Pricing",

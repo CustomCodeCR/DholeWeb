@@ -18,6 +18,16 @@ const snapshot = ref<MonitoringSnapshot | null>(null)
 const ecosystem = ref('all')
 const kind = ref('all')
 const toast = useToastStore()
+const subscribed = ref<boolean | null>(null)
+const updatingSubscription = ref(false)
+async function loadSubscription() { try { subscribed.value = await MonitoringService.getSubscription() } catch { subscribed.value = null } }
+async function toggleSubscription() {
+  if (subscribed.value === null || updatingSubscription.value) return
+  updatingSubscription.value = true
+  try { subscribed.value = await MonitoringService.setSubscription(!subscribed.value); toast.success(t('monitoring.subscriptionSaved')) }
+  catch { toast.error(t('monitoring.subscriptionError')) }
+  finally { updatingSubscription.value = false }
+}
 let timer: number | undefined
 let disposed = false
 let seen: Set<string> | null = null
@@ -40,7 +50,7 @@ const columns = computed<DhTableColumn<ServiceMonitorResult>[]>(() => [
   { key: 'latencyMs', label: t('monitoring.latency'), align: 'center' },
   { key: 'statusCode', label: t('monitoring.statusCode'), align: 'center' },
   { key: 'checkedAt', label: t('monitoring.checkedAt') },
-  { key: 'url', label: 'URL' },
+  { key: 'url', label: t('monitoring.target') },
 ])
 
 const onlineCount = computed(() => services.value.filter((service) => service.status === 'online').length)
@@ -52,7 +62,7 @@ const averageLatency = computed(() => {
     .map((service) => service.latencyMs ?? 0)
     .filter((latency) => latency > 0)
 
-  if (!latencies.length) return 0
+  if (!latencies.length) return null
 
   return Math.round(latencies.reduce((sum, value) => sum + value, 0) / latencies.length)
 })
@@ -65,7 +75,8 @@ function statusVariant(status: ServiceMonitorResult['status']) {
 
 function formatDate(value: string | null) {
   if (!value) return '—'
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value))
+  const date = new Date(value)
+  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' }).format(date)
 }
 
 async function load() {
@@ -96,6 +107,7 @@ useViewShortcuts({ save: load, refresh: load })
 function onVisibility() { if (!document.hidden) void load() }
 onMounted(() => {
   void load()
+  void loadSubscription()
   timer = window.setInterval(() => { if (!document.hidden) void load() }, 30000)
   document.addEventListener('visibilitychange', onVisibility)
 })
@@ -140,7 +152,7 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
           <p class="text-sm font-black text-[var(--dh-text-muted)]">{{ t('monitoring.averageLatency') }}</p>
           <ServerCog class="h-5 w-5 text-[var(--dh-primary)]" />
         </div>
-        <h2 class="mt-3 text-3xl font-black text-[var(--dh-text)]">{{ averageLatency }} ms</h2>
+        <h2 class="mt-3 text-3xl font-black text-[var(--dh-text)]">{{ averageLatency == null ? '—' : averageLatency + ' ms' }}</h2>
         <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.averageLatencyHint') }}</p>
       </article>
     </div>
@@ -152,7 +164,12 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
       </div>
       <p class="text-sm text-[var(--dh-text-muted)]">{{ t('monitoring.lastScan') }}: {{ formatDate(snapshot?.checkedAt ?? null) }} · {{ t('monitoring.autoRefresh') }}</p>
       <p v-if="!snapshot?.notificationConfigured" class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.alertsNotConfigured') }}</p>
-      <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ t('monitoring.alertsConfigured') }} · {{ t('monitoring.pendingAlerts') }}: {{ snapshot.pendingNotifications }}</p>
+      <p v-else-if="snapshot" class="text-sm text-[var(--dh-text-muted)]">{{ t('monitoring.alertsConfigured') }} · {{ t('monitoring.pendingAlerts') }}: {{ snapshot.pendingNotifications }}</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <DhButton v-if="subscribed !== null" :label="t(subscribed ? 'monitoring.disableMyAlerts' : 'monitoring.enableMyAlerts')" variant="secondary" :loading="updatingSubscription" @click="toggleSubscription" />
+        <span class="text-xs text-[var(--dh-text-muted)]">{{ t(subscribed === null ? 'monitoring.subscriptionUnavailable' : subscribed ? 'monitoring.subscribed' : 'monitoring.notSubscribed') }}</span>
+        <DhButton v-if="subscribed === null" :label="t('common.refresh')" variant="secondary" @click="loadSubscription" />
+      </div>
       <div v-if="activeIncidents.length" class="flex flex-wrap gap-2">
         <DhBadge v-for="item in activeIncidents" :key="item.key" :label="serviceName(item.key)" :variant="item.status === 'offline' ? 'danger' : 'neutral'" />
       </div>

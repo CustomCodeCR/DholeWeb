@@ -714,7 +714,7 @@
     "statusCode": "Código HTTP",
     "checkedAt": "Revisado",
     "online": "Online",
-    "onlineHint": "Servicios respondiendo correctamente.",
+    "onlineHint": "Servicios activos; los workers sin sonda funcional se identifican por separado.",
     "offline": "Offline",
     "offlineHint": "Servicios sin respuesta o con error.",
     "averageLatency": "Latencia promedio",
@@ -815,7 +815,15 @@
       "not_configured": "Comprobación no configurada.",
       "http_failure": "Error de conexión o HTTP.",
       "invalid_response": "Respuesta de salud o versión inválida."
-    }
+    },
+    "target": "Destino / comprobación",
+    "enableMyAlerts": "Activar mis alertas",
+    "disableMyAlerts": "Desactivar mis alertas",
+    "subscribed": "Recibirá avisos del sistema incluso con esta pantalla cerrada, cuando el observador y Notifications estén disponibles.",
+    "notSubscribed": "Suscríbase para recibir avisos de caídas y recuperaciones.",
+    "subscriptionUnavailable": "No se pudo consultar su suscripción.",
+    "subscriptionSaved": "Preferencia de alertas guardada",
+    "subscriptionError": "No se pudo guardar la preferencia"
   },
   "pricing": {
     "title": "Pricing",
