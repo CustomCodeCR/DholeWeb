@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+const service=readFileSync(new URL('../src/core/services/monitoringService.ts',import.meta.url),'utf8')
+const view=readFileSync(new URL('../src/modules/monitoring/views/ServicesMonitoringView.vue',import.meta.url),'utf8')
+test('worker inventory and safe observer fallback',()=>{
+  assert.match(service,/const workerKeys = \['auth', 'crm', 'operations', 'analytics'/)
+  assert.match(service,/\/api\/monitoring\/status/)
+  assert.match(service,/gatewayResult\.status !== 'online' \? unknownResult/)
+  assert.match(service,/if \(observedOnly\(service\.key\)\) return unknownResult/)
+})
+test('DH view groups components, distinguishes process health and cleans up timer',()=>{
+  assert.match(view,/DhTabs v-model="ecosystem"/)
+  assert.match(view,/DhTabs v-model="kind"/)
+  assert.match(view,/monitoring\.processRunning/)
+  assert.match(view,/window\.clearInterval/)
+  assert.match(view,/seen = new Set/)
+})

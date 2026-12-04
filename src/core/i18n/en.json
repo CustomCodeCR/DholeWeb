@@ -675,7 +675,7 @@
   },
   "monitoring": {
     "title": "Service monitoring",
-    "subtitle": "Technical status of the main services. Only visible to SuperUsuario.",
+    "subtitle": "Availability of Dhole and Galago web apps, APIs and workers.",
     "service": "Service",
     "version": "Version",
     "versionSources": {
@@ -687,7 +687,7 @@
     "statusCode": "HTTP status",
     "checkedAt": "Checked at",
     "online": "Online",
-    "onlineHint": "Services responding correctly.",
+    "onlineHint": "Active services; workers without functional checks are identified separately.",
     "offline": "Offline",
     "offlineHint": "Services without response or with errors.",
     "averageLatency": "Average latency",
@@ -720,14 +720,83 @@
         "description": "Internal notifications, email, scheduling, retries, and templates."
       },
       "agent": {
-        "name": "DHOLE ERP Agent Service",
+        "name": "Dhole Agent Service",
         "description": "Carrier automation, web sessions, schedules, and executions."
       },
       "hermes": {
         "name": "Hermes Agent",
-        "description": "Web automation engine used by DHOLE ERP Agent."
+        "description": "Web automation engine used by Dhole Agent."
+      },
+      "analytics": {
+        "name": "Analytics Service",
+        "description": "Analytics catalog, projections and formula engine."
+      },
+      "courier": {
+        "name": "Galago Courier Service",
+        "description": "Galago · Locker and courier operations API."
+      },
+      "courierWorkers": {
+        "name": "Galago Courier Workers",
+        "description": "Galago · Event processing and Outbox publishing."
+      },
+      "galagoWeb": {
+        "name": "Galago Web (Dhole Courier)",
+        "description": "Galago · Website availability and version."
       }
-    }
+    },
+    "kind": "Type",
+    "ecosystem": "Ecosystem",
+    "total": "Components",
+    "totalHint": "Registered web apps, APIs and workers.",
+    "alerts": "Alerts and incidents",
+    "lastScan": "Last server check",
+    "autoRefresh": "Automatic refresh every 30 s",
+    "observerOnline": "Observer active",
+    "observerUnavailable": "Observer unavailable",
+    "alertsNotConfigured": "Notifications outside this page are not configured yet.",
+    "alertsConfigured": "Notification channels configured",
+    "pendingAlerts": "Queued alerts",
+    "noObservedIncidents": "No incidents observed in the latest check.",
+    "history": "Outage and recovery history",
+    "detail": "Details",
+    "downAlert": "Service offline",
+    "recoveredAlert": "Service recovered",
+    "processRunning": "Process running",
+    "workerDescription": "Background processing.",
+    "webDescription": "Web application availability.",
+    "ecosystems": {
+      "all": "All",
+      "dhole": "Dhole",
+      "galago": "Galago"
+    },
+    "kinds": {
+      "all": "All types",
+      "api": "API",
+      "worker": "Worker",
+      "web": "Web",
+      "incident": "Incidents"
+    },
+    "reasons": {
+      "process_only": "Process running; functional health not reported.",
+      "container_missing": "Container not found.",
+      "process_stopped": "Process stopped or restarting.",
+      "starting": "Health check starting.",
+      "unhealthy": "Health check failed.",
+      "observer_unavailable": "No server observation.",
+      "gateway_unavailable": "Gateway unavailable; status not confirmed.",
+      "probe_unavailable": "Probe unavailable.",
+      "not_configured": "Probe not configured.",
+      "http_failure": "HTTP or connection failure.",
+      "invalid_response": "Invalid health or version response."
+    },
+    "target": "Target / probe",
+    "enableMyAlerts": "Enable my alerts",
+    "disableMyAlerts": "Disable my alerts",
+    "subscribed": "System alerts can arrive even with this page closed when the observer and Notifications are available.",
+    "notSubscribed": "Subscribe to outage and recovery alerts.",
+    "subscriptionUnavailable": "Your subscription could not be loaded.",
+    "subscriptionSaved": "Alert preference saved",
+    "subscriptionError": "Could not save alert preference"
   },
   "pricing": {
     "title": "Pricing",

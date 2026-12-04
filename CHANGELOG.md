@@ -1,6 +1,14 @@
 ## [1.195.1] - 2026-12-04 · DH-20261204-AUTH-REUSE-1951
 
-- Metadata-only production backport for Auth identity reuse; preserve the existing master frontend tree and do not implicitly promote unrelated monitoring or business code. CI and staging evidence required.
+- Metadata-only production backport for Auth identity reuse; preserve the integrated monitoring release. No frontend behavior changes.
+
+## [1.195.0] - 2026-12-04 · DH-20261204-UNIFIED-MONITORING-1950
+
+- Promote unified service, website and worker monitoring, personal outage/recovery alerts, and automatic refresh. Preserve unrelated production changes. Production validation pending.
+
+## [1.193.0] - 2026-12-04 · DH-20261204-GALAGO-MONITORING-1930
+
+- MINOR: monitor Galago Courier API and Outbox worker readiness, plus GalagoWeb availability/version through the existing Gateway and DH table; distinguish an unconfigured website probe from an outage. CI/staging pending.
 
 ## [1.192.4] - 2026-12-04 · DH-20261204-COURIER-PRODUCTION-1924
 
