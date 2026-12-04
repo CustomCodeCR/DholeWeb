@@ -675,7 +675,7 @@
   },
   "monitoring": {
     "title": "Monitoreo de servicios",
-    "subtitle": "Estado técnico de los servicios principales. Solo visible para SuperUsuario.",
+    "subtitle": "Disponibilidad de aplicaciones web, APIs y workers de Dhole y Galago.",
     "service": "Servicio",
     "version": "Versión",
     "versionSources": {
@@ -687,7 +687,7 @@
     "statusCode": "Código HTTP",
     "checkedAt": "Revisado",
     "online": "Online",
-    "onlineHint": "Servicios respondiendo correctamente.",
+    "onlineHint": "Servicios activos; los workers sin sonda funcional se identifican por separado.",
     "offline": "Offline",
     "offlineHint": "Servicios sin respuesta o con error.",
     "averageLatency": "Latencia promedio",
@@ -720,14 +720,83 @@
         "description": "Notificaciones internas, correo, programación, reintentos y plantillas."
       },
       "agent": {
-        "name": "DHOLE ERP Agent Service",
+        "name": "Dhole Agent Service",
         "description": "Automatización de navieras, sesiones web, programaciones y ejecuciones."
       },
       "hermes": {
         "name": "Hermes Agent",
-        "description": "Motor de automatización web utilizado por DHOLE ERP Agent."
+        "description": "Motor de automatización web utilizado por Dhole Agent."
+      },
+      "analytics": {
+        "name": "Analytics Service",
+        "description": "Catálogo analítico, proyecciones y motor de fórmulas."
+      },
+      "courier": {
+        "name": "Galago Courier Service",
+        "description": "Galago · API de casilleros y operaciones de courier."
+      },
+      "courierWorkers": {
+        "name": "Galago Courier Workers",
+        "description": "Galago · Procesamiento de eventos y publicación Outbox."
+      },
+      "galagoWeb": {
+        "name": "Galago Web (Dhole Courier)",
+        "description": "Galago · Disponibilidad y versión de la aplicación web."
       }
-    }
+    },
+    "kind": "Tipo",
+    "ecosystem": "Ecosistema",
+    "total": "Componentes",
+    "totalHint": "Aplicaciones, APIs y workers registrados.",
+    "alerts": "Alertas e incidencias",
+    "lastScan": "Última comprobación del servidor",
+    "autoRefresh": "Actualización automática cada 30 s",
+    "observerOnline": "Observador activo",
+    "observerUnavailable": "Observador no disponible",
+    "alertsNotConfigured": "Los avisos fuera de esta pantalla aún no están configurados.",
+    "alertsConfigured": "Canales de notificación configurados",
+    "pendingAlerts": "Avisos en cola",
+    "noObservedIncidents": "No hay incidencias observadas en la última comprobación.",
+    "history": "Historial de caídas y recuperaciones",
+    "detail": "Detalle",
+    "downAlert": "Servicio sin conexión",
+    "recoveredAlert": "Servicio recuperado",
+    "processRunning": "Proceso activo",
+    "workerDescription": "Procesamiento en segundo plano.",
+    "webDescription": "Disponibilidad de la aplicación web.",
+    "ecosystems": {
+      "all": "Todos",
+      "dhole": "Dhole",
+      "galago": "Galago"
+    },
+    "kinds": {
+      "all": "Todos los tipos",
+      "api": "API",
+      "worker": "Worker",
+      "web": "Web",
+      "incident": "Incidencias"
+    },
+    "reasons": {
+      "process_only": "Proceso activo; salud funcional no reportada.",
+      "container_missing": "Contenedor no encontrado.",
+      "process_stopped": "Proceso detenido o reiniciando.",
+      "starting": "Comprobación de salud inicializando.",
+      "unhealthy": "Comprobación de salud fallida.",
+      "observer_unavailable": "Sin observación del servidor.",
+      "gateway_unavailable": "Gateway no disponible; estado no confirmado.",
+      "probe_unavailable": "Comprobación no disponible.",
+      "not_configured": "Comprobación no configurada.",
+      "http_failure": "Error de conexión o HTTP.",
+      "invalid_response": "Respuesta de salud o versión inválida."
+    },
+    "target": "Destino / comprobación",
+    "enableMyAlerts": "Activar mis alertas",
+    "disableMyAlerts": "Desactivar mis alertas",
+    "subscribed": "Recibirá avisos del sistema incluso con esta pantalla cerrada, cuando el observador y Notifications estén disponibles.",
+    "notSubscribed": "Suscríbase para recibir avisos de caídas y recuperaciones.",
+    "subscriptionUnavailable": "No se pudo consultar su suscripción.",
+    "subscriptionSaved": "Preferencia de alertas guardada",
+    "subscriptionError": "No se pudo guardar la preferencia"
   },
   "pricing": {
     "title": "Pricing",
