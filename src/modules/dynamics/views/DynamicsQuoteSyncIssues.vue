@@ -412,7 +412,7 @@ const rateSearch = ref('')
 const visibleIssues = computed(() => {
   const search = rateSearch.value.trim().toLocaleLowerCase()
   return issues.value.filter(issue => {
-    if (statusFilter.value === 'active' && issue.status === 'Completed') return false
+    if (statusFilter.value === 'active' && ['Completed', 'Superseded'].includes(issue.status)) return false
     if (statusFilter.value === 'completed' && issue.status !== 'Completed') return false
     if (statusFilter.value === 'attention' && issue.status !== 'NeedsAttention') return false
     if (!search) return true
@@ -515,6 +515,7 @@ function syncStateLabel(status: string, rateId?: string, revision?: number): str
     case 'Processing': return 'Enviando a Dynamics'
     case 'Retry': return 'Reintento programado'
     case 'NeedsAttention': return 'Requiere atención'
+    case 'Superseded': return 'Histórica cerrada · no aplicada'
     case 'Completed': return rateId && revision !== undefined && ledgerByRate.value[ledgerKey(rateId, revision)]?.live?.confirmed
       ? 'Verificada en Dynamics' : 'Completada (sin verificar)'
     default: return status
@@ -773,6 +774,43 @@ async function reconcileConfirmed(issue: QuoteIssue) {
         ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error)
         : error instanceof Error ? error.message :
           'No se pudo confirmar la QUO en el historial. No se modificó la tarifa.' }
+  } finally {
+    reconcilingRateId.value = null
+  }
+}
+
+function canCloseHistoricalNoEffect(issue: QuoteIssue): boolean {
+  const ledger = ledgerByRate.value[issueKey(issue)]
+  return isAdministrator.value && isHistoricalIssue(issue) &&
+    issue.currentRateStatus === 'AcceptedByClient' && issue.status === 'NeedsAttention' &&
+    ledger?.noPostExecuted === true &&
+    ledger.rateId.toLowerCase() === issue.rateId.toLowerCase() &&
+    ledger.revisionNumber === issue.revisionNumber &&
+    ledger.header.status === 'reconciled' && ledger.header.manuallyConfirmedNotApplied === true &&
+    ledger.header.recordId == null && ledger.total.status === 'not_sent' && ledger.total.recordId == null
+}
+async function closeHistoricalNoEffect(issue: QuoteIssue) {
+  if (!canCloseHistoricalNoEffect(issue) || reconcilingRateId.value) return
+  reconcilingRateId.value = issue.rateId
+  try {
+    const result = await fetchClient<{ status: string; revisionNumber: number; currentRevision: number; noPostExecuted: boolean }>(
+      '/api/pricing/rates/' + encodeURIComponent(issue.rateId) +
+      '/dynamics-sync/close-superseded-revision?revisionNumber=' + encodeURIComponent(String(issue.revisionNumber)),
+      { method: 'POST' })
+    if (result.status !== 'Superseded' || result.revisionNumber !== issue.revisionNumber ||
+        result.currentRevision <= issue.revisionNumber || result.noPostExecuted !== true)
+      throw new Error('Pricing no confirmó el cierre de la revisión histórica.')
+    reconcileMessages.value = { ...reconcileMessages.value, [issueKey(issue)]:
+      'Revisión histórica cerrada sin envío. Consultá y encolá explícitamente la revisión vigente si todavía no tiene trabajo.' }
+    manualRateId.value = issue.rateId
+    followRate(issue.rateId)
+    trackedRevision.value = result.currentRevision
+    await refresh()
+    await refreshTrackedDelivery()
+  } catch (error) {
+    reconcileMessages.value = { ...reconcileMessages.value, [issueKey(issue)]:
+      error instanceof ApiError ? (error.code ? '[' + error.code + '] ' : '') + getApiErrorMessage(error) :
+      error instanceof Error ? error.message : 'No se pudo cerrar la revisión histórica.' }
   } finally {
     reconcilingRateId.value = null
   }
@@ -1423,6 +1461,7 @@ onUnmounted(() => {
           </p>
           <p v-else-if="issue.status === 'Pending'" class="quote-sync-meta">Pendiente de ser tomada por el worker. Todavía no hay confirmación de Dynamics.</p>
           <p v-else-if="issue.status === 'Processing'" class="quote-sync-meta">Operación en ejecución. La creación y su línea de venta aún deben confirmarse.</p>
+          <p v-else-if="issue.status === 'Superseded'" class="quote-sync-meta">Revisión histórica cerrada con evidencia de no aplicación. No representa una venta registrada en Dynamics.</p>
           <p v-else-if="issue.status === 'Completed'" class="quote-sync-meta">
             <strong>Completada en el registro del conector.</strong>
             Se requiere verificación de lectura en Dynamics para confirmar la existencia real.
@@ -1658,7 +1697,7 @@ onUnmounted(() => {
           <p v-if="ledgerErrors[issueKey(issue)]" class="quote-sync-error-detail" role="alert">
             {{ ledgerErrors[issueKey(issue)] }}
           </p>
-          <p v-if="issue.retryBlockReason" class="quote-sync-error-detail" role="alert">
+          <p v-if="issue.retryBlockReason && issue.status !== 'Superseded'" class="quote-sync-error-detail" role="alert">
             Reintento bloqueado: {{ issue.retryBlockReason }}
             <template v-if="issue.currentRateStatus"> · Estado actual en Pricing: {{ issue.currentRateStatus }}</template>
             <template v-if="issue.currentRateRevision && issue.currentRateRevision !== issue.revisionNumber">
@@ -1715,6 +1754,13 @@ onUnmounted(() => {
             target="_blank" rel="noopener noreferrer" class="dynamics-outline-button">
             <ExternalLink :size="15" /> Abrir registro en Dynamics
           </a>
+          <button v-if="canCloseHistoricalNoEffect(issue)" type="button"
+            class="dynamics-primary-button" :disabled="Boolean(reconcilingRateId)"
+            @click="closeHistoricalNoEffect(issue)">
+            <CheckCircle2 :size="15" />
+            {{ reconcilingRateId === issue.rateId ? 'Verificando y cerrando...' :
+              'Cerrar revisión histórica y consultar vigente' }}
+          </button>
           <div v-if="canConfirmNoEffect(issue)" class="quote-sync-adoption">
             <p>Una reserva sin ID no prueba ausencia. Buscá la QUO manualmente
               por RateId, IDTRA y cliente en Dataverse antes de continuar.
