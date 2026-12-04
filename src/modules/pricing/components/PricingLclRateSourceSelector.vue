@@ -573,7 +573,7 @@ function mapOwnLines(calculation: OwnLclQuoteCalculationDto, unlistedOrigin = fa
     ? ` · Plan Miami: ${props.commercialPlan} · WHS: ${Math.max(1, Math.trunc(n(props.whsQty)))} · SED: ${props.includeSed ? Math.max(1, Math.trunc(n(props.sedQty))) : 0} · Bonded: ${props.bonded ? 'Sí' : 'No'}`
     : ''
   const sourceMarker = `LCL PROPIO · ConsolidadoId: ${calculation.consolidationId} · Consolidado: #${calculation.consolidationNumber}${commercialMarker}`
-  return calculation.lines.map((line, index) => {
+  return calculation.lines.map<LclNormalizedRateLine>((line, index) => {
     const type = ownLineType(line.name)
     const normalizedName = normalize(line.name)
     const variable = normalizedName.includes('recolecta') || normalizedName.includes('pickup')
@@ -617,7 +617,7 @@ function mapOwnLines(calculation: OwnLclQuoteCalculationDto, unlistedOrigin = fa
       destinationTaxRate: 0,
     }
   }).filter((line) => String(props.incotermCode ?? '').trim().toUpperCase() !== 'FCA'
-    || !/^(recolecta|pick\\s*up)\\b/i.test(line.name))
+    || !/^(recolecta|pick\s*up)\b/i.test(line.name))
 }
 
 async function chooseOwn(row: OwnLclConsolidationDto) {
