@@ -1,3 +1,7 @@
+## [1.191.1] - 2026-12-04 · DH-20261204-COURIER-GATEWAY-404-1911
+
+- Synchronize ecosystem version only for the Courier Gateway routing correction. No ERP feature, UI, REST or realtime code changes. CI/staging pending.
+
 ## [1.190.2] - 2026-12-04 · DH-20261204-DEVICE-APPEARANCE-1902
 
 - PATCH: adopt GalagoWeb local profile journal and signed-out device appearance; restore saved primary color, theme and language before mount and on logout, preserve corporate Config fallback and account-private photos/background, cache pending preferences before REST, and commit IndexedDB transactions before acknowledgement. CI/staging pending.
