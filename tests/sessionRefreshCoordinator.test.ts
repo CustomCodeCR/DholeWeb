@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRefreshCoordinator, type RefreshSessionIdentity } from '../src/core/auth/sessionRefreshCoordinator.ts'
+import { createRefreshCoordinator, isTerminalRefreshFailure, type RefreshSessionIdentity } from '../src/core/auth/sessionRefreshCoordinator.ts'
 
 const oldSession = { sessionId: 's1', accessToken: 'old', refreshToken: 'r1' }
 test('concurrent refreshes coalesce; stale callers reuse rotated token', async () => {
@@ -40,4 +40,18 @@ test('exclusive lock rechecks storage after another tab rotates credentials', as
   })
   assert.equal(await renew('s1','old'), true)
   assert.equal(calls, 0)
+})
+
+test('only known Auth domain failures and authentication rejection clear credentials', () => {
+  for (const code of ['InvalidRefreshToken','SessionRevoked','RefreshTokenExpired','UserNotFound','UserInactive','UserLocked']) {
+    assert.equal(isTerminalRefreshFailure(400, {code: 'Auth.' + code}), true)
+  }
+  assert.equal(isTerminalRefreshFailure(400, {error: {code: 'Auth.SessionRevoked'}}), true)
+  for (const status of [429, 500, 502, 503, 504]) {
+    assert.equal(isTerminalRefreshFailure(status, {code: 'Auth.InvalidRefreshToken'}), false)
+  }
+  assert.equal(isTerminalRefreshFailure(400, {code:'Gateway.BadRequest'}), false)
+  assert.equal(isTerminalRefreshFailure(400, null), false)
+  assert.equal(isTerminalRefreshFailure(401, null), true)
+  assert.equal(isTerminalRefreshFailure(403, null), true)
 })

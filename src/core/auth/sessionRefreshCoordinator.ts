@@ -33,3 +33,17 @@ export function createRefreshCoordinator(
     return task
   }
 }
+
+const TERMINAL_REFRESH_ERRORS = new Set([
+  'Auth.InvalidRefreshToken', 'Auth.SessionRevoked', 'Auth.RefreshTokenExpired',
+  'Auth.UserNotFound', 'Auth.UserInactive', 'Auth.UserLocked',
+])
+
+/** Auth currently reports domain failures as HTTP 400, not only 401. */
+export function isTerminalRefreshFailure(status: number, body: unknown): boolean {
+  if (status === 401 || status === 403) return true
+  if (status !== 400 || !body || typeof body !== 'object') return false
+  const error = body as { code?: unknown; error?: { code?: unknown } }
+  const code = error.code ?? error.error?.code
+  return typeof code === 'string' && TERMINAL_REFRESH_ERRORS.has(code)
+}

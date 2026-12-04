@@ -566,6 +566,8 @@ export const useAuthStore = defineStore('auth', () => {
     clearSession()
   }
 
+  let scopeRefreshCheckedAccessToken: string | null = null
+
   async function initialize() {
     if (!isImpersonating.value && (
       accessToken.value !== readStringFromStorage(STORAGE_KEYS.accessToken) ||
@@ -607,11 +609,10 @@ export const useAuthStore = defineStore('auth', () => {
 
     if (
       isAccessTokenExpired(accessToken.value) ||
-      pricingRoleNeedsScopeRefresh ||
-      administratorNeedsCredentialScopeRefresh ||
-      superUserNeedsScopeRefresh
+      (scopeRefreshCheckedAccessToken !== accessToken.value &&
+        (pricingRoleNeedsScopeRefresh || administratorNeedsCredentialScopeRefresh || superUserNeedsScopeRefresh))
     ) {
-      await refreshSession()
+      if (await refreshSession()) scopeRefreshCheckedAccessToken = accessToken.value
       return
     }
 

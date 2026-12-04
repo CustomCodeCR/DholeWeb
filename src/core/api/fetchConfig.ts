@@ -12,7 +12,8 @@ import {
   safeJsonParse,
 } from '@/core/api/apiErrorHandler'
 
-import { createRefreshCoordinator, type RefreshSessionIdentity } from '@/core/auth/sessionRefreshCoordinator'
+import { unwrapApiResponse } from '@/core/api/apiResponse'
+import { createRefreshCoordinator, isTerminalRefreshFailure, type RefreshSessionIdentity } from '@/core/auth/sessionRefreshCoordinator'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 
 const BASE_URL = resolveGatewayBaseUrl(import.meta.env.VITE_API_URL as string | undefined)
@@ -168,16 +169,6 @@ function emitDataChanged(endpoint: string, method: RequestOptions['method']) {
   )
 }
 
-function unwrapRefreshResponse(
-  data: StoredRefreshResponse | { data?: StoredRefreshResponse },
-): StoredRefreshResponse | null {
-  if ('accessToken' in data && 'refreshToken' in data && 'sessionId' in data) {
-    return data
-  }
-
-  return 'data' in data ? (data.data ?? null) : null
-}
-
 function persistRefreshResponse(data: StoredRefreshResponse) {
   localStorage.setItem(STORAGE_KEYS.accessToken, data.accessToken)
   localStorage.setItem(STORAGE_KEYS.refreshToken, data.refreshToken)
@@ -255,10 +246,12 @@ async function performStoredRefresh(expected: RefreshSessionIdentity): Promise<b
   if (!unchangedSession(expected)) return newerUsableSession(expected)
   // Network errors, gateway failures, throttling and malformed replies must
   // not destroy durable credentials. Only a definitive auth rejection may.
-  if (response.status === 401 || response.status === 403) return expireStoredSession(expected)
-  if (!response.ok) throw new Error('Refresh temporarily unavailable (HTTP ' + response.status + ')')
-  const data = (await response.json()) as StoredRefreshResponse | { data?: StoredRefreshResponse }
-  const session = unwrapRefreshResponse(data)
+  if (!response.ok) {
+    const body: unknown = response.status === 400 ? await response.json().catch(() => null) : null
+    if (isTerminalRefreshFailure(response.status, body)) return expireStoredSession(expected)
+    throw new Error('Refresh temporarily unavailable (HTTP ' + response.status + ')')
+  }
+  const session = unwrapApiResponse<StoredRefreshResponse>(await response.json())
   if (!unchangedSession(expected)) return newerUsableSession(expected)
   if (!session?.accessToken || !session.refreshToken || !session.sessionId
     || !session.accessTokenExpiresAt || !session.refreshTokenExpiresAt) {
