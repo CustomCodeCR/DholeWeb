@@ -1,3 +1,7 @@
+## [3.0.5] - 2026-12-04
+
+- Enforce a single row for job titles of one or two words and two to four balanced rows for longer titles, without splitting words. Keep preview and PNG rendering identical and preserve export restrictions.
+
 ## [3.0.4] - 2026-12-04
 
 - Remove the two redundant informational paragraphs from the email signature preview while retaining saved-revision export restrictions and the existing template.
