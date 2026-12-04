@@ -1,3 +1,7 @@
+## [1.192.4] - 2026-12-04 · DH-20261204-COURIER-PRODUCTION-1924
+
+- Synchronize release metadata for gated Courier production promotion; no ERP runtime changes.
+
 ## [1.192.3] - 2026-12-04 · DH-20261204-COURIER-UPSTREAM-1923
 
 - Synchronize release metadata for Courier upstream error handling only; no ERP runtime changes.
