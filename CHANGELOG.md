@@ -1,3 +1,7 @@
+## [3.0.1] - 2026-12-04
+
+- PATCH: synchronize Web metadata with the Auth retry-safe signature scope migration. No frontend behavior changes. CI and staging pending.
+
 ## [3.0.0] - 2026-12-04
 
 - Use dedicated signature CRUD scopes in the route, sidebar, editor and generation. Retired CMS scopes no longer grant access to the signature module.
