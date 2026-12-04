@@ -1,3 +1,7 @@
+## [1.192.1] - 2026-12-04 · DH-20261204-PRICING-MIXED-FCL-1921
+
+- PATCH: preserve every FCL equipment allocation and total in the seller handoff and request dashboard using the existing persisted context/form snapshots; legacy requests retain fallback. CI/staging and central manifest coordination pending.
+
 ## [1.192.0] - 2026-12-04 · DH-20261204-COURIER-SJO-1920
 
 - Coordinate Galago Courier 0.5.0 and GalagoWeb 0.6.0 with independent SJO account; no ERP runtime changes. CI/staging pending.
