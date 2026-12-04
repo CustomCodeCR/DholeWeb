@@ -1,3 +1,7 @@
+## [1.195.3] - 2026-12-04 · DH-20261204-MONITORING-PANGOLIN-1953
+
+- PATCH: replace Fennec with Pangolin, independently probe public sites during observer outages, label unavailable monitoring explicitly and retain registered worker versions without claiming runtime health. CI/staging pending.
+
 ## [1.195.2] - 2026-12-04
 
 - PATCH DH-20261204-PRICING-FCA-PICKUP-1952: FCA LCL: no generar ni exigir recolecta automática del POL comercial a Shanghai; conservar cargos de origen aplicables y no modificar históricos de solo lectura. API conserva referencia Guangzhou únicamente con fallback China explícito. CI/staging pendientes.

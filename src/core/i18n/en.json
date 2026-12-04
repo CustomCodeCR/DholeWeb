@@ -722,7 +722,7 @@
     "statuses": {
       "online": "Online",
       "offline": "Offline",
-      "unknown": "Unknown"
+      "unknown": "Not verified"
     },
     "services": {
       "dataExtraction": {
@@ -778,8 +778,8 @@
     "lastScan": "Last server check",
     "autoRefresh": "Automatic refresh every 30 s",
     "observerOnline": "Observer active",
-    "observerUnavailable": "Observer unavailable",
-    "alertsNotConfigured": "Notifications outside this page are not configured yet.",
+    "observerUnavailable": "Server monitor unavailable",
+    "alertsNotConfigured": "Server alerts have not been verified. Check observer installation and status.",
     "alertsConfigured": "Notification channels configured",
     "pendingAlerts": "Queued alerts",
     "noObservedIncidents": "No incidents observed in the latest check.",
@@ -822,7 +822,9 @@
     "notSubscribed": "Subscribe to outage and recovery alerts.",
     "subscriptionUnavailable": "Your subscription could not be loaded.",
     "subscriptionSaved": "Alert preference saved",
-    "subscriptionError": "Could not save alert preference"
+    "subscriptionError": "Could not save alert preference",
+    "notVerified": "Not verified",
+    "notConfigured": "Not configured"
   },
   "pricing": {
     "title": "Pricing",
