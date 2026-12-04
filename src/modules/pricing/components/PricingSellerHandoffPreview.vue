@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { resolveRequestFclAllocation } from '@/modules/pricing/utils/requestEquipmentLabel'
 import { DhBadge } from '@/shared/components/atoms'
 import { DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import {
@@ -252,10 +253,16 @@ const cargoVolume = computed(() => {
 })
 const shipmentMode = computed(() => shipment.value.trim().toUpperCase())
 const isConsolidated = computed(() => ['LCL', 'LTL'].includes(shipmentMode.value))
+const fclAllocation = computed(() => shipmentMode.value === 'FCL'
+  ? resolveRequestFclAllocation(props.snapshot.context, props.snapshot.form)
+  : [])
 const equipment = computed(() =>
-  isConsolidated.value ? 'Carga consolidada' : firstProvided(props.equipmentLabel, label('equipmentType')),
+  isConsolidated.value ? 'Carga consolidada' : fclAllocation.value.length
+    ? fclAllocation.value.map(row => `${row.quantity} × ${row.label}`).join(' + ')
+    : firstProvided(props.equipmentLabel, label('equipmentType')),
 )
 const equipmentSize = computed(() => {
+  if (fclAllocation.value.length) return fclAllocation.value.map(row => row.label).join(' / ')
   const candidates = [label('equipmentSize'), label('equipmentType'), props.equipmentLabel]
   if (props.isLand) {
     for (const candidate of candidates) {
@@ -475,7 +482,7 @@ function fileKind(fileName: string): string {
             <div><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Tipo de carga</dt><dd class="font-bold">{{ shipment }}</dd></div>
             <div><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ isConsolidated ? 'Operación' : 'Equipo' }}</dt><dd class="font-bold">{{ equipment }}</dd></div>
             <div v-if="!isConsolidated"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ isLand ? 'Tamaño de furgón' : 'Tamaño de contenedor' }}</dt><dd class="font-bold">{{ equipmentSize }}</dd></div>
-            <div v-if="!isConsolidated"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Cantidad</dt><dd class="font-bold">{{ label('equipmentQuantity') }}</dd></div>
+            <div v-if="!isConsolidated"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Cantidad</dt><dd class="font-bold">{{ fclAllocation.length ? fclAllocation.reduce((total, row) => total + row.quantity, 0) : label('equipmentQuantity') }}</dd></div>
             <div v-if="isExw" class="sm:col-span-2"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Condición aduanera de la carga</dt><dd class="font-bold text-[var(--dh-text)]">{{ cargoCondition }}</dd></div>
             <div class="sm:col-span-2"><dt class="mb-2 text-xs font-semibold text-[var(--dh-text-muted)]">Servicios solicitados</dt><dd class="flex flex-wrap gap-2"><span v-for="service in serviceList" :key="service" class="rounded-full border border-[rgb(var(--dh-primary-rgb)/0.2)] bg-[rgb(var(--dh-primary-rgb)/0.06)] px-3 py-1 text-xs font-bold">{{ service }}</span><span v-if="!serviceList.length" class="text-xs text-[var(--dh-text-muted)]">No indicados</span></dd></div>
           </dl>

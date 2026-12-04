@@ -11,7 +11,7 @@ import { unwrapListResponse } from '@/core/api/apiResponse'
 import type { SystemNotificationPush } from '@/core/realtime/notificationRealtime'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
-import { resolveRequestEquipmentLabel } from '@/modules/pricing/utils/requestEquipmentLabel'
+import { resolveRequestEquipmentLabel, resolveRequestFclAllocation } from '@/modules/pricing/utils/requestEquipmentLabel'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { isWarehouseField, parseReviewEvidence, parseLegacyReviewCosts } from '@/modules/pricing/utils/pricingReviewEvidence'
@@ -222,10 +222,17 @@ function isConsolidated(request: RateRequestDto): boolean {
   return ['LCL', 'LTL'].includes(shipmentMode(request))
 }
 
+function requestFclAllocation(request: RateRequestDto) {
+  if (shipmentMode(request) !== 'FCL') return []
+  return resolveRequestFclAllocation(request.payload?.requestContext, request.payload?.form, pricingCatalogs.containerTypes.value)
+}
+
 function equipmentLabel(request: RateRequestDto) {
   if (isConsolidated(request)) {
     return shipmentMode(request) === 'LTL' ? 'LTL · Consolidado terrestre' : 'LCL · Consolidado'
   }
+  const allocation = requestFclAllocation(request)
+  if (allocation.length) return allocation.map(row => `${row.quantity} × ${row.label}`).join(' + ')
   const catalogs = [
     ...pricingCatalogs.landEquipmentSizes.value,
     ...pricingCatalogs.landEquipmentTypes.value,
@@ -246,6 +253,8 @@ function equipmentLabel(request: RateRequestDto) {
 
 function equipmentQuantity(request: RateRequestDto) {
   if (isConsolidated(request)) return '—'
+  const allocation = requestFclAllocation(request)
+  if (allocation.length) return allocation.reduce((total, row) => total + row.quantity, 0)
   const raw = objectValue(request, 'equipmentQuantity')
   const value = Number(raw)
   return Number.isFinite(value) && value > 0 ? value : 1
