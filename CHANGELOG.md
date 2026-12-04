@@ -1,3 +1,7 @@
+## [1.195.1] - 2026-12-04 · DH-20261204-AUTH-REUSE-1951
+
+- Metadata-only production backport for Auth identity reuse; preserve the existing master frontend tree and do not implicitly promote unrelated monitoring or business code. CI and staging evidence required.
+
 ## [1.192.4] - 2026-12-04 · DH-20261204-COURIER-PRODUCTION-1924
 
 - Synchronize production release metadata for Courier upstream UI error handling and gated Courier deployment; no ERP runtime changes.
