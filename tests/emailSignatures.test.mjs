@@ -43,3 +43,19 @@ test('signature UI uses the dedicated CRUD permissions, never retired CMS scopes
   assert.ok(sidebar.includes("requiredScope: 'content.signatures.view'"))
   assert.doesNotMatch(view, /cms\./)
 })
+
+test('rendered DH sidebar groups signatures under Marketing with the dedicated read scope', () => {
+  const layout = fs.readFileSync(new URL('../src/shared/components/layouts/MainLayout.vue', import.meta.url), 'utf8')
+  const sidebar = fs.readFileSync(new URL('../src/core/composables/useSidebarItems.ts', import.meta.url), 'utf8')
+  const scopes = fs.readFileSync(new URL('../src/core/auth/scopes.ts', import.meta.url), 'utf8')
+  assert.match(scopes, /SIGNATURE_SCOPES = \{\s*view: 'content\.signatures\.view'/)
+  assert.match(layout, /const marketingChildren = computed<SidebarItem\[\]>\(\(\) => \{\s*if \(!canView\(SIGNATURE_SCOPES\.view\)\) return \[\]\s*return \[\{ label: t\('sidebar\.emailSignatures'\), path: '\/email-signatures', icon: Mail \}\]/)
+  assert.match(layout, /if \(marketingChildren\.value\.length > 0\) \{\s*items\.push\(\{ label: t\('sidebar\.marketing'\), icon: Megaphone, children: marketingChildren\.value \}\)/)
+  assert.doesNotMatch(layout, /VIEW_SCOPES\.marketing/)
+  assert.match(sidebar, /labelKey: 'sidebar\.marketing',[\s\S]*?name: 'marketing-root',[\s\S]*?children: \[[\s\S]*?labelKey: 'sidebar\.emailSignatures',[\s\S]*?requiredScope: 'content\.signatures\.view'/)
+  for (const locale of ['es', 'en']) {
+    const messages = JSON.parse(fs.readFileSync(new URL(`../src/core/i18n/${locale}.json`, import.meta.url), 'utf8'))
+    assert.ok(messages.sidebar.marketing)
+    assert.ok(messages.sidebar.emailSignatures)
+  }
+})

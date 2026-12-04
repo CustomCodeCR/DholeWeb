@@ -50,7 +50,7 @@ import DhWorkspaceTabs from '@/shared/components/organisms/DhWorkspaceTabs.vue'
 import DhCommandPalette, {
   type CommandItem,
 } from '@/shared/components/organisms/DhCommandPalette.vue'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { currentProfileIdentity, profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { useShortcutStore, eventToShortcut } from '@/core/stores/shortcutStore'
@@ -300,8 +300,8 @@ const reportsChildren = computed<SidebarItem[]>(() => {
 })
 
 const marketingChildren = computed<SidebarItem[]>(() => {
-  if (!canView(VIEW_SCOPES.marketing)) return []
-  return [{ label: t('sidebar.marketingContent'), path: '/marketing', icon: Megaphone }]
+  if (!canView(SIGNATURE_SCOPES.view)) return []
+  return [{ label: t('sidebar.emailSignatures'), path: '/email-signatures', icon: Mail }]
 })
 
 const monitoringChildren = computed<SidebarItem[]>(() => {

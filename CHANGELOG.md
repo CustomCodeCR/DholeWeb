@@ -1,3 +1,7 @@
+## [3.0.2] - 2026-12-04
+
+- PATCH: restore the expandable Marketing sidebar group with Email signatures as its sole child, gated by the dedicated signature read scope in the actual DH layout and navigation catalog. Preserve the existing route, permissions and realtime behavior. CI and staging pending.
+
 ## [3.0.1] - 2026-12-04
 
 - PATCH: synchronize Web metadata with the Auth retry-safe signature scope migration. No frontend behavior changes. CI and staging pending.
