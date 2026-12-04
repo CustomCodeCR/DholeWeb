@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.188.8",
-  "ecosystemVersion": "1.188.8",
-  "releaseId": "DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888",
+  "version": "1.189.0",
+  "ecosystemVersion": "1.189.0",
+  "releaseId": "DH-20261204-GALAGO-COURIER-GATEWAY",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888"
+  "businessReleaseId": "DH-20261204-GALAGO-COURIER-GATEWAY"
 }
