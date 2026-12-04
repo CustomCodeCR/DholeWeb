@@ -1,3 +1,7 @@
+## [1.195.2] - 2026-12-04 · DH-20261204-PRICING-FCA-PICKUP-1952
+
+- PATCH: FCA LCL sin recolecta automática del POL comercial a Shanghai; conservar cargos aplicables e históricos. Staging y CI del candidato validados.
+
 ## [1.195.1] - 2026-12-04 · DH-20261204-AUTH-REUSE-1951
 
 - Metadata-only production backport for Auth identity reuse; preserve the integrated monitoring release. No frontend behavior changes.
