@@ -1,7 +1,8 @@
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 import { useAuthStore } from '@/core/stores/authStore'
 import { shallowRef } from 'vue'
-import { invalidateCachedProfile } from '@/core/utils/userProfileCache'
+import { invalidateCachedProfile, cacheLocalProfilePatch, cacheLocalProfileImage } from '@/core/utils/userProfileCache'
+import { readPendingProfile, rememberPendingProfile, acknowledgePendingProfile } from '@/core/utils/localProfilePreferences'
 
 export type ProfileSection = 'theme' | 'avatar' | 'mascot' | 'background' | 'locale' | 'shortcuts' | 'workspace'
 export type ProfileImageKind = 'avatar' | 'mascot' | 'background'
@@ -46,6 +47,7 @@ let owner: string | null = null
 let pending = new Map<ProfileSection, ProfilePatch>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let draining: string | null = null
+let activeFlush: Promise<void> | null = null
 let directWrites = 0
 let failures = 0
 export function profileEpoch() { return mutationEpoch }
@@ -57,11 +59,13 @@ export function resetProfileQueue(identity: string | null) {
   if (timer !== undefined) clearTimeout(timer)
   timer = undefined
   owner = identity
-  pending = new Map()
+  pending = new Map(identity ? Object.entries(readPendingProfile(identity)) as [ProfileSection, ProfilePatch][] : [])
   draining = null
+  activeFlush = null
   directWrites = 0
   failures = 0
   mutationEpoch++
+  if (identity && pending.size) schedule(200)
 }
 async function writeSection(section: ProfileSection, patch: ProfilePatch) {
   await request('/preferences/' + section, 'PUT', JSON.stringify(patch), 'application/json')
@@ -79,20 +83,31 @@ export function queueProfileSection(section: ProfileSection, patch: ProfilePatch
   invalidateCachedProfile(identity)
   mutationEpoch++
   const copy = JSON.parse(JSON.stringify(patch)) as ProfilePatch
+  rememberPendingProfile(identity, section, copy)
+  cacheLocalProfilePatch(identity, section, copy)
   pending.set(section, { ...pending.get(section), ...copy })
   failures = 0
   schedule(200)
 }
-export async function flushProfileQueue() {
+export function flushProfileQueue(): Promise<void> {
+  if (activeFlush) return activeFlush
+  const task = drainProfileQueue()
+  activeFlush = task
+  void task.finally(() => { if (activeFlush === task) activeFlush = null })
+  return task
+}
+async function drainProfileQueue() {
   const identity = currentProfileIdentity()
   if (!identity || owner !== identity || draining === identity) return
   draining = identity
   try {
     while (owner === identity && currentProfileIdentity() === identity && pending.size) {
       const [section, patch] = pending.entries().next().value as [ProfileSection, ProfilePatch]
-      pending.delete(section)
       try {
         await writeSection(section, patch)
+        if (owner !== identity || currentProfileIdentity() !== identity) return
+        acknowledgePendingProfile(identity, section, patch)
+        if (pending.get(section) === patch) pending.delete(section)
         failures = 0
       } catch {
         if (owner !== identity || currentProfileIdentity() !== identity) return
@@ -123,12 +138,27 @@ async function mutate(action: () => Promise<unknown>) {
     }
   }
 }
-export const saveProfileSection = (section: ProfileSection, patch: ProfilePatch) =>
-  mutate(() => writeSection(section, patch))
+export async function saveProfileSection(section: ProfileSection, patch: ProfilePatch) {
+  const identity = currentProfileIdentity()
+  if (!identity) throw new Error('No active profile session')
+  queueProfileSection(section, patch)
+  await flushProfileQueue()
+  if (currentProfileIdentity() !== identity || pending.has(section)) throw new Error('Profile saved locally; synchronization pending')
+}
 export const uploadProfileImage = (kind: ProfileImageKind, blob: Blob) =>
-  mutate(() => request('/images/' + kind, 'PUT', blob, blob.type))
+  mutate(async () => {
+    const identity = currentProfileIdentity()!
+    invalidateCachedProfile(identity)
+    await request('/images/' + kind, 'PUT', blob, blob.type)
+    await cacheLocalProfileImage(identity, kind, blob)
+  })
 export const deleteProfileImage = (kind: ProfileImageKind) =>
-  mutate(() => request('/images/' + kind, 'DELETE'))
+  mutate(async () => {
+    const identity = currentProfileIdentity()!
+    invalidateCachedProfile(identity)
+    await request('/images/' + kind, 'DELETE')
+    await cacheLocalProfileImage(identity, kind, null)
+  })
 export async function readProfileImage(kind: ProfileImageKind): Promise<Blob> {
   return (await request('/images/' + kind, 'GET')).blob()
 }
