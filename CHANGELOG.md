@@ -1,3 +1,7 @@
+## [3.0.3] - 2026-12-04
+
+- Wrap long job titles with vector glyph metrics, export directly at doubled pixel dimensions up to 4096 × 1378, and require a saved, unchanged revision for image copy and download. Preserve DH components, existing CRUD and realtime contracts. CI and staging pending.
+
 ## [3.0.2] - 2026-12-04
 
 - PATCH: restore the expandable Marketing sidebar group with Email signatures as its sole child, gated by the dedicated signature read scope in the actual DH layout and navigation catalog. Preserve the existing route, permissions and realtime behavior. CI and staging pending.

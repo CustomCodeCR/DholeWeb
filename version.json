@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.0.2",
-  "ecosystemVersion": "3.0.2",
-  "releaseId": "DH-20261204-MARKETING-SIDEBAR-302",
+  "version": "3.0.3",
+  "ecosystemVersion": "3.0.3",
+  "releaseId": "DH-20261204-SIGNATURES-HIDPI-SAVE-303",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-MARKETING-SIDEBAR-302"
+  "businessReleaseId": "DH-20261204-SIGNATURES-HIDPI-SAVE-303"
 }

@@ -8,7 +8,7 @@ const images = fs.readFileSync(new URL('signatureImages.ts', root), 'utf8')
 test('preserves source vector lettering and original artwork', () => {
   assert.match(renderer, /fitted\(a, 600, 108\)/)
   assert.match(renderer, /fitted\(b, 535, 108\)/)
-  assert.match(renderer, /signatureResolutions = \[2048, 1024, 800\]/)
+  assert.match(renderer, /signatureResolutions = \[4096, 2048, 1600\]/)
   assert.match(artwork, /"Ñ":/)
   assert.match(images, /data:image\/webp;base64,/)
   assert.ok(images.length > 850000)
@@ -58,4 +58,21 @@ test('rendered DH sidebar groups signatures under Marketing with the dedicated r
     assert.ok(messages.sidebar.marketing)
     assert.ok(messages.sidebar.emailSignatures)
   }
+})
+
+
+test('exports vector lettering directly at twice the former pixel dimensions and wraps long job titles', () => {
+  assert.match(renderer, /export function signatureJobLines/)
+  assert.ok(renderer.includes('lines.length > maxLines'))
+  assert.ok(renderer.includes('310 + i * 29'))
+  assert.ok(renderer.includes('renderTo(output, data)'))
+  assert.ok(renderer.includes('target.width / signatureWidth'))
+  assert.doesNotMatch(renderer, /drawImage\(canvas,/)
+})
+test('both copy and download require a confirmed saved revision with no unsaved changes', () => {
+  const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
+  assert.ok(view.includes('revision.value > 0 && !dirty.value'))
+  assert.ok(view.includes('if (!engine || !canExport.value || !valid()) return'))
+  assert.equal(view.split(':disabled="!canExport"').length - 1, 2)
+  assert.ok(view.includes('form.value = toForm(result); initial.value = JSON.stringify(form.value)'))
 })
