@@ -16,6 +16,8 @@ export const serviceMonitors: ServiceMonitorDefinition[] = [
   {
     key: 'courier',
     name: 'Galago Courier Service',
+    nameKey: 'monitoring.services.courier.name',
+    descriptionKey: 'monitoring.services.courier.description',
     description: 'Galago · API de casilleros y operaciones de courier.',
     url: buildGatewayHealthUrl('courier'),
     critical: true,
@@ -23,6 +25,8 @@ export const serviceMonitors: ServiceMonitorDefinition[] = [
   {
     key: 'courier-workers',
     name: 'Galago Courier Workers',
+    nameKey: 'monitoring.services.courierWorkers.name',
+    descriptionKey: 'monitoring.services.courierWorkers.description',
     description: 'Galago · Procesamiento de eventos y publicación Outbox.',
     url: buildGatewayHealthUrl('courier-workers'),
     critical: true,
@@ -30,6 +34,8 @@ export const serviceMonitors: ServiceMonitorDefinition[] = [
   {
     key: 'galago-web',
     name: 'Galago Web (Dhole Courier)',
+    nameKey: 'monitoring.services.galagoWeb.name',
+    descriptionKey: 'monitoring.services.galagoWeb.description',
     description: 'Galago · Disponibilidad y versión de la aplicación web.',
     url: buildGatewayHealthUrl('galago-web'),
     critical: true,

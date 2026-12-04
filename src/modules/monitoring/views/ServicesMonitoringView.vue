@@ -26,6 +26,7 @@ const columns = computed<DhTableColumn<ServiceMonitorResult>[]>(() => [
 
 const onlineCount = computed(() => services.value.filter((service) => service.status === 'online').length)
 const offlineCount = computed(() => services.value.filter((service) => service.status === 'offline').length)
+const unknownCount = computed(() => services.value.filter((service) => service.status === 'unknown').length)
 const averageLatency = computed(() => {
   const latencies = services.value
     .map((service) => service.latencyMs ?? 0)
@@ -87,6 +88,7 @@ onMounted(load)
         </div>
         <h2 class="mt-3 text-3xl font-black text-[var(--dh-text)]">{{ offlineCount }}</h2>
         <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.offlineHint') }}</p>
+        <p v-if="unknownCount" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.statuses.unknown') }}: {{ unknownCount }}</p>
       </article>
 
       <article class="dh-glass dh-liquid rounded-[32px] p-5">
