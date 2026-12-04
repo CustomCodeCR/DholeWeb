@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.195.0",
-  "ecosystemVersion": "1.195.0",
-  "releaseId": "DH-20261204-UNIFIED-MONITORING-1950",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-UNIFIED-MONITORING-1950"
+  "version": "1.195.2",
+  "ecosystemVersion": "1.195.2",
+  "releaseId": "DH-20261204-PRICING-FCA-PICKUP-1952",
+  "releaseStatus": "master-candidate-ci-pending",
+  "businessReleaseId": "DH-20261204-PRICING-FCA-PICKUP-1952"
 }

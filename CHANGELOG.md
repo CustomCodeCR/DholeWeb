@@ -1,3 +1,7 @@
+## [1.195.2] - 2026-12-04
+
+- PATCH DH-20261204-PRICING-FCA-PICKUP-1952: FCA LCL sin recolecta automática del POL comercial a Shanghai; mantener cargos aplicables e históricos. CI y staging pendientes.
+
 ## [1.195.0] - 2026-12-04 · DH-20261204-UNIFIED-MONITORING-1950
 
 - Promote unified service, website and worker monitoring, personal outage/recovery alerts, and automatic refresh. Preserve unrelated production changes. Production validation pending.
