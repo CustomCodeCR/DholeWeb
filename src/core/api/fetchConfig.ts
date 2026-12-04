@@ -12,6 +12,8 @@ import {
   safeJsonParse,
 } from '@/core/api/apiErrorHandler'
 
+import { unwrapApiResponse } from '@/core/api/apiResponse'
+import { createRefreshCoordinator, isTerminalRefreshFailure, type RefreshSessionIdentity } from '@/core/auth/sessionRefreshCoordinator'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 
 const BASE_URL = resolveGatewayBaseUrl(import.meta.env.VITE_API_URL as string | undefined)
@@ -167,16 +169,6 @@ function emitDataChanged(endpoint: string, method: RequestOptions['method']) {
   )
 }
 
-function unwrapRefreshResponse(
-  data: StoredRefreshResponse | { data?: StoredRefreshResponse },
-): StoredRefreshResponse | null {
-  if ('accessToken' in data && 'refreshToken' in data && 'sessionId' in data) {
-    return data
-  }
-
-  return 'data' in data ? (data.data ?? null) : null
-}
-
 function persistRefreshResponse(data: StoredRefreshResponse) {
   localStorage.setItem(STORAGE_KEYS.accessToken, data.accessToken)
   localStorage.setItem(STORAGE_KEYS.refreshToken, data.refreshToken)
@@ -216,47 +208,74 @@ function persistRefreshResponse(data: StoredRefreshResponse) {
   window.dispatchEvent(new CustomEvent<StoredRefreshResponse>('dhole:auth:refreshed', { detail: data }))
 }
 
-async function refreshStoredSession(): Promise<boolean> {
-  const refreshToken = getRefreshToken()
-
-  if (!refreshToken || isRefreshExpired()) {
-    clearStoredSession()
-    emitSessionExpired()
-    return false
+function readStoredIdentity(): RefreshSessionIdentity {
+  return {
+    accessToken: localStorage.getItem(STORAGE_KEYS.accessToken),
+    refreshToken: getRefreshToken(),
+    sessionId: localStorage.getItem(STORAGE_KEYS.sessionId),
   }
+}
 
-  try {
-    const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ refreshToken }),
-    })
+function unchangedSession(expected: RefreshSessionIdentity): boolean {
+  const current = readStoredIdentity()
+  return current.sessionId === expected.sessionId && current.refreshToken === expected.refreshToken
+    && current.accessToken === expected.accessToken
+}
 
-    if (!response.ok) {
-      clearStoredSession()
-      emitSessionExpired()
-      return false
-    }
+function newerUsableSession(expected: RefreshSessionIdentity): boolean {
+  const current = readStoredIdentity()
+  return current.sessionId === expected.sessionId && current.accessToken !== expected.accessToken
+    && !isTokenExpiredOrClose(current.accessToken)
+}
 
-    const data = (await response.json()) as StoredRefreshResponse | { data?: StoredRefreshResponse }
-    const session = unwrapRefreshResponse(data)
+function expireStoredSession(expected: RefreshSessionIdentity): boolean {
+  if (!unchangedSession(expected)) return newerUsableSession(expected)
+  clearStoredSession()
+  emitSessionExpired()
+  return false
+}
 
-    if (!session?.accessToken || !session.refreshToken || !session.sessionId) {
-      clearStoredSession()
-      emitSessionExpired()
-      return false
-    }
+async function performStoredRefresh(expected: RefreshSessionIdentity): Promise<boolean> {
+  if (!expected.refreshToken || isRefreshExpired()) return expireStoredSession(expected)
 
-    persistRefreshResponse(session)
-    return true
-  } catch {
-    clearStoredSession()
-    emitSessionExpired()
-    return false
+  const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken: expected.refreshToken }),
+  })
+  if (!unchangedSession(expected)) return newerUsableSession(expected)
+  // Network errors, gateway failures, throttling and malformed replies must
+  // not destroy durable credentials. Only a definitive auth rejection may.
+  if (!response.ok) {
+    const body: unknown = response.status === 400 ? await response.json().catch(() => null) : null
+    if (isTerminalRefreshFailure(response.status, body)) return expireStoredSession(expected)
+    throw new Error('Refresh temporarily unavailable (HTTP ' + response.status + ')')
   }
+  const session = unwrapApiResponse<StoredRefreshResponse>(await response.json())
+  if (!unchangedSession(expected)) return newerUsableSession(expected)
+  if (!session?.accessToken || !session.refreshToken || !session.sessionId
+    || !session.accessTokenExpiresAt || !session.refreshTokenExpiresAt) {
+    throw new Error('Incomplete refresh response')
+  }
+  if (session.sessionId !== expected.sessionId) throw new Error('Unexpected refresh session identity')
+  persistRefreshResponse(session)
+  return true
+}
+
+const coordinatedRefresh = createRefreshCoordinator(
+  readStoredIdentity,
+  token => !isTokenExpiredOrClose(token),
+  performStoredRefresh,
+  task => typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request('dhole:auth:refresh:v1', task)
+    : task(),
+)
+
+export function refreshStoredSession(
+  expectedAccessToken = localStorage.getItem(STORAGE_KEYS.accessToken),
+  expectedSessionId = localStorage.getItem(STORAGE_KEYS.sessionId),
+): Promise<boolean> {
+  return coordinatedRefresh(expectedSessionId, expectedAccessToken)
 }
 
 async function getUsableAccessToken(endpoint: string): Promise<string | null> {
@@ -271,7 +290,7 @@ async function getUsableAccessToken(endpoint: string): Promise<string | null> {
 
   if (!isTokenExpiredOrClose(token)) return token
 
-  const refreshed = await refreshStoredSession()
+  const refreshed = await refreshStoredSession(token)
   return refreshed ? getAccessToken() : null
 }
 
@@ -303,17 +322,17 @@ export async function fetchClient<T>(
   baseUrl: string = BASE_URL,
 ): Promise<T> {
   const startedWithTransientToken = hasTransientAccessToken()
-  let token = await getUsableAccessToken(endpoint)
-  let config = buildRequestConfig(options, token)
-
   try {
+    let token = await getUsableAccessToken(endpoint)
+    const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)
+    let config = buildRequestConfig(options, token)
     let response = await fetch(`${baseUrl}${endpoint}`, config)
 
     if (response.status === 401 && !isAuthEndpoint(endpoint) && startedWithTransientToken) {
       clearTransientAccessToken()
       emitImpersonationExpired()
-    } else if (response.status === 401 && !isAuthEndpoint(endpoint)) {
-      const refreshed = await refreshStoredSession()
+    } else if (response.status === 401 && !isAuthEndpoint(endpoint) && token && requestSession) {
+      const refreshed = await refreshStoredSession(token, requestSession)
 
       if (refreshed) {
         token = getAccessToken()
@@ -322,11 +341,7 @@ export async function fetchClient<T>(
       }
     }
 
-    if (response.status === 401 && !isAuthEndpoint(endpoint) && !startedWithTransientToken) {
-      clearStoredSession()
-      emitSessionExpired()
-    }
-
+    // A resource-specific 401 is not proof that the refresh token was revoked.
     if (response.status === 204) {
       emitDataChanged(endpoint, options.method)
       return {} as T
@@ -365,6 +380,7 @@ export async function downloadFile(endpoint: string, _fileName: string): Promise
 export async function fetchProtectedBlob(endpoint: string): Promise<Blob> {
   const startedWithTransientToken = hasTransientAccessToken()
   let token = await getUsableAccessToken(endpoint)
+  const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)
   const request = (bearer: string | null) => fetch(`${BASE_URL}${endpoint}`, {
     method: 'GET',
     headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
@@ -374,7 +390,7 @@ export async function fetchProtectedBlob(endpoint: string): Promise<Blob> {
   if (response.status === 401 && startedWithTransientToken) {
     clearTransientAccessToken()
     emitImpersonationExpired()
-  } else if (response.status === 401 && await refreshStoredSession()) {
+  } else if (response.status === 401 && token && requestSession && await refreshStoredSession(token, requestSession)) {
     token = getAccessToken()
     response = await request(token)
   }
