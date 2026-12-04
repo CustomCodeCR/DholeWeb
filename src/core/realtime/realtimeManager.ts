@@ -16,7 +16,7 @@ export const REALTIME_RESOURCE_KINDS = [
   'extraction.execution', 'extraction.emailjob', 'extraction.airequest',
   'reports.template', 'dynamics.job', 'ai.execution', 'ai.emailjob',
   'agent.execution', 'agent.definition', 'agent.schedule',
-  'content.item', 'content.menu', 'content.setting',
+  'content.item', 'content.menu', 'content.setting', 'content.signature-list',
 ] as const
 export type RealtimeKind = typeof REALTIME_RESOURCE_KINDS[number]
 const REALTIME_RESOURCE_KIND_SET: ReadonlySet<string> = new Set(REALTIME_RESOURCE_KINDS)

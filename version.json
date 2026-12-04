@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.195.5",
-  "ecosystemVersion": "1.195.5",
-  "releaseId": "DH-20261204-OBSERVER-EVIDENCE-1955",
+  "version": "2.0.0",
+  "ecosystemVersion": "2.0.0",
+  "releaseId": "DH-20261204-SIGNATURES-ONLY-2000",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-OBSERVER-EVIDENCE-1955"
+  "businessReleaseId": "DH-20261204-SIGNATURES-ONLY-2000"
 }

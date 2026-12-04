@@ -119,6 +119,13 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         ],
       },
       {
+        labelKey: 'sidebar.emailSignatures',
+        icon: Mail,
+        to: '/email-signatures',
+        name: 'email-signatures',
+        requiredScope: 'cms.view',
+      },
+      {
         labelKey: 'sidebar.security',
         icon: Shield,
         name: 'security',

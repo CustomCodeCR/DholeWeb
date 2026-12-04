@@ -60,6 +60,7 @@ const LIST_SUBSCRIPTIONS = [
   { kind: 'pricing.rate-list', id: '00000000-0000-4000-8000-000000000044', endpoint: '/api/pricing/rates' },
   { kind: 'crm.accountlist', id: '00000000-0000-4000-8000-000000000045', endpoint: '/api/crm/accounts' },
   { kind: 'crm.leadlist', id: '00000000-0000-4000-8000-000000000046', endpoint: '/api/crm/leads' },
+  { kind: 'content.signature-list', id: '00000000-0000-4000-8000-000000000066', endpoint: '/api/content/email-signatures' },
 ] as const
 
 let stopCollectionObservers: Array<() => void> = []

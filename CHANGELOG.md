@@ -1,3 +1,7 @@
+## [2.0.0] - 2026-12-04 · DH-20261204-SIGNATURES-ONLY-2000
+
+- Replace the old Marketing workspace with an exclusive, permission-controlled corporate email signature directory, live preview and PNG export. Reuse the original artwork and shared DH controls.
+
 ## [1.195.5] - 2026-12-04 · DH-20261204-OBSERVER-EVIDENCE-1955
 
 - PATCH: coordinated version metadata for pinned observer staging evidence; no functional application changes.
