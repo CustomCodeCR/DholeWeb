@@ -327,6 +327,14 @@ export const MONITORING_SCOPES = {
   },
 } as const
 
+export const SIGNATURE_SCOPES = {
+  view: 'content.signatures.view',
+  create: 'content.signatures.create',
+  edit: 'content.signatures.edit',
+  delete: 'content.signatures.delete',
+} as const
+
+// Retired CMS components are kept for recovery, never mounted by the router.
 export const CONTENT_SCOPES = {
   view: 'cms.view',
   create: 'cms.create',

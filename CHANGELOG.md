@@ -1,3 +1,7 @@
+## [3.0.0] - 2026-12-04
+
+- Use signature-specific permissions for the sidebar, route, CRUD and generation. Retired CMS permissions no longer authorize the active module.
+
 ## [2.0.2] - 2026-12-04
 
 - Distinguish a missing signature API from an empty directory and preserve unsaved form values on failure.

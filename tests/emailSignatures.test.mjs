@@ -33,3 +33,13 @@ test('does not present failed signature queries as an empty directory', () => {
   assert.ok(view.includes('v-if="!listError"'))
   assert.ok(view.includes("signatureError(error, revision.value ? 'update' : 'create')"))
 })
+
+test('signature UI uses the dedicated CRUD permissions, never retired CMS scopes', () => {
+  const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
+  const router = fs.readFileSync(new URL('../src/core/router/index.ts', import.meta.url), 'utf8')
+  const sidebar = fs.readFileSync(new URL('../src/core/composables/useSidebarItems.ts', import.meta.url), 'utf8')
+  for (const action of ['view','create','edit','delete']) assert.ok(view.includes('content.signatures.' + action))
+  assert.ok(router.includes("requiredScope: 'content.signatures.view'"))
+  assert.ok(sidebar.includes("requiredScope: 'content.signatures.view'"))
+  assert.doesNotMatch(view, /cms\./)
+})
