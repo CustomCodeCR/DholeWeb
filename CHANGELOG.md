@@ -1,3 +1,7 @@
+## [1.193.0] - 2026-12-04 · DH-20261204-GALAGO-MONITORING-1930
+
+- MINOR: monitor Galago Courier API and Outbox worker readiness, plus GalagoWeb availability/version through the existing Gateway and DH table; distinguish an unconfigured website probe from an outage. CI/staging pending.
+
 ## [1.192.4] - 2026-12-04 · DH-20261204-COURIER-PRODUCTION-1924
 
 - Synchronize release metadata for gated Courier production promotion; no ERP runtime changes.

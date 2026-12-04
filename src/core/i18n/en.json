@@ -756,6 +756,18 @@
       "analytics": {
         "name": "Analytics Service",
         "description": "Analytics catalog, projections and formula engine."
+      },
+      "courier": {
+        "name": "Galago Courier Service",
+        "description": "Galago · Locker and courier operations API."
+      },
+      "courierWorkers": {
+        "name": "Galago Courier Workers",
+        "description": "Galago · Event processing and Outbox publishing."
+      },
+      "galagoWeb": {
+        "name": "Galago Web (Dhole Courier)",
+        "description": "Galago · Website availability and version."
       }
     }
   },

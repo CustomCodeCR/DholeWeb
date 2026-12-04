@@ -14,6 +14,33 @@ function buildGatewayHealthUrl(service: string) {
 
 export const serviceMonitors: ServiceMonitorDefinition[] = [
   {
+    key: 'courier',
+    name: 'Galago Courier Service',
+    nameKey: 'monitoring.services.courier.name',
+    descriptionKey: 'monitoring.services.courier.description',
+    description: 'Galago · API de casilleros y operaciones de courier.',
+    url: buildGatewayHealthUrl('courier'),
+    critical: true,
+  },
+  {
+    key: 'courier-workers',
+    name: 'Galago Courier Workers',
+    nameKey: 'monitoring.services.courierWorkers.name',
+    descriptionKey: 'monitoring.services.courierWorkers.description',
+    description: 'Galago · Procesamiento de eventos y publicación Outbox.',
+    url: buildGatewayHealthUrl('courier-workers'),
+    critical: true,
+  },
+  {
+    key: 'galago-web',
+    name: 'Galago Web (Dhole Courier)',
+    nameKey: 'monitoring.services.galagoWeb.name',
+    descriptionKey: 'monitoring.services.galagoWeb.description',
+    description: 'Galago · Disponibilidad y versión de la aplicación web.',
+    url: buildGatewayHealthUrl('galago-web'),
+    critical: true,
+  },
+  {
     key: 'gateway',
     name: 'API Gateway',
     description: 'Entrada principal para el frontend y los servicios.',
@@ -184,7 +211,7 @@ export const MonitoringService = {
         ...service,
         version: reportedVersion ?? registeredVersion,
         versionSource: reportedVersion ? 'runtime' : registeredVersion ? 'registered' : 'unavailable',
-        status: response.ok ? 'online' : 'offline',
+        status: response.ok ? 'online' : service.key === 'galago-web' && response.status === 424 ? 'unknown' : 'offline',
         statusCode: response.status,
         latencyMs: Math.round(performance.now() - startedAt),
         checkedAt: new Date().toISOString(),
