@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.0.5",
-  "ecosystemVersion": "3.0.5",
-  "releaseId": "DH-20261204-SIGNATURE-JOB-WORD-LINES-305",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-SIGNATURE-JOB-WORD-LINES-305"
+  "version": "3.0.6",
+  "ecosystemVersion": "3.0.6",
+  "releaseId": "DH-20261204-PRICING-CLIENT-REASSIGNMENT-306",
+  "releaseStatus": "master-candidate-ci-pending",
+  "businessReleaseId": "DH-20261204-PRICING-CLIENT-REASSIGNMENT-306"
 }
