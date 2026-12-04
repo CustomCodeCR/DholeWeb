@@ -1,3 +1,7 @@
+## [1.188.8] - 2026-12-03 · DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888
+
+- PATCH: cierre administrativo de revisión histórica no aplicada, con prueba del servidor y seguimiento de revisión vigente; sin reenvío ni encolado automático. Estado Superseded distinto de venta completada. CI y staging pendientes.
+
 ## [1.188.7] - 2026-12-03 · DH-20261203-DYNAMICS-HISTORICAL-NO-EFFECT-1887
 
 - PATCH: permitir al administrador registrar evidencia manual de no aplicación de una cabecera histórica, solo con ledger exacto de solo lectura, sin IDs de registros ni envío de línea y revisión vigente aceptada. No reenvía la revisión anterior ni autoriza un envío nuevo. CI y staging pendientes.
