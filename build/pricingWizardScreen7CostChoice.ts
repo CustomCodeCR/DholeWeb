@@ -388,7 +388,8 @@ async function screen7RefreshOwnLclMatrix(previous: RateLine[]) {
     if (screen7OwnLclMatrixMarker(historic) && !existingMatrix.some(line => line.detailId === detail.id)) existingMatrix.push(historic)
   }
   const used = new Set<number>()
-  const fresh: RateLine[] = calculation.lines.filter(item => selectedIncotermCode.value !== 'FCA'\n    || !/^(recolecta|pick\\\\s*up)\\\\b/i.test(String(item.name ?? '').trim())).map((item, index) => {
+  const fresh: RateLine[] = calculation.lines.filter(item => selectedIncotermCode.value !== 'FCA'
+    || !/^(recolecta|pick\s*up)\b/i.test(String(item.name ?? '').trim())).map((item, index) => {
     const type = screen7OwnLclQuoteLineType(item.name)
     const normalized = normalizeCatalogValue(item.name)
     const isPickup = /recolecta|pickup|pick up/.test(normalized)
