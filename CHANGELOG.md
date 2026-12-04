@@ -1,3 +1,7 @@
+## [1.192.1] - 2026-12-04 · DH-20261204-PRICING-MIXED-FCL-1921
+
+- PATCH: preserve every FCL equipment allocation and total in the seller handoff and request dashboard using the existing persisted context/form snapshots; legacy requests retain fallback. Isolated production candidate; staging and production CI gates required.
+
 ## [1.190.2] - 2026-12-04 · DH-20261204-DEVICE-APPEARANCE-1902
 
 - PATCH: adopt GalagoWeb local profile journal and signed-out device appearance; restore saved primary color, theme and language before mount and on logout, preserve corporate Config fallback and account-private photos/background, cache pending preferences before REST, and commit IndexedDB transactions before acknowledgement. CI/staging pending.
