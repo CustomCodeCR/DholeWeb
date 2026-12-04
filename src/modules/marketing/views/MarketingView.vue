@@ -33,6 +33,7 @@ import {
   type MarketingSectionKey,
 } from '@/modules/marketing/config/marketingNavigation'
 import MarketingAiTab from '@/modules/marketing/components/MarketingAiTab.vue'
+import MarketingEmailSignaturesWorkspace from '@/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue'
 import MarketingAnimationTab from '@/modules/marketing/components/MarketingAnimationTab.vue'
 import MarketingContentWorkspace from '@/modules/marketing/components/MarketingContentWorkspace.vue'
 import MarketingMediaTab from '@/modules/marketing/components/MarketingMediaTab.vue'
@@ -334,7 +335,8 @@ onMounted(() => void loadDashboard())
             </div>
           </DhCard>
 
-          <MarketingAnimationTab v-if="activeSection === 'design-animations'" :site-key="siteKey" />
+          <MarketingEmailSignaturesWorkspace v-if="activeSection === 'design-email-signatures'" />
+          <MarketingAnimationTab v-else-if="activeSection === 'design-animations'" :site-key="siteKey" />
           <MarketingContentWorkspace
             v-else-if="contentSection"
             :key="activeSection"

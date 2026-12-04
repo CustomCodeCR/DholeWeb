@@ -44,6 +44,7 @@ export const MARKETING_GROUPS = [
     label: 'Diseño',
     title: text('Diseño del sitio', 'Site design'),
     items: [
+      { key: 'design-email-signatures', label: 'Firmas de correo', icon: 'file', title: text('Firmas de correo', 'Email signatures'), description: text('Administre y genere las firmas corporativas de los colaboradores.', 'Manage and generate employee corporate signatures.') },
       { key: 'design-banners', label: 'Banners', icon: 'image', title: text('Banners', 'Banners'), description: text('Cree mensajes visuales destacados para el sitio.', 'Create highlighted visual messages for the website.') },
       { key: 'design-animations', label: 'Animaciones', icon: 'sparkles', title: text('Movimiento y animaciones', 'Motion and animations'), description: text('Configure cómo aparecen y se mueven las secciones.', 'Configure how sections appear and move.') },
       { key: 'design-placements', label: 'Placements', icon: 'blocks', title: text('Ubicaciones del sitio', 'Website placements'), description: text('Defina en qué zonas pueden mostrarse banners y contenido.', 'Choose where banners and content can appear.') },

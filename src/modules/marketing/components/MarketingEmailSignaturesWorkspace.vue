@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Copy, Download, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
+import { DhCard, DhDataTable, DhPagination, DhSearchInput, DhConfirmDialog, type DhTableColumn } from '@/shared/components/molecules'
+import { DhModal } from '@/shared/components/organisms'
+import { useLocale } from '@/core/stores/locale'
+import { useAuthStore } from '@/core/stores/authStore'
+import { useToastStore } from '@/core/stores/toastStore'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import { SignatureService, type SignatureRecord } from '@/modules/marketing/signatures/signatureService'
+import type { SignatureData, SignatureResolution, createSignatureRenderer } from '@/modules/marketing/signatures/signatureRenderer'
+
+const locale = useLocale()
+const auth = useAuthStore()
+const toast = useToastStore()
+const tr = (es: string, en: string) => locale.locale === 'en' ? en : es
+const canView = computed(() => auth.hasScope('cms.view'))
+const canCreate = computed(() => auth.hasScope('cms.create'))
+const canEdit = computed(() => auth.hasScope('cms.edit'))
+const canDelete = computed(() => auth.hasScope('cms.delete'))
+const rows = ref<SignatureRecord[]>([])
+const total = ref(0), page = ref(1), pageSize = ref(25), search = ref('')
+const loading = ref(false), saving = ref(false), exporting = ref(false)
+const listError = ref(''), formError = ref('')
+const open = ref(false), recordId = ref(''), revision = ref(0)
+const pendingDelete = ref<SignatureRecord | null>(null)
+const empty = (): SignatureData => ({ name: '', surname: '', job: '', email: '', phone: '', ext: '', alt: '' })
+const form = ref<SignatureData>(empty())
+const initial = ref('')
+const dirty = computed(() => JSON.stringify(form.value) !== initial.value)
+const editable = computed(() => revision.value ? canEdit.value : canCreate.value)
+const canvas = ref<HTMLCanvasElement | null>(null)
+const resolution = ref<string | number>(1024)
+const ready = ref(false), previewError = ref('')
+const renderer = ref<Awaited<ReturnType<typeof createSignatureRenderer>> | null>(null)
+let listSequence = 0, canvasSequence = 0
+const columns = computed<DhTableColumn<SignatureRecord>[]>(() => [
+  { key: 'name', label: tr('Colaborador', 'Employee') },
+  { key: 'job', label: tr('Puesto', 'Job title') },
+  { key: 'email', label: tr('Correo', 'Email') },
+  { key: 'phone', label: tr('Teléfono', 'Phone') },
+  { key: 'actions', label: tr('Acciones', 'Actions') },
+])
+const fields = computed<Array<{key: keyof SignatureData; label: string; type: 'text' | 'email'}>>(() => [
+  {key:'name',label:tr('Nombre(s) *','First name(s) *'),type:'text'},
+  {key:'surname',label:tr('Apellido(s)','Last name(s)'),type:'text'},
+  {key:'job',label:tr('Puesto','Job title'),type:'text'},
+  {key:'email',label:tr('Correo electrónico','Email address'),type:'email'},
+  {key:'phone',label:tr('Teléfono principal','Main phone'),type:'text'},
+  {key:'ext',label:tr('Extensión','Extension'),type:'text'},
+  {key:'alt',label:tr('Teléfono alternativo','Alternate phone'),type:'text'},
+])
+const resolutions = computed(() => [
+  { value: 2048, label: tr('2048 px · Original','2048 px · Original') },
+  { value: 1024, label: tr('1024 px · Correo','1024 px · Email') },
+  { value: 800, label: tr('800 px · Compacto','800 px · Compact') },
+])
+function toForm(row: SignatureRecord): SignatureData {
+  return { name: row.name, surname: row.surname, job: row.job, email: row.email, phone: row.phone, ext: row.ext, alt: row.alt }
+}
+async function load() {
+  const sequence = ++listSequence
+  if (!canView.value) { rows.value = []; total.value = 0; return }
+  loading.value = true; listError.value = ''
+  try {
+    const result = await SignatureService.list(search.value, page.value, pageSize.value)
+    if (sequence !== listSequence || !canView.value) return
+    rows.value = result.items; total.value = result.totalCount
+    if (page.value > 1 && !rows.value.length) page.value = Math.max(1, Math.ceil(total.value / pageSize.value))
+  } catch (error) {
+    if (sequence !== listSequence) return
+    rows.value = []; total.value = 0
+    listError.value = tr('No se pudieron cargar las firmas.', 'Could not load signatures.')
+    toast.backendError(error, listError.value)
+  } finally { if (sequence === listSequence) loading.value = false }
+}
+function start(row?: SignatureRecord) {
+  if (saving.value || !canView.value || (!row && !canCreate.value)) return
+  form.value = row ? toForm(row) : empty()
+  initial.value = JSON.stringify(form.value)
+  recordId.value = row?.id ?? crypto.randomUUID()
+  revision.value = row?.revision ?? 0
+  formError.value = ''
+  open.value = true
+}
+const discard = ref(false)
+function close() {
+  if (saving.value || exporting.value) return
+  if (dirty.value) { discard.value = true; return }
+  open.value = false
+}
+function discardChanges() {
+  discard.value = false
+  open.value = false
+}
+function valid() {
+  const f = form.value
+  if (!f.name.trim()) { formError.value = tr('El nombre es obligatorio.', 'First name is required.'); return false }
+  const limits: Record<keyof SignatureData, number> = { name:100,surname:100,job:100,email:120,phone:40,ext:12,alt:40 }
+  if (Object.entries(f).some(([k,v]) => v.trim().length > limits[k as keyof SignatureData] || /[\x00-\x1f\x7f]/.test(v.trim()))) {
+    formError.value = tr('Verifica la longitud de los campos.', 'Check field lengths.'); return false
+  }
+  if (f.email.trim() && !/^[^\s@]+@[^\s@]+$/.test(f.email.trim())) {
+    formError.value = tr('El correo no es válido.', 'Invalid email.'); return false
+  }
+  if (f.ext.trim() && (!f.phone.trim() || !/^\d+$/.test(f.ext.trim()))) {
+    formError.value = tr('La extensión requiere teléfono principal y solo números.', 'Extension requires a primary phone and digits.'); return false
+  }
+  formError.value = ''; return true
+}
+async function save() {
+  if (saving.value || !editable.value || !canView.value || !valid()) return
+  saving.value = true
+  try {
+    const data = { ...form.value, id: recordId.value, revision: revision.value }
+    const result = revision.value ? await SignatureService.update(data) : await SignatureService.create(data)
+    recordId.value = result.id; revision.value = result.revision
+    form.value = toForm(result); initial.value = JSON.stringify(form.value)
+    toast.success(tr('Firma guardada.', 'Signature saved.'))
+    await load()
+  } catch (error) {
+    formError.value = tr('No se guardó la firma. Verifica los datos o si otro usuario la modificó.', 'Signature was not saved. Check the data or whether another user edited it.')
+    toast.backendError(error, formError.value)
+  } finally { saving.value = false }
+}
+async function deleteSignature() {
+  const row = pendingDelete.value
+  if (!row || !canDelete.value) return
+  await SignatureService.remove(row.id, row.revision)
+  pendingDelete.value = null
+  toast.success(tr('Firma eliminada.', 'Signature deleted.'))
+  await load()
+}
+watch(canvas, async (element) => {
+  const sequence = ++canvasSequence
+  renderer.value = null; ready.value = false; previewError.value = ''
+  if (!element) return
+  try {
+    const { createSignatureRenderer } = await import('@/modules/marketing/signatures/signatureRenderer')
+    const result = await createSignatureRenderer(element)
+    if (sequence !== canvasSequence) return
+    renderer.value = result; result.render(form.value); ready.value = true
+  } catch {
+    if (sequence === canvasSequence) previewError.value = tr('No se pudo cargar la plantilla.', 'Could not load the template.')
+  }
+}, { flush: 'post' })
+watch(form, data => renderer.value?.render(data), { deep: true })
+async function exportPng(copy: boolean) {
+  const engine = renderer.value
+  if (!engine || !ready.value || exporting.value || !canView.value || !valid()) return
+  const width = Number(resolution.value) as SignatureResolution
+  if (![2048,1024,800].includes(width)) return
+  exporting.value = true
+  try {
+    const png = engine.png({ ...form.value }, width)
+    if (copy) {
+      if (!navigator.clipboard || !window.ClipboardItem) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+      toast.success(tr('Firma copiada.', 'Signature copied.'))
+    } else {
+      const { signatureFilename } = await import('@/modules/marketing/signatures/signatureRenderer')
+      const url = URL.createObjectURL(await png)
+      const a = document.createElement('a')
+      a.href = url; a.download = signatureFilename(form.value); a.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 3000)
+    }
+  } catch (error) { toast.backendError(error, tr('No se pudo exportar. Utiliza Descargar PNG.', 'Could not export. Use Download PNG.')) }
+  finally { exporting.value = false }
+}
+watch([page, pageSize, search], () => void load())
+watch(canView, allowed => {
+  if (!allowed) { ++listSequence; rows.value = []; total.value = 0; open.value = false; form.value = empty(); pendingDelete.value = null }
+  else void load()
+})
+function reconcile() { if (!open.value) void load() }
+useRealtimeListRefresh({ prefixes: ['/api/content'], refresh: load, isEditing: () => open.value || pendingDelete.value !== null })
+onMounted(() => { void load(); window.addEventListener('online', reconcile); window.addEventListener('focus', reconcile) })
+onBeforeUnmount(() => { ++listSequence; ++canvasSequence; window.removeEventListener('online', reconcile); window.removeEventListener('focus', reconcile) })
+</script>
+
+<template>
+  <DhCard v-if="!canView" padding="md">
+    {{ tr('No tienes permiso para consultar firmas.', 'You do not have permission to view signatures.') }}
+  </DhCard>
+  <div v-else class="space-y-4">
+    <DhCard padding="sm" class="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div class="min-w-0 flex-1">
+        <DhSearchInput :model-value="search" :placeholder="tr('Buscar por nombre, correo o puesto', 'Search name, email or title')" @update:model-value="value => { page = 1; search = value }" />
+      </div>
+      <DhButton :label="tr('Actualizar','Refresh')" :icon="RefreshCw" variant="secondary" :loading="loading" @click="load" />
+      <DhButton v-if="canCreate" :label="tr('Nueva firma','New signature')" :icon="Plus" @click="start()" />
+    </DhCard>
+    <p v-if="listError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ listError }}</p>
+    <DhDataTable :columns="columns" :rows="rows" :loading="loading" :empty-text="tr('No hay firmas guardadas.', 'No saved signatures.')" @row-click="start">
+      <template #cell-name="{ row }">{{ [row.name,row.surname].filter(Boolean).join(' ') }}</template>
+      <template #cell-actions="{ row }">
+        <div class="flex flex-wrap gap-2">
+          <DhButton :label="canEdit ? tr('Editar','Edit') : tr('Ver','View')" size="sm" variant="secondary" @click="start(row)" />
+          <DhButton v-if="canDelete" :label="tr('Eliminar','Delete')" :icon="Trash2" size="sm" variant="danger" @click="pendingDelete = row" />
+        </div>
+      </template>
+    </DhDataTable>
+    <DhPagination v-model:page="page" :page-size="pageSize" :total="total" @update:page-size="value => { page = 1; pageSize = value }" />
+  </div>
+  <DhModal :open="open && canView" :title="revision ? tr('Firma del colaborador','Employee signature') : tr('Nueva firma','New signature')" size="xl" @close="close">
+    <div class="grid gap-5 lg:grid-cols-2">
+      <div class="space-y-3">
+        <DhInput v-for="field in fields" :key="field.key" v-model="form[field.key]" :type="field.type" :label="field.label" :disabled="!editable || saving || exporting" />
+        <p v-if="formError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ formError }}</p>
+      </div>
+      <DhCard padding="md" class="space-y-4">
+        <h3 class="text-base font-black">{{ tr('Vista previa en vivo','Live preview') }}</h3>
+        <canvas ref="canvas" class="block h-auto w-full" width="2048" height="689" role="img" :aria-label="tr('Vista previa de la firma','Signature preview')" />
+        <p v-if="previewError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ previewError }}</p>
+        <DhSelect v-model="resolution" :options="resolutions" :label="tr('Resolución PNG','PNG resolution')" :disabled="exporting" />
+        <div class="flex flex-wrap gap-2">
+          <DhButton :label="tr('Copiar imagen','Copy image')" :icon="Copy" variant="secondary" :disabled="!ready || exporting || saving" @click="exportPng(true)" />
+          <DhButton :label="tr('Descargar PNG','Download PNG')" :icon="Download" :disabled="!ready || exporting || saving" @click="exportPng(false)" />
+        </div>
+        <p class="text-xs text-[var(--dh-text-muted)]">{{ tr('Plantilla Castro Fallas 1.0.3. Los datos opcionales vacíos no se muestran.', 'Castro Fallas template 1.0.3. Empty optional data is hidden.') }}</p>
+      </DhCard>
+    </div>
+    <template #footer>
+      <div class="flex flex-wrap justify-end gap-2">
+        <DhButton :label="tr('Cerrar','Close')" variant="secondary" :disabled="saving || exporting" @click="close" />
+        <DhButton v-if="editable" :label="tr('Guardar firma','Save signature')" :loading="saving" :disabled="exporting" @click="save" />
+      </div>
+    </template>
+  </DhModal>
+  <DhModal :open="!!pendingDelete && canDelete" :title="tr('Eliminar firma','Delete signature')" size="sm" @close="pendingDelete = null">
+    <DhConfirmDialog :title="tr('Eliminar registro','Delete record')" :message="tr('La firma dejará de aparecer en el directorio.', 'The signature will no longer appear in the directory.')" danger :on-confirm="deleteSignature" :on-cancel="() => pendingDelete = null" />
+  </DhModal>
+  <DhModal :open="discard" :title="tr('Cambios sin guardar','Unsaved changes')" size="sm" @close="discard = false">
+    <DhConfirmDialog :title="tr('Descartar cambios','Discard changes')" :message="tr('Los cambios no guardados se perderán.', 'Unsaved changes will be lost.')" danger :on-confirm="discardChanges" :on-cancel="() => discard = false" />
+  </DhModal>
+</template>
