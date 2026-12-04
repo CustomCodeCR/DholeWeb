@@ -1,3 +1,7 @@
+## [1.189.0] - 2026-12-04 · DH-20261204-GALAGO-COURIER-GATEWAY
+
+- Synchronize ecosystem release metadata for Galago Courier. No DholeWeb UI changes. CI/staging pending.
+
 ## [1.188.8] - 2026-12-03 · DH-20261203-DYNAMICS-CLOSE-SUPERSEDED-1888
 
 - PATCH: cierre administrativo de revisión histórica no aplicada, con prueba del servidor y seguimiento de revisión vigente; sin reenvío ni encolado automático. Estado Superseded distinto de venta completada. CI y staging pendientes.
