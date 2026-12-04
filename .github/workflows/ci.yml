@@ -24,6 +24,8 @@ jobs:
       # develop continues running their complete suites.
       - name: Public origin coloader contact tests
         run: node --test tests/publicOriginContactPolicy.test.ts tests/publicOriginDirectory.test.ts
+      - name: Auth durable session and refresh regression
+        run: node --experimental-strip-types --test tests/sessionRefreshCoordinator.test.ts
       - name: Avatar integration and SSR tests
         run: pnpm run test:avatar
       - name: Agent module tests

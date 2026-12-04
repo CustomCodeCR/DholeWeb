@@ -1,3 +1,7 @@
+## [1.190.1] - 2026-12-04 · DH-20261204-SESSION-LOCALSTORAGE-1901
+
+- PATCH: coordinate Auth refresh across API and Pinia, serialize same-origin tabs, preserve local credentials during transient failures, reject stale login refreshes and avoid rewriting tokens on navigation. Respect Auth's explicit domain-error codes and avoid repeating forced scope refresh on every navigation. Isolated master candidate, staging pending.
+
 ## [1.189.1] - 2026-12-03 · DH-20261204-DYNAMICS-HISTORICAL-CLOSE-DB-1891
 
 - PATCH: sincronización SemVer con DholeSystem por el cierre histórico de Dynamics en Pricing 1.35.37; conserva el release Courier y no cambia la interfaz.

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "1.189.1",
-  "ecosystemVersion": "1.189.1",
-  "releaseId": "DH-20261204-DYNAMICS-HISTORICAL-CLOSE-DB-1891",
-  "releaseStatus": "master-candidate-ci-pending",
-  "businessReleaseId": "DH-20261204-DYNAMICS-HISTORICAL-CLOSE-DB-1891"
+  "version": "1.190.1",
+  "ecosystemVersion": "1.190.1",
+  "releaseId": "DH-20261204-SESSION-LOCALSTORAGE-1901",
+  "releaseStatus": "master-candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261204-SESSION-LOCALSTORAGE-1901"
 }
