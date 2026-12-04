@@ -1,3 +1,7 @@
+## [1.192.0] - 2026-12-04 · DH-20261204-COURIER-SJO-1920
+
+- Coordinate Galago Courier 0.5.0 and GalagoWeb 0.6.0 with independent SJO account; no ERP runtime changes. CI/staging pending.
+
 ## [1.191.1] - 2026-12-04 · DH-20261204-COURIER-GATEWAY-404-1911
 
 - Synchronize ecosystem version only for the Courier Gateway routing correction. No ERP feature, UI, REST or realtime code changes. CI/staging pending.
