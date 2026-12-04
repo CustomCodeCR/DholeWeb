@@ -1,10 +1,10 @@
 import { artwork } from './signatureArtwork'
 import { background, phoneIcon, emailIcon } from './signatureImages'
 
-export const signatureTemplateVersion = '1.0.3'
+export const signatureTemplateVersion = '1.0.4'
 export const signatureWidth = 2048
 export const signatureHeight = 689
-export const signatureResolutions = [2048, 1024, 800] as const
+export const signatureResolutions = [4096, 2048, 1600] as const
 export type SignatureResolution = typeof signatureResolutions[number]
 export interface SignatureData {
   name: string
@@ -39,6 +39,34 @@ export function fitted(run: GlyphRun, max: number, size: number) {
   const width = (run.right - run.left) / run.units
   return width > 0 ? Math.min(size, max / width) : size
 }
+// Wrap using the same vector glyph metrics as the final renderer.
+export function signatureJobLines(job: string) {
+  const words = job.trim().toLocaleUpperCase('es').split(/\s+/).filter(Boolean)
+  const max = 432, maxLines = 4
+  const width = (value: string, size: number) => {
+    const run = glyphRun(value, 'details')
+    return (run.right - run.left) * size / run.units
+  }
+  const wrap = (size: number) => {
+    const lines: string[] = []
+    let line = ''
+    for (const word of words) {
+      const next = line ? line + ' ' + word : word
+      if (width(next, size) <= max) { line = next; continue }
+      if (line) { lines.push(line); line = '' }
+      for (const ch of word) {
+        if (line && width(line + ch, size) > max) { lines.push(line); line = '' }
+        line += ch
+      }
+    }
+    if (line) lines.push(line)
+    return lines
+  }
+  let size = 25
+  let lines = wrap(size)
+  while (lines.length > maxLines && size > 1) { size -= 1; lines = wrap(size) }
+  return { lines, size }
+}
 export function signatureContactGroups(data: SignatureData) {
   const phone = data.phone.trim(), ext = data.ext.trim(), alt = data.alt.trim(), email = data.email.trim()
   const phones = [phone ? phone + (ext ? ' Ext. ' + ext : '') : '', alt].filter(Boolean)
@@ -66,9 +94,14 @@ export async function createSignatureRenderer(canvas: HTMLCanvasElement) {
   if (!bg || !phone || !email) throw new Error('Signature artwork unavailable')
   canvas.width = signatureWidth
   canvas.height = signatureHeight
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Canvas unavailable')
+  if (!canvas.getContext('2d')) throw new Error('Canvas unavailable')
   const paths = new Map<string, Path2D>()
+  function renderTo(target: HTMLCanvasElement, data: SignatureData) {
+    const ctx = target.getContext('2d')
+    if (!ctx) throw new Error('Canvas unavailable')
+    ctx.setTransform(target.width / signatureWidth, 0, 0, target.height / signatureHeight, 0, 0)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
   function drawRun(run: GlyphRun, x: number, y: number, size: number, align: Alignment = 'left', outline = false) {
     const scale = size / run.units
     const offset = align === 'right' ? run.right : align === 'center' ? (run.left + run.right) / 2 : run.left
@@ -93,13 +126,13 @@ export async function createSignatureRenderer(canvas: HTMLCanvasElement) {
     const run = glyphRun(text, 'details')
     drawRun(run, x, y, fitted(run, max, size), align)
   }
-  function render(data: SignatureData) {
     ctx!.clearRect(0, 0, signatureWidth, signatureHeight)
-    ctx!.drawImage(bg!, 0, 0)
+    ctx!.drawImage(bg!, 0, 0, signatureWidth, signatureHeight)
     const a = glyphRun(data.name.trim(), 'name'), b = glyphRun(data.surname.trim(), 'name')
     drawRun(a, 1283, 225, fitted(a, 600, 108), 'right')
     drawRun(b, 1155, 337, fitted(b, 535, 108), 'left', true)
-    if (data.job.trim()) txt(data.job.trim().toLocaleUpperCase('es'), 890, 310, 432, 25, 'center')
+    const job = signatureJobLines(data.job)
+    job.lines.forEach((line, i) => txt(line, 890, 310 + i * 29, 432, job.size, 'center'))
     for (const g of signatureContactGroups(data)) {
       if (g.kind === 'phone') {
         ctx!.drawImage(phone!, 680, g.center - phone!.naturalHeight / 2)
@@ -110,17 +143,14 @@ export async function createSignatureRenderer(canvas: HTMLCanvasElement) {
       }
     }
   }
+  function render(data: SignatureData) { renderTo(canvas, data) }
   function png(data: SignatureData, width: SignatureResolution): Promise<Blob> {
     if (!data.name.trim() || !signatureResolutions.includes(width)) return Promise.reject(new Error('Invalid signature data'))
-    render(data)
     const output = document.createElement('canvas')
     output.width = width
     output.height = Math.round(width * signatureHeight / signatureWidth)
-    const c = output.getContext('2d')
-    if (!c) return Promise.reject(new Error('Canvas unavailable'))
-    c.imageSmoothingEnabled = true
-    c.imageSmoothingQuality = 'high'
-    c.drawImage(canvas, 0, 0, output.width, output.height)
+    // Draw vector lettering at the requested pixel density, not from the preview bitmap.
+    renderTo(output, data)
     return new Promise((resolve, reject) => output.toBlob(b => b ? resolve(b) : reject(new Error('PNG unavailable')), 'image/png'))
   }
   return { render, png }
