@@ -1,3 +1,7 @@
+## [3.0.7] - 2026-12-05
+
+- PATCH: synchronize ERP release metadata with the Courier assignment layout release. No ERP functionality, UI, permissions or realtime behavior changes. Preserve production-specific code; master CI and staging evidence required.
+
 ## [3.0.6] - 2026-12-04
 
 - PATCH DH-20261204-PRICING-CLIENT-REASSIGNMENT-306: sincronizar versión global de corrección CRM en Pricing; sin modificaciones de interfaz. Promoción aislada.
