@@ -1,3 +1,7 @@
+## [3.0.8] - 2026-12-05
+
+- PATCH: synchronize ERP version metadata with the Courier email and locker list release. Preserve production-specific code; no functional ERP changes. Master CI and staging required.
+
 ## [3.0.7] - 2026-12-05
 
 - PATCH: synchronize ERP release metadata with the Courier assignment layout release. No ERP functionality, UI, permissions or realtime behavior changes. Preserve production-specific code; master CI and staging evidence required.
