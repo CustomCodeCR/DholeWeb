@@ -1,3 +1,7 @@
+## [3.1.0] - 2026-12-05
+
+- Synchronize ERP version metadata with Courier assignment testing. No ERP functionality changes; preserve production-specific code.
+
 ## [3.0.8] - 2026-12-05
 
 - PATCH: synchronize ERP version metadata with the Courier email and locker list release. Preserve production-specific code; no functional ERP changes. Master CI and staging required.
