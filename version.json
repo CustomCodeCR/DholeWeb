@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.0.6",
-  "ecosystemVersion": "3.0.6",
-  "releaseId": "DH-20261204-PRICING-CLIENT-REASSIGNMENT-306",
+  "version": "3.0.7",
+  "ecosystemVersion": "3.0.7",
+  "releaseId": "DH-20261205-COURIER-ASSIGNMENT-LAYOUT-307",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261204-PRICING-CLIENT-REASSIGNMENT-306"
+  "businessReleaseId": "DH-20261205-COURIER-ASSIGNMENT-LAYOUT-307"
 }

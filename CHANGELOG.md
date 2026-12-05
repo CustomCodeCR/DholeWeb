@@ -1,3 +1,7 @@
+## [3.0.7] - 2026-12-05
+
+- PATCH: synchronize the ERP version with the global Courier assignment layout release. No ERP functionality, UI, permissions or realtime behavior changes. CI and staging pending.
+
 ## [3.0.6] - 2026-12-04
 
 - PATCH DH-20261204-PRICING-CLIENT-REASSIGNMENT-306: sincronizar versión global con la corrección del guardado de identidad CRM de QUO en Pricing; sin modificaciones de interfaz. CI y staging pendientes.
