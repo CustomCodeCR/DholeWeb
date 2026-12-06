@@ -1,3 +1,7 @@
+## [3.1.1] - 2026-12-05
+
+- Synchronize ERP version metadata with the Courier test-send button correction. No ERP functionality changes.
+
 ## [3.1.0] - 2026-12-05
 
 - Synchronize ERP version metadata with Courier assignment testing. No ERP functionality changes; preserve production-specific code.
