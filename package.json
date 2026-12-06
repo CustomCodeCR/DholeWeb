@@ -1,6 +1,6 @@
 {
   "name": "dholeweb",
-  "version": "3.2.4",
+  "version": "3.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -40,7 +40,7 @@
     "test:crm-drafts": "node --test tests/crmDraftAutosave.test.mjs",
     "test:pricing-own-lcl-links": "node --test tests/pricingOwnLclLinkedQuos.test.mjs",
     "test:pricing-own-lcl-scopes": "node --test tests/pricingOwnLclScopes.test.mjs",
-    "test:api-manager": "node --test tests/thirdPartyApiManagerEditing.test.mjs tests/thirdPartyApiManagerDefaults.test.mjs tests/thirdPartyApiManagerCrmDirectory.test.mjs",
+    "test:api-manager": "node --test tests/thirdPartyApiManagerEditing.test.mjs tests/thirdPartyApiManagerDefaults.test.mjs tests/thirdPartyApiManagerCrmDirectory.test.mjs && node --test tests/webhooksConsole.test.mjs",
     "test:mobile-responsive": "node --test tests/mobileCrmSettingsResponsive.test.mjs tests/crmMobileModals.test.mjs",
     "test:pricing-crm-edit-hydration": "node --test tests/pricingCrmEditHydration.test.mjs",
     "test:srm-finance": "node --test tests/srmSupplierFinance.test.ts",
