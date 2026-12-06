@@ -1,3 +1,7 @@
+## [3.3.0] - 2026-12-06
+
+- Add APIs > Webhooks operational console with authenticated metadata and shared DH components, server pagination, and disabled public carrier ingress.
+
 ## [3.2.4] - 2026-12-06
 
 - PATCH: synchronize ecosystem metadata with Integrations Docker DNS identity correction.

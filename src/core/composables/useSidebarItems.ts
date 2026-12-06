@@ -74,6 +74,13 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         name: 'apis-root',
         children: [
           {
+            labelKey: 'Webhooks',
+            icon: Globe2,
+            to: '/integrations/webhooks',
+            name: 'integration-webhooks',
+            requiredScope: 'integrations.webhooks.read',
+          },
+          {
             labelKey: 'sidebar.thirdPartyApis',
             icon: Globe2,
             to: '/integrations/third-party',
@@ -426,7 +433,7 @@ function mapItem(
 
   return {
     ...item,
-    label: item.name === 'apis-root' ? 'APIs' : item.name === 'third-party-apis' ? 'APIs para terceros' : t(item.labelKey),
+    label: item.name === 'apis-root' ? 'APIs' : item.name === 'third-party-apis' ? 'APIs para terceros' : item.name === 'integration-webhooks' ? 'Webhooks' : t(item.labelKey),
     children,
   }
 }
