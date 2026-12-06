@@ -1,3 +1,7 @@
+## [3.2.2] - 2026-12-06
+
+- PATCH: Synchronize metadata with Agent observer and Integrations readiness fixes.
+
 ## [3.2.1] - 2026-12-06
 
 - PATCH: coordinate the observer verification fix with DholeSystem 3.2.1.
