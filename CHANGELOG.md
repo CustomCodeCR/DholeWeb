@@ -1,3 +1,7 @@
+## [3.2.4] - 2026-12-06
+
+- PATCH: synchronize ecosystem metadata with Integrations Docker DNS identity correction.
+
 ## [3.2.3] - 2026-12-06
 
 - PATCH: synchronize ecosystem version for independent Analytics and Integrations runtime provisioning.
