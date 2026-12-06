@@ -1,3 +1,7 @@
+## [3.1.2] - 2026-12-05
+
+- Synchronize ERP metadata with Courier assignment PDF attachment correction. No ERP functionality changes.
+
 ## [3.1.1] - 2026-12-05
 
 - Synchronize ERP version metadata with the Courier test-send button correction. No ERP functionality changes.
