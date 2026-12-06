@@ -1,6 +1,10 @@
-## [3.2.0] - 2026-12-05
+## [3.2.0] - 2026-12-06
 
-- Draft coordinated version metadata for universal webhooks foundation. No Web UI changes or activation yet; integration and validation pending.
+- Candidate synchronization with the isolated integrations foundation. No Web UI activation; preserve Courier 3.1.3 changes.
+
+## [3.1.3] - 2026-12-06
+
+- Synchronize ERP metadata with Courier assignment sales CC patch. No ERP functionality changes.
 
 ## [3.1.2] - 2026-12-05
 
