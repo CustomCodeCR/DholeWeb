@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.1.1",
-  "ecosystemVersion": "3.1.1",
-  "releaseId": "DH-20261205-COURIER-TEST-SEND-311",
+  "version": "3.1.2",
+  "ecosystemVersion": "3.1.2",
+  "releaseId": "DH-20261205-COURIER-PDF-ATTACHMENT-312",
   "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261205-COURIER-TEST-SEND-311"
+  "businessReleaseId": "DH-20261205-COURIER-PDF-ATTACHMENT-312"
 }
