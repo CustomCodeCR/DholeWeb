@@ -1,3 +1,7 @@
+## [3.2.1] - 2026-12-06
+
+- PATCH: coordinate the observer installation and verification correction with DholeSystem 3.2.1.
+
 ## [3.2.0] - 2026-12-06
 
 - Add Integrations API and worker to the existing DH monitoring inventory, without inventing runtime state.
