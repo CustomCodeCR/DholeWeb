@@ -1,3 +1,7 @@
+## [3.4.0] - 2026-12-06
+
+- Add DH modal for creating/editing disabled OAuth webhook subscription drafts with independent management scope and real REST calls.
+
 ## [3.3.0] - 2026-12-06
 
 - Add APIs > Webhooks operational console with authenticated metadata and shared DH components, server pagination, and disabled public carrier ingress.
