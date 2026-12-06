@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.2.1",
-  "ecosystemVersion": "3.2.1",
-  "releaseId": "DH-20261206-INTEGRATIONS-MONITORING-321",
-  "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261206-INTEGRATIONS-MONITORING-321"
+  "version": "3.2.2",
+  "ecosystemVersion": "3.2.2",
+  "releaseId": "DH-20261206-INTEGRATIONS-READINESS-322",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261206-INTEGRATIONS-READINESS-322"
 }
