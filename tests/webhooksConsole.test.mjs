@@ -12,5 +12,5 @@ test('webhooks console route and sidebar require the same explicit scope', () =>
 test('console reads real data using existing DH components and server pagination', () => {
   const source = read('src/modules/integrations/views/WebhooksView.vue')
   for (const value of ['fetchClient<Status>', 'fetchClient<Page<Row>>', 'DhDataTable', 'DhPagination', 'DhTabs', 'DhPageHeader', 'useRealtimeListRefresh', 'document.hidden']) assert.ok(source.includes(value), value)
-  assert.ok(!source.includes('method: \'POST\''))
+  for (const value of ['integrations.webhooks.manage', 'DhModal', 'DhInput', "method: 'POST'", "method: 'PUT'", "authMethod: 'oauth2'"]) assert.ok(source.includes(value), value)
 })
