@@ -1,3 +1,7 @@
+## [3.1.3] - 2026-12-06
+
+- Synchronize ERP metadata with Courier assignment sales CC patch. No ERP functionality changes.
+
 ## [3.1.2] - 2026-12-05
 
 - Synchronize ERP metadata with Courier assignment PDF attachment correction. No ERP functionality changes.
