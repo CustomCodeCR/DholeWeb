@@ -1,3 +1,8 @@
+## [3.2.0] - 2026-12-06
+
+- Add Integrations API and worker to the existing DH monitoring inventory, without inventing runtime state.
+- Candidate synchronization with the isolated integrations foundation. No Web UI activation; preserve Courier 3.1.3 changes.
+
 ## [3.1.3] - 2026-12-06
 
 - Synchronize ERP metadata with Courier assignment sales CC patch. No ERP functionality changes.
