@@ -1,3 +1,7 @@
+## [3.3.0] - 2026-12-06
+
+- Add APIs > Webhooks operational console with actual subscription and receipt metadata, scoped navigation, shared DH components and server pagination. No carrier activation or credentials management.
+
 ## [3.2.4] - 2026-12-06
 
 - PATCH: synchronize ecosystem metadata with Integrations Docker DNS identity correction.
