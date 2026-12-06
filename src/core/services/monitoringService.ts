@@ -70,6 +70,13 @@ const apiAndCourierMonitors: ServiceMonitorDefinition[] = [
     critical: true,
   },
   {
+    key: 'integrations',
+    name: 'Dhole Integrations Service',
+    description: 'Recepción de webhooks e integraciones de navieras.',
+    url: buildGatewayHealthUrl('integrations'),
+    critical: true,
+  },
+  {
     key: 'analytics',
     name: 'Analytics Service',
     nameKey: 'monitoring.services.analytics.name',
@@ -181,7 +188,7 @@ const apiAndCourierMonitors: ServiceMonitorDefinition[] = [
 ]
 
 const workerKeys = ['auth', 'crm', 'operations', 'analytics', 'config', 'auditlogs', 'pricing',
-  'dataExtraction', 'ai', 'agent', 'dynamics-connector', 'reports', 'notifications', 'storage', 'content'] as const
+  'dataExtraction', 'ai', 'agent', 'dynamics-connector', 'reports', 'notifications', 'storage', 'content', 'integrations'] as const
 export function monitorKind(key: string): 'api' | 'worker' | 'web' {
   return key.endsWith('-workers') ? 'worker' : key === 'web' || key.endsWith('-web') ? 'web' : 'api'
 }
