@@ -84,6 +84,12 @@ export const router = createRouter({
         },
         { path: 'marketing', redirect: { name: 'email-signatures' } },
         {
+          path: 'integrations/webhooks',
+          name: 'integration-webhooks',
+          component: () => import('@/modules/integrations/views/WebhooksView.vue'),
+          meta: { tabTitle: 'Webhooks', closable: true, requiredScope: 'integrations.webhooks.read' },
+        },
+        {
           path: 'integrations/third-party',
           name: 'third-party-apis',
           component: () => import('@/modules/integrations/views/ThirdPartyApisView.vue'),
