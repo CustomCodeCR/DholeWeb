@@ -24,3 +24,10 @@ test('Pangolin replaces Fennec and public sites have a direct fallback',()=>{
   assert.match(service,/buildGatewayHealthUrl\('pangolin-web'\)/)
   assert.match(service,/checkedAt: '', reason/)
 })
+
+test('Integrations API and worker are included in the shared Dhole monitor',()=>{
+  assert.match(service,/key: 'integrations'/)
+  assert.match(service,/buildGatewayHealthUrl\('integrations'\)/)
+  assert.match(service,/'content', 'integrations'\] as const/)
+  assert.match(service,/monitorKind\(key\) === 'worker' && key !== 'courier-workers'/)
+})
