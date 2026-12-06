@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Globe2, RefreshCcw } from 'lucide-vue-next'
-import { DhBadge, DhButton } from '@/shared/components/atoms'
+import { Globe2, RefreshCcw, Plus, Pencil } from 'lucide-vue-next'
+import { DhBadge, DhButton, DhInput } from '@/shared/components/atoms'
 import DhCard from '@/shared/components/molecules/DhCard.vue'
 import DhPagination from '@/shared/components/molecules/DhPagination.vue'
 import { DhDataTable, DhTabs, type DhTableColumn, type DhTabItem } from '@/shared/components/molecules'
-import { DhPageHeader } from '@/shared/components/organisms'
+import { DhPageHeader, DhModal } from '@/shared/components/organisms'
+import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 
@@ -17,6 +18,40 @@ type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
 type Row = { id: string; provider: string; product: string; authMethod?: string; enabled?: boolean; createdAt?: string; receivedAt?: string; status?: string; attempts?: number }
 type Status = { ingressEnabled: boolean; version: string }
 const root = '/api/integrations/webhooks'
+const auth = useAuthStore()
+const canManage = computed(() => auth.hasScope('integrations.webhooks.read') && auth.hasScope('integrations.webhooks.manage'))
+const modalOpen = ref(false)
+const editing = ref<string | null>(null)
+const provider = ref('')
+const product = ref('')
+const saving = ref(false)
+const saveError = ref(false)
+const validSlug = (value: string) => /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(value)
+const canSave = computed(() => canManage.value && validSlug(provider.value) && validSlug(product.value))
+function openDraft(row?: Row) {
+  if (!canManage.value || (row && (row.enabled || row.authMethod !== 'oauth2'))) return
+  editing.value = row?.id ?? null
+  provider.value = row?.provider ?? ''
+  product.value = row?.product ?? ''
+  saveError.value = false
+  modalOpen.value = true
+}
+function closeDraft() { if (!saving.value) modalOpen.value = false }
+async function saveDraft() {
+  if (!canSave.value || saving.value) return
+  saving.value = true
+  saveError.value = false
+  try {
+    const endpoint = root + '/subscriptions' + (editing.value ? '/' + encodeURIComponent(editing.value) : '')
+    const body = { provider: provider.value, product: product.value, authMethod: 'oauth2' }
+    if (editing.value) await fetchClient<Row>(endpoint, { method: 'PUT', body })
+    else await fetchClient<Row>(endpoint, { method: 'POST', body })
+    modalOpen.value = false
+    if (page.value !== 1) page.value = 1
+    else await load()
+  } catch { saveError.value = true }
+  finally { saving.value = false }
+}
 const panel = ref('subscriptions')
 const status = ref<Status | null>(null)
 const rows = ref<Row[]>([])
@@ -37,7 +72,7 @@ const columns = computed<DhTableColumn<Row>[]>(() => [
   { key: 'provider', label: tr('Naviera / proveedor', 'Carrier / provider') },
   { key: 'product', label: tr('Producto / evento', 'Product / event') },
   ...(panel.value === 'subscriptions'
-    ? [{ key: 'authMethod', label: tr('Autenticación', 'Authentication') }, { key: 'enabled', label: tr('Estado', 'Status') }, { key: 'createdAt', label: tr('Creación', 'Created') }]
+    ? [{ key: 'authMethod', label: tr('Autenticación', 'Authentication') }, { key: 'enabled', label: tr('Estado', 'Status') }, { key: 'createdAt', label: tr('Creación', 'Created') }, ...(canManage.value ? [{ key: 'actions', label: tr('Acciones', 'Actions') }] : [])]
     : [{ key: 'id', label: tr('ID de recepción', 'Receipt ID') }, { key: 'status', label: tr('Procesamiento', 'Processing') }, { key: 'attempts', label: tr('Intentos', 'Attempts') }, { key: 'receivedAt', label: tr('Recepción', 'Received') }]),
 ])
 const states = computed<Record<string, string>>(() => ({
@@ -100,6 +135,7 @@ onBeforeUnmount(() => {
   <section class="space-y-6">
     <DhPageHeader title="Webhooks" :subtitle="tr('Integraciones centralizadas de navieras y proveedores externos.', 'Centralized carrier and external provider integrations.')" :icon="Globe2">
       <template #actions>
+        <DhButton v-if="canManage && panel === 'subscriptions'" :icon="Plus" :label="tr('Nueva suscripción', 'New subscription')" @click="openDraft()" />
         <DhButton :icon="RefreshCcw" :label="tr('Refrescar', 'Refresh')" variant="secondary" :loading="loading" @click="load()" />
       </template>
     </DhPageHeader>
@@ -116,6 +152,7 @@ onBeforeUnmount(() => {
         <DhTabs :model-value="panel" :items="tabs" aria-label="Webhooks" @update:model-value="changePanel" />
         <p v-if="error" role="alert" class="text-sm font-semibold text-[var(--dh-text)]">{{ tr('No se pudo consultar Integrations. Verifica tu permiso o vuelve a intentar.', 'Could not load Integrations. Check your permission or retry.') }}</p>
         <DhDataTable :columns="columns" :rows="rows" :loading="loading && !rows.length" :empty-text="error ? tr('Información no disponible', 'Information unavailable') : tr('No hay registros', 'No records')">
+          <template #cell-actions="{ row }"><DhButton v-if="canManage && !row.enabled && row.authMethod === 'oauth2'" :icon="Pencil" :label="tr('Editar', 'Edit')" size="sm" variant="secondary" @click="openDraft(row)" /></template>
           <template #cell-enabled="{ row }"><DhBadge :label="row.enabled ? tr('Habilitada', 'Enabled') : tr('Deshabilitada', 'Disabled')" :variant="row.enabled ? 'success' : 'neutral'" /></template>
           <template #cell-status="{ row }"><DhBadge :label="states[row.status ?? ''] ?? '—'" :variant="row.status === 'published' ? 'success' : row.status === 'failed' ? 'danger' : 'neutral'" /></template>
           <template #cell-createdAt="{ row }">{{ date(row.createdAt) }}</template>
@@ -124,5 +161,20 @@ onBeforeUnmount(() => {
         <DhPagination :page="page" :page-size="size" :total="total" @update:page="page = $event" @update:page-size="changeSize" />
       </div>
     </DhCard>
+    <DhModal :open="modalOpen && canManage" :title="editing ? tr('Editar suscripción', 'Edit subscription') : tr('Nueva suscripción', 'New subscription')" @close="closeDraft">
+      <div class="space-y-4">
+        <DhInput v-model="provider" :label="tr('Naviera / proveedor', 'Carrier / provider')" placeholder="maersk" :disabled="saving" />
+        <DhInput v-model="product" :label="tr('Producto / evento', 'Product / event')" placeholder="booking-status" :disabled="saving" />
+        <DhInput model-value="OAuth 2.0" :label="tr('Autenticación', 'Authentication')" disabled />
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Usa letras minúsculas, números y guiones. La suscripción se guardará deshabilitada; no se emitirán credenciales.', 'Use lowercase letters, numbers and hyphens. The subscription is saved disabled; no credentials will be issued.') }}</p>
+        <p v-if="saveError" role="alert" class="text-sm font-semibold text-[var(--dh-text)]">{{ tr('No se pudo guardar. Verifica tus permisos y que la suscripción no tenga recepciones históricas.', 'Could not save. Check permissions and that the subscription has no receipt history.') }}</p>
+      </div>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-3">
+          <DhButton variant="secondary" :label="tr('Cancelar', 'Cancel')" :disabled="saving" @click="closeDraft" />
+          <DhButton :label="tr('Guardar', 'Save')" :loading="saving" :disabled="!canSave" @click="saveDraft" />
+        </div>
+      </template>
+    </DhModal>
   </section>
 </template>
