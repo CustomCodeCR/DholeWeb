@@ -1,3 +1,7 @@
+## [3.2.0] - 2026-12-05
+
+- Draft coordinated version metadata for universal webhooks foundation. No Web UI changes or activation yet; integration and validation pending.
+
 ## [3.1.2] - 2026-12-05
 
 - Synchronize ERP metadata with Courier assignment PDF attachment correction. No ERP functionality changes.
