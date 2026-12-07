@@ -279,6 +279,7 @@ export function refreshStoredSession(
 }
 
 async function getUsableAccessToken(endpoint: string): Promise<string | null> {
+  if (endpoint === '/api/auth/login') return null
   const token = getAccessToken()
 
   if (isAuthEndpoint(endpoint)) return token
