@@ -5,7 +5,6 @@ import os
 import re
 import sys
 from pathlib import Path
-from base64 import b64decode
 from time import time_ns
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -15,7 +14,7 @@ def github_headers():
     # The Web workflow token has no cross-repository read permissions.
     # System is public: query that exact repository without the Web token.
     # Version, release ID, branch and manifest equality checks stay mandatory.
-    return {"Accept": "application/vnd.github+json", "User-Agent": "Dhole-Version-Gate",
+    return {"Accept": "application/vnd.github.raw+json", "User-Agent": "Dhole-Version-Gate",
             "Cache-Control": "no-cache"}
 
 
@@ -36,7 +35,7 @@ def main():
         api_url = f"https://api.github.com/repos/CustomCodeCR/DholeSystem/contents/version.json?ref={branch}"
         with urlopen(Request(api_url, headers=github_headers()), timeout=20) as response:
             payload = json.load(response)
-        system = json.loads(b64decode(payload["content"]).decode("utf-8"))
+        system = payload
     if not (version == pkg == system["version"] == system["ecosystemVersion"]):
         # A PR may validate a versioned candidate in another repository before
         # that repository is merged. Never exempt master pushes or post-merge
@@ -55,7 +54,7 @@ def main():
                                f"contents/{path}?ref={quote(candidate_branch, safe='')}")
                     with urlopen(Request(api_url, headers=github_headers()), timeout=20) as response:
                         payload = json.load(response)
-                    return json.loads(b64decode(payload["content"]).decode("utf-8"))
+                    return payload
 
                 try:
                     candidate = candidate_file("version.json")

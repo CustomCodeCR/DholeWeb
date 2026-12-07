@@ -448,6 +448,13 @@ const sidebarItems = computed<SidebarItem[]>(() => {
       icon: Database,
     })
   }
+  if (['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'].some(canView)) {
+    apiChildren.push({
+      label: 'Webhooks e integraciones de navieras',
+      path: '/integrations/webhooks',
+      icon: Ship,
+    })
+  }
   if (apiChildren.length > 0) {
     items.push({
       label: 'APIs',
