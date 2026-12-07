@@ -58,7 +58,7 @@ test('the actual DhSidebar in MainLayout renders carrier Webhooks for every disc
 
 test('Hapag connectivity uses staff scopes, server state and explicit POST, not browser credentials', () => {
   const source = read('src/modules/integrations/views/WebhooksView.vue')
-  for (const value of ["'/carriers/hapag-lloyd'", "carrierRoot + '/status'", "carrierRoot + '/test'", 'carrier.value?.configured === true', 'carrier.value?.enabled === true', 'watch(canManage', 'title="Hapag-Lloyd"', '@click="testCarrier"']) assert.ok(source.includes(value), value)
+  for (const value of ["'/carriers/'", "carrierRoot.value + '/status'", "carrierRoot.value + '/test'", 'carrier.value?.configured === true', 'carrier.value?.enabled === true', 'watch(canManage', 'Credenciales de navieras', '@click="testCarrier"']) assert.ok(source.includes(value), value)
   assert.doesNotMatch(source, /X-IBM-Client-Secret|localStorage|sessionStorage/)
 })
 test('cross repository gate requests raw contents for large manifests without relaxing checks', () => {
@@ -70,6 +70,11 @@ test('cross repository gate requests raw contents for large manifests without re
 
 test('carrier credentials are write-only with shared DH password fields and optimistic revision', () => {
   const source = read('src/modules/integrations/views/WebhooksView.vue')
-  for (const value of ["carrierRoot + '/credentials'", "method: 'PUT'", 'expectedRevision: credentialRevision.value', 'type="password"', 'clearCredentials()', 'carrier.value?.keyReady === true', 'credentialsOpen && canManage']) assert.ok(source.includes(value), value)
+  for (const value of ["carrierRoot.value + '/credentials'", "method: 'PUT'", 'expectedRevision: credentialRevision.value', 'type="password"', 'clearCredentials()', 'carrier.value?.keyReady === true', 'credentialsOpen && canManage']) assert.ok(source.includes(value), value)
   assert.doesNotMatch(source, /credentialSecret\.value = (next|carrier)\./)
+})
+
+test('all carriers share one DH credential editor and future providers cannot use the Hapag probe', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["key: 'maersk'", "key: 'hapag-lloyd'", 'validCarrierSlug', 'selectCarrier(customCarrier)', 'customerCodes: customerCodes.value', 'API Key / Consumer Key', 'carrier.value?.supportsProbe === true', 'credentialCustomerCodes.value =']) assert.ok(source.includes(value), value)
 })
