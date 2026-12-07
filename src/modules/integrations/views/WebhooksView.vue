@@ -21,6 +21,52 @@ const root = '/api/integrations/webhooks'
 const auth = useAuthStore()
 const canRead = computed(() => auth.hasScope('integrations.webhooks.read'))
 const canManage = computed(() => canRead.value && auth.hasScope('integrations.webhooks.manage'))
+type CarrierStatus = { configured: boolean; enabled: boolean; commercialScheduleContract: string; maxCallsPerHour: number; maxCallsPerSecond: number }
+type CarrierProbe = { connected: boolean; routeCount: number; checkedAt: string }
+const carrierRoot = root + '/carriers/hapag-lloyd'
+const carrier = ref<CarrierStatus | null>(null)
+const carrierLoading = ref(false)
+const carrierBusy = ref(false)
+const carrierError = ref(false)
+const probeError = ref(false)
+const probe = ref<CarrierProbe | null>(null)
+const receipt = ref('')
+const delivery = ref('')
+let carrierSequence = 0
+let probeSequence = 0
+const locode = /^[A-Z]{2}[A-Z2-9]{3}$/
+const canProbe = computed(() => canManage.value && carrier.value?.configured === true && carrier.value?.enabled === true
+  && locode.test(receipt.value.trim().toUpperCase()) && locode.test(delivery.value.trim().toUpperCase()))
+async function loadCarrier() {
+  if (disposed || !canRead.value) return
+  const id = ++carrierSequence
+  carrierLoading.value = true
+  carrierError.value = false
+  try {
+    const next = await fetchClient<CarrierStatus>(carrierRoot + '/status', { method: 'GET' })
+    if (!disposed && canRead.value && id === carrierSequence) carrier.value = next
+  } catch {
+    if (!disposed && canRead.value && id === carrierSequence) {
+      carrier.value = null; carrierError.value = true
+    }
+  } finally { if (id === carrierSequence) carrierLoading.value = false }
+}
+async function testCarrier() {
+  if (!canProbe.value || carrierBusy.value || disposed) return
+  const id = ++probeSequence
+  carrierBusy.value = true; probeError.value = false; probe.value = null
+  try {
+    const next = await fetchClient<CarrierProbe>(carrierRoot + '/test', { method: 'POST',
+      body: { receipt: receipt.value.trim().toUpperCase(), delivery: delivery.value.trim().toUpperCase() } })
+    if (!disposed && canManage.value && id === probeSequence) probe.value = next
+  } catch {
+    if (!disposed && canManage.value && id === probeSequence) probeError.value = true
+  } finally { if (id === probeSequence) carrierBusy.value = false }
+}
+watch(canManage, allowed => {
+  if (!allowed) { probeSequence++; probe.value = null; probeError.value = false; carrierBusy.value = false }
+})
+function refreshConsole() { void load(); void loadCarrier() }
 const modalOpen = ref(false)
 const editing = ref<string | null>(null)
 const provider = ref('')
@@ -115,7 +161,9 @@ function changePanel(value: string) {
 function changeSize(value: number) { size.value = value; page.value = 1 }
 watch([panel, page, size], () => { void load() })
 watch(canRead, (allowed) => {
-  if (allowed) { void load(); return }
+  if (allowed) { refreshConsole(); return }
+  carrierSequence++; carrier.value = null; carrierLoading.value = false; carrierError.value = false
+  probeSequence++; probe.value = null; probeError.value = false; carrierBusy.value = false
   sequence++
   loading.value = false
   status.value = null
@@ -128,7 +176,7 @@ watch(canRead, (allowed) => {
 useRealtimeListRefresh({ prefixes: [root], refresh: () => load(true) })
 function onVisibility() { if (!document.hidden) void load(true) }
 onMounted(() => {
-  void load()
+  refreshConsole()
   // REST reconciliation for the read-only console while the carrier stream
   // is not publicly enabled; no full page reload and no hidden-tab requests.
   timer = window.setInterval(() => { void load(true) }, 30000)
@@ -136,7 +184,7 @@ onMounted(() => {
   window.addEventListener('online', onVisibility)
 })
 onBeforeUnmount(() => {
-  disposed = true; sequence++
+  disposed = true; sequence++; carrierSequence++; probeSequence++
   if (timer !== undefined) window.clearInterval(timer)
   document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('online', onVisibility)
@@ -148,7 +196,7 @@ onBeforeUnmount(() => {
     <DhPageHeader title="Webhooks" :subtitle="tr('Integraciones centralizadas de navieras y proveedores externos.', 'Centralized carrier and external provider integrations.')" :icon="Globe2">
       <template #actions>
         <DhButton v-if="canManage && panel === 'subscriptions'" :icon="Plus" :label="tr('Nueva suscripción', 'New subscription')" @click="openDraft()" />
-        <DhButton v-if="canRead" :icon="RefreshCcw" :label="tr('Refrescar', 'Refresh')" variant="secondary" :loading="loading" @click="load()" />
+        <DhButton v-if="canRead" :icon="RefreshCcw" :label="tr('Refrescar', 'Refresh')" variant="secondary" :loading="loading" @click="refreshConsole()" />
       </template>
     </DhPageHeader>
     <DhCard v-if="!canRead" :title="tr('Acceso a Webhooks', 'Webhooks access')">
@@ -161,6 +209,24 @@ onBeforeUnmount(() => {
         <span v-if="checkedAt && !error" class="text-xs text-[var(--dh-text-muted)]">{{ date(checkedAt.toISOString()) }}</span>
       </div>
       <p v-if="status && !status.ingressEnabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ tr('La recepción pública está deshabilitada. Puedes consultar las suscripciones y el procesamiento registrados.', 'Public ingress is disabled. You can inspect recorded subscriptions and processing.') }}</p>
+    </DhCard>
+    <DhCard v-if="canRead" title="Hapag-Lloyd" :subtitle="tr('Commercial Schedules · conexión de prueba', 'Commercial Schedules · connectivity probe')">
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <DhBadge :label="carrierLoading ? tr('Consultando', 'Loading') : !carrier ? tr('Sin verificar', 'Unverified') : !carrier.configured ? tr('Sin credenciales', 'Credentials missing') : !carrier.enabled ? tr('Deshabilitado', 'Disabled') : tr('Prueba habilitada', 'Probe enabled')" :variant="carrier?.enabled && carrier.configured ? 'success' : 'neutral'" />
+          <DhButton :icon="RefreshCcw" :label="tr('Consultar estado', 'Check status')" variant="secondary" :loading="carrierLoading" @click="loadCarrier" />
+        </div>
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Credenciales administradas en el servidor. La prueba solo está habilitada en staging; no activa webhooks ni rastreo.', 'Credentials managed on the server. Probe is staging-only; it does not activate webhooks or tracking.') }}</p>
+        <p v-if="carrier" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Contrato', 'Contract') }} {{ carrier.commercialScheduleContract }} · {{ carrier.maxCallsPerHour }}/h · {{ carrier.maxCallsPerSecond }}/s</p>
+        <p v-if="carrierError" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('No se pudo consultar la configuración.', 'Could not load configuration.') }}</p>
+        <div v-if="canManage" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <DhInput v-model="receipt" :label="tr('Origen UN/LOCODE', 'Origin UN/LOCODE')" placeholder="DEHAM" :disabled="carrierBusy" />
+          <DhInput v-model="delivery" :label="tr('Destino UN/LOCODE', 'Destination UN/LOCODE')" placeholder="CRLIO" :disabled="carrierBusy" />
+        </div>
+        <DhButton v-if="canManage" :label="tr('Probar conexión', 'Test connection')" :loading="carrierBusy" :disabled="!canProbe || carrierBusy" @click="testCarrier" />
+        <p v-if="canManage && probe?.connected" role="status" class="text-sm text-[var(--dh-text)]">{{ tr('Conexión exitosa. Rutas devueltas:', 'Connection successful. Returned routes:') }} {{ probe.routeCount }} · {{ date(probe.checkedAt) }}</p>
+        <p v-if="canManage && probeError" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('La prueba falló. Revisa credenciales, permisos y cuota.', 'Probe failed. Check credentials, access and quota.') }}</p>
+      </div>
     </DhCard>
     <DhCard v-if="canRead" :title="tr('Integraciones', 'Integrations')">
       <div class="space-y-4">

@@ -1,5 +1,7 @@
 ## [3.6.0] - 2026-12-07 (candidate)
 
+- Add Hapag-Lloyd staging connectivity status and explicit test action with shared DH components. Correct large cross-repository manifest reads using GitHub raw contents without weakening the version gate.
+
 - Synchronize frontend release metadata with carrier integration candidate; no UI or runtime behavior changes.
 
 ## [3.5.4] - 2026-12-07
