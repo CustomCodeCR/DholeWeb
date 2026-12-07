@@ -1,3 +1,7 @@
+## [3.5.1] - 2026-12-07
+
+- Discover Webhooks in the existing APIs menu for API administrators; explain missing explicit webhook scopes, block unauthorized REST requests and clear protected data upon permission loss.
+
 ## [3.5.0] - 2026-12-07 (candidate)
 
 - Replace user type presentation with the shared DhMultiSelect system grant selector and DH badges; keep the legacy identity type in API requests for compatibility. Send the ERP system identifier at login and forward the authoritative credential response grant list to Notifications.

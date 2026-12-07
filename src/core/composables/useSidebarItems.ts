@@ -78,7 +78,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Globe2,
             to: '/integrations/webhooks',
             name: 'integration-webhooks',
-            requiredScope: 'integrations.webhooks.read',
+            requiredAnyScopes: ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'],
           },
           {
             labelKey: 'sidebar.thirdPartyApis',
