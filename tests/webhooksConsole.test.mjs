@@ -64,7 +64,7 @@ test('Hapag connectivity uses staff scopes, server state and explicit POST, not 
 test('cross repository gate requests raw contents for large manifests without relaxing checks', () => {
   const source = read('scripts/verify_system_version.py')
   assert.match(source, /application\/vnd\.github\.raw\+json/)
-  assert.match(source, /manifest\["releaseId"\] == metadata\["releaseId"\]/)
+  assert.match(source, /manifest\.get\("releaseId"\) == release_id/)
   assert.match(source, /versions\.get\("DholeWeb"\) == version/)
 })
 
