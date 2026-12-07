@@ -1,3 +1,7 @@
+## [3.10.0] - 2026-12-07 · DH-20261207-OPERATIONS-2027-3100
+
+- MINOR (partial candidate): reuse DH team management and bilingual catalog to show Colombia and Curaçao and the Mexico land coverage of existing international teams. No simulated destination actions or new UI components. Full workflow and CI/staging remain pending.
+
 ## [3.9.0] - 2026-12-07 (partial candidate)
 
 - Consulta anticipada de Destino con ACL de Resumen, ruta del expediente, y tareas e hitos limitados a etapas autorizadas. Sin activar etapas ni formularios operativos. Prueba de regresión estática añadida; CI, versionamiento coordinado y staging pendientes.

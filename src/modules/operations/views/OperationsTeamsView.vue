@@ -45,7 +45,7 @@ const isAvailable = ref(true)
 const showAdvanced = ref(false)
 const removingMemberId = ref('')
 
-const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'FINANZAS']
+const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'DESTINO_CO', 'DESTINO_CW', 'FINANZAS']
 const catalogKeys: Record<string, string> = {
   'Aperturas': 'aperture',
   'Origen · Estados Unidos': 'usa',
@@ -58,6 +58,8 @@ const catalogKeys: Record<string, string> = {
   'Tránsito': 'transit',
   'Operaciones Panamá': 'panama',
   'Operaciones Costa Rica': 'costaRica',
+  'Operaciones Colombia': 'colombia',
+  'Operaciones Curazao': 'curacao',
   'Finanzas': 'finance',
 }
 function teamName(team: OperationsTeam): string {
