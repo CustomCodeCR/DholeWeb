@@ -1583,8 +1583,8 @@ const authorizedDestinationStageIds = computed(() => new Set([
   ...authorizedDestinations.value.map(section => section.stageId),
   ...destinationStageSections.value.map(stage => stage.stageId),
 ]))
-const destinationTasks = computed(() => workspace.value?.tasks.filter(task => authorizedDestinationStageIds.value.has(task.caseStageId)) ?? [])
-const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
+const destinationTasks = computed(() => workspace.value?.tasks.filter(task => task.caseStageId !== null && authorizedDestinationStageIds.value.has(task.caseStageId)) ?? [])
+const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
   code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
 const caseTabItems = computed(() => tabs.map(tab => ({
