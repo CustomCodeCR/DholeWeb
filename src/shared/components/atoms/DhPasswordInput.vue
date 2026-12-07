@@ -5,6 +5,8 @@ import { Eye, EyeOff, Lock } from 'lucide-vue-next'
 defineProps<{
   modelValue: string
   label?: string
+  name?: string
+  autocomplete?: string
   placeholder?: string
   error?: string
   disabled?: boolean
@@ -25,6 +27,8 @@ const visible = ref(false)
       <input
         :value="modelValue"
         :type="visible ? 'text' : 'password'"
+        :name="name"
+        :autocomplete="autocomplete"
         :placeholder="placeholder ?? '••••••••'"
         :disabled="disabled"
         class="h-full min-w-0 flex-1 bg-transparent text-sm font-semibold text-[var(--dh-text)] outline-none placeholder:font-medium placeholder:text-[var(--dh-text-muted)] disabled:cursor-not-allowed"
