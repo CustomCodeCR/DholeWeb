@@ -93,3 +93,20 @@ test('existing non-FCL flags never activate ALL IN in the commercial view', () =
     assert.equal(shouldUseFclPanamaCostaRicaAllIn({ modality: 'Multimodal', shipmentMode, poe: multimodal, pod: costaRica }), false)
   }
 })
+
+
+test('manual ALL IN enables LTL, preserves historical flags and can override the automatic default', () => {
+  const line = (amount: number) => ({ currencyCode: 'USD', currencyName: 'USD', commercialSaleSubtotal: amount, commercialTaxAmount: 0, showOnClientPdf: true })
+  const rate = { useAllInPresentation: false, manualAllInPresentation: true, shipmentMode: 'Ltl', poeCode: 'CRSJO', poeName: 'San José, Costa Rica', currencyCode: 'USD', currencyName: 'USD', rateDetails: [line(1930), line(476), line(55), line(165)] } as unknown as NonNullable<Parameters<typeof savedAllInSummary>[0]>
+  assert.equal(savedRateUsesAllIn(rate), true)
+  assert.deepEqual(savedAllInSummary(rate), { currency: 'USD', subtotal: 2626, tax: 0, total: 2626 })
+  assert.equal(savedRateUsesAllIn({ ...rate, manualAllInPresentation: false }), false)
+  assert.equal(savedRateUsesAllIn({ ...rate, manualAllInPresentation: null, useAllInPresentation: true }), false)
+  assert.equal(savedRateUsesAllIn({ ...rate, shipmentMode: 'Fcl', poeCode: 'PABLB', poeName: 'Balboa, Panamá', podCode: 'CRSJO', podName: 'San José, Costa Rica', manualAllInPresentation: false }), false)
+  for (const name of ['PricingAlternativeWizardCrystal.vue', 'PricingRateExistingWizardStable.vue']) {
+    const source = readFileSync(new URL('../src/modules/pricing/components/' + name, import.meta.url), 'utf8')
+    assert.ok(source.includes('Activar ALL IN'))
+    assert.ok(source.includes('manualAllInPresentation: form.manualAllInPresentation'))
+    assert.ok(source.includes('Configurar ALL IN'))
+  }
+})

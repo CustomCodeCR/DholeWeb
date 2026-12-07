@@ -59,11 +59,13 @@ export function shouldUseFclPanamaCostaRicaAllIn(route: {
 }
 
 type SavedCommercialRate = Pick<import('@/core/interfaces/pricing').RateDto,
-  'useAllInPresentation' | 'shipmentMode' | 'poeCode' | 'poeName' | 'podCode' | 'podName' |
+  'useAllInPresentation' | 'manualAllInPresentation' | 'shipmentMode' | 'poeCode' | 'poeName' | 'podCode' | 'podName' |
   'currencyCode' | 'currencyName' | 'exchangeRateApplied' | 'exchangeRateSale' | 'rateDetails'>
 
 export function savedRateUsesAllIn(rate: SavedCommercialRate | null | undefined): boolean {
-  if (!rate || normalized(rate.shipmentMode).trim() !== 'FCL') return false
+  if (!rate) return false
+  if (typeof rate.manualAllInPresentation === 'boolean') return rate.manualAllInPresentation
+  if (normalized(rate.shipmentMode).trim() !== 'FCL') return false
   // Historical flags may have been set by the superseded destination-only rule.
   return shouldUseFclPanamaCostaRicaAllIn({
     modality: null, shipmentMode: rate.shipmentMode,

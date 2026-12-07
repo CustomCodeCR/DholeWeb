@@ -1,3 +1,7 @@
+## [3.8.0] - 2026-12-07
+
+- Selector manual ALL IN / desglose por rubros en Pricing, por cotización y alternativa, con conservación de líneas internas. Release DH-20261207-PRICING-MANUAL-ALLIN-380.
+
 ## [3.6.0] - 2026-12-07 (candidate)
 
 - Use a single DH carrier credential panel for Hapag-Lloyd, Maersk and future provider identifiers; optional encrypted customer codes, provider-specific labels and adapter availability. No provider secret readback.
