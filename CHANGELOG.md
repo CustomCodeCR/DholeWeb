@@ -1,3 +1,7 @@
+## [3.5.1] - 2026-12-07 (candidate)
+
+- Fix login submission after browser autofill by reading native form values, declare credential autocomplete attributes on shared DH inputs, preserve password verbatim and omit any previous bearer on login. Existing Auth grants and password verification remain unchanged.
+
 ## [3.5.0] - 2026-12-07 (candidate)
 
 - Replace user type presentation with the shared DhMultiSelect system grant selector and DH badges; keep the legacy identity type in API requests for compatibility. Send the ERP system identifier at login and forward the authoritative credential response grant list to Notifications.
