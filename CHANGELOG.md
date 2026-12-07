@@ -1,3 +1,9 @@
+## [3.5.0] - 2026-12-07 (candidate)
+
+- Replace user type presentation with the shared DhMultiSelect system grant selector and DH badges; keep the legacy identity type in API requests for compatibility. Send the ERP system identifier at login and forward the authoritative credential response grant list to Notifications.
+
+- Add a read-only saved profile tab to the user detail drawer, gated by the dedicated Auth profile-view scope. Reuse DH tabs, buttons and badges and existing auth.user realtime subscriptions; preserve roles and existing profile editing.
+
 ## [3.4.1] - 2026-12-07
 
 - Refresh stale system administrator and superuser access tokens when the new webhook staff scopes are missing; preserve route, sidebar and backend authorization.
