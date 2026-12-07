@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Ban, CheckCircle2, KeyRound, Lock, MonitorCheck, RefreshCcw, Send, Shield, ShieldMinus, ShieldPlus, Unlock, UserCog, UserRoundCheck } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -9,13 +9,15 @@ import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { systemLabel } from '@/core/auth/systems'
 import { UsersService } from '@/core/services/usersService'
+import { subscribeUniversalRealtime } from '@/core/realtime/universalRealtime'
 import { NotificationsService } from '@/core/services/notificationsService'
 import { RolesService } from '@/core/services/rolesService'
 import { ScopesService } from '@/core/services/scopesService'
 import { SessionsService } from '@/core/services/sessionsService'
 import { AuthService } from '@/core/services/authService'
-import type { UserDto, UserPermissionsDto, UserRoleDto, UserScopeDto } from '@/core/interfaces/users'
+import type { AdminUserProfileSnapshot, UserDto, UserPermissionsDto, UserRoleDto, UserScopeDto } from '@/core/interfaces/users'
 import type { RoleSelectDto } from '@/core/interfaces/roles'
 import type { ScopeSelectDto } from '@/core/interfaces/scopes'
 import type { SessionDto } from '@/core/interfaces/sessions'
@@ -37,6 +39,104 @@ const authStore = useAuthStore()
 
 const localUser = ref<UserDto>({ ...props.user })
 const activeTab = ref('summary')
+const profile = ref<AdminUserProfileSnapshot | null>(null)
+const profileLoading = ref(false)
+const profileError = ref(false)
+const canViewProfile = computed(() =>
+  !authStore.isImpersonating &&
+  authStore.hasScope(AUTH_SCOPES.users.view) &&
+  authStore.hasScope(AUTH_SCOPES.users.profileView),
+)
+let profileGeneration = 0
+let stopProfile: (() => void) | undefined
+let pendingProfile: Promise<AdminUserProfileSnapshot> | undefined
+const profileLabels: Record<string, string> = {
+  theme: 'Apariencia', avatar: 'Avatar', mascot: 'Mascota', background: 'Fondo',
+  locale: 'Idioma', shortcuts: 'Atajos', workspace: 'Espacio de trabajo', notifications: 'Notificaciones',
+  mode: 'Tema', liquidBlur: 'Desenfoque', textColors: 'Colores de texto',
+  primaryColor: 'Color principal', automatic: 'Automático', expression: 'Expresión',
+  name: 'Nombre', movement: 'Movimiento', accessories: 'Accesorios', visible: 'Visible',
+  position: 'Posición', overlayOpacity: 'Opacidad', fileName: 'Archivo',
+  sidebarCollapsed: 'Menú contraído', splitRatio: 'División de panel', dashboardRole: 'Dashboard',
+  preferences: 'Preferencias',
+}
+function profileLabel(key: string) { return profileLabels[key] ?? key }
+function profileValue(value: unknown) {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'boolean') return value ? 'Sí' : 'No'
+  if (typeof value === 'object') return JSON.stringify(value, null, 2)
+  return String(value)
+}
+function clearProfile() {
+  profileGeneration++
+  stopProfile?.()
+  stopProfile = undefined
+  pendingProfile = undefined
+  profile.value = null
+  profileLoading.value = false
+  profileError.value = false
+}
+function fetchProfile() {
+  if (!pendingProfile) {
+    const request = UsersService.getProfile(localUser.value.id)
+    pendingProfile = request
+    void request.then(
+      () => { if (pendingProfile === request) pendingProfile = undefined },
+      () => { if (pendingProfile === request) pendingProfile = undefined },
+    )
+  }
+  return pendingProfile
+}
+async function loadProfile() {
+  if (!canViewProfile.value || activeTab.value !== 'profile') return
+  const generation = profileGeneration
+  profileLoading.value = true
+  profileError.value = false
+  try {
+    const snapshot = await fetchProfile()
+    if (generation === profileGeneration && canViewProfile.value) profile.value = snapshot
+  } catch {
+    if (generation === profileGeneration) {
+      profile.value = null
+      profileError.value = true
+    }
+  } finally {
+    if (generation === profileGeneration) profileLoading.value = false
+  }
+}
+watch(() => [activeTab.value, canViewProfile.value, authStore.sessionId, authStore.userId], () => {
+  clearProfile()
+  if (!canViewProfile.value) {
+    if (activeTab.value === 'profile') activeTab.value = 'summary'
+    return
+  }
+  if (activeTab.value !== 'profile') return
+  const generation = profileGeneration
+  void loadProfile()
+  stopProfile = subscribeUniversalRealtime<AdminUserProfileSnapshot>({
+    kind: 'auth.user',
+    id: localUser.value.id,
+    visible: () => activeTab.value === 'profile' && canViewProfile.value && generation === profileGeneration,
+    fetchSnapshot: async () => ({ value: await fetchProfile(), version: null }),
+    applySnapshot: snapshot => {
+      if (generation !== profileGeneration || !canViewProfile.value) return
+      profile.value = snapshot.value
+      profileError.value = false
+    },
+    onDenied: () => {
+      if (generation !== profileGeneration) return
+      profile.value = null
+      profileError.value = true
+    },
+    onError: () => {
+      if (generation !== profileGeneration) return
+      profile.value = null
+      profileError.value = true
+    },
+  })
+})
+onBeforeUnmount(clearProfile)
+
 const loading = ref(false)
 const sendingCredentials = ref(false)
 const roles = ref<UserRoleDto[]>([])
@@ -93,6 +193,8 @@ const tabs = computed<DhTabItem[]>(() => {
     { key: 'scopes', label: `${t('users.scopes')} (${directScopes.value.length})` },
     { key: 'permissions', label: t('users.permissions') },
   ]
+
+  if (canViewProfile.value) items.push({ key: 'profile', label: 'Preferencias' })
 
   if (canViewSessions.value) {
     items.push({ key: 'sessions', label: `${t('users.sessions')} (${sessions.value.length})` })
@@ -255,6 +357,7 @@ async function sendCredentials() {
         email: credentials.email,
         displayName: credentials.displayName,
         temporaryPassword: credentials.temporaryPassword,
+        systems: credentials.systems,
       })
     } catch (error) {
       toastStore.backendError(error, t('users.sendCredentialsEmailError'))
@@ -488,7 +591,8 @@ onMounted(loadRelated)
           <h3 class="text-xl font-black text-[var(--dh-text)]">{{ localUser.displayName || localUser.userName }}</h3>
           <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">{{ localUser.email }}</p>
           <div class="mt-3 flex flex-wrap gap-2">
-            <DhBadge :label="localUser.userTypeName || localUser.userType" variant="primary" />
+            <DhBadge v-for="system in localUser.systems ?? []" :key="system" :label="systemLabel(system)" variant="primary" />
+            <DhBadge v-if="!localUser.systems?.length" :label="localUser.systems ? 'Sin acceso' : 'Pendiente de consulta'" variant="neutral" />
             <DhBadge v-if="localUser.isProtected" :label="t('users.protectedUser')" variant="warning" />
             <DhBadge :label="localUser.isActive ? t('common.active') : t('common.inactive')" :variant="localUser.isActive ? 'success' : 'neutral'" />
             <DhBadge :label="localUser.isLocked ? 'Bloqueado' : 'Desbloqueado'" :variant="localUser.isLocked ? 'danger' : 'success'" />
@@ -522,6 +626,35 @@ onMounted(loadRelated)
         <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Último login</p>
         <p class="mt-2 text-sm font-bold text-[var(--dh-text)]">{{ formatDate(localUser.lastLoginAt) }}</p>
       </div>
+    </section>
+
+    <section v-else-if="activeTab === 'profile' && canViewProfile" class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h4 class="text-sm font-black text-[var(--dh-text)]">Preferencias guardadas</h4>
+        <DhButton :icon="RefreshCcw" label="Actualizar" variant="secondary" :loading="profileLoading" @click="loadProfile" />
+      </div>
+      <p v-if="profileError" role="alert" class="text-sm font-semibold text-[var(--dh-text-muted)]">No se pudieron consultar las preferencias guardadas.</p>
+      <p v-else-if="profileLoading && !profile" class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ t('common.loading') }}</p>
+      <template v-else-if="profile">
+        <div class="flex flex-wrap gap-2">
+          <DhBadge :label="profile.hasAvatar ? 'Avatar guardado' : 'Sin avatar'" variant="neutral" />
+          <DhBadge :label="profile.hasMascot ? 'Mascota guardada' : 'Sin imagen de mascota'" variant="neutral" />
+          <DhBadge :label="profile.hasBackground ? 'Fondo guardado' : 'Sin fondo'" variant="neutral" />
+          <DhBadge :label="`Revisión ${profile.revision}`" variant="neutral" />
+        </div>
+        <p v-if="Object.keys(profile.preferences).length === 0" class="text-sm text-[var(--dh-text-muted)]">No hay preferencias guardadas en el servidor.</p>
+        <section v-for="(values, section) in profile.preferences" :key="section" class="overflow-hidden rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-card)]">
+          <header class="border-b border-[var(--dh-border)] px-4 py-3">
+            <h4 class="text-sm font-black text-[var(--dh-text)]">{{ profileLabel(section) }}</h4>
+          </header>
+          <div class="grid gap-2 p-3 md:grid-cols-2">
+            <div v-for="(value, key) in values" :key="key" class="min-w-0 rounded-xl border border-[var(--dh-border)] p-3">
+              <p class="text-xs font-bold text-[var(--dh-text-muted)]">{{ profileLabel(key) }}</p>
+              <p class="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--dh-text)]">{{ profileValue(value) }}</p>
+            </div>
+          </div>
+        </section>
+      </template>
     </section>
 
     <section v-else-if="activeTab === 'roles'" class="space-y-3">

@@ -7,10 +7,22 @@ export interface UserDto {
   displayName: string
   userType: UserType
   userTypeName?: string
+  systems?: string[]
   isActive: boolean
   isLocked: boolean
   lastLoginAt: string | null
   isProtected?: boolean
+}
+
+export interface AdminUserProfileSnapshot {
+  preferences: Record<string, Record<string, unknown>>
+  revision: number
+  hasAvatar: boolean
+  hasMascot: boolean
+  hasBackground: boolean
+  avatarVersion: number
+  mascotVersion: number
+  backgroundVersion: number
 }
 
 export interface UserRoleDto {
@@ -39,6 +51,7 @@ export interface CreateUserRequest {
   displayName: string
   userType: UserType
   userTypeName?: string
+  systems?: string[]
   password: string
 }
 
@@ -46,6 +59,7 @@ export interface UpdateUserRequest {
   userName: string
   email: string
   displayName: string
+  systems?: string[]
 }
 
 export interface ChangeUserPasswordRequest {
@@ -58,6 +72,7 @@ export interface IssuedUserCredentialsDto {
   email: string
   displayName: string
   temporaryPassword: string
+  systems?: string[]
 }
 
 export interface SetUserActiveRequest {
