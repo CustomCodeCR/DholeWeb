@@ -1574,8 +1574,19 @@ const modalityOptions = [
   { label: 'FTL', value: 'FTL' }, { label: 'LTL', value: 'LTL' },
   { label: 'Aéreo', value: 'AIR' }, { label: 'Multimodal', value: 'MULTIMODAL' },
 ]
+// Preview only repeats route data already available through the summary ACL.
+// Actual destination stages and their data still require backend authorization.
+const canPreviewDestination = computed(() => !!record.value && access.value.some(tab =>
+  tab.code === 'RESUMEN' && (tab.accessLevel === 'READ_ONLY' || tab.accessLevel === 'EDITABLE')))
+const hasAuthorizedDestination = computed(() => authorizedDestinations.value.length > 0 || destinationStageSections.value.length > 0)
+const authorizedDestinationStageIds = computed(() => new Set([
+  ...authorizedDestinations.value.map(section => section.stageId),
+  ...destinationStageSections.value.map(stage => stage.stageId),
+]))
+const destinationTasks = computed(() => workspace.value?.tasks.filter(task => task.caseStageId !== null && authorizedDestinationStageIds.value.has(task.caseStageId)) ?? [])
+const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (authorizedDestinations.value.length || destinationStageSections.value.length ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+  code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
 const caseTabItems = computed(() => tabs.map(tab => ({
   key: tab.code,
   label: tab.label,
@@ -2737,9 +2748,25 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
 
       <div v-else-if="selectedTab === 'DESTINO'" class="space-y-4">
-        <DhCard title="Destino final" subtitle="País determinado por el POD del expediente. Los servicios intermedios solo aparecen cuando existe un tramo operativo autorizado.">
-          <p class="text-sm font-semibold">{{ openingField('pod', openingData) || 'POD por confirmar' }}</p>
-          <p v-if="record.destinationCountryCode" class="text-xs text-[var(--dh-text-muted)]">{{ destinationCountryName(record.destinationCountryCode) }}</p>
+        <DhCard title="Destino final" subtitle="Ruta registrada en el expediente. Los servicios intermedios requieren un tramo operativo autorizado.">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div v-if="canPreviewDestination || hasAuthorizedDestination" class="min-w-0">
+              <p class="text-xs text-[var(--dh-text-muted)]">POE · Entrada</p>
+              <p class="break-words text-sm font-semibold">{{ openingField('poe', openingData) || 'Por confirmar' }}</p>
+            </div>
+            <div v-if="originRouteBase.transportType !== 'AIR'" class="min-w-0">
+              <p class="text-xs text-[var(--dh-text-muted)]">POD · Destino final</p>
+              <p class="break-words text-sm font-semibold">{{ openingField('pod', openingData) || 'Por confirmar' }}</p>
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs text-[var(--dh-text-muted)]">País de destino</p>
+              <p class="text-sm font-semibold">{{ record.destinationCountryCode ? destinationCountryName(record.destinationCountryCode) : 'Por confirmar' }}</p>
+            </div>
+          </div>
+        </DhCard>
+        <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" subtitle="Consulta anticipada del expediente">
+          <DhBadge variant="neutral">Solo lectura</DhBadge>
+          <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
         <DhCard v-for="section in authorizedDestinations" :key="section.legId" :title="destinationCountryName(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
           <div class="space-y-2">
@@ -2758,6 +2785,23 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhBadge variant="neutral">{{ statusLabel(stage.stageStatus) }}</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
+        <div v-if="hasAuthorizedDestination" class="grid items-start gap-4 xl:grid-cols-2">
+          <DhCard title="Hitos y seguimiento">
+            <div v-for="milestone in destinationMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
+              <p class="text-sm font-bold">{{ milestone.title }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(milestone.status) }} · {{ dateLabel(milestone.actualAtUtc || milestone.plannedAtUtc) }}</p>
+            </div>
+            <p v-if="!destinationMilestones.length" class="text-sm text-[var(--dh-text-muted)]">No hay hitos registrados en las etapas autorizadas.</p>
+          </DhCard>
+          <DhCard title="Tareas del departamento">
+            <div v-for="task in destinationTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
+              <p class="text-sm font-bold">{{ task.title }}</p>
+              <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ statusLabel(task.status) }} · {{ dateLabel(task.dueAtUtc) }}</p>
+            </div>
+            <p v-if="!destinationTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas en las etapas autorizadas.</p>
+          </DhCard>
+        </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
       <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
