@@ -34,3 +34,47 @@ test('API administrators discover Webhooks without receiving unauthorized data o
   assert.ok(source.includes('v-if="!canRead"'))
   assert.ok(source.includes('watch(canRead,'))
 })
+
+test('the actual DhSidebar in MainLayout renders carrier Webhooks for every discovery scope', () => {
+  const source = read('src/shared/components/layouts/MainLayout.vue')
+  assert.match(source, /<DhSidebar[\s\S]*?:items="sidebarItems"/)
+  const start = source.indexOf('const apiChildren: SidebarItem[] = []')
+  const end = source.indexOf('const agentChildren:', start)
+  assert.ok(start >= 0 && end > start)
+  const block = source.slice(start, end).replace('const apiChildren: SidebarItem[]', 'const apiChildren')
+  const render = new Function('canView', 't', 'Globe2', 'Database', 'Ship', 'items', block)
+  const scopes = ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin']
+  for (const scope of [...scopes, 'pricing.rate.read', 'integrations.webhooks.manage']) {
+    const items = []
+    render(value => value === scope, key => key, 'globe', 'database', 'ship', items)
+    const api = items.find(item => item.label === 'APIs')
+    const webhook = api?.children.find(item => item.path === '/integrations/webhooks')
+    assert.equal(Boolean(webhook), scopes.includes(scope), scope)
+    if (webhook) assert.equal(webhook.label, 'Webhooks e integraciones de navieras')
+    assert.equal(Boolean(api?.children.some(item => item.path === '/integrations/third-party')), scope === 'integrations.thirdparty.manage')
+    assert.equal(Boolean(api?.children.some(item => item.path === '/dynamics')), scope === 'dynamics.admin' || scope === 'dynamics.security.admin')
+  }
+})
+
+test('Hapag connectivity uses staff scopes, server state and explicit POST, not browser credentials', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["'/carriers/'", "carrierRoot.value + '/status'", "carrierRoot.value + '/test'", 'carrier.value?.configured === true', 'carrier.value?.enabled === true', 'watch(canManage', 'Credenciales de navieras', '@click="testCarrier"']) assert.ok(source.includes(value), value)
+  assert.doesNotMatch(source, /X-IBM-Client-Secret|localStorage|sessionStorage/)
+})
+test('cross repository gate requests raw contents for large manifests without relaxing checks', () => {
+  const source = read('scripts/verify_system_version.py')
+  assert.match(source, /application\/vnd\.github\.raw\+json/)
+  assert.match(source, /manifest\["releaseId"\] == metadata\["releaseId"\]/)
+  assert.match(source, /versions\.get\("DholeWeb"\) == version/)
+})
+
+test('carrier credentials are write-only with shared DH password fields and optimistic revision', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["carrierRoot.value + '/credentials'", "method: 'PUT'", 'expectedRevision: credentialRevision.value', 'type="password"', 'clearCredentials()', 'carrier.value?.keyReady === true', 'credentialsOpen && canManage']) assert.ok(source.includes(value), value)
+  assert.doesNotMatch(source, /credentialSecret\.value = (next|carrier)\./)
+})
+
+test('all carriers share one DH credential editor and future providers cannot use the Hapag probe', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["key: 'maersk'", "key: 'hapag-lloyd'", 'validCarrierSlug', 'selectCarrier(customCarrier)', 'customerCodes: customerCodes.value', 'API Key / Consumer Key', 'carrier.value?.supportsProbe === true', 'credentialCustomerCodes.value =']) assert.ok(source.includes(value), value)
+})
