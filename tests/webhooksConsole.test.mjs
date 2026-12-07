@@ -82,6 +82,12 @@ test('all carriers share one DH credential editor and future providers cannot us
 
 test('carrier console uses Config master data and separates API credentials, drafts and receipts', () => {
   const source = read('src/modules/integrations/views/WebhooksView.vue')
-  for (const value of ["CatalogItemsService.select({ catalogGroupSlug: 'carriers' })", 'DhSelect searchable', 'sectionTabs', "sectionTab === 'credentials'", "sectionTab !== 'credentials'", 'draftProviderOptions', 'provider.value = row?.provider ?? activeCarrier.value', 'catalogSequence++; carrierCatalog.value = []', 'Solo puedes guardar borradores OAuth 2.0', 'Preparar webhook']) assert.ok(source.includes(value), value)
+  for (const value of ["CatalogItemsService.select({ catalogGroupSlug: 'carriers' })", 'DhSelect searchable', 'sectionTabs', "sectionTab === 'credentials'", "sectionTab !== 'credentials'", 'draftProviderOptions', 'provider.value = row?.provider ?? activeCarrier.value', 'catalogSequence++; carrierCatalog.value = []', 'Puedes generar credenciales OAuth 2.0', 'Preparar webhook']) assert.ok(source.includes(value), value)
   assert.doesNotMatch(source, /:items="carrierTabs"/)
+})
+
+test('inbound OAuth configuration is separate, scoped, ephemeral and uses DH components', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ['IssuedWebhookCredentials', 'issueWebhookCredentials', 'toggleWebhook', 'credentialsConfigured', '/api/webhooks/oauth/token', 'issuedWebhook.value = null', 'openWebhookConfig(row)', 'Send Bearer prefix', 'https://dhole-api.customcodecr.com', 'https://api.logisticacastrofallas.com']) assert.ok(source.includes(value), value)
+  assert.doesNotMatch(source, /localStorage|sessionStorage/)
 })

@@ -1,3 +1,7 @@
+## [3.11.0] - 2026-12-07
+
+- Candidate: configure incoming OAuth 2.0 webhooks using shared DH components, copy environment-specific URLs and one-time credentials, enable/disable subscriptions. Coordinated staging validation pending.
+
 ## [3.10.0] - 2026-12-07 · DH-20261207-OPERATIONS-2027-3100
 
 - MINOR (partial candidate): reuse DH team management and bilingual catalog to show Colombia and Curaçao and the Mexico land coverage of existing international teams. No simulated destination actions or new UI components. Full workflow and CI/staging remain pending.

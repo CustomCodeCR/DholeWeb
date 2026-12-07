@@ -17,7 +17,7 @@ const { locale } = useI18n()
 const es = computed(() => locale.value.startsWith('es'))
 const tr = (spanish: string, english: string) => es.value ? spanish : english
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
-type Row = { id: string; provider: string; product: string; authMethod?: string; enabled?: boolean; createdAt?: string; receivedAt?: string; status?: string; attempts?: number }
+type Row = { id: string; provider: string; product: string; authMethod?: string; enabled?: boolean; credentialsConfigured?: boolean; createdAt?: string; receivedAt?: string; status?: string; attempts?: number }
 type Status = { ingressEnabled: boolean; version: string }
 const root = '/api/integrations/webhooks'
 const auth = useAuthStore()
@@ -175,7 +175,7 @@ const saveError = ref(false)
 const validSlug = (value: string) => /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(value)
 const canSave = computed(() => canManage.value && validSlug(provider.value) && validSlug(product.value))
 function openDraft(row?: Row) {
-  if (!canManage.value || (row && (row.enabled || row.authMethod !== 'oauth2'))) return
+  if (!canManage.value || (row && (row.enabled || row.credentialsConfigured || row.authMethod !== 'oauth2'))) return
   editing.value = row?.id ?? null
   provider.value = row?.provider ?? activeCarrier.value
   product.value = row?.product ?? ''
@@ -198,6 +198,68 @@ async function saveDraft() {
   } catch { saveError.value = true }
   finally { saving.value = false }
 }
+type IssuedWebhookCredentials = { clientId: string; clientSecret: string; tokenPath: string; endpointPath: string; audience: string; sendBearerPrefix: boolean }
+const webhookConfig = ref<Row | null>(null)
+const issuedWebhook = ref<IssuedWebhookCredentials | null>(null)
+const webhookBusy = ref(false)
+const webhookError = ref('')
+let webhookSequence = 0
+const publicOrigin = computed(() => {
+  const host = window.location.hostname
+  if (host === 'dhole.customcodecr.com') return 'https://dhole-api.customcodecr.com'
+  if (host === 'sistema.logisticacastrofallas.com') return 'https://api.logisticacastrofallas.com'
+  return ''
+})
+const webhookTokenUrl = computed(() => publicOrigin.value + (issuedWebhook.value?.tokenPath ?? '/api/webhooks/oauth/token'))
+const webhookEndpointUrl = computed(() => {
+  const row = webhookConfig.value
+  return row ? publicOrigin.value + (issuedWebhook.value?.endpointPath ?? '/api/webhooks/' + row.provider + '/' + row.product) : ''
+})
+function openWebhookConfig(row: Row) {
+  if (!canManage.value || row.authMethod !== 'oauth2' || webhookBusy.value) return
+  webhookSequence++; issuedWebhook.value = null; webhookError.value = ''; webhookConfig.value = { ...row }
+}
+function closeWebhookConfig() {
+  if (webhookBusy.value) return
+  webhookSequence++; issuedWebhook.value = null; webhookConfig.value = null; webhookError.value = ''
+}
+async function issueWebhookCredentials() {
+  const row = webhookConfig.value
+  if (!row || row.enabled || !canManage.value || webhookBusy.value) return
+  const seq = ++webhookSequence
+  webhookBusy.value = true; webhookError.value = ''; issuedWebhook.value = null
+  try {
+    const result = await fetchClient<IssuedWebhookCredentials>(root + '/subscriptions/' + encodeURIComponent(row.id) + '/credentials', { method: 'POST' })
+    if (disposed || !canManage.value || seq !== webhookSequence) return
+    issuedWebhook.value = result
+    webhookConfig.value = { ...row, credentialsConfigured: true }
+    await load()
+  } catch {
+    if (seq === webhookSequence && canManage.value) webhookError.value = tr('No se pudieron generar las credenciales. Consulta el estado antes de reintentar.', 'Could not issue credentials. Check status before retrying.')
+  } finally { if (seq === webhookSequence) webhookBusy.value = false }
+}
+async function toggleWebhook() {
+  const row = webhookConfig.value
+  if (!row || !canManage.value || webhookBusy.value || (!row.enabled && (!row.credentialsConfigured || !status.value?.ingressEnabled))) return
+  const seq = ++webhookSequence
+  webhookBusy.value = true; webhookError.value = ''
+  try {
+    const next = await fetchClient<{ id: string; enabled: boolean }>(root + '/subscriptions/' + encodeURIComponent(row.id) + '/enabled', { method: 'PUT', body: { enabled: !row.enabled } })
+    if (disposed || !canManage.value || seq !== webhookSequence) return
+    webhookConfig.value = { ...row, enabled: next.enabled }
+    if (!next.enabled) issuedWebhook.value = null
+    await load()
+  } catch {
+    if (seq === webhookSequence && canManage.value) webhookError.value = tr('No se pudo cambiar el estado. Verifica la recepción y los permisos.', 'Could not change status. Check ingress and permissions.')
+  } finally { if (seq === webhookSequence) webhookBusy.value = false }
+}
+async function copyWebhookValue(value: string) {
+  try { await navigator.clipboard.writeText(value) }
+  catch { webhookError.value = tr('No se pudo copiar al portapapeles.', 'Could not copy to clipboard.') }
+}
+watch(canManage, allowed => {
+  if (!allowed) { webhookSequence++; webhookBusy.value = false; issuedWebhook.value = null; webhookConfig.value = null; webhookError.value = '' }
+})
 const panel = ref('subscriptions')
 const status = ref<Status | null>(null)
 const rows = ref<Row[]>([])
@@ -282,7 +344,7 @@ onMounted(() => {
   window.addEventListener('online', onVisibility)
 })
 onBeforeUnmount(() => {
-  disposed = true; catalogSequence++; sequence++; carrierSequence++; probeSequence++; credentialSequence++; clearCredentials()
+  disposed = true; webhookSequence++; issuedWebhook.value = null; webhookConfig.value = null; catalogSequence++; sequence++; carrierSequence++; probeSequence++; credentialSequence++; clearCredentials()
   if (timer !== undefined) window.clearInterval(timer)
   document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('online', onVisibility)
@@ -307,7 +369,7 @@ onBeforeUnmount(() => {
         <span v-if="status" class="text-sm text-[var(--dh-text-muted)]">v{{ status.version }}</span>
         <span v-if="checkedAt && !error" class="text-xs text-[var(--dh-text-muted)]">{{ date(checkedAt.toISOString()) }}</span>
       </div>
-      <p v-if="status && !status.ingressEnabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ tr('La recepción pública está deshabilitada. Solo puedes guardar borradores OAuth 2.0. La activación requiere un contrato de entrega verificado, autenticación de entrada y habilitación del servicio.', 'Public ingress is disabled. You can only save OAuth 2.0 drafts. Activation requires a verified delivery contract, inbound authentication and service enablement.') }}</p>
+      <p v-if="status && !status.ingressEnabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ tr('La recepción pública está deshabilitada. Puedes generar credenciales OAuth 2.0, pero la activación estará disponible cuando la recepción esté habilitada en este ambiente.', 'Public ingress is disabled. You can issue OAuth 2.0 credentials, but activation requires ingress to be enabled in this environment.') }}</p>
     </DhCard>
     <DhCard v-if="canRead && sectionTab === 'credentials'" :title="tr('Credenciales de navieras', 'Carrier credentials')" :subtitle="tr('1. Selecciona una naviera · 2. Guarda credenciales · 3. Prueba la conexión si está disponible', '1. Select a carrier · 2. Save credentials · 3. Test the connection if available')">
       <div class="space-y-4">
@@ -349,11 +411,16 @@ onBeforeUnmount(() => {
     </DhCard>
     <DhCard v-if="canRead && sectionTab !== 'credentials'" :title="panel === 'subscriptions' ? tr('Suscripciones', 'Subscriptions') : tr('Historial de eventos', 'Event history')">
       <div class="space-y-4">
-        <p v-if="panel === 'subscriptions'" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Selecciona una naviera y el identificador de producto indicado por su contrato. El borrador no activa recepción ni emite credenciales.', 'Select a carrier and the product identifier specified by its contract. A draft does not activate ingress or issue credentials.') }}</p>
+        <p v-if="panel === 'subscriptions'" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Crea la suscripción, genera sus credenciales de recepción y copia la configuración al portal de la naviera.', 'Create a subscription, issue its inbound credentials and copy the configuration into the carrier portal.') }}</p>
         <p v-if="error" role="alert" class="text-sm font-semibold text-[var(--dh-text)]">{{ tr('No se pudo consultar Integrations. Verifica tu permiso o vuelve a intentar.', 'Could not load Integrations. Check your permission or retry.') }}</p>
         <DhDataTable :columns="columns" :rows="rows" :loading="loading && !rows.length" :empty-text="error ? tr('Información no disponible', 'Information unavailable') : tr('No hay registros', 'No records')">
-          <template #cell-actions="{ row }"><DhButton v-if="canManage && !row.enabled && row.authMethod === 'oauth2'" :icon="Pencil" :label="tr('Editar', 'Edit')" size="sm" variant="secondary" @click="openDraft(row)" /></template>
-          <template #cell-enabled="{ row }"><DhBadge :label="row.enabled ? tr('Habilitada', 'Enabled') : tr('Deshabilitada', 'Disabled')" :variant="row.enabled ? 'success' : 'neutral'" /></template>
+          <template #cell-actions="{ row }">
+            <div class="flex flex-wrap gap-2">
+              <DhButton v-if="canManage && !row.enabled && !row.credentialsConfigured && row.authMethod === 'oauth2'" :icon="Pencil" :label="tr('Editar', 'Edit')" size="sm" variant="secondary" @click="openDraft(row)" />
+              <DhButton v-if="canManage && row.authMethod === 'oauth2'" :label="tr('Configurar', 'Configure')" size="sm" variant="secondary" @click="openWebhookConfig(row)" />
+            </div>
+          </template>
+          <template #cell-enabled="{ row }"><DhBadge :label="row.enabled ? tr('Habilitada', 'Enabled') : row.credentialsConfigured ? tr('Credenciales listas', 'Credentials ready') : tr('Sin credenciales', 'Credentials missing')" :variant="row.enabled ? 'success' : 'neutral'" /></template>
           <template #cell-status="{ row }"><DhBadge :label="states[row.status ?? ''] ?? '—'" :variant="row.status === 'published' ? 'success' : row.status === 'failed' ? 'danger' : 'neutral'" /></template>
           <template #cell-createdAt="{ row }">{{ date(row.createdAt) }}</template>
           <template #cell-receivedAt="{ row }">{{ date(row.receivedAt) }}</template>
@@ -375,6 +442,30 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap justify-end gap-3">
           <DhButton variant="secondary" :label="tr('Cancelar', 'Cancel')" :disabled="credentialSaving" @click="closeCredentials" />
           <DhButton :label="tr('Guardar credenciales', 'Save credentials')" :loading="credentialSaving" :disabled="!canSaveCredentials || credentialSaving" @click="saveCredentials" />
+        </div>
+      </template>
+    </DhModal>
+    <DhModal :open="!!webhookConfig && canManage" :title="tr('Configurar webhook OAuth 2.0', 'Configure OAuth 2.0 webhook')" size="lg" @close="closeWebhookConfig">
+      <div v-if="webhookConfig" class="space-y-4">
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ webhookConfig.provider }} · {{ webhookConfig.product }} · {{ publicOrigin || tr('Ambiente local', 'Local environment') }}</p>
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Estas credenciales son para que la naviera envíe eventos a DHOLE. Son independientes de las credenciales de su API.', 'These credentials allow the carrier to deliver events to DHOLE. They are independent of carrier API credentials.') }}</p>
+        <div v-if="!publicOrigin" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('Este host no corresponde a un ambiente público conocido. No copies rutas relativas al portal.', 'This host is not a known public environment. Do not copy relative paths to the carrier portal.') }}</div>
+        <div class="flex items-end gap-2"><div class="min-w-0 flex-1"><DhInput label="Client ID" :model-value="webhookConfig.id" disabled /></div><DhButton variant="secondary" :label="tr('Copiar', 'Copy')" @click="copyWebhookValue(webhookConfig.id)" /></div>
+        <div v-if="issuedWebhook" class="flex items-end gap-2"><div class="min-w-0 flex-1"><DhInput label="Client Secret" :model-value="issuedWebhook.clientSecret" type="password" disabled /></div><DhButton variant="secondary" :label="tr('Copiar', 'Copy')" @click="copyWebhookValue(issuedWebhook.clientSecret)" /></div>
+        <p v-if="issuedWebhook" role="status" class="text-sm font-semibold text-[var(--dh-text)]">{{ tr('Copia el secreto ahora. No se volverá a mostrar.', 'Copy the secret now. It will not be shown again.') }}</p>
+        <p v-else-if="webhookConfig.credentialsConfigured" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Secreto guardado como hash. Para obtener otro, deshabilita la suscripción y genera credenciales nuevas.', 'Secret stored as a hash. To obtain another, disable the subscription and issue new credentials.') }}</p>
+        <div class="flex items-end gap-2"><div class="min-w-0 flex-1"><DhInput label="Token URL" :model-value="webhookTokenUrl" disabled /></div><DhButton variant="secondary" :label="tr('Copiar', 'Copy')" :disabled="!publicOrigin" @click="copyWebhookValue(webhookTokenUrl)" /></div>
+        <div class="flex items-end gap-2"><div class="min-w-0 flex-1"><DhInput label="Endpoint URL" :model-value="webhookEndpointUrl" disabled /></div><DhButton variant="secondary" :label="tr('Copiar', 'Copy')" :disabled="!publicOrigin" @click="copyWebhookValue(webhookEndpointUrl)" /></div>
+        <DhInput label="Audience (optional)" model-value="DholeWebhookIngress" disabled />
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Mantén activada la opción Send Bearer prefix. No se requieren headers personalizados.', 'Keep Send Bearer prefix enabled. Custom headers are not required.') }}</p>
+        <p v-if="!status?.ingressEnabled" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('La recepción pública aún no está habilitada en este ambiente.', 'Public ingress is not enabled in this environment.') }}</p>
+        <p v-if="webhookError" role="alert" class="text-sm text-[var(--dh-text)]">{{ webhookError }}</p>
+      </div>
+      <template #footer>
+        <div v-if="webhookConfig" class="flex flex-wrap justify-end gap-2">
+          <DhButton variant="secondary" :label="tr('Cerrar', 'Close')" :disabled="webhookBusy" @click="closeWebhookConfig" />
+          <DhButton v-if="!webhookConfig.enabled" variant="secondary" :label="webhookConfig.credentialsConfigured ? tr('Regenerar secreto (revoca el anterior)', 'Rotate secret (revokes previous)') : tr('Generar credenciales', 'Generate credentials')" :disabled="webhookBusy || !!issuedWebhook" :loading="webhookBusy" @click="issueWebhookCredentials" />
+          <DhButton :label="webhookConfig.enabled ? tr('Deshabilitar', 'Disable') : tr('Habilitar', 'Enable')" :disabled="webhookBusy || (!webhookConfig.enabled && (!webhookConfig.credentialsConfigured || !status?.ingressEnabled))" :loading="webhookBusy" @click="toggleWebhook" />
         </div>
       </template>
     </DhModal>
