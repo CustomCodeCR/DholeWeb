@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.4.0",
-  "ecosystemVersion": "3.4.0",
-  "releaseId": "DH-20261206-WEBHOOKS-MANAGEMENT-340",
+  "version": "3.4.1",
+  "ecosystemVersion": "3.4.1",
+  "releaseId": "DH-20261207-WEBHOOKS-ACCESS-341",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261206-WEBHOOKS-MANAGEMENT-340"
+  "businessReleaseId": "DH-20261207-WEBHOOKS-ACCESS-341"
 }
