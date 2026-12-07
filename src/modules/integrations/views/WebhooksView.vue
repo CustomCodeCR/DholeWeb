@@ -2,13 +2,15 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Globe2, RefreshCcw, Plus, Pencil } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhInput } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
 import DhCard from '@/shared/components/molecules/DhCard.vue'
 import DhPagination from '@/shared/components/molecules/DhPagination.vue'
 import { DhDataTable, DhTabs, type DhTableColumn, type DhTabItem } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient } from '@/core/api/fetchConfig'
+import { CatalogItemsService } from '@/core/services/catalogItemsService'
+import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 
 const { locale } = useI18n()
@@ -25,14 +27,54 @@ type CarrierStatus = { configured: boolean; enabled: boolean; keyReady: boolean;
 type CarrierProbe = { connected: boolean; routeCount: number; checkedAt: string }
 const activeCarrier = ref('hapag-lloyd')
 const customCarrier = ref('')
-const carrierRoot = computed(() => root + '/carriers/' + encodeURIComponent(activeCarrier.value))
-const carrierName = computed(() => activeCarrier.value === 'hapag-lloyd' ? 'Hapag-Lloyd' : activeCarrier.value === 'maersk' ? 'Maersk' : activeCarrier.value)
-const carrierTabs = computed<DhTabItem[]>(() => [
-  { key: 'hapag-lloyd', label: 'Hapag-Lloyd' },
-  { key: 'maersk', label: 'Maersk' },
-  ...(activeCarrier.value !== 'hapag-lloyd' && activeCarrier.value !== 'maersk' ? [{ key: activeCarrier.value, label: activeCarrier.value }] : []),
+const customCarrierOpen = ref(false)
+const carrierCatalog = ref<CatalogItemSelectDto[]>([])
+const catalogError = ref(false)
+let catalogSequence = 0
+const sectionTab = ref('credentials')
+const sectionTabs = computed<DhTabItem[]>(() => [
+  { key: 'credentials', label: tr('Navieras y APIs', 'Carriers and APIs') },
+  { key: 'subscriptions', label: tr('Webhooks', 'Webhooks') },
+  { key: 'receipts', label: tr('Historial de eventos', 'Event history') },
 ])
+const carrierRoot = computed(() => root + '/carriers/' + encodeURIComponent(activeCarrier.value))
 const validCarrierSlug = (value: string) => /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(value)
+const carrierOptions = computed(() => {
+  const options = new Map<string, string>([['hapag-lloyd', 'Hapag-Lloyd'], ['maersk', 'Maersk']])
+  for (const item of carrierCatalog.value) {
+    if (item.isActive === false) continue
+    const label = item.label.trim()
+    const slug = item.slug?.trim().toLowerCase() ?? ''
+    const normalized = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    const key = /hapag[ -]?lloyd/.test(normalized) ? 'hapag-lloyd' : /\bmaersk\b/.test(normalized) ? 'maersk' : slug
+    if (label && validCarrierSlug(key) && !options.has(key)) options.set(key, label)
+  }
+  if (!options.has(activeCarrier.value)) options.set(activeCarrier.value, activeCarrier.value)
+  return [...options].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, locale.value))
+})
+const carrierName = computed(() => carrierOptions.value.find(item => item.value === activeCarrier.value)?.label ?? activeCarrier.value)
+async function loadCatalog() {
+  if (disposed || !canRead.value) return
+  const id = ++catalogSequence
+  catalogError.value = false
+  try {
+    const rows = await CatalogItemsService.select({ catalogGroupSlug: 'carriers' })
+    if (!disposed && canRead.value && id === catalogSequence) carrierCatalog.value = rows
+  } catch {
+    if (!disposed && canRead.value && id === catalogSequence) catalogError.value = true
+  }
+}
+function chooseCarrier(value: string | number) { selectCarrier(String(value)) }
+function chooseSection(value: string) {
+  if (!['credentials', 'subscriptions', 'receipts'].includes(value)) return
+  sectionTab.value = value
+  if (value !== 'credentials') changePanel(value)
+}
+function startWebhook() {
+  if (!canManage.value) return
+  chooseSection('subscriptions')
+  openDraft()
+}
 function selectCarrier(value: string) {
   if (!validCarrierSlug(value) || value === activeCarrier.value || credentialSaving.value || carrierBusy.value || disposed) return
   closeCredentials()
@@ -40,6 +82,7 @@ function selectCarrier(value: string) {
   carrier.value = null; probe.value = null; probeError.value = false
   carrierError.value = false; receipt.value = ''; delivery.value = ''
   activeCarrier.value = value
+  customCarrierOpen.value = false
   void loadCarrier()
 }
 const carrier = ref<CarrierStatus | null>(null)
@@ -122,7 +165,7 @@ async function testCarrier() {
 watch(canManage, allowed => {
   if (!allowed) { probeSequence++; probe.value = null; probeError.value = false; carrierBusy.value = false; credentialSequence++; clearCredentials(); credentialsOpen.value = false; credentialSaving.value = false; credentialError.value = false }
 })
-function refreshConsole() { void load(); void loadCarrier() }
+function refreshConsole() { void load(); void loadCarrier(); void loadCatalog() }
 const modalOpen = ref(false)
 const editing = ref<string | null>(null)
 const provider = ref('')
@@ -134,7 +177,7 @@ const canSave = computed(() => canManage.value && validSlug(provider.value) && v
 function openDraft(row?: Row) {
   if (!canManage.value || (row && (row.enabled || row.authMethod !== 'oauth2'))) return
   editing.value = row?.id ?? null
-  provider.value = row?.provider ?? ''
+  provider.value = row?.provider ?? activeCarrier.value
   product.value = row?.product ?? ''
   saveError.value = false
   modalOpen.value = true
@@ -167,10 +210,7 @@ const checkedAt = ref<Date | null>(null)
 let sequence = 0
 let disposed = false
 let timer: number | undefined
-const tabs = computed<DhTabItem[]>(() => [
-  { key: 'subscriptions', label: tr('Suscripciones', 'Subscriptions') },
-  { key: 'receipts', label: tr('Historial de eventos', 'Event history') },
-])
+const draftProviderOptions = computed(() => carrierOptions.value.some(item => item.value === provider.value) || !provider.value ? carrierOptions.value : [...carrierOptions.value, { value: provider.value, label: provider.value }])
 const columns = computed<DhTableColumn<Row>[]>(() => [
   { key: 'provider', label: tr('Naviera / proveedor', 'Carrier / provider') },
   { key: 'product', label: tr('Producto / evento', 'Product / event') },
@@ -218,6 +258,7 @@ function changeSize(value: number) { size.value = value; page.value = 1 }
 watch([panel, page, size], () => { void load() })
 watch(canRead, (allowed) => {
   if (allowed) { refreshConsole(); return }
+  catalogSequence++; carrierCatalog.value = []; catalogError.value = false
   carrierSequence++; carrier.value = null; carrierLoading.value = false; carrierError.value = false
   probeSequence++; probe.value = null; probeError.value = false; carrierBusy.value = false
   sequence++
@@ -230,7 +271,8 @@ watch(canRead, (allowed) => {
   modalOpen.value = false
 })
 useRealtimeListRefresh({ prefixes: [root], refresh: async () => { await Promise.all([load(true), loadCarrier()]) } })
-function onVisibility() { if (!document.hidden) { void load(true); void loadCarrier() } }
+useRealtimeListRefresh({ prefixes: ['/api/config/catalog-items', '/api/config/catalog-groups'], refresh: loadCatalog })
+function onVisibility() { if (!document.hidden) { void load(true); void loadCarrier(); void loadCatalog() } }
 onMounted(() => {
   refreshConsole()
   // REST reconciliation for the read-only console while the carrier stream
@@ -240,7 +282,7 @@ onMounted(() => {
   window.addEventListener('online', onVisibility)
 })
 onBeforeUnmount(() => {
-  disposed = true; sequence++; carrierSequence++; probeSequence++; credentialSequence++; clearCredentials()
+  disposed = true; catalogSequence++; sequence++; carrierSequence++; probeSequence++; credentialSequence++; clearCredentials()
   if (timer !== undefined) window.clearInterval(timer)
   document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('online', onVisibility)
@@ -249,27 +291,35 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="space-y-6">
-    <DhPageHeader title="Webhooks" :subtitle="tr('Integraciones centralizadas de navieras y proveedores externos.', 'Centralized carrier and external provider integrations.')" :icon="Globe2">
+    <DhPageHeader  :title="tr('Integraciones de navieras', 'Carrier integrations')" :subtitle="tr('Administra conexiones API, suscripciones y eventos recibidos.', 'Manage API connections, subscriptions and received events.')" :icon="Globe2">
       <template #actions>
-        <DhButton v-if="canManage && panel === 'subscriptions'" :icon="Plus" :label="tr('Nueva suscripción', 'New subscription')" @click="openDraft()" />
+        <DhButton v-if="canManage && sectionTab === 'subscriptions'" :icon="Plus" :label="tr('Nueva suscripción', 'New subscription')" @click="openDraft()" />
         <DhButton v-if="canRead" :icon="RefreshCcw" :label="tr('Refrescar', 'Refresh')" variant="secondary" :loading="loading" @click="refreshConsole()" />
       </template>
     </DhPageHeader>
     <DhCard v-if="!canRead" :title="tr('Acceso a Webhooks', 'Webhooks access')">
       <p role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('Webhooks está disponible en APIs. Tu usuario aún no tiene permiso para consultar las suscripciones. Solicita el scope integrations.webhooks.read en Seguridad; para crear o editar borradores también necesitas integrations.webhooks.manage.', 'Webhooks is available in APIs. Your user does not yet have permission to inspect subscriptions. Request integrations.webhooks.read in Security; creating or editing drafts also requires integrations.webhooks.manage.') }}</p>
     </DhCard>
-    <DhCard v-if="canRead" :title="tr('Recepción de webhooks', 'Webhook ingress')" :subtitle="tr('Estado real de DholeIntegrationsService.', 'Live DholeIntegrationsService status.')">
+    <DhTabs v-if="canRead" :model-value="sectionTab" :items="sectionTabs" aria-label="Integraciones" @update:model-value="chooseSection" />
+    <DhCard v-if="canRead && sectionTab !== 'credentials'" :title="tr('Recepción de webhooks', 'Webhook ingress')">
       <div class="flex flex-wrap items-center gap-3">
         <DhBadge :label="status === null ? tr('Sin verificar', 'Unverified') : status.ingressEnabled ? tr('Habilitada', 'Enabled') : tr('Deshabilitada', 'Disabled')" :variant="status?.ingressEnabled ? 'success' : 'neutral'" />
         <span v-if="status" class="text-sm text-[var(--dh-text-muted)]">v{{ status.version }}</span>
         <span v-if="checkedAt && !error" class="text-xs text-[var(--dh-text-muted)]">{{ date(checkedAt.toISOString()) }}</span>
       </div>
-      <p v-if="status && !status.ingressEnabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ tr('La recepción pública está deshabilitada. Puedes consultar las suscripciones y el procesamiento registrados.', 'Public ingress is disabled. You can inspect recorded subscriptions and processing.') }}</p>
+      <p v-if="status && !status.ingressEnabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ tr('La recepción pública está deshabilitada. Solo puedes guardar borradores OAuth 2.0. La activación requiere un contrato de entrega verificado, autenticación de entrada y habilitación del servicio.', 'Public ingress is disabled. You can only save OAuth 2.0 drafts. Activation requires a verified delivery contract, inbound authentication and service enablement.') }}</p>
     </DhCard>
-    <DhCard v-if="canRead" :title="tr('Credenciales de navieras', 'Carrier credentials')" :subtitle="tr('Administración centralizada de API Keys y secretos', 'Centralized API key and secret management')">
+    <DhCard v-if="canRead && sectionTab === 'credentials'" :title="tr('Credenciales de navieras', 'Carrier credentials')" :subtitle="tr('1. Selecciona una naviera · 2. Guarda credenciales · 3. Prueba la conexión si está disponible', '1. Select a carrier · 2. Save credentials · 3. Test the connection if available')">
       <div class="space-y-4">
-        <DhTabs :model-value="activeCarrier" :items="carrierTabs" aria-label="Navieras" @update:model-value="selectCarrier" />
-        <div v-if="canManage" class="flex flex-wrap items-end gap-3">
+        <div class="grid gap-3 md:grid-cols-2">
+          <DhSelect searchable :model-value="activeCarrier" :options="carrierOptions" :label="tr('Naviera', 'Carrier')" :disabled="credentialSaving || carrierBusy" @update:model-value="chooseCarrier" />
+          <div class="flex flex-wrap items-end gap-2">
+            <DhButton v-if="canManage" variant="secondary" :label="tr('Otro proveedor', 'Other provider')" @click="customCarrierOpen = !customCarrierOpen" />
+            <DhButton variant="secondary" :icon="RefreshCcw" :label="tr('Actualizar catálogo', 'Refresh catalog')" @click="loadCatalog" />
+          </div>
+        </div>
+        <p v-if="catalogError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ tr('No se pudo cargar el catálogo de Datos maestros. Puedes elegir una naviera conocida o introducir su identificador.', 'Could not load the master data catalog. Choose a known carrier or enter its identifier.') }}</p>
+        <div v-if="canManage && customCarrierOpen" class="flex flex-wrap items-end gap-3">
           <div class="min-w-0 flex-1"><DhInput v-model="customCarrier" :label="tr('Otra naviera / identificador', 'Other carrier / identifier')" placeholder="msc" :disabled="credentialSaving || carrierBusy" /></div>
           <DhButton :label="tr('Seleccionar naviera', 'Select carrier')" variant="secondary" :disabled="!validCarrierSlug(customCarrier) || credentialSaving || carrierBusy" @click="selectCarrier(customCarrier)" />
         </div>
@@ -277,12 +327,15 @@ onBeforeUnmount(() => {
           <DhBadge :label="carrierLoading ? tr('Consultando', 'Loading') : !carrier ? tr('Sin verificar', 'Unverified') : !carrier.configured ? tr('Sin credenciales', 'Credentials missing') : !carrier.credentialsUsable ? tr('No utilizable', 'Unavailable') : !carrier.supportsProbe ? tr('Credenciales guardadas · adaptador pendiente', 'Credentials saved · adapter pending') : !carrier.enabled ? tr('Prueba deshabilitada', 'Probe disabled') : tr('Prueba habilitada', 'Probe enabled')" :variant="carrier?.credentialsUsable && carrier.configured ? 'success' : 'neutral'" />
           <DhButton :icon="RefreshCcw" :label="tr('Consultar estado', 'Check status')" variant="secondary" :loading="carrierLoading" @click="loadCarrier" />
         </div>
-        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Credenciales cifradas en la base de datos del ambiente actual. La prueba solo se permite en staging.', 'Credentials encrypted in the current environment database. The probe is staging-only.') }}</p>
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierName }} · {{ activeCarrier }} · {{ tr('Credenciales cifradas en el ambiente actual. La prueba solo se permite en staging.', 'Credentials encrypted in the current environment. The probe is staging-only.') }}</p>
         <p v-if="carrier?.supportsProbe" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Contrato', 'Contract') }} {{ carrier.commercialScheduleContract }} · {{ carrier.maxCallsPerHour }}/h · {{ carrier.maxCallsPerSecond }}/s</p>
         <p v-if="carrier" class="text-sm text-[var(--dh-text-muted)]">{{ carrier.environment }} · {{ tr('Última modificación', 'Last updated') }}: {{ date(carrier.updatedAt) }}</p>
         <p v-if="carrier && !carrier.keyReady" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('La clave de cifrado del servicio no está provisionada. No se pueden guardar credenciales.', 'The service encryption key is not provisioned. Credentials cannot be saved.') }}</p>
         <p v-else-if="carrier?.configured && !carrier.credentialsUsable" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('Credenciales no utilizables. Revisa la clave de cifrado.', 'Credentials unavailable. Check the encryption key.') }}</p>
+        <div class="flex flex-wrap gap-2">
         <DhButton v-if="canManage" :icon="Pencil" :label="carrier?.configured ? tr('Reemplazar credenciales', 'Replace credentials') : tr('Configurar credenciales', 'Configure credentials')" variant="secondary" :disabled="!carrier?.keyReady || carrierBusy" @click="openCredentials" />
+        <DhButton v-if="canManage" :icon="Plus" variant="secondary" :label="tr('Preparar webhook', 'Prepare webhook')" @click="startWebhook" />
+        </div>
         <p v-if="carrierError" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('No se pudo consultar la configuración.', 'Could not load configuration.') }}</p>
         <p v-if="carrier && !carrier.supportsProbe" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Puedes guardar las credenciales. Las llamadas reales requieren el adaptador específico de esta naviera.', 'Credentials can be saved. Live calls require this carrier’s adapter.') }}</p>
         <div v-if="canManage && carrier?.supportsProbe" class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -294,9 +347,9 @@ onBeforeUnmount(() => {
         <p v-if="canManage && probeError" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('La prueba falló. Revisa credenciales, permisos y cuota.', 'Probe failed. Check credentials, access and quota.') }}</p>
       </div>
     </DhCard>
-    <DhCard v-if="canRead" :title="tr('Integraciones', 'Integrations')">
+    <DhCard v-if="canRead && sectionTab !== 'credentials'" :title="panel === 'subscriptions' ? tr('Suscripciones', 'Subscriptions') : tr('Historial de eventos', 'Event history')">
       <div class="space-y-4">
-        <DhTabs :model-value="panel" :items="tabs" aria-label="Webhooks" @update:model-value="changePanel" />
+        <p v-if="panel === 'subscriptions'" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Selecciona una naviera y el identificador de producto indicado por su contrato. El borrador no activa recepción ni emite credenciales.', 'Select a carrier and the product identifier specified by its contract. A draft does not activate ingress or issue credentials.') }}</p>
         <p v-if="error" role="alert" class="text-sm font-semibold text-[var(--dh-text)]">{{ tr('No se pudo consultar Integrations. Verifica tu permiso o vuelve a intentar.', 'Could not load Integrations. Check your permission or retry.') }}</p>
         <DhDataTable :columns="columns" :rows="rows" :loading="loading && !rows.length" :empty-text="error ? tr('Información no disponible', 'Information unavailable') : tr('No hay registros', 'No records')">
           <template #cell-actions="{ row }"><DhButton v-if="canManage && !row.enabled && row.authMethod === 'oauth2'" :icon="Pencil" :label="tr('Editar', 'Edit')" size="sm" variant="secondary" @click="openDraft(row)" /></template>
@@ -327,7 +380,7 @@ onBeforeUnmount(() => {
     </DhModal>
     <DhModal :open="modalOpen && canManage" :title="editing ? tr('Editar suscripción', 'Edit subscription') : tr('Nueva suscripción', 'New subscription')" @close="closeDraft">
       <div class="space-y-4">
-        <DhInput v-model="provider" :label="tr('Naviera / proveedor', 'Carrier / provider')" placeholder="maersk" :disabled="saving" />
+        <DhSelect searchable :model-value="provider" :options="draftProviderOptions" :label="tr('Naviera / proveedor', 'Carrier / provider')" :disabled="saving || editing !== null" @update:model-value="provider = String($event)" />
         <DhInput v-model="product" :label="tr('Producto / evento', 'Product / event')" placeholder="booking-status" :disabled="saving" />
         <DhInput model-value="OAuth 2.0" :label="tr('Autenticación', 'Authentication')" disabled />
         <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Usa letras minúsculas, números y guiones. La suscripción se guardará deshabilitada; no se emitirán credenciales.', 'Use lowercase letters, numbers and hyphens. The subscription is saved disabled; no credentials will be issued.') }}</p>

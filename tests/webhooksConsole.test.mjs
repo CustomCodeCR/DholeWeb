@@ -76,5 +76,12 @@ test('carrier credentials are write-only with shared DH password fields and opti
 
 test('all carriers share one DH credential editor and future providers cannot use the Hapag probe', () => {
   const source = read('src/modules/integrations/views/WebhooksView.vue')
-  for (const value of ["key: 'maersk'", "key: 'hapag-lloyd'", 'validCarrierSlug', 'selectCarrier(customCarrier)', 'customerCodes: customerCodes.value', 'API Key / Consumer Key', 'carrier.value?.supportsProbe === true', 'credentialCustomerCodes.value =']) assert.ok(source.includes(value), value)
+  for (const value of ["['maersk', 'Maersk']", "['hapag-lloyd', 'Hapag-Lloyd']", 'validCarrierSlug', 'selectCarrier(customCarrier)', 'customerCodes: customerCodes.value', 'API Key / Consumer Key', 'carrier.value?.supportsProbe === true', 'credentialCustomerCodes.value =']) assert.ok(source.includes(value), value)
+})
+
+
+test('carrier console uses Config master data and separates API credentials, drafts and receipts', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["CatalogItemsService.select({ catalogGroupSlug: 'carriers' })", 'DhSelect searchable', 'sectionTabs', "sectionTab === 'credentials'", "sectionTab !== 'credentials'", 'draftProviderOptions', 'provider.value = row?.provider ?? activeCarrier.value', 'catalogSequence++; carrierCatalog.value = []', 'Solo puedes guardar borradores OAuth 2.0', 'Preparar webhook']) assert.ok(source.includes(value), value)
+  assert.doesNotMatch(source, /:items="carrierTabs"/)
 })

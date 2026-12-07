@@ -1,3 +1,7 @@
+## [3.7.0] - 2026-12-07 (candidate)
+
+- Separate carrier API credentials, OAuth webhook drafts and receipt history; searchable Config carrier master data with custom identifier fallback and explicit unavailable-adapter/ingress guidance. No public ingress activation.
+
 ## [3.6.0] - 2026-12-07 (candidate)
 
 - Use a single DH carrier credential panel for Hapag-Lloyd, Maersk and future provider identifiers; optional encrypted customer codes, provider-specific labels and adapter availability. No provider secret readback.
