@@ -1,3 +1,7 @@
+## [3.5.3] - 2026-12-07
+
+- Register carrier Webhooks in the actual MainLayout DhSidebar and command navigation; cover the rendered API menu permission matrix without relaxing webhook data authorization.
+
 ## [3.5.2] - 2026-12-07
 
 - Discover Webhooks in the existing APIs menu for API administrators; explain missing explicit webhook scopes, block unauthorized REST requests and clear protected data upon permission loss.
