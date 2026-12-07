@@ -13,6 +13,17 @@ export interface UserDto {
   isProtected?: boolean
 }
 
+export interface AdminUserProfileSnapshot {
+  preferences: Record<string, Record<string, unknown>>
+  revision: number
+  hasAvatar: boolean
+  hasMascot: boolean
+  hasBackground: boolean
+  avatarVersion: number
+  mascotVersion: number
+  backgroundVersion: number
+}
+
 export interface UserRoleDto {
   userId: string
   roleId: string

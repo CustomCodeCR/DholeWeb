@@ -1,3 +1,7 @@
+## [3.5.0] - 2026-12-07 (candidate)
+
+- Add a read-only saved profile tab to the user detail drawer, gated by the dedicated Auth profile-view scope. Reuse DH tabs, buttons and badges and existing auth.user realtime subscriptions; preserve roles and existing profile editing.
+
 ## [3.4.1] - 2026-12-07
 
 - Refresh stale system administrator and superuser access tokens when the new webhook staff scopes are missing; preserve route, sidebar and backend authorization.
