@@ -14,3 +14,13 @@ test('console reads real data using existing DH components and server pagination
   for (const value of ['fetchClient<Status>', 'fetchClient<Page<Row>>', 'DhDataTable', 'DhPagination', 'DhTabs', 'DhPageHeader', 'useRealtimeListRefresh', 'document.hidden']) assert.ok(source.includes(value), value)
   for (const value of ['integrations.webhooks.manage', 'DhModal', 'DhInput', "method: 'POST'", "method: 'PUT'", "authMethod: 'oauth2'"]) assert.ok(source.includes(value), value)
 })
+
+test('stale privileged sessions refresh actual webhook staff scopes instead of bypassing authorization', () => {
+  const source = read('src/core/stores/authStore.ts')
+  const check = source.slice(source.indexOf('const webhookStaffNeedsScopeRefresh'), source.indexOf('// Do not rewrite credentials'))
+  assert.match(check, /hasRole\('Administrador'\)/)
+  assert.match(check, /integrations\.webhooks\.read/)
+  assert.match(check, /integrations\.webhooks\.manage/)
+  assert.match(check, /scopeRefreshCheckedAccessToken !== accessToken\.value/)
+  assert.match(check, /await refreshSession\(\)/)
+})
