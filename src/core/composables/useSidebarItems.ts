@@ -433,7 +433,7 @@ function mapItem(
 
   return {
     ...item,
-    label: item.name === 'apis-root' ? 'APIs' : item.name === 'third-party-apis' ? 'APIs para terceros' : item.name === 'integration-webhooks' ? 'Webhooks' : t(item.labelKey),
+    label: item.name === 'apis-root' ? 'APIs' : item.name === 'third-party-apis' ? 'APIs para terceros' : item.name === 'integration-webhooks' ? 'Webhooks e integraciones de navieras' : t(item.labelKey),
     children,
   }
 }
