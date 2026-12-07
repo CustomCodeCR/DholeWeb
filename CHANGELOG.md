@@ -4,6 +4,7 @@
 - Add translations and filters for regional origin, local CR/PA origin pools and configuration-only inventory, corporate accounts and Pricing queues, preserving the existing DH team view.
 - Expose the server-owned closure readiness and independent approval form using existing DhCard, DhModal, DhCheckbox and DhButton; stale case versions cannot be submitted. Add finance head role presentation. Actual closure stays disabled until the backend activation gate is approved.
 - Add DH actions for workflow preparation, direct itinerary draft, confirmed actuals, profile-bound destination completion and documentation completion; all use versioned server capabilities and retain realtime refresh. Multimodal itinerary authoring still requires the approved API and a dedicated planner.
+- Correct nullable destination field bindings and extend preview regression to assert the sole server-authorized action, current case/leg versions and no other edit controls. Run new closure and workflow regression tests in the normal Operations suite.
 
 ## [3.9.0] - 2026-12-07 (partial candidate)
 

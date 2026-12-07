@@ -2361,7 +2361,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <DhInput v-model="workflowAction.actualAt" label="Fecha y hora real con zona horaria" placeholder="2026-12-07T09:00:00-06:00" />
           </template>
           <template v-if="workflowAction.kind === 'DESTINATION'">
-            <DhTextarea v-for="code in workflowAction.fieldCodes" :key="code" v-model="workflowAction.fields[code]" :label="code" :rows="2" />
+            <DhTextarea v-for="code in workflowAction.fieldCodes" :key="code" :model-value="workflowAction.fields[code] ?? ''" :label="code" :rows="2" @update:model-value="workflowAction.fields[code] = $event ?? ''" />
           </template>
           <DhTextarea v-model="workflowAction.evidence" label="Referencia de evidencia y observaciones" :rows="3" />
           <p v-if="workflowError" role="alert" class="text-sm">{{ workflowError }}</p>

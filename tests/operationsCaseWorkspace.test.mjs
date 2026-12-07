@@ -59,7 +59,7 @@ test('Operations SignalR client reconnects, joins only an authorized case and fe
   assert.match(details, /useOperationsCaseRealtime\(caseId/)
 })
 
-test('destination preview is read-only and never invents or grants access to stages', () => {
+test('destination preview is read-only unless a server-authorized stage action is returned; never invents or grants access to stages', () => {
   const detail = source('src/modules/operations/views/OperationsCaseDetailView.vue')
   const acl = detail.slice(detail.indexOf('const canPreviewDestination'), detail.indexOf('const caseTabItems'))
   assert.match(acl, /tab.code === 'RESUMEN'/)
@@ -72,5 +72,11 @@ test('destination preview is read-only and never invents or grants access to sta
   assert.match(destination, /v-if="hasAuthorizedDestination"/)
   assert.match(destination, /v-for="section in authorizedDestinations"/)
   assert.match(destination, /Solo lectura/)
-  assert.doesNotMatch(destination, /@click=|v-model=|<DhInput|<DhSelect/)
+  // The only destination action must be tied to the authorized section capability.
+  const button = /<DhButton v-else-if="section\.canComplete"[^>]*@click="openDestination\(section\)"[^>]*\/>/
+  assert.match(destination, button)
+  assert.doesNotMatch(destination.replace(button, ''), /@click=|v-model=|<DhInput|<DhSelect/)
+  assert.match(detail, /if \(!current\?\.workflowEnabled \|\| !section\.canComplete/)
+  assert.match(detail, /current\.destinations\.some\(x => x\.legId === action\.legId && x\.canComplete && x\.legVersion === action\.legVersion/)
+  assert.match(detail, /action\.caseVersion !== current\.caseVersion/)
 })
