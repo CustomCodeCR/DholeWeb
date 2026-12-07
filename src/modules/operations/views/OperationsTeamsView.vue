@@ -36,8 +36,8 @@ const memberIds = ref<string[]>([])
 const memberId = ref('')
 const capacity = ref(10)
 const roleCode = ref('OPERATOR')
-const roleOrder = ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'ORIGIN_SUPERVISOR', 'TEAM_SUPERVISOR', 'OPERATOR']
-const isLeadership = (role: string) => ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'ORIGIN_SUPERVISOR'].includes(role)
+const roleOrder = ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'FINANCE_HEAD', 'ORIGIN_SUPERVISOR', 'TEAM_SUPERVISOR', 'OPERATOR']
+const isLeadership = (role: string) => ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'FINANCE_HEAD', 'ORIGIN_SUPERVISOR'].includes(role)
 const isSupervisor = computed(() => roleCode.value !== 'OPERATOR')
 const memberRole = (member: OperationsMember) => member.roleCode || (member.isSupervisor ? 'TEAM_SUPERVISOR' : 'OPERATOR')
 const roleLabel = (role: string) => t('operations.teamRoles.' + role)
@@ -45,7 +45,7 @@ const isAvailable = ref(true)
 const showAdvanced = ref(false)
 const removingMemberId = ref('')
 
-const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'FINANZAS']
+const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'DESTINO_CO', 'DESTINO_CW', 'FINANZAS', 'INVENTARIOS', 'CUENTAS_CORPORATIVAS', 'PRICING']
 const catalogKeys: Record<string, string> = {
   'Aperturas': 'aperture',
   'Origen · Estados Unidos': 'usa',
@@ -53,12 +53,19 @@ const catalogKeys: Record<string, string> = {
   'Origen · LCL y Aéreo internacional': 'lclAir',
   'Origen · Transporte terrestre': 'land',
   'Origen · Centroamérica': 'centralAmerica',
+  'Origen · Costa Rica': 'originCr',
+  'Origen · Panamá': 'originPa',
   'Origen · Tránsito': 'originTransit',
   'Documentación': 'documents',
   'Tránsito': 'transit',
   'Operaciones Panamá': 'panama',
   'Operaciones Costa Rica': 'costaRica',
+  'Operaciones Colombia': 'colombia',
+  'Operaciones Curazao': 'curacao',
   'Finanzas': 'finance',
+  'Inventarios Regionales': 'inventory',
+  'Cuentas Corporativas': 'corporate',
+  'Pricing': 'pricing',
 }
 function teamName(team: OperationsTeam): string {
   return catalogKeys[team.name] ? t('operations.catalog.' + catalogKeys[team.name]) : team.name

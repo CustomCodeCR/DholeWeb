@@ -46,3 +46,27 @@ test('Operations translations are registered for Spanish and English', () => {
   assert.match(cases, /operationsApi\.cases\(page\.value,\s*\{/)
   assert.match(cases, /operationsApi\.caseDetail\(id\)/)
 })
+
+
+test('2027 country queues are discoverable in existing team UI and localized', () => {
+  const screen = read('src/modules/operations/views/OperationsTeamsView.vue')
+  const catalog = read('src/modules/operations/i18n.ts')
+  for (const code of ['DESTINO_CO', 'DESTINO_CW']) {
+    assert.ok(screen.includes(code))
+    assert.equal(catalog.split(code + ':').length - 1, 2)
+  }
+  assert.ok(catalog.includes('LTL México'))
+  assert.ok(catalog.includes('FTL México'))
+})
+
+
+test('Local origin and configuration-only teams use the existing filter and translations', () => {
+  const screen = read('src/modules/operations/views/OperationsTeamsView.vue')
+  const catalog = read('src/modules/operations/i18n.ts')
+  for (const code of ['INVENTARIOS', 'CUENTAS_CORPORATIVAS', 'PRICING']) {
+    assert.ok(screen.includes(code))
+    assert.equal(catalog.split(code + ':').length - 1, 2)
+  }
+  assert.ok(screen.includes('Origen · Costa Rica'))
+  assert.ok(screen.includes('Origen · Panamá'))
+})
