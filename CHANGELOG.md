@@ -1,3 +1,7 @@
+## [3.8.0] - 2026-12-07
+
+- Selector manual ALL IN / desglose por rubros en Pricing, por cotización y alternativa, con conservación de líneas internas. Release DH-20261207-PRICING-MANUAL-ALLIN-380.
+
 ## [3.7.0] - 2026-12-07 (candidate)
 
 - Separate carrier API credentials, OAuth webhook drafts and receipt history; searchable Config carrier master data with custom identifier fallback and explicit unavailable-adapter/ingress guidance. No public ingress activation.

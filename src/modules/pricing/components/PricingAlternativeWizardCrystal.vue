@@ -304,6 +304,7 @@ const manualOceanFreightPoeId = ref('')
 const savedManualOceanFreightFingerprint = ref('')
 
 const form = reactive({
+  manualAllInPresentation: null as boolean | null,
   rateType: 'Spot' as RateType,
   modality: '' as Modality | '',
   shipmentMode: '',
@@ -652,7 +653,6 @@ const commercialStatusSaving = ref(false)
 const commercialActionError = ref('')
 const downloadingQuote = ref(false)
 const downloadingLinesExcel = ref(false)
-const allInPresentation = ref(true)
 const isEditing = computed(() => Boolean(props.rateId))
 const pageTitle = computed(() => isEditing.value ? (props.viewOnly ? 'Visualizar tarifa' : 'Editar tarifa') : 'Crear tarifa')
 const pageDescription = computed(() => isEditing.value
@@ -718,7 +718,7 @@ let approvedRatesSearchSequence = 0
 const perPoeFieldNames = [
   'selectedImportRateId', 'manualRate', 'agentId', 'carrierId', 'currencyId',
   'freightCost', 'freightSale', 'freeDays', 'transitDays', 'carrierRoute',
-  'carrierComments', 'validTo', 'merchantHaulage', 'carrierHaulage',
+  'carrierComments', 'validTo', 'merchantHaulage', 'carrierHaulage', 'manualAllInPresentation',
 ] as const
 type PerPoeField = (typeof perPoeFieldNames)[number]
 interface PoeRouteDraft {
@@ -937,7 +937,7 @@ async function activateCarrierRoute(poeId: string, carrierId: string) {
     activeCarrierByPoe.value = { ...activeCarrierByPoe.value, [poeId]: carrierId }
     const draft = optionDrafts.value[carrierRouteKey(poeId, carrierId)]
     if (draft) {
-      Object.assign(form, draft.fields)
+      Object.assign(form, draft.fields, { manualAllInPresentation: draft.fields.manualAllInPresentation ?? null })
       rateLines.value = copyPoeLines(draft.lines)
       costs.value = reconcileActiveCostCatalog(draft.costs ?? [], allCosts.value)
       // A restored alternative has its own edited CostIds. Restore its context
@@ -951,7 +951,7 @@ async function activateCarrierRoute(poeId: string, carrierId: string) {
         carrierId, agentId: '', selectedImportRateId: '', manualRate: true,
         freightCost: 0, freightSale: 0, freeDays: 0, transitDays: 0,
         carrierRoute: '', carrierComments: '',
-        merchantHaulage: false, carrierHaulage: false,
+        merchantHaulage: false, carrierHaulage: false, manualAllInPresentation: null,
       })
       rateLines.value = []
       costs.value = []
@@ -1284,13 +1284,13 @@ async function activatePoeRoute(destinationId: string) {
   rateLines.value = cached ? copyPoeLines(cached.lines) : []
   costs.value = cached ? reconcileActiveCostCatalog(cached.costs ?? [], allCosts.value) : []
   if (cached) {
-    Object.assign(form, cached.fields)
+    Object.assign(form, cached.fields, { manualAllInPresentation: cached.fields.manualAllInPresentation ?? null })
   } else {
     Object.assign(form, {
       selectedImportRateId: '', manualRate: false, carrierId: '',
       freightCost: 0, freightSale: 0, freeDays: 0, transitDays: 0,
       carrierRoute: '', carrierComments: '',
-      merchantHaulage: false, carrierHaulage: false,
+      merchantHaulage: false, carrierHaulage: false, manualAllInPresentation: null,
     })
   }
   // POE tabs restore their last active carrier without overwriting other navieras.
@@ -1299,7 +1299,7 @@ async function activatePoeRoute(destinationId: string) {
       || (selectedCarriersByPoe.value[destinationId] ?? [])[0] || ''
     const selectedDraft = optionDrafts.value[carrierRouteKey(destinationId, selectedCarrier)]
     if (selectedDraft) {
-      Object.assign(form, selectedDraft.fields)
+      Object.assign(form, selectedDraft.fields, { manualAllInPresentation: selectedDraft.fields.manualAllInPresentation ?? null })
       rateLines.value = copyPoeLines(selectedDraft.lines)
       costs.value = reconcileActiveCostCatalog(selectedDraft.costs ?? [], allCosts.value)
       if (selectedDraft.lines.length) {
@@ -1831,7 +1831,7 @@ const isMiamiLcl = computed(() => {
 })
 
 const selectedDestination = computed(() => findById(catalogs.poe, form.destinationId))
-const multimodalAllInPresentation = computed(() => shouldUseFclPanamaCostaRicaAllIn({
+const multimodalAllInPresentation = computed(() => form.manualAllInPresentation ?? shouldUseFclPanamaCostaRicaAllIn({
   modality: form.modality,
   shipmentMode: shipmentModeForApi.value,
   poe: selectedDestination.value,
@@ -3089,7 +3089,7 @@ const alternativePreviewCards = computed(() => selectedCarrierRoutes.value.map((
   return {
     key, index, poeId: route.poeId, carrierId: route.carrierId,
     agentId: active ? form.agentId : (draft?.fields.agentId ?? ''),
-    allIn: shouldUseFclPanamaCostaRicaAllIn({
+    allIn: (active ? form.manualAllInPresentation : draft?.fields.manualAllInPresentation) ?? shouldUseFclPanamaCostaRicaAllIn({
       modality: form.modality,
       shipmentMode: 'Fcl',
       poe: findById(catalogs.poe, route.poeId),
@@ -3099,8 +3099,21 @@ const alternativePreviewCards = computed(() => selectedCarrierRoutes.value.map((
     lines, costUsd, saleUsd, utilityUsd: saleUsd - costUsd,
     margin: saleUsd > 0 ? ((saleUsd - costUsd) / saleUsd) * 100 : 0,
     ready: lines.length > 0 && Boolean(active ? form.agentId : draft?.fields.agentId),
+    canSelectAllIn: active || Boolean(draft),
   }
 }))
+
+function selectAlternativeAllIn(poeId: string, carrierId: string, enabled: boolean) {
+  if (props.viewOnly) return
+  const key = carrierRouteKey(poeId, carrierId)
+  if (poeId === form.destinationId && carrierId === form.carrierId) {
+    form.manualAllInPresentation = enabled
+    rememberCurrentCarrierDraft()
+  } else {
+    const draft = optionDrafts.value[key]
+    if (draft) draft.fields.manualAllInPresentation = enabled
+  }
+}
 
 async function editAlternativeFromPreview(poeId: string, carrierId: string, targetStep: 6 | 7 = 7) {
   rememberCurrentCarrierDraft()
@@ -5311,7 +5324,7 @@ async function hydrateExistingRate() {
     if (groupedQuote?.selectedRateId && !Object.keys(expandedSavedQuotePanels.value).length)
       expandedSavedQuotePanels.value = { [groupedQuote.selectedRateId]: true }
     await hydrateFinalBackupDocuments(rate.finalBackupStorageIds)
-    allInPresentation.value = true
+    form.manualAllInPresentation = rate.manualAllInPresentation ?? null
     const modality = modalityForRate(rate)
     const equipment = [...catalogs.containers, ...catalogs.landEquipmentSizes, ...catalogs.landEquipmentTypes]
       .find((item) => item.id === rate.containerTypeId) ?? null
@@ -6760,6 +6773,7 @@ async function saveRate() {
       carrierRoute: form.carrierRoute.trim(),
       carrierComments: form.carrierComments.trim(),
       useAllInPresentation: multimodalAllInPresentation.value,
+      manualAllInPresentation: form.manualAllInPresentation,
       finalBackupStorageIds: finalBackupDocuments.value.map((document) => document.id),
       includes: includeTerms.join('\n') || null,
       subjectTo: subjectTerms.join('\n') || null,
@@ -7076,7 +7090,8 @@ async function saveRate() {
             rate: {
               ...createPayload,
               sourceImportFclRateId: draft.fields.selectedImportRateId || null,
-              // Each commercial presentation belongs to this POE, never the active form.
+              // Each commercial presentation belongs to this POE/carrier, never the active form.
+              manualAllInPresentation: draft.fields.manualAllInPresentation ?? null,
               useAllInPresentation: shouldUseFclPanamaCostaRicaAllIn({
                 modality: form.modality,
                 shipmentMode: 'Fcl',
@@ -7207,7 +7222,7 @@ function resetWizard() {
   lastIncotermRateLinesRouteKey.value = ''
   supportEntityId.value = crypto.randomUUID()
   finalBackupEntityId.value = crypto.randomUUID()
-  allInPresentation.value = true
+  form.manualAllInPresentation = null
   supportDocuments.value = []
   finalBackupDocuments.value = []
   pickupLocations.value = []
@@ -9207,6 +9222,7 @@ onMounted(async () => {
                   </div>
                   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div><h5 class="text-sm font-black">Desglose comercial</h5><p class="text-[11px] text-[var(--dh-text-muted)]">Costos y ventas propios de esta alternativa, por rubro.</p></div>
+                    <DhButton v-if="!viewOnly" type="button" size="sm" variant="secondary" :disabled="!preview.canSelectAllIn" :aria-pressed="preview.allIn" @click="selectAlternativeAllIn(preview.poeId, preview.carrierId, !preview.allIn)">{{ preview.allIn ? 'Desactivar ALL IN' : 'Activar ALL IN' }}</DhButton>
                     <span :class="preview.ready ? 'text-[var(--dh-primary)]' : 'text-amber-500'" class="text-xs font-bold">{{ preview.ready ? 'Configurada' : 'Revisar datos' }}</span>
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-[var(--dh-border)]">
@@ -9239,14 +9255,15 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
+                  <DhButton v-if="!viewOnly" type="button" size="sm" variant="secondary" :aria-pressed="multimodalAllInPresentation" @click="form.manualAllInPresentation = !multimodalAllInPresentation">{{ multimodalAllInPresentation ? 'Desactivar ALL IN' : 'Activar ALL IN' }}</DhButton>
                   <DhBadge :variant="multimodalAllInPresentation ? 'success' : 'neutral'">
                     {{ multimodalAllInPresentation ? 'ALL IN activo' : 'Desglose por rubros' }}
                   </DhBadge>
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
                   {{ multimodalAllInPresentation
-                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN para FCL multimodal.'
-                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. ALL IN es exclusivo de FCL multimodal.' }}
+                    ? 'La formulación conserva todas las líneas; la presentación comercial del borrador y del PDF es ALL IN.'
+                    : 'El borrador y el PDF mantienen los rubros comerciales individualmente. Puedes activar ALL IN cuando sea necesario.' }}
                 </p>
               </div>
             </div>
@@ -9757,6 +9774,10 @@ onMounted(async () => {
           </div>
 
           <PricingRateAttachments :rate-id="editingRate.id" :final-documents="finalBackupDocuments" />
+
+          <div v-if="canUpdateRateStatus" class="flex justify-end">
+            <DhButton type="button" size="sm" variant="secondary" @click="editCurrentRate">Configurar ALL IN</DhButton>
+          </div>
 
           <div v-if="screen09AllIn" class="crystal-soft p-5" data-testid="screen09-all-in">
             <div class="flex flex-wrap items-center justify-between gap-3">
