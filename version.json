@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.10.1",
-  "ecosystemVersion": "3.10.1",
-  "releaseId": "DH-20261207-IDTRA-CLOSURE-PANEL-3101",
+  "version": "3.11.0",
+  "ecosystemVersion": "3.11.0",
+  "releaseId": "DH-20261207-WEBHOOK-OAUTH-3110",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261207-IDTRA-CLOSURE-PANEL-3101"
+  "businessReleaseId": "DH-20261207-WEBHOOK-OAUTH-3110"
 }

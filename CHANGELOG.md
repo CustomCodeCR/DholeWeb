@@ -1,3 +1,7 @@
+## [3.11.0] - 2026-12-07
+
+- Configure incoming OAuth 2.0 webhooks with shared DH controls, one-time credentials and environment-specific URLs; preserve IDTRA closure panel removal from 3.10.1.
+
 ## [3.10.1] - 2026-12-07 · DH-20261207-IDTRA-CLOSURE-PANEL-3101
 
 - PATCH: remove the IDTRA closure card, approval modal and unused readiness request from the expediente. Preserve server APIs, existing lifecycle progress and realtime integration. CI/staging pending.
