@@ -34,3 +34,24 @@ test('API administrators discover Webhooks without receiving unauthorized data o
   assert.ok(source.includes('v-if="!canRead"'))
   assert.ok(source.includes('watch(canRead,'))
 })
+
+test('the actual DhSidebar in MainLayout renders carrier Webhooks for every discovery scope', () => {
+  const source = read('src/shared/components/layouts/MainLayout.vue')
+  assert.match(source, /<DhSidebar[\s\S]*?:items="sidebarItems"/)
+  const start = source.indexOf('const apiChildren: SidebarItem[] = []')
+  const end = source.indexOf('const agentChildren:', start)
+  assert.ok(start >= 0 && end > start)
+  const block = source.slice(start, end).replace('const apiChildren: SidebarItem[]', 'const apiChildren')
+  const render = new Function('canView', 't', 'Globe2', 'Database', 'Ship', 'items', block)
+  const scopes = ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin']
+  for (const scope of [...scopes, 'pricing.rate.read', 'integrations.webhooks.manage']) {
+    const items = []
+    render(value => value === scope, key => key, 'globe', 'database', 'ship', items)
+    const api = items.find(item => item.label === 'APIs')
+    const webhook = api?.children.find(item => item.path === '/integrations/webhooks')
+    assert.equal(Boolean(webhook), scopes.includes(scope), scope)
+    if (webhook) assert.equal(webhook.label, 'Webhooks e integraciones de navieras')
+    assert.equal(Boolean(api?.children.some(item => item.path === '/integrations/third-party')), scope === 'integrations.thirdparty.manage')
+    assert.equal(Boolean(api?.children.some(item => item.path === '/dynamics')), scope === 'dynamics.admin' || scope === 'dynamics.security.admin')
+  }
+})
