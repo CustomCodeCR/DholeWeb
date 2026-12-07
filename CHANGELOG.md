@@ -1,3 +1,13 @@
+## [3.6.0] - 2026-12-07 (candidate)
+
+- Use a single DH carrier credential panel for Hapag-Lloyd, Maersk and future provider identifiers; optional encrypted customer codes, provider-specific labels and adapter availability. No provider secret readback.
+
+- Add write-only Hapag-Lloyd credential configuration and replacement through DH modal and password fields, with environment and revision metadata. No browser persistence or credential readback.
+
+- Add Hapag-Lloyd staging connectivity status and explicit test action with shared DH components. Correct large cross-repository manifest reads using GitHub raw contents without weakening the version gate.
+
+- Synchronize frontend release metadata with carrier integration candidate; no UI or runtime behavior changes.
+
 ## [3.5.5] - 2026-12-07
 
 - Release metadata only: coordinate customer-only Courier assignment email; no ERP functionality changes.

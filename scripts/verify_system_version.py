@@ -4,7 +4,6 @@ import json
 import os
 import sys
 from pathlib import Path
-from base64 import b64decode
 from time import time_ns
 from urllib.parse import quote
 from urllib.error import HTTPError
@@ -15,7 +14,7 @@ def contents_json(path: str, ref: str) -> dict:
     encoded = quote(ref, safe="")
     api_url = f"https://api.github.com/repos/CustomCodeCR/DholeSystem/contents/{path}?ref={encoded}"
     headers = {
-        "Accept": "application/vnd.github+json",
+        "Accept": "application/vnd.github.raw+json",
         "Cache-Control": "no-cache",
         "User-Agent": "Dhole-Version-Gate",
     }
@@ -37,7 +36,7 @@ def contents_json(path: str, ref: str) -> dict:
                           if key != "Authorization"}
         with urlopen(Request(api_url, headers=public_headers), timeout=20) as response:
             payload = json.load(response)
-    return json.loads(b64decode(payload["content"]).decode("utf-8"))
+    return payload
 
 
 def main():
