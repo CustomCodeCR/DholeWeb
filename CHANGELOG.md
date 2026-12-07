@@ -3,6 +3,7 @@
 - MINOR (partial candidate): reuse DH team management and bilingual catalog to show Colombia and Curaçao and the Mexico land coverage of existing international teams. No simulated destination actions or new UI components. Full workflow and CI/staging remain pending.
 - Add translations and filters for regional origin, local CR/PA origin pools and configuration-only inventory, corporate accounts and Pricing queues, preserving the existing DH team view.
 - Expose the server-owned closure readiness and independent approval form using existing DhCard, DhModal, DhCheckbox and DhButton; stale case versions cannot be submitted. Add finance head role presentation. Actual closure stays disabled until the backend activation gate is approved.
+- Add DH actions for workflow preparation, direct itinerary draft, confirmed actuals, profile-bound destination completion and documentation completion; all use versioned server capabilities and retain realtime refresh. Multimodal itinerary authoring still requires the approved API and a dedicated planner.
 
 ## [3.9.0] - 2026-12-07 (partial candidate)
 

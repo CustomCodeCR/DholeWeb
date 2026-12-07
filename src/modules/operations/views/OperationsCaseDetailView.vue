@@ -22,7 +22,7 @@ import {
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
-  type OperationsClosure, type OperationsClosureKind,
+  type OperationsClosure, type OperationsClosureKind, type OperationsDestinationSection,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
@@ -1307,6 +1307,101 @@ const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+type WorkflowAction = { kind: 'DEPARTURE' | 'ARRIVAL'; caseVersion: number; legId: string; legVersion: number; actualAt: string; evidence: string }
+  | { kind: 'DESTINATION'; caseVersion: number; legId: string; legVersion: number; profileId: string; profileVersion: number; fields: Record<string, string>; fieldCodes: string[]; evidence: string }
+  | { kind: 'DOCUMENTATION'; caseVersion: number; stageVersion: number; evidence: string }
+const workflowAction = ref<WorkflowAction | null>(null)
+const workflowBusy = ref(false)
+const workflowError = ref('')
+const workflowActionTitle = computed(() => workflowAction.value?.kind === 'DEPARTURE' ? 'Confirmar salida real' :
+  workflowAction.value?.kind === 'ARRIVAL' ? 'Confirmar arribo real' : workflowAction.value?.kind === 'DESTINATION' ? 'Completar operación de destino' : 'Completar documentación')
+function openActual(leg: OperationsItineraryLeg) {
+  const current = itineraryCurrent.value
+  if (!current?.workflowEnabled || !leg.canConfirmActuals) return
+  workflowAction.value = { kind: leg.actualDepartureAtUtc ? 'ARRIVAL' : 'DEPARTURE', caseVersion: current.caseVersion,
+    legId: leg.id, legVersion: leg.version, actualAt: '', evidence: '' }
+  workflowError.value = ''
+}
+function openDestination(section: OperationsDestinationSection) {
+  const current = itineraryCurrent.value
+  if (!current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion) return
+  workflowAction.value = { kind: 'DESTINATION', caseVersion: current.caseVersion, legId: section.legId, legVersion: section.legVersion,
+    profileId: section.profileId, profileVersion: section.profileVersion, fields: Object.fromEntries(section.fields.map(code => [code, ''])),
+    fieldCodes: [...section.fields], evidence: '' }
+  workflowError.value = ''
+}
+function openDocumentation() {
+  const current = itineraryCurrent.value
+  if (!current?.canCompleteDocumentation || !current.documentationStageVersion) return
+  workflowAction.value = { kind: 'DOCUMENTATION', caseVersion: current.caseVersion, stageVersion: current.documentationStageVersion, evidence: '' }
+  workflowError.value = ''
+}
+const workflowCanSubmit = computed(() => {
+  const action = workflowAction.value, current = itineraryCurrent.value
+  if (!action || !current?.workflowEnabled || action.caseVersion !== current.caseVersion || action.evidence.trim().length < 10 || action.evidence.length > 2000) return false
+  if (action.kind === 'DOCUMENTATION') return !!current.canCompleteDocumentation && current.documentationStageVersion === action.stageVersion
+  if (action.kind === 'DESTINATION') return current.destinations.some(x => x.legId === action.legId && x.canComplete && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion)
+    && action.fieldCodes.length > 0 && action.fieldCodes.every(code => !!action.fields[code]?.trim() && action.fields[code]!.trim().length <= 2000)
+  return current.transit.some(x => x.id === action.legId && x.canConfirmActuals && x.version === action.legVersion) &&
+    /(?:Z|[+-]\d{2}:\d{2})$/.test(action.actualAt) && Number.isFinite(Date.parse(action.actualAt)) && Date.parse(action.actualAt) <= Date.now()
+})
+async function submitWorkflowAction() {
+  const action = workflowAction.value, id = record.value?.id, actor = auth.userId
+  if (!action || !id || !workflowCanSubmit.value || workflowBusy.value) return
+  workflowBusy.value = true; workflowError.value = ''
+  try {
+    const base = { expectedCaseVersion: action.caseVersion, evidence: action.evidence.trim() }
+    if (action.kind === 'DOCUMENTATION') await operationsApi.completeDocumentation(id, { ...base, expectedStageVersion: action.stageVersion })
+    else if (action.kind === 'DESTINATION') await operationsApi.completeDestination(id, action.legId, { ...base, expectedLegVersion: action.legVersion,
+      profileId: action.profileId, profileVersion: action.profileVersion, fields: action.fields })
+    else await operationsApi.confirmLegActual(id, action.legId, { ...base, expectedLegVersion: action.legVersion, kind: action.kind, actualAt: action.actualAt })
+    if (caseId.value !== id || auth.userId !== actor) return
+    workflowAction.value = null
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = 'Etapa actualizada y auditada.'
+  } catch {
+    if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudo confirmar. Revisa los requisitos del servidor y la versión del expediente.'
+  } finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
+}
+async function prepareWorkflow() {
+  const current = itineraryCurrent.value, id = record.value?.id, actor = auth.userId
+  if (!id || !current?.canPrepare || workflowBusy.value) return
+  workflowBusy.value = true; workflowError.value = ''
+  try {
+    await operationsApi.prepareWorkflow(id, { expectedCaseVersion: current.caseVersion, transfers: [] })
+    if (caseId.value !== id || auth.userId !== actor) return
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = 'Etapas de documentación y destino final preparadas.'
+  } catch { if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudieron preparar las etapas. Confirma el país de destino y la apertura.' }
+  finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
+}
+const directItineraryInput = computed(() => {
+  const current = itineraryCurrent.value, detail = record.value
+  if (!current?.canPrepare || !detail || current.transit.length || current.destinations.length || !detail.destinationCountryCode) return null
+  const from = String(openingData.value.polCatalogId ?? '')
+  const to = String(openingData.value.podCatalogId ?? '')
+  const entry = String(openingData.value.poeCatalogId ?? '')
+  const transport = originRouteBase.value.transportType
+  const department = detail.destinationCountryCode === 'CR' ? 'COSTA_RICA' : detail.destinationCountryCode === 'PA' ? 'PANAMA' : 'DESTINO_' + detail.destinationCountryCode
+  const transit = detail.stages.find(x => x.departmentCode === 'TRANSITO' && ['READY','IN_PROGRESS'].includes(x.status))
+  const destination = detail.stages.find(x => x.departmentCode === department && x.status === 'WAITING_ARRIVAL')
+  if (!from || !to || from === to || (entry && entry !== to) || !['AIR','ROAD','MARITIME'].includes(transport) || !transit || !destination) return null
+  return { expectedCaseVersion: current.caseVersion, legs: [{ fromLocationId: from, toLocationId: to,
+    transportCode: transport, transitStageId: transit.id, destinationKind: 'FINAL' as const, destinationStageId: destination.id, destinationServiceLineId: null }] }
+})
+async function prepareDirectItinerary() {
+  const input = directItineraryInput.value, id = record.value?.id, actor = auth.userId
+  if (!input || !id || workflowBusy.value) return
+  workflowBusy.value = true; workflowError.value = ''
+  try {
+    await operationsApi.createItineraryDraft(id, { ...input, requestId: crypto.randomUUID() })
+    if (caseId.value !== id || auth.userId !== actor) return
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = 'Itinerario directo registrado como borrador.'
+  } catch { if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudo registrar el itinerario. Verifica los identificadores de ruta y los tipos de terminal.' }
+  finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
+}
+watch([caseId, () => auth.userId], () => { workflowAction.value = null; workflowBusy.value = false; workflowError.value = '' })
 const destinationNavigation = ref<OperationsCaseTabsV2 | null>(null)
 const destinationNavigationError = ref(false)
 const destinationStageSections = computed(() => (destinationNavigation.value?.caseId === caseId.value
@@ -1769,7 +1864,7 @@ async function load(quiet = Boolean(record.value)) {
     itineraryError.value = ''
     legDraft.value = null
     legStale.value = false
-    if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage') || auth.hasScope('operations.destination.read')) optional.push(
+    if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage') || auth.hasScope('operations.destination.read') || auth.hasScope('operations.document.manage') || auth.hasScope('operations.itinerary.configure')) optional.push(
       operationsApi.caseItinerary(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) itinerary.value = x })
         .catch(() => { if (current === sequence) itineraryError.value = 'No se pudo consultar el itinerario.' }))
@@ -2260,6 +2355,27 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
     <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
     <template v-if="record && workspace">
+      <DhModal :open="!!workflowAction" :title="workflowActionTitle" @close="!workflowBusy && (workflowAction = null)">
+        <div v-if="workflowAction" class="space-y-3">
+          <template v-if="workflowAction.kind === 'DEPARTURE' || workflowAction.kind === 'ARRIVAL'">
+            <DhInput v-model="workflowAction.actualAt" label="Fecha y hora real con zona horaria" placeholder="2026-12-07T09:00:00-06:00" />
+          </template>
+          <template v-if="workflowAction.kind === 'DESTINATION'">
+            <DhTextarea v-for="code in workflowAction.fieldCodes" :key="code" v-model="workflowAction.fields[code]" :label="code" :rows="2" />
+          </template>
+          <DhTextarea v-model="workflowAction.evidence" label="Referencia de evidencia y observaciones" :rows="3" />
+          <p v-if="workflowError" role="alert" class="text-sm">{{ workflowError }}</p>
+          <p v-if="workflowAction.caseVersion !== itineraryCurrent?.caseVersion" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Vuelve a abrir esta acción para revisar la versión vigente.</p>
+        </div>
+        <template #footer><DhButton label="Confirmar y guardar" :disabled="!workflowCanSubmit" :loading="workflowBusy" @click="submitWorkflowAction" /></template>
+      </DhModal>
+      <DhCard v-if="selectedTab === 'RESUMEN' && itineraryCurrent?.canPrepare" title="Preparación de etapas operativas" subtitle="Documentación transversal y destino final. Las transferencias intermedias requieren un itinerario validado.">
+        <div class="flex flex-wrap gap-2">
+          <DhButton label="Preparar etapas" :loading="workflowBusy" @click="prepareWorkflow" />
+          <DhButton v-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
+        </div>
+        <p v-if="workflowError && !workflowAction" role="alert" class="mt-2 text-sm">{{ workflowError }}</p>
+      </DhCard>
       <DhModal :open="!!closureDraft" title="Validar cierre del IDTRA" @close="!closureBusy && (closureDraft = null)">
         <div v-if="closureDraft" class="space-y-3">
           <DhCheckbox v-for="item in closureRequirements[closureDraft.kind]" :key="item.code"
@@ -2870,7 +2986,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <template v-if="section.configurationState === 'APPROVED_METADATA'">
               <DhBadge variant="neutral">Perfil de referencia · revisión {{ section.profileVersion }}</DhBadge>
               <p v-for="field in section.fields" :key="field" class="text-sm text-[var(--dh-text-muted)]">{{ field }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Metadatos aprobados, sin formulario definitivo ni ejecución de requisitos.</p>
+              <p v-if="section.destinationCompleted" class="text-sm font-semibold">Operación de destino registrada.</p>
+              <DhButton v-else-if="section.canComplete" label="Completar operación de destino" :disabled="workflowBusy" @click="openDestination(section)" />
+              <p v-else class="text-xs text-[var(--dh-text-muted)]">La ejecución requiere arribo confirmado, asignación y perfil vigente.</p>
             </template>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
 
@@ -3174,6 +3292,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </template>
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
+          <DhCard v-if="selectedTab === 'DOCUMENTACION' && itineraryCurrent?.canCompleteDocumentation" title="Finalización documental" subtitle="Requiere etapas de destino y documentos aprobados.">
+            <DhButton label="Completar documentación" :disabled="workflowBusy" @click="openDocumentation" />
+          </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Documentos vinculados" subtitle="Documentos existentes de apertura y cotización, sin duplicar referencias.">
             <p v-if="!filteredLinkedDocuments.length" class="text-sm text-[var(--dh-text-muted)]">{{ linkedCaseDocuments.length ? 'No hay documentos vinculados que coincidan con los filtros.' : 'No hay documentos vinculados.' }}</p>
             <div v-for="entry in filteredLinkedDocuments" :key="entry.item.storageId || entry.item.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -3196,6 +3317,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p>Salida real (UTC): {{ leg.actualDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada real (UTC): {{ leg.actualArrivalAtUtc || 'Por confirmar' }}</p>
               </div>
               <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' && leg.estimatedTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days) + ' días' : 'Por confirmar' }}</p>
+              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar arribo real' : 'Confirmar salida real'" :disabled="workflowBusy" @click="openActual(leg)" />
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
                 <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>

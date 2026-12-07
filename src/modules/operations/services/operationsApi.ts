@@ -257,15 +257,18 @@ export interface OperationsItineraryLeg {
   estimatedDepartureOffsetMinutes: number | null; estimatedArrivalOffsetMinutes: number | null
   estimatedDepartureSource: string | null; estimatedArrivalSource: string | null
   canEditEstimates: boolean
+  canConfirmActuals?: boolean
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsDestinationSection {
   legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
   kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
   profileId: string | null; profileVersion: number | null; fields: string[]
+  legStatus?: string; legVersion?: number; actualArrivalAtUtc?: string | null; destinationCompleted?: boolean; canComplete?: boolean
 }
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean
+  workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
 }
 export interface OperationsLegEstimatePatch {
@@ -460,6 +463,18 @@ export const operationsApi = {
   originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
+  prepareWorkflow: (id: string, input: { expectedCaseVersion: number; transfers?: { countryCode: string; serviceLineId: string }[] }) =>
+    request<{ caseId: string; caseVersion: number; duplicate: boolean }>(`/api/operations/cases/${id}/workflow/prepare`, 'POST', input),
+  createItineraryDraft: (id: string, input: { requestId: string; expectedCaseVersion: number; legs: {
+    fromLocationId: string; toLocationId: string; transportCode: string; transitStageId: string;
+    destinationKind: 'NONE' | 'FINAL' | 'ENTRY_TRANSFER'; destinationStageId: string | null; destinationServiceLineId: string | null
+  }[] }) => request<unknown>(`/api/operations/cases/${id}/itinerary/draft`, 'POST', input),
+  confirmLegActual: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; kind: 'DEPARTURE' | 'ARRIVAL'; actualAt: string; evidence: string }) =>
+    request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/actuals`, 'POST', input),
+  completeDestination: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; profileId: string; profileVersion: number; fields: Record<string, string>; evidence: string }) =>
+    request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/destination/complete`, 'POST', input),
+  completeDocumentation: (id: string, input: { expectedCaseVersion: number; expectedStageVersion: number; evidence: string }) =>
+    request<unknown>(`/api/operations/cases/${id}/workflow/documentation/complete`, 'POST', input),
   updateLegEstimates: (id: string, legId: string, input: OperationsLegEstimatePatch) =>
     request<{ caseId: string; legId: string; caseVersion: number; legVersion: number; changed: boolean }>(
       `/api/operations/cases/${id}/itinerary/${legId}/estimates`, 'POST', input),
