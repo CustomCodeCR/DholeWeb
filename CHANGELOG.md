@@ -1,3 +1,7 @@
+## [3.10.1] - 2026-12-07 · DH-20261207-IDTRA-CLOSURE-PANEL-3101
+
+- PATCH: remove the IDTRA closure card, approval modal and unused readiness request from the expediente. Preserve server APIs, existing lifecycle progress and realtime integration. CI/staging pending.
+
 ## [3.10.0] - 2026-12-07 · DH-20261207-OPERATIONS-2027-3100
 
 - MINOR (partial candidate): reuse DH team management and bilingual catalog to show Colombia and Curaçao and the Mexico land coverage of existing international teams. No simulated destination actions or new UI components. Full workflow and CI/staging remain pending.
