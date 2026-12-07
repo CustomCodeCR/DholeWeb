@@ -1,6 +1,10 @@
 ## [3.11.0] - 2026-12-07
 
-- Candidate: configure incoming OAuth 2.0 webhooks using shared DH components, copy environment-specific URLs and one-time credentials, enable/disable subscriptions. Coordinated staging validation pending.
+- Configure incoming OAuth 2.0 webhooks with shared DH controls, one-time credentials and environment-specific URLs; preserve IDTRA closure panel removal from 3.10.1.
+
+## [3.10.1] - 2026-12-07 · DH-20261207-IDTRA-CLOSURE-PANEL-3101
+
+- PATCH: remove the IDTRA closure card, approval modal and unused readiness request from the expediente. Preserve server APIs, existing lifecycle progress and realtime integration. CI/staging pending.
 
 ## [3.10.0] - 2026-12-07 · DH-20261207-OPERATIONS-2027-3100
 
