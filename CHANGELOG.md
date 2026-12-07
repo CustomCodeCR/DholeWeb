@@ -1,3 +1,7 @@
+## [3.6.0] - 2026-12-07 (candidate)
+
+- Synchronize frontend release metadata with carrier integration candidate; no UI or runtime behavior changes.
+
 ## [3.5.4] - 2026-12-07
 
 - Register carrier Webhooks in the actual MainLayout DhSidebar and command navigation; cover the real menu permission matrix without relaxing data authorization.

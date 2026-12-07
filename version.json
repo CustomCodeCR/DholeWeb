@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.5.4",
-  "ecosystemVersion": "3.5.4",
-  "releaseId": "DH-20261207-WEBHOOKS-RENDERED-SIDEBAR-354",
+  "version": "3.6.0",
+  "ecosystemVersion": "3.6.0",
+  "releaseId": "DH-20261207-CARRIER-HAPAG-360",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261207-WEBHOOKS-RENDERED-SIDEBAR-354"
+  "businessReleaseId": "DH-20261207-CARRIER-HAPAG-360"
 }
