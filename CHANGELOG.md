@@ -1,3 +1,7 @@
+## [3.5.5] - 2026-12-07
+
+- Release metadata only: coordinate customer-only Courier assignment email; no ERP functionality changes.
+
 ## [3.5.4] - 2026-12-07
 
 - Register carrier Webhooks in the actual MainLayout DhSidebar and command navigation; cover the real menu permission matrix without relaxing data authorization.
