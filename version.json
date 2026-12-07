@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.7.0",
-  "ecosystemVersion": "3.7.0",
-  "releaseId": "DH-20261207-CARRIER-CONSOLE-370",
+  "version": "3.8.0",
+  "ecosystemVersion": "3.8.0",
+  "releaseId": "DH-20261207-PRICING-MANUAL-ALLIN-380",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261207-CARRIER-CONSOLE-370"
+  "businessReleaseId": "DH-20261207-PRICING-MANUAL-ALLIN-380"
 }

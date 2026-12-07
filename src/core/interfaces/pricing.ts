@@ -883,6 +883,7 @@ export interface RateDto extends Record<string, unknown> {
   transitDays?: number | null
   cargoValue?: number
   useAllInPresentation: boolean
+  manualAllInPresentation?: boolean | null
   rateType: RateType
   shipmentMode: ShipmentMode
   operationType: RateOperationType
@@ -1054,6 +1055,7 @@ export interface CreateRateRequest extends Record<string, unknown> {
   transitDays?: number | null
   cargoValue?: number
   useAllInPresentation?: boolean
+  manualAllInPresentation?: boolean | null
   rateType?: RateType
   operationType?: RateOperationType
   services?: RateServiceDto[]
