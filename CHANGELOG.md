@@ -1,3 +1,7 @@
+## [3.9.0] - 2026-12-07 (partial candidate)
+
+- Consulta anticipada de Destino con ACL de Resumen, ruta del expediente, y tareas e hitos limitados a etapas autorizadas. Sin activar etapas ni formularios operativos. Prueba de regresión estática añadida; CI, versionamiento coordinado y staging pendientes.
+
 ## [3.8.0] - 2026-12-07
 
 - Selector manual ALL IN / desglose por rubros en Pricing, por cotización y alternativa, con conservación de líneas internas. Release DH-20261207-PRICING-MANUAL-ALLIN-380.
