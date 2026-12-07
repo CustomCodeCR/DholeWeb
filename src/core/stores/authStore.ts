@@ -607,10 +607,18 @@ export const useAuthStore = defineStore('auth', () => {
         !scopes.value.some((scope) => scope.trim().toLowerCase() === 'pricing.auto-pricing.calculate')
       )
 
+    // Scope additions are persisted in Auth. Refresh stale privileged JWTs rather
+    // than granting the Webhooks menu locally or asking administrators to log out.
+    const webhookStaffNeedsScopeRefresh =
+      (hasRole('Administrador') || hasRole('SuperUsuario') || hasRole('SuperUser')) &&
+      ['integrations.webhooks.read', 'integrations.webhooks.manage'].some(
+        (scope) => !scopes.value.some((value) => value.trim().toLowerCase() === scope),
+      )
+
     if (
       isAccessTokenExpired(accessToken.value) ||
       (scopeRefreshCheckedAccessToken !== accessToken.value &&
-        (pricingRoleNeedsScopeRefresh || administratorNeedsCredentialScopeRefresh || superUserNeedsScopeRefresh))
+        (pricingRoleNeedsScopeRefresh || administratorNeedsCredentialScopeRefresh || superUserNeedsScopeRefresh || webhookStaffNeedsScopeRefresh))
     ) {
       if (await refreshSession()) scopeRefreshCheckedAccessToken = accessToken.value
       return

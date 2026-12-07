@@ -1,3 +1,7 @@
+## [3.4.1] - 2026-12-07
+
+- Refresh stale system administrator and superuser access tokens when the new webhook staff scopes are missing; preserve route, sidebar and backend authorization.
+
 ## [3.4.0] - 2026-12-06
 
 - Add DH modal for creating/editing disabled OAuth webhook subscription drafts with independent management scope and real REST calls.
