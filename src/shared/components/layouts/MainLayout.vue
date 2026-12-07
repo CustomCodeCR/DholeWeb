@@ -440,8 +440,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     items.push({ label: t('sidebar.security'), icon: LockKeyhole, children: securityChildren.value })
   }
 
-  // Keep integration entry points together. Each child retains its own scope:
-  // users with access to one API only see that option, not the other.
+  // Keep API discovery aligned with the router; the Webhooks view still enforces explicit data scopes.
   const apiChildren: SidebarItem[] = []
   if (canView('integrations.thirdparty.manage')) {
     apiChildren.push({
@@ -455,6 +454,13 @@ const sidebarItems = computed<SidebarItem[]>(() => {
       label: t('sidebar.dynamics'),
       path: '/dynamics',
       icon: Database,
+    })
+  }
+  if (['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'].some(canView)) {
+    apiChildren.push({
+      label: 'Webhooks e integraciones de navieras',
+      path: '/integrations/webhooks',
+      icon: Ship,
     })
   }
   if (apiChildren.length > 0) {
