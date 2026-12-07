@@ -19,7 +19,8 @@ type Row = { id: string; provider: string; product: string; authMethod?: string;
 type Status = { ingressEnabled: boolean; version: string }
 const root = '/api/integrations/webhooks'
 const auth = useAuthStore()
-const canManage = computed(() => auth.hasScope('integrations.webhooks.read') && auth.hasScope('integrations.webhooks.manage'))
+const canRead = computed(() => auth.hasScope('integrations.webhooks.read'))
+const canManage = computed(() => canRead.value && auth.hasScope('integrations.webhooks.manage'))
 const modalOpen = ref(false)
 const editing = ref<string | null>(null)
 const provider = ref('')
@@ -83,7 +84,7 @@ function date(value?: string) {
   return value ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value)) : '—'
 }
 async function load(background = false) {
-  if (disposed || (background && (loading.value || document.hidden))) return
+  if (disposed || !canRead.value || (background && (loading.value || document.hidden))) return
   const id = ++sequence
   loading.value = true
   try {
@@ -91,7 +92,7 @@ async function load(background = false) {
       fetchClient<Status>(root + '/status', { method: 'GET' }),
       fetchClient<Page<Row>>(root + '/' + panel.value + '?page=' + page.value + '&pageSize=' + size.value, { method: 'GET' }),
     ])
-    if (disposed || id !== sequence) return
+    if (disposed || !canRead.value || id !== sequence) return
     status.value = nextStatus
     rows.value = result.items
     total.value = result.total
@@ -113,6 +114,17 @@ function changePanel(value: string) {
 }
 function changeSize(value: number) { size.value = value; page.value = 1 }
 watch([panel, page, size], () => { void load() })
+watch(canRead, (allowed) => {
+  if (allowed) { void load(); return }
+  sequence++
+  loading.value = false
+  status.value = null
+  rows.value = []
+  total.value = 0
+  checkedAt.value = null
+  error.value = false
+  modalOpen.value = false
+})
 useRealtimeListRefresh({ prefixes: [root], refresh: () => load(true) })
 function onVisibility() { if (!document.hidden) void load(true) }
 onMounted(() => {
@@ -136,10 +148,13 @@ onBeforeUnmount(() => {
     <DhPageHeader title="Webhooks" :subtitle="tr('Integraciones centralizadas de navieras y proveedores externos.', 'Centralized carrier and external provider integrations.')" :icon="Globe2">
       <template #actions>
         <DhButton v-if="canManage && panel === 'subscriptions'" :icon="Plus" :label="tr('Nueva suscripción', 'New subscription')" @click="openDraft()" />
-        <DhButton :icon="RefreshCcw" :label="tr('Refrescar', 'Refresh')" variant="secondary" :loading="loading" @click="load()" />
+        <DhButton v-if="canRead" :icon="RefreshCcw" :label="tr('Refrescar', 'Refresh')" variant="secondary" :loading="loading" @click="load()" />
       </template>
     </DhPageHeader>
-    <DhCard :title="tr('Recepción de webhooks', 'Webhook ingress')" :subtitle="tr('Estado real de DholeIntegrationsService.', 'Live DholeIntegrationsService status.')">
+    <DhCard v-if="!canRead" :title="tr('Acceso a Webhooks', 'Webhooks access')">
+      <p role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('Webhooks está disponible en APIs. Tu usuario aún no tiene permiso para consultar las suscripciones. Solicita el scope integrations.webhooks.read en Seguridad; para crear o editar borradores también necesitas integrations.webhooks.manage.', 'Webhooks is available in APIs. Your user does not yet have permission to inspect subscriptions. Request integrations.webhooks.read in Security; creating or editing drafts also requires integrations.webhooks.manage.') }}</p>
+    </DhCard>
+    <DhCard v-if="canRead" :title="tr('Recepción de webhooks', 'Webhook ingress')" :subtitle="tr('Estado real de DholeIntegrationsService.', 'Live DholeIntegrationsService status.')">
       <div class="flex flex-wrap items-center gap-3">
         <DhBadge :label="status === null ? tr('Sin verificar', 'Unverified') : status.ingressEnabled ? tr('Habilitada', 'Enabled') : tr('Deshabilitada', 'Disabled')" :variant="status?.ingressEnabled ? 'success' : 'neutral'" />
         <span v-if="status" class="text-sm text-[var(--dh-text-muted)]">v{{ status.version }}</span>
@@ -147,7 +162,7 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="status && !status.ingressEnabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ tr('La recepción pública está deshabilitada. Puedes consultar las suscripciones y el procesamiento registrados.', 'Public ingress is disabled. You can inspect recorded subscriptions and processing.') }}</p>
     </DhCard>
-    <DhCard :title="tr('Integraciones', 'Integrations')">
+    <DhCard v-if="canRead" :title="tr('Integraciones', 'Integrations')">
       <div class="space-y-4">
         <DhTabs :model-value="panel" :items="tabs" aria-label="Webhooks" @update:model-value="changePanel" />
         <p v-if="error" role="alert" class="text-sm font-semibold text-[var(--dh-text)]">{{ tr('No se pudo consultar Integrations. Verifica tu permiso o vuelve a intentar.', 'Could not load Integrations. Check your permission or retry.') }}</p>
