@@ -1,3 +1,7 @@
+## [3.5.3] - 2026-12-07
+
+- Release metadata only: coordinate Pricing Dynamics quote revision-order repair with DholeSystem. No UI, permissions, routes or realtime changes. CI and staging pending.
+
 ## [3.5.2] - 2026-12-07
 
 - Discover Webhooks in the existing APIs menu for API administrators; explain missing explicit webhook scopes, block unauthorized REST requests and clear protected data upon permission loss.
