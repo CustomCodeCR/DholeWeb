@@ -291,7 +291,6 @@ const commercialStatusSaving = ref(false)
 const commercialActionError = ref('')
 const downloadingQuote = ref(false)
 const downloadingLinesExcel = ref(false)
-const allInPresentation = ref(true)
 const isEditing = computed(() => Boolean(props.rateId))
 const pageTitle = computed(() => isEditing.value ? (props.viewOnly ? 'Visualizar tarifa' : 'Editar tarifa') : 'Crear tarifa')
 const pageDescription = computed(() => isEditing.value
@@ -355,6 +354,7 @@ const catalogs = reactive({
 })
 
 const form = reactive({
+  manualAllInPresentation: null as boolean | null,
   rateType: 'Spot' as RateType,
   modality: '' as Modality | '',
   shipmentMode: '',
@@ -858,7 +858,7 @@ const equipmentTypeOptions = computed(() => {
 const selectedOrigin = computed(() => findById(catalogs.pol, form.originId))
 const selectedDestination = computed(() => findById(catalogs.poe, form.destinationId))
 const selectedPod = computed(() => findById(catalogs.pod, form.podId))
-const routeAllInPresentation = computed(() => shouldUseFclPanamaCostaRicaAllIn({
+const routeAllInPresentation = computed(() => form.manualAllInPresentation ?? shouldUseFclPanamaCostaRicaAllIn({
   modality: form.modality,
   shipmentMode: shipmentModeForApi.value,
   poe: selectedDestination.value,
@@ -3029,7 +3029,7 @@ async function hydrateExistingRate() {
       : null
     rateRevisions.value = revisions
     await hydrateFinalBackupDocuments(rate.finalBackupStorageIds)
-    allInPresentation.value = true
+    form.manualAllInPresentation = rate.manualAllInPresentation ?? null
     const modality = modalityForRate(rate)
     const equipment = [...catalogs.containers, ...catalogs.landEquipmentSizes, ...catalogs.landEquipmentTypes]
       .find((item) => item.id === rate.containerTypeId) ?? null
@@ -4073,6 +4073,7 @@ async function saveRate() {
           ],
       transitTime: form.transitDays > 0 ? `${form.transitDays} días` : null,
       useAllInPresentation: routeAllInPresentation.value,
+      manualAllInPresentation: form.manualAllInPresentation,
       finalBackupStorageIds: finalBackupDocuments.value.map((document) => document.id),
       includes: includeTerms.join('\n') || null,
       subjectTo: subjectTerms.join('\n') || null,
@@ -4164,7 +4165,7 @@ function resetWizard() {
   rateLines.value = []
   supportEntityId.value = crypto.randomUUID()
   finalBackupEntityId.value = crypto.randomUUID()
-  allInPresentation.value = true
+  form.manualAllInPresentation = null
   supportDocuments.value = []
   finalBackupDocuments.value = []
   Object.assign(form, {
@@ -5272,6 +5273,7 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Presentación comercial</p>
+                  <DhButton v-if="!viewOnly" type="button" size="sm" variant="secondary" :aria-pressed="routeAllInPresentation" @click="form.manualAllInPresentation = !routeAllInPresentation">{{ routeAllInPresentation ? 'Desactivar ALL IN' : 'Activar ALL IN' }}</DhButton>
                   <DhBadge :variant="routeAllInPresentation ? 'success' : 'neutral'">{{ routeAllInPresentation ? 'ALL IN activo' : 'Desglose por rubros' }}</DhBadge>
                 </div>
                 <p class="mt-2 max-w-3xl text-xs font-semibold text-[var(--dh-text-muted)]">
@@ -5692,6 +5694,10 @@ onMounted(async () => {
           </div>
 
           <PricingRateAttachments :rate-id="editingRate.id" :final-documents="finalBackupDocuments" />
+
+          <div v-if="canUpdateRateStatus" class="flex justify-end">
+            <DhButton type="button" size="sm" variant="secondary" @click="editCurrentRate">Configurar ALL IN</DhButton>
+          </div>
 
           <div v-if="screen09AllIn" class="crystal-soft p-5" data-testid="screen09-all-in">
             <div class="flex flex-wrap items-center justify-between gap-3">
