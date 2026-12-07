@@ -5,6 +5,8 @@ const props = withDefaults(
   defineProps<{
     modelValue: string | number | null
     label?: string
+    name?: string
+    autocomplete?: string
     placeholder?: string
     type?: 'text' | 'email' | 'password' | 'number' | 'search' | 'datetime-local' | 'date'
     icon?: Component
@@ -51,6 +53,8 @@ function onKeydown(event: KeyboardEvent) {
       <input
         :value="modelValue ?? ''"
         :type="type"
+        :name="name"
+        :autocomplete="autocomplete"
         :placeholder="placeholder"
         :disabled="disabled"
         :min="min"
