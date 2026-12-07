@@ -1,3 +1,7 @@
+## [3.5.4] - 2026-12-07
+
+- Register carrier Webhooks in the actual MainLayout DhSidebar and command navigation; cover the real menu permission matrix without relaxing data authorization.
+
 ## [3.5.3] - 2026-12-07
 
 - Release metadata only: coordinate validated Pricing Dynamics quote revision-order repair with DholeSystem. Staging workflow 47850169162 succeeded. No UI, permissions, routes or realtime changes.
