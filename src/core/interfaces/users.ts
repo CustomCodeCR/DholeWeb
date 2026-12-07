@@ -7,6 +7,7 @@ export interface UserDto {
   displayName: string
   userType: UserType
   userTypeName?: string
+  systems?: string[]
   isActive: boolean
   isLocked: boolean
   lastLoginAt: string | null
@@ -50,6 +51,7 @@ export interface CreateUserRequest {
   displayName: string
   userType: UserType
   userTypeName?: string
+  systems?: string[]
   password: string
 }
 
@@ -57,6 +59,7 @@ export interface UpdateUserRequest {
   userName: string
   email: string
   displayName: string
+  systems?: string[]
 }
 
 export interface ChangeUserPasswordRequest {
@@ -69,6 +72,7 @@ export interface IssuedUserCredentialsDto {
   email: string
   displayName: string
   temporaryPassword: string
+  systems?: string[]
 }
 
 export interface SetUserActiveRequest {

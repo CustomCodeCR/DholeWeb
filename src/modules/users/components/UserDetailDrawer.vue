@@ -9,6 +9,7 @@ import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { systemLabel } from '@/core/auth/systems'
 import { UsersService } from '@/core/services/usersService'
 import { subscribeUniversalRealtime } from '@/core/realtime/universalRealtime'
 import { NotificationsService } from '@/core/services/notificationsService'
@@ -356,6 +357,7 @@ async function sendCredentials() {
         email: credentials.email,
         displayName: credentials.displayName,
         temporaryPassword: credentials.temporaryPassword,
+        systems: credentials.systems,
       })
     } catch (error) {
       toastStore.backendError(error, t('users.sendCredentialsEmailError'))
@@ -589,7 +591,8 @@ onMounted(loadRelated)
           <h3 class="text-xl font-black text-[var(--dh-text)]">{{ localUser.displayName || localUser.userName }}</h3>
           <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">{{ localUser.email }}</p>
           <div class="mt-3 flex flex-wrap gap-2">
-            <DhBadge :label="localUser.userTypeName || localUser.userType" variant="primary" />
+            <DhBadge v-for="system in localUser.systems ?? []" :key="system" :label="systemLabel(system)" variant="primary" />
+            <DhBadge v-if="!localUser.systems?.length" :label="localUser.systems ? 'Sin acceso' : 'Pendiente de consulta'" variant="neutral" />
             <DhBadge v-if="localUser.isProtected" :label="t('users.protectedUser')" variant="warning" />
             <DhBadge :label="localUser.isActive ? t('common.active') : t('common.inactive')" :variant="localUser.isActive ? 'success' : 'neutral'" />
             <DhBadge :label="localUser.isLocked ? 'Bloqueado' : 'Desbloqueado'" :variant="localUser.isLocked ? 'danger' : 'success'" />

@@ -11,6 +11,7 @@ import { useDrawerStore } from '@/core/stores/drawerStore'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { systemLabel } from '@/core/auth/systems'
 import { UsersService } from '@/core/services/usersService'
 import { NotificationsService } from '@/core/services/notificationsService'
 import type { UserDto } from '@/core/interfaces/users'
@@ -51,7 +52,7 @@ const columns = computed<DhTableColumn<UserDto>[]>(() => {
     { key: 'userName', label: t('users.userName') },
     { key: 'displayName', label: t('users.displayName') },
     { key: 'email', label: t('users.email') },
-    { key: 'userTypeName', label: t('users.type') },
+    { key: 'systems', label: 'Sistemas autorizados' },
     { key: 'lastLoginAt', label: t('users.lastLogin') },
     { key: 'isLocked', label: t('users.locked'), align: 'center' },
     { key: 'isActive', label: t('users.status'), align: 'center' },
@@ -145,6 +146,7 @@ function confirmSendCredentials(user: UserDto) {
               email: credentials.email,
               displayName: credentials.displayName,
               temporaryPassword: credentials.temporaryPassword,
+              systems: credentials.systems,
             })
           } catch (error) {
             toastStore.backendError(error, t('users.sendCredentialsEmailError'))
@@ -232,7 +234,7 @@ onMounted(loadUsers)
       <div class="mt-5">
         <DhDataTable :columns="columns" :rows="users" :loading="loading" :empty-text="t('users.empty')" @row-click="openDetailDrawer">
           <template #cell-lastLoginAt="{ value }"><span class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ value ? parseDate(String(value)) : t('common.never') }}</span></template>
-          <template #cell-userTypeName="{ row, value }"><DhBadge :label="String(value ?? row.userType ?? '—')" variant="neutral" /></template>
+          <template #cell-systems="{ row }"><div class="flex flex-wrap gap-1"><DhBadge v-for="system in row.systems ?? []" :key="system" :label="systemLabel(system)" variant="primary" /><DhBadge v-if="!row.systems?.length" :label="row.systems ? 'Sin acceso' : 'Pendiente de consulta'" variant="neutral" /></div></template>
           <template #cell-isLocked="{ value }"><div class="flex justify-center"><DhBadge :label="value ? t('common.yes') : t('common.no')" :variant="value ? 'danger' : 'neutral'" /></div></template>
           <template #cell-isActive="{ value }"><div class="flex justify-center"><DhBadge :label="value ? t('common.active') : t('common.inactive')" :variant="value ? 'success' : 'neutral'" /></div></template>
           <template v-if="showRowActions" #cell-actions="{ row }">

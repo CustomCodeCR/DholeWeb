@@ -14,7 +14,7 @@ import type {
 export const AuthService = {
   async login(payload: LoginRequest): Promise<LoginResponse> {
     const response = await callEndpoint<LoginResponse, LoginRequest>(Endpoints.login, {
-      body: payload,
+      body: { ...payload, system: 'erp' } as LoginRequest,
     })
 
     return unwrapApiResponse(response)

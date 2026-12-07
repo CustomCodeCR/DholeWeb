@@ -2,12 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { Plus } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
-import { DhButton, DhInput, DhPasswordInput, DhSelect, DhSwitch } from '@/shared/components/atoms'
+import { DhButton, DhInput, DhPasswordInput, DhMultiSelect, DhSwitch } from '@/shared/components/atoms'
 import { useDrawerStore } from '@/core/stores/drawerStore'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { SYSTEM_OPTIONS } from '@/core/auth/systems'
 import { UsersService } from '@/core/services/usersService'
 import { RolesService } from '@/core/services/rolesService'
 import { ScopesService } from '@/core/services/scopesService'
@@ -41,6 +42,7 @@ const form = ref({
   email: props.user?.email ?? '',
   password: '',
   userType: (props.user?.userType ?? 'Internal') as UserType,
+  systems: [...(props.user?.systems ?? (props.user ? ['erp', 'courier'] : ['erp']))],
   isActive: props.user?.isActive ?? true,
   isLocked: props.user?.isLocked ?? false,
 })
@@ -157,6 +159,7 @@ async function save() {
         userName: form.value.userName,
         displayName: form.value.displayName,
         email: form.value.email,
+        systems: form.value.systems,
       })
 
       if (canSetActive.value && form.value.isActive !== props.user.isActive) {
@@ -176,6 +179,7 @@ async function save() {
         email: form.value.email,
         password: form.value.password,
         userType: form.value.userType,
+        systems: form.value.systems,
       })
 
       if (canAssignRoles.value && selectedRoleIds.value.length > 0) {
@@ -218,14 +222,13 @@ onMounted(loadAccessData)
         :disabled="!canSaveCore"
       />
 
-      <DhSelect
-        v-model="form.userType"
-        :label="t('users.type')"
-        :disabled="Boolean(user) || !canSaveCore"
-        :options="[
-          { label: 'Internal', value: 'Internal' },
-          { label: 'External', value: 'External' },
-        ]"
+      <DhMultiSelect
+        v-model="form.systems"
+        label="Sistemas autorizados"
+        placeholder="Sin acceso a sistemas"
+        :disabled="!canSaveCore"
+        :options="SYSTEM_OPTIONS"
+        show-selected-labels
       />
 
       <DhPasswordInput v-if="!user" v-model="form.password" :label="t('users.password')" />
