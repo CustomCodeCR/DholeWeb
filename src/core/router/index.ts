@@ -87,7 +87,7 @@ export const router = createRouter({
           path: 'integrations/webhooks',
           name: 'integration-webhooks',
           component: () => import('@/modules/integrations/views/WebhooksView.vue'),
-          meta: { tabTitle: 'Webhooks', closable: true, requiredScope: 'integrations.webhooks.read' },
+          meta: { tabTitle: 'Webhooks', closable: true, requiredAnyScopes: ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'] },
         },
         {
           path: 'integrations/third-party',
