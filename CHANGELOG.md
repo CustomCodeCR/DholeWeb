@@ -1,6 +1,7 @@
 ## [3.10.0] - 2026-12-07 · DH-20261207-OPERATIONS-2027-3100
 
 - MINOR (partial candidate): reuse DH team management and bilingual catalog to show Colombia and Curaçao and the Mexico land coverage of existing international teams. No simulated destination actions or new UI components. Full workflow and CI/staging remain pending.
+- Add translations and filters for regional origin, local CR/PA origin pools and configuration-only inventory, corporate accounts and Pricing queues, preserving the existing DH team view.
 
 ## [3.9.0] - 2026-12-07 (partial candidate)
 
