@@ -389,7 +389,16 @@ export interface CustomerNotificationSnapshot { id: string; notificationId: stri
 export interface CustomerNotificationHistory { caseId:string; canSend:boolean; state:{code:string;label:string}|null; items:CustomerNotificationSnapshot[] }
 const customerNotificationPath = (id:string) => '/api/operations/cases/' + id + '/customer-notifications'
 const collaborationPath = (id: string) => `/api/operations/cases/${id}/collaboration`
+export type OperationsClosureKind = 'OPERATIONAL' | 'FINANCIAL'
+export interface OperationsClosure {
+  caseId: string; caseVersion: number; enabled: boolean; closed: boolean; blockers: string[];
+  operationalApproved: boolean; financialApproved: boolean;
+  canApproveOperational: boolean; canApproveFinancial: boolean
+}
 export const operationsApi = {
+  caseClosure: (id: string) => request<OperationsClosure>(`/api/operations/cases/${id}/closure`),
+  approveClosure: (id: string, input: { requestId: string; expectedCaseVersion: number; kind: OperationsClosureKind; checks: string[]; evidence: string }) =>
+    request<{ caseId: string; caseVersion: number; closed: boolean; duplicate: boolean }>(`/api/operations/cases/${id}/closure/approvals`, 'POST', input),
   customerNotifications: (id:string) => request<CustomerNotificationHistory>(customerNotificationPath(id)),
   sendCustomerNotification: (id:string, body:{requestId:string;expectedVersion:number;statusCode:string;contactIds:string[];attachments:{fileName:string;contentBase64:string}[]}) => request<unknown>(customerNotificationPath(id),'POST',body),
   collaboration: (id: string) => request<OperationsCollaboration>(collaborationPath(id)),

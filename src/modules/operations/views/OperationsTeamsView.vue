@@ -36,8 +36,8 @@ const memberIds = ref<string[]>([])
 const memberId = ref('')
 const capacity = ref(10)
 const roleCode = ref('OPERATOR')
-const roleOrder = ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'ORIGIN_SUPERVISOR', 'TEAM_SUPERVISOR', 'OPERATOR']
-const isLeadership = (role: string) => ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'ORIGIN_SUPERVISOR'].includes(role)
+const roleOrder = ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'FINANCE_HEAD', 'ORIGIN_SUPERVISOR', 'TEAM_SUPERVISOR', 'OPERATOR']
+const isLeadership = (role: string) => ['LOGISTICS_MANAGER', 'OPERATIONS_HEAD', 'FINANCE_HEAD', 'ORIGIN_SUPERVISOR'].includes(role)
 const isSupervisor = computed(() => roleCode.value !== 'OPERATOR')
 const memberRole = (member: OperationsMember) => member.roleCode || (member.isSupervisor ? 'TEAM_SUPERVISOR' : 'OPERATOR')
 const roleLabel = (role: string) => t('operations.teamRoles.' + role)

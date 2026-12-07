@@ -7,7 +7,7 @@ import {
   ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History, Bell, Building2, Link2,
 } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect, DhCheckbox } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
@@ -22,6 +22,7 @@ import {
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
+  type OperationsClosure, type OperationsClosureKind,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
@@ -1240,6 +1241,68 @@ type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
 const summaryHistoryOpen = ref(false)
 watch(caseId, () => { summaryHistoryOpen.value = false })
+const closure = ref<OperationsClosure | null>(null)
+const closureError = ref('')
+const closureBusy = ref(false)
+const closureDraft = ref<{ kind: OperationsClosureKind; checks: string[]; evidence: string; requestId: string; caseVersion: number } | null>(null)
+const currentClosure = computed(() => closure.value?.caseId === caseId.value && closure.value?.caseVersion === record.value?.version ? closure.value : null)
+const closureRequirements: Record<OperationsClosureKind, { code: string; label: string }[]> = {
+  OPERATIONAL: [
+    { code: 'SERVICES_EXECUTED', label: 'Servicios ejecutados' },
+    { code: 'DOCUMENTATION_COMPLETE', label: 'Documentación completa' },
+    { code: 'DELIVERIES_CONFIRMED', label: 'Entregas confirmadas' },
+    { code: 'OPERATIONS_COMPLETE', label: 'Gestiones finalizadas' },
+  ],
+  FINANCIAL: [
+    { code: 'COSTS_RECORDED', label: 'Costos registrados' },
+    { code: 'BILLING_COMPLETE', label: 'Facturación completada' },
+    { code: 'RECONCILIATIONS_REVIEWED', label: 'Conciliaciones revisadas' },
+    { code: 'PROFITABILITY_VALIDATED', label: 'Rentabilidad validada' },
+  ],
+}
+const closureBlockerLabels: Record<string, string> = {
+  CASE_NOT_ACTIVE: 'El trámite no está activo.',
+  OPERATIONAL_STAGES_INCOMPLETE: 'Hay etapas operativas sin completar.',
+  DESTINATION_OR_ITINERARY_INCOMPLETE: 'Falta confirmar el itinerario o el destino.',
+  DOCUMENTATION_INCOMPLETE: 'La documentación requiere validación.',
+  TASKS_INCOMPLETE: 'Hay actividades pendientes.',
+  COMMERCIAL_REVIEW_INCOMPLETE: 'Hay revisiones o conciliaciones comerciales pendientes.',
+  FINANCIAL_STAGE_NOT_READY: 'Finanzas aún no está preparada.',
+}
+function openClosure(kind: OperationsClosureKind) {
+  const value = currentClosure.value
+  if (!value?.enabled || value.closed || value.blockers.length || (kind === 'OPERATIONAL' ? !value.canApproveOperational : !value.canApproveFinancial)) return
+  closureDraft.value = { kind, checks: [], evidence: '', requestId: crypto.randomUUID(), caseVersion: value.caseVersion }
+  closureError.value = ''
+}
+function toggleClosureCheck(code: string, checked: boolean) {
+  const draft = closureDraft.value
+  if (!draft) return
+  draft.checks = checked ? [...new Set([...draft.checks, code])] : draft.checks.filter(x => x !== code)
+}
+const closureCanSubmit = computed(() => {
+  const draft = closureDraft.value, current = currentClosure.value
+  return !!draft && !!current && current.enabled && !current.closed && !current.blockers.length &&
+    draft.caseVersion === current.caseVersion && (draft.kind === 'OPERATIONAL' ? current.canApproveOperational : current.canApproveFinancial) &&
+    closureRequirements[draft.kind].every(x => draft.checks.includes(x.code)) && draft.evidence.trim().length >= 10 && draft.evidence.trim().length <= 2000
+})
+async function saveClosure() {
+  const draft = closureDraft.value
+  const id = record.value?.id, actor = auth.userId
+  if (!draft || !id || !closureCanSubmit.value || closureBusy.value) return
+  closureBusy.value = true; closureError.value = ''
+  try {
+    const response = await operationsApi.approveClosure(id, { requestId: draft.requestId, expectedCaseVersion: draft.caseVersion,
+      kind: draft.kind, checks: draft.checks, evidence: draft.evidence.trim() })
+    if (caseId.value !== id || auth.userId !== actor) return
+    closureDraft.value = null
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = response.closed ? 'IDTRA cerrado con ambas aprobaciones.' : 'Aprobación registrada. Falta la validación independiente.'
+  } catch {
+    if (caseId.value === id && auth.userId === actor) closureError.value = 'No se pudo aprobar. Verifica el estado y la versión actual del expediente.'
+  } finally { if (caseId.value === id && auth.userId === actor) closureBusy.value = false }
+}
+watch([caseId, () => auth.userId], () => { closure.value = null; closureDraft.value = null; closureError.value = ''; closureBusy.value = false })
 const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
@@ -1689,6 +1752,10 @@ async function load(quiet = Boolean(record.value)) {
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
+    closure.value = null
+    optional.push(operationsApi.caseClosure(detail.id)
+      .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) closure.value = x })
+      .catch(() => { /* Other deployments may not yet expose the closure API. */ }))
     collaboration.value = null; collaborationError.value = ''
     optional.push(operationsApi.collaboration(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) collaboration.value = x })
@@ -2193,6 +2260,34 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
     <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
     <template v-if="record && workspace">
+      <DhModal :open="!!closureDraft" title="Validar cierre del IDTRA" @close="!closureBusy && (closureDraft = null)">
+        <div v-if="closureDraft" class="space-y-3">
+          <DhCheckbox v-for="item in closureRequirements[closureDraft.kind]" :key="item.code"
+            :model-value="closureDraft.checks.includes(item.code)" :label="item.label"
+            @update:model-value="toggleClosureCheck(item.code, $event === true)" />
+          <DhTextarea v-model="closureDraft.evidence" label="Referencia de evidencia y observaciones" :rows="3" />
+          <p v-if="closureError" role="alert" class="text-sm">{{ closureError }}</p>
+          <p v-if="closureDraft.caseVersion !== currentClosure?.caseVersion" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cierra y vuelve a revisar las validaciones.</p>
+        </div>
+        <template #footer><DhButton label="Registrar aprobación" :disabled="!closureCanSubmit" :loading="closureBusy" @click="saveClosure" /></template>
+      </DhModal>
+      <DhCard v-if="selectedTab === 'RESUMEN' && currentClosure" title="Cierre del IDTRA" subtitle="Requiere validaciones independientes sobre la misma versión del expediente.">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div><p class="text-sm font-semibold">Cierre operativo</p><DhBadge :variant="currentClosure.operationalApproved ? 'success' : 'warning'">{{ currentClosure.operationalApproved ? 'Aprobado' : 'Pendiente' }}</DhBadge></div>
+          <div><p class="text-sm font-semibold">Cierre financiero</p><DhBadge :variant="currentClosure.financialApproved ? 'success' : 'warning'">{{ currentClosure.financialApproved ? 'Aprobado' : 'Pendiente' }}</DhBadge></div>
+        </div>
+        <p v-if="currentClosure.closed" class="mt-3 text-sm font-semibold">IDTRA cerrado.</p>
+        <template v-else>
+          <p v-if="!currentClosure.enabled" class="mt-3 text-sm text-[var(--dh-text-muted)]">La ejecución de cierre aún no está habilitada en este entorno.</p>
+          <ul v-if="currentClosure.blockers.length" class="mt-3 list-disc space-y-1 pl-5 text-sm text-[var(--dh-text-muted)]">
+            <li v-for="code in currentClosure.blockers" :key="code">{{ closureBlockerLabels[code] || code }}</li>
+          </ul>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <DhButton v-if="currentClosure.canApproveOperational && !currentClosure.operationalApproved" label="Aprobar cierre operativo" :disabled="!!currentClosure.blockers.length" @click="openClosure('OPERATIONAL')" />
+            <DhButton v-if="currentClosure.canApproveFinancial && !currentClosure.financialApproved" label="Aprobar cierre financiero" :disabled="!!currentClosure.blockers.length" @click="openClosure('FINANCIAL')" />
+          </div>
+        </template>
+      </DhCard>
       <DhCard v-if="returnedPricingReviewId && auth.hasScope('operations.cost.read')" padding="sm" title="Resultado de la modificación de Pricing">
         <div class="flex flex-wrap items-center justify-between gap-3" role="status">
           <div>
