@@ -2,6 +2,7 @@ export const AUTH_SCOPES = {
   users: {
     create: 'auth.users.create',
     view: 'auth.users.view',
+    profileView: 'auth.users.profile.view',
     update: 'auth.users.update',
     delete: 'auth.users.delete',
     setActive: 'auth.users.set-active',

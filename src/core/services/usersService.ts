@@ -4,6 +4,7 @@ import { toQueryString } from '@/core/api/queryString'
 import { unwrapApiResponse, unwrapListResponse, unwrapPagedResponse } from '@/core/api/apiResponse'
 import type { PagedResponse } from '@/core/api/apiResponse'
 import type {
+  AdminUserProfileSnapshot,
   AssignRolesToUserRequest,
   AssignScopesToUserRequest,
   BrowseUsersQuery,
@@ -79,6 +80,10 @@ export const UsersService = {
 
   unblock(userId: string): Promise<NoContent> {
     return this.setLocked(userId, { isLocked: false, reason: null })
+  },
+
+  getProfile(userId: string): Promise<AdminUserProfileSnapshot> {
+    return callEndpoint<AdminUserProfileSnapshot>(Endpoints.getUserProfile, { params: { userId } })
   },
 
   async getRoles(userId: string): Promise<UserRoleDto[]> {

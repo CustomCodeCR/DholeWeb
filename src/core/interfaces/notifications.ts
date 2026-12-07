@@ -58,6 +58,7 @@ export interface SendAccessCredentialsEmailRequest {
   email: string
   displayName: string
   temporaryPassword: string
+  systems?: string[]
 }
 
 export interface BrowseNotificationsQuery { pageNumber?: number; pageSize?: number; search?: string; status?: string; channel?: string }

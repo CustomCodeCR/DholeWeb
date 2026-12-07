@@ -75,6 +75,7 @@ export const UserEndpoints = {
     path: '/api/auth/users/{{userId}}/locked',
     headers: jsonHeaders,
   },
+  getUserProfile: { method: 'GET', path: '/api/auth/users/{{userId}}/profile', headers: acceptJson },
   getUserRoles: { method: 'GET', path: '/api/auth/users/{{userId}}/roles', headers: acceptJson },
   assignRolesToUser: {
     method: 'POST',
