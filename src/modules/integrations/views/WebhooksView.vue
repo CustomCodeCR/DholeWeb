@@ -21,7 +21,7 @@ const root = '/api/integrations/webhooks'
 const auth = useAuthStore()
 const canRead = computed(() => auth.hasScope('integrations.webhooks.read'))
 const canManage = computed(() => canRead.value && auth.hasScope('integrations.webhooks.manage'))
-type CarrierStatus = { configured: boolean; enabled: boolean; commercialScheduleContract: string; maxCallsPerHour: number; maxCallsPerSecond: number }
+type CarrierStatus = { configured: boolean; enabled: boolean; keyReady: boolean; credentialsUsable: boolean; revision: number; updatedAt?: string; environment: string; commercialScheduleContract: string; maxCallsPerHour: number; maxCallsPerSecond: number }
 type CarrierProbe = { connected: boolean; routeCount: number; checkedAt: string }
 const carrierRoot = root + '/carriers/hapag-lloyd'
 const carrier = ref<CarrierStatus | null>(null)
@@ -30,6 +30,41 @@ const carrierBusy = ref(false)
 const carrierError = ref(false)
 const probeError = ref(false)
 const probe = ref<CarrierProbe | null>(null)
+const credentialsOpen = ref(false)
+const credentialId = ref('')
+const credentialSecret = ref('')
+const credentialRevision = ref(0)
+const credentialSaving = ref(false)
+const credentialError = ref(false)
+let credentialSequence = 0
+const canSaveCredentials = computed(() => canManage.value && carrier.value?.keyReady === true &&
+  credentialId.value.trim().length > 0 && credentialId.value.length <= 512 &&
+  credentialSecret.value.trim().length > 0 && credentialSecret.value.length <= 2048)
+function clearCredentials() { credentialId.value = ''; credentialSecret.value = '' }
+function openCredentials() {
+  if (!canManage.value || !carrier.value?.keyReady) return
+  clearCredentials(); credentialRevision.value = carrier.value.revision
+  credentialError.value = false; credentialsOpen.value = true
+}
+function closeCredentials() {
+  if (credentialSaving.value) return
+  clearCredentials(); credentialError.value = false; credentialsOpen.value = false
+}
+async function saveCredentials() {
+  if (!canSaveCredentials.value || credentialSaving.value || disposed) return
+  const id = ++credentialSequence
+  credentialSaving.value = true; credentialError.value = false
+  const body = { clientId: credentialId.value, clientSecret: credentialSecret.value, expectedRevision: credentialRevision.value }
+  clearCredentials()
+  try {
+    await fetchClient<{ configured: boolean; revision: number }>(carrierRoot + '/credentials', { method: 'PUT', body })
+    if (!disposed && canManage.value && id === credentialSequence) {
+      credentialsOpen.value = false; probe.value = null; await loadCarrier()
+    }
+  } catch {
+    if (!disposed && canManage.value && id === credentialSequence) { credentialError.value = true; await loadCarrier() }
+  } finally { if (id === credentialSequence) credentialSaving.value = false }
+}
 const receipt = ref('')
 const delivery = ref('')
 let carrierSequence = 0
@@ -64,7 +99,7 @@ async function testCarrier() {
   } finally { if (id === probeSequence) carrierBusy.value = false }
 }
 watch(canManage, allowed => {
-  if (!allowed) { probeSequence++; probe.value = null; probeError.value = false; carrierBusy.value = false }
+  if (!allowed) { probeSequence++; probe.value = null; probeError.value = false; carrierBusy.value = false; credentialSequence++; clearCredentials(); credentialsOpen.value = false; credentialSaving.value = false; credentialError.value = false }
 })
 function refreshConsole() { void load(); void loadCarrier() }
 const modalOpen = ref(false)
@@ -173,8 +208,8 @@ watch(canRead, (allowed) => {
   error.value = false
   modalOpen.value = false
 })
-useRealtimeListRefresh({ prefixes: [root], refresh: () => load(true) })
-function onVisibility() { if (!document.hidden) void load(true) }
+useRealtimeListRefresh({ prefixes: [root], refresh: async () => { await Promise.all([load(true), loadCarrier()]) } })
+function onVisibility() { if (!document.hidden) { void load(true); void loadCarrier() } }
 onMounted(() => {
   refreshConsole()
   // REST reconciliation for the read-only console while the carrier stream
@@ -184,7 +219,7 @@ onMounted(() => {
   window.addEventListener('online', onVisibility)
 })
 onBeforeUnmount(() => {
-  disposed = true; sequence++; carrierSequence++; probeSequence++
+  disposed = true; sequence++; carrierSequence++; probeSequence++; credentialSequence++; clearCredentials()
   if (timer !== undefined) window.clearInterval(timer)
   document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('online', onVisibility)
@@ -216,8 +251,12 @@ onBeforeUnmount(() => {
           <DhBadge :label="carrierLoading ? tr('Consultando', 'Loading') : !carrier ? tr('Sin verificar', 'Unverified') : !carrier.configured ? tr('Sin credenciales', 'Credentials missing') : !carrier.enabled ? tr('Deshabilitado', 'Disabled') : tr('Prueba habilitada', 'Probe enabled')" :variant="carrier?.enabled && carrier.configured ? 'success' : 'neutral'" />
           <DhButton :icon="RefreshCcw" :label="tr('Consultar estado', 'Check status')" variant="secondary" :loading="carrierLoading" @click="loadCarrier" />
         </div>
-        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Credenciales administradas en el servidor. La prueba solo está habilitada en staging; no activa webhooks ni rastreo.', 'Credentials managed on the server. Probe is staging-only; it does not activate webhooks or tracking.') }}</p>
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ tr('Credenciales cifradas en la base de datos del ambiente actual. La prueba solo se permite en staging.', 'Credentials encrypted in the current environment database. The probe is staging-only.') }}</p>
         <p v-if="carrier" class="text-sm text-[var(--dh-text-muted)]">{{ tr('Contrato', 'Contract') }} {{ carrier.commercialScheduleContract }} · {{ carrier.maxCallsPerHour }}/h · {{ carrier.maxCallsPerSecond }}/s</p>
+        <p v-if="carrier" class="text-sm text-[var(--dh-text-muted)]">{{ carrier.environment }} · {{ tr('Última modificación', 'Last updated') }}: {{ date(carrier.updatedAt) }}</p>
+        <p v-if="carrier && !carrier.keyReady" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('La clave de cifrado del servicio no está provisionada. No se pueden guardar credenciales.', 'The service encryption key is not provisioned. Credentials cannot be saved.') }}</p>
+        <p v-else-if="carrier?.configured && !carrier.credentialsUsable" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('Credenciales no utilizables. Revisa la clave de cifrado.', 'Credentials unavailable. Check the encryption key.') }}</p>
+        <DhButton v-if="canManage" :icon="Pencil" :label="carrier?.configured ? tr('Reemplazar credenciales', 'Replace credentials') : tr('Configurar credenciales', 'Configure credentials')" variant="secondary" :disabled="!carrier?.keyReady || carrierBusy" @click="openCredentials" />
         <p v-if="carrierError" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('No se pudo consultar la configuración.', 'Could not load configuration.') }}</p>
         <div v-if="canManage" class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <DhInput v-model="receipt" :label="tr('Origen UN/LOCODE', 'Origin UN/LOCODE')" placeholder="DEHAM" :disabled="carrierBusy" />
@@ -242,6 +281,20 @@ onBeforeUnmount(() => {
         <DhPagination :page="page" :page-size="size" :total="total" @update:page="page = $event" @update:page-size="changeSize" />
       </div>
     </DhCard>
+    <DhModal :open="credentialsOpen && canManage" :title="tr('Credenciales Hapag-Lloyd', 'Hapag-Lloyd credentials')" @close="closeCredentials">
+      <div class="space-y-4">
+        <p class="text-sm text-[var(--dh-text-muted)]">{{ carrier?.environment }} · {{ tr('Ambos valores se almacenan cifrados. No se mostrarán nuevamente. Guardar reemplaza el par anterior.', 'Both values are encrypted. They will not be displayed again. Saving replaces the previous pair.') }}</p>
+        <DhInput v-model="credentialId" label="Client ID" type="password" autocomplete="new-password" :disabled="credentialSaving" />
+        <DhInput v-model="credentialSecret" label="Client Secret" type="password" autocomplete="new-password" :disabled="credentialSaving" />
+        <p v-if="credentialError" role="alert" class="text-sm text-[var(--dh-text)]">{{ tr('No se pudo guardar. Cierra y abre el formulario para consultar la revisión actual; vuelve a ingresar ambos valores.', 'Could not save. Reopen the form for the current revision and re-enter both values.') }}</p>
+      </div>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-3">
+          <DhButton variant="secondary" :label="tr('Cancelar', 'Cancel')" :disabled="credentialSaving" @click="closeCredentials" />
+          <DhButton :label="tr('Guardar credenciales', 'Save credentials')" :loading="credentialSaving" :disabled="!canSaveCredentials || credentialSaving" @click="saveCredentials" />
+        </div>
+      </template>
+    </DhModal>
     <DhModal :open="modalOpen && canManage" :title="editing ? tr('Editar suscripción', 'Edit subscription') : tr('Nueva suscripción', 'New subscription')" @close="closeDraft">
       <div class="space-y-4">
         <DhInput v-model="provider" :label="tr('Naviera / proveedor', 'Carrier / provider')" placeholder="maersk" :disabled="saving" />

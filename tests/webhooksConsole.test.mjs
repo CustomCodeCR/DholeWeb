@@ -59,11 +59,17 @@ test('the actual DhSidebar in MainLayout renders carrier Webhooks for every disc
 test('Hapag connectivity uses staff scopes, server state and explicit POST, not browser credentials', () => {
   const source = read('src/modules/integrations/views/WebhooksView.vue')
   for (const value of ["'/carriers/hapag-lloyd'", "carrierRoot + '/status'", "carrierRoot + '/test'", 'carrier.value?.configured === true', 'carrier.value?.enabled === true', 'watch(canManage', 'title="Hapag-Lloyd"', '@click="testCarrier"']) assert.ok(source.includes(value), value)
-  assert.doesNotMatch(source, /X-IBM-Client-Secret|clientSecret/)
+  assert.doesNotMatch(source, /X-IBM-Client-Secret|localStorage|sessionStorage/)
 })
 test('cross repository gate requests raw contents for large manifests without relaxing checks', () => {
   const source = read('scripts/verify_system_version.py')
   assert.match(source, /application\/vnd\.github\.raw\+json/)
   assert.match(source, /manifest\["releaseId"\] == metadata\["releaseId"\]/)
   assert.match(source, /versions\.get\("DholeWeb"\) == version/)
+})
+
+test('carrier credentials are write-only with shared DH password fields and optimistic revision', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["carrierRoot + '/credentials'", "method: 'PUT'", 'expectedRevision: credentialRevision.value', 'type="password"', 'clearCredentials()', 'carrier.value?.keyReady === true', 'credentialsOpen && canManage']) assert.ok(source.includes(value), value)
+  assert.doesNotMatch(source, /credentialSecret\.value = (next|carrier)\./)
 })
