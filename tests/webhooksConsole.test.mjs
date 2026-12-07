@@ -91,3 +91,9 @@ test('inbound OAuth configuration is separate, scoped, ephemeral and uses DH com
   for (const value of ['IssuedWebhookCredentials', 'issueWebhookCredentials', 'toggleWebhook', 'credentialsConfigured', '/api/webhooks/oauth/token', 'issuedWebhook.value = null', 'openWebhookConfig(row)', 'Send Bearer prefix', 'https://dhole-api.customcodecr.com', 'https://api.logisticacastrofallas.com']) assert.ok(source.includes(value), value)
   assert.doesNotMatch(source, /localStorage|sessionStorage/)
 })
+
+test('endpoint explorer separates credentials, inbound subscriptions and operation-specific parameters', () => {
+  const source = read('src/modules/integrations/views/WebhooksView.vue')
+  for (const value of ["key: 'endpoints'", 'point-to-point-routes', 'vessel-schedules', 'visibleEndpoints', 'selectedOperation', 'probeDiagnostic', 'responseFields', 'operation: selectedOperation.value']) assert.ok(source.includes(value), value)
+  assert.doesNotMatch(source, /@click="startWebhook"/)
+})

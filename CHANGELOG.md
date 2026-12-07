@@ -1,3 +1,7 @@
+## [3.12.0] - 2026-12-07
+
+- Separate carrier credentials from endpoint exploration; add DH endpoint catalog, operation-specific parameters, staging execution and sanitized HTTP diagnostics. Keep inbound OAuth separate.
+
 ## [3.11.0] - 2026-12-07
 
 - Configure incoming OAuth 2.0 webhooks with shared DH controls, one-time credentials and environment-specific URLs; preserve IDTRA closure panel removal from 3.10.1.
