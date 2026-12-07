@@ -1,3 +1,7 @@
+## [3.12.1] - 2026-12-07
+
+- Synchronize global ecosystem release for OAuth proxy and staging diagnostics; frontend behavior unchanged.
+
 ## [3.12.0] - 2026-12-07
 
 - Separate carrier credentials from endpoint exploration; add DH endpoint catalog, operation-specific parameters, staging execution and sanitized HTTP diagnostics. Keep inbound OAuth separate.
