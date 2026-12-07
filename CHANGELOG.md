@@ -1,3 +1,7 @@
+## [3.5.2] - 2026-12-07
+
+- Discover Webhooks in the existing APIs menu for API administrators; explain missing explicit webhook scopes, block unauthorized REST requests and clear protected data upon permission loss.
+
 ## [3.5.1] - 2026-12-07 (candidate)
 
 - Fix login submission after browser autofill by reading native form values, declare credential autocomplete attributes on shared DH inputs, preserve password verbatim and omit any previous bearer on login. Existing Auth grants and password verification remain unchanged.
