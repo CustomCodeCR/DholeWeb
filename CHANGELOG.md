@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.15.0] - 2026-12-07
+- Sincroniza la versión global del checklist automático de Operations. La presentación DH y el estado de cumplimiento automático existentes se conservan.
+
 ## [3.14.3] - 2026-12-07
 - Reubica el checklist departamental debajo del contenido operativo, con accesos directos desde Resumen y el lateral, y elimina duplicados de tareas ya representadas sin perder las tareas históricas.
 
