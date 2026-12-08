@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.15.1] - 2026-12-08
+- Rediseña el checklist departamental con lista de una columna, progreso integrado en encabezado, estado y acción alineados, y equipo común sin repetición. Conserva filtros, paginación DH, auditoría, permisos y cumplimiento automático.
+
 ## [3.15.0] - 2026-12-07
 - Sincroniza la versión global del checklist automático de Operations. La presentación DH y el estado de cumplimiento automático existentes se conservan.
 
