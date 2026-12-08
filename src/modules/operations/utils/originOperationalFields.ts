@@ -10,6 +10,32 @@ export type OriginDetailsDraft = { values: Record<string, string>; equipment: Or
 export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sealNumber: '', equipmentLoadedDate: '' })
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
 export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
+  if (mode === 'AIR' || mode === 'AIRCONSOL') return [
+    { title: 'Preparación y reserva aérea', fields: [
+      f('airlineId', 'Aerolínea', 'catalog'), f('cargoReadyDate', 'Fecha de carga lista', 'date'),
+      f('bookingNumber', 'Número de reserva'), f('bookingConfirmedDate', 'Fecha de confirmación', 'date'), f('spaceConfirmed', 'Espacio confirmado', 'flag'),
+    ] },
+    { title: 'Recolección y recepción aérea', fields: [
+      f('plannedPickupDate', 'Fecha programada de recolección', 'date'), f('actualPickupDate', 'Fecha real de recolección', 'date'),
+      f('whs', 'WHS (si aplica)', 'catalog'), f('warehouseEntryDate', 'Fecha de ingreso a WHS', 'date'),
+    ] },
+    { title: 'Mercancía y dimensiones', fields: [
+      f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
+      f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number'),
+      f('cargoDescription', 'Descripción de carga'), f('dangerousGoods', 'Mercancía peligrosa', 'flag'), f('airRestrictions', 'Restricciones aéreas'), f('airDgAccepted', 'Aceptación de mercancía peligrosa', 'flag'),
+    ] },
+    { title: 'Peso cobrable aéreo', fields: [
+      f('airVolumetricDivisor', 'Divisor del proveedor (cm³/kg)', 'number'), f('airChargeableWeightKg', 'Peso cobrable confirmado (kg)', 'number'), f('airWeightBasis', 'Condición tarifaria / evidencia'),
+    ] },
+    { title: 'Vuelo y conexiones', fields: [
+      f('flight', 'Número de vuelo'), f('airConnectionAirport', 'Aeropuerto de conexión (si aplica)', 'catalog'), f('tracking', 'Referencia de tracking'),
+    ] },
+    { title: 'Cutoffs y entrega a terminal aérea', fields: [
+      f('cutoffSiAt', 'Cutoff documental (fecha, hora y zona)'), f('airCargoCutoffAt', 'Cutoff de carga (fecha, hora y zona)'),
+      f('terminalDeliveredAt', 'Entrega a terminal (fecha, hora y zona)'), f('airTerminalAccepted', 'Carga aceptada por terminal', 'flag'),
+    ] },
+    { title: 'Guías aéreas', fields: [f('hawb', 'Número HAWB'), f('mawb', 'Número MAWB')] },
+  ]
   if (mode === 'FTL') return [
     { title: 'Preparación y reserva terrestre', fields: [
       f('roadCarrier', 'Transportista SRM', 'catalog'), f('roadRouteConfirmed', 'Ruta, direcciones y conexiones verificadas', 'flag'), f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('roadReservationReference', 'Referencia de reserva'),
@@ -129,13 +155,13 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     const value = current.values[field.key] ?? ''
     if (value === (baseline.values[field.key] ?? '')) continue
     if (!value.trim()) patch[field.key] = null
-    else if (['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt'].includes(field.key)) {
+    else if (['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt'].includes(field.key)) {
       const instant = value.trim()
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})$/.test(instant) || !Number.isFinite(Date.parse(instant))) throw new Error('Indique fecha, hora y zona horaria: ' + field.label)
       patch[field.key] = instant
     } else if (field.type === 'number') {
       const n = Number(value)
-      if (!Number.isFinite(n) || n < 0 || (['packageCount','warehouseReceivedPackageCount'].includes(field.key) && !Number.isInteger(n)) || (['cargoLengthCm','cargoWidthCm','cargoHeightCm'].includes(field.key) && n <= 0)) throw new Error('Valor inválido: ' + field.label)
+      if (!Number.isFinite(n) || n < 0 || (['packageCount','warehouseReceivedPackageCount'].includes(field.key) && !Number.isInteger(n)) || (['cargoLengthCm','cargoWidthCm','cargoHeightCm','airVolumetricDivisor','airChargeableWeightKg'].includes(field.key) && n <= 0)) throw new Error('Valor inválido: ' + field.label)
       patch[field.key] = n
     } else if (field.type === 'flag') patch[field.key] = value === 'true'
     else {
@@ -165,8 +191,8 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
-const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes','roadItinerary']
+const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId', dangerousGoods: 'isImo' }
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','roadCarrierReference','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
