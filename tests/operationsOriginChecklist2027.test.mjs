@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-test('each department reuses persisted collaboration tasks and authorized actions', () => {
-  assert.match(view, /const departmentChecklistTasks = computed/)
+test('all four department checklists are visible independently of persisted stages', () => {
   assert.match(view, /selectedTab.value === 'RESUMEN' \? 'APERTURAS'/)
   for (const code of ['APERTURAS','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION'])
     assert.match(view, new RegExp(code + ':'))
+  assert.match(view, /const showDepartmentChecklist = computed\(\(\) => !!departmentChecklistLabels\[checklistDepartment.value\]\)/)
   assert.match(view, /taskTeam\(task\)\?\.departmentCode === checklistDepartment.value/)
+  assert.match(view, /checklistPlans\?\.find\(plan => plan.departmentCode === checklistDepartment.value\)/)
   assert.match(view, /operationsChecklistProgress\(departmentChecklistTasks.value\)/)
   const start = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   assert.ok(start >= 0)
@@ -16,6 +17,9 @@ test('each department reuses persisted collaboration tasks and authorized action
   assert.match(section, /v-if="canCompleteTask\(task\)"/)
   assert.match(section, /@click="completeTask\(task\)"/)
   assert.match(section, /departmentChecklistProgress.percent/)
-  assert.match(view, /team.departmentCode === checklistDepartment.value && team.stageIds.length > 0/)
+  assert.match(section, /v-for="rule in departmentChecklistPlan.rules"/)
+  assert.match(section, /<DhBadge variant="neutral">Prevista<\/DhBadge>/)
+  assert.doesNotMatch(section.slice(section.indexOf('v-for="rule in departmentChecklistPlan.rules"')), /@click="completeTask/)
+  assert.doesNotMatch(section, /<details/)
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length,2)
 })

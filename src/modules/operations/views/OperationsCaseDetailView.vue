@@ -232,9 +232,19 @@ const departmentChecklistTasks = computed(() => collaborationTasks.value.filter(
   !['CANCELLED', 'SKIPPED'].includes(task.status) &&
   taskTeam(task)?.departmentCode === checklistDepartment.value))
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
-const showDepartmentChecklist = computed(() => !!departmentChecklistLabels[checklistDepartment.value] &&
-  (departmentChecklistTasks.value.length > 0 || !!collaboration.value?.teams.some(team =>
-    team.departmentCode === checklistDepartment.value && team.stageIds.length > 0)))
+const departmentChecklistPlan = computed(() => collaboration.value?.checklistPlans?.find(plan => plan.departmentCode === checklistDepartment.value))
+const showDepartmentChecklist = computed(() => !!departmentChecklistLabels[checklistDepartment.value])
+const departmentChecklistPlanMessage = computed(() => {
+  switch (departmentChecklistPlan.value?.state) {
+    case 'PLANNED': return 'Esta etapa aún no inicia. Actividades previstas según el IDTRA.'
+    case 'WAITING_ASSIGNMENT': return 'La etapa aún no tiene equipo asignado. Actividades previstas.'
+    case 'REFERENCE_ONLY': return 'Actividades de referencia. El seguimiento registrado está reservado al equipo autorizado.'
+    case 'HISTORICAL': return 'Etapa o trámite finalizado. Se conserva únicamente el seguimiento registrado.'
+    case 'NOT_APPLICABLE': return 'Esta etapa no aplica al trámite.'
+    case 'REGISTERED_STAGE': return 'Actividades previstas pendientes de registrar en el checklist.'
+    default: return 'El servidor no ha devuelto la planificación de este departamento.'
+  }
+})
 const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canNote).map(t => ({value:t.id,label:t.name})))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
@@ -2389,9 +2399,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </DhTabs>
 
       <DhCard v-if="showDepartmentChecklist" :key="checklistDepartment" :title="'Checklist de ' + departmentChecklistLabels[checklistDepartment]" subtitle="Actividades aplicables al IDTRA, independientes de las validaciones de transición.">
-             <details v-if="collaboration" class="group space-y-3"><summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-semibold text-[var(--dh-primary)]"><span>Ver actividades · {{ departmentChecklistProgress.completed }} / {{ departmentChecklistProgress.total }}</span><ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary><div class="space-y-3">
-               <div class="space-y-1" aria-live="polite">
-                 <div class="flex flex-wrap justify-between gap-2 text-xs text-[var(--dh-text-muted)]"><span>{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }} actividades completadas</span><span>{{ departmentChecklistProgress.percent }}%</span></div>
+             <div v-if="collaboration" class="space-y-3">
+               <div v-if="departmentChecklistProgress.total" class="space-y-1" aria-live="polite">
+                 <div class="flex flex-wrap justify-between gap-2 text-xs text-[var(--dh-text-muted)]"><span>{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }} actividades registradas completadas</span><span>{{ departmentChecklistProgress.percent }}%</span></div>
                  <progress class="h-2 w-full" :value="departmentChecklistProgress.percent" :max="100" aria-label="Progreso del checklist del departamento" />
                </div>
                <div v-for="task in departmentChecklistTasks" :key="task.id" class="rounded-xl bg-[var(--dh-input)] p-3 text-sm">
@@ -2401,8 +2411,15 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                  <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource === 'AUTOMATIC' ? 'Automático' : task.completionSource || 'Sin origen registrado' }}</p>
                  <DhButton v-if="canCompleteTask(task)" class="mt-2" size="sm" variant="secondary" :disabled="collaborationBusy" :label="task.status === 'COMPLETED' ? 'Reabrir' : 'Marcar cumplida'" @click="completeTask(task)" />
                </div>
-               <p v-if="!departmentChecklistTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay actividades aplicables registradas para este departamento.</p>
-             </div></details>
+               <div v-if="departmentChecklistPlan?.rules.length" class="space-y-2">
+                 <p class="text-sm font-semibold">Actividades previstas · {{ departmentChecklistPlan.rules.length }}</p>
+                 <p class="text-xs text-[var(--dh-text-muted)]">{{ departmentChecklistPlanMessage }}</p>
+                 <div v-for="rule in departmentChecklistPlan.rules" :key="rule.code" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm">
+                   <span>{{ rule.title }}</span><DhBadge variant="neutral">Prevista</DhBadge>
+                 </div>
+               </div>
+               <p v-if="!departmentChecklistTasks.length && !departmentChecklistPlan?.rules.length" class="text-sm text-[var(--dh-text-muted)]">{{ departmentChecklistPlanMessage }}</p>
+             </div>
              <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del departamento pendiente de consulta.' }}</p>
            </DhCard>
 
