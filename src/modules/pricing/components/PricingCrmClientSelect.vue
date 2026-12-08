@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, Search, X } from 'lucide-vue-next'
+import { anchoredDropdownStyle } from '@/core/utils/anchoredDropdown'
 import { crmError, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 
 interface PricingCrmClient {
@@ -45,6 +46,24 @@ const page = ref(1)
 const loading = ref(false)
 const failure = ref('')
 const open = ref(false)
+const rootRef = ref<HTMLDivElement | null>(null)
+const anchorRef = ref<HTMLDivElement | null>(null)
+const menuRef = ref<HTMLDivElement | null>(null)
+const menuStyle = ref<Record<string, string>>({})
+function positionMenu() {
+  if (!open.value || props.inlineResults || !anchorRef.value) return
+  const anchor = anchorRef.value.getBoundingClientRect()
+  const topbar = document.querySelector('.dh-app-topbar')?.getBoundingClientRect().bottom ?? 0
+  const style = anchoredDropdownStyle(anchor, window.innerWidth, window.innerHeight, topbar)
+  if (!style) { open.value = false; return }
+  menuStyle.value = style
+}
+function handleOutsidePointer(event: PointerEvent) {
+  const target = event.target
+  if (open.value && target instanceof Node && !rootRef.value?.contains(target) && !menuRef.value?.contains(target)) open.value = false
+}
+watch(open, async visible => { if (visible) { await nextTick(); positionMenu() } })
+watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 let requestId = 0
 let linkedClientLookupId = 0
 
@@ -172,19 +191,27 @@ function onCrmCollectionChanged(event: Event) {
   // Refresh only visible choices, never reset an already selected client.
   if (open.value) void load()
 }
-onMounted(() => window.addEventListener('dhole:data:changed', onCrmCollectionChanged))
+onMounted(() => {
+  window.addEventListener('dhole:data:changed', onCrmCollectionChanged)
+  document.addEventListener('pointerdown', handleOutsidePointer, true)
+  window.addEventListener('scroll', positionMenu, true)
+  window.addEventListener('resize', positionMenu)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('dhole:data:changed', onCrmCollectionChanged)
+  document.removeEventListener('pointerdown', handleOutsidePointer, true)
+  window.removeEventListener('scroll', positionMenu, true)
+  window.removeEventListener('resize', positionMenu)
   ++requestId
   if (searchTimer) clearTimeout(searchTimer)
 })
 </script>
 <template>
-  <div class="relative min-w-0">
+  <div ref="rootRef" class="relative min-w-0">
     <label class="mb-1.5 block text-xs font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">
       {{ label || (mode === 'operations' ? 'Cuenta CRM *' : 'Cuenta o prospecto CRM *') }}
     </label>
-    <div class="relative">
+    <div ref="anchorRef" class="relative">
       <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--dh-primary)]"/>
       <input type="search" :value="query" :disabled="disabled"
         :aria-invalid="!!error" autocomplete="off" :placeholder="mode === 'operations' ? 'Buscar cuenta por nombre o cédula…' : 'Buscar cuenta o prospecto por nombre o cédula…'"
@@ -199,10 +226,14 @@ onBeforeUnmount(() => {
     <p v-if="error" role="alert" class="mt-1 text-xs font-semibold text-red-500">{{error}}</p>
     <p v-if="failure" role="alert" class="mt-1 text-xs text-red-500">{{failure}}</p>
     <p v-if="!modelValue && initialName.trim()" role="status" class="mt-1 text-xs text-[var(--dh-text-muted)]">Esta QUO conserva el nombre histórico del cliente, pero no tiene un vínculo CRM. Seleccione una cuenta o prospecto para vincularla antes de guardar.</p>
+    <Teleport to="body" :disabled="inlineResults">
     <div
       v-if="open && !disabled"
-      class="mt-2 w-full overflow-y-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card-solid)] p-1.5 shadow-2xl"
-      :class="inlineResults ? 'relative z-10 max-h-60' : 'absolute z-[150] max-h-72'"
+      ref="menuRef"
+      class="w-full overflow-y-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card-solid)] p-1.5 text-[var(--dh-text)] shadow-2xl"
+      :class="inlineResults ? 'relative z-10 mt-2 max-h-60' : 'fixed z-[120] max-h-72'"
+      :style="inlineResults ? undefined : menuStyle"
+      @keydown.escape.stop="open = false"
     >
       <button v-for="client in visibleItems" :key="client.id" type="button"
         class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left hover:bg-[var(--dh-card-hover)]"
@@ -224,5 +255,6 @@ onBeforeUnmount(() => {
         class="w-full rounded-lg px-3 py-2 text-xs font-bold text-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)]"
         @click="nextPage">Ver más resultados ({{items.length}} de {{total}})</button>
     </div>
+    </Teleport>
   </div>
 </template>

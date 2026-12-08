@@ -377,6 +377,9 @@ export interface ApertureChecklistItem {
   completionStatus: OpeningFieldStatus
   pendingFields: string[]
   step: number
+  completionMode?: 'DATA' | 'AUTO' | 'VALIDATE'
+  nextAction?: string | null
+  deferredFields?: string[] | null
 }
 export interface OpeningCompleteness {
   checklist?: ApertureChecklistItem[]

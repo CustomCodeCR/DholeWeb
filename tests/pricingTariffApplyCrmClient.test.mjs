@@ -50,7 +50,7 @@ test('Dedicated tariff DhModal has an opaque surface and enough width', () => {
 test('CRM results remain scrollable in the modal instead of being clipped', () => {
   const picker = readFileSync(new URL('../src/modules/pricing/components/PricingCrmClientSelect.vue', import.meta.url), 'utf8')
   assert.match(picker, /inlineResults\?: boolean/)
-  assert.match(picker, /inlineResults \? 'relative z-10 max-h-60' : 'absolute z-\[150\] max-h-72'/)
+  assert.match(picker, /inlineResults \? 'relative z-10 mt-2 max-h-60' : 'fixed z-\[120\] max-h-72'/)
   assert.match(modal, /:inline-results="true"/)
   assert.match(modal, /bg-\[var\(--dh-card-solid\)\]/)
 })

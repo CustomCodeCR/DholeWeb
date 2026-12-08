@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { anchoredDropdownStyle } from '@/core/utils/anchoredDropdown'
 import { Anchor, Check, ChevronDown, PlaneTakeoff, Search, Truck, Warehouse, X } from 'lucide-vue-next'
 
 interface LocationOption {
@@ -37,6 +38,16 @@ const emit = defineEmits<{ 'update:modelValue': [value: string]; 'update:modelVa
 const root = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 const open = ref(false)
+const menuRef = ref<HTMLDivElement | null>(null)
+const menuStyle = ref<Record<string, string>>({})
+function positionMenu() {
+  if (!open.value || !input.value) return
+  const topbar = document.querySelector('.dh-app-topbar')?.getBoundingClientRect().bottom ?? 0
+  const style = anchoredDropdownStyle(input.value.getBoundingClientRect(), window.innerWidth, window.innerHeight, topbar)
+  if (!style) { closeSearch(); return }
+  menuStyle.value = style
+}
+watch(open, async visible => { if (visible) { await nextTick(); positionMenu() } })
 const query = ref('')
 const typing = ref(false)
 
@@ -129,7 +140,7 @@ function closeSearch() {
 
 function onDocumentPointerDown(event: MouseEvent | TouchEvent) {
   const target = event.target as Node | null
-  if (target && !root.value?.contains(target)) closeSearch()
+  if (target && !root.value?.contains(target) && !menuRef.value?.contains(target)) closeSearch()
 }
 
 watch(selected, () => {
@@ -145,11 +156,15 @@ watch(() => props.disabled, (disabled) => {
 })
 
 onMounted(() => {
+  window.addEventListener('scroll', positionMenu, true)
+  window.addEventListener('resize', positionMenu)
   document.addEventListener('mousedown', onDocumentPointerDown)
   document.addEventListener('touchstart', onDocumentPointerDown, { passive: true })
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', positionMenu, true)
+  window.removeEventListener('resize', positionMenu)
   document.removeEventListener('mousedown', onDocumentPointerDown)
   document.removeEventListener('touchstart', onDocumentPointerDown)
 })
@@ -208,9 +223,13 @@ onBeforeUnmount(() => {
     </label>
     <p v-if="error" role="alert" class="mt-1 text-xs font-semibold text-red-500">{{ error }}</p>
 
+    <Teleport to="body">
     <div
       v-if="open && !disabled"
-      class="pricing-location-menu absolute z-[120] mt-2 max-h-72 w-full min-w-[260px] overflow-auto rounded-[18px] border border-[var(--dh-border-strong)] p-1.5 shadow-2xl"
+      ref="menuRef"
+      :style="menuStyle"
+      class="pricing-location-menu fixed z-[120] max-h-72 w-full overflow-auto rounded-[18px] border border-[var(--dh-border-strong)] p-1.5 shadow-2xl"
+      @keydown.escape.stop="closeSearch"
     >
       <div v-if="filteredOptions.length" class="space-y-1">
         <button
@@ -237,6 +256,7 @@ onBeforeUnmount(() => {
         <Search class="h-4 w-4" /> No hay coincidencias para “{{ query }}”.
       </div>
     </div>
+    </Teleport>
     <div v-if="multiple && showChips && multiSelected.length" class="mt-2 flex flex-wrap gap-1.5" aria-label="POE seleccionados">
       <button
         v-for="option in multiSelected"
