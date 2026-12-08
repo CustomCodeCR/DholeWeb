@@ -2517,13 +2517,46 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">{{ step.state === 'current' ? currentDepartmentStatus : step.hint }}</p>
             </li>
           </ol>
-        </DhCard>
-        <DhCard padding="sm"><div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div class="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--dh-border)] pt-3 lg:grid-cols-4">
           <div class="min-w-0 border-l-2 border-[var(--dh-border)] pl-3"><p class="text-xl font-black tabular-nums">{{ summaryChecklist ? (summaryChecklist.percent == null ? '—' : summaryChecklist.percent + '%') : '—' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Progreso general · {{ summaryChecklist ? summaryChecklist.completed + '/' + summaryChecklist.total + ' tareas' : 'Sin proyección global' }}</p></div>
           <div class="min-w-0 border-l-2 border-[var(--dh-border)] pl-3"><p class="text-xl font-black tabular-nums"><DhBadge :variant="!completeness ? 'neutral' : completeness.missingFields.length ? 'danger' : 'success'"><span class="text-lg">{{ completeness ? completeness.missingFields.length : '—' }}</span></DhBadge></p><p class="text-xs text-[var(--dh-text-muted)]">Bloqueantes de apertura</p></div>
           <div class="min-w-0 border-l-2 border-[var(--dh-border)] pl-3"><p class="text-xl font-black tabular-nums"><DhBadge :variant="!completeness ? 'neutral' : completeness.fields.some(f => f.completionStatus === 'PENDIENTE_PERMITIDO') ? 'warning' : 'success'"><span class="text-lg">{{ completeness ? completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_PERMITIDO').length : '—' }}</span></DhBadge></p><p class="text-xs text-[var(--dh-text-muted)]">Datos de apertura por confirmar</p></div>
           <div class="min-w-0 border-l-2 border-[var(--dh-border)] pl-3"><p class="text-xl font-black tabular-nums">{{ summaryChecklist?.pending ?? '—' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Tareas pendientes globales</p></div>
         </div></DhCard>
+        </div>
+        <DhCard v-show="summarySection === 'OVERVIEW' || summarySection === 'SHIPMENT'" padding="sm" title="Información logística">
+          <template #header><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="flex items-center gap-2 text-base font-black"><component :is="summaryTransportIcon" class="h-5 w-5 text-[var(--dh-primary)]" /> Información del embarque</h2><div class="flex flex-wrap items-center gap-1"><DhBadge variant="neutral">{{ record.modalityCode }}</DhBadge><DhBadge v-if="openingField('transportType', openingData)" variant="neutral">{{ openingField('transportType', openingData) }}</DhBadge><DhBadge v-if="openingField('incoterm', openingData)" variant="neutral">{{ openingField('incoterm', openingData) }}</DhBadge></div></div></template>
+          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" :aria-label="summaryRoute.length === 2 ? 'Ruta de origen a destino' : 'Ruta POL, POE y POD'">
+            <li v-for="(point,index) in summaryRoute" :key="point.label" class="relative min-w-0 text-center">
+              <span v-if="index < summaryRoute.length - 1" aria-hidden="true" class="absolute left-1/2 top-3 w-full border-t-2 border-dashed border-[var(--dh-primary)]" />
+              <span class="relative mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dh-card)] text-[var(--dh-primary)]"><MapPin class="h-5 w-5" aria-hidden="true" /></span>
+              <p class="mt-1 break-words text-sm font-bold">{{ point.value }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ point.label }}</p>
+            </li>
+          </ol>
+          <div class="mt-3 grid gap-x-4 gap-y-3 border-t border-[var(--dh-border)] pt-3 grid-cols-2 sm:grid-cols-3">
+            <div v-if="Array.isArray(openingData.equipment) && openingData.equipment.length"><p class="text-xs text-[var(--dh-text-muted)]">Equipos</p><div class="flex flex-wrap gap-1"><DhBadge v-for="(item,index) in openingData.equipment" :key="index" variant="neutral">{{ (item as { quantity: number; equipmentType: string }).quantity }} × {{ (item as { quantity: number; equipmentType: string }).equipmentType }}</DhBadge></div></div>
+            <div v-for="field in summaryLogistics" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value }}</p></div>
+          </div>
+          <div v-if="openingServices.length" class="mt-3 flex flex-wrap gap-1"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
+          <p v-if="summaryOriginDeparture && !itineraryCurrent?.transit.some(leg => leg.actualDepartureAtUtc === summaryOriginDeparture)" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
+          <div v-show="summarySection === 'SHIPMENT'" class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
+            <details v-for="section in summaryDetailSections" :key="section.title" class="group rounded-xl border border-[var(--dh-border)]" :open="section.title === 'Ruta, condiciones y proveedores'">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><span>{{ section.title }}</span><span class="flex shrink-0 items-center gap-2 text-xs font-normal text-[var(--dh-text-muted)]">{{ section.rows.length }} campos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></span></summary>
+              <dl class="grid gap-x-5 gap-y-3 border-t border-[var(--dh-border)] px-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div v-for="field in section.rows" :key="field.key" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm" :class="field.value === 'Por confirmar' ? 'text-[var(--dh-text-muted)]' : 'font-semibold'">{{ field.value }}</dd></div>
+              </dl>
+            </details>
+            <details v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" class="group rounded-xl border border-[var(--dh-border)]">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">Equipos, contenedores y marchamos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary>
+              <div v-for="(unit,index) in openingData.equipmentUnits" :key="index" class="grid gap-2 border-t border-[var(--dh-border)] px-3 py-3 text-sm sm:grid-cols-3">
+                <span>Equipo {{ index + 1 }} · {{ readable((unit as Record<string,unknown>).containerNumber) || 'Por confirmar' }}</span>
+                <span>Marchamo: {{ readable((unit as Record<string,unknown>).sealNumber) || 'Por confirmar' }}</span>
+                <span>Cargue: {{ readable((unit as Record<string,unknown>).equipmentLoadedDate) || 'Por confirmar' }}</span>
+              </div>
+            </details>
+          </div>
+        </DhCard>
+        <div v-show="summarySection === 'OVERVIEW'" class="space-y-3">
         <DhCard padding="sm" title="Información general" :icon="FolderOpen">
           <template #actions><DhButton v-if="showDepartmentChecklist" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" /></template>
           <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -2568,38 +2601,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           </DhCard>
         </div>
         </div>
-        <DhCard v-show="summarySection === 'OVERVIEW' || summarySection === 'SHIPMENT'" padding="sm" title="Información logística">
-          <template #header><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="flex items-center gap-2 text-base font-black"><component :is="summaryTransportIcon" class="h-5 w-5 text-[var(--dh-primary)]" /> Información del embarque</h2><div class="flex flex-wrap items-center gap-1"><DhBadge variant="neutral">{{ record.modalityCode }}</DhBadge><DhBadge v-if="openingField('transportType', openingData)" variant="neutral">{{ openingField('transportType', openingData) }}</DhBadge><DhBadge v-if="openingField('incoterm', openingData)" variant="neutral">{{ openingField('incoterm', openingData) }}</DhBadge></div></div></template>
-          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" :aria-label="summaryRoute.length === 2 ? 'Ruta de origen a destino' : 'Ruta POL, POE y POD'">
-            <li v-for="(point,index) in summaryRoute" :key="point.label" class="relative min-w-0 text-center">
-              <span v-if="index < summaryRoute.length - 1" aria-hidden="true" class="absolute left-1/2 top-3 w-full border-t-2 border-dashed border-[var(--dh-primary)]" />
-              <span class="relative mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dh-card)] text-[var(--dh-primary)]"><MapPin class="h-5 w-5" aria-hidden="true" /></span>
-              <p class="mt-1 break-words text-sm font-bold">{{ point.value }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ point.label }}</p>
-            </li>
-          </ol>
-          <div class="mt-3 grid gap-x-4 gap-y-3 border-t border-[var(--dh-border)] pt-3 grid-cols-2 sm:grid-cols-3">
-            <div v-if="Array.isArray(openingData.equipment) && openingData.equipment.length"><p class="text-xs text-[var(--dh-text-muted)]">Equipos</p><div class="flex flex-wrap gap-1"><DhBadge v-for="(item,index) in openingData.equipment" :key="index" variant="neutral">{{ (item as { quantity: number; equipmentType: string }).quantity }} × {{ (item as { quantity: number; equipmentType: string }).equipmentType }}</DhBadge></div></div>
-            <div v-for="field in summaryLogistics" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value }}</p></div>
-          </div>
-          <div v-if="openingServices.length" class="mt-3 flex flex-wrap gap-1"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
-          <p v-if="summaryOriginDeparture && !itineraryCurrent?.transit.some(leg => leg.actualDepartureAtUtc === summaryOriginDeparture)" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
-          <div v-show="summarySection === 'SHIPMENT'" class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
-            <details v-for="section in summaryDetailSections" :key="section.title" class="group rounded-xl border border-[var(--dh-border)]" :open="section.title === 'Ruta, condiciones y proveedores'">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><span>{{ section.title }}</span><span class="flex shrink-0 items-center gap-2 text-xs font-normal text-[var(--dh-text-muted)]">{{ section.rows.length }} campos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></span></summary>
-              <dl class="grid gap-x-5 gap-y-3 border-t border-[var(--dh-border)] px-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div v-for="field in section.rows" :key="field.key" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm" :class="field.value === 'Por confirmar' ? 'text-[var(--dh-text-muted)]' : 'font-semibold'">{{ field.value }}</dd></div>
-              </dl>
-            </details>
-            <details v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" class="group rounded-xl border border-[var(--dh-border)]">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">Equipos, contenedores y marchamos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary>
-              <div v-for="(unit,index) in openingData.equipmentUnits" :key="index" class="grid gap-2 border-t border-[var(--dh-border)] px-3 py-3 text-sm sm:grid-cols-3">
-                <span>Equipo {{ index + 1 }} · {{ readable((unit as Record<string,unknown>).containerNumber) || 'Por confirmar' }}</span>
-                <span>Marchamo: {{ readable((unit as Record<string,unknown>).sealNumber) || 'Por confirmar' }}</span>
-                <span>Cargue: {{ readable((unit as Record<string,unknown>).equipmentLoadedDate) || 'Por confirmar' }}</span>
-              </div>
-            </details>
-          </div>
-        </DhCard>
         <DhCard v-if="itineraryCurrent || itineraryError" v-show="summarySection === 'SHIPMENT'" padding="sm" title="Seguimiento e itinerario" subtitle="Tramos y destinos autorizados · fechas registradas, no estimadas por el resumen">
           <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="border-b border-[var(--dh-border)] py-3">
