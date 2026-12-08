@@ -1500,7 +1500,6 @@ function persistExistingOpening(force = false): Promise<boolean> {
       const saved = await operationsApi.updateCase(id, { ...payload, expectedVersion: existingVersion.value })
       if (editingId.value !== id || auth.userId !== actor) return false
       existingVersion.value = saved.version
-      retryCompleteness.value++
       savedEditFingerprint.value = fingerprint
       lastAutoSaveAt.value = new Date(saved.updatedAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       autosaveState.value = existingEditDirty.value ? 'pending' : 'saved'
