@@ -1,4 +1,4 @@
-## 3.22.0 — 2026-12-08 (candidate, incomplete)
+## [3.22.0] - 2026-12-08 (candidate, incomplete)
 
 - Extend the existing DH origin Bento and sticky team checklist to ROAD FTL, with reservation, pickup, loading, tracking and per-trailer detail. Provider, route/evidence checklist and staging validation remain pending.
 
