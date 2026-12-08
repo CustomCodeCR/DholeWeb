@@ -1,3 +1,7 @@
+## [3.19.3] - 2026-12-08
+
+- Aperturas: completa y reabre actividades manuales persistidas desde el círculo DH del checklist lateral, con autorización de etapa, concurrencia, actualización realtime y sin modificar la validación de campos ni la aprobación formal.
+
 ## [3.19.2] - 2026-12-08
 
 - Elimina la realimentación de eventos de la consulta de completitud y permite añadir servicios del catálogo en aperturas existentes mediante la revisión comercial versionada, sin reemplazar servicios contratados.

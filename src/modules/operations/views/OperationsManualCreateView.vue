@@ -7,8 +7,9 @@ import { agentMatchesOrigin } from '@/modules/catalogs/utils/agentOriginCoverage
 import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs/utils/warehouseAgentOwnership'
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
-import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard } from '../services/operationsApi'
+import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
+import { collaborationTaskTeam } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
 import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
@@ -1348,6 +1349,75 @@ const lastApertureChecklist = ref<ApertureChecklistItem[]>([])
 const completenessError = ref('')
 const completenessLoading = ref(false)
 const retryCompleteness = ref(0)
+const openingCollaboration = ref<OperationsCollaboration | null>(null)
+const manualChecklistError = ref('')
+const manualChecklistBusy = ref(false)
+let manualChecklistSequence = 0
+const manualOpeningTasks = computed(() => {
+  const snapshot = openingCollaboration.value
+  if (!snapshot || snapshot.caseId !== editingId.value || !canEdit.value) return []
+  return snapshot.tasks.filter(task => {
+    const team = collaborationTaskTeam(task, snapshot.teams)
+    return team?.departmentCode === 'APERTURAS' && team.canFollow &&
+      !!task.caseStageId && team.stageIds.includes(task.caseStageId) &&
+      snapshot.stageChecklistGates?.some(gate => gate.stageId === task.caseStageId) &&
+      !task.automaticTrigger && task.ruleCode !== 'OPENING_REVIEW' &&
+      !['CANCELLED', 'SKIPPED'].includes(task.status)
+  })
+})
+const manualOpeningDone = computed(() => manualOpeningTasks.value.filter(task => task.status === 'COMPLETED').length)
+function canToggleOpeningTask(task: CollaborationTask) {
+  const snapshot = openingCollaboration.value
+  const team = collaborationTaskTeam(task, snapshot?.teams || [])
+  return !!snapshot?.writable && !!team?.canFollow && !!task.caseStageId &&
+    manualOpeningTasks.value.some(row => row.id === task.id) &&
+    ['PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(task.status) &&
+    (team.canManage || snapshot.editableStages.includes(task.caseStageId))
+}
+async function loadOpeningManualChecklist() {
+  const id = editingId.value, actor = auth.userId
+  if (!id || !actor || !canEdit.value || manualChecklistBusy.value) return
+  const sequence = ++manualChecklistSequence
+  try {
+    const snapshot = await operationsApi.collaboration(id)
+    if (sequence === manualChecklistSequence && editingId.value === id && auth.userId === actor && canEdit.value && snapshot.caseId === id) {
+      openingCollaboration.value = snapshot
+      manualChecklistError.value = ''
+    }
+  } catch {
+    if (sequence === manualChecklistSequence && editingId.value === id && auth.userId === actor) {
+      openingCollaboration.value = null
+      manualChecklistError.value = 'No se pudieron consultar las actividades manuales.'
+    }
+  }
+}
+watch([editingId, canEdit, () => auth.userId], () => {
+  ++manualChecklistSequence
+  openingCollaboration.value = null
+  manualChecklistError.value = ''
+  void loadOpeningManualChecklist()
+}, { immediate: true })
+async function toggleOpeningTask(task: CollaborationTask) {
+  const id = editingId.value, actor = auth.userId
+  if (!id || !actor || manualChecklistBusy.value || !canToggleOpeningTask(task)) return
+  ++manualChecklistSequence
+  manualChecklistBusy.value = true
+  manualChecklistError.value = ''
+  let failed = false
+  try {
+    await operationsApi.completeCollaborationTask(id, task.id, { expectedVersion: task.version, completed: task.status !== 'COMPLETED' })
+  } catch {
+    failed = true
+  } finally {
+    manualChecklistBusy.value = false
+    if (editingId.value === id && auth.userId === actor && canEdit.value) {
+      await loadOpeningManualChecklist()
+      if (failed) manualChecklistError.value = 'No se pudo cambiar la actividad. Verifica su estado y los permisos antes de reintentar.'
+    } else {
+      void loadOpeningManualChecklist()
+    }
+  }
+}
 let completenessSequence = 0
 let completenessTimer: ReturnType<typeof setTimeout> | undefined
 const previewPayload = computed(() => ({ modality: modality.value, accountId: accountId.value, openingData: buildOpeningData() }))
@@ -1400,12 +1470,16 @@ function refreshOpeningChecklist(event: Event) {
   const detail = (event as CustomEvent<{ endpoint?: string }>).detail
   // Only actual mutations of this case may refresh the read-only preview.
   const endpoint = detail?.endpoint?.split('?')[0] ?? ''
-  if (editingId.value && (endpoint === `/api/operations/cases/${editingId.value}` || endpoint.startsWith(`/api/operations/cases/${editingId.value}/`))) retryCompleteness.value++
+  if (editingId.value && (endpoint === `/api/operations/cases/${editingId.value}` || endpoint.startsWith(`/api/operations/cases/${editingId.value}/`))) {
+    retryCompleteness.value++
+    void loadOpeningManualChecklist()
+  }
 }
 onMounted(() => window.addEventListener('dhole:data:changed', refreshOpeningChecklist))
 onBeforeUnmount(() => window.removeEventListener('dhole:data:changed', refreshOpeningChecklist))
 onBeforeUnmount(() => {
   ++completenessSequence
+  ++manualChecklistSequence
   if (completenessTimer) clearTimeout(completenessTimer)
 })
 const serverBlockers = computed(() => completeness.value?.missingFields.length ?? 0)
@@ -1733,7 +1807,7 @@ useOperationsCaseRealtime(editingId, async (id, reason) => {
   }
   if (!editReady.value || !canEdit.value) return
   retryCompleteness.value++
-  if (!addingOpeningService.value) await loadRegisteredOpeningServices()
+  await Promise.all([loadOpeningManualChecklist(), ...(!addingOpeningService.value ? [loadRegisteredOpeningServices()] : [])])
 })
 onMounted(async () => {
   await Promise.all([loadContext(), loadPricingCatalogs()])
@@ -2535,7 +2609,36 @@ onMounted(async () => {
             <p v-else-if="!apertureChecklist.length" class="text-xs text-[var(--dh-text-muted)]">Checklist pendiente de confirmación del servidor.</p>
             <p v-if="apertureChecklistBlocked" class="text-xs font-semibold text-red-500">{{ apertureChecklistBlocked }} actividades requieren datos obligatorios</p>
           </div>
-          <div v-if="apertureChecklist.length" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1 dh-scrollbar">
+          <div v-if="apertureChecklist.length || manualOpeningTasks.length || manualChecklistError" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1 dh-scrollbar">
+            <section v-if="manualOpeningTasks.length || manualChecklistError" class="space-y-1" aria-label="Actividades manuales de Aperturas">
+              <div class="flex items-center justify-between gap-2 text-xs font-bold text-[var(--dh-text-muted)]">
+                <h3>Actividades manuales</h3><span>{{ manualOpeningDone }}/{{ manualOpeningTasks.length }}</span>
+              </div>
+              <div v-if="manualChecklistError" role="alert" class="space-y-1 text-xs">
+                <p>{{ manualChecklistError }}</p>
+                <DhButton size="sm" variant="secondary" label="Reintentar" :disabled="manualChecklistBusy" @click="loadOpeningManualChecklist" />
+              </div>
+              <ul>
+                <li v-for="task in manualOpeningTasks" :key="task.id" class="flex items-start gap-2 border-b border-[var(--dh-border)] py-1 last:border-0">
+                  <DhButton v-if="canToggleOpeningTask(task)" size="sm" variant="ghost" class="-ml-1 shrink-0 !min-h-9 !min-w-9 !rounded-full !p-1"
+                    :disabled="manualChecklistBusy" :aria-pressed="task.status === 'COMPLETED'"
+                    :aria-label="(task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + task.title"
+                    @click="toggleOpeningTask(task)">
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full border-2" :class="task.status === 'COMPLETED' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-[var(--dh-on-primary)]' : 'border-[var(--dh-border-strong)]'" aria-hidden="true">
+                      <Check v-if="task.status === 'COMPLETED'" class="h-3.5 w-3.5" />
+                    </span>
+                  </DhButton>
+                  <span v-else class="flex h-9 w-9 shrink-0 items-center justify-center" title="Solo lectura">
+                    <CircleCheck v-if="task.status === 'COMPLETED'" class="h-5 w-5 text-emerald-500" />
+                    <span v-else class="h-5 w-5 rounded-full border border-[var(--dh-border)]" />
+                  </span>
+                  <div class="min-w-0 flex-1 py-1">
+                    <p class="break-words text-xs font-semibold leading-snug">{{ task.title }}</p>
+                    <p class="mt-0.5 text-[11px] text-[var(--dh-text-muted)]">{{ task.status === 'COMPLETED' ? 'Completado' : 'Pendiente' }}</p>
+                  </div>
+                </li>
+              </ul>
+            </section>
             <section v-for="group in apertureChecklistGroups" :key="group.key" class="space-y-1">
               <h3 class="text-xs font-bold text-[var(--dh-text-muted)]">{{ group.title }}</h3>
               <ol aria-label="Actividades de Aperturas">
@@ -2556,7 +2659,7 @@ onMounted(async () => {
               </ol>
             </section>
           </div>
-          <p class="shrink-0 border-t border-[var(--dh-border)] pt-2 text-[11px] text-[var(--dh-text-muted)]">Los eventos automáticos se confirman en Operations; los datos diferibles no bloquean la apertura.</p>
+          <p class="shrink-0 border-t border-[var(--dh-border)] pt-2 text-[11px] text-[var(--dh-text-muted)]">Las actividades manuales se marcan en el círculo. Los datos y eventos automáticos se confirman en Operations; los datos diferibles no bloquean la apertura.</p>
         </div>
       </DhCard>
     </aside>
