@@ -1,3 +1,7 @@
+## [3.19.0] - 2026-12-08
+
+- Aperturas: Bento responsive, checklist APE lateral y participantes/documentos con componentes compartidos. Conserva los controles por etapa de 3.18.0.
+
 ## [3.18.0] - 2026-12-08
 
 - Checklist lateral limitado a la etapa activa del equipo asignado; excluye etapas futuras e históricas. Las acciones de entrega consultan los requisitos pendientes del servidor y se bloquean hasta completar las actividades aplicables.

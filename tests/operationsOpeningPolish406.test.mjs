@@ -40,14 +40,14 @@ test('container and trailer cards reuse Pricing selections, exclude duplicates a
 })
 
 test('shared DH selection controls replace free text', () => {
-  assert.match(opening, /<DhSelect v-if="editingId" v-model="form\.packageType"/)
-  assert.match(opening, /<DhSelect v-if="editingId" v-model="form\.cargoNature"/)
+  assert.match(opening, /<DhSelect v-model="form\.packageType"/)
+  assert.match(opening, /<DhSelect v-model="form\.cargoNature"/)
   assert.match(opening, /packageTypeChoiceOptions/)
   assert.match(opening, /cargoNatureChoiceOptions/)
   assert.match(opening, /<DhSelect label="Modalidad de transporte"/)
   assert.match(opening, /<DhSelect label="Tipo de embarque"/)
   assert.match(opening, /<DhCard v-show="activeStep === 1" title="Modalidad y embarque"/)
-  assert.match(opening, /mt-6 space-y-5/)
+  assert.match(opening, /mt-4 space-y-4/)
 })
 
 test('eligible operational contacts are selected by default but can be deselected', () => {

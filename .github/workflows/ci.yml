@@ -52,6 +52,8 @@ jobs:
         run: pnpm run test:email-mobile-i18n
       - name: Operations team catalog, i18n and dual validation regressions
         run: pnpm run test:operations
+      - name: Aperturas Bento and server checklist regression
+        run: node --test tests/operationsApertureBento3180.test.mjs tests/operationsOpeningPolish406.test.mjs tests/operationsOpeningValidation20261125.test.mjs
       - name: Operations document ownership and itinerary regression
         run: node --experimental-strip-types --test tests/operationsOperationalDocumentRows.test.mjs tests/operationsItineraryPresentation.test.mjs
       - name: CRM division contact filtering regression
