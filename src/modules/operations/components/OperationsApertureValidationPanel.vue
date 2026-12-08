@@ -41,10 +41,11 @@ async function load() {
     const [next, fields] = await Promise.all([operationsApi.validations(props.caseId), operationsApi.openingCompleteness(props.caseId)])
     if (sequence === current) { pair.value = next; completeness.value = fields }
   } catch (cause) {
-    if (sequence === current) error.value = cause instanceof Error ? cause.message : 'No se pudo obtener la validación.'
+    if (sequence === current) { pair.value = null; completeness.value = null; error.value = cause instanceof Error ? cause.message : 'No se pudo obtener la validación.' }
   }
 }
-watch(() => [props.caseId, props.version, auth.userId], () => { pair.value = null; completeness.value = null; void load() }, { immediate: true })
+watch([() => props.caseId, () => auth.userId], () => { pair.value = null; completeness.value = null; comment.value = ''; void load() }, { immediate: true })
+watch(() => props.version, () => { void load() })
 async function assign() {
   if (!canAssign.value || busy.value) return
   busy.value = true
