@@ -1,3 +1,7 @@
+## [3.20.1] - 2026-12-08
+
+- Origen marítimo FCL: tarjetas DH independientes en lectura y edición, distribución Bento por fases con booking, itinerario, cutoffs, mercancía, equipos, peso y participantes; conserva checklist lateral, autoguardado y permisos. Sin cambios de API.
+
 ## [3.20.0] - 2026-12-08
 
 - Candidato parcial Origen: cuadrícula Bento con checklist único lateral sticky, transferencia al final y campos compartidos de solicitud de booking y cutoffs SI, VGM y CY. Conserva permisos, autoguardado y realtime existentes.
