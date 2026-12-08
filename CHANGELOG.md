@@ -1,3 +1,7 @@
+## [3.20.0] - 2026-12-08
+
+- Candidato parcial Origen: cuadrícula Bento con checklist único lateral sticky, transferencia al final y campos compartidos de solicitud de booking y cutoffs SI, VGM y CY. Conserva permisos, autoguardado y realtime existentes.
+
 ## [3.19.3] - 2026-12-08
 
 - Aperturas: completa y reabre actividades manuales persistidas desde el círculo DH del checklist lateral, con autorización de etapa, concurrencia, actualización realtime y sin modificar la validación de campos ni la aprobación formal.

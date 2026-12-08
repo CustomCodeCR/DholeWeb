@@ -75,3 +75,14 @@ test('live Origin applicability, conversions and rebase preserve pending edits',
   assert.equal(originVolumeEquivalence('','CBM'),null)
   assert.deepEqual(rebaseOriginFields({etd:'server',eta:'saved'},{etd:'sent',eta:'sent'},{etd:'sent',eta:'new edit'}),{etd:'server',eta:'new edit'})
 })
+
+test('FCL booking request and cutoff facts share canonical fields with explicit offsets', () => {
+  const raw = {bookingRequestedDate:'2026-12-08',cutoffSiAt:'2026-12-10T14:00+08:00'}
+  const baseline = hydrateSharedOriginDetails(raw)
+  const draft = hydrateSharedOriginDetails(raw)
+  draft.values.siSentAt = '2026-12-10T12:00+08:00'
+  assert.deepEqual(buildOriginDetailsPatch(draft,baseline,fields('FCL'),true),{siSentAt:'2026-12-10T12:00+08:00'})
+  assert.ok(!fields('LCL').some(f=>f.key==='cutoffSiAt'))
+  draft.values.siSentAt='2026-12-10T12:00'
+  assert.throws(()=>buildOriginDetailsPatch(draft,baseline,fields('FCL'),true))
+})
