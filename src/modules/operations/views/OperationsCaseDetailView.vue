@@ -770,6 +770,11 @@ const originRouteFields = computed(() => [
   ...(originCarrierApplicable(originRouteBase.value, originDetailsBase.value.values.consolidationType) ? [{ label: 'Naviera vigente', value: openingField('carrierReference', openingData.value) }] : []),
   ...(originRouteBase.value.transportType === 'AIR' ? [{ label: 'Aerolínea', value: originRouteBase.value.airline }] : []),
   { label: 'Agente vigente', value: openingField('agentReference', openingData.value) },
+  ...(record.value?.modalityCode === 'FTL' ? [
+    { label: 'Transportista registrado', value: openingField('roadCarrierReference', openingData.value) },
+    { label: 'Lugar de carga', value: openingField('pickupAddress', openingData.value) },
+    { label: 'Lugar de entrega', value: openingField('destinationAddress', openingData.value) },
+  ] : []),
   ...(record.value?.modalityCode === 'LCL' ? [{ label: 'WHS vigente', value: openingField('whsName', openingData.value) }] : []),
 ])
 const draftTransitLabel = computed(() => {
@@ -2319,7 +2324,7 @@ watch([caseId, () => auth.userId], () => {
 watch([selectedTab, () => record.value?.id], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && level('COORDINACION_ORIGEN') === 'EDITABLE') void loadOriginRouteCatalogs()
 }, { flush: 'post' })
-watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile], () => {
+watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originFtlProfile], () => {
   if (record.value)
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
 }, { flush: 'post' })
@@ -3253,7 +3258,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(weightDifference) }}</p></div>
             </div>
               </component>
-              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[80] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile || originFtlProfile" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[80] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Participantes del embarque · CRM</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div v-for="party in originPartyRoles" :key="party.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ party.label }}</p><p class="break-words text-sm font-semibold">{{ originPartyLabel(party.key) }}</p></div>
