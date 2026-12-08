@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.15.2] - 2026-12-08
+- Agrupa el checklist departamental por fases de trabajo con acordeones DH, progreso independiente, filtros y paginación por fase. Conserva evidencia, acciones autorizadas, tareas previstas y cumplimiento automático. Sustituye el candidato no publicado 3.15.1.
+
 ## [3.15.0] - 2026-12-07
 - Sincroniza la versión global del checklist automático de Operations. La presentación DH y el estado de cumplimiento automático existentes se conservan.
 
