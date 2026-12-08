@@ -99,8 +99,9 @@ watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.
   consolidationName.value = ''
   consolidationRows.value = []
   consolidationCatalogError.value = ''
-  const mode = record.value?.modalityCode
-  if (mode !== 'LCL' && mode !== 'LTL') { consolidationCatalogLoading.value = false; return }
+  const currentRecord = record.value
+  const mode = currentRecord?.modalityCode
+  if (!currentRecord || (mode !== 'LCL' && mode !== 'LTL')) { consolidationCatalogLoading.value = false; return }
   const data = openingData.value
   consolidationCatalogLoading.value = true
   try {
@@ -110,8 +111,8 @@ watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.
     if (data.consolidationId || data.consolidationNumber) {
       const row = rows.find(item => data.consolidationId ? item.id === data.consolidationId : item.number === data.consolidationNumber)
       if (generation === consolidationLookup) consolidationName.value = row?.name || ''
-    } else if (!data.consolidationReference && record.value.sourceQuoteOptionId) {
-      const quote = await operationsQuoteApi.detail(record.value.sourceQuoteOptionId)
+    } else if (!data.consolidationReference && currentRecord.sourceQuoteOptionId) {
+      const quote = await operationsQuoteApi.detail(currentRecord.sourceQuoteOptionId)
       if (generation === consolidationLookup) consolidationName.value = quote.consolidationReference || ''
     }
   } catch { if (generation === consolidationLookup) consolidationCatalogError.value = 'No se pudieron consultar los consolidados de Pricing.' }
