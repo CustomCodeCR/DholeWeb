@@ -3377,7 +3377,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
           <DhButton v-if="showDepartmentChecklist" class="w-full" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del departamento" @click="scrollToDepartmentChecklist" />
-          <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Otras tareas del departamento">
+          <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ task.title }}</p>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
