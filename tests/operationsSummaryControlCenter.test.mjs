@@ -18,7 +18,7 @@ test('pending tasks exclude completed and cancelled tasks', () => {
 test('compact drawer excludes operational detail and full summary retains authoritative completeness', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const drawer = read('src/modules/operations/views/OperationsCasesView.vue')
-  assert.ok(detail.indexOf('title="Información logística"') < detail.indexOf('title="Datos de apertura"'))
+  assert.ok(detail.includes('title="Información logística"') && detail.includes('title="Datos de apertura"'))
   assert.ok(detail.indexOf('title="Información comercial / QUO"') < detail.indexOf('title="Validación de apertura"'))
   assert.match(detail, /fieldAliases/)
   assert.match(detail, /operationsApi\.openingCompleteness\(detail\.id\)/)
@@ -171,11 +171,11 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
 test('summary bento is compact with a sticky team-scoped checklist and direct drill-downs', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Información logística','Origen','Tránsito','Destino','Responsables']
+  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Origen','Tránsito','Destino','Responsables']
   const positions = cards.map(title => summary.indexOf('title="' + title + '"'))
   assert.ok(positions.every((position,index) => position >= 0 && (index === 0 || position > positions[index - 1])))
   assert.match(summary, /data-operations-summary-bento/)
-  assert.match(summary, /2xl:grid-cols-12/)
+  assert.match(summary, /xl:grid-cols-12/)
   assert.match(detail, /xl:sticky xl:top-4/)
   assert.match(detail, /selectedTab === 'RESUMEN' \? 'section' : 'details'/)
   assert.doesNotMatch(summary, /<details\b/)
@@ -185,4 +185,15 @@ test('summary bento is compact with a sticky team-scoped checklist and direct dr
   assert.match(summary, /:events="audit" :users="actors"/)
   const panel = read('src/modules/operations/components/OperationsApertureValidationPanel.vue')
   assert.match(panel, /:disabled="!readyToApprove"/)
+})
+
+test('approved reference uses compact 7/5 and 4/4/4 grid with no extra logistics row', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const grid = detail.slice(detail.indexOf('data-operations-summary-bento'),detail.indexOf('<DhModal :open="summaryDetail !== null"'))
+  assert.match(grid,/xl:col-span-7/)
+  assert.match(grid,/xl:col-span-5/)
+  assert.equal((grid.match(/xl:col-span-4/g)||[]).length,3)
+  assert.doesNotMatch(grid,/title="Información logística"/)
+  assert.match(grid,/pathLength="100"/)
+  assert.match(detail,/Checklist del equipo actual/)
 })
