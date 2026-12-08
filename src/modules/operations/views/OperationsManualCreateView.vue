@@ -1572,23 +1572,6 @@ async function addOpeningService() {
     registeredServicesError.value = cause instanceof Error ? cause.message : 'No fue posible agregar el servicio.'
   } finally { addingOpeningService.value = false }
 }
-// Reuse the authenticated Operations SignalR subscription. Refresh projections only;
- // never overwrite an unsaved opening or silently advance its concurrency token.
-useOperationsCaseRealtime(editingId, async (id, reason) => {
-  if (editingId.value !== id) return
-  if (reason === 'revoked') {
-    canEdit.value = false
-    completeness.value = null
-    lastApertureChecklist.value = []
-    registeredServiceLines.value = []
-    registeredServicesReady.value = false
-    error.value = 'El acceso a esta apertura cambió. Regresa al listado de trámites.'
-    return
-  }
-  if (!editReady.value || !canEdit.value) return
-  retryCompleteness.value++
-  if (!addingOpeningService.value) await loadRegisteredOpeningServices()
-})
 watch(existingEditFingerprint, () => {
   manualSaveMessage.value = ''
   scheduleExistingEdit()
@@ -1735,6 +1718,23 @@ watch(selectedPol, id => { const label = lookupLabel('pol', id); if (label) form
 watch(selectedPoe, id => { const label = lookupLabel('poe', id); if (label) form.value.poe = label })
 watch(selectedPod, id => { const label = lookupLabel('pod', id); if (label) form.value.pod = label })
 watch(selectedWarehouse, id => { const label = lookupLabel('warehouses', id); if (label) { form.value.whsName = label; form.value.warehouseId = id; form.value.warehouseAddress = String(catalogMetadata(warehouse.value).address || catalogMetadata(warehouse.value).fullAddress || '') } })
+// Reuse the authenticated Operations SignalR subscription. Refresh projections only;
+ // never overwrite an unsaved opening or silently advance its concurrency token.
+useOperationsCaseRealtime(editingId, async (id, reason) => {
+  if (editingId.value !== id) return
+  if (reason === 'revoked') {
+    canEdit.value = false
+    completeness.value = null
+    lastApertureChecklist.value = []
+    registeredServiceLines.value = []
+    registeredServicesReady.value = false
+    error.value = 'El acceso a esta apertura cambió. Regresa al listado de trámites.'
+    return
+  }
+  if (!editReady.value || !canEdit.value) return
+  retryCompleteness.value++
+  if (!addingOpeningService.value) await loadRegisteredOpeningServices()
+})
 onMounted(async () => {
   await Promise.all([loadContext(), loadPricingCatalogs()])
   if (!editingId.value) {
