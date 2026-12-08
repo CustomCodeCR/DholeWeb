@@ -125,3 +125,10 @@ test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
   assert.match(view, /v-if="originMaritimeBento" title="Booking y Shipping Order"/)
   assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
+
+
+test('FTL has its own protected document types, sharing the upload guard', () => {
+  assert.match(view, /const originDocumentTypes = computed\(\(\) => originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes\)/)
+  for (const type of ['ROAD_WAYBILL','CARTA_PORTE','COMMERCIAL_INVOICE','PACKING_LIST','BORDER_TRANSIT_DOCUMENT','PROOF_OF_DELIVERY']) assert.ok(view.includes("code: '" + type + "'"))
+  assert.match(view, /currentStage && \(originMaritimeProfile \|\| originFtlProfile\)" title="Documentos de embarque"/)
+})

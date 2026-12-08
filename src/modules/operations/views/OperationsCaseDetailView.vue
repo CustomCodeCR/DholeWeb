@@ -1682,7 +1682,7 @@ const documentTypeLabels: Record<string, string> = {
   CUSTOMS_DECLARATION: 'Declaración aduanera', DELIVERY_ORDER: 'Orden de entrega',
   ARRIVAL_NOTICE: 'Aviso de llegada', PRE_ALERT: 'Prealerta', PROOF_OF_DELIVERY: 'Comprobante de entrega',
   INSURANCE_CERTIFICATE: 'Certificado de seguro', TRANSPORT_INSTRUCTIONS: 'Instrucciones de transporte',
-  CARGO_MANIFEST: 'Manifiesto de carga', OTHER: 'Otro documento',
+  CARGO_MANIFEST: 'Manifiesto de carga', ROAD_WAYBILL: 'Conocimiento de transporte terrestre', CARTA_PORTE: 'Carta porte', BORDER_TRANSIT_DOCUMENT: 'Documento de tránsito fronterizo', OTHER: 'Otro documento',
 }
 const documentSecurityOwners = computed(() => protectedDocuments.value?.uploadOwners || [])
 const documentOwnerOptions = computed(() => (protectedDocuments.value?.documentDepartments || []).map(code => ({ value: code, label: operationalDepartmentLabel(code) })))
@@ -1691,12 +1691,21 @@ const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTy
 })))
 const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
   protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
-const originDocumentTypes = [
+const originMaritimeDocumentTypes = [
   { code: 'SHIPPING_ORDER', label: 'Shipping Order' },
   { code: 'BOOKING', label: 'Documento de booking' },
   { code: 'HBL', label: 'HBL' },
   { code: 'MBL', label: 'MBL' },
 ] as const
+const originRoadDocumentTypes = [
+  { code: 'ROAD_WAYBILL', label: 'Conocimiento de transporte terrestre' },
+  { code: 'CARTA_PORTE', label: 'Carta porte (si aplica)' },
+  { code: 'COMMERCIAL_INVOICE', label: 'Factura comercial' },
+  { code: 'PACKING_LIST', label: 'Lista de empaque' },
+  { code: 'BORDER_TRANSIT_DOCUMENT', label: 'Documentos de tránsito fronterizo (si aplica)' },
+  { code: 'PROOF_OF_DELIVERY', label: 'Comprobante de entrega (si aplica)' },
+] as const
+const originDocumentTypes = computed(() => originFtlProfile.value ? originRoadDocumentTypes : originMaritimeDocumentTypes)
 function hasOriginDocument(type: string) {
   return protectedDocuments.value?.caseId === caseId.value && protectedDocuments.value.enabled &&
     protectedDocuments.value.items.some(doc => doc.departmentCode === 'COORDINACION_ORIGEN' &&
@@ -3472,7 +3481,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && originMaritimeProfile" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originMaritimeProfile || originFtlProfile)" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
             <div v-if="protectedDocuments?.enabled" class="space-y-2">
               <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
                 <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
