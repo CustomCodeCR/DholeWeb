@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -66,10 +66,10 @@ test('summary prioritizes real stages and pending tasks while retaining expandab
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.ok(summary.indexOf('Progreso del trámite') < summary.indexOf('title="Información logística"'))
-  assert.ok(summary.indexOf('title="Pendientes operativos"') < summary.indexOf('Historial de anotaciones internas'))
-  assert.match(summary, /pendingSummaryTasks\.slice\(0,5\)/)
+  assert.ok(summary.indexOf('title="Checklist operativo"') < summary.indexOf('Historial de anotaciones internas'))
+  assert.match(summary, /summaryChecklistGroups/)
   assert.match(summary, /summarySteps/)
-  assert.match(summary, /Ver checklist completo/)
+  assert.match(summary, /Ver checklist de Aperturas/)
   assert.match(summary, /<details/)
   assert.match(summary, /operations\.audit\.read/)
 })
@@ -92,10 +92,10 @@ test('visual summary connects the route and uses compact audit presentation', ()
 test('consolidated summary uses server totals and remains a read-only checklist projection', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  assert.match(summary, /summaryChecklist\.departments|summaryChecklist\?\.departments/)
+  assert.match(summary, /summaryChecklistGroups/)
   assert.match(summary, /summaryChecklist\.pending/)
   assert.doesNotMatch(summary, /label="Crear actividad"/)
-  assert.match(summary, /summaryTaskCurrentPage/)
+  assert.match(summary, /group\.pageSize/)
   assert.equal(summaryDepartmentState('NOT_APPLICABLE'),'No aplica')
   const row = {id:'1',caseStageId:'leg1',ruleCode:'TRACK'}
   assert.equal(summaryTaskIdentity(row),summaryTaskIdentity({...row,id:'2'}))
@@ -109,4 +109,25 @@ test('next milestone is dated, pending and not already fulfilled', () => {
   ]
   assert.equal(nextSummaryMilestone(rows)?.title,'next')
   assert.equal(nextSummaryMilestone([]),undefined)
+})
+
+test('summary resolves the real operation direction, multiple addresses and territorial groups', () => {
+  assert.equal(summaryOperationLabel({provenance:'CLIENT',operationDirection:'IMPORT'}),'Importación')
+  assert.equal(summaryOperationLabel({provenance:'Export'}),'Exportación')
+  assert.equal(summaryOperationLabel({provenance:'CLIENT'}),'')
+  assert.equal(summaryLocationLabels([{address:'A'},{address:'B'},{address:'A'}],'old'),'A · B')
+  assert.equal(summaryLocationLabels([], 'old'),'old')
+  assert.equal(summaryGroupCode('DESTINO_PA'),'PANAMA')
+  assert.equal(summaryGroupCode('DESTINO_GT'),'REGIONAL')
+  assert.equal(summaryDepartmentState('UNCONFIGURED'),'Sin checklist configurado')
+})
+test('full-width grouped checklist and independent logistics/document sections preserve the canonical records', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
+  for (const title of ['Información general','Información comercial','Asignación operativa','Información logística','Checklist operativo','Documentación del expediente']) assert.ok(summary.includes('title="'+title+'"'),title)
+  assert.match(summary,/summaryDetailSections/)
+  assert.match(summary,/summaryChecklistGroups/)
+  assert.match(summary,/summaryPages\[group.departmentCode\]/)
+  assert.match(summary,/linkedCaseDocuments\.slice/)
+  assert.doesNotMatch(summary,/title="Datos del embarque"/)
 })
