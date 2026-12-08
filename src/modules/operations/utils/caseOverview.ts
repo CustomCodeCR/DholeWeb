@@ -139,3 +139,29 @@ export function summaryLocationLabels(points: unknown, fallback: unknown): strin
     typeof point.address === 'string' && point.address.trim() ? [point.address.trim()] : []) : []
   return [...new Set(addresses)].join(' · ') || (typeof fallback === 'string' ? fallback.trim() : '')
 }
+
+/** Never choose a team solely because it shares a department code. */
+export function assignedChecklistTeams<T extends {id:string;departmentCode:string;canFollow:boolean;stageIds:readonly string[]}>(
+  stages: readonly {id:string;departmentCode:string;status:string;teamId:string|null}[], teams:readonly T[], tab:string, currentTeamId:string|null): T[] {
+  if (tab === 'RESUMEN') return teams.filter(team => team.canFollow && team.id === currentTeamId &&
+    stages.some(stage => stage.teamId === team.id && stage.status !== 'SKIPPED'))
+  const stageIds = new Set(stages.filter(stage => stage.status !== 'SKIPPED' && (tab === 'DESTINO'
+    ? ['PANAMA','COSTA_RICA','REGIONAL','DESTINO'].includes(summaryGroupCode(stage.departmentCode))
+    : stage.departmentCode === tab)).map(stage => stage.id))
+  return teams.filter(team => team.canFollow && stages.some(stage => stageIds.has(stage.id) && stage.teamId === team.id && team.stageIds.includes(stage.id)))
+}
+/** Explicit ownership wins after reassignment; no cross-team or skipped activities. */
+export function scopedChecklistTasks<T extends {id:string;caseStageId:string|null;ownerTeamId?:string|null;ruleCode:string|null;status:string;completedAtUtc:string|null}>(
+  tasks:readonly T[], stages:readonly {id:string;status:string}[], team?:{id:string;stageIds:readonly string[];canFollow:boolean}):T[] {
+  if (!team?.canFollow) return []
+  const skipped = new Set(stages.filter(stage => stage.status === 'SKIPPED').map(stage => stage.id))
+  const unique = new Map<string,T>()
+  for (const task of tasks) {
+    if (['CANCELLED','SKIPPED'].includes(task.status) || task.caseStageId && skipped.has(task.caseStageId)) continue
+    if (task.ownerTeamId ? task.ownerTeamId !== team.id : !task.caseStageId || !team.stageIds.includes(task.caseStageId)) continue
+    const key = summaryTaskIdentity(task)
+    const old = unique.get(key)
+    if (!old || (isPendingOperationsTask(old) && !isPendingOperationsTask(task))) unique.set(key,task)
+  }
+  return [...unique.values()]
+}
