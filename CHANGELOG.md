@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.16.0] - 2026-12-08
+
+- Resumen IDTRA consolidado por departamento, indicadores globales del servicio, hitos, itinerario, alertas y documentos autorizados, sin crear tareas desde Resumen.
+
 ## [3.15.2] - 2026-12-08
 - Agrupa el checklist departamental por fases de trabajo con acordeones DH, progreso independiente, filtros y paginación por fase. Conserva evidencia, acciones autorizadas, tareas previstas y cumplimiento automático. Sustituye el candidato no publicado 3.15.1.
 
