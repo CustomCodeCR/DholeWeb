@@ -166,3 +166,14 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
   assert.equal(summaryRoutePoints('MULTIMODAL',{pol:'Shanghai',poe:'Balboa',pod:'San José'}).length,3)
   assert.equal(summaryRoutePoints('ROAD',{pol:'Managua',poe:'Peñas Blancas',pod:'San José'}).length,3)
 })
+
+
+test('summary uses DH secondary tabs and one responsive team checklist', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.ok(detail.includes('DhTabs v-model="summarySection"'))
+  for (const tab of ['OVERVIEW','SHIPMENT','ACTIVITY','DOCUMENTS','CONTROL']) assert.ok(detail.includes("summarySection === '" + tab + "'"),tab)
+  assert.ok(detail.includes('2xl:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]'))
+  assert.ok(!detail.includes('>Datos de apertura y trazabilidad</span>'))
+  assert.equal(detail.split('<DhCard v-if="showDepartmentChecklist"').length,2)
+  assert.ok(detail.includes('v-if="checklistTeam && (departmentChecklistProgress.total || departmentChecklistPlanned.length)"'))
+})

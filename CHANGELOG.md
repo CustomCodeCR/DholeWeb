@@ -1,3 +1,7 @@
+## [3.18.0] - 2026-12-08
+
+- Resumen operativo con navegación secundaria DH por vista general, embarque, actividad, documentos y control; checklist único por equipo en columna lateral responsive, indicadores compactos y sin filtros vacíos cuando no hay equipo o actividades.
+
 ## [3.17.1] - 2026-12-08
 
 - Ruta directa terrestre y aérea sin POD ficticio; se conservan los tres puntos cuando corresponden a un trayecto registrado.
