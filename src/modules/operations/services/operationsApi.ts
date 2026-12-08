@@ -427,7 +427,7 @@ export const operationsApi = {
   collaborationTask: (id: string, body: { requestId: string; teamId?: string; stageId?: string; title: string; details: string; automaticTrigger?:string|null }) => request<unknown>(collaborationPath(id) + '/tasks', 'POST', body),
   editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string; automaticTrigger?:string|null }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
   cancelCollaborationTask: (id: string, taskId: string, version: number) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/' + version, 'DELETE'),
-  completeCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; completed: boolean }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/completion', 'POST', body),
+  completeCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; completed: boolean; evidence?: string; eventDate?: string }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/completion', 'POST', body),
   idtraSequence: () => request<{ nextNumber: number }>('/api/operations/idtra-sequence'),
   configureIdtraSequence: (nextNumber: number, expectedNextNumber: number, reason: string) =>
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),

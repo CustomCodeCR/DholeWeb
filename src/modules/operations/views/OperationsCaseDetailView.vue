@@ -310,7 +310,14 @@ const openInstructions = computed(() => (collaboration.value?.instructions || []
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
 const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!taskTeam(task)?.canManage && task.status === 'PENDING'
+const ftlEvidenceRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
+const ftlAutomaticRules = ['ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','ORIGIN_DEPARTURE']
+const ftlChecklistEvidenceTarget = ref<CollaborationTask | null>(null)
+const ftlChecklistEvidence = ref('')
+const ftlChecklistEventDate = ref('')
+const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
+  if (originFtlProfile.value && task.status !== 'COMPLETED' && ftlAutomaticRules.includes(task.ruleCode || '')) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !team?.canFollow || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
   if (team.canManage) return true
@@ -324,6 +331,7 @@ function resetCollaborationForms() {
   noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
   taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
+  ftlChecklistEvidenceTarget.value = null; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
 }
 watch(caseId, () => { collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms() })
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
@@ -410,7 +418,20 @@ function cancelTask() {
 }
 function completeTask(task: CollaborationTask) {
   if (!canCompleteTask(task) || collaborationBusy.value) return
+  if (task.status !== 'COMPLETED' && ftlEvidenceRules.includes(task.ruleCode || '')) {
+    ftlChecklistEvidenceTarget.value = task; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
+    return
+  }
   return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}))
+}
+function saveFtlChecklistEvidence() {
+  const target = ftlChecklistEvidenceTarget.value
+  if (!target || !canCompleteTask(target) || !ftlChecklistEvidence.value.trim() ||
+      (ftlEvidenceNeedsDate.value && !ftlChecklistEventDate.value)) return
+  return collaborationAction(id => operationsApi.completeCollaborationTask(id,target.id,{
+    expectedVersion:target.version, completed:true, evidence:ftlChecklistEvidence.value.trim(),
+    eventDate:ftlEvidenceNeedsDate.value ? ftlChecklistEventDate.value : undefined,
+  }), () => { ftlChecklistEvidenceTarget.value = null })
 }
 const quoteSearch = ref('')
 const quoteCandidates = ref<OperationsQuoteSummary[]>([])
@@ -2466,6 +2487,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
       <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskTeamId || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
     </DhModal>
+    <DhModal :open="!!ftlChecklistEvidenceTarget" :title="ftlChecklistEvidenceTarget?.title || 'Registrar evidencia'" @close="!collaborationBusy && (ftlChecklistEvidenceTarget = null)">
+      <div class="space-y-3">
+        <DhInput v-if="ftlEvidenceNeedsDate" v-model="ftlChecklistEventDate" type="date" label="Fecha real del evento" />
+        <DhTextarea v-model="ftlChecklistEvidence" label="Resultado, referencia de evidencia y observaciones" :rows="4" />
+        <p v-if="ftlChecklistEvidenceTarget?.ruleCode === 'TRANSIT_2027_TER_10'" class="text-sm text-[var(--dh-text-muted)]">Indique cada cruce, su fecha, resultado e incidencias; no registre cruces futuros como realizados.</p>
+      </div>
+      <template #footer>
+        <DhButton variant="secondary" :disabled="collaborationBusy" @click="ftlChecklistEvidenceTarget = null">Cancelar</DhButton>
+        <DhButton :disabled="collaborationBusy || !ftlChecklistEvidence.trim() || (ftlEvidenceNeedsDate && !ftlChecklistEventDate)" @click="saveFtlChecklistEvidence">Confirmar evidencia</DhButton>
+      </template>
+    </DhModal>
     <DhModal :open="!!cancellationTarget" title="Eliminar actividad" @close="!collaborationBusy && (cancellationTarget = null)">
       <p class="text-sm">Se retirará del checklist aplicable y se conservará el historial de auditoría. ¿Desea continuar?</p>
       <template #footer><DhButton :loading="collaborationBusy" label="Eliminar actividad" @click="cancelTask" /></template>
@@ -3608,7 +3640,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <Check v-if="row.task.status === 'COMPLETED'" class="h-3.5 w-3.5" />
                     </span>
                   </DhButton>
-                  <span v-else class="flex h-9 w-9 shrink-0 items-center justify-center" :title="row.planned ? 'Actividad prevista' : 'Solo lectura'">
+                  <span v-else class="flex h-9 w-9 shrink-0 items-center justify-center" :title="row.planned ? 'Actividad prevista' : originFtlProfile && row.task && ftlAutomaticRules.includes(row.task.ruleCode || '') ? 'Se completa con los datos del expediente' : 'Solo lectura'">
                     <span class="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--dh-border)]" :class="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
                       <LockKeyhole v-if="row.planned" class="h-3 w-3 text-[var(--dh-text-muted)]" />
                       <Check v-else-if="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
@@ -3617,6 +3649,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div class="min-w-0 flex-1">
                     <p class="break-words text-sm font-semibold" :title="selectedTab === 'RESUMEN' ? row.task?.details || undefined : undefined" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
                     <template v-if="row.task">
+                      <p v-if="originFtlProfile && isPendingOperationsTask(row.task) && ftlAutomaticRules.includes(row.task.ruleCode || '')" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
                       <p v-if="selectedTab !== 'RESUMEN' && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="selectedTab !== 'RESUMEN' && row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
                     </template>
