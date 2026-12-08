@@ -768,10 +768,19 @@ const originFtlBento = computed(() => selectedTab.value === 'COORDINACION_ORIGEN
 const originLtlProfile = computed(() => record.value?.modalityCode === 'LTL' && originRouteBase.value.transportType === 'ROAD')
 const originRoadProfile = computed(() => originFtlProfile.value || originLtlProfile.value)
 const originLtlBento = computed(() => selectedTab.value === 'COORDINACION_ORIGEN' && originLtlProfile.value)
-const originBento = computed(() => originMaritimeBento.value || originFtlBento.value || originLtlBento.value)
+const originAirProfile = computed(() => ['AIR','AIRCONSOL'].includes(record.value?.modalityCode || '') && originRouteBase.value.transportType === 'AIR')
+const originAirBento = computed(() => selectedTab.value === 'COORDINACION_ORIGEN' && originAirProfile.value)
+const originBento = computed(() => originMaritimeBento.value || originFtlBento.value || originLtlBento.value || originAirBento.value)
 const originLclBento = computed(() => originMaritimeBento.value && record.value?.modalityCode === 'LCL')
 function originMaritimeGroupClass(title: string) {
   const layout: Record<string, string> = {
+    'Preparación y reserva aérea': 'order-[10] 2xl:col-span-1',
+    'Recolección y recepción aérea': 'order-[11] 2xl:col-span-1',
+    'Mercancía y dimensiones': 'order-[12] 2xl:col-span-1',
+    'Peso cobrable aéreo': 'order-[16] 2xl:col-span-1',
+    'Vuelo y conexiones': 'order-[31] 2xl:col-span-1',
+    'Cutoffs y entrega a terminal aérea': 'order-[40] 2xl:col-span-2',
+    'Guías aéreas': 'order-[45] 2xl:col-span-1',
     'Preparación y reserva terrestre': 'order-[10] 2xl:col-span-1',
     'Recolección LTL': 'order-[11] 2xl:col-span-1',
     'Consolidación LTL': 'order-[17] 2xl:col-span-2',
@@ -892,7 +901,7 @@ let originRealtimePending = false
 let originPartialSnapshot = false
 const originDetailsDraft = ref(hydrateOriginDetails(null))
 const originDetailsBase = ref(hydrateOriginDetails(null))
-const originGroups = computed(() => (originMaritimeProfile.value || originRoadProfile.value) ? originFieldGroups(record.value?.modalityCode || '',
+const originGroups = computed(() => (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) ? originFieldGroups(record.value?.modalityCode || '',
   originProfileCurrent.value?.profile.fields.some(f => f.code === 'gcf') === true,
   originProfileCurrent.value?.profile.isUnitedStates === true) : [])
 type OriginPartyOption = { value: string; label: string }
@@ -938,10 +947,10 @@ function setOriginParty(key: OriginPartyKey, index: number, value: string) {
   else values.splice(index, 1)
   originDetailsDraft.value.parties[key] = values.filter(Boolean).slice(0, key === 'shippers' ? 25 : 1)
 }
-type OriginCatalogKey = 'whs' | 'carrier' | 'roadCarrier'
-const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>({ whs: [], carrier: [], roadCarrier: [] })
-const originCatalogError = ref<Record<OriginCatalogKey, string>>({ whs: '', carrier: '', roadCarrier: '' })
-const originCatalogBusy = ref<Record<OriginCatalogKey, boolean>>({ whs: false, carrier: false, roadCarrier: false })
+type OriginCatalogKey = 'whs' | 'carrier' | 'roadCarrier' | 'airlineId' | 'airConnectionAirport'
+const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>({ whs: [], carrier: [], roadCarrier: [], airlineId: [], airConnectionAirport: [] })
+const originCatalogError = ref<Record<OriginCatalogKey, string>>({ whs: '', carrier: '', roadCarrier: '', airlineId: '', airConnectionAirport: '' })
+const originCatalogBusy = ref<Record<OriginCatalogKey, boolean>>({ whs: false, carrier: false, roadCarrier: false, airlineId: false, airConnectionAirport: false })
 let originCatalogSequence = 0
 const originConsolidationTypeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Propio', value: 'OWN' }, { label: 'Coloader / de terceros', value: 'EXTERNAL' }]
 async function loadOriginCatalogs() {
@@ -951,9 +960,12 @@ async function loadOriginCatalogs() {
     whs: ['pricing-warehouses', 'warehouses', 'whs', 'fca-warehouses'],
     carrier: ['carriers'],
     roadCarrier: [],
+    airlineId: ['airlines'],
+    airConnectionAirport: ['pol'],
   }
   const keys: OriginCatalogKey[] = ['LCL', 'LTL'].includes(record.value?.modalityCode || '') ? ['whs'] : []
-  if (originRoadProfile.value) keys.push('roadCarrier')
+  if (originAirProfile.value) keys.push('whs', 'airlineId', 'airConnectionAirport')
+  else if (originRoadProfile.value) keys.push('roadCarrier')
   else if (originProfileCurrent.value?.profile.isUnitedStates) keys.push('carrier')
   await Promise.all(keys.map(async key => {
     originCatalogBusy.value[key] = true
@@ -976,7 +988,7 @@ async function loadOriginCatalogs() {
       const lists = await Promise.all(groups[key].map(catalogGroupSlug => CatalogItemsService.select({ catalogGroupSlug })))
       if (!current()) return
       const options = new Map<string, OriginPartyOption>()
-      for (const item of lists.flat()) if (item.isActive && item.id && item.value?.trim())
+      for (const item of lists.flat()) if (item.isActive && item.id && item.value?.trim() && (key !== 'airConnectionAirport' || routeItemType(item, 'pol') === 'APT'))
         options.set(item.id, { value: item.id, label: item.value })
       const selected = originDetailsDraft.value.values[key]
       if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Referencia registrada no disponible' })
@@ -1016,7 +1028,7 @@ function setOriginConsolidationType(value: string) {
   if (value === 'OWN') originDetailsDraft.value.values.externalConsolidationReference = ''
   else if (value === 'EXTERNAL') selectOriginConsolidation('')
 }
-const visibleOriginGroups = computed(() => originGroups.value.map(group => ({ ...group, fields: group.fields.filter(field => (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true')) })))
+const visibleOriginGroups = computed(() => originGroups.value.map(group => ({ ...group, fields: group.fields.filter(field => (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true')) })))
 function setManualLtlConsolidation(value: string | number) {
   originPlanning.value.consolidationReference = String(value)
   originPlanning.value.consolidationId = ''
@@ -1756,10 +1768,15 @@ const originRoadDocumentTypes = [
   { code: 'BORDER_TRANSIT_DOCUMENT', label: 'Documentos de tránsito fronterizo (si aplica)' },
   { code: 'PROOF_OF_DELIVERY', label: 'Comprobante de entrega (si aplica)' },
 ] as const
-const originDocumentTypes = computed(() => originLtlProfile.value ? [...originRoadDocumentTypes, { code: 'WAREHOUSE_RECEIPT', label: 'Warehouse receipt' }] : originFtlProfile.value ? originRoadDocumentTypes : originMaritimeDocumentTypes)
+const originAirDocumentTypes = [
+  { code: 'HAWB', label: 'HAWB' }, { code: 'MAWB', label: 'MAWB' }, { code: 'BOOKING', label: 'Confirmación de reserva' },
+  { code: 'SHIPPING_INSTRUCTIONS', label: 'Instrucciones de embarque' }, { code: 'COMMERCIAL_INVOICE', label: 'Factura comercial' },
+  { code: 'PACKING_LIST', label: 'Packing list' },
+] as const
+const originDocumentTypes = computed(() => originAirProfile.value ? [...originAirDocumentTypes, ...(originDetailsBase.value.values.dangerousGoods === 'true' ? [{code:'MSDS',label:'MSDS'}, {code:'DG_ACCEPTANCE',label:'Aceptación de mercancía peligrosa'}] : [])] : originLtlProfile.value ? [...originRoadDocumentTypes, { code: 'WAREHOUSE_RECEIPT', label: 'Warehouse receipt' }] : originFtlProfile.value ? originRoadDocumentTypes : originMaritimeDocumentTypes)
 function hasOriginDocument(type: string) {
   return protectedDocuments.value?.caseId === caseId.value && protectedDocuments.value.enabled &&
-    protectedDocuments.value.items.some(doc => doc.departmentCode === 'COORDINACION_ORIGEN' &&
+    protectedDocuments.value.items.some(doc => (doc.departmentCode === 'COORDINACION_ORIGEN' || originAirProfile.value) &&
       (doc.documentTypeCode === type || (type === 'SHIPPING_ORDER' && doc.documentTypeCode === 'GENERATED_SHIPPING_ORDER')) &&
       doc.status !== 'REJECTED' && doc.versions.some(version => version.reviewStatus !== 'REJECTED'))
 }
@@ -2384,12 +2401,12 @@ watch([caseId, () => auth.userId], () => {
 watch([selectedTab, () => record.value?.id], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && level('COORDINACION_ORIGEN') === 'EDITABLE') void loadOriginRouteCatalogs()
 }, { flush: 'post' })
-watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originRoadProfile], () => {
+watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originRoadProfile, originAirProfile], () => {
   if (record.value)
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
 }, { flush: 'post' })
-watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originRoadProfile, () => originRouteDraft.value.pol, () => originRouteDraft.value.poe, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
-  if (selectedTab.value === 'COORDINACION_ORIGEN' && (originMaritimeProfile.value || originRoadProfile.value) && record.value) void loadOriginCatalogs()
+watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originRoadProfile, originAirProfile, () => originRouteDraft.value.pol, () => originRouteDraft.value.poe, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) && record.value) void loadOriginCatalogs()
 }, { flush: 'post' })
 // Debounced autosave uses the same versioned mutation, not a second endpoint.
 function queueOriginAutosave() {
@@ -3175,12 +3192,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-else variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
             </template>
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
+              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
               <DhSelect v-model="originRouteDraft.incoterm" label="Incoterm" :options="originIncotermOptions" searchable />
               <DhSelect :model-value="originRouteDraft.transportType" label="Transporte" :options="originTransportOptions" @update:model-value="selectOriginTransport(String($event))" />
               <DhSelect v-model="originRouteDraft.shipmentType" label="Tipo de embarque" :options="originShipmentOptions(originRouteDraft.transportType)" />
               <DhSelect v-if="originCarrierVisible" v-model="originRouteDraft.carrier" label="Naviera" searchable :options="originProviderOptions('carrier')" :disabled="originRouteLoading" />
-              <DhInput v-if="originRouteDraft.transportType === 'AIR'" v-model="originRouteDraft.airline" label="Aerolínea" :maxlength="250" />
+              <DhInput v-if="originRouteDraft.transportType === 'AIR' && !originAirProfile" v-model="originRouteDraft.airline" label="Aerolínea" :maxlength="250" />
               <DhSelect v-model="originRouteDraft.agent" label="Agente" searchable :options="originProviderOptions('agent')" :disabled="originRouteLoading" />
               <template v-if="originLtlProfile">
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
@@ -3216,7 +3233,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Fecha de confirmación de booking" />
                 </div>
               </component>
-              <template v-if="originMaritimeProfile || originRoadProfile">
+              <template v-if="originMaritimeProfile || originRoadProfile || originAirProfile">
                 <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { title: group.title, padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                   <h3 v-if="!originBento" class="text-sm font-bold">{{ group.title }}</h3>
                   <div class="grid gap-3 sm:grid-cols-2" :class="!originBento || group.title === 'Control de cutoffs' ? 'lg:grid-cols-3' : ''">
@@ -3227,7 +3244,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                         @update:model-value="field.key === 'consolidationType' ? setOriginConsolidationType(String($event)) : originDetailsDraft.values[field.key] = String($event)" />
                       <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
-                        :placeholder="['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt'].includes(field.key) ? '2026-12-10T14:00+08:00' : undefined"
+                        :placeholder="['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt'].includes(field.key) ? '2026-12-10T14:00+08:00' : undefined"
                         :min="field.type === 'number' ? 0 : undefined" :step="['packageCount','warehouseReceivedPackageCount'].includes(field.key) ? 1 : 'any'"
                         @update:model-value="originDetailsDraft.values[field.key] = $event" />
                       <div v-if="field.key === 'volumeUnit' && draftVolumeEquivalence" class="text-sm font-semibold">{{ draftVolumeEquivalence }}</div>
@@ -3279,7 +3296,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </component>
               </template>
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
-              <component :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Peso real de la mercancía', padding: 'sm', class: ((originLclBento || originLtlBento) ? 'min-w-0 order-[13]' : 'min-w-0 order-[75]') + ' 2xl:col-span-1 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+              <component :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Peso real de la mercancía', padding: 'sm', class: ((originLclBento || originLtlBento || originAirBento) ? 'min-w-0 order-[13]' : 'min-w-0 order-[75]') + ' 2xl:col-span-1 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                   <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
@@ -3325,7 +3342,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <h3 v-if="!originBento" class="text-sm font-bold">{{ group.title }}</h3>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento || group.title === 'Control de cutoffs' ? 'lg:grid-cols-3' : ''"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div></div>
               </component>
-              <component :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Peso de la mercancía', padding: 'sm', class: ((originLclBento || originLtlBento) ? 'min-w-0 order-[13]' : 'min-w-0 order-[75]') + ' 2xl:col-span-1 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Peso de la mercancía', padding: 'sm', class: ((originLclBento || originLtlBento || originAirBento) ? 'min-w-0 order-[13]' : 'min-w-0 order-[75]') + ' 2xl:col-span-1 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 class="text-sm font-bold" :class="originBento ? 'sr-only' : ''">Peso de la mercancía</h3>
             <div class="grid gap-3 sm:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
@@ -3333,7 +3350,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(weightDifference) }}</p></div>
             </div>
               </component>
-              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile || originRoadProfile" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[80] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile || originRoadProfile || originAirProfile" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[80] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Participantes del embarque · CRM</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div v-for="party in originPartyRoles" :key="party.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ party.label }}</p><p class="break-words text-sm font-semibold">{{ originPartyLabel(party.key) }}</p></div>
@@ -3547,7 +3564,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originMaritimeProfile || originRoadProfile)" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originMaritimeProfile || originRoadProfile || originAirProfile)" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
             <div v-if="protectedDocuments?.enabled" class="space-y-2">
               <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
                 <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
