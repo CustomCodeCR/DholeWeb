@@ -165,3 +165,20 @@ export function scopedChecklistTasks<T extends {id:string;caseStageId:string|nul
   }
   return [...unique.values()]
 }
+
+/** Direct road/air shipments do not acquire a fictitious third terminal. */
+export function summaryRoutePoints(transport: string, route: {pol:string;poe:string;pod:string}) {
+  const clean = (value:string) => {
+    const text = value.trim()
+    return /^(por confirmar|no aplica|sin registrar|—|-|n\/a|null|undefined)$/i.test(text) ? '' : text
+  }
+  const pol = clean(route.pol), poe = clean(route.poe), pod = clean(route.pod)
+  const air = transport === 'AIR'
+  const road = transport === 'ROAD'
+  const direct = air || road && (!pod || pod.toLowerCase() === poe.toLowerCase() || !poe)
+  if (direct) return [
+    {label:'Origen',value:pol || 'Por confirmar'},
+    {label:'Destino',value:poe || pod || 'Por confirmar'},
+  ]
+  return [{label:'POL · Salida',value:pol || 'Por confirmar'},{label:'POE · Entrada',value:poe || 'Por confirmar'},{label:'POD · Destino',value:pod || 'Por confirmar'}]
+}

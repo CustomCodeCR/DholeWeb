@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, summaryRoutePoints } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -83,7 +83,8 @@ test('visual lifecycle includes uncreated future steps without implying completi
 })
 test('visual summary connects the route and uses compact audit presentation', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /aria-label="Ruta POL, POE y POD"/)
+  assert.match(detail, /Ruta de origen a destino/)
+  assert.match(detail, /summaryRoutePoints/)
   assert.match(detail, /border-dashed/)
   assert.match(detail, /:events="audit" :users="actors"/)
   assert.match(detail, /aria-label="Etapas del trámite"/)
@@ -151,4 +152,17 @@ test('summary no longer repeats global checklist or account and trace fields', (
   assert.match(detail,/checklistTeam\?\.name/)
   assert.match(detail,/teamChecklistPlans/)
   assert.equal(detail.split('<DhCard v-if="showDepartmentChecklist"').length,2)
+})
+
+test('direct land and air routes omit inapplicable POD without inventing a destination', () => {
+  const direct = [{label:'Origen',value:'Miami'},{label:'Destino',value:'San José'}]
+  for (const transport of ['AIR','ROAD']) {
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'San José',pod:''}),direct)
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'San José',pod:'Por confirmar'}),direct)
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'San José',pod:'San José'}),direct)
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'',pod:'San José'}),direct)
+  }
+  assert.equal(summaryRoutePoints('MARITIME',{pol:'Shanghai',poe:'Balboa',pod:''}).length,3)
+  assert.equal(summaryRoutePoints('MULTIMODAL',{pol:'Shanghai',poe:'Balboa',pod:'San José'}).length,3)
+  assert.equal(summaryRoutePoints('ROAD',{pol:'Managua',poe:'Peñas Blancas',pod:'San José'}).length,3)
 })

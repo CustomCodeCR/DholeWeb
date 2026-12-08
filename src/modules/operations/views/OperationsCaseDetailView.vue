@@ -30,7 +30,7 @@ import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks } from '../utils/caseOverview'
 import { checklistPhaseGroups } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -227,7 +227,7 @@ const summaryChecklist = computed(() => collaboration.value?.caseId === caseId.v
  // other tabs only offer assigned, authorized teams of that stage.
 const checklistTeamChoice = ref('')
 const checklistTeams = computed(() => assignedChecklistTeams(
-  workspace.value?.stages || [], collaboration.value?.caseId === caseId.value ? collaboration.value.teams : [],
+  (workspace.value?.stages || []).filter(stage => selectedTab.value !== 'DESTINO' || authorizedDestinationStageIds.value.has(stage.id)), collaboration.value?.caseId === caseId.value ? collaboration.value.teams : [],
   selectedTab.value, currentResponsibility.value?.teamId || null))
 const checklistTeam = computed(() => checklistTeams.value.find(team => team.id === checklistTeamChoice.value) ||
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
@@ -721,7 +721,7 @@ const originMaritimeProfile = computed(() => supportsPersistedOriginMaritimeBook
 const originRouteFields = computed(() => [
   { label: 'POL · Salida', value: openingField('pol', openingData.value) },
   { label: 'POE · Entrada', value: openingField('poe', openingData.value) },
-  ...(originRouteBase.value.transportType !== 'AIR' ? [{ label: 'POD · Destino', value: openingField('pod', openingData.value) }] : []),
+  ...(summaryRoutePoints(originRouteBase.value.transportType, {pol:'',poe:'',pod:openingField('pod',openingData.value)}).length === 3 ? [{ label: 'POD · Destino', value: openingField('pod', openingData.value) }] : []),
   { label: 'Incoterm', value: openingField('incoterm', openingData.value) },
   { label: 'Tipo de embarque', value: openingField('shipmentType', openingData.value) || record.value?.modalityCode || '' },
   { label: 'Transporte', value: openingField('transportType', openingData.value) },
@@ -1279,12 +1279,9 @@ function responsibleName(id: string | null | undefined): string {
 const { openingDocuments, downloadDocument, documentError } = useOpeningDocuments(() => openingData.value.supportDocuments)
 const openingServices = computed(() => serviceLabels(openingData.value))
 const summarySteps = computed(() => summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status))
-const summaryRoute = computed(() => {
-  const air = originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType === 'AIR'
-  return ['POL · Salida', 'POE · Entrada', ...(air ? [] : ['POD · Destino'])].map(label => ({
-    label, value: openingSections.value.flatMap(section => section.rows).find(row => row.label === label)?.value || 'Por confirmar',
-  }))
-})
+const summaryRoute = computed(() => summaryRoutePoints(
+  originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType,
+  {pol: openingField('pol',openingData.value), poe: openingField('poe',openingData.value), pod: openingField('pod',openingData.value)}))
 const summaryMilestone = computed(() => nextSummaryMilestone(workspace.value?.milestones ?? []))
 const summarySemaphore = computed(() => !completeness.value ? 'Sin consultar' :
   isOperationsCaseOnHold(record.value?.status) ? 'En espera' :
@@ -2565,7 +2562,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </div>
         <DhCard padding="sm" title="Información logística">
           <template #header><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="flex items-center gap-2 text-base font-black"><component :is="summaryTransportIcon" class="h-5 w-5 text-[var(--dh-primary)]" /> Información del embarque</h2><div class="flex flex-wrap items-center gap-1"><DhBadge variant="neutral">{{ record.modalityCode }}</DhBadge><DhBadge v-if="openingField('transportType', openingData)" variant="neutral">{{ openingField('transportType', openingData) }}</DhBadge><DhBadge v-if="openingField('incoterm', openingData)" variant="neutral">{{ openingField('incoterm', openingData) }}</DhBadge></div></div></template>
-          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" aria-label="Ruta POL, POE y POD">
+          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" :aria-label="summaryRoute.length === 2 ? 'Ruta de origen a destino' : 'Ruta POL, POE y POD'">
             <li v-for="(point,index) in summaryRoute" :key="point.label" class="relative min-w-0 text-center">
               <span v-if="index < summaryRoute.length - 1" aria-hidden="true" class="absolute left-1/2 top-3 w-full border-t-2 border-dashed border-[var(--dh-primary)]" />
               <span class="relative mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dh-card)] text-[var(--dh-primary)]"><MapPin class="h-5 w-5" aria-hidden="true" /></span>
@@ -2577,7 +2574,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-for="field in summaryLogistics" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value }}</p></div>
           </div>
           <div v-if="openingServices.length" class="mt-3 flex flex-wrap gap-1"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
-          <p v-if="summaryOriginDeparture" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
+          <p v-if="summaryOriginDeparture && !itineraryCurrent?.transit.some(leg => leg.actualDepartureAtUtc === summaryOriginDeparture)" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
           <div class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
             <details v-for="section in summaryDetailSections" :key="section.title" class="group rounded-xl border border-[var(--dh-border)]" :open="section.title === 'Ruta, condiciones y proveedores'">
               <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><span>{{ section.title }}</span><span class="flex shrink-0 items-center gap-2 text-xs font-normal text-[var(--dh-text-muted)]">{{ section.rows.length }} campos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></span></summary>
@@ -2986,10 +2983,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <DhCard title="Destino final" subtitle="Ruta registrada en el expediente. Los servicios intermedios requieren un tramo operativo autorizado.">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div v-if="canPreviewDestination || hasAuthorizedDestination" class="min-w-0">
-              <p class="text-xs text-[var(--dh-text-muted)]">POE · Entrada</p>
-              <p class="break-words text-sm font-semibold">{{ openingField('poe', openingData) || 'Por confirmar' }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ summaryRoute[1]?.label || 'Destino' }}</p>
+              <p class="break-words text-sm font-semibold">{{ summaryRoute[1]?.value || 'Por confirmar' }}</p>
             </div>
-            <div v-if="originRouteBase.transportType !== 'AIR'" class="min-w-0">
+            <div v-if="summaryRoute.length === 3" class="min-w-0">
               <p class="text-xs text-[var(--dh-text-muted)]">POD · Destino final</p>
               <p class="break-words text-sm font-semibold">{{ openingField('pod', openingData) || 'Por confirmar' }}</p>
             </div>
