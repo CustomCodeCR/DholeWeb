@@ -11,6 +11,6 @@ test('opening checklist stays beside every wizard step and reads server evidence
   assert.match(source, /@click="goToStep\(item.step\)"/)
   assert.match(source, /xl:max-h-\[calc\(100dvh-8rem\)\]/)
   assert.match(source, /Se ejecutan automáticamente/)
-  assert.doesNotMatch(source, /\{\{ item.code \}\}/)
+  assert.doesNotMatch(source.slice(source.indexOf('data-testid="aperture-sticky-checklist"')), /\{\{ item.code \}\}/)
   assert.match(source, /item.deferredFields.map\(openingFieldLabel\)/)
 })

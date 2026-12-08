@@ -148,7 +148,8 @@ test('open WHS menu escapes the DH card clipping and stacks above sibling cards'
   assert.ok(picker.includes(':data-dh-whs-menu-open="terminalType === \'WHS\' && open && !disabled ? \'true\' : undefined"'))
   assert.match(theme, /\.dh-liquid:has\(> \[data-dh-whs-menu-open="true"\]\)\s*\{\s*overflow: visible;\s*z-index: 20;/)
   assert.match(theme, /\.dh-liquid > \[data-dh-whs-menu-open="true"\]\s*\{\s*z-index: 2;/)
-  assert.match(picker, /pricing-location-menu absolute z-\[120\]/)
+  assert.match(picker, /pricing-location-menu fixed z-\[120\]/)
+  assert.match(picker, /<Teleport to="body">/)
   assert.match(picker, /function closeSearch\(\)\s*\{\s*open.value = false/)
 })
 
