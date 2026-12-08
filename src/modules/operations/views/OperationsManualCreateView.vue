@@ -7,7 +7,7 @@ import { agentMatchesOrigin } from '@/modules/catalogs/utils/agentOriginCoverage
 import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs/utils/warehouseAgentOwnership'
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
-import { operationsApi, type OpeningCompleteness } from '../services/operationsApi'
+import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem } from '../services/operationsApi'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
 import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
@@ -1187,6 +1187,9 @@ function restoreLocalDraft(serverDraft?: Record<string, unknown>) {
     }
     if (draft.form && typeof draft.form === 'object' && !Array.isArray(draft.form)) {
       form.value = { ...form.value, ...draft.form } as typeof form.value
+      form.value.shippers = Array.isArray(form.value.shippers) ? form.value.shippers.filter(id => typeof id === 'string') : []
+      form.value.consignee = typeof form.value.consignee === 'string' ? form.value.consignee : ''
+      form.value.notify = typeof form.value.notify === 'string' ? form.value.notify : ''
       restoreDimensionValues()
       // Manual openings do not capture actual weight (Coordinación Origen owns it).
       form.value.weightValue = ''
@@ -1330,6 +1333,7 @@ function buildOpeningData() {
 }
 
 const completeness = ref<OpeningCompleteness | null>(null)
+const lastApertureChecklist = ref<ApertureChecklistItem[]>([])
 const completenessError = ref('')
 const completenessLoading = ref(false)
 const retryCompleteness = ref(0)
@@ -1350,7 +1354,10 @@ watch([previewPayload, activeStep, editingId, canEdit, retryCompleteness], () =>
   completenessTimer = setTimeout(async () => {
     try {
       const result = await operationsApi.previewOpeningCompleteness(payload.modality, account, payload.openingData, editingId.value || undefined)
-      if (sequence === completenessSequence) completeness.value = result
+      if (sequence === completenessSequence) {
+        completeness.value = result
+        lastApertureChecklist.value = result.checklist ?? []
+      }
     } catch {
       if (sequence === completenessSequence) completenessError.value = 'No se pudo consultar la validación de Operations. Revisa la información y reintenta.'
     } finally {
@@ -1358,7 +1365,8 @@ watch([previewPayload, activeStep, editingId, canEdit, retryCompleteness], () =>
     }
   }, 250)
 }, { deep: true, immediate: true })
-const apertureChecklist = computed(() => completeness.value?.checklist ?? [])
+const apertureChecklist = computed(() => completeness.value?.checklist ?? lastApertureChecklist.value)
+watch(editingId, () => { lastApertureChecklist.value = [] })
 const apertureChecklistDone = computed(() => apertureChecklist.value.filter(item => item.completionStatus === 'CONFIRMADO' || item.completionStatus === 'NO_APLICA').length)
 const apertureChecklistBlocked = computed(() => apertureChecklist.value.filter(item => item.completionStatus === 'PENDIENTE_BLOQUEANTE').length)
 const apertureChecklistPercent = computed(() => apertureChecklist.value.length ? Math.round(apertureChecklistDone.value * 100 / apertureChecklist.value.length) : 0)
@@ -1650,6 +1658,9 @@ onMounted(async () => {
       selectedClientName.value = String(parsed.clientName || '')
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         form.value = { ...form.value, ...parsed } as typeof form.value
+        form.value.shippers = Array.isArray(form.value.shippers) ? form.value.shippers.filter(id => typeof id === 'string') : []
+        form.value.consignee = typeof form.value.consignee === 'string' ? form.value.consignee : ''
+        form.value.notify = typeof form.value.notify === 'string' ? form.value.notify : ''
         restoreDimensionValues()
         if (!positive(form.value.estimatedWeightValue) && positive(parsed.quotedWeightKg)) {
           form.value.estimatedWeightValue = String(parsed.quotedWeightKg)
@@ -2019,8 +2030,8 @@ onMounted(async () => {
             :operation-type="operation || undefined" :incoterm-code="selectedIncoterm" />
         </div>
 
-        <div v-show="activeStep === 2" class="grid min-w-0 gap-4">
-          <div class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4">
+        <div v-show="activeStep === 2" class="grid min-w-0 gap-4 2xl:grid-cols-2" data-testid="aperture-cargo-bento">
+          <div class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4 2xl:col-span-2">
             <h4 class="text-base font-black">Descripción de carga y CABYS</h4>
             <div class="flex flex-wrap items-end gap-3">
               <div class="min-w-[180px] flex-1">
@@ -2037,16 +2048,16 @@ onMounted(async () => {
             </div>
             <p v-if="form.cabysCode" class="text-xs font-black">CABYS seleccionado: {{ form.cabysCode }}</p>
           </div>
-          <DhTextarea v-model="form.cargoDescription" label="Descripción de la mercancía" :rows="3" />
-          <p class="text-xs text-[var(--dh-text-muted)]">Registra las medidas estimadas. Coordinación Origen confirma el peso real y las fechas de transporte.</p>
-          <div v-if="effectiveShipment === 'LCL'" class="space-y-2">
+          <div class="2xl:col-span-2"><DhTextarea v-model="form.cargoDescription" label="Descripción de la mercancía" :rows="3" /></div>
+          <p class="text-xs text-[var(--dh-text-muted)] 2xl:col-span-2">Registra las medidas estimadas. Coordinación Origen confirma el peso real y las fechas de transporte.</p>
+          <div v-if="effectiveShipment === 'LCL'" class="space-y-2 2xl:col-span-2">
             <DhSelect searchable :model-value="selectedConsolidation?.id || form.consolidationId || ''" :options="consolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationLoading" @update:model-value="selectConsolidation" />
             <p v-if="consolidationLoading" class="text-xs text-[var(--dh-text-muted)]">Consultando consolidados…</p>
             <p v-else-if="consolidationError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationError }} <DhButton size="sm" variant="secondary" label="Reintentar" @click="loadConsolidations" /></p>
             <p v-if="!selectedConsolidation && form.consolidationReference" class="text-xs text-[var(--dh-text-muted)]">Referencia guardada: {{ form.consolidationReference }}</p>
           </div>
           <DhInput v-else-if="effectiveShipment === 'LTL'" v-model="form.consolidationReference" label="Nombre del consolidado" placeholder="Por confirmar si aún no está disponible" />
-          <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          <div class="grid gap-3 sm:grid-cols-2 2xl:col-span-2 2xl:grid-cols-3">
             <DhInput v-model="form.packageCount" label="Cantidad de bultos" type="number" :min="0" />
             <DhSelect v-model="form.packageType" label="Tipo de bulto" :options="packageTypeChoiceOptions" placeholder="Seleccione tipo de bulto" />
             <DhInput v-model="form.estimatedWeightValue" label="Peso estimado" type="number" :min="0" />
@@ -2116,7 +2127,7 @@ onMounted(async () => {
               <DhInput v-if="form.overweight" v-model="form.overweightNotes" label="Requerimientos por sobrepeso" />
             </div>
           </div>
-          <div v-if="needsEquipment" class="overflow-hidden rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)]">
+          <div v-if="needsEquipment" class="2xl:col-span-2 overflow-hidden rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)]">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dh-border)] bg-[rgb(var(--dh-primary-rgb)/0.04)] px-5 py-4">
               <div>
                 <h4 class="text-base font-black">{{ effectiveShipment === 'FTL' ? 'Distribución de furgones FTL' : 'Distribución de contenedores FCL' }}</h4>
@@ -2172,7 +2183,7 @@ onMounted(async () => {
               </div>
             </div>
           </div>
-          <DhCard title="Participantes disponibles" :icon="UsersRound" padding="sm">
+          <DhCard title="Participantes disponibles" :icon="UsersRound" padding="sm" class="2xl:col-span-2">
             <div class="grid gap-3 sm:grid-cols-2">
               <div class="space-y-2 sm:col-span-2">
                 <p class="text-xs font-semibold">Shipper (opcional)</p>
@@ -2183,7 +2194,7 @@ onMounted(async () => {
               <PricingCrmClientSelect v-model="form.notify" mode="operations" origin-party-role="notify" label="Notify" />
             </div>
           </DhCard>
-          <div class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/35 p-4 sm:p-5">
+          <div class="space-y-3 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/35 p-4 sm:p-5 2xl:col-span-2">
             <h4 class="text-base font-black">Documentos de respaldo</h4>
             <p class="text-xs text-[var(--dh-text-muted)]">Imágenes, PDF, Word y Excel quedan almacenados en Storage y asociados a esta apertura.</p>
             <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
@@ -2404,7 +2415,8 @@ onMounted(async () => {
           <p v-if="completenessLoading" class="text-xs text-[var(--dh-text-muted)]">Validando datos…</p>
           <div v-else-if="completenessError" class="space-y-2"><p class="text-xs">{{ completenessError }}</p><DhButton size="sm" variant="secondary" label="Reintentar" @click="retryCompleteness++" /></div>
           <p v-else-if="!apertureChecklist.length" class="text-xs text-[var(--dh-text-muted)]">Checklist pendiente de confirmación del servidor.</p>
-          <template v-else>
+          <template v-if="apertureChecklist.length">
+            <p v-if="completenessLoading || completenessError" class="text-xs text-[var(--dh-text-muted)]">Última validación recibida; pendiente de actualizar.</p>
             <p class="text-xs font-semibold" v-if="apertureChecklistBlocked">{{ apertureChecklistBlocked }} actividades con datos bloqueantes</p>
             <ol class="max-h-[calc(100dvh-18rem)] min-h-0 space-y-1 overflow-y-auto pr-1" aria-label="Actividades de Aperturas">
               <li v-for="item in apertureChecklist" :key="item.code" class="border-b border-[var(--dh-border)] py-2 last:border-0">

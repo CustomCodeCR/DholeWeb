@@ -40,8 +40,8 @@ test('container and trailer cards reuse Pricing selections, exclude duplicates a
 })
 
 test('shared DH selection controls replace free text', () => {
-  assert.match(opening, /<DhSelect v-if="editingId" v-model="form\.packageType"/)
-  assert.match(opening, /<DhSelect v-if="editingId" v-model="form\.cargoNature"/)
+  assert.match(opening, /<DhSelect v-model="form\.packageType"/)
+  assert.match(opening, /<DhSelect v-model="form\.cargoNature"/)
   assert.match(opening, /packageTypeChoiceOptions/)
   assert.match(opening, /cargoNatureChoiceOptions/)
   assert.match(opening, /<DhSelect label="Modalidad de transporte"/)
