@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.14.1] - 2026-12-07
+- Corrige visibilidad de checklists por departamento cuando todavía no existe etapa asignada; actividades previstas diferenciadas de tareas persistidas, panel visible sin desplegable y acciones protegidas.
+
 ## [3.14.0] - 2026-12-07
 - Reutiliza un único panel de checklist para Aperturas (Resumen), Origen, Tránsito y Documentación; filtrado por departamento, progreso independiente y permisos de colaboración existentes.
 
