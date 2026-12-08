@@ -3189,13 +3189,13 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <template v-if="originFtlProfile">
-                        <DhInput v-model="equipment.vehiclePlate" label="Placa del vehículo" />
-                        <DhInput v-model="equipment.weightValue" label="Peso real" type="number" :min="0" step="any" />
+                        <DhInput :model-value="equipment.vehiclePlate ?? ''" @update:model-value="equipment.vehiclePlate = String($event ?? '')" label="Placa del vehículo" />
+                        <DhInput :model-value="equipment.weightValue ?? ''" @update:model-value="equipment.weightValue = String($event ?? '')" label="Peso real" type="number" :min="0" step="any" />
                         <DhSelect :model-value="equipment.weightUnit || ''" label="Unidad de peso" :options="[{value:'',label:'Por confirmar'},{value:'KG',label:'KGS'},{value:'LB',label:'LBS'}]" @update:model-value="equipment.weightUnit = String($event)" />
-                        <DhInput v-model="equipment.volumeValue" label="Volumen" type="number" :min="0" step="any" />
+                        <DhInput :model-value="equipment.volumeValue ?? ''" @update:model-value="equipment.volumeValue = String($event ?? '')" label="Volumen" type="number" :min="0" step="any" />
                         <DhSelect :model-value="equipment.volumeUnit || ''" label="Unidad de volumen" :options="originVolumeOptions" @update:model-value="equipment.volumeUnit = String($event)" />
-                        <DhInput v-model="equipment.packageCount" label="Cantidad de bultos" type="number" :min="0" :step="1" />
-                        <DhInput v-model="equipment.cargoDescription" label="Descripción de carga" :maxlength="4000" />
+                        <DhInput :model-value="equipment.packageCount ?? ''" @update:model-value="equipment.packageCount = String($event ?? '')" label="Cantidad de bultos" type="number" :min="0" :step="1" />
+                        <DhInput :model-value="equipment.cargoDescription ?? ''" @update:model-value="equipment.cargoDescription = String($event ?? '')" label="Descripción de carga" :maxlength="4000" />
                         <DhSelect :model-value="equipment.dangerousGoods || ''" label="Mercancía peligrosa" :options="originFlagOptions" @update:model-value="equipment.dangerousGoods = String($event)" />
                         <DhSelect :model-value="equipment.overweight || ''" label="Sobrepeso" :options="originFlagOptions" @update:model-value="equipment.overweight = String($event)" />
                       </template>
