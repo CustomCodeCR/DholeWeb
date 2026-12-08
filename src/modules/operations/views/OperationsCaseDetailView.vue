@@ -36,6 +36,7 @@ import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
+import { SrmApi } from '@/modules/srm/services/srmApi'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
@@ -908,10 +909,10 @@ function setOriginParty(key: OriginPartyKey, index: number, value: string) {
   else values.splice(index, 1)
   originDetailsDraft.value.parties[key] = values.filter(Boolean).slice(0, key === 'shippers' ? 25 : 1)
 }
-type OriginCatalogKey = 'whs' | 'carrier'
-const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>({ whs: [], carrier: [] })
-const originCatalogError = ref<Record<OriginCatalogKey, string>>({ whs: '', carrier: '' })
-const originCatalogBusy = ref<Record<OriginCatalogKey, boolean>>({ whs: false, carrier: false })
+type OriginCatalogKey = 'whs' | 'carrier' | 'roadCarrier'
+const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>({ whs: [], carrier: [], roadCarrier: [] })
+const originCatalogError = ref<Record<OriginCatalogKey, string>>({ whs: '', carrier: '', roadCarrier: '' })
+const originCatalogBusy = ref<Record<OriginCatalogKey, boolean>>({ whs: false, carrier: false, roadCarrier: false })
 let originCatalogSequence = 0
 const originConsolidationTypeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Propio', value: 'OWN' }, { label: 'Coloader / de terceros', value: 'EXTERNAL' }]
 async function loadOriginCatalogs() {
@@ -920,13 +921,29 @@ async function loadOriginCatalogs() {
   const groups: Record<OriginCatalogKey, string[]> = {
     whs: ['pricing-warehouses', 'warehouses', 'whs', 'fca-warehouses'],
     carrier: ['carriers'],
+    roadCarrier: [],
   }
   const keys: OriginCatalogKey[] = record.value?.modalityCode === 'LCL' ? ['whs'] : []
-  if (originProfileCurrent.value?.profile.isUnitedStates) keys.push('carrier')
+  if (originFtlProfile.value) keys.push('roadCarrier')
+  else if (originProfileCurrent.value?.profile.isUnitedStates) keys.push('carrier')
   await Promise.all(keys.map(async key => {
     originCatalogBusy.value[key] = true
     originCatalogError.value[key] = ''
     try {
+      if (key === 'roadCarrier') {
+        const from = originRouteDraft.value.pol, to = originRouteDraft.value.poe
+        if (!from || !to || from.startsWith('saved:') || to.startsWith('saved:')) {
+          if (current()) { originCatalogOptions.value[key] = []; originCatalogError.value[key] = 'Seleccione primero POL y POE del catálogo.' }
+          return
+        }
+        const rows = await SrmApi.operationsRoadSupplierCoverage(from, to)
+        if (!current()) return
+        const options = new Map(rows.map(row => [row.supplierId, { value: row.supplierId, label: row.supplierName }]))
+        const selected = originDetailsDraft.value.values[key]
+        if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Transportista registrado sin cobertura vigente' })
+        originCatalogOptions.value[key] = [{ label: 'Por confirmar', value: '' }, ...options.values()]
+        return
+      }
       const lists = await Promise.all(groups[key].map(catalogGroupSlug => CatalogItemsService.select({ catalogGroupSlug })))
       if (!current()) return
       const options = new Map<string, OriginPartyOption>()
@@ -936,7 +953,7 @@ async function loadOriginCatalogs() {
       if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Referencia registrada no disponible' })
       originCatalogOptions.value[key] = [{ label: 'Por confirmar', value: '' }, ...options.values()]
     } catch {
-      if (current()) originCatalogError.value[key] = 'No se pudo consultar el catálogo Config.'
+      if (current()) { originCatalogOptions.value[key] = []; originCatalogError.value[key] = key === 'roadCarrier' ? 'No se pudo consultar la cobertura SRM.' : 'No se pudo consultar el catálogo Config.' }
     } finally { if (current()) originCatalogBusy.value[key] = false }
   }))
 }
@@ -2320,9 +2337,9 @@ watch([caseId, () => auth.userId], () => {
   originRouteLoading.value = false
   originRouteError.value = ''
   ++originCatalogSequence
-  originCatalogOptions.value = { whs: [], carrier: [] }
-  originCatalogError.value = { whs: '', carrier: '' }
-  originCatalogBusy.value = { whs: false, carrier: false }
+  originCatalogOptions.value = { whs: [], carrier: [], roadCarrier: [] }
+  originCatalogError.value = { whs: '', carrier: '', roadCarrier: '' }
+  originCatalogBusy.value = { whs: false, carrier: false, roadCarrier: false }
   for (const { key } of originPartyRoles) {
     ++originPartySequence[key]
     originPartyOptions.value[key] = []
@@ -2337,8 +2354,8 @@ watch([selectedTab, () => record.value?.id, () => record.value?.version, originM
   if (record.value)
     for (const { key } of originPartyRoles) void loadOriginPartyOptions(key)
 }, { flush: 'post' })
-watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
-  if (selectedTab.value === 'COORDINACION_ORIGEN' && originMaritimeProfile.value && record.value) void loadOriginCatalogs()
+watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originFtlProfile, () => originRouteDraft.value.pol, () => originRouteDraft.value.poe, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && (originMaritimeProfile.value || originFtlProfile.value) && record.value) void loadOriginCatalogs()
 }, { flush: 'post' })
 // Debounced autosave uses the same versioned mutation, not a second endpoint.
 function queueOriginAutosave() {
