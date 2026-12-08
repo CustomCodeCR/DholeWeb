@@ -69,7 +69,7 @@ const completenessError = ref(false)
 const completenessGroup = ref('PENDIENTE_PERMITIDO')
 const completenessTabs = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({ key: status, label: openingStatusLabel(status) + ' (' + (completeness.value?.fields.filter(field => field.completionStatus === status).length || 0) + ')' })))
 const visibleCompleteness = computed(() => (completeness.value?.fields || []).filter(field => field.completionStatus === completenessGroup.value).map(field => ({ ...field, id: field.fieldCode, label: openingFieldLabel(field.fieldCode) })))
-watch(completeness, value => { if (value?.missingFields.length) completenessGroup.value = 'PENDIENTE_BLOQUEANTE' })
+watch(completeness, (value, previous) => { if (value?.missingFields.length && !previous?.missingFields.length) completenessGroup.value = 'PENDIENTE_BLOQUEANTE' })
 const hasAperturePanel = computed(() => record.value?.apertureType === 'AUTOMATIC' && ['PENDING_VALIDATION', 'APERTURA_REQUIERE_CAMBIOS'].includes(record.value.status))
 const openingData = computed<Record<string, unknown>>(() => {
   try {
@@ -202,6 +202,7 @@ const workspace = ref<OperationsCaseWorkspace | null>(null)
 const collaboration = ref<OperationsCollaboration | null>(null)
 const collaborationError = ref('')
 const collaborationBusy = ref(false)
+let collaborationRealtimePending = false
 const noteTeam = ref('')
 const teamNote = ref('')
 const attachmentTarget = ref<CollaborationNote | null>(null)
@@ -312,7 +313,7 @@ function resetCollaborationForms() {
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
   taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
 }
-watch(caseId, () => { collaboration.value = null; resetCollaborationForms() })
+watch(caseId, () => { collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms() })
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
   const id = caseId.value
   const current = sequence
@@ -325,7 +326,13 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
     const response = await operationsApi.collaboration(id)
     if (caseId.value === id && record.value?.id === id && current === sequence) collaboration.value = response
   } catch { if (caseId.value === id) collaborationError.value = 'No se pudo guardar. Actualice el expediente y verifique los permisos.' }
-  finally { collaborationBusy.value = false }
+  finally {
+    collaborationBusy.value = false
+    if (collaborationRealtimePending && caseId.value === id && record.value?.id === id) {
+      collaborationRealtimePending = false
+      void load(true)
+    }
+  }
 }
 function saveTeamNote() {
   if (!noteTeam.value || !teamNote.value.trim()) return
@@ -390,6 +397,7 @@ function cancelTask() {
   if (target) return collaborationAction(id => operationsApi.cancelCollaborationTask(id,target.id,target.version), () => { cancellationTarget.value = null })
 }
 function completeTask(task: CollaborationTask) {
+  if (!canCompleteTask(task) || collaborationBusy.value) return
   return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}))
 }
 const quoteSearch = ref('')
@@ -1894,90 +1902,84 @@ async function load(quiet = Boolean(record.value)) {
     if (current !== sequence) return
     // A delayed read must not replace a newer revision of the same IDTRA.
     if (record.value?.id === detail.id && record.value.version > detail.version) return
-    supplemental.value = {}
-    record.value = detail
-    workspace.value = work
-    access.value = tabResponse.tabs
-    hydrateOriginWeight()
-    hydrateOriginPlanning()
-    captureEdit(detail)
+    // Retain the visible snapshot on same-revision, same-access reconciliation.
+    // A changed revision or permission set still invalidates version-bound data.
+    const retain = quiet && record.value?.id === detail.id && record.value.version === detail.version && JSON.stringify(access.value) === JSON.stringify(tabResponse.tabs)
+    if (!retain) supplemental.value = {}
+    if (!retain || JSON.stringify(record.value) !== JSON.stringify(detail)) record.value = detail
+    if (!retain || JSON.stringify(workspace.value) !== JSON.stringify(work)) workspace.value = work
+    if (!retain) {
+      access.value = tabResponse.tabs
+      hydrateOriginWeight()
+      hydrateOriginPlanning()
+      captureEdit(detail)
+    }
     if (selectedTab.value !== 'DESTINO' && (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE'))
       selectedTab.value = tabs.find(tab => ['EDITABLE', 'READ_ONLY'].includes(level(tab.code)))?.code ?? 'RESUMEN'
 
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
-    collaboration.value = null; collaborationError.value = ''
+    if (!retain) collaboration.value = null
+    collaborationError.value = ''
     optional.push(operationsApi.collaboration(detail.id)
-      .then(x => { if (current === sequence && x.caseId === detail.id) collaboration.value = x })
-      .catch(() => { if (current === sequence) collaborationError.value = 'No se pudo consultar la colaboración del trámite.' }))
-    itinerary.value = null
-    destinationNavigation.value = null
+      .then(x => { if (current === sequence && x.caseId === detail.id && (!retain || JSON.stringify(collaboration.value) !== JSON.stringify(x))) collaboration.value = x })
+      .catch(() => { if (current === sequence) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }))
+    if (!retain) { itinerary.value = null; destinationNavigation.value = null }
     destinationNavigationError.value = false
     optional.push(operationsApi.caseTabsV2(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) destinationNavigation.value = x })
-      .catch(() => { if (current === sequence) destinationNavigationError.value = true }))
+      .catch(() => { if (current === sequence) { destinationNavigation.value = null; destinationNavigationError.value = true } }))
     itineraryError.value = ''
     legDraft.value = null
     legStale.value = false
     if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage') || auth.hasScope('operations.destination.read') || auth.hasScope('operations.document.manage') || auth.hasScope('operations.itinerary.configure')) optional.push(
       operationsApi.caseItinerary(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) itinerary.value = x })
-        .catch(() => { if (current === sequence) itineraryError.value = 'No se pudo consultar el itinerario.' }))
-    completeness.value = null
+        .catch(() => { if (current === sequence) { itinerary.value = null; itineraryError.value = 'No se pudo consultar el itinerario.' } }))
+    else itinerary.value = null
+    if (!retain) completeness.value = null
     completenessError.value = false
     optional.push(operationsApi.openingCompleteness(detail.id)
-      .then(x => { if (current === sequence) completeness.value = x })
-      .catch(() => { if (current === sequence) completenessError.value = true }))
-    costs.value = []
-    snapshotCosts.value = []
-    costChecks.value = null; costChecksError.value = false
-    commercialConditions.value = null
-    costError.value = false
-    supplemental.value = {}
-    optional.push(sameRevisionCommercialData(work).then(x => { if (current === sequence) supplemental.value = x }))
-    commercialReviews.value = null
-    contacts.value = []
+      .then(x => { if (current === sequence && (!retain || JSON.stringify(completeness.value) !== JSON.stringify(x))) completeness.value = x })
+      .catch(() => { if (current === sequence) { completeness.value = null; completenessError.value = true } }))
+    if (!retain || !auth.hasScope('operations.cost.read')) {
+      costs.value = []; snapshotCosts.value = []; costChecks.value = null; commercialConditions.value = null
+    }
+    costChecksError.value = false; costError.value = false
+    optional.push(sameRevisionCommercialData(work).then(x => { if (current === sequence && (!retain || JSON.stringify(supplemental.value) !== JSON.stringify(x))) supplemental.value = x }).catch(() => { if (current === sequence) supplemental.value = {} }))
+    if (!retain) { commercialReviews.value = null; contacts.value = []; comparison.value = null }
     contactsError.value = false
-    contactsLoading.value = true
-    comparison.value = null
+    contactsLoading.value = !retain
     comparisonError.value = false
     optional.push(operationsApi.caseContacts(caseId.value)
       .then(x => { if (current === sequence) contacts.value = Array.isArray(x) ? x : [] })
-      .catch(() => { if (current === sequence) contactsError.value = true })
+      .catch(() => { if (current === sequence) { contacts.value = []; contactsError.value = true } })
       .finally(() => { if (current === sequence) contactsLoading.value = false }))
     if (detail.sourceQuoteId) optional.push(operationsApi.caseQuoteComparison(caseId.value)
       .then(x => { if (current === sequence) comparison.value = x })
-      .catch(() => { if (current === sequence) comparisonError.value = true }))
-    origin.value = null
-    carrierSyncStatus.value = null
-    carrierSyncUnavailable.value = false
-    originProfile.value = null
-    originProfileError.value = false
-    transitionChecklist.value = null
-    transitionError.value = ''
+      .catch(() => { if (current === sequence) { comparison.value = null; comparisonError.value = true } }))
+    else comparison.value = null
+    const canReadOrigin = auth.hasScope('operations.origin.read') && work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')
+    if (!retain || !canReadOrigin) { origin.value = null; carrierSyncStatus.value = null; originProfile.value = null; transitionChecklist.value = null }
+    carrierSyncUnavailable.value = false; originProfileError.value = false; transitionError.value = ''
     transferRequest.value = null
-    protectedDocuments.value = null
+    if (!retain) protectedDocuments.value = null
     protectedDocumentsError.value = false
     protectedDownloadError.value = ''
     optional.push(operationsApi.caseDocumentsV2(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
-      .catch(() => { if (current === sequence) protectedDocumentsError.value = true }))
-    notes.value = []
-    notesAccessGranted.value = false
-    audit.value = []
-    actors.value = []
-    accountName.value = ''
-    accountDetails.value = {}
+      .catch(() => { if (current === sequence) { protectedDocuments.value = null; protectedDocumentsError.value = true } }))
+    if (!retain || !auth.hasScope('operations.internal-note.read')) { notes.value = []; notesAccessGranted.value = false }
+    if (!retain || !auth.hasScope('operations.audit.read')) { audit.value = []; actors.value = [] }
+    if (!retain) { accountName.value = ''; accountDetails.value = {}; notificationHistory.value = []; customerHistory.value = null }
     notesUnavailable.value = false
-    notificationHistory.value = []
     notificationHistoryUnavailable.value = false
     notificationHistoryTruncated.value = false
-    customerHistory.value = null
-    optional.push(operationsApi.customerNotifications(detail.id).then(x=>{if(current===sequence && x.caseId===detail.id) customerHistory.value=x}).catch(()=>{if(current===sequence) customerError.value='No se pudo consultar el historial del cliente.'}))
+    optional.push(operationsApi.customerNotifications(detail.id).then(x=>{if(current===sequence && x.caseId===detail.id) customerHistory.value=x}).catch(()=>{if(current===sequence) { customerHistory.value = null; customerError.value='No se pudo consultar el historial del cliente.' }}))
     optional.push(refreshCustomerDeliveries(detail.id,current))
-    clientExecutiveName.value = ''
-    responsibleNames.value = { ...(work.people || {}) }
+    if (!retain) clientExecutiveName.value = ''
+    responsibleNames.value = { ...(retain ? responsibleNames.value : {}), ...(work.people || {}) }
     optional.push(loadResponsibleNames([
       detail.createdBy, detail.executiveUserId,
       ...work.stages.map(s => s.assignedUserId),
@@ -1987,48 +1989,48 @@ async function load(quiet = Boolean(record.value)) {
     ], current))
     optional.push(operationsApi.caseServicesAndReviews(caseId.value)
       .then(x => { if (current === sequence) commercialReviews.value = x })
-      .catch(() => { /* Commercial panel has its own scope; no fake success. */ }))
+      .catch(() => { if (current === sequence) commercialReviews.value = null }))
     if (auth.hasScope('operations.cost.read')) optional.push(
-      operationsApi.caseCosts(caseId.value).then(x => { if (current === sequence) { costs.value = x.items; snapshotCosts.value = x.snapshotItems || []; commercialConditions.value = x.conditions || null } }).catch(() => { if (current === sequence) costError.value = true }))
+      operationsApi.caseCosts(caseId.value).then(x => { if (current === sequence) { costs.value = x.items; snapshotCosts.value = x.snapshotItems || []; commercialConditions.value = x.conditions || null } }).catch(() => { if (current === sequence) { costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costError.value = true } }))
     if (auth.hasScope('operations.cost.read')) optional.push(
       operationsApi.caseCostChecks(detail.id).then(x => { if (current === sequence && x.caseId === detail.id) costChecks.value = x })
-        .catch(() => { if (current === sequence) costChecksError.value = true }))
+        .catch(() => { if (current === sequence) { costChecks.value = null; costChecksError.value = true } }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
-      operationsApi.caseOriginProgress(caseId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}))
+      operationsApi.caseOriginProgress(caseId.value).then(x => { if (current === sequence) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => { if (current === sequence) origin.value = null }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.caseOriginProfile(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
-        .catch(() => { if (current === sequence) originProfileError.value = true }))
+        .catch(() => { if (current === sequence) { originProfile.value = null; originProfileError.value = true } }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.originTransitionChecklist(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) transitionChecklist.value = x })
-        .catch(() => { if (current === sequence) transitionError.value = 'No se pudo consultar el checklist de transición.' }))
+        .catch(() => { if (current === sequence) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.originCarrierSyncStatus(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) carrierSyncStatus.value = x })
-        .catch(() => { if (current === sequence) carrierSyncUnavailable.value = true }))
+        .catch(() => { if (current === sequence) { carrierSyncStatus.value = null; carrierSyncUnavailable.value = true } }))
     if (auth.hasScope('operations.internal-note.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
-      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) { notes.value = x; notesAccessGranted.value = true } }).catch(() => { if (current === sequence) { notesUnavailable.value = true; notesAccessGranted.value = false } }))
+      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) { notes.value = x; notesAccessGranted.value = true } }).catch(() => { if (current === sequence) { notes.value = []; notesUnavailable.value = true; notesAccessGranted.value = false } }))
     if (auth.hasScope('operations.audit.read')) optional.push(
       operationsApi.caseAudit(caseId.value).then(async x => {
         if (current !== sequence) return
         audit.value = x
         const people = await operationsApi.auditActors(x.map(e => e.actorUserId))
         if (current === sequence) actors.value = people.items
-      }).catch(() => {}))
+      }).catch(() => { if (current === sequence) { audit.value = []; actors.value = [] } }))
     optional.push(crmRequest<Record<string, unknown>>(crmPath('operations/accounts', detail.accountId))
       .then(x => { if (current === sequence) {
         accountDetails.value = x
         accountName.value = String(x.displayName || x.legalName || x.name || '').trim()
         clientExecutiveName.value = String(x.executiveName || '').trim()
-      } }).catch(() => {}))
+      } }).catch(() => { if (current === sequence) { accountDetails.value = {}; accountName.value = ''; clientExecutiveName.value = '' } }))
     await Promise.all(optional)
-    if (current === sequence && (!originEditing.value || originPlanningSaving.value || (!originPlanningDirty.value && !weightDirty.value))) {
+    if (current === sequence && (!retain || selectedTab.value === 'COORDINACION_ORIGEN') && (!originEditing.value || originPlanningSaving.value || (!originPlanningDirty.value && !weightDirty.value))) {
       hydrateOriginPlanning()
       hydrateOriginWeight()
     }
@@ -2216,7 +2218,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
     record.value = null; workspace.value = null; access.value = []
-    collaboration.value = null; resetCollaborationForms()
+    collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
@@ -2228,6 +2230,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false
     return load()
   }
+  if (collaborationBusy.value) { collaborationRealtimePending = true; return }
   if (legSaving.value || legDirty.value) { legStale.value = true; return }
   // Invalidation cancels a stale confirmation before the next manual request.
   transitionChecklist.value = null
@@ -3492,10 +3495,21 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </summary>
               <ul class="min-w-0 divide-y divide-[var(--dh-border)] border-t border-[var(--dh-border)]">
                 <li v-for="row in group.pageRows" :key="row.id" class="flex min-w-0 items-start gap-2 px-1 py-2" :class="selectedTab !== 'RESUMEN' && 'px-3 py-2.5'">
-                  <span class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--dh-border)]"
-                    :class="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
-                    <LockKeyhole v-if="row.planned" class="h-3 w-3 text-[var(--dh-text-muted)]" />
-                    <Check v-else-if="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
+                  <DhButton v-if="row.task && canCompleteTask(row.task)" size="sm" variant="ghost" class="-ml-1 shrink-0 !min-h-9 !min-w-9 !rounded-full !p-1"
+                    :disabled="collaborationBusy"
+                    :aria-pressed="row.task.status === 'COMPLETED'"
+                    :aria-label="(row.task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + row.title"
+                    :title="(row.task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + row.title"
+                    @click="completeTask(row.task)">
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full border-2" :class="row.task.status === 'COMPLETED' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-[var(--dh-on-primary)]' : 'border-[var(--dh-border-strong)]'" aria-hidden="true">
+                      <Check v-if="row.task.status === 'COMPLETED'" class="h-3.5 w-3.5" />
+                    </span>
+                  </DhButton>
+                  <span v-else class="flex h-9 w-9 shrink-0 items-center justify-center" :title="row.planned ? 'Actividad prevista' : 'Solo lectura'">
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--dh-border)]" :class="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
+                      <LockKeyhole v-if="row.planned" class="h-3 w-3 text-[var(--dh-text-muted)]" />
+                      <Check v-else-if="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
+                    </span>
                   </span>
                   <div class="min-w-0 flex-1">
                     <p class="break-words text-sm font-semibold" :title="selectedTab === 'RESUMEN' ? row.task?.details || undefined : undefined" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
@@ -3507,8 +3521,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   </div>
                   <div class="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1">
                     <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</DhBadge>
-                    <DhButton v-if="row.task && canCompleteTask(row.task)" size="sm" variant="ghost" :disabled="collaborationBusy"
-                      :label="row.task.status === 'COMPLETED' ? 'Reabrir' : 'Cumplir'" @click="completeTask(row.task)" />
+ 
                   </div>
                 </li>
               </ul>
