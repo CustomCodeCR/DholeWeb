@@ -258,6 +258,7 @@ export interface OperationsItineraryLeg {
   estimatedDepartureSource: string | null; estimatedArrivalSource: string | null
   canEditEstimates: boolean
   canConfirmActuals?: boolean
+  transitStageId?: string; checklistHandoffRequired?: boolean
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsDestinationSection {
@@ -398,7 +399,7 @@ export interface CollaborationTask { id: string; caseStageId: string | null; own
 export interface DepartmentChecklistPlan { departmentCode: string; state: string; rules: { code: string; title: string; trigger: string | null }[] }
 export interface OperationsSummaryDepartment { departmentCode: string; state: string; total: number; completed: number; pending: number; planned: number; percent: number | null }
 export interface OperationsSummaryChecklist { total: number; completed: number; pending: number; planned: number; percent: number | null; departments: OperationsSummaryDepartment[]; teams?: {teamId: string; total: number; completed: number; pending: number; planned: number; percent: number | null}[]; plannedActivities?: {departmentCode: string; code: string; title: string; count: number}[] }
-export interface OperationsCollaboration { teamChecklistPlans?: { teamId: string; stageId: string; code: string; title: string }[]; checklistTaskDepartments?: Record<string,string>; checklistSummary?: OperationsSummaryChecklist; checklistPlans?: DepartmentChecklistPlan[]; caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
+export interface OperationsCollaboration { stageChecklistGates?: { stageId: string; pendingCount: number; canAdvance: boolean }[]; teamChecklistPlans?: { teamId: string; stageId: string; code: string; title: string }[]; checklistTaskDepartments?: Record<string,string>; checklistSummary?: OperationsSummaryChecklist; checklistPlans?: DepartmentChecklistPlan[]; caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
 export interface CustomerNotificationSnapshot { id: string; notificationId: string; statusCode: string; statusLabel: string; createdAtUtc: string; createdBy: string; recipients: {id:string; address:string; displayName:string}[]; attachments: {fileName:string; size:number; sha256:string}[] }
 export interface CustomerNotificationHistory { caseId:string; canSend:boolean; state:{code:string;label:string}|null; items:CustomerNotificationSnapshot[] }
 const customerNotificationPath = (id:string) => '/api/operations/cases/' + id + '/customer-notifications'

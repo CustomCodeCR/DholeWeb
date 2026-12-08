@@ -89,3 +89,13 @@ test('same revision realtime reconciliation retains the checklist and avoids res
   assert.match(view,/collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms\(\)/)
   assert.doesNotMatch(view,/setInterval\(/)
 })
+
+test('active checklist only uses exact assigned stage and gates handoff using authoritative server counts', () => {
+  assert.match(view,/checklistStageIds = computed/)
+  assert.match(view,/stage.id === currentResponsibility.value\?\.id/)
+  assert.match(view,/isActiveChecklistStage\(stage.status\)/)
+  assert.match(view,/stageChecklistGates\?\.find/)
+  assert.match(view,/departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
+  assert.match(view,/:checklist-ready="departmentCanAdvance\('APERTURAS'\)"/)
+  assert.match(view,/stageCanAdvance\(section.stageId\)/)
+})
