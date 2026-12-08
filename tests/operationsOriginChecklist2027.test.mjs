@@ -30,3 +30,17 @@ test('department list uses compact responsive rows, shared filters and paginatio
   assert.match(view, /watch\(\[departmentChecklistFilter, departmentChecklistPageSize\]/)
   assert.match(view, /departmentChecklistRows.value.slice/)
 })
+
+test('department checklist is below operational content and keeps legacy tasks without duplicates', () => {
+  const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
+  const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
+  const docs = view.indexOf('title="Documentos vinculados"')
+  const itinerary = view.indexOf('title="Itinerario por tramo"')
+  const side = view.indexOf('title="Acceso y responsabilidad"')
+  assert.ok(main >= 0 && docs > main && itinerary > docs && side > itinerary && panel > side)
+  assert.match(view, /ref="departmentChecklistAnchor"/)
+  assert.match(view, /label="Ver checklist de Aperturas" @click="scrollToDepartmentChecklist"/)
+  assert.match(view, /label="Ver checklist del departamento" @click="scrollToDepartmentChecklist"/)
+  assert.match(view, /currentTasks.value.filter\(task => !visibleChecklistIds.has\(task.id\)\)/)
+  assert.match(view, /v-if="!showDepartmentChecklist \|\| otherDepartmentTasks.length"/)
+})

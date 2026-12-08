@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.14.3] - 2026-12-07
+- Reubica el checklist departamental debajo del contenido operativo, con accesos directos desde Resumen y el lateral, y elimina duplicados de tareas ya representadas sin perder las tareas históricas.
+
 ## [3.14.2] - 2026-12-07
 - Simplifica el checklist departamental con filas compactas responsivas, filtros de estado, progreso registrado y paginación DH; conserva actividades previstas y permisos existentes.
 
