@@ -139,3 +139,9 @@ test('LTL uses the existing Bento checklist rail and terrestrial documents', () 
   assert.match(view, /WAREHOUSE_RECEIPT/)
   assert.match(view, /Consolidación LTL/)
 })
+
+test('LTL consolidation uses a manual DH input and never queries the LCL catalog', () => {
+  assert.ok(view.includes("if (!currentRecord || mode !== 'LCL')"))
+  assert.ok(view.includes('<DhInput v-if="originLtlProfile" :model-value="originPlanning.consolidationReference"'))
+  assert.ok(view.includes('originPlanning.value.consolidationId = \'\''))
+})

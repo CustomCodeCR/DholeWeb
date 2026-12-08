@@ -29,10 +29,11 @@ test('LCL selection sends the complete existing consolidation identity and no hi
     { expectedVersion: 9, consolidationReference: 'NEW', consolidationId: 'new-id', consolidationNumber: 40 })
 })
 
-test('LTL sends full existing consolidation identity; FCL never changes consolidation', () => {
-  const current = { ...baseline, consolidationReference: 'NEW', consolidationId: 'new-id', consolidationNumber: 40 }
+test('LTL sends manual consolidation reference without a catalog identity; FCL never changes consolidation', () => {
+  const current = { ...baseline, consolidationReference: '  LTL-0040  ', consolidationId: 'new-id', consolidationNumber: 40 }
   assert.deepEqual(buildOriginPlanningPatch(current, baseline, 9, 'LTL', true),
-    { expectedVersion: 9, consolidationReference: 'NEW', consolidationId: 'new-id', consolidationNumber: 40 })
+    { expectedVersion: 9, consolidationReference: 'LTL-0040', consolidationId: '', consolidationNumber: null })
+  assert.deepEqual(buildOriginPlanningPatch(baseline, baseline, 9, 'LTL', true), { expectedVersion: 9 })
   assert.deepEqual(buildOriginPlanningPatch(current, baseline, 9, 'FCL', true), { expectedVersion: 9 })
 })
 
