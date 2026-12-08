@@ -5,7 +5,7 @@ import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { workspaceTabKey } from '@/core/stores/workspaceTabPolicy'
 import {
   ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
-  FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History, Bell, Building2, Link2,
+  FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History,
 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
@@ -2706,7 +2706,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <template v-else-if="summaryDetail === 'instrucciones'">
 <DhCard padding="sm" title="Instrucciones especiales">
             <p v-if="readable(openingData.observations)" class="whitespace-pre-wrap break-words text-sm">Observaciones de apertura: {{ readable(openingData.observations) }}</p>
-            <div v-if="collaboration?.writable && managerOptions.length" class="my-2"><DhButton :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" /></div>
+            <div v-if="collaboration?.writable && managerOptions.length" class="my-2"><DhButton :icon="Plus" label="Instrucciones especiales" @click="summaryDetail = null; instructionOpen = true" /></div>
             <p v-if="collaboration && !collaboration.instructions.length" class="text-sm text-[var(--dh-text-muted)]">Sin instrucciones asignadas a los equipos visibles.</p>
             <div v-for="instruction in collaboration?.instructions || []" :key="instruction.id" class="border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-semibold">{{ collabTeam(instruction.teamId) }}</p><DhBadge :variant="instruction.status === 'COMPLETED' ? 'success' : 'warning'">{{ statusLabel(instruction.status) }}</DhBadge></div>
@@ -2715,7 +2715,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="item in instruction.followups" :key="item.id" class="mt-2 rounded-xl bg-[var(--dh-input)] p-2 text-sm">
                 <p class="whitespace-pre-wrap break-words">{{ item.body }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(item.status) }} · {{ collabName(item.createdBy) }} · {{ dateLabel(item.createdAtUtc) }}</p>
               </div>
-              <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="openFollowup(instruction)" />
+              <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="summaryDetail = null; openFollowup(instruction)" />
             </div>
           </DhCard>
           </template>
@@ -2734,7 +2734,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
                 <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
               </div>
-              <DhButton v-if="note.ownerTeamId && collaboration?.writable && collaboration.attachmentsEnabled" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
+              <DhButton v-if="note.ownerTeamId && collaboration?.writable && collaboration.attachmentsEnabled" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="summaryDetail = null; openAttachments(note)" />
             </div>
             <p v-if="!collaboration?.notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
           </DhCard>
