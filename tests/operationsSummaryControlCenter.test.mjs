@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -87,4 +87,26 @@ test('visual summary connects the route and uses compact audit presentation', ()
   assert.match(detail, /border-dashed/)
   assert.match(detail, /:events="latestAudit" :users="actors" compact/)
   assert.match(detail, /aria-label="Etapas del trámite"/)
+})
+
+test('consolidated summary uses server totals and remains a read-only checklist projection', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
+  assert.match(summary, /summaryChecklist\.departments|summaryChecklist\?\.departments/)
+  assert.match(summary, /summaryChecklist\.pending/)
+  assert.doesNotMatch(summary, /label="Crear actividad"/)
+  assert.match(summary, /summaryTaskCurrentPage/)
+  assert.equal(summaryDepartmentState('NOT_APPLICABLE'),'No aplica')
+  const row = {id:'1',caseStageId:'leg1',ruleCode:'TRACK'}
+  assert.equal(summaryTaskIdentity(row),summaryTaskIdentity({...row,id:'2'}))
+  assert.notEqual(summaryTaskIdentity(row),summaryTaskIdentity({...row,caseStageId:'leg2'}))
+})
+test('next milestone is dated, pending and not already fulfilled', () => {
+  const rows = [
+    {title:'done',status:'COMPLETED',plannedAtUtc:'2026-12-01',actualAtUtc:null},
+    {title:'later',status:'PENDING',plannedAtUtc:'2026-12-12',actualAtUtc:null},
+    {title:'next',status:'PENDING',plannedAtUtc:'2026-12-09',actualAtUtc:null},
+  ]
+  assert.equal(nextSummaryMilestone(rows)?.title,'next')
+  assert.equal(nextSummaryMilestone([]),undefined)
 })

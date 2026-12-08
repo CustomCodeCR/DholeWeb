@@ -104,3 +104,18 @@ export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmen
     return {key:group.key,label:group.label,state,hint:state === 'completed' ? 'Completado' : state === 'skipped' ? 'No aplica' : state === 'current' ? 'En proceso' : matches.length ? 'Pendiente' : 'Por iniciar'}
   })
 }
+
+/** Summary presentation only. The API owns applicability and totals. */
+export function summaryDepartmentLabel(code: string): string {
+  const labels: Record<string,string> = { APERTURAS:'Aperturas', COORDINACION_ORIGEN:'Coordinación de Origen', DOCUMENTACION:'Documentación', TRANSITO:'Tránsito', COSTA_RICA:'Operaciones Costa Rica', PANAMA:'Operaciones Panamá', REGIONAL:'Operaciones Regionales', FINANZAS:'Finanzas', OTROS:'Otras actividades' }
+  return labels[code] || (code.startsWith('DESTINO_') ? 'Operaciones Regionales · ' + code.slice(8) : operationsLabel(code))
+}
+export function summaryDepartmentState(state: string): string {
+  return ({NOT_APPLICABLE:'No aplica', ACTIVE:'Etapa registrada', HISTORICAL:'Histórico', PLANNED:'Prevista', UNRESOLVED:'Por confirmar'} as Record<string,string>)[state] || 'Sin consultar'
+}
+export function summaryTaskIdentity(task: {id:string;caseStageId:string|null;ownerTeamId?:string|null;ruleCode:string|null}): string {
+  return task.ruleCode ? (task.caseStageId ? 'stage:' + task.caseStageId : 'team:' + (task.ownerTeamId || '')) + ':' + task.ruleCode : 'custom:' + task.id
+}
+export function nextSummaryMilestone<T extends {status:string;plannedAtUtc:string|null;actualAtUtc:string|null}>(milestones: readonly T[]): T | undefined {
+  return milestones.filter(m => !m.actualAtUtc && !['COMPLETED','DONE','CANCELLED','SKIPPED'].includes(m.status) && m.plannedAtUtc && Number.isFinite(Date.parse(m.plannedAtUtc))).sort((a,b) => Date.parse(a.plannedAtUtc!) - Date.parse(b.plannedAtUtc!))[0]
+}
