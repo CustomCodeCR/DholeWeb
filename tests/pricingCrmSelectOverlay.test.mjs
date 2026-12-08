@@ -10,3 +10,11 @@ test('CRM popover escapes glass-card clipping and preserves inline mode', () => 
   assert.match(source, /window.removeEventListener\('scroll', positionMenu, true\)/)
   assert.match(source, /menuRef.value\?\.contains\(target\)/)
 })
+
+test('location selectors also escape ancestor clipping', () => {
+  const location = readFileSync(new URL('../src/modules/pricing/components/PricingLocationSearchSelect.vue', import.meta.url), 'utf8')
+  assert.match(location, /<Teleport to="body">/)
+  assert.match(location, /pricing-location-menu fixed z-\[120\]/)
+  assert.match(location, /anchoredDropdownStyle\(input.value.getBoundingClientRect\(\)/)
+  assert.match(location, /!menuRef.value\?\.contains\(target\)/)
+})

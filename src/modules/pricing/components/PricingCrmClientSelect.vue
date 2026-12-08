@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, Search, X } from 'lucide-vue-next'
+import { anchoredDropdownStyle } from '@/core/utils/anchoredDropdown'
 import { crmError, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 
 interface PricingCrmClient {
@@ -53,15 +54,9 @@ function positionMenu() {
   if (!open.value || props.inlineResults || !anchorRef.value) return
   const anchor = anchorRef.value.getBoundingClientRect()
   const topbar = document.querySelector('.dh-app-topbar')?.getBoundingClientRect().bottom ?? 0
-  const top = Math.max(8, topbar + 8)
-  if (anchor.bottom <= top || anchor.top >= window.innerHeight - 8 || anchor.width <= 0) { open.value = false; return }
-  const width = Math.min(anchor.width, window.innerWidth - 24)
-  const left = Math.max(12, Math.min(anchor.left, window.innerWidth - width - 12))
-  const below = window.innerHeight - anchor.bottom - 16
-  const above = anchor.top - top - 8
-  const openAbove = below < 280 && above > below
-  menuStyle.value = { left: `${left}px`, width: `${width}px`, maxHeight: `${Math.max(60, Math.min(288, openAbove ? above : below))}px`,
-    ...(openAbove ? { bottom: `${window.innerHeight - anchor.top + 8}px`, top: 'auto' } : { top: `${anchor.bottom + 8}px`, bottom: 'auto' }) }
+  const style = anchoredDropdownStyle(anchor, window.innerWidth, window.innerHeight, topbar)
+  if (!style) { open.value = false; return }
+  menuStyle.value = style
 }
 function handleOutsidePointer(event: PointerEvent) {
   const target = event.target
