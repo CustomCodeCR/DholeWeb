@@ -223,6 +223,10 @@ const cancellationTarget = ref<CollaborationTask | null>(null)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const pendingSummaryTasks = computed(() => collaborationTasks.value.filter(isPendingOperationsTask))
 const checklistProgress = computed(() => operationsChecklistProgress(collaborationTasks.value))
+const originChecklistTasks = computed(() => collaborationTasks.value.filter(task =>
+  !['CANCELLED', 'SKIPPED'].includes(task.status) &&
+  taskTeam(task)?.departmentCode === 'COORDINACION_ORIGEN'))
+const originChecklistProgress = computed(() => operationsChecklistProgress(originChecklistTasks.value))
 const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canNote).map(t => ({value:t.id,label:t.name})))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
@@ -3259,7 +3263,24 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           </DhCard>
         </div>
         <div v-if="selectedTab !== 'DOCUMENTACION'" class="min-w-0 space-y-4">
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN'" title="Checklist de Coordinación de Origen" subtitle="Actividades aplicables a la operación, según modalidad, origen y servicios.">
+             <div v-if="collaboration" class="space-y-3">
+               <div class="space-y-1" aria-live="polite">
+                 <div class="flex flex-wrap justify-between gap-2 text-xs text-[var(--dh-text-muted)]"><span>{{ originChecklistProgress.completed }} de {{ originChecklistProgress.total }} actividades completadas</span><span>{{ originChecklistProgress.percent }}%</span></div>
+                 <progress class="h-2 w-full" :value="originChecklistProgress.percent" :max="100" aria-label="Progreso del checklist de origen" />
+               </div>
+               <div v-for="task in originChecklistTasks" :key="task.id" class="rounded-xl bg-[var(--dh-input)] p-3 text-sm">
+                 <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
+                 <p v-if="taskTeam(task)" class="text-xs text-[var(--dh-text-muted)]">{{ taskTeam(task)?.name }}</p>
+                 <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
+                 <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource === 'AUTOMATIC' ? 'Automático' : task.completionSource || 'Sin origen registrado' }}</p>
+                 <DhButton v-if="canCompleteTask(task)" class="mt-2" size="sm" variant="secondary" :disabled="collaborationBusy" :label="task.status === 'COMPLETED' ? 'Reabrir' : 'Marcar cumplida'" @click="completeTask(task)" />
+               </div>
+               <p v-if="!originChecklistTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay actividades de origen aplicables registradas.</p>
+             </div>
+             <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist de origen pendiente de consulta.' }}</p>
+           </DhCard>
+           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>

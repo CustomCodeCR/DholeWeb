@@ -1,3 +1,8 @@
+# Changelog
+
+## [3.13.0] - 2026-12-07
+- Checklist de Coordinación de Origen con progreso independiente, tareas persistidas y acciones autorizadas; reutiliza DhCard, DhBadge y DhButton y la colaboración realtime.
+
 ## [3.12.1] - 2026-12-07
 
 - Synchronize global ecosystem release for OAuth proxy and staging diagnostics; frontend behavior unchanged.
