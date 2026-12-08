@@ -121,14 +121,21 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
 
 
 test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
-  assert.match(view, /const originBento = computed\(\(\) => originMaritimeBento.value \|\| originFtlBento.value\)/)
+  assert.match(view, /const originBento = computed\(\(\) => originMaritimeBento.value \|\| originFtlBento.value \|\| originLtlBento.value\)/)
   assert.match(view, /v-if="originMaritimeBento" title="Booking y Shipping Order"/)
   assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
 
 
 test('FTL has its own protected document types, sharing the upload guard', () => {
-  assert.match(view, /const originDocumentTypes = computed\(\(\) => originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes\)/)
+  assert.match(view, /const originDocumentTypes = computed\(\(\) => originLtlProfile.value \? .*originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes\)/)
   for (const type of ['ROAD_WAYBILL','CARTA_PORTE','COMMERCIAL_INVOICE','PACKING_LIST','BORDER_TRANSIT_DOCUMENT','PROOF_OF_DELIVERY']) assert.ok(view.includes("code: '" + type + "'"))
-  assert.match(view, /currentStage && \(originMaritimeProfile \|\| originFtlProfile\)" title="Documentos de embarque"/)
+  assert.match(view, /currentStage && \(originMaritimeProfile \|\| originRoadProfile\)" title="Documentos de embarque"/)
+})
+
+test('LTL uses the existing Bento checklist rail and terrestrial documents', () => {
+  assert.match(view, /const originLtlProfile = computed/)
+  assert.match(view, /originLtlBento.value/)
+  assert.match(view, /WAREHOUSE_RECEIPT/)
+  assert.match(view, /Consolidación LTL/)
 })

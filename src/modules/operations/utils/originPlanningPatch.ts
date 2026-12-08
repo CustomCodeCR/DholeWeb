@@ -36,10 +36,8 @@ export function buildOriginPlanningPatch(
   const changed = current.consolidationId !== baseline.consolidationId || current.consolidationNumber !== baseline.consolidationNumber || current.consolidationReference !== baseline.consolidationReference
   if ((modality === 'LCL' || modality === 'LTL') && changed) {
     patch.consolidationReference = current.consolidationReference
-    if (modality === 'LCL') {
-      patch.consolidationId = current.consolidationId
-      patch.consolidationNumber = current.consolidationNumber
-    }
+    patch.consolidationId = current.consolidationId
+    patch.consolidationNumber = current.consolidationNumber
   }
   return patch
 }

@@ -1,3 +1,7 @@
+## [3.23.0] - 2026-12-08 (candidate, incomplete)
+
+- Origen LTL terrestre: campos SRM, WHS, carga, consolidado y documentos en las tarjetas DH y checklist lateral existente. Pendiente de CI, integración y validación de staging.
+
 ## [3.22.0] - 2026-12-08 (candidate, incomplete)
 
 - Select active SRM road carriers by route, using existing DH controls, and persist audited FTL route confirmation.

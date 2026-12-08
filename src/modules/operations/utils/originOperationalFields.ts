@@ -22,6 +22,33 @@ export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking')] },
     { title: 'Referencias documentales terrestres', fields: [f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('cartaPorteReference', 'Referencia carta porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura')] },
   ]
+  if (mode === 'LTL') return [
+    { title: 'Preparación y reserva terrestre', fields: [
+      f('roadCarrier', 'Transportista SRM', 'catalog'), f('roadRouteConfirmed', 'Ruta, direcciones y conexiones verificadas', 'flag'),
+      f('roadItinerary', 'Ruta terrestre y conexiones'), f('cargoReadyDate', 'Fecha de carga lista', 'date'),
+      f('roadReservationReference', 'Referencia de reserva'), f('roadReservationConfirmedDate', 'Fecha de confirmación de reserva', 'date'),
+      f('roadCapacityConfirmed', 'Capacidad confirmada por el proveedor', 'flag'),
+    ] },
+    { title: 'Recolección LTL', fields: [f('plannedPickupDate', 'Fecha programada de recolección', 'date'), f('actualPickupDate', 'Fecha real de recolección', 'date')] },
+    { title: 'Coordinación de bodega', fields: [
+      f('whs', 'WHS operativo', 'catalog'), f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso WHS', 'date'),
+      f('warehouseEntryDate', 'Fecha real de ingreso WHS', 'date'), f('warehouseEntryNumber', 'Número de ingreso WHS'),
+      f('warehouseReceiptReference', 'Referencia warehouse receipt'), f('warehouseReceivedPackageCount', 'Bultos recibidos en WHS', 'number'),
+      f('warehouseReceptionNotes', 'Diferencias / incidencia de recepción'),
+    ] },
+    { title: 'Carga recibida y condiciones', fields: [
+      f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
+      f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number'),
+      f('cargoDescription', 'Descripción de carga'), f('stackable', 'Estibable', 'flag'), f('imo', 'Mercancía peligrosa', 'flag'),
+      f('imoClass', 'Clase de mercancía peligrosa'), f('unNumber', 'Número UN (4 dígitos)'),
+    ] },
+    { title: 'Consolidación LTL', fields: [
+      f('consolidationType', 'Tipo de consolidado', 'consolidationType'), f('externalConsolidationReference', 'Número de consolidado externo'),
+      f('consolidationCutoffDate', 'Fecha de cierre de consolidado', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
+    ] },
+    { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking'), f('roadBorderDate', 'Fecha de gestión fronteriza', 'date'), f('roadBorderNotes', 'Resultado de gestión fronteriza')] },
+    { title: 'Referencias documentales terrestres', fields: [f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('cartaPorteReference', 'Referencia carta de porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura')] },
+  ]
   if (mode === 'LCL') return [
     { title: 'Preparación LCL', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date')] },
     { title: 'Coordinación de bodega', fields: [
@@ -139,7 +166,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes']
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes','roadItinerary']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','roadCarrierReference','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
