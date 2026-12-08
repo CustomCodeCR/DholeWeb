@@ -744,7 +744,7 @@ function originFclGroupClass(title: string) {
     'Preparación y reserva': 'order-[10] 2xl:col-span-1',
     'Documentación y seguimiento': 'order-[35] 2xl:col-span-1',
     'Control de cutoffs': 'order-[40] 2xl:col-span-2',
-    'Equipos y contenedores': 'order-[60] 2xl:col-span-2',
+    'Equipos y contenedores': 'order-[60] 2xl:col-span-1',
     'Información real de mercancía': 'order-[70] 2xl:col-span-1',
   }
   return 'min-w-0 space-y-2 [&>header]:mb-3 ' + (layout[title] || 'order-[70] 2xl:col-span-2')
@@ -3106,7 +3106,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <component :is="originFclBento ? 'div' : DhCard" v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" v-bind="originFclBento ? { class: 'contents', 'data-origin-fcl-bento-fields': '' } : { title: 'Coordinación del embarque', subtitle: 'Planificación, referencias, mercancía y participantes.' }">
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" :class="originFclBento ? 'contents' : 'space-y-3'">
               <component :is="originFclBento ? DhCard : 'div'" v-bind="originFclBento ? { title: 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[30] 2xl:col-span-1 [&>header]:mb-3' } : {}">
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-3 sm:grid-cols-2" :class="!originFclBento ? 'lg:grid-cols-3' : ''">
                 <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" />
                 <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" />
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Días de tránsito estimados</p><p class="text-sm font-semibold">{{ draftTransitLabel }}</p></div>
@@ -3118,7 +3118,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <component :is="originFclBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originFclBento ? { title: 'Booking y Shipping Order', padding: 'sm', class: 'min-w-0 order-[20] 2xl:col-span-1 space-y-2 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originFclBento" class="text-sm font-bold">Booking y Shipping Order</h3>
                 <p class="text-xs text-[var(--dh-text-muted)]">El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.</p>
-                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="grid gap-3 sm:grid-cols-2" :class="!originFclBento ? 'lg:grid-cols-3' : ''">
                   <DhInput v-model="originPlanning.shippingOrderDate" type="date" label="Fecha de Shipping Order" />
                   <DhInput v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" />
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Fecha de confirmación de booking" />
@@ -3158,7 +3158,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     </div>
                   </div>
                 </component>
-                <component :is="originFclBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL'" v-bind="originFclBento ? { title: 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[65] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+                <component :is="originFclBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL'" v-bind="originFclBento ? { title: 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[65] 2xl:col-span-1 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 v-if="!originFclBento" class="text-sm font-bold">Contenedores y marchamos</h3>
                     <DhBadge variant="neutral">{{ originEquipmentTypes?.length ?? 'Sin cantidad' }} equipos de Aperturas / QUO</DhBadge>
@@ -3166,7 +3166,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p v-if="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" role="alert" class="text-sm text-[var(--dh-text-muted)]">La cantidad de equipos de Aperturas no coincide con los registros existentes. Debe conciliarse antes de editar contenedores.</p>
                   <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
                     <p class="text-sm font-semibold">Equipo {{ index + 1 }} · {{ originEquipmentTypes?.[index] || 'Sin tipo conciliado' }}</p>
-                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div class="grid gap-3 sm:grid-cols-2" :class="!originFclBento ? 'lg:grid-cols-3' : ''">
                       <DhInput v-model="equipment.containerNumber" label="Número de contenedor" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.sealNumber" label="Número de marchamo" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <DhInput v-model="equipment.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
@@ -3177,7 +3177,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originFclBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
               <component :is="originFclBento ? DhCard : 'section'" v-bind="originFclBento ? { title: 'Peso real de la mercancía', padding: 'sm', class: 'min-w-0 order-[75] 2xl:col-span-1 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originFclBento" class="text-sm font-bold">Peso real de la mercancía</h3>
-                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="grid gap-3 sm:grid-cols-2" :class="!originFclBento ? 'lg:grid-cols-3' : ''">
                   <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
                   <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" />
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
@@ -3235,9 +3235,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div v-for="party in originPartyRoles" :key="party.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ party.label }}</p><p class="break-words text-sm font-semibold">{{ originPartyLabel(party.key) }}</p></div>
                 </div>
               </component>
-              <component :is="originFclBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL'" v-bind="originFclBento ? { title: 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[65] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2' }">
+              <component :is="originFclBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL'" v-bind="originFclBento ? { title: 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[65] 2xl:col-span-1 [&>header]:mb-3' } : { class: 'col-span-full space-y-2' }">
                 <h3 v-if="!originFclBento" class="text-sm font-bold">Contenedores y marchamos</h3>
-                <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div v-for="(equipment, index) in originDetailsDraft.equipment" :key="index" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2" :class="!originFclBento ? 'lg:grid-cols-3' : ''">
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }} · {{ originEquipmentTypes?.[index] || 'Equipo' }}</p><p class="text-sm font-semibold">{{ equipment.containerNumber || 'Pendiente' }}</p></div>
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Marchamo</p><p class="text-sm font-semibold">{{ equipment.sealNumber || 'Pendiente' }}</p></div>
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de cargue</p><p class="text-sm font-semibold">{{ equipment.equipmentLoadedDate || 'Pendiente' }}</p></div>
