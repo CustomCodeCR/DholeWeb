@@ -178,7 +178,7 @@ const openingSections = computed(() => {
   const fieldAliases: Record<string, string> = {
     estimatedWeightValue: 'estimatedWeight', estimatedWeightUnit: 'estimatedWeight',
     actualWeightValue: 'actualWeight', actualWeightUnit: 'actualWeight', actualWeightKg: 'actualWeight',
-    volumeValue: 'volume', volumeUnit: 'volume', consolidationReference: 'consolidation',
+    volumeValue: 'volume', volumeUnit: 'volume', consolidationReference: 'consolidation', warehouseAddress: 'whs',
   }
   const units: Record<string, string> = { estimatedWeightValue: 'estimatedWeightUnit', actualWeightValue: 'actualWeightUnit', volumeValue: 'volumeUnit', cargoValue: 'cargoValueCurrency' }
   const applicableKeys = new Set(originGroups.value.flatMap(group => group.fields.map(field => field.key)))
@@ -260,9 +260,9 @@ const summaryChecklistGroups = computed(() => (summaryChecklist.value?.departmen
   const page = Math.min(summaryPages.value[department.departmentCode] ?? 1,Math.max(1,Math.ceil(rows.length/pageSize)))
   return { ...department, teams:summaryTeams.value.filter(team => team.departmentCode === department.departmentCode),
     visibleCount:rows.length, registeredVisible:tasks.length, pageSize,page, rows:rows.slice((page-1)*pageSize,page*pageSize),
-    open:summaryExpanded.value[department.departmentCode] ?? (summaryFilter.value !== 'ALL' ? rows.length > 0 : department.departmentCode === currentResponsibility.value?.departmentCode) }
+    open:summaryExpanded.value[department.departmentCode] ?? (summaryFilter.value !== 'ALL' ? rows.length > 0 : department.departmentCode === summaryGroupCode(currentResponsibility.value?.departmentCode || '')) }
 }))
-function setSummaryFilter(value: string | null) {
+function setSummaryFilter(value: string | number | null) {
   if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') summaryFilter.value = value
 }
 function setSummaryGroupOpen(code:string,event:Event) {
