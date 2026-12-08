@@ -1,0 +1,38 @@
+// Presentation only: rule codes come from OperationsChecklistPolicy.
+export interface ChecklistPhase { key: string; title: string; codes: readonly string[] }
+const phases: Record<string, readonly ChecklistPhase[]> = {
+  APERTURAS: [
+    { key: 'opening', title: 'Revisión de apertura', codes: ['OPENING_REVIEW'] },
+    { key: 'documents', title: 'Documentación y expediente', codes: ['OPENING_2027_INITIAL_DOCS','OPENING_2027_DIGITAL_FILE'] },
+    { key: 'services', title: 'Validación de servicios', codes: [] },
+  ],
+  COORDINACION_ORIGEN: [
+    { key: 'preparation', title: 'Coordinación y preparación', codes: ['ORIGIN_2027_NOMINATION','ORIGIN_2027_CONTACT','ORIGIN_2027_CRD','ORIGIN_2027_INSTRUCTIONS','ORIGIN_2027_COSTS','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ROUTE','ORIGIN_2027_FREE_DAYS','ORIGIN_2027_DG_ACCEPTANCE','IMO','OVERWEIGHT','NON_STACKABLE','ORIGIN_2027_STACKABILITY','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_LCL_CHARGEABLE_WEIGHT'] },
+    { key: 'booking', title: 'Booking y transporte', codes: ['EQUIPMENT','CONSOLIDATION','AIR_DOCS','LAND_DOCS','PICKUP','ORIGIN_2027_PICKUP_TRANSPORT','ORIGIN_2027_SPACE','ORIGIN_BOOKING','ORIGIN_PLANNING','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING','ORIGIN_2027_EXPORT_CUSTOMS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_DRAFT','ORIGIN_2027_WAREHOUSE','ORIGIN_2027_CONSOLIDATION_CLOSE','ORIGIN_2027_FLIGHT','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_USA_PRO','ORIGIN_2027_USA_POD','ORIGIN_2027_USA_RECEIPT','ORIGIN_2027_USA_CONSOL_PENDING','ORIGIN_2027_LCL_CAPACITY'] },
+    { key: 'departure', title: 'Confirmación de salida', codes: ['ORIGIN_WEIGHT','ORIGIN_2027_ON_BOARD','ORIGIN_DEPARTURE','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER'] },
+  ],
+  TRANSITO: [
+    { key: 'handover', title: 'Recepción e itinerario', codes: ['TRANSIT_2027_HANDOVER','TRANSIT_2027_ESTIMATES','TRANSIT_2027_ITINERARY','TRANSIT_2027_BIMODAL_BOOKING'] },
+    { key: 'tracking', title: 'Seguimiento e incidencias', codes: ['TRANSIT_TRACKING','TRANSIT_2027_INCIDENTS','TRANSIT_2027_ROLLOVERS','TRANSIT_2027_CONNECTIONS','TRANSIT_2027_CONNECTION_REVIEW','TRANSIT_2027_DELAY_NOTICE'] },
+    { key: 'arrival', title: 'Arribo y transferencia', codes: ['TRANSIT_2027_ARRIVAL_NOTICE','TRANSIT_2027_DESTINATION_HANDOVER'] },
+  ],
+  DOCUMENTACION: [
+    { key: 'drafts', title: 'Confección y revisión de documentos', codes: ['DOC_2027_SEA_DRAFT','DOC_2027_AIR_DRAFT','DOC_2027_ROAD_DRAFT','DOC_2027_DRAFT_REVIEW','DOC_2027_SEA_ORIGINAL','DOC_2027_AIR_ORIGINAL','DOC_2027_ROAD_ORIGINAL'] },
+    { key: 'release', title: 'Liberación y trazabilidad', codes: ['DOC_2027_SEA_RELEASE','DOC_2027_RELEASE','DOC_2027_TRACEABILITY'] },
+    { key: 'record', title: 'Expediente y coordinación', codes: ['DOC_2027_DIGITAL_FILE','DOC_2027_COORDINATION','DOC_2027_STATUS'] },
+  ],
+}
+export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
+  const definitions = [...(phases[department] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
+  const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
+  for (const row of rows) {
+    const phase = department === 'APERTURAS' && row.code?.startsWith('SERVICE:')
+      ? definitions.find(item => item.key === 'services')
+      : definitions.find(item => row.code !== null && item.codes.includes(row.code))
+    buckets.get(phase?.key ?? 'other')!.push(row)
+  }
+  return definitions.map(phase => {
+    const rank = (row: T) => { const i = row.code === null ? -1 : phase.codes.indexOf(row.code); return i < 0 ? phase.codes.length : i }
+    return { key: phase.key, title: phase.title, rows: [...buckets.get(phase.key)!].sort((a,b) => rank(a) - rank(b)) }
+  }).filter(phase => phase.rows.length > 0)
+}
