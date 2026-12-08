@@ -1,5 +1,7 @@
 ## [3.17.2] - 2026-12-08
 
+- Resumen compacto según diseño aprobado: cuadrícula bento asimétrica, checklist del equipo en columna lateral sticky con fases siempre visibles, datos esenciales sin acordeones y accesos explícitos a consultas extensas mediante pestañas y DhModal.
+
 - Reorganiza el resumen IDTRA en una cuadrícula bento responsive: estado, apertura y cotización, documentación transversal, origen, tránsito, destino y trazabilidad. Integra la validación de apertura en su etapa con revisión y estados en columnas; conserva el checklist único por equipo y los contratos existentes.
 
 ## [3.17.1] - 2026-12-08

@@ -19,7 +19,7 @@ test('compact drawer excludes operational detail and full summary retains author
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const drawer = read('src/modules/operations/views/OperationsCasesView.vue')
   assert.ok(detail.indexOf('title="Información logística"') < detail.indexOf('title="Datos de apertura"'))
-  assert.ok(detail.indexOf('title="Cotización y seguimiento comercial"') < detail.indexOf('title="Validación de apertura"'))
+  assert.ok(detail.indexOf('title="Información comercial / QUO"') < detail.indexOf('title="Validación de apertura"'))
   assert.match(detail, /fieldAliases/)
   assert.match(detail, /operationsApi\.openingCompleteness\(detail\.id\)/)
   assert.match(detail, /Checklist operativo ·/)
@@ -70,7 +70,7 @@ test('summary prioritizes real stages and pending tasks while retaining expandab
   assert.doesNotMatch(summary, /summaryChecklistGroups/)
   assert.match(summary, /summarySteps/)
   assert.match(summary, /Ver checklist del equipo/)
-  assert.match(summary, /<details/)
+  assert.doesNotMatch(summary, /<details\b/)
   assert.match(summary, /operations\.audit\.read/)
 })
 
@@ -125,7 +125,7 @@ test('summary resolves the real operation direction, multiple addresses and terr
 test('full-width grouped checklist and independent logistics/document sections preserve the canonical records', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  for (const title of ['Información general','Información comercial','Asignación operativa','Información logística','Documentación del expediente']) assert.ok(summary.includes('title="'+title+'"'),title)
+  for (const title of ['Información general','Información comercial / QUO','Responsables','Información logística','Documentación del expediente']) assert.ok(summary.includes('title="'+title+'"'),title)
   assert.match(summary,/summaryDetailSections/)
   assert.doesNotMatch(summary,/summaryChecklistGroups/)
   assert.match(detail,/departmentChecklistPages\[group.key\]/)
@@ -168,21 +168,21 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
 })
 
 
-test('summary bento follows the operational reading order and reuses the single approval panel', () => {
+test('summary bento is compact with a sticky team-scoped checklist and direct drill-downs', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  const phases = ['summary-status', 'summary-opening', 'summary-documentation', 'summary-origin', 'summary-transit', 'summary-destination', 'summary-history']
-  const positions = phases.map(phase => summary.indexOf('aria-labelledby="' + phase + '"'))
+  const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Información logística','Origen','Tránsito','Destino','Responsables']
+  const positions = cards.map(title => summary.indexOf('title="' + title + '"'))
   assert.ok(positions.every((position,index) => position >= 0 && (index === 0 || position > positions[index - 1])))
-  assert.match(summary, /xl:grid-cols-12/)
-  assert.match(summary, /xl:col-span-8/)
-  assert.match(summary, /xl:col-span-4/)
+  assert.match(summary, /data-operations-summary-bento/)
+  assert.match(summary, /2xl:grid-cols-12/)
+  assert.match(detail, /xl:sticky xl:top-4/)
+  assert.match(detail, /selectedTab === 'RESUMEN' \? 'section' : 'details'/)
+  assert.doesNotMatch(summary, /<details\b/)
   assert.equal((detail.match(/<OperationsApertureValidationPanel\b/g) || []).length, 1)
-  assert.ok(summary.indexOf('title="Cotización y seguimiento comercial"') < summary.indexOf('<OperationsApertureValidationPanel'))
-  assert.ok(summary.indexOf('<OperationsApertureValidationPanel') < summary.indexOf('aria-labelledby="summary-documentation"'))
-  assert.match(summary, /summaryDetailSections\.filter\(section => section\.phase === 'origin'\)/)
-  assert.match(summary, /summaryDetailSections\.filter\(section => section\.phase === 'opening'\)/)
+  assert.match(summary, /summaryDetail = 'documentos'/)
+  assert.match(summary, /summaryDetail = 'historial'/)
+  assert.match(summary, /:events="audit" :users="actors"/)
   const panel = read('src/modules/operations/components/OperationsApertureValidationPanel.vue')
-  assert.match(panel, /xl:grid-cols-5/)
   assert.match(panel, /:disabled="!readyToApprove"/)
 })

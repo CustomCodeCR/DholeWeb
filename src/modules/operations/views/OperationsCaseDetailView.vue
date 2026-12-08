@@ -1354,8 +1354,10 @@ watch(departmentChecklistFilter, () => {
   departmentChecklistPages.value = {}
   departmentChecklistExpanded.value = {}
 })
-const summaryHistoryOpen = ref(false)
-watch(caseId, () => { summaryHistoryOpen.value = false })
+const summaryDetailTitles = { cuenta: 'Cuenta y contactos', validacion: 'Validación de apertura', responsables: 'Responsables por etapa', documentos: 'Documentos y trámites vinculados', pricing: 'Alertas comerciales', embarque: 'Detalle del embarque', instrucciones: 'Instrucciones especiales', notas: 'Anotaciones internas', notificaciones: 'Notificaciones al cliente', historial: 'Historial del expediente' } as const
+const summaryDetail = ref<keyof typeof summaryDetailTitles | null>(null)
+const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTitles[summaryDetail.value] : '')
+watch([caseId, selectedTab], () => { summaryDetail.value = null })
 const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
@@ -2483,11 +2485,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </template>
       </DhTabs>
 
+      <div class="min-w-0" :class="selectedTab === 'RESUMEN' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,28%)]' : 'space-y-4'">
+      <div class="min-w-0">
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
-        <section aria-labelledby="summary-status" class="space-y-3">
-          <h2 id="summary-status" class="text-sm font-bold text-[var(--dh-text)]">Estado del trámite</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-        <DhCard class="min-w-0 xl:col-span-12" padding="sm">
+        <div data-operations-summary-bento class="grid min-w-0 gap-3 sm:grid-cols-2 2xl:grid-cols-12">
+        <DhCard class="min-w-0 sm:col-span-2 2xl:col-span-12" padding="sm">
           <h2 class="mb-3 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
           <ol class="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-0" aria-label="Etapas del trámite">
             <li v-for="(step,index) in summarySteps" :key="step.key" :aria-current="step.state === 'current' ? 'step' : undefined" class="relative min-w-0 text-center">
@@ -2500,35 +2502,114 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </li>
           </ol>
         </DhCard>
-        <DhCard class="min-w-0 xl:col-span-8" padding="sm" title="Información general" :icon="FolderOpen">
-          <template #actions><DhButton v-if="showDepartmentChecklist" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" /></template>
-          <div class="grid gap-x-4 gap-y-3 sm:grid-cols-3">
-            <div v-for="field in summaryGeneral" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p></div>
-          </div>
-          <div class="mt-3 grid gap-3 border-t border-[var(--dh-border)] pt-3 sm:grid-cols-2">
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Semáforo operativo</p><DhBadge :variant="summarySemaphore === 'Atención requerida' || summarySemaphore === 'En espera' ? 'danger' : summarySemaphore === 'Datos por confirmar' ? 'warning' : 'neutral'">{{ summarySemaphore }}</DhBadge><p v-if="transitionChecklist" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ transitionChecklist.evaluation.checks.filter(check => check.blocks).length }} bloqueantes en transición de Origen</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Próximo hito registrado</p><p class="text-sm font-semibold">{{ summaryMilestone ? summaryMilestone.title + ' · ' + dateLabel(summaryMilestone.plannedAtUtc) : 'Sin hito pendiente con fecha' }}</p></div>
-          </div>
-        </DhCard>
-          <DhCard class="min-w-0 xl:col-span-4" padding="sm" title="Avance operativo">
-            <div class="flex items-baseline justify-between gap-2">
-              <p class="text-2xl font-black tabular-nums">{{ summaryChecklist ? (summaryChecklist.percent == null ? '—' : summaryChecklist.percent + '%') : '—' }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">{{ summaryChecklist ? summaryChecklist.completed + '/' + summaryChecklist.total + ' tareas' : 'Sin proyección global' }}</p>
+          <DhCard padding="sm" title="Información general" :icon="Layers3" class="min-w-0 sm:col-span-1 2xl:col-span-7">
+            <div class="grid grid-cols-2 gap-3">
+              <div><p class="text-2xl font-black tabular-nums">{{ summaryChecklist?.percent == null ? '—' : summaryChecklist.percent + '%' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Avance del trámite · {{ summaryChecklist ? summaryChecklist.completed + '/' + summaryChecklist.total : '—' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Semáforo operativo</p><DhBadge :variant="summarySemaphore === 'Atención requerida' || summarySemaphore === 'En espera' ? 'danger' : summarySemaphore === 'Datos por confirmar' ? 'warning' : 'neutral'">{{ summarySemaphore }}</DhBadge></div>
+              <div v-for="field in summaryGeneral" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p></div>
+              <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Próximo hito</p><p class="break-words text-sm font-semibold">{{ summaryMilestone ? summaryMilestone.title + ' · ' + dateLabel(summaryMilestone.plannedAtUtc) : 'Sin fecha registrada' }}</p></div>
             </div>
-            <div v-if="summaryChecklist?.percent != null" role="progressbar" aria-label="Avance operativo global" :aria-valuenow="summaryChecklist.percent" aria-valuemin="0" aria-valuemax="100" class="my-3 h-2 overflow-hidden rounded-full bg-[var(--dh-border)]">
-              <div class="h-full rounded-full bg-[var(--dh-primary)]" :style="{ width: Math.min(100, Math.max(0, summaryChecklist.percent)) + '%' }" />
-            </div>
-            <p class="text-sm"><strong class="tabular-nums">{{ summaryChecklist?.pending ?? '—' }}</strong> <span class="text-[var(--dh-text-muted)]">tareas pendientes globales</span></p>
+            <div v-if="summaryChecklist?.percent != null" role="progressbar" aria-label="Avance operativo global" :aria-valuenow="summaryChecklist.percent" aria-valuemin="0" aria-valuemax="100" class="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--dh-border)]"><div class="h-full rounded-full bg-[var(--dh-primary)]" :style="{ width: summaryChecklist.percent + '%' }" /></div>
+            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Pendientes globales: {{ summaryChecklist?.pending ?? '—' }}</p>
+            <DhButton v-if="showDepartmentChecklist" class="mt-2 xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
           </DhCard>
+          <DhCard padding="sm" title="Apertura" :icon="FolderOpen" class="min-w-0 sm:col-span-1 2xl:col-span-5">
+            <DhBadge :variant="summarySteps[0]?.state === 'completed' ? 'success' : summarySteps[0]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[0]?.state === 'current' ? currentDepartmentStatus : summarySteps[0]?.hint || 'Sin registro' }}</DhBadge>
+            <div class="mt-3 grid grid-cols-2 gap-3">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Bloqueantes</p><DhBadge :variant="!completeness ? 'neutral' : completeness.missingFields.length ? 'danger' : 'success'">{{ completeness?.missingFields.length ?? '—' }}</DhBadge></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Por confirmar</p><DhBadge :variant="!completeness ? 'neutral' : completeness.fields.some(f => f.completionStatus === 'PENDIENTE_PERMITIDO') ? 'warning' : 'success'">{{ completeness ? completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_PERMITIDO').length : '—' }}</DhBadge></div>
+            </div>
+            <p v-if="completenessError" role="alert" class="mt-2 text-xs">No se pudo consultar la validación.</p>
+            <div v-if="completeness?.missingFields.length" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_BLOQUEANTE').slice(0,3).map(f => openingFieldLabel(f.fieldCode)).join(' · ') }}</div>
+            <DhButton v-if="!hasAperturePanel" class="mt-2" size="sm" variant="secondary" label="Consultar validación" @click="summaryDetail = 'validacion'" />
+            <RouterLink v-if="canEditSummary" class="mt-2 inline-block" :to="{ name: 'operations-case-edit', params: { id: record.id } }"><DhButton size="sm" variant="secondary" :icon="Pencil" label="Datos de apertura" /></RouterLink>
+          </DhCard>
+          <DhCard padding="sm" title="Información comercial / QUO" :icon="FileText" class="min-w-0 sm:col-span-1 2xl:col-span-7">
+            <dl class="grid grid-cols-2 gap-2"><div v-for="field in summaryCommercialFields" :key="field.label" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="break-words text-sm font-semibold">{{ field.value }}</dd></div></dl>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+            <RouterLink v-if="record.sourceQuoteId" :to="`/pricing/rates/${record.sourceQuoteOptionId || record.sourceQuoteId}/wizard?mode=view`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ workspace.quotes.find(quote => quote.isPrimary)?.quoteNumber || workspace.quotes[0]?.quoteNumber || 'Abrir QUO en Pricing' }}</RouterLink>
+            <div v-else class="space-y-1"><DhBadge variant="warning">{{ pendingQuoteLink ? 'Vinculación pendiente de confirmación' : 'Cotización sin vincular' }}</DhBadge><p class="text-xs text-[var(--dh-text-muted)]">Requiere seguimiento comercial.</p></div>
+            <DhButton v-if="canLinkQuote && !record.sourceQuoteId" size="sm" variant="secondary" label="Vincular QUO" class="mt-3" @click="selectCaseTab('QUO')" />
+              <DhBadge v-if="record.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
+            </div>
+            <div v-if="comparison?.hasSnapshot" class="mt-2 flex flex-wrap gap-1"><DhBadge variant="success">{{ comparisonCounts.match }} coinciden</DhBadge><DhBadge variant="warning">{{ unconfirmedCount }} por confirmar</DhBadge><DhBadge variant="danger">{{ discrepancyCount }} diferencias</DhBadge></div>
+            <p v-if="comparison?.currentReview" class="mt-2 text-xs text-[var(--dh-text-muted)]">Pricing: {{ statusLabel(comparison.currentReview.status) }}</p>
+            <p v-if="commercialReviews?.alerts.some(item => !item.resolvedAtUtc)" class="mt-1 text-xs text-[var(--dh-text-muted)]">Alertas activas: {{ commercialReviews.alerts.filter(item => !item.resolvedAtUtc).length }}</p>
+            <div class="flex flex-wrap gap-2"><DhButton v-if="level('QUO') !== 'LOCKED' && level('QUO') !== 'NOT_APPLICABLE'" class="mt-3" size="sm" variant="secondary" label="Consultar QUO" @click="selectCaseTab('QUO')" /><DhButton class="mt-2" size="sm" variant="ghost" label="Cuenta y contactos" @click="summaryDetail = 'cuenta'" /><DhButton class="mt-2" size="sm" variant="ghost" label="Alertas comerciales" @click="summaryDetail = 'pricing'" /></div>
+          </DhCard>
+      <OperationsApertureValidationPanel
+        v-if="hasAperturePanel" class="min-w-0 sm:col-span-2 2xl:col-span-12"
+        :case-id="record.id"
+        :version="record.version"
+        :can-edit="canEditSummary"
+        @updated="load(true)"
+        @approved="onApertureApproved"
+      />
+          <DhCard padding="sm" title="Documentación" :icon="FileText" class="min-w-0 sm:col-span-1 2xl:col-span-5">
+            <div class="grid grid-cols-2 gap-3">
+              <div><p class="text-xl font-black tabular-nums">{{ linkedCaseDocuments.length }}</p><p class="text-xs text-[var(--dh-text-muted)]">Documentos vinculados</p></div>
+              <div><p class="text-xl font-black tabular-nums">{{ protectedDocumentsError ? '—' : protectedDocumentRows.length }}</p><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos autorizados</p></div>
+            </div>
+            <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Trámites vinculados: {{ workspace.relatedCases?.length ?? '—' }}</p>
+            <div class="flex flex-wrap gap-2"><DhButton v-if="level('DOCUMENTACION') !== 'LOCKED' && level('DOCUMENTACION') !== 'NOT_APPLICABLE'" class="mt-3" size="sm" variant="secondary" label="Abrir Documentación" @click="selectCaseTab('DOCUMENTACION')" /><DhButton class="mt-2" size="sm" variant="ghost" label="Documentos y vínculos" @click="summaryDetail = 'documentos'" /></div>
+          </DhCard>
+          <DhCard padding="sm" title="Información logística" :icon="summaryTransportIcon" class="min-w-0 sm:col-span-2 2xl:col-span-12">
+            <div class="mb-3 flex flex-wrap gap-1"><DhBadge variant="neutral">{{ record.modalityCode }}</DhBadge><DhBadge v-if="openingField('transportType', openingData)" variant="neutral">{{ openingField('transportType', openingData) }}</DhBadge><DhBadge v-if="openingField('incoterm', openingData)" variant="neutral">{{ openingField('incoterm', openingData) }}</DhBadge></div>
+          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" :aria-label="summaryRoute.length === 2 ? 'Ruta de origen a destino' : 'Ruta POL, POE y POD'">
+            <li v-for="(point,index) in summaryRoute" :key="point.label" class="relative min-w-0 text-center">
+              <span v-if="index < summaryRoute.length - 1" aria-hidden="true" class="absolute left-1/2 top-3 w-full border-t-2 border-dashed border-[var(--dh-primary)]" />
+              <span class="relative mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dh-card)] text-[var(--dh-primary)]"><MapPin class="h-5 w-5" aria-hidden="true" /></span>
+              <p class="mt-1 break-words text-sm font-bold">{{ point.value }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ point.label }}</p>
+            </li>
+          </ol>
+          <div class="mt-3 grid gap-x-4 gap-y-3 border-t border-[var(--dh-border)] pt-3 grid-cols-2 sm:grid-cols-3">
+            <div v-if="Array.isArray(openingData.equipment) && openingData.equipment.length"><p class="text-xs text-[var(--dh-text-muted)]">Equipos</p><div class="flex flex-wrap gap-1"><DhBadge v-for="(item,index) in openingData.equipment" :key="index" variant="neutral">{{ (item as { quantity: number; equipmentType: string }).quantity }} × {{ (item as { quantity: number; equipmentType: string }).equipmentType }}</DhBadge></div></div>
+            <div v-for="field in summaryLogistics" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value }}</p></div>
           </div>
-        </section>
-        <section aria-labelledby="summary-opening" class="space-y-3">
-          <h2 id="summary-opening" class="text-sm font-bold text-[var(--dh-text)]">Apertura y cotización</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-          <DhCard class="min-w-0 xl:col-span-7" padding="sm" title="Información comercial" :icon="Building2">
-            <dl class="grid gap-x-4 gap-y-3 sm:grid-cols-2"><div v-for="field in summaryCommercialFields" :key="field.label" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm font-semibold">{{ field.value }}</dd></div></dl>
-            <details class="group mt-3 border-t border-[var(--dh-border)] pt-3">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden"><span>Detalles de la cuenta y contactos</span><ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary>
+          <div v-if="openingServices.length" class="mt-3 flex flex-wrap gap-1"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
+            <DhButton class="mt-2" size="sm" variant="ghost" label="Consultar datos del embarque" @click="summaryDetail = 'embarque'" />
+          </DhCard>
+          <DhCard padding="sm" title="Origen" :icon="MapPin" class="min-w-0 sm:col-span-1 2xl:col-span-4">
+            <DhBadge :variant="summarySteps[1]?.state === 'completed' ? 'success' : summarySteps[1]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[1]?.state === 'current' ? currentDepartmentStatus : summarySteps[1]?.hint || 'Sin registro' }}</DhBadge>
+            <div class="mt-2 space-y-2"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Agente / referencia</p><p class="break-words text-sm font-semibold">{{ openingField('agentReference', openingData) || 'Por confirmar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Salida real</p><p class="break-words text-sm font-semibold">{{ dateLabel(summaryOriginDeparture) }}</p></div></div>
+            <DhButton v-if="level('COORDINACION_ORIGEN') !== 'LOCKED' && level('COORDINACION_ORIGEN') !== 'NOT_APPLICABLE'" class="mt-3" size="sm" variant="secondary" label="Consultar Origen" @click="selectCaseTab('COORDINACION_ORIGEN')" />
+          </DhCard>
+          <DhCard padding="sm" title="Tránsito" :icon="Ship" class="min-w-0 sm:col-span-1 2xl:col-span-4">
+            <DhBadge :variant="summarySteps[2]?.state === 'completed' ? 'success' : summarySteps[2]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[2]?.state === 'current' ? currentDepartmentStatus : summarySteps[2]?.hint || 'Sin registro' }}</DhBadge>
+            <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Tramos autorizados: {{ itineraryCurrent?.transit.length ?? '—' }}</p>
+            <div v-if="itineraryCurrent?.transit[0]" class="mt-1 space-y-2"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">ETD</p><p class="break-words text-sm font-semibold">{{ dateLabel(itineraryCurrent.transit[0].estimatedDepartureAtUtc || itineraryCurrent.transit[0].plannedDepartureAtUtc) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">ETA</p><p class="break-words text-sm font-semibold">{{ dateLabel(itineraryCurrent.transit[0].estimatedArrivalAtUtc || itineraryCurrent.transit[0].plannedArrivalAtUtc) }}</p></div></div>
+            <p v-else class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ itineraryError || 'Sin itinerario registrado' }}</p>
+            <DhButton v-if="level('TRANSITO') !== 'LOCKED' && level('TRANSITO') !== 'NOT_APPLICABLE'" class="mt-3" size="sm" variant="secondary" label="Consultar Tránsito" @click="selectCaseTab('TRANSITO')" />
+          </DhCard>
+          <DhCard padding="sm" title="Destino" :icon="Truck" class="min-w-0 sm:col-span-1 2xl:col-span-4">
+            <DhBadge :variant="summarySteps[3]?.state === 'completed' ? 'success' : summarySteps[3]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[3]?.state === 'current' ? currentDepartmentStatus : summarySteps[3]?.hint || 'Sin registro' }}</DhBadge>
+            <div class="mt-2"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Destino final</p><p class="break-words text-sm font-semibold">{{ summaryRoute[summaryRoute.length - 1]?.value || 'Por confirmar' }}</p></div></div>
+            <p v-if="itineraryCurrent?.destinations.length" class="mt-2 text-xs text-[var(--dh-text-muted)]">Destinos autorizados: {{ itineraryCurrent.destinations.length }}</p>
+            <DhButton v-if="level('DESTINO') !== 'LOCKED' && level('DESTINO') !== 'NOT_APPLICABLE'" class="mt-3" size="sm" variant="secondary" label="Consultar Destino" @click="selectCaseTab('DESTINO')" />
+          </DhCard>
+      <DhCard class="min-w-0 sm:col-span-2 2xl:col-span-12" v-if="itineraryCurrent?.canPrepare" title="Preparación de etapas operativas" subtitle="Documentación transversal y destino final. Las transferencias intermedias requieren un itinerario validado.">
+        <div class="flex flex-wrap gap-2">
+          <DhButton label="Preparar etapas" :loading="workflowBusy" @click="prepareWorkflow" />
+          <DhButton v-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
+        </div>
+        <p v-if="workflowError && !workflowAction" role="alert" class="mt-2 text-sm">{{ workflowError }}</p>
+      </DhCard>
+          <DhCard padding="sm" title="Responsables" :icon="Users" class="min-w-0 sm:col-span-2 2xl:col-span-12">
+            <dl class="grid grid-cols-2 gap-2 2xl:grid-cols-4"><div v-for="field in summaryAssignmentFields" :key="field.label" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="break-words text-sm font-semibold">{{ field.value }}</dd></div></dl>
+            <p v-if="currentResponsibility?.supervisorUserIds?.length" class="mt-2 break-words text-xs">Supervisión: {{ currentResponsibility.supervisorUserIds.map(id => responsibleName(id)).join(', ') }}</p>
+            <DhButton class="mt-2" size="sm" variant="ghost" label="Responsables por etapa" @click="summaryDetail = 'responsables'" />
+          </DhCard>
+          <DhCard padding="sm" title="Actividad y trazabilidad" :icon="History" class="min-w-0 sm:col-span-2 2xl:col-span-12">
+            <div class="flex flex-wrap gap-2">
+              <DhButton size="sm" variant="secondary" :label="'Instrucciones (' + openInstructions + ' abiertas)'" @click="summaryDetail = 'instrucciones'" />
+              <DhButton v-if="noteOptions.length || collaboration?.notes.length" size="sm" variant="secondary" :label="'Anotaciones (' + (collaboration?.notes.length ?? '—') + ')'" @click="summaryDetail = 'notas'" />
+              <DhButton size="sm" variant="secondary" :label="'Notificaciones (' + customerNotificationRows.length + ')'" @click="summaryDetail = 'notificaciones'" />
+              <DhButton size="sm" variant="secondary" label="Historial del expediente" @click="summaryDetail = 'historial'" />
+            </div>
+          </DhCard>
+        </div>
+        <DhModal :open="summaryDetail !== null" :title="summaryDetailTitle" size="xl" @close="summaryDetail = null"><div class="space-y-3">
+          <template v-if="summaryDetail === 'cuenta'">
               <div class="mt-3"><div class="mb-3 grid gap-3 sm:grid-cols-2">
                                           <div v-for="field in [{label:'Razón social', value:readable(accountDetails.legalName)}, {label:'Identificación', value:readable(accountDetails.taxId)}, {label:'Teléfono', value:readable(accountDetails.phone)}, {label:'Correo', value:readable(accountDetails.email)}, {label:'Dirección', value:readable(accountDetails.address)}].filter(x => x.value)" :key="field.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm">{{ field.value }}</p></div>
             </div>
@@ -2550,63 +2631,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
           </div>
-            </details>
-          </DhCard>
-          <DhCard class="min-w-0 xl:col-span-5" padding="sm" title="Asignación operativa" :icon="Users">
-            <dl class="grid gap-x-4 gap-y-3 sm:grid-cols-2"><div v-for="field in summaryAssignmentFields" :key="field.label" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm font-semibold">{{ field.value }}</dd></div></dl>
-            
-          </DhCard>
-            <DhCard class="min-w-0 xl:col-span-7" padding="sm" title="Cotización y seguimiento comercial"><template #header><h2 class="flex items-center gap-2 text-base font-black"><FileText class="h-5 w-5 text-[var(--dh-primary)]" /> Seguimiento comercial</h2></template>
-            <RouterLink v-if="record.sourceQuoteId" :to="`/pricing/rates/${record.sourceQuoteOptionId || record.sourceQuoteId}/wizard?mode=view`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ workspace.quotes.find(quote => quote.isPrimary)?.quoteNumber || workspace.quotes[0]?.quoteNumber || 'Abrir QUO en Pricing' }}</RouterLink>
-            <div v-else class="space-y-1"><DhBadge variant="warning">{{ pendingQuoteLink ? 'Vinculación pendiente de confirmación' : 'Cotización sin vincular' }}</DhBadge><p class="text-xs text-[var(--dh-text-muted)]">Requiere seguimiento comercial.</p></div>
-            <DhButton v-if="canLinkQuote && !record.sourceQuoteId" size="sm" variant="secondary" label="Vincular QUO" class="mt-3" @click="selectCaseTab('QUO')" />
-            <div v-if="record.sourceQuoteId" class="mt-3 space-y-2">
-              <div v-if="comparison?.hasSnapshot" class="flex flex-wrap gap-2">
-                <DhBadge variant="success">{{ comparisonCounts.match }} coinciden</DhBadge>
-                <DhBadge variant="warning">{{ unconfirmedCount }} por confirmar</DhBadge>
-                <DhBadge variant="danger">{{ discrepancyCount }} diferencias</DhBadge>
-              </div>
-              <p v-if="comparison?.currentReview" class="text-xs text-[var(--dh-text-muted)]">Pricing: {{ statusLabel(comparison.currentReview.status) }}</p>
-              <DhButton v-if="canOpenComparison" size="sm" variant="secondary" label="Comparar con la QUO" @click="selectCaseTab('QUO')" />
-            </div>
-          </DhCard>
-        <DhCard class="min-w-0 xl:col-span-5" padding="sm" title="Alertas e incidencias comerciales">
-          <p v-if="!commercialReviews" class="text-sm text-[var(--dh-text-muted)]">Sin consulta autorizada de alertas comerciales.</p>
-          <div v-for="alert in commercialReviews?.alerts.filter(item => !item.resolvedAtUtc) || []" :key="alert.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2"><p class="text-sm">{{ statusLabel(alert.code) }}</p><DhBadge :variant="alert.severity === 'RED' ? 'danger' : alert.severity === 'YELLOW' ? 'warning' : 'neutral'">{{ statusLabel(alert.status) }}</DhBadge></div>
-          <p v-if="commercialReviews && !commercialReviews.alerts.some(item => !item.resolvedAtUtc)" class="text-sm text-[var(--dh-text-muted)]">Sin alertas comerciales activas registradas.</p>
-        </DhCard>
-        <DhCard class="min-w-0 xl:col-span-12" padding="sm" title="Información logística">
-          <template #header><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="flex items-center gap-2 text-base font-black"><component :is="summaryTransportIcon" class="h-5 w-5 text-[var(--dh-primary)]" /> Información del embarque</h2><div class="flex flex-wrap items-center gap-1"><DhBadge variant="neutral">{{ record.modalityCode }}</DhBadge><DhBadge v-if="openingField('transportType', openingData)" variant="neutral">{{ openingField('transportType', openingData) }}</DhBadge><DhBadge v-if="openingField('incoterm', openingData)" variant="neutral">{{ openingField('incoterm', openingData) }}</DhBadge></div></div></template>
-          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" :aria-label="summaryRoute.length === 2 ? 'Ruta de origen a destino' : 'Ruta POL, POE y POD'">
-            <li v-for="(point,index) in summaryRoute" :key="point.label" class="relative min-w-0 text-center">
-              <span v-if="index < summaryRoute.length - 1" aria-hidden="true" class="absolute left-1/2 top-3 w-full border-t-2 border-dashed border-[var(--dh-primary)]" />
-              <span class="relative mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dh-card)] text-[var(--dh-primary)]"><MapPin class="h-5 w-5" aria-hidden="true" /></span>
-              <p class="mt-1 break-words text-sm font-bold">{{ point.value }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ point.label }}</p>
-            </li>
-          </ol>
-          <div class="mt-3 grid gap-x-4 gap-y-3 border-t border-[var(--dh-border)] pt-3 grid-cols-2 sm:grid-cols-3">
-            <div v-if="Array.isArray(openingData.equipment) && openingData.equipment.length"><p class="text-xs text-[var(--dh-text-muted)]">Equipos</p><div class="flex flex-wrap gap-1"><DhBadge v-for="(item,index) in openingData.equipment" :key="index" variant="neutral">{{ (item as { quantity: number; equipmentType: string }).quantity }} × {{ (item as { quantity: number; equipmentType: string }).equipmentType }}</DhBadge></div></div>
-            <div v-for="field in summaryLogistics" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value }}</p></div>
-          </div>
-          <div v-if="openingServices.length" class="mt-3 flex flex-wrap gap-1"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
-          <div class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
-            <details v-for="section in summaryDetailSections.filter(section => section.phase === 'opening')" :key="section.title" class="group rounded-xl border border-[var(--dh-border)]" :open="section.title === 'Ruta, condiciones y proveedores'">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><span>{{ section.title }}</span><span class="flex shrink-0 items-center gap-2 text-xs font-normal text-[var(--dh-text-muted)]">{{ section.rows.length }} campos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></span></summary>
-              <dl class="grid gap-x-5 gap-y-3 border-t border-[var(--dh-border)] px-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div v-for="field in section.rows" :key="field.key" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm" :class="field.value === 'Por confirmar' ? 'text-[var(--dh-text-muted)]' : 'font-semibold'">{{ field.value }}</dd></div>
-              </dl>
-            </details>
-          </div>
-        </DhCard>
-      <OperationsApertureValidationPanel
-        v-if="hasAperturePanel" class="min-w-0 xl:col-span-12"
-        :case-id="record.id"
-        :version="record.version"
-        :can-edit="canEditSummary"
-        @updated="load(true)"
-        @approved="onApertureApproved"
-      />
-          <DhCard class="min-w-0 xl:col-span-12"  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><Users class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Validación de apertura y responsables</span><span class="text-xs text-[var(--dh-text-muted)]">{{ hasAperturePanel ? 'Consultar responsables' : completeness ? completeness.missingFields.length + ' bloqueantes' : 'Sin consultar' }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard v-if="record.apertureType !== 'AUTOMATIC' || !['PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)" title="Validación de apertura" subtitle="Campos obligatorios y estados de confirmación" padding="sm">
+          </template>
+          <template v-else-if="summaryDetail === 'validacion'">
+<DhCard v-if="record.apertureType !== 'AUTOMATIC' || !['PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)" title="Validación de apertura" subtitle="Campos obligatorios y estados de confirmación" padding="sm">
             <p v-if="completenessError" role="alert" class="text-xs text-[var(--dh-text-muted)]">No se pudieron consultar los estados.</p>
             <p v-else-if="!completeness" class="text-xs text-[var(--dh-text-muted)]">Consultando estados…</p>
             <template v-else>
@@ -2620,7 +2647,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p v-if="!visibleCompleteness.length" class="py-3 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
               </div>
             </template>
-          </DhCard><DhCard padding="sm" title="Departamentos y responsables" subtitle="Etapas, equipos, operativos y validadores del expediente.">
+          </DhCard>
+          </template>
+          <template v-else-if="summaryDetail === 'responsables'">
+<DhCard padding="sm" title="Departamentos y responsables" subtitle="Etapas, equipos, operativos y validadores del expediente.">
             <div v-for="stage in workspace.stages" :key="stage.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3 last:mb-0">
               <div>
                 <p class="text-sm font-bold">{{ statusLabel(stage.departmentCode) }}</p>
@@ -2640,13 +2670,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhBadge variant="neutral">{{ departmentStatusLabel(stage.departmentCode, stage.status, record.status, stage.departmentCode === 'COORDINACION_ORIGEN' ? origin?.progress?.statusCode : null) }}</DhBadge>
             </div>
             <p v-if="!workspace.stages.length" class="text-sm text-[var(--dh-text-muted)]">No hay departamentos asignados.</p>
-          </DhCard></div></details></DhCard>
-          </div>
-        </section>
-        <section aria-labelledby="summary-documentation" class="space-y-3">
-          <h2 id="summary-documentation" class="text-sm font-bold text-[var(--dh-text)]">Documentación transversal</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-          <DhCard class="min-w-0 xl:col-span-12"  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><Link2 class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Documentos y trámites vinculados</span><span class="text-xs text-[var(--dh-text-muted)]">Consultar detalles</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><div class="flex flex-wrap gap-2"><DhButton size="sm" variant="secondary" label="Abrir Documentación" @click="selectCaseTab('DOCUMENTACION')" /></div><DhCard padding="sm" title="Trámites vinculados">
+          </DhCard>
+          </template>
+          <template v-else-if="summaryDetail === 'documentos'">
+<DhCard padding="sm" title="Trámites vinculados">
             <p v-if="!workspace.relatedCases" class="text-sm text-[var(--dh-text-muted)]">Consulta de vínculos no disponible.</p>
             <p v-else-if="!workspace.relatedCases.length" class="text-sm text-[var(--dh-text-muted)]">No hay otros trámites vinculados visibles.</p>
             <div v-for="item in workspace.relatedCases || []" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
@@ -2664,78 +2691,20 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="!protectedDocumentsError && !protectedDocumentRows.length" class="text-sm text-[var(--dh-text-muted)]">Sin versiones documentales autorizadas.</p>
             <div v-for="row in protectedDocumentRows.slice((summaryDocumentCurrentPage-1)*summaryDocumentPageSize,summaryDocumentCurrentPage*summaryDocumentPageSize)" :key="row.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2 text-sm"><span class="min-w-0 break-words">{{ documentLabel(row.documentTypeCode) }} · {{ row.fileName }} · v{{ row.versionNumber }}</span><DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" /></div>
             <DhPagination v-if="protectedDocumentRows.length > 10" :page="summaryDocumentCurrentPage" :page-size="summaryDocumentPageSize" :total="protectedDocumentRows.length" @update:page="summaryDocumentPage = $event" @update:page-size="summaryDocumentPageSize = $event" />
-          </DhCard></div></details></DhCard>
-          </div>
-        </section>
-        <section aria-labelledby="summary-origin" class="space-y-3">
-          <h2 id="summary-origin" class="text-sm font-bold text-[var(--dh-text)]">Coordinación en origen</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-      <DhCard class="min-w-0 xl:col-span-12" v-if="itineraryCurrent?.canPrepare" title="Preparación de etapas operativas" subtitle="Documentación transversal y destino final. Las transferencias intermedias requieren un itinerario validado.">
-        <div class="flex flex-wrap gap-2">
-          <DhButton label="Preparar etapas" :loading="workflowBusy" @click="prepareWorkflow" />
-          <DhButton v-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
-        </div>
-        <p v-if="workflowError && !workflowAction" role="alert" class="mt-2 text-sm">{{ workflowError }}</p>
-      </DhCard>
-          <DhCard class="min-w-0 xl:col-span-12" padding="sm" title="Coordinación en origen" :icon="summaryTransportIcon">
-            <template #actions><DhButton v-if="level('COORDINACION_ORIGEN') !== 'LOCKED' && level('COORDINACION_ORIGEN') !== 'NOT_APPLICABLE'" size="sm" variant="secondary" label="Consultar Origen" @click="selectCaseTab('COORDINACION_ORIGEN')" /></template>
-          <p v-if="summaryOriginDeparture && !itineraryCurrent?.transit.some(leg => leg.actualDepartureAtUtc === summaryOriginDeparture)" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
-            <p v-if="!summaryDetailSections.some(section => section.phase === 'origin') && !summaryOriginDeparture && !(Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length)" class="text-sm text-[var(--dh-text-muted)]">Sin información de origen registrada.</p>
-          <div class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
-            <details v-for="section in summaryDetailSections.filter(section => section.phase === 'origin')" :key="section.title" class="group rounded-xl border border-[var(--dh-border)]" >
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><span>{{ section.title }}</span><span class="flex shrink-0 items-center gap-2 text-xs font-normal text-[var(--dh-text-muted)]">{{ section.rows.length }} campos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></span></summary>
-              <dl class="grid gap-x-5 gap-y-3 border-t border-[var(--dh-border)] px-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div v-for="field in section.rows" :key="field.key" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm" :class="field.value === 'Por confirmar' ? 'text-[var(--dh-text-muted)]' : 'font-semibold'">{{ field.value }}</dd></div>
-              </dl>
-            </details>
-            <details v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" class="group rounded-xl border border-[var(--dh-border)]">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">Equipos, contenedores y marchamos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary>
-              <div v-for="(unit,index) in openingData.equipmentUnits" :key="index" class="grid gap-2 border-t border-[var(--dh-border)] px-3 py-3 text-sm sm:grid-cols-3">
-                <span>Equipo {{ index + 1 }} · {{ readable((unit as Record<string,unknown>).containerNumber) || 'Por confirmar' }}</span>
-                <span>Marchamo: {{ readable((unit as Record<string,unknown>).sealNumber) || 'Por confirmar' }}</span>
-                <span>Cargue: {{ readable((unit as Record<string,unknown>).equipmentLoadedDate) || 'Por confirmar' }}</span>
-              </div>
-            </details>
-          </div>
           </DhCard>
-          </div>
-        </section>
-        <section v-if="itineraryCurrent || itineraryError" aria-labelledby="summary-transit" class="space-y-3">
-          <h2 id="summary-transit" class="text-sm font-bold text-[var(--dh-text)]">Tránsito</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-        <DhCard class="min-w-0 xl:col-span-12" v-if="itineraryCurrent || itineraryError" padding="sm" title="Seguimiento e itinerario" subtitle="Tramos y destinos autorizados · fechas registradas, no estimadas por el resumen">
-          <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
-          <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="border-b border-[var(--dh-border)] py-3">
-            <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-semibold">{{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p><DhBadge variant="neutral">{{ statusLabel(leg.status) }}</DhBadge></div>
-            <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <div v-for="field in [{label:'ETD',value:leg.estimatedDepartureAtUtc || leg.plannedDepartureAtUtc},{label:'ETA',value:leg.estimatedArrivalAtUtc || leg.plannedArrivalAtUtc},{label:'Salida real',value:leg.actualDepartureAtUtc},{label:'Llegada real',value:leg.actualArrivalAtUtc}]" :key="field.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="text-sm">{{ dateLabel(field.value) }}</p></div>
-            </div>
-          </div>
-          <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p>
+          </template>
+          <template v-else-if="summaryDetail === 'pricing'">
+        <DhCard padding="sm" title="Alertas e incidencias comerciales">
+          <p v-if="!commercialReviews" class="text-sm text-[var(--dh-text-muted)]">Sin consulta autorizada de alertas comerciales.</p>
+          <div v-for="alert in commercialReviews?.alerts.filter(item => !item.resolvedAtUtc) || []" :key="alert.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2"><p class="text-sm">{{ statusLabel(alert.code) }}</p><DhBadge :variant="alert.severity === 'RED' ? 'danger' : alert.severity === 'YELLOW' ? 'warning' : 'neutral'">{{ statusLabel(alert.status) }}</DhBadge></div>
+          <p v-if="commercialReviews && !commercialReviews.alerts.some(item => !item.resolvedAtUtc)" class="text-sm text-[var(--dh-text-muted)]">Sin alertas comerciales activas registradas.</p>
         </DhCard>
-          </div>
-        </section>
-        <section v-if="itineraryCurrent" aria-labelledby="summary-destination" class="space-y-3">
-          <h2 id="summary-destination" class="text-sm font-bold text-[var(--dh-text)]">Destino</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-          <DhCard class="min-w-0 xl:col-span-12" padding="sm" title="Seguimiento en destino" v-if="itineraryCurrent">
-          <div v-for="destination in itineraryCurrent?.destinations || []" :key="destination.legId" class="border-b border-[var(--dh-border)] py-3">
-            <div class="flex items-center justify-between gap-2"><p class="text-sm font-semibold">{{ destinationCountryName(destination.countryCode) }} · {{ destination.locationLabel }}</p><DhBadge variant="neutral">{{ statusLabel(destination.stageStatus) }}</DhBadge></div>
-            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ destination.kind === 'FINAL' ? 'Destino final' : 'Transferencia intermedia' }} · Arribo: {{ dateLabel(destination.actualArrivalAtUtc) }}</p>
-            <details v-if="destination.fields.length || Object.keys(destination.completedFields || {}).length" class="group mt-2 rounded-xl border border-[var(--dh-border)]">
-              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">Información aduanal y operativa del destino <ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary>
-              <dl class="grid gap-3 border-t border-[var(--dh-border)] px-3 py-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="key in [...new Set([...destination.fields,...Object.keys(destination.completedFields || {})])]" :key="key"><dt class="text-xs text-[var(--dh-text-muted)]">{{ key }}</dt><dd class="break-words text-sm">{{ destination.completedFields?.[key] || 'Por confirmar' }}</dd></div></dl>
-            </details>
-            <p v-else class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ destination.configurationState === 'APPROVED_METADATA' ? 'Sin campos registrados' : 'Perfil de destino no disponible o pendiente de aprobación' }}</p>
-          </div>
-            <p v-if="!itineraryCurrent.destinations.length" class="text-sm text-[var(--dh-text-muted)]">No hay destinos autorizados registrados.</p>
-          </DhCard>
-          </div>
-        </section>
-        <section aria-labelledby="summary-history" class="space-y-3">
-          <h2 id="summary-history" class="text-sm font-bold text-[var(--dh-text)]">Comunicación, cierre y trazabilidad</h2>
-          <div class="grid min-w-0 items-start gap-3 xl:grid-cols-12">
-          <DhCard class="min-w-0 xl:col-span-12"  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><ClipboardList class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Instrucciones especiales</span><span class="text-xs text-[var(--dh-text-muted)]">{{ openInstructions }} abiertas</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard padding="sm" title="Instrucciones especiales">
+          </template>
+          <template v-else-if="summaryDetail === 'embarque'">
+<DhCard padding="sm" title="Detalle del embarque"><section v-for="section in summaryDetailSections" :key="section.title" class="mb-3 border-b border-[var(--dh-border)] pb-3"><h3 class="mb-2 text-sm font-bold">{{ section.title }}</h3><dl class="grid gap-2 sm:grid-cols-2"><div v-for="field in section.rows" :key="field.key" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="break-words text-sm">{{ field.value }}</dd></div></dl></section><section v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length"><h3 class="text-sm font-bold">Equipos, contenedores y marchamos</h3><div v-for="(unit,index) in openingData.equipmentUnits" :key="index" class="grid gap-2 border-t border-[var(--dh-border)] py-2 text-sm sm:grid-cols-3"><span>Equipo {{ index + 1 }} · {{ readable((unit as Record<string,unknown>).containerNumber) || 'Por confirmar' }}</span><span>Marchamo: {{ readable((unit as Record<string,unknown>).sealNumber) || 'Por confirmar' }}</span><span>Cargue: {{ readable((unit as Record<string,unknown>).equipmentLoadedDate) || 'Por confirmar' }}</span></div></section></DhCard>
+          </template>
+          <template v-else-if="summaryDetail === 'instrucciones'">
+<DhCard padding="sm" title="Instrucciones especiales">
             <p v-if="readable(openingData.observations)" class="whitespace-pre-wrap break-words text-sm">Observaciones de apertura: {{ readable(openingData.observations) }}</p>
             <div v-if="collaboration?.writable && managerOptions.length" class="my-2"><DhButton :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" /></div>
             <p v-if="collaboration && !collaboration.instructions.length" class="text-sm text-[var(--dh-text-muted)]">Sin instrucciones asignadas a los equipos visibles.</p>
@@ -2748,8 +2717,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
               <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="openFollowup(instruction)" />
             </div>
-          </DhCard></div></details></DhCard>
-          <DhCard class="min-w-0 xl:col-span-6" v-if="noteOptions.length || collaboration?.notes.length" padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><MessageSquareText class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Anotaciones internas</span><span class="text-xs text-[var(--dh-text-muted)]">{{ collaboration?.notes.length ?? '—' }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
+          </DhCard>
+          </template>
+          <template v-else-if="summaryDetail === 'notas'">
+<DhCard padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
             <div v-if="collaboration?.writable && noteOptions.length" class="mb-3 space-y-2">
               <DhSelect v-model="noteTeam" :options="noteOptions" label="Equipo propietario" />
               <DhTextarea v-model="teamNote" label="Nueva anotación" :rows="3" />
@@ -2766,8 +2737,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-if="note.ownerTeamId && collaboration?.writable && collaboration.attachmentsEnabled" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
             </div>
             <p v-if="!collaboration?.notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
-          </DhCard></div></details></DhCard>
-          <DhCard class="min-w-0 xl:col-span-6"  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><Bell class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Notificaciones al cliente</span><span class="text-xs text-[var(--dh-text-muted)]">{{ customerNotificationRows.length }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard padding="sm" title="Historial de notificaciones del cliente">
+          </DhCard>
+          </template>
+          <template v-else-if="summaryDetail === 'notificaciones'">
+<DhCard padding="sm" title="Historial de notificaciones del cliente">
             <div class="mb-3 flex flex-wrap gap-2">
               <DhButton v-if="customerHistory?.canSend" size="sm" label="Notificar al cliente" @click="openCustomerNotification" />
               <DhButton v-if="auth.hasScope('notifications.history.view')" size="sm" variant="secondary" label="Actualizar entregas" @click="refreshCustomerDeliveries()" />
@@ -2788,8 +2761,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-for="(file,index) in item.attachments" :key="index" class="break-all text-xs">{{ file.fileName }}</p>
             </div>
             <p v-if="notificationHistoryTruncated" class="mt-2 text-xs text-[var(--dh-text-muted)]">Confirmaciones limitadas a los últimos 500 registros del trámite.</p>
-          </DhCard></div></details></DhCard>
-          <DhCard class="min-w-0 xl:col-span-12"  padding="compact"><details :open="summaryHistoryOpen || editing" @toggle="summaryHistoryOpen = ($event.target as HTMLDetailsElement).open" class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><History class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Datos de apertura y trazabilidad</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard padding="sm" :icon="ClipboardList" title="Datos de apertura">
+          </DhCard>
+          </template>
+          <template v-else-if="summaryDetail === 'historial'">
+<DhCard padding="sm" :icon="ClipboardList" title="Datos de apertura">
             <div v-if="editing && canEditSummary" class="space-y-4">
               <div class="grid gap-4 sm:grid-cols-2">
                 <DhSelect v-model="edit.modalityCode" label="Modalidad" :options="modalityOptions" />
@@ -2813,9 +2788,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
           </DhCard><div v-if="auth.hasScope('operations.audit.read')"><DhCard padding="sm" title="Historial y trazabilidad">
             <OperationsAuditTimeline :events="audit" :users="actors" empty-title="Sin movimientos" empty-description="Todavía no hay eventos registrados." />
-          </DhCard></div></div></details></DhCard>
-          </div>
-        </section>
+          </DhCard></div>
+          </template>
+        </div></DhModal>
       </div>
 
       <div v-else-if="selectedTab === 'QUO'" class="space-y-4">
@@ -3479,15 +3454,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           </DhCard>
         </div>
       </div>
-      <!-- The shared department checklist follows the operational content, never the tab bar. -->
+      </div>
+      <!-- Shared checklist: sticky right rail in Summary; normal flow in department tabs. -->
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
-        aria-label="Checklist del equipo" class="scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
+        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : ''">
       <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
             <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
             <div class="min-w-0">
-              <h2 class="text-base font-black text-[var(--dh-text)]">Checklist operativo · {{ checklistTeam?.name || summaryDepartmentLabel(checklistDepartment) }}</h2>
+              <h2 class="text-base font-black text-[var(--dh-text)]">Checklist operativo · {{ selectedTab === 'RESUMEN' ? 'Equipo actual' : checklistTeam?.name || summaryDepartmentLabel(checklistDepartment) }}</h2>
+              <p v-if="selectedTab === 'RESUMEN' && checklistTeam" class="mt-1 break-words text-sm font-semibold text-[var(--dh-primary)]">{{ checklistTeam.name }}</p>
               <p v-if="checklistTeam" class="text-xs text-[var(--dh-text-muted)]">{{ summaryDepartmentLabel(checklistDepartment) }}</p>
             </div>
           </div>
@@ -3514,10 +3491,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <LockKeyhole class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{{ departmentChecklistPlanMessage }}
           </p>
           <div v-if="departmentChecklistGroups.length" class="min-w-0 space-y-2">
-            <details v-for="group in departmentChecklistGroups" :key="group.key" :open="group.open"
-              @toggle="setDepartmentChecklistOpen(group.key, $event)"
+            <component :is="selectedTab === 'RESUMEN' ? 'section' : 'details'" v-for="group in departmentChecklistGroups" :key="group.key" :open="selectedTab === 'RESUMEN' ? undefined : group.open"
+              @toggle="selectedTab !== 'RESUMEN' && setDepartmentChecklistOpen(group.key, $event)"
               class="group min-w-0 overflow-hidden rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)]">
-              <summary class="flex cursor-pointer list-none items-center gap-3 bg-[var(--dh-input)] px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)] [&::-webkit-details-marker]:hidden">
+              <component :is="selectedTab === 'RESUMEN' ? 'div' : 'summary'" class="flex list-none items-center gap-3 bg-[var(--dh-input)] px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)] [&::-webkit-details-marker]:hidden">
                 <component :is="group.key === 'booking' || group.key === 'tracking' ? Truck : group.key === 'documents' || group.key === 'drafts' || group.key === 'record' ? FileText : group.key === 'departure' || group.key === 'arrival' || group.key === 'release' ? Check : ClipboardList"
                   class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
                 <div class="min-w-0 flex-1 space-y-1">
@@ -3530,14 +3507,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p v-if="group.progress.total">{{ group.progress.completed }}/{{ group.progress.total }}</p>
                   <p v-if="group.plannedCount">{{ group.plannedCount }} previstas</p>
                 </div>
-                <ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
-              </summary>
+                <ChevronDown v-if="selectedTab !== 'RESUMEN'" class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+              </component>
               <ul class="min-w-0 divide-y divide-[var(--dh-border)] border-t border-[var(--dh-border)]">
                 <li v-for="row in group.pageRows" :key="row.id" class="flex min-w-0 items-start gap-3 px-3 py-2.5">
                   <span class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--dh-border)]"
-                    :class="row.task && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
+                    :class="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
                     <LockKeyhole v-if="row.planned" class="h-3 w-3 text-[var(--dh-text-muted)]" />
-                    <Check v-else-if="row.task && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
+                    <Check v-else-if="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
                   </span>
                   <div class="min-w-0 flex-1">
                     <p class="break-words text-sm font-semibold" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
@@ -3548,7 +3525,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     <p class="mt-1 text-xs text-[var(--dh-text-muted)] sm:hidden">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</p>
                   </div>
                   <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                    <span class="hidden text-xs text-[var(--dh-text-muted)] sm:inline">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</span>
+                    <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</DhBadge>
                     <DhButton v-if="row.task && canCompleteTask(row.task)" size="sm" variant="ghost" :disabled="collaborationBusy"
                       :label="row.task.status === 'COMPLETED' ? 'Reabrir' : 'Cumplir'" @click="completeTask(row.task)" />
                   </div>
@@ -3559,7 +3536,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   @update:page="departmentChecklistPages[group.key] = $event"
                   @update:page-size="setDepartmentChecklistPageSize(group.key, $event)" />
               </div>
-            </details>
+            </component>
           </div>
           <p v-else class="border-t border-[var(--dh-border)] py-3 text-sm text-[var(--dh-text-muted)]">
             {{ departmentChecklistFilter === 'ALL' ? departmentChecklistPlanMessage : 'Sin actividades en este estado.' }}
@@ -3568,6 +3545,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del equipo pendiente de consulta.' }}</p>
       </DhCard>
       </section>
+      </div>
     </template>
   </div>
 </template>
