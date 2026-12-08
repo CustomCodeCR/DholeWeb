@@ -3475,7 +3475,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <component :is="selectedTab === 'RESUMEN' ? 'section' : 'details'" v-for="group in departmentChecklistGroups" :key="group.key" :open="selectedTab === 'RESUMEN' ? undefined : group.open"
               @toggle="selectedTab !== 'RESUMEN' && setDepartmentChecklistOpen(group.key, $event)"
               class="group min-w-0 overflow-hidden" :class="selectedTab === 'RESUMEN' ? '' : 'rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)]'">
-              <component v-if="selectedTab !== 'RESUMEN'" :is="selectedTab === 'RESUMEN' ? 'div' : 'summary'" class="flex list-none items-center gap-3 bg-[var(--dh-input)] px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)] [&::-webkit-details-marker]:hidden">
+              <summary v-if="selectedTab !== 'RESUMEN'" class="flex list-none items-center gap-3 bg-[var(--dh-input)] px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)] [&::-webkit-details-marker]:hidden">
                 <component :is="group.key === 'booking' || group.key === 'tracking' ? Truck : group.key === 'documents' || group.key === 'drafts' || group.key === 'record' ? FileText : group.key === 'departure' || group.key === 'arrival' || group.key === 'release' ? Check : ClipboardList"
                   class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
                 <div class="min-w-0 flex-1 space-y-1">
@@ -3488,8 +3488,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p v-if="group.progress.total">{{ group.progress.completed }}/{{ group.progress.total }}</p>
                   <p v-if="group.plannedCount">{{ group.plannedCount }} previstas</p>
                 </div>
-                <ChevronDown v-if="selectedTab !== 'RESUMEN'" class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
-              </component>
+                <ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
               <ul class="min-w-0 divide-y divide-[var(--dh-border)] border-t border-[var(--dh-border)]">
                 <li v-for="row in group.pageRows" :key="row.id" class="flex min-w-0 items-start gap-2 px-1 py-2" :class="selectedTab !== 'RESUMEN' && 'px-3 py-2.5'">
                   <span class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--dh-border)]"
