@@ -1,3 +1,7 @@
+## [3.17.0] - 2026-12-08
+
+- Resumen del IDTRA con jerarquía visual, información comercial y asignación independientes, logística agrupada, campos canónicos de recolecta/entrega/WHS y checklist consolidado a ancho completo por departamento y estado.
+
 # Changelog
 
 ## [3.16.0] - 2026-12-08

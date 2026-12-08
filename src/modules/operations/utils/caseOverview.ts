@@ -111,11 +111,31 @@ export function summaryDepartmentLabel(code: string): string {
   return labels[code] || (code.startsWith('DESTINO_') ? 'Operaciones Regionales · ' + code.slice(8) : operationsLabel(code))
 }
 export function summaryDepartmentState(state: string): string {
-  return ({NOT_APPLICABLE:'No aplica', ACTIVE:'Etapa registrada', HISTORICAL:'Histórico', PLANNED:'Prevista', UNRESOLVED:'Por confirmar'} as Record<string,string>)[state] || 'Sin consultar'
+  return ({NOT_APPLICABLE:'No aplica', ACTIVE:'Etapa registrada', HISTORICAL:'Histórico', PLANNED:'Prevista', UNRESOLVED:'Por confirmar', UNCONFIGURED:'Sin checklist configurado'} as Record<string,string>)[state] || 'Sin consultar'
 }
 export function summaryTaskIdentity(task: {id:string;caseStageId:string|null;ownerTeamId?:string|null;ruleCode:string|null}): string {
   return task.ruleCode ? (task.caseStageId ? 'stage:' + task.caseStageId : 'team:' + (task.ownerTeamId || '')) + ':' + task.ruleCode : 'custom:' + task.id
 }
 export function nextSummaryMilestone<T extends {status:string;plannedAtUtc:string|null;actualAtUtc:string|null}>(milestones: readonly T[]): T | undefined {
   return milestones.filter(m => !m.actualAtUtc && !['COMPLETED','DONE','CANCELLED','SKIPPED'].includes(m.status) && m.plannedAtUtc && Number.isFinite(Date.parse(m.plannedAtUtc))).sort((a,b) => Date.parse(a.plannedAtUtc!) - Date.parse(b.plannedAtUtc!))[0]
+}
+
+/** Canonical operation direction is distinct from the source of an assignment. */
+export function summaryOperationLabel(data: Record<string,unknown>): string {
+  const labels: Record<string,string> = {IMPORT:'Importación',IMPORTACION:'Importación',EXPORT:'Exportación',EXPORTACION:'Exportación',TRANSITDOMESTIC:'Tránsito / doméstico',OTHER:'Tránsito / doméstico'}
+  for (const raw of [data.operationType,data.operationDirection,data.provenance]) {
+    const code = String(raw ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase()
+    if (labels[code]) return labels[code]
+  }
+  return ''
+}
+export function summaryGroupCode(code: string): string {
+  if (code === 'DESTINO_CR') return 'COSTA_RICA'
+  if (code === 'DESTINO_PA') return 'PANAMA'
+  return code.startsWith('DESTINO_') || ['CENTROAMERICA','OPERACIONES_REGIONALES'].includes(code) ? 'REGIONAL' : code
+}
+export function summaryLocationLabels(points: unknown, fallback: unknown): string {
+  const addresses = Array.isArray(points) ? points.flatMap(point => point && typeof point === 'object' &&
+    typeof point.address === 'string' && point.address.trim() ? [point.address.trim()] : []) : []
+  return [...new Set(addresses)].join(' · ') || (typeof fallback === 'string' ? fallback.trim() : '')
 }
