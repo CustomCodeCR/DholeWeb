@@ -261,14 +261,6 @@ const departmentChecklistPageRows = computed(() => departmentChecklistRows.value
 function selectDepartmentChecklistFilter(value: string | null) {
   if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') departmentChecklistFilter.value = value
 }
-watch([checklistDepartment, caseId], () => {
-  departmentChecklistFilter.value = 'ALL'
-  departmentChecklistPage.value = 1
-})
-watch([departmentChecklistFilter, departmentChecklistPageSize], () => { departmentChecklistPage.value = 1 })
-watch(() => departmentChecklistRows.value.length, total => {
-  departmentChecklistPage.value = Math.min(departmentChecklistPage.value, Math.max(1, Math.ceil(total / departmentChecklistPageSize.value)))
-})
 const departmentChecklistPlanMessage = computed(() => {
   switch (departmentChecklistPlan.value?.state) {
     case 'PLANNED': return 'Esta etapa aún no inicia. Actividades previstas según el IDTRA.'
@@ -1296,6 +1288,14 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+watch([checklistDepartment, caseId], () => {
+  departmentChecklistFilter.value = 'ALL'
+  departmentChecklistPage.value = 1
+})
+watch([departmentChecklistFilter, departmentChecklistPageSize], () => { departmentChecklistPage.value = 1 })
+watch(() => departmentChecklistRows.value.length, total => {
+  departmentChecklistPage.value = Math.min(departmentChecklistPage.value, Math.max(1, Math.ceil(total / departmentChecklistPageSize.value)))
+})
 const summaryHistoryOpen = ref(false)
 watch(caseId, () => { summaryHistoryOpen.value = false })
 const itinerary = ref<OperationsItinerary | null>(null)
