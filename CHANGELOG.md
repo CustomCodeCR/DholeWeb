@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.14.0] - 2026-12-07
+- Reutiliza un único panel de checklist para Aperturas (Resumen), Origen, Tránsito y Documentación; filtrado por departamento, progreso independiente y permisos de colaboración existentes.
+
 ## [3.13.0] - 2026-12-07
 - Checklist de Coordinación de Origen con progreso independiente, tareas persistidas y acciones autorizadas; reutiliza DhCard, DhBadge y DhButton y la colaboración realtime.
 
