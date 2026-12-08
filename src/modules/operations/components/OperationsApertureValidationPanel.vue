@@ -8,7 +8,7 @@ import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
 import { operationsApi, type ValidationPair, type OpeningCompleteness } from '../services/operationsApi'
 
-const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean }>()
+const props = defineProps<{ caseId: string; version?: number; canEdit?: boolean; checklistReady?: boolean }>()
 const emit = defineEmits<{ updated: []; approved: [originAssigned: boolean] }>()
 const auth = useAuthStore()
 const canAssign = computed(() => pair.value?.canAssign ?? (auth.hasScope('operations.aperture.validation.assign') && auth.hasScope('operations.team.manage')))
@@ -20,7 +20,7 @@ const apertureFields = computed(() => (completeness.value?.fields || []).filter(
 const groups = computed(() => (['PENDIENTE_BLOQUEANTE','PENDIENTE_PERMITIDO','CONFIRMADO','NO_APLICA'] as const).map(status => ({key:status,label:openingStatusLabel(status) + ' (' + apertureFields.value.filter(f => f.completionStatus === status).length + ')'})))
 const visibleFields = computed(() => apertureFields.value.filter(f => f.completionStatus === group.value))
 const myPendingReview = computed(() => pair.value?.validators.some(v => v.canReview === true))
-const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length))
+const readyToApprove = computed(() => Boolean(completeness.value?.canPassFieldValidation && !completeness.value.missingFields.length && props.checklistReady === true))
 const reviewBlockedMessage = computed(() => {
   if (!pair.value || myPendingReview.value) return ''
   switch (pair.value.reviewBlockedReason) {
@@ -61,7 +61,7 @@ async function assign() {
 async function decide(id: string, decision: 'APPROVED' | 'REJECTED') {
   if (!pair.value?.validators.some(v => v.id === id && v.canReview === true) || busy.value) return
   if (decision === 'APPROVED' && !readyToApprove.value) {
-    error.value = 'Completa los campos bloqueantes antes de aprobar la apertura.'
+    error.value = 'Completa los campos bloqueantes y el checklist aplicable antes de aprobar la apertura.'
     return
   }
   if (decision === 'REJECTED' && !comment.value.trim()) {
@@ -109,6 +109,7 @@ function label(status: string) { return operationsLabel(status) }
         </div>
       </div>
       <div class="min-w-0" :class="completeness ? 'xl:col-span-2' : 'xl:col-span-5'">
+      <p v-if="!checklistReady" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa el checklist del equipo de Aperturas antes de aprobar. La revisión final se registra automáticamente al aprobar.</p>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
       <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Tu aprobación enviará el expediente a Coordinación Origen.</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
