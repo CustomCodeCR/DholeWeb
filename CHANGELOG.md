@@ -1,3 +1,7 @@
+## [3.19.1] - 2026-12-08
+
+- Corrige menús CRM recortados por tarjetas mediante overlay flotante, ajusta altura sticky de Aperturas y separa datos, revisión y eventos automáticos sin códigos técnicos visibles.
+
 ## [3.19.0] - 2026-12-08
 
 - Aperturas: Bento responsive, checklist APE lateral y participantes/documentos con componentes compartidos. Conserva los controles por etapa de 3.18.0.

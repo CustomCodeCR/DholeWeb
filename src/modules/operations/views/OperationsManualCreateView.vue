@@ -1367,9 +1367,29 @@ watch([previewPayload, activeStep, editingId, canEdit, retryCompleteness], () =>
 }, { deep: true, immediate: true })
 const apertureChecklist = computed(() => completeness.value?.checklist ?? lastApertureChecklist.value)
 watch(editingId, () => { lastApertureChecklist.value = [] })
-const apertureChecklistDone = computed(() => apertureChecklist.value.filter(item => item.completionStatus === 'CONFIRMADO' || item.completionStatus === 'NO_APLICA').length)
+const checklistMode = (item: ApertureChecklistItem) => item.completionMode ?? (['APE-01', 'APE-02', 'APE-11', 'APE-12'].includes(item.code) ? 'AUTO' : item.code === 'APE-10' ? 'VALIDATE' : 'DATA')
+const apertureChecklistGroups = computed(() => [
+  { key: 'DATA', title: 'Datos de apertura', items: apertureChecklist.value.filter(item => checklistMode(item) === 'DATA' && item.completionStatus !== 'NO_APLICA') },
+  { key: 'VALIDATE', title: 'Revisión', items: apertureChecklist.value.filter(item => checklistMode(item) === 'VALIDATE') },
+  { key: 'AUTO', title: 'Se ejecutan automáticamente', items: apertureChecklist.value.filter(item => checklistMode(item) === 'AUTO') },
+].filter(group => group.items.length))
+const apertureChecklistApplicable = computed(() => apertureChecklist.value.filter(item => item.completionStatus !== 'NO_APLICA'))
+const apertureChecklistDone = computed(() => apertureChecklistApplicable.value.filter(item => item.completionStatus === 'CONFIRMADO').length)
 const apertureChecklistBlocked = computed(() => apertureChecklist.value.filter(item => item.completionStatus === 'PENDIENTE_BLOQUEANTE').length)
-const apertureChecklistPercent = computed(() => apertureChecklist.value.length ? Math.round(apertureChecklistDone.value * 100 / apertureChecklist.value.length) : 0)
+const apertureChecklistPercent = computed(() => apertureChecklistApplicable.value.length ? Math.round(apertureChecklistDone.value * 100 / apertureChecklistApplicable.value.length) : 0)
+function checklistStatus(item: ApertureChecklistItem) {
+  if (item.completionStatus === 'CONFIRMADO') return 'Completado'
+  if (item.completionStatus === 'PENDIENTE_BLOQUEANTE') return 'Requiere atención'
+  if (item.completionStatus === 'NO_APLICA') return 'No aplica'
+  return checklistMode(item) === 'AUTO' ? 'Automático · pendiente de evento' :
+    checklistMode(item) === 'VALIDATE' ? 'Pendiente de revisión' : 'Datos que se pueden confirmar después'
+}
+function refreshOpeningChecklist(event: Event) {
+  const detail = (event as CustomEvent<{ endpoint?: string }>).detail
+  if (editingId.value && detail?.endpoint?.includes('/operations/')) retryCompleteness.value++
+}
+onMounted(() => window.addEventListener('dhole:data:changed', refreshOpeningChecklist))
+onBeforeUnmount(() => window.removeEventListener('dhole:data:changed', refreshOpeningChecklist))
 onBeforeUnmount(() => {
   ++completenessSequence
   if (completenessTimer) clearTimeout(completenessTimer)
@@ -2407,30 +2427,39 @@ onMounted(async () => {
       </div>
     </footer>
     </div>
-    <aside class="min-w-0 self-start xl:sticky xl:top-36" aria-label="Checklist del equipo de Aperturas" data-testid="aperture-sticky-checklist">
-      <DhCard title="Checklist · Aperturas" :icon="ClipboardCheck" padding="sm">
-        <div class="space-y-3" aria-live="polite" :aria-busy="completenessLoading">
-          <div class="flex items-center justify-between gap-2 text-xs"><span class="text-[var(--dh-text-muted)]">Meta: 4 horas hábiles</span><span v-if="apertureChecklist.length" class="font-bold">{{ apertureChecklistDone }}/{{ apertureChecklist.length }}</span></div>
-          <div v-if="apertureChecklist.length" class="h-2 overflow-hidden rounded-full bg-[var(--dh-input)]" role="progressbar" :aria-valuenow="apertureChecklistPercent" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso de Aperturas"><div class="h-full rounded-full bg-[var(--dh-primary)] transition-all" :style="{ width: apertureChecklistPercent + '%' }" /></div>
-          <p v-if="completenessLoading" class="text-xs text-[var(--dh-text-muted)]">Validando datos…</p>
-          <div v-else-if="completenessError" class="space-y-2"><p class="text-xs">{{ completenessError }}</p><DhButton size="sm" variant="secondary" label="Reintentar" @click="retryCompleteness++" /></div>
-          <p v-else-if="!apertureChecklist.length" class="text-xs text-[var(--dh-text-muted)]">Checklist pendiente de confirmación del servidor.</p>
-          <template v-if="apertureChecklist.length">
-            <p v-if="completenessLoading || completenessError" class="text-xs text-[var(--dh-text-muted)]">Última validación recibida; pendiente de actualizar.</p>
-            <p class="text-xs font-semibold" v-if="apertureChecklistBlocked">{{ apertureChecklistBlocked }} actividades con datos bloqueantes</p>
-            <ol class="max-h-[calc(100dvh-18rem)] min-h-0 space-y-1 overflow-y-auto pr-1" aria-label="Actividades de Aperturas">
-              <li v-for="item in apertureChecklist" :key="item.code" class="border-b border-[var(--dh-border)] py-2 last:border-0">
-                <button type="button" class="flex w-full items-start gap-2 text-left" @click="goToStep(item.step)">
-                  <CircleCheck v-if="item.completionStatus === 'CONFIRMADO'" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                  <CircleAlert v-else-if="item.completionStatus === 'PENDIENTE_BLOQUEANTE'" class="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-                  <span v-else class="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--dh-border)]" />
-                  <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ item.title }}</span><span class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">{{ item.code }} · {{ openingStatusLabel(item.completionStatus) }}</span><span v-if="item.pendingFields.length" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">{{ item.pendingFields.map(openingFieldLabel).join(', ') }}</span></span>
-                  <ChevronRight class="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--dh-text-muted)]" />
-                </button>
-              </li>
-            </ol>
-          </template>
-          <p class="border-t border-[var(--dh-border)] pt-2 text-[11px] text-[var(--dh-text-muted)]">Los datos diferidos no equivalen a tareas confirmadas. IDTRA, asignación y transferencia se verifican en Operations.</p>
+    <aside class="min-w-0 self-start xl:sticky xl:top-28" aria-label="Checklist del equipo de Aperturas" data-testid="aperture-sticky-checklist">
+      <DhCard title="Checklist · Aperturas" :icon="ClipboardCheck" padding="sm" class="flex min-h-0 flex-col xl:max-h-[calc(100dvh-8rem)]">
+        <div class="flex min-h-0 flex-col gap-3" aria-live="polite" :aria-busy="completenessLoading">
+          <div class="shrink-0 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-xs"><span class="text-[var(--dh-text-muted)]">Meta: 4 horas hábiles</span><span v-if="apertureChecklist.length" class="font-bold">{{ apertureChecklistDone }}/{{ apertureChecklistApplicable.length }} completadas</span></div>
+            <div v-if="apertureChecklist.length" class="h-2 overflow-hidden rounded-full bg-[var(--dh-input)]" role="progressbar" :aria-valuenow="apertureChecklistPercent" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso de Aperturas"><div class="h-full rounded-full bg-[var(--dh-primary)] transition-all" :style="{ width: apertureChecklistPercent + '%' }" /></div>
+            <p v-if="completenessLoading" class="text-xs text-[var(--dh-text-muted)]">Validando datos…</p>
+            <div v-else-if="completenessError" class="space-y-2"><p class="text-xs">{{ completenessError }}</p><DhButton size="sm" variant="secondary" label="Reintentar" @click="retryCompleteness++" /></div>
+            <p v-else-if="!apertureChecklist.length" class="text-xs text-[var(--dh-text-muted)]">Checklist pendiente de confirmación del servidor.</p>
+            <p v-if="apertureChecklistBlocked" class="text-xs font-semibold text-red-500">{{ apertureChecklistBlocked }} actividades requieren datos obligatorios</p>
+          </div>
+          <div v-if="apertureChecklist.length" class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1 dh-scrollbar">
+            <section v-for="group in apertureChecklistGroups" :key="group.key" class="space-y-1">
+              <h3 class="text-xs font-bold text-[var(--dh-text-muted)]">{{ group.title }}</h3>
+              <ol aria-label="Actividades de Aperturas">
+                <li v-for="item in group.items" :key="item.code" class="border-b border-[var(--dh-border)] py-2 last:border-0">
+                  <button v-if="group.key !== 'AUTO'" type="button" class="flex w-full items-start gap-2 text-left" @click="goToStep(item.step)">
+                    <CircleCheck v-if="item.completionStatus === 'CONFIRMADO'" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                    <CircleAlert v-else-if="item.completionStatus === 'PENDIENTE_BLOQUEANTE'" class="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                    <span v-else class="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--dh-border)]" />
+                    <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ item.title }}</span><span class="mt-0.5 block text-[11px] text-[var(--dh-text-muted)]">{{ checklistStatus(item) }}</span><span v-if="item.pendingFields.length" class="mt-1 block text-[11px] text-red-500">{{ item.pendingFields.map(openingFieldLabel).join(', ') }}</span><span v-if="item.deferredFields?.length" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">Por confirmar: {{ item.deferredFields.map(openingFieldLabel).join(', ') }}</span><span v-if="item.nextAction" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">{{ item.nextAction }}</span></span>
+                    <ChevronRight class="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--dh-text-muted)]" />
+                  </button>
+                  <div v-else class="flex items-start gap-2">
+                    <CircleCheck v-if="item.completionStatus === 'CONFIRMADO'" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                    <span v-else class="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--dh-border)]" />
+                    <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ item.title }}</span><span class="mt-0.5 block text-[11px] text-[var(--dh-text-muted)]">{{ item.completionStatus === 'CONFIRMADO' ? 'Completado automáticamente' : item.nextAction || 'Se confirma mediante el flujo operativo' }}</span></span>
+                  </div>
+                </li>
+              </ol>
+            </section>
+          </div>
+          <p class="shrink-0 border-t border-[var(--dh-border)] pt-2 text-[11px] text-[var(--dh-text-muted)]">Los eventos automáticos se confirman en Operations; los datos diferibles no bloquean la apertura.</p>
         </div>
       </DhCard>
     </aside>
