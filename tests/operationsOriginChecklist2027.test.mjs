@@ -107,3 +107,14 @@ test('FCL Origin uses one sticky right rail and places transfer after operationa
   assert.match(view, /title="Transferencia a Tránsito" :class="originFclBento \? 'order-last/)
   assert.match(view, /title="Ruta y datos del embarque" :class="originFclBento/)
 })
+
+test('FCL uses independent DH bento cards in both edit and read modes', () => {
+  assert.match(view, /:is="originFclBento \? 'div' : DhCard"/)
+  assert.match(view, /data-origin-fcl-bento-fields/)
+  assert.equal((view.match(/class: originFclGroupClass\(group.title\)/g)||[]).length, 2)
+  assert.match(view, /'Control de cutoffs': 'order-\[40\] 2xl:col-span-2'/)
+  assert.match(view, /title: 'Contenedores y marchamos', padding: 'sm'/)
+  assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
+  assert.match(view, /originFclBento \? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2'/)
+  assert.match(view, /:class="originFclBento \? 'contents' : 'space-y-3'"/)
+})
