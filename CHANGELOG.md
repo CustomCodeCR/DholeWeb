@@ -1,3 +1,7 @@
+## [3.17.3] - 2026-12-08
+
+- Ajusta Resumen IDTRA a referencia visual aprobada: tarjetas compactas 7/5, 7/5 y 4/4/4, responsables a ancho completo, anillos de progreso y checklist lateral de equipo. El detalle logístico conserva acceso explícito, sin fila adicional. Sin cambios de API ni permisos.
+
 ## [3.17.2] - 2026-12-08
 
 - Resumen compacto según diseño aprobado: cuadrícula bento asimétrica, checklist del equipo en columna lateral sticky con fases siempre visibles, datos esenciales sin acordeones y accesos explícitos a consultas extensas mediante pestañas y DhModal.
