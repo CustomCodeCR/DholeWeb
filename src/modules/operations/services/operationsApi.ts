@@ -279,7 +279,7 @@ export interface OperationsOriginProfile {
   caseId: string
   version: number
   profile: {
-    code: 'FCL' | 'LCL' | 'AIR' | 'UNRESOLVED'
+    code: 'FCL' | 'LCL' | 'FTL' | 'LTL' | 'AIR' | 'UNRESOLVED'
     isUnitedStates: boolean
     isProvisional: boolean
     fields: Array<{ code: string; group: string; kind: string; externalCandidate: boolean }>
