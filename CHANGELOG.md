@@ -1,3 +1,7 @@
+## [3.21.0] - 2026-12-08
+
+- Candidato parcial Origen LCL: Bento con tarjetas DH, checklist lateral sticky, grupos por recepción, mercancía, consolidación, booking, itinerario y documentación; nuevos hechos compartidos de bodega, consolidación, dimensiones e IMO/UN. Reutiliza permisos, autoguardado, REST y realtime. Pendiente alcance de checklist y validación integral.
+
 ## [3.20.1] - 2026-12-08
 
 - Origen marítimo FCL: tarjetas DH independientes en lectura y edición, distribución Bento por fases con booking, itinerario, cutoffs, mercancía, equipos, peso y participantes; conserva checklist lateral, autoguardado y permisos. Sin cambios de API.

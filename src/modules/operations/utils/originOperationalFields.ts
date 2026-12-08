@@ -10,34 +10,48 @@ export type OriginDetailsDraft = { values: Record<string, string>; equipment: Or
 export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sealNumber: '', equipmentLoadedDate: '' })
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
 export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
-  if (mode !== 'FCL' && mode !== 'LCL') return []
-  return [
-    ...(mode === 'FCL' ? [{ title: 'Preparación y reserva', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('bookingRequestedDate', 'Fecha de solicitud de booking', 'date')] }] : []),
-    { title: 'Documentación y seguimiento', fields: [
-      ...(mode === 'LCL' ? [f('cargoReadyDate', 'Fecha de carga lista', 'date')] : []), f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'),
-      f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'),
-      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : []),
-      ...(mode === 'LCL' ? [f('clientPoReference', 'PO (embarque)'), f('invoiceReference', 'Factura (embarque)')] : []),
+  if (mode === 'LCL') return [
+    { title: 'Preparación LCL', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date')] },
+    { title: 'Coordinación de bodega', fields: [
+      f('whs', 'WHS operativo', 'catalog'), f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso', 'date'),
+      f('warehouseEntryDate', 'Fecha real de ingreso', 'date'), f('warehouseEntryNumber', 'Número de ingreso WHS'),
+      f('warehouseReceiptReference', 'Referencia warehouse receipt'), f('warehouseReceivedPackageCount', 'Bultos recibidos en WHS', 'number'),
+      f('warehouseReceptionNotes', 'Diferencias / incidencia de recepción'), f('cargoValue', 'Valor de la carga', 'number'), f('cargoValueCurrency', 'Moneda del valor', 'currency'),
     ] },
-    ...(mode === 'FCL' ? [{ title: 'Control de cutoffs', fields: [
+    { title: 'Carga recibida y condiciones', fields: [
+      f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
+      f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number'),
+      f('cargoDescription', 'Descripción de carga'), f('stackable', 'Estibable', 'flag'), f('overweight', 'Sobrepeso', 'flag'),
+      f('imo', 'Carga IMO', 'flag'), f('imoClass', 'Clase IMO'), f('unNumber', 'Número UN (4 dígitos)'),
+    ] },
+    { title: 'Consolidación LCL', fields: [
+      f('consolidationType', 'Tipo de consolidado', 'consolidationType'), f('externalConsolidationReference', 'Referencia del consolidado de terceros'),
+      f('consolidationCutoffDate', 'Fecha de cierre programada', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
+      f('spaceConfirmed', 'Espacio confirmado', 'flag'),
+    ] },
+    { title: 'Buque y viaje', fields: [f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : [])] },
+    { title: 'Documentación LCL', fields: [
+      f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'), ...(gcf ? [f('gcf', 'GCF')] : []),
+      f('clientPoReference', 'PO (embarque)'), f('invoiceReference', 'Factura (embarque)'),
+    ] },
+  ]
+  if (mode !== 'FCL') return []
+  return [
+    { title: 'Preparación y reserva', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('bookingRequestedDate', 'Fecha de solicitud de booking', 'date')] },
+    { title: 'Documentación y seguimiento', fields: [
+      f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'), f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'),
+      ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : []),
+    ] },
+    { title: 'Control de cutoffs', fields: [
       f('cutoffSiAt', 'Cutoff SI (fecha, hora y zona)'), f('siSentAt', 'Envío SI (fecha, hora y zona)'),
       f('cutoffVgmAt', 'Cutoff VGM (fecha, hora y zona)'), f('vgmSentAt', 'Envío VGM (fecha, hora y zona)'),
       f('cutoffCyAt', 'Cutoff CY (fecha, hora y zona)'), f('terminalDeliveredAt', 'Entrega a terminal (fecha, hora y zona)'),
-    ] }] : []),
-    { title: 'Información real de mercancía', fields: [
-      f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'),
-      f('volumeUnit', 'Unidad de volumen', 'unit'), f('cargoDescription', 'Descripción de carga'),
-      f('imo', 'Carga IMO', 'flag'), f('overweight', 'Sobrepeso', 'flag'),
-      ...(mode === 'LCL' ? [f('stackable', 'Estibable', 'flag'), f('cargoValue', 'Valor de la carga', 'number'), f('cargoValueCurrency', 'Moneda del valor', 'currency')] : []),
     ] },
-    ...(mode === 'FCL' ? [{ title: 'Equipos y contenedores', fields: [f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date')] }] : [
-      { title: 'Almacén y consolidación', fields: [
-        f('warehouseEntryNumber', 'Número de ingreso WHS'), f('warehouseEntryDate', 'Fecha de ingreso WHS', 'date'),
-        f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso', 'date'),
-        f('whs', 'WHS operativo', 'catalog'), f('consolidationType', 'Tipo de consolidado', 'consolidationType'),
-        f('externalConsolidationReference', 'Número / referencia del consolidado de terceros'),
-      ] },
-    ]),
+    { title: 'Información real de mercancía', fields: [
+      f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
+      f('cargoDescription', 'Descripción de carga'), f('imo', 'Carga IMO', 'flag'), f('overweight', 'Sobrepeso', 'flag'),
+    ] },
+    { title: 'Equipos y contenedores', fields: [f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date')] },
   ]
 }
 export function openingEquipmentTypes(raw: unknown): string[] | null {
@@ -80,10 +94,14 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
       patch[field.key] = instant
     } else if (field.type === 'number') {
       const n = Number(value)
-      if (!Number.isFinite(n) || n < 0 || (field.key === 'packageCount' && !Number.isInteger(n))) throw new Error('Valor inválido: ' + field.label)
+      if (!Number.isFinite(n) || n < 0 || (['packageCount','warehouseReceivedPackageCount'].includes(field.key) && !Number.isInteger(n)) || (['cargoLengthCm','cargoWidthCm','cargoHeightCm'].includes(field.key) && n <= 0)) throw new Error('Valor inválido: ' + field.label)
       patch[field.key] = n
     } else if (field.type === 'flag') patch[field.key] = value === 'true'
-    else patch[field.key] = field.type === 'currency' ? value.trim().toUpperCase() : value.trim()
+    else {
+      if (field.key === 'unNumber' && !/^\d{4}$/.test(value.trim())) throw new Error('Número UN inválido: indique 4 dígitos.')
+      if (field.key === 'imoClass' && !/^(?:[1-9]|1\.[1-6]|2\.[1-3]|4\.[1-3]|5\.[12]|6\.[12])$/.test(value.trim())) throw new Error('Clase IMO inválida.')
+      patch[field.key] = field.type === 'currency' ? value.trim().toUpperCase() : value.trim()
+    }
   }
   if (fields.length) for (const { key } of originPartyRoles) {
     const next = [...current.parties[key]].sort()
@@ -103,7 +121,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }

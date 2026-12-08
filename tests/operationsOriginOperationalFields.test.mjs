@@ -86,3 +86,17 @@ test('FCL booking request and cutoff facts share canonical fields with explicit 
   draft.values.siSentAt='2026-12-10T12:00'
   assert.throws(()=>buildOriginDetailsPatch(draft,baseline,fields('FCL'),true))
 })
+
+
+test('LCL bento groups use shared persisted warehouse and consolidation keys', () => {
+  const groups = originFieldGroups('LCL', true, false)
+  assert.deepEqual(groups.map(g => g.title), ['Preparación LCL','Coordinación de bodega','Carga recibida y condiciones','Consolidación LCL','Buque y viaje','Documentación LCL'])
+  const base = hydrateSharedOriginDetails({ consolidationNumber: 42, warehouseReceivedPackageCount: 7, spaceConfirmed: false })
+  const draft = structuredClone(base)
+  draft.values.warehouseReceivedPackageCount = '8'
+  draft.values.spaceConfirmed = 'true'
+  assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('LCL'), false), {warehouseReceivedPackageCount:8,spaceConfirmed:true})
+  draft.values.warehouseReceivedPackageCount = '2.5'
+  assert.throws(() => buildOriginDetailsPatch(draft, base, fields('LCL'), false))
+  assert.ok(!fields('FCL').some(f => f.key === 'warehouseReceivedPackageCount'))
+})

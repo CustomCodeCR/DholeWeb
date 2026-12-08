@@ -53,7 +53,7 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
   assert.equal(checklistPhaseGroups('DOCUMENTACION', [{ code: 'DOC_2027_AIR_DRAFT' }])[0].key, 'drafts')
   assert.deepEqual(checklistPhaseGroups('TRANSITO', []), [])
 })
-test('department checklist stays beside Summary and FCL Origin without duplicates', () => {
+test('department checklist stays beside Summary and maritime Origin without duplicates', () => {
   const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
   const docs = view.indexOf('title="Documentos vinculados"')
@@ -100,21 +100,21 @@ test('active checklist only uses exact assigned stage and gates handoff using au
   assert.match(view,/stageCanAdvance\(section.stageId\)/)
 })
 
-test('FCL Origin uses one sticky right rail and places transfer after operational data', () => {
-  assert.match(view, /const originFclBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && record.value\?\.modalityCode === 'FCL' && originMaritimeProfile.value\)/)
-  assert.match(view, /selectedTab === 'RESUMEN' \|\| originFclBento \? 'grid items-start/)
-  assert.match(view, /originFclBento \? 'xl:sticky xl:top-24 xl:max-h-/)
-  assert.match(view, /title="Transferencia a Tránsito" :class="originFclBento \? 'order-last/)
-  assert.match(view, /title="Ruta y datos del embarque" :class="originFclBento/)
+test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
+  assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
+  assert.match(view, /selectedTab === 'RESUMEN' \|\| originMaritimeBento \? 'grid items-start/)
+  assert.match(view, /originMaritimeBento \? 'xl:sticky xl:top-24 xl:max-h-/)
+  assert.match(view, /title="Transferencia a Tránsito" :class="originMaritimeBento \? 'order-last/)
+  assert.match(view, /title="Ruta y datos del embarque" :class="originMaritimeBento/)
 })
 
-test('FCL uses independent DH bento cards in both edit and read modes', () => {
-  assert.match(view, /:is="originFclBento \? 'div' : DhCard"/)
-  assert.match(view, /data-origin-fcl-bento-fields/)
-  assert.equal((view.match(/class: originFclGroupClass\(group.title\)/g)||[]).length, 2)
+test('FCL and LCL use independent DH bento cards in both edit and read modes', () => {
+  assert.match(view, /:is="originMaritimeBento \? 'div' : DhCard"/)
+  assert.match(view, /data-origin-maritime-bento-fields/)
+  assert.equal((view.match(/class: originMaritimeGroupClass\(group.title\)/g)||[]).length, 2)
   assert.match(view, /'Control de cutoffs': 'order-\[40\] 2xl:col-span-2'/)
   assert.match(view, /title: 'Contenedores y marchamos', padding: 'sm'/)
   assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
-  assert.match(view, /originFclBento \? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2'/)
-  assert.match(view, /:class="originFclBento \? 'contents' : 'space-y-3'"/)
+  assert.match(view, /originMaritimeBento \? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2'/)
+  assert.match(view, /:class="originMaritimeBento \? 'contents' : 'space-y-3'"/)
 })
