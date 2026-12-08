@@ -35,3 +35,13 @@ test('other catalog charges remain excluded and view-only snapshots are not gene
   assert.match(own, /if \(ownLclFromMatrix\(line\.notes\)\) return true/)
   assert.match(own, /if \(!name\.startsWith\('manejos'\) \|\| !\(line\.detailId \|\| line\.id\)\) return false/)
 })
+
+
+test('saved own-LCL pickup with master cost identity stays visible without becoming a matrix charge', () => {
+  const hydration = readFileSync('build/pricingWizardPersistedLclHydration.ts', 'utf8')
+  assert.match(hydration, /if \(kind === 'Own' && !props\.viewOnly\)/)
+  assert.match(hydration, /costId: fromMatrix \? null : line\.costId/)
+  assert.match(hydration, /rateLines\.value\.filter\(\(line\) => ownMatrixLine\(line\.notes\)\)/)
+  assert.ok(own.includes('if (Boolean(line.detailId || line.id)) return true'))
+  assert.ok(own.includes('/recole|pick.?up/.test(name)'))
+})

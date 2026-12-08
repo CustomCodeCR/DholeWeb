@@ -1,3 +1,7 @@
+## [3.8.1] - 2026-12-08 (master candidate)
+
+- PATCH DH-20261208-PRICING-SAVED-PICKUP-381: conserva las líneas guardadas de recolecta LCL propio en modo consulta, Excel y edición sin duplicar importes; backport selectivo de develop y prueba de regresión. CI y validación funcional pendientes.
+
 ## [3.8.0] - 2026-12-07
 
 - Selector manual ALL IN / desglose por rubros en Pricing, por cotización y alternativa, con conservación de líneas internas. Release DH-20261207-PRICING-MANUAL-ALLIN-380.

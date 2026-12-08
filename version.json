@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.8.0",
-  "ecosystemVersion": "3.8.0",
-  "releaseId": "DH-20261207-PRICING-MANUAL-ALLIN-380",
+  "version": "3.8.1",
+  "ecosystemVersion": "3.8.1",
+  "releaseId": "DH-20261208-PRICING-SAVED-PICKUP-381",
   "releaseStatus": "master-candidate-ci-pending",
-  "businessReleaseId": "DH-20261207-PRICING-MANUAL-ALLIN-380"
+  "businessReleaseId": "DH-20261208-PRICING-SAVED-PICKUP-381"
 }
