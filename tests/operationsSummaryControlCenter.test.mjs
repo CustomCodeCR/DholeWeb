@@ -197,3 +197,12 @@ test('approved reference uses compact 7/5 and 4/4/4 grid with no extra logistics
   assert.match(grid,/pathLength="100"/)
   assert.match(detail,/Checklist del equipo actual/)
 })
+
+test('active stage scope excludes future, historical and other-department tasks even for the same team', () => {
+  const stages = [{id:'open',departmentCode:'APERTURAS',status:'PENDING_VALIDATION',teamId:'a'},{id:'future',departmentCode:'COORDINACION_ORIGEN',status:'PENDING',teamId:'a'},{id:'past',departmentCode:'DOCUMENTACION',status:'COMPLETED',teamId:'a'}]
+  const team = {id:'a',departmentCode:'APERTURAS',canFollow:true,stageIds:['open','future','past']}
+  assert.deepEqual(assignedChecklistTeams(stages,[team],'COORDINACION_ORIGEN','a'),[])
+  assert.deepEqual(assignedChecklistTeams(stages,[team],'RESUMEN','a','open'),[team])
+  const rows = stages.map(s=>({id:s.id,caseStageId:s.id,ownerTeamId:'a',ruleCode:s.id,status:'PENDING',completedAtUtc:null}))
+  assert.deepEqual(scopedChecklistTasks(rows,stages,team,new Set(['open'])).map(t=>t.id),['open'])
+})

@@ -30,7 +30,7 @@ import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage } from '../utils/caseOverview'
 import { checklistPhaseGroups } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -230,14 +230,25 @@ const summaryChecklist = computed(() => collaboration.value?.caseId === caseId.v
 const checklistTeamChoice = ref('')
 const checklistTeams = computed(() => assignedChecklistTeams(
   (workspace.value?.stages || []).filter(stage => selectedTab.value !== 'DESTINO' || authorizedDestinationStageIds.value.has(stage.id)), collaboration.value?.caseId === caseId.value ? collaboration.value.teams : [],
-  selectedTab.value, currentResponsibility.value?.teamId || null))
+  selectedTab.value, currentResponsibility.value?.teamId || null, currentResponsibility.value?.id))
 const checklistTeam = computed(() => checklistTeams.value.find(team => team.id === checklistTeamChoice.value) ||
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
   (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedTab.value))
+const checklistStageIds = computed(() => new Set((workspace.value?.stages || []).filter(stage =>
+  stage.teamId === checklistTeam.value?.id && checklistTeam.value?.stageIds.includes(stage.id) && isActiveChecklistStage(stage.status) &&
+  (selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id : selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) : stage.departmentCode === selectedTab.value)).map(stage => stage.id)))
+const stageChecklistGate = (stageId?: string | null) => collaboration.value?.caseId === caseId.value ? collaboration.value?.stageChecklistGates?.find(gate => gate.stageId === stageId) : undefined
+const stageCanAdvance = (stageId?: string | null) => stageChecklistGate(stageId)?.canAdvance === true && !collaborationBusy.value
+const departmentCanAdvance = (department: string) => {
+  const stages = (workspace.value?.stages || []).filter(stage => stage.departmentCode === department && isActiveChecklistStage(stage.status))
+  return stages.length > 0 && stages.every(stage => stageCanAdvance(stage.id))
+}
+const checklistGatePending = computed(() => [...checklistStageIds.value].reduce((total,id) => total + (stageChecklistGate(id)?.pendingCount ?? 0),0))
+const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [...checklistStageIds.value].every(id => stageCanAdvance(id)))
 const departmentChecklistTasks = computed(() => scopedChecklistTasks(
   collaboration.value?.caseId === caseId.value ? collaborationTasks.value : [],
-  workspace.value?.stages || [], checklistTeam.value))
+  workspace.value?.stages || [], checklistTeam.value, checklistStageIds.value))
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
 const showDepartmentChecklist = computed(() => ['RESUMEN','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO'].includes(selectedTab.value))
 const departmentChecklistAnchor = ref<HTMLElement | null>(null)
@@ -252,7 +263,7 @@ const departmentChecklistPages = ref<Record<string, number>>({})
 const departmentChecklistSizes = ref<Record<string, number>>({})
 const departmentChecklistExpanded = ref<Record<string, boolean>>({})
 const departmentChecklistPlanned = computed(() => (collaboration.value?.caseId === caseId.value ? collaboration.value.teamChecklistPlans || [] : [])
-  .filter(plan => plan.teamId === checklistTeam.value?.id))
+  .filter(plan => plan.teamId === checklistTeam.value?.id && checklistStageIds.value.has(plan.stageId)))
 const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
 const departmentChecklistFilters = computed(() => [
   { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
@@ -688,7 +699,7 @@ const transferRequest = ref<OperationsOriginTransferRequest | null>(null)
 const transferBusy = ref(false)
 const currentTransition = computed(() => currentTransitionChecklist(transitionChecklist.value,
   record.value?.id, record.value?.version, record.value?.stages.find(s => s.departmentCode === 'COORDINACION_ORIGEN')?.version))
-const canStartTransfer = computed(() => Boolean(buildOriginTransferRequest(currentTransition.value, 'preview')) &&
+const canStartTransfer = computed(() => departmentCanAdvance('COORDINACION_ORIGEN') && Boolean(buildOriginTransferRequest(currentTransition.value, 'preview')) &&
   level('COORDINACION_ORIGEN') === 'EDITABLE' && !originPlanningDirty.value && !weightDirty.value &&
   !editing.value && !saving.value && !originPlanningSaving.value && !originWeightSaving.value)
 function prepareTransfer() {
@@ -1271,9 +1282,13 @@ async function sendCustomerNotification() {
 }
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
-const currentResponsibility = computed(() => workspace.value?.stages.find(s =>
-  s.status === 'IN_PROGRESS') || workspace.value?.stages.find(s =>
-  s.status === 'READY') || workspace.value?.stages.find(s => !['COMPLETED', 'SKIPPED'].includes(s.status)) || workspace.value?.stages[0])
+const currentResponsibility = computed(() => {
+  const stages = workspace.value?.stages || []
+  const active = stages.filter(stage => isActiveChecklistStage(stage.status))
+  const primary = active.filter(stage => stage.departmentCode !== 'DOCUMENTACION')
+  const candidates = primary.length ? primary : active
+  return candidates.find(stage => stage.departmentCode === 'APERTURAS') || candidates.find(stage => stage.status === 'IN_PROGRESS') || candidates.find(stage => stage.status === 'READY') || candidates[0] || stages.find(stage => !['COMPLETED','SKIPPED','WAITING_ARRIVAL'].includes(stage.status))
+})
 const currentDepartmentStatus = computed(() => departmentStatusLabel(
   currentResponsibility.value?.departmentCode, currentResponsibility.value?.status,
   record.value?.status,
@@ -1380,14 +1395,14 @@ const workflowActionTitle = computed(() => workflowAction.value?.kind === 'DEPAR
   workflowAction.value?.kind === 'ARRIVAL' ? 'Confirmar arribo real' : workflowAction.value?.kind === 'DESTINATION' ? 'Completar operación de destino' : 'Completar documentación')
 function openActual(leg: OperationsItineraryLeg) {
   const current = itineraryCurrent.value
-  if (!current?.workflowEnabled || !leg.canConfirmActuals) return
+  if (!current?.workflowEnabled || !leg.canConfirmActuals || (leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))) return
   workflowAction.value = { kind: leg.actualDepartureAtUtc ? 'ARRIVAL' : 'DEPARTURE', caseVersion: current.caseVersion,
     legId: leg.id, legVersion: leg.version, actualAt: '', evidence: '' }
   workflowError.value = ''
 }
 function openDestination(section: OperationsDestinationSection) {
   const current = itineraryCurrent.value
-  if (!current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion) return
+  if (!current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion || !stageCanAdvance(section.stageId)) return
   workflowAction.value = { kind: 'DESTINATION', caseVersion: current.caseVersion, legId: section.legId, legVersion: section.legVersion,
     profileId: section.profileId, profileVersion: section.profileVersion, fields: Object.fromEntries(section.fields.map(code => [code, ''])),
     fieldCodes: [...section.fields], evidence: '' }
@@ -1395,17 +1410,17 @@ function openDestination(section: OperationsDestinationSection) {
 }
 function openDocumentation() {
   const current = itineraryCurrent.value
-  if (!current?.canCompleteDocumentation || !current.documentationStageVersion) return
+  if (!current?.canCompleteDocumentation || !current.documentationStageVersion || !departmentCanAdvance('DOCUMENTACION')) return
   workflowAction.value = { kind: 'DOCUMENTATION', caseVersion: current.caseVersion, stageVersion: current.documentationStageVersion, evidence: '' }
   workflowError.value = ''
 }
 const workflowCanSubmit = computed(() => {
   const action = workflowAction.value, current = itineraryCurrent.value
   if (!action || !current?.workflowEnabled || action.caseVersion !== current.caseVersion || action.evidence.trim().length < 10 || action.evidence.length > 2000) return false
-  if (action.kind === 'DOCUMENTATION') return !!current.canCompleteDocumentation && current.documentationStageVersion === action.stageVersion
-  if (action.kind === 'DESTINATION') return current.destinations.some(x => x.legId === action.legId && x.canComplete && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion)
+  if (action.kind === 'DOCUMENTATION') return !!current.canCompleteDocumentation && departmentCanAdvance('DOCUMENTACION') && current.documentationStageVersion === action.stageVersion
+  if (action.kind === 'DESTINATION') return current.destinations.some(x => x.legId === action.legId && x.canComplete && stageCanAdvance(x.stageId) && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion)
     && action.fieldCodes.length > 0 && action.fieldCodes.every(code => !!action.fields[code]?.trim() && action.fields[code]!.trim().length <= 2000)
-  return current.transit.some(x => x.id === action.legId && x.canConfirmActuals && x.version === action.legVersion) &&
+  return current.transit.some(x => x.id === action.legId && x.canConfirmActuals && (action.kind !== 'ARRIVAL' || !x.checklistHandoffRequired || stageCanAdvance(x.transitStageId)) && x.version === action.legVersion) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(action.actualAt) && Number.isFinite(Date.parse(action.actualAt)) && Date.parse(action.actualAt) <= Date.now()
 })
 async function submitWorkflowAction() {
@@ -2531,6 +2546,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         :case-id="record.id"
         :version="record.version"
         :can-edit="canEditSummary"
+        :checklist-ready="departmentCanAdvance('APERTURAS')"
         @updated="load(true)"
         @approved="onApertureApproved"
       />
@@ -3015,7 +3031,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhBadge variant="neutral">Perfil de referencia · revisión {{ section.profileVersion }}</DhBadge>
               <p v-for="field in section.fields" :key="field" class="text-sm text-[var(--dh-text-muted)]">{{ field }}</p>
               <p v-if="section.destinationCompleted" class="text-sm font-semibold">Operación de destino registrada.</p>
-              <DhButton v-else-if="section.canComplete" label="Completar operación de destino" :disabled="workflowBusy" @click="openDestination(section)" />
+              <DhButton v-else-if="section.canComplete" label="Completar operación de destino" :disabled="workflowBusy || !stageCanAdvance(section.stageId)" @click="openDestination(section)" />
               <p v-else class="text-xs text-[var(--dh-text-muted)]">La ejecución requiere arribo confirmado, asignación y perfil vigente.</p>
             </template>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
@@ -3313,7 +3329,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION' && itineraryCurrent?.canCompleteDocumentation" title="Finalización documental" subtitle="Requiere etapas de destino y documentos aprobados.">
-            <DhButton label="Completar documentación" :disabled="workflowBusy" @click="openDocumentation" />
+            <DhButton label="Completar documentación" :disabled="workflowBusy || !departmentCanAdvance('DOCUMENTACION')" @click="openDocumentation" />
           </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Documentos vinculados" subtitle="Documentos existentes de apertura y cotización, sin duplicar referencias.">
             <p v-if="!filteredLinkedDocuments.length" class="text-sm text-[var(--dh-text-muted)]">{{ linkedCaseDocuments.length ? 'No hay documentos vinculados que coincidan con los filtros.' : 'No hay documentos vinculados.' }}</p>
@@ -3337,7 +3353,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p>Salida real (UTC): {{ leg.actualDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada real (UTC): {{ leg.actualArrivalAtUtc || 'Por confirmar' }}</p>
               </div>
               <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' && leg.estimatedTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days) + ' días' : 'Por confirmar' }}</p>
-              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar arribo real' : 'Confirmar salida real'" :disabled="workflowBusy" @click="openActual(leg)" />
+              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar arribo real' : 'Confirmar salida real'" :disabled="workflowBusy || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
                 <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>
@@ -3385,6 +3401,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div><p class="text-sm font-medium">{{ check.code }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ transitionReasonLabel(check.reason) }} · {{ check.source }}</p></div>
                 <DhBadge :variant="openingStatusVariant(transitionCheckStatus(check))">{{ openingStatusLabel(transitionCheckStatus(check)) }}</DhBadge>
               </div>
+              <p v-if="!departmentCanAdvance('COORDINACION_ORIGEN')" role="status" class="text-sm text-[var(--dh-text-muted)]">Completa todas las actividades aplicables de Origen antes de transferir.</p>
               <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
               <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
                 <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito. Las revisiones comerciales pendientes conservarán su estado.</p>
@@ -3465,6 +3482,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <span>Progreso del equipo</span><span class="font-bold tabular-nums text-[var(--dh-text)]">{{ departmentChecklistProgress.percent }}%</span>
             </div>
           </div>
+          <p v-if="checklistStageIds.size" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? 'Checklist listo para avanzar' : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
           <div :class="selectedTab === 'RESUMEN' ? 'flex flex-wrap items-center gap-1 text-xs' : 'flex flex-wrap items-center gap-1'">
             <DhButton v-for="filter in departmentChecklistFilters" :key="filter.value" size="sm"
               :variant="departmentChecklistFilter === filter.value ? 'secondary' : 'ghost'"

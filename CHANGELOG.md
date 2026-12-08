@@ -1,3 +1,7 @@
+## [3.18.0] - 2026-12-08
+
+- Checklist lateral limitado a la etapa activa del equipo asignado; excluye etapas futuras e históricas. Las acciones de entrega consultan los requisitos pendientes del servidor y se bloquean hasta completar las actividades aplicables.
+
 ## [3.17.4] - 2026-12-08
 
 - Checklist operativo: control DH circular accesible para completar/reabrir, sin botones de texto duplicados. Conserva permisos, versiones y auditoría.
