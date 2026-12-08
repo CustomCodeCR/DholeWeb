@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.19.2",
-  "ecosystemVersion": "3.19.2",
-  "releaseId": "DH-20261208-APERTURAS-CHECKLIST-SERVICES-3192",
+  "version": "3.19.3",
+  "ecosystemVersion": "3.19.3",
+  "releaseId": "DH-20261208-APERTURAS-MANUAL-CHECKLIST-3193",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261208-APERTURAS-CHECKLIST-SERVICES-3192"
+  "businessReleaseId": "DH-20261208-APERTURAS-MANUAL-CHECKLIST-3193"
 }
