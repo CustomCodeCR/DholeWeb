@@ -166,3 +166,23 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
   assert.equal(summaryRoutePoints('MULTIMODAL',{pol:'Shanghai',poe:'Balboa',pod:'San José'}).length,3)
   assert.equal(summaryRoutePoints('ROAD',{pol:'Managua',poe:'Peñas Blancas',pod:'San José'}).length,3)
 })
+
+
+test('summary bento follows the operational reading order and reuses the single approval panel', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
+  const phases = ['summary-status', 'summary-opening', 'summary-documentation', 'summary-origin', 'summary-transit', 'summary-destination', 'summary-history']
+  const positions = phases.map(phase => summary.indexOf('aria-labelledby="' + phase + '"'))
+  assert.ok(positions.every((position,index) => position >= 0 && (index === 0 || position > positions[index - 1])))
+  assert.match(summary, /xl:grid-cols-12/)
+  assert.match(summary, /xl:col-span-8/)
+  assert.match(summary, /xl:col-span-4/)
+  assert.equal((detail.match(/<OperationsApertureValidationPanel\b/g) || []).length, 1)
+  assert.ok(summary.indexOf('title="Cotización y seguimiento comercial"') < summary.indexOf('<OperationsApertureValidationPanel'))
+  assert.ok(summary.indexOf('<OperationsApertureValidationPanel') < summary.indexOf('aria-labelledby="summary-documentation"'))
+  assert.match(summary, /summaryDetailSections\.filter\(section => section\.phase === 'origin'\)/)
+  assert.match(summary, /summaryDetailSections\.filter\(section => section\.phase === 'opening'\)/)
+  const panel = read('src/modules/operations/components/OperationsApertureValidationPanel.vue')
+  assert.match(panel, /xl:grid-cols-5/)
+  assert.match(panel, /:disabled="!readyToApprove"/)
+})
