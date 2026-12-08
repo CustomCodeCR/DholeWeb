@@ -115,3 +115,14 @@ test('FTL persists shared road reservations and fixed trailer rows without marit
   assert.equal(patch.equipment[0].vehiclePlate, 'ABC123')
   assert.equal(patch.equipment[0].containerNumber, 'TR-1')
 })
+
+test('LTL reuses road and warehouse fields without maritime or full truck equipment', () => {
+  const ltl = fields('LTL')
+  const keys = ltl.map(f => f.key)
+  for (const key of ['roadCarrier','roadReservationReference','warehouseEntryDate','warehouseReceivedPackageCount','consolidationType','stackable','tracking','roadWaybillNumber']) assert.ok(keys.includes(key), key)
+  for (const key of ['hblNumber','departureVessel','estimatedLoadingDate','containerNumber']) assert.ok(!keys.includes(key), key)
+  assert.equal(new Set(keys).size, keys.length)
+  const base = hydrateOriginDetails({})
+  const next = hydrateOriginDetails({ roadItinerary: 'Ruta terrestre', warehouseReceivedPackageCount: 3, stackable: false })
+  assert.deepEqual(buildOriginDetailsPatch(next, base, ltl, false), { roadItinerary: 'Ruta terrestre', warehouseReceivedPackageCount: 3, stackable: false })
+})
