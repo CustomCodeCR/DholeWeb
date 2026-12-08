@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.17.1",
-  "ecosystemVersion": "3.17.1",
-  "releaseId": "DH-20261208-OPERATIONS-TEAM-CHECKLIST-3171",
+  "version": "3.17.2",
+  "ecosystemVersion": "3.17.2",
+  "releaseId": "DH-20261208-OPERATIONS-SUMMARY-BENTO-3172",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261208-OPERATIONS-TEAM-CHECKLIST-3171"
+  "businessReleaseId": "DH-20261208-OPERATIONS-SUMMARY-BENTO-3172"
 }

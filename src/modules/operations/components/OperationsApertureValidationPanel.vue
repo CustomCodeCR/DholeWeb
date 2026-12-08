@@ -91,8 +91,8 @@ function label(status: string) { return operationsLabel(status) }
 <template>
   <DhCard :icon="ShieldCheck" title="Validación de Aperturas" subtitle="Revisa el resumen y la QUO aceptada antes de registrar tu decisión.">
     <p v-if="error" role="alert" class="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</p>
-    <div v-if="pair">
-      <div v-if="completeness" class="mb-3 space-y-2 rounded-xl border border-[var(--dh-border)] p-3" aria-live="polite">
+    <div v-if="pair" class="grid min-w-0 items-start gap-4 xl:grid-cols-5">
+      <div v-if="completeness" class="min-w-0 space-y-2 rounded-xl border border-[var(--dh-border)] p-3 xl:col-span-3" aria-live="polite">
         <p class="text-sm font-bold">Estados individuales de validación</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Sin bloqueantes' }}</DhBadge>
@@ -107,6 +107,7 @@ function label(status: string) { return operationsLabel(status) }
         <p v-if="!visibleFields.length" class="py-2 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
         </div>
       </div>
+      <div class="min-w-0" :class="completeness ? 'xl:col-span-2' : 'xl:col-span-5'">
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
       <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Tu aprobación enviará el expediente a Coordinación Origen.</p>
       <p v-else-if="reviewBlockedMessage" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">{{ reviewBlockedMessage }}</p>
@@ -130,6 +131,7 @@ function label(status: string) { return operationsLabel(status) }
             <DhButton size="sm" variant="danger" label="Solicitar cambios" :disabled="busy || !comment.trim()" @click="decide(validator.id, 'REJECTED')" />
           </div>
         </div>
+      </div>
       </div>
     </div>
   </DhCard>
