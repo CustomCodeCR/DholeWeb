@@ -1418,7 +1418,7 @@ const workflowCanSubmit = computed(() => {
   const action = workflowAction.value, current = itineraryCurrent.value
   if (!action || !current?.workflowEnabled || action.caseVersion !== current.caseVersion || action.evidence.trim().length < 10 || action.evidence.length > 2000) return false
   if (action.kind === 'DOCUMENTATION') return !!current.canCompleteDocumentation && departmentCanAdvance('DOCUMENTACION') && current.documentationStageVersion === action.stageVersion
-  if (action.kind === 'DESTINATION') return current.destinations.some(x => x.legId === action.legId && x.canComplete && stageCanAdvance(x.stageId) && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion)
+  if (action.kind === 'DESTINATION') return current.destinations.some(x => x.legId === action.legId && x.canComplete && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion && stageCanAdvance(x.stageId))
     && action.fieldCodes.length > 0 && action.fieldCodes.every(code => !!action.fields[code]?.trim() && action.fields[code]!.trim().length <= 2000)
   return current.transit.some(x => x.id === action.legId && x.canConfirmActuals && (action.kind !== 'ARRIVAL' || !x.checklistHandoffRequired || stageCanAdvance(x.transitStageId)) && x.version === action.legVersion) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(action.actualAt) && Number.isFinite(Date.parse(action.actualAt)) && Date.parse(action.actualAt) <= Date.now()
