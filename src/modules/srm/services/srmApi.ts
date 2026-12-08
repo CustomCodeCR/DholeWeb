@@ -139,6 +139,10 @@ export const SrmApi = {
     await fetchClient<unknown>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/routes/' + encodeURIComponent(routeId), { method: 'DELETE' })
   },
+  async operationsRoadSupplierCoverage(originId: string, destinationId: string): Promise<SrmPricingSupplierCoverage[]> {
+    const query = new URLSearchParams({ originId, destinationId })
+    return fetchClient<SrmPricingSupplierCoverage[]>(base + '/operations-road-supplier-coverage?' + query, { method: 'GET' })
+  },
   async pricingSupplierCoverage(mode: SrmTransportMode, originId: string, destinationId: string): Promise<SrmPricingSupplierCoverage[]> {
     const query = new URLSearchParams({ transportMode: mode, originId, destinationId })
     return fetchClient<SrmPricingSupplierCoverage[]>(base + '/pricing-supplier-coverage?' + query, { method: 'GET' })

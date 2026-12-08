@@ -100,3 +100,18 @@ test('LCL bento groups use shared persisted warehouse and consolidation keys', (
   assert.throws(() => buildOriginDetailsPatch(draft, base, fields('LCL'), false))
   assert.ok(!fields('FCL').some(f => f.key === 'warehouseReceivedPackageCount'))
 })
+
+
+test('FTL persists shared road reservations and fixed trailer rows without maritime references', () => {
+  const groups = fields('FTL')
+  assert.ok(groups.some(f => f.key === 'roadReservationReference'))
+  assert.ok(!groups.some(f => f.key === 'hblNumber'))
+  const base = hydrateSharedOriginDetails({ equipmentUnits: [{ containerNumber: 'TR-1' }] }, 1)
+  const next = structuredClone(base)
+  next.values.roadCapacityConfirmed = 'false'
+  next.equipment[0].vehiclePlate = 'ABC123'
+  const patch = buildOriginDetailsPatch(next, base, groups, false, true)
+  assert.equal(patch.roadCapacityConfirmed, false)
+  assert.equal(patch.equipment[0].vehiclePlate, 'ABC123')
+  assert.equal(patch.equipment[0].containerNumber, 'TR-1')
+})

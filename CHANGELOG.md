@@ -1,3 +1,9 @@
+## [3.22.0] - 2026-12-08 (candidate, incomplete)
+
+- Select active SRM road carriers by route, using existing DH controls, and persist audited FTL route confirmation.
+
+- Extend the existing DH origin Bento and sticky team checklist to ROAD FTL, with reservation, pickup, loading, tracking and per-trailer detail. Provider, route/evidence checklist and staging validation remain pending.
+
 ## [3.21.0] - 2026-12-08
 
 - Candidato parcial Origen LCL: Bento con tarjetas DH, checklist lateral sticky, grupos por recepción, mercancía, consolidación, booking, itinerario y documentación; nuevos hechos compartidos de bodega, consolidación, dimensiones e IMO/UN. Reutiliza permisos, autoguardado, REST y realtime. Pendiente alcance de checklist y validación integral.

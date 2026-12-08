@@ -1,5 +1,5 @@
 export type OriginField = { key: string; label: string; type: 'text' | 'date' | 'number' | 'flag' | 'unit' | 'currency' | 'catalog' | 'consolidationType' }
-export type OriginEquipment = { containerNumber: string; sealNumber: string; equipmentLoadedDate: string }
+export type OriginEquipment = { containerNumber: string; sealNumber: string; equipmentLoadedDate: string; vehiclePlate?: string; weightValue?: string; weightUnit?: string; volumeValue?: string; volumeUnit?: string; packageCount?: string; cargoDescription?: string; dangerousGoods?: string; overweight?: string }
 export const originPartyRoles = [
   { key: 'shippers', role: 'shipper', label: 'Shipper (múltiple)' },
   { key: 'consignee', role: 'consignee', label: 'Consignatario' },
@@ -10,6 +10,18 @@ export type OriginDetailsDraft = { values: Record<string, string>; equipment: Or
 export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sealNumber: '', equipmentLoadedDate: '' })
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
 export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
+  if (mode === 'FTL') return [
+    { title: 'Preparación y reserva terrestre', fields: [
+      f('roadCarrier', 'Transportista SRM', 'catalog'), f('roadRouteConfirmed', 'Ruta, direcciones y conexiones verificadas', 'flag'), f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('roadReservationReference', 'Referencia de reserva'),
+      f('roadReservationConfirmedDate', 'Fecha de confirmación', 'date'), f('roadCapacityConfirmed', 'Capacidad confirmada por el proveedor', 'flag'),
+    ] },
+    { title: 'Recolección y cargue', fields: [
+      f('plannedPickupDate', 'Fecha programada de recolección', 'date'), f('actualPickupDate', 'Fecha real de recolección', 'date'),
+      f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date'), f('actualLoadingDate', 'Fecha real de cargue', 'date'),
+    ] },
+    { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking')] },
+    { title: 'Referencias documentales terrestres', fields: [f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('cartaPorteReference', 'Referencia carta porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura')] },
+  ]
   if (mode === 'LCL') return [
     { title: 'Preparación LCL', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date')] },
     { title: 'Coordinación de bodega', fields: [
@@ -71,6 +83,8 @@ export function hydrateOriginDetails(raw: unknown, expectedCount?: number): Orig
   for (const [key, value] of Object.entries(source)) if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') values[key] = String(value)
   const equipment = Array.isArray(source.equipment) ? source.equipment.filter(row => row && typeof row === 'object').map(row => ({
     containerNumber: String(row.containerNumber ?? ''), sealNumber: String(row.sealNumber ?? ''), equipmentLoadedDate: String(row.equipmentLoadedDate ?? ''),
+    ...Object.fromEntries(['vehiclePlate','weightValue','weightUnit','volumeValue','volumeUnit','packageCount','cargoDescription','dangerousGoods','overweight']
+      .filter(key => Object.hasOwn(row, key)).map(key => [key, String(row[key] ?? '')])),
   })) : []
   const parties: OriginDetailsDraft['parties'] = {
     shippers: Array.isArray(source.shippers) ? source.shippers.filter((id): id is string => typeof id === 'string') : [],
@@ -82,7 +96,7 @@ export function hydrateOriginDetails(raw: unknown, expectedCount?: number): Orig
     while (equipment.length < expectedCount) equipment.push(emptyEquipment())
   return { values, equipment, parties }
 }
-export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: OriginDetailsDraft, fields: OriginField[], fcl: boolean): Record<string, unknown> {
+export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: OriginDetailsDraft, fields: OriginField[], fcl: boolean, ftl = false): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
   for (const field of fields) {
     const value = current.values[field.key] ?? ''
@@ -110,19 +124,23 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     if (next.length > (key === 'shippers' ? 25 : 1) || new Set(next).size !== next.length) throw new Error('Selección de participantes inválida.')
     patch[key] = key === 'shippers' ? next : next[0] || null
   }
-  if (fcl && JSON.stringify(current.equipment) !== JSON.stringify(baseline.equipment)) {
+  if ((fcl || ftl) && JSON.stringify(current.equipment) !== JSON.stringify(baseline.equipment)) {
     const numbers = current.equipment.map(row => row.containerNumber.trim().toUpperCase()).filter(Boolean)
-    if (current.equipment.length !== baseline.equipment.length || new Set(numbers).size !== numbers.length) throw new Error('Registre números de contenedor únicos.')
-    patch.equipment = current.equipment.map(row => ({ ...row, containerNumber: row.containerNumber.trim(), sealNumber: row.sealNumber.trim() }))
+    if (current.equipment.length !== baseline.equipment.length || new Set(numbers).size !== numbers.length) throw new Error(ftl ? 'Registre referencias de furgón únicas.' : 'Registre números de contenedor únicos.')
+    patch.equipment = current.equipment.map(row => {
+      const common = { containerNumber: row.containerNumber.trim(), sealNumber: row.sealNumber.trim(), equipmentLoadedDate: row.equipmentLoadedDate }
+      if (!ftl) return common
+      return { ...common, ...Object.fromEntries(['vehiclePlate','weightValue','weightUnit','volumeValue','volumeUnit','packageCount','cargoDescription','dangerousGoods','overweight'].map(key => [key, String(row[key as keyof OriginEquipment] ?? '').trim()])) }
+    })
   }
   return patch
 }
 
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
-const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber']
-export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
+const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId' }
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes']
+export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','roadCarrierReference','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
   const legacy = raw.originDetails
