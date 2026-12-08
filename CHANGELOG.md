@@ -1,5 +1,7 @@
 ## [3.17.1] - 2026-12-08
 
+- Ruta directa terrestre y aérea sin POD ficticio; se conservan los tres puntos cuando corresponden a un trayecto registrado.
+
 - Checklist único según equipo asignado y autorizado; se elimina la lista consolidada duplicada, se mantienen indicadores globales y se compacta la información comercial, de cuenta y trazabilidad.
 
 ## [3.17.0] - 2026-12-08

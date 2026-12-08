@@ -118,6 +118,7 @@ watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.
 const openingSections = computed(() => {
   const data = openingData.value
   const routeMode = originShipmentSeed(data, record.value?.modalityCode || '')
+  const hasPodPoint = summaryRoutePoints(routeMode.transportType, {pol:openingField('pol',data),poe:openingField('poe',data),pod:openingField('pod',data)}).length === 3
   const consolidationType = String(data.consolidationType || (data.consolidationId || data.consolidationNumber ? 'OWN' : ''))
   const sections: Array<{ title: string; rows: Array<{ label: string; key: string }> }> = [
     { title: 'Ruta y transporte', rows: [
@@ -185,7 +186,7 @@ const openingSections = computed(() => {
   const conditional = new Set(['estimatedLoadingDate','gcf','tracking','warehouseEntryNumber','warehouseEntryDate','estimatedWarehouseEntryDate','cargoValue','consolidationType','externalConsolidationReference'])
   return sections.map(section => ({
     title: section.title,
-    rows: section.rows.filter(row => (row.key !== 'pod' || routeMode.transportType !== 'AIR') && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key) || data[row.key] != null && data[row.key] !== '') && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
+    rows: section.rows.filter(row => (row.key !== 'pod' || hasPodPoint) && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key) || data[row.key] != null && data[row.key] !== '') && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
       const raw = row.key === 'pickupAddress' ? summaryLocationLabels(data.pickupLocations, data.pickupAddress) : row.key === 'destinationAddress' ? summaryLocationLabels(data.deliveryLocations, data.destinationAddress) : row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') :
         originPartyRoles.some(party => party.key === row.key) ? originPartyLabel(row.key as OriginPartyKey) : row.key === 'consolidationType' ? ({ OWN: 'Propio', EXTERNAL: 'De terceros' }[String(data[row.key]) as 'OWN' | 'EXTERNAL'] || openingField(row.key, data)) : openingField(row.key, data)
       const unitKey = units[row.key]
@@ -719,9 +720,7 @@ const originProfileCurrent = computed(() => originProfile.value?.caseId === reco
 const originHasShippingReferences = computed(() => record.value?.modalityCode !== 'LCL')
 const originMaritimeProfile = computed(() => supportsPersistedOriginMaritimeBooking(record.value?.modalityCode, record.value?.openingDataJson))
 const originRouteFields = computed(() => [
-  { label: 'POL · Salida', value: openingField('pol', openingData.value) },
-  { label: 'POE · Entrada', value: openingField('poe', openingData.value) },
-  ...(summaryRoutePoints(originRouteBase.value.transportType, {pol:'',poe:'',pod:openingField('pod',openingData.value)}).length === 3 ? [{ label: 'POD · Destino', value: openingField('pod', openingData.value) }] : []),
+  ...summaryRoutePoints(originRouteBase.value.transportType, {pol:openingField('pol',openingData.value),poe:openingField('poe',openingData.value),pod:openingField('pod',openingData.value)}),
   { label: 'Incoterm', value: openingField('incoterm', openingData.value) },
   { label: 'Tipo de embarque', value: openingField('shipmentType', openingData.value) || record.value?.modalityCode || '' },
   { label: 'Transporte', value: openingField('transportType', openingData.value) },
