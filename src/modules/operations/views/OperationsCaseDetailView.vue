@@ -8,7 +8,7 @@ import {
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History, Bell, Building2, Link2,
 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
-import { DhCard, DhDataTable, DhTabs, type DhTableColumn } from '@/shared/components/molecules'
+import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -234,6 +234,41 @@ const departmentChecklistTasks = computed(() => collaborationTasks.value.filter(
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
 const departmentChecklistPlan = computed(() => collaboration.value?.checklistPlans?.find(plan => plan.departmentCode === checklistDepartment.value))
 const showDepartmentChecklist = computed(() => !!departmentChecklistLabels[checklistDepartment.value])
+const departmentChecklistFilter = ref<'ALL' | 'PENDING' | 'COMPLETED' | 'PLANNED'>('ALL')
+const departmentChecklistPage = ref(1)
+const departmentChecklistPageSize = ref(10)
+const departmentChecklistPlanned = computed(() => departmentChecklistPlan.value?.rules ?? [])
+const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
+const departmentChecklistFilters = computed(() => [
+  { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
+  { value: 'PENDING', label: 'Pendientes (' + departmentChecklistPending.value + ')' },
+  { value: 'COMPLETED', label: 'Completadas (' + departmentChecklistProgress.value.completed + ')' },
+  { value: 'PLANNED', label: 'Previstas (' + departmentChecklistPlanned.value.length + ')' },
+])
+const departmentChecklistRows = computed(() => {
+  const filter = departmentChecklistFilter.value
+  const tasks = departmentChecklistTasks.value
+    .filter(task => filter === 'ALL' || (filter === 'PENDING' && isPendingOperationsTask(task)) ||
+      (filter === 'COMPLETED' && !isPendingOperationsTask(task)))
+    .map(task => ({ id: task.id, title: task.title, task, planned: false as const }))
+  const planned = filter === 'ALL' || filter === 'PLANNED'
+    ? departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.code, title: rule.title, task: null, planned: true as const })) : []
+  return [...tasks, ...planned]
+})
+const departmentChecklistPageRows = computed(() => departmentChecklistRows.value.slice(
+  (departmentChecklistPage.value - 1) * departmentChecklistPageSize.value,
+  departmentChecklistPage.value * departmentChecklistPageSize.value))
+function selectDepartmentChecklistFilter(value: string | null) {
+  if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') departmentChecklistFilter.value = value
+}
+watch([checklistDepartment, caseId], () => {
+  departmentChecklistFilter.value = 'ALL'
+  departmentChecklistPage.value = 1
+})
+watch([departmentChecklistFilter, departmentChecklistPageSize], () => { departmentChecklistPage.value = 1 })
+watch(() => departmentChecklistRows.value.length, total => {
+  departmentChecklistPage.value = Math.min(departmentChecklistPage.value, Math.max(1, Math.ceil(total / departmentChecklistPageSize.value)))
+})
 const departmentChecklistPlanMessage = computed(() => {
   switch (departmentChecklistPlan.value?.state) {
     case 'PLANNED': return 'Esta etapa aún no inicia. Actividades previstas según el IDTRA.'
@@ -2398,30 +2433,71 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </template>
       </DhTabs>
 
-      <DhCard v-if="showDepartmentChecklist" :key="checklistDepartment" :title="'Checklist de ' + departmentChecklistLabels[checklistDepartment]" subtitle="Actividades aplicables al IDTRA, independientes de las validaciones de transición.">
-             <div v-if="collaboration" class="space-y-3">
-               <div v-if="departmentChecklistProgress.total" class="space-y-1" aria-live="polite">
-                 <div class="flex flex-wrap justify-between gap-2 text-xs text-[var(--dh-text-muted)]"><span>{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }} actividades registradas completadas</span><span>{{ departmentChecklistProgress.percent }}%</span></div>
-                 <progress class="h-2 w-full" :value="departmentChecklistProgress.percent" :max="100" aria-label="Progreso del checklist del departamento" />
-               </div>
-               <div v-for="task in departmentChecklistTasks" :key="task.id" class="rounded-xl bg-[var(--dh-input)] p-3 text-sm">
-                 <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-bold">{{ task.title }}</p><DhBadge :variant="task.completedAtUtc || task.status === 'COMPLETED' ? 'success' : isPendingOperationsTask(task) ? 'warning' : 'neutral'">{{ statusLabel(task.status) }}</DhBadge></div>
-                 <p v-if="taskTeam(task)" class="text-xs text-[var(--dh-text-muted)]">{{ taskTeam(task)?.name }}</p>
-                 <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
-                 <p v-if="task.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(task.completedAtUtc) }} · {{ collabName(task.completedBy) }} · {{ task.completionSource === 'MANUAL' ? 'Manual' : task.completionSource === 'AUTOMATIC' ? 'Automático' : task.completionSource || 'Sin origen registrado' }}</p>
-                 <DhButton v-if="canCompleteTask(task)" class="mt-2" size="sm" variant="secondary" :disabled="collaborationBusy" :label="task.status === 'COMPLETED' ? 'Reabrir' : 'Marcar cumplida'" @click="completeTask(task)" />
-               </div>
-               <div v-if="departmentChecklistPlan?.rules.length" class="space-y-2">
-                 <p class="text-sm font-semibold">Actividades previstas · {{ departmentChecklistPlan.rules.length }}</p>
-                 <p class="text-xs text-[var(--dh-text-muted)]">{{ departmentChecklistPlanMessage }}</p>
-                 <div v-for="rule in departmentChecklistPlan.rules" :key="rule.code" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--dh-input)] p-3 text-sm">
-                   <span>{{ rule.title }}</span><DhBadge variant="neutral">Prevista</DhBadge>
-                 </div>
-               </div>
-               <p v-if="!departmentChecklistTasks.length && !departmentChecklistPlan?.rules.length" class="text-sm text-[var(--dh-text-muted)]">{{ departmentChecklistPlanMessage }}</p>
-             </div>
-             <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del departamento pendiente de consulta.' }}</p>
-           </DhCard>
+      <DhCard v-if="showDepartmentChecklist" :key="checklistDepartment" padding="sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
+            <div class="min-w-0">
+              <h2 class="text-base font-black text-[var(--dh-text)]">Checklist · {{ departmentChecklistLabels[checklistDepartment] }}</h2>
+              <p class="text-xs text-[var(--dh-text-muted)]">Actividades del departamento para este IDTRA</p>
+            </div>
+          </div>
+          <DhBadge v-if="collaboration && departmentChecklistProgress.total" :variant="departmentChecklistProgress.percent === 100 ? 'success' : 'primary'">
+            {{ departmentChecklistProgress.completed }}/{{ departmentChecklistProgress.total }} completadas
+          </DhBadge>
+          <DhBadge v-else-if="departmentChecklistPlanned.length" variant="neutral">Etapa prevista</DhBadge>
+        </div>
+        <div v-if="collaboration" class="mt-3 space-y-3">
+          <div v-if="departmentChecklistProgress.total" class="space-y-1">
+            <div class="flex justify-between gap-2 text-xs text-[var(--dh-text-muted)]">
+              <span>Progreso registrado</span><span class="font-bold tabular-nums">{{ departmentChecklistProgress.percent }}%</span>
+            </div>
+            <div role="progressbar" aria-label="Progreso del checklist del departamento" :aria-valuenow="departmentChecklistProgress.percent" aria-valuemin="0" aria-valuemax="100" class="h-1.5 overflow-hidden rounded-full bg-[var(--dh-border)]">
+              <div class="h-full rounded-full bg-[var(--dh-primary)]" :style="{ width: departmentChecklistProgress.percent + '%' }" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1">
+              <DhButton v-for="filter in departmentChecklistFilters" :key="filter.value" size="sm"
+                :variant="departmentChecklistFilter === filter.value ? 'secondary' : 'ghost'"
+                :aria-pressed="departmentChecklistFilter === filter.value"
+                :label="filter.label" @click="selectDepartmentChecklistFilter(filter.value)" />
+            </div>
+          </div>
+          <p v-if="departmentChecklistPlanned.length" class="flex items-start gap-2 text-xs text-[var(--dh-text-muted)]">
+            <LockKeyhole class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{{ departmentChecklistPlanMessage }}
+          </p>
+          <ul v-if="departmentChecklistPageRows.length" class="grid min-w-0 gap-x-6 xl:grid-cols-2">
+            <li v-for="row in departmentChecklistPageRows" :key="row.id" class="flex min-w-0 items-start gap-2 border-t border-[var(--dh-border)] py-2.5">
+              <span class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--dh-border)]"
+                :class="row.task && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
+                <LockKeyhole v-if="row.planned" class="h-3 w-3 text-[var(--dh-text-muted)]" />
+                <Check v-else-if="row.task && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="break-words text-sm font-semibold text-[var(--dh-text)]">{{ row.title }}</p>
+                <template v-if="row.task">
+                  <p v-if="taskTeam(row.task)" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">{{ taskTeam(row.task)?.name }}</p>
+                  <p v-if="row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
+                  <p v-if="row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
+                </template>
+              </div>
+              <div class="flex shrink-0 flex-col items-end gap-1">
+                <DhBadge v-if="row.task" :variant="!isPendingOperationsTask(row.task) ? 'success' : 'warning'">{{ statusLabel(row.task.status) }}</DhBadge>
+                <DhBadge v-else variant="neutral">Prevista</DhBadge>
+                <DhButton v-if="row.task && canCompleteTask(row.task)" size="sm" variant="ghost" :disabled="collaborationBusy"
+                  :label="row.task.status === 'COMPLETED' ? 'Reabrir' : 'Cumplir'" @click="completeTask(row.task)" />
+              </div>
+            </li>
+          </ul>
+          <p v-else class="border-t border-[var(--dh-border)] py-3 text-sm text-[var(--dh-text-muted)]">
+            {{ departmentChecklistFilter === 'ALL' ? departmentChecklistPlanMessage : 'Sin actividades en este estado.' }}
+          </p>
+          <DhPagination v-if="departmentChecklistRows.length > 10" v-model:page="departmentChecklistPage"
+            v-model:page-size="departmentChecklistPageSize" :total="departmentChecklistRows.length" />
+        </div>
+        <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del departamento pendiente de consulta.' }}</p>
+      </DhCard>
 
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <DhCard padding="sm">
