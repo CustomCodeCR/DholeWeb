@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-test('all four department checklists are visible independently of persisted stages', () => {
+test('all four department checklists retain visibility, permissions and progress', () => {
   assert.match(view, /selectedTab.value === 'RESUMEN' \? 'APERTURAS'/)
   for (const code of ['APERTURAS','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION'])
     assert.match(view, new RegExp(code + ':'))
@@ -13,13 +13,20 @@ test('all four department checklists are visible independently of persisted stag
   const start = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   assert.ok(start >= 0)
   const section = view.slice(start,view.indexOf('</DhCard>',start))
-  assert.match(section, /v-for="task in departmentChecklistTasks"/)
-  assert.match(section, /v-if="canCompleteTask\(task\)"/)
-  assert.match(section, /@click="completeTask\(task\)"/)
+  assert.match(section, /v-for="row in departmentChecklistPageRows"/)
+  assert.match(section, /v-if="row.task && canCompleteTask\(row.task\)"/)
+  assert.match(section, /@click="completeTask\(row.task\)"/)
   assert.match(section, /departmentChecklistProgress.percent/)
-  assert.match(section, /v-for="rule in departmentChecklistPlan.rules"/)
-  assert.match(section, /<DhBadge variant="neutral">Prevista<\/DhBadge>/)
-  assert.doesNotMatch(section.slice(section.indexOf('v-for="rule in departmentChecklistPlan.rules"')), /@click="completeTask/)
+  assert.match(section, /<DhBadge v-else variant="neutral">Prevista<\/DhBadge>/)
+  assert.match(view, /task: null, planned: true as const/)
   assert.doesNotMatch(section, /<details/)
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length,2)
+})
+test('department list uses compact responsive rows, shared filters and pagination', () => {
+  assert.match(view, /xl:grid-cols-2/)
+  assert.match(view, /v-for="filter in departmentChecklistFilters"/)
+  assert.match(view, /<DhPagination v-if="departmentChecklistRows.length > 10"/)
+  assert.match(view, /watch\(\[checklistDepartment, caseId\]/)
+  assert.match(view, /watch\(\[departmentChecklistFilter, departmentChecklistPageSize\]/)
+  assert.match(view, /departmentChecklistRows.value.slice/)
 })

@@ -1,5 +1,8 @@
 # Changelog
 
+## [3.14.2] - 2026-12-07
+- Simplifica el checklist departamental con filas compactas responsivas, filtros de estado, progreso registrado y paginación DH; conserva actividades previstas y permisos existentes.
+
 ## [3.14.1] - 2026-12-07
 - Corrige visibilidad de checklists por departamento cuando todavía no existe etapa asignada; actividades previstas diferenciadas de tareas persistidas, panel visible sin desplegable y acciones protegidas.
 
