@@ -71,15 +71,15 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /2xl:grid-cols-\[minmax\(0,2fr\)_minmax\(320px,1fr\)\]/)
   assert.match(detail, /title: 'Peso de la mercancía', padding: 'sm'/)
   assert.doesNotMatch(detail, /title="Perfil operativo y tránsito estimado"/)
-  assert.match(detail, /<h3 class="text-sm font-bold" :class="originMaritimeBento \? 'sr-only' : ''">Peso de la mercancía<\/h3>/)
+  assert.match(detail, /<h3 class="text-sm font-bold" :class="originBento \? 'sr-only' : ''">Peso de la mercancía<\/h3>/)
   assert.match(detail, /label: 'Días de tránsito estimados', value: estimatedTransitLabel/)
-  // Non-maritime keeps the original sidebar; maritime promotes the same controls into the bento grid.
-  const sidebarStart = detail.indexOf(`<div v-if="selectedTab !== 'DOCUMENTACION'" :class="originMaritimeBento ? 'contents' : 'min-w-0 space-y-4'">`)
+  // Non-Bento profiles retain the original sidebar; maritime and FTL use the shared Bento controls.
+  const sidebarStart = detail.indexOf(`<div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento ? 'contents' : 'min-w-0 space-y-4'">`)
   assert.ok(sidebarStart >= 0, 'shared department controls must retain the non-maritime sidebar')
   const sidebarEnd = detail.indexOf('<!-- Single shared checklist:', sidebarStart)
   assert.ok(sidebarEnd > sidebarStart, 'the checklist remains outside the shared controls')
   const sidebar = detail.slice(sidebarStart, sidebarEnd)
-  assert.match(sidebar, /title="Transferencia a Tránsito" :class="originMaritimeBento \? 'order-last/)
+  assert.match(sidebar, /title="Transferencia a Tránsito" :class="originBento \? 'order-last/)
   assert.match(detail, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
   assert.match(sidebar, /title="Transferencia a Tránsito"/)
   assert.match(sidebar, /title="Documentos de embarque"/)
@@ -88,3 +88,4 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /@click="openOriginDocumentUpload\(item.code\)"/)
   assert.match(detail, /@click="confirmTransfer"/)
 })
+
