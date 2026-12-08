@@ -370,7 +370,15 @@ export interface OpeningFieldValidation {
   completionStatus: OpeningFieldStatus
   reason?: string | null
 }
+export interface ApertureChecklistItem {
+  code: string
+  title: string
+  completionStatus: OpeningFieldStatus
+  pendingFields: string[]
+  step: number
+}
 export interface OpeningCompleteness {
+  checklist?: ApertureChecklistItem[]
   fields: OpeningFieldValidation[]
   missingFields: string[]
   canPassFieldValidation: boolean

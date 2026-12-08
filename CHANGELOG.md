@@ -1,3 +1,7 @@
+## [3.18.0] - 2026-12-08
+
+- Aperturas: workspace de dos columnas con checklist APE lateral persistente, completitud consultada en todos los pasos y captura de datos disponibles de participantes, documentos y proveedores con componentes compartidos.
+
 ## [3.17.3] - 2026-12-08
 
 - Ajusta Resumen IDTRA a referencia visual aprobada: tarjetas compactas 7/5, 7/5 y 4/4/4, responsables a ancho completo, anillos de progreso y checklist lateral de equipo. El detalle logístico conserva acceso explícito, sin fila adicional. Sin cambios de API ni permisos.

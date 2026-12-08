@@ -30,7 +30,7 @@ const fields: Record<string, string> = {
   stackable: 'Estibabilidad', consolidation: 'Consolidación', carrierReference: 'Naviera',
   haulageMode: 'Transporte en destino', roadCarrierReference: 'Transportista terrestre', executiveUserId: 'Ejecutivo comercial', isImo: 'Carga IMO', overweight: 'Sobrepeso',
   bookingNumber: 'Número de booking', blNumber: 'Número de BL', containerNumber: 'Número de contenedor',
-  airline: 'Aerolínea', openingData: 'Datos de apertura',
+  airline: 'Aerolínea', openingData: 'Datos de apertura', shippers: 'Shipper', consignee: 'Consignatario', notify: 'Notify',
 }
 export const openingFieldLabel = (code: string) => fields[code] ?? code
 export const openingStatusLabel = (status: OpeningFieldStatus) => labels[status] ?? status
