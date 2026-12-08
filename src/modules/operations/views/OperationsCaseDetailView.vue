@@ -2503,7 +2503,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </template>
       </DhTabs>
 
-      <div class="min-w-0" :class="selectedTab === 'RESUMEN' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div class="min-w-0" :class="['RESUMEN','COORDINACION_ORIGEN'].includes(selectedTab) ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
@@ -3053,8 +3053,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
        </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
-        <div class="space-y-4">
+      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+        <div :class="selectedTab === 'COORDINACION_ORIGEN' ? 'contents' : 'space-y-4'">
           <DhCard v-if="selectedTab === 'TRANSITO'" title="Seguimiento del embarque">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in originRouteFields.filter(field => field.label !== 'Modalidad')" :key="field.label" class="min-w-0">
@@ -3069,7 +3069,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y datos del embarque">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y datos del embarque" class="min-w-0 2xl:col-span-2" padding="compact">
             <template v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" #actions>
               <DhButton v-if="!originEditing" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading" @click="startOriginEditing" />
               <DhButton v-else variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
@@ -3092,7 +3092,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Planificación, referencias, mercancía y participantes.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Coordinación del embarque" subtitle="Preparación, reserva, cutoffs, mercancía y participantes." class="min-w-0 2xl:col-span-2" padding="compact">
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" />
@@ -3112,7 +3112,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
               </section>
               <template v-if="originMaritimeProfile">
-                <section v-for="group in visibleOriginGroups" :key="group.title" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
+                <section v-for="group in visibleOriginGroups" :key="group.title" class="min-w-0 space-y-3 rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] p-3">
                   <h3 class="text-sm font-bold">{{ group.title }}</h3>
                   <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <template v-for="field in group.fields" :key="field.key">
@@ -3122,6 +3122,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                         @update:model-value="field.key === 'consolidationType' ? setOriginConsolidationType(String($event)) : originDetailsDraft.values[field.key] = String($event)" />
                       <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
+                        :placeholder="['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt'].includes(field.key) ? '2026-12-10T14:00+08:00' : undefined"
                         :min="field.type === 'number' ? 0 : undefined" :step="field.key === 'packageCount' ? 1 : 'any'"
                         @update:model-value="originDetailsDraft.values[field.key] = $event" />
                       <div v-if="field.key === 'volumeUnit' && draftVolumeEquivalence" class="text-sm font-semibold">{{ draftVolumeEquivalence }}</div>
@@ -3190,7 +3191,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
-              <section v-for="group in visibleOriginGroups" :key="group.title" class="col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3">
+              <section v-for="group in visibleOriginGroups" :key="group.title" class="col-span-full min-w-0 space-y-2 rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] p-3">
                 <h3 class="text-sm font-bold">{{ group.title }}</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div></div>
               </section>
@@ -3217,6 +3218,30 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
               </section>
             </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && originMaritimeProfile" title="Documentos de embarque" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
+            <div v-if="protectedDocuments?.enabled" class="space-y-2">
+              <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
+                <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
+                <DhButton v-if="canOpenOriginDocumentUpload" variant="secondary" :icon="Upload" label="Adjuntar" @click="openOriginDocumentUpload(item.code)" />
+              </div>
+              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Guarde los datos de planificación antes de adjuntar.</p>
+              <DhButton v-if="['EDITABLE', 'READ_ONLY'].includes(level('DOCUMENTACION')) && !originPlanningDirty && !weightDirty" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">El registro protegido de documentación no está disponible.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus && originCarrierApplicable(originRouteBase, originDetailsBase.values.consolidationType)" title="Integración de naviera" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
+            <div class="space-y-2" aria-live="polite">
+              <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
+              <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
+            </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo" padding="sm">
+            <div v-if="originProfileCurrent" class="space-y-2">
+              <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
           <DhCard v-if="selectedTab !== 'DOCUMENTACION'" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
             <div v-if="currentStage" class="space-y-3">
@@ -3376,7 +3401,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="!currentMilestones.length" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente." class="min-w-0 2xl:col-span-2">
             <div v-if="canWriteNote" class="mb-4 space-y-2">
               <DhTextarea v-model="noteText" label="Nueva nota interna" :rows="3" placeholder="Registrar seguimiento operativo…" />
               <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
@@ -3387,10 +3412,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
           </DhCard>
-        </div>
-        <div v-if="selectedTab !== 'DOCUMENTACION'" class="min-w-0 space-y-4">
-          
-           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" class="min-w-0 2xl:col-span-2" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
@@ -3413,31 +3435,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && originMaritimeProfile" title="Documentos de embarque" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
-            <div v-if="protectedDocuments?.enabled" class="space-y-2">
-              <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
-                <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
-                <DhButton v-if="canOpenOriginDocumentUpload" variant="secondary" :icon="Upload" label="Adjuntar" @click="openOriginDocumentUpload(item.code)" />
-              </div>
-              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Guarde los datos de planificación antes de adjuntar.</p>
-              <DhButton v-if="['EDITABLE', 'READ_ONLY'].includes(level('DOCUMENTACION')) && !originPlanningDirty && !weightDirty" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">El registro protegido de documentación no está disponible.</p>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus && originCarrierApplicable(originRouteBase, originDetailsBase.values.consolidationType)" title="Integración de naviera" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
-            <div class="space-y-2" aria-live="polite">
-              <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
-              <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
-            </div>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError)" title="Perfil operativo" padding="sm">
-            <div v-if="originProfileCurrent" class="space-y-2">
-              <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
-          </DhCard>
-          <DhButton v-if="showDepartmentChecklist" class="w-full" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
+        </div>
+        <div v-if="selectedTab !== 'DOCUMENTACION'" :class="selectedTab === 'COORDINACION_ORIGEN' ? 'min-w-0 2xl:col-span-2 space-y-4' : 'min-w-0 space-y-4'">
+          
+          <DhButton v-if="showDepartmentChecklist" :class="selectedTab === 'COORDINACION_ORIGEN' ? 'w-full xl:hidden' : 'w-full'" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
           <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ task.title }}</p>
@@ -3454,10 +3455,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </div>
       </div>
       </div>
-      <!-- Shared checklist: sticky right rail in Summary; normal flow in department tabs. -->
+      <!-- Single shared checklist: sticky right rail in Summary and Origin; other tabs remain unchanged. -->
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
-        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : ''">
-      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" :class="selectedTab === 'RESUMEN' ? 'border border-[var(--dh-primary)]' : ''">
+        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
+      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" :class="['RESUMEN','COORDINACION_ORIGEN'].includes(selectedTab) ? 'border border-[var(--dh-primary)]' : ''">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
             <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />

@@ -12,12 +12,18 @@ const f = (key: string, label: string, type: OriginField['type'] = 'text'): Orig
 export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
   if (mode !== 'FCL' && mode !== 'LCL') return []
   return [
+    ...(mode === 'FCL' ? [{ title: 'Preparación y reserva', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('bookingRequestedDate', 'Fecha de solicitud de booking', 'date')] }] : []),
     { title: 'Documentación y seguimiento', fields: [
-      f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'),
+      ...(mode === 'LCL' ? [f('cargoReadyDate', 'Fecha de carga lista', 'date')] : []), f('hblNumber', 'Número HBL'), f('mblNumber', 'Número MBL'),
       f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'),
       ...(gcf ? [f('gcf', 'GCF')] : []), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : []),
       ...(mode === 'LCL' ? [f('clientPoReference', 'PO (embarque)'), f('invoiceReference', 'Factura (embarque)')] : []),
     ] },
+    ...(mode === 'FCL' ? [{ title: 'Control de cutoffs', fields: [
+      f('cutoffSiAt', 'Cutoff SI (fecha, hora y zona)'), f('siSentAt', 'Envío SI (fecha, hora y zona)'),
+      f('cutoffVgmAt', 'Cutoff VGM (fecha, hora y zona)'), f('vgmSentAt', 'Envío VGM (fecha, hora y zona)'),
+      f('cutoffCyAt', 'Cutoff CY (fecha, hora y zona)'), f('terminalDeliveredAt', 'Entrega a terminal (fecha, hora y zona)'),
+    ] }] : []),
     { title: 'Información real de mercancía', fields: [
       f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'),
       f('volumeUnit', 'Unidad de volumen', 'unit'), f('cargoDescription', 'Descripción de carga'),
@@ -68,7 +74,11 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     const value = current.values[field.key] ?? ''
     if (value === (baseline.values[field.key] ?? '')) continue
     if (!value.trim()) patch[field.key] = null
-    else if (field.type === 'number') {
+    else if (['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt'].includes(field.key)) {
+      const instant = value.trim()
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})$/.test(instant) || !Number.isFinite(Date.parse(instant))) throw new Error('Indique fecha, hora y zona horaria: ' + field.label)
+      patch[field.key] = instant
+    } else if (field.type === 'number') {
       const n = Number(value)
       if (!Number.isFinite(n) || n < 0 || (field.key === 'packageCount' && !Number.isInteger(n))) throw new Error('Valor inválido: ' + field.label)
       patch[field.key] = n
@@ -93,7 +103,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId' }
-const sharedKeys = ['cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }

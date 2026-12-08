@@ -53,7 +53,7 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
   assert.equal(checklistPhaseGroups('DOCUMENTACION', [{ code: 'DOC_2027_AIR_DRAFT' }])[0].key, 'drafts')
   assert.deepEqual(checklistPhaseGroups('TRANSITO', []), [])
 })
-test('department checklist stays beside summary and below other tab content without duplicates', () => {
+test('department checklist stays beside Summary and Origin without duplicates', () => {
   const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
   const docs = view.indexOf('title="Documentos vinculados"')
@@ -99,3 +99,10 @@ test('active checklist only uses exact assigned stage and gates handoff using au
   assert.match(view,/:checklist-ready="departmentCanAdvance\('APERTURAS'\)"/)
   assert.match(view,/stageCanAdvance\(section.stageId\)/)
 })
+
+ test('Origin uses one sticky right rail and places transfer after operational data', () => {
+  assert.match(view, /\['RESUMEN','COORDINACION_ORIGEN'\]\.includes\(selectedTab\) \? 'grid items-start/)
+  assert.match(view, /xl:sticky xl:top-24 xl:max-h-/)
+  assert.ok(view.indexOf('title="Transferencia a Tránsito"') > view.indexOf('title="Bitácora privada de Origen"'))
+  assert.match(view, /title="Ruta y datos del embarque" class="min-w-0 2xl:col-span-2"/)
+ })

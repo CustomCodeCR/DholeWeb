@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.19.3",
-  "ecosystemVersion": "3.19.3",
-  "releaseId": "DH-20261208-APERTURAS-MANUAL-CHECKLIST-3193",
+  "version": "3.20.0",
+  "ecosystemVersion": "3.20.0",
+  "releaseId": "DH-20261208-ORIGIN-FCL-BENTO-3200",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261208-APERTURAS-MANUAL-CHECKLIST-3193"
+  "businessReleaseId": "DH-20261208-ORIGIN-FCL-BENTO-3200"
 }
