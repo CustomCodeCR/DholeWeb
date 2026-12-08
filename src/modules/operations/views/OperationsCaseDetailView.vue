@@ -316,7 +316,7 @@ const ftlEvidenceRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027
 const ftlAutomaticRules = ['ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
 const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
 const airAutomaticRules = ['ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
-const isAutomaticOriginTask = (task: CollaborationTask) => (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
+const isAutomaticOriginTask = (task: CollaborationTask) => task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
 const ftlChecklistEvidenceTarget = ref<CollaborationTask | null>(null)
 const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
@@ -784,6 +784,9 @@ function originMaritimeGroupClass(title: string) {
     'Vuelo y conexiones': 'order-[31] 2xl:col-span-1',
     'Cutoffs y entrega a terminal aérea': 'order-[40] 2xl:col-span-2',
     'Guías aéreas': 'order-[45] 2xl:col-span-1',
+    'USA · Pickup y entrega local': 'order-[14] 2xl:col-span-1',
+    'USA · Seguimiento terrestre': 'order-[34] 2xl:col-span-1',
+    'USA · Recepción en bodega': 'order-[16] 2xl:col-span-1',
     'Preparación y reserva terrestre': 'order-[10] 2xl:col-span-1',
     'Recolección LTL': 'order-[11] 2xl:col-span-1',
     'Consolidación LTL': 'order-[17] 2xl:col-span-2',
@@ -906,7 +909,8 @@ const originDetailsDraft = ref(hydrateOriginDetails(null))
 const originDetailsBase = ref(hydrateOriginDetails(null))
 const originGroups = computed(() => (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) ? originFieldGroups(record.value?.modalityCode || '',
   originProfileCurrent.value?.profile.fields.some(f => f.code === 'gcf') === true,
-  originProfileCurrent.value?.profile.isUnitedStates === true) : [])
+  originProfileCurrent.value?.profile.isUnitedStates === true,
+  openingData.value.requiresPickup === true || String(openingData.value.incoterm || openingData.value.incotermName || '').toUpperCase() === 'EXW' || !!openingData.value.pickupAddress) : [])
 type OriginPartyOption = { value: string; label: string }
 type OriginPartyResponse = { originPartyRole?: string; items: { id: string; displayName: string; kind: string }[] }
 const originPartyOptions = ref<Record<OriginPartyKey, OriginPartyOption[]>>({ shippers: [], consignee: [], notify: [] })

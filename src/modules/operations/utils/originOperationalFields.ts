@@ -9,7 +9,37 @@ export type OriginPartyKey = typeof originPartyRoles[number]['key']
 export type OriginDetailsDraft = { values: Record<string, string>; equipment: OriginEquipment[]; parties: Record<OriginPartyKey, string[]> }
 export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sealNumber: '', equipmentLoadedDate: '' })
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
-export function originFieldGroups(mode: string, gcf: boolean, us: boolean) {
+export function originFieldGroups(mode: string, gcf: boolean, us: boolean, pickup = true) {
+  const base = baseOriginFieldGroups(mode, gcf, us)
+  if (!us || !base.length) return base
+  const keys = new Set(base.flatMap(group => group.fields.map(field => field.key)))
+  const extra = (fields: OriginField[]) => fields.filter(field => !keys.has(field.key))
+  const road = ['FTL', 'LTL'].includes(mode)
+  const maritime = ['FCL', 'LCL'].includes(mode)
+  const air = ['AIR', 'AIRCONSOL'].includes(mode)
+  const additions = [
+    { title: 'USA · Pickup y entrega local', fields: pickup || road ? extra([
+      ...(maritime ? [f('localPickupCarrier', 'Transportista terrestre local')] : []),
+      f('pickupReference', 'Pickup reference'), f('plannedPickupDate', 'Fecha programada de pickup', 'date'),
+      f('actualPickupDate', 'Fecha real de pickup', 'date'),
+      f('estimatedLocalDeliveryDate', 'Entrega local estimada', 'date'),
+      f('actualLocalDeliveryDate', 'Entrega local real', 'date'),
+      f('localDeliveryReceiptReference', 'Referencia del comprobante de entrega'),
+    ]) : [] },
+    { title: 'USA · Seguimiento terrestre', fields: pickup || road ? extra([
+      f('proNumber', 'PRO Number'), f('roadWaybillNumber', 'Número BOL terrestre'),
+      f('tracking', 'Tracking'), f('pickupTrackingUpdatedDate', 'Última revisión de pickup', 'date'),
+    ]) : [] },
+    { title: 'USA · Recepción en bodega', fields: air ? extra([
+      f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso WHS', 'date'),
+      f('warehouseEntryNumber', 'Número de ingreso WHS'), f('warehouseReceiptReference', 'Warehouse receipt'),
+      f('warehouseReceivedPackageCount', 'Bultos recibidos', 'number'), f('warehouseReceptionNotes', 'Diferencias / daños'),
+    ]) : [] },
+  ]
+  return [...base, ...additions.filter(group => group.fields.length)]
+}
+
+function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
   if (mode === 'AIR' || mode === 'AIRCONSOL') return [
     { title: 'Preparación y reserva aérea', fields: [
       f('airlineId', 'Aerolínea', 'catalog'), f('cargoReadyDate', 'Fecha de carga lista', 'date'),
@@ -193,7 +223,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId', dangerousGoods: 'isImo' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted','airPickupProvider','airCargoReceivedDate']
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted','airPickupProvider','airCargoReceivedDate','proNumber','pickupReference','estimatedLocalDeliveryDate','actualLocalDeliveryDate','localDeliveryReceiptReference','pickupTrackingUpdatedDate','localPickupCarrier']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','roadCarrierReference','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
