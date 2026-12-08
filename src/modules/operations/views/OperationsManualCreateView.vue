@@ -8,6 +8,7 @@ import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard } from '../services/operationsApi'
+import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
 import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
@@ -1571,6 +1572,23 @@ async function addOpeningService() {
     registeredServicesError.value = cause instanceof Error ? cause.message : 'No fue posible agregar el servicio.'
   } finally { addingOpeningService.value = false }
 }
+// Reuse the authenticated Operations SignalR subscription. Refresh projections only;
+ // never overwrite an unsaved opening or silently advance its concurrency token.
+useOperationsCaseRealtime(editingId, async (id, reason) => {
+  if (editingId.value !== id) return
+  if (reason === 'revoked') {
+    canEdit.value = false
+    completeness.value = null
+    lastApertureChecklist.value = []
+    registeredServiceLines.value = []
+    registeredServicesReady.value = false
+    error.value = 'El acceso a esta apertura cambió. Regresa al listado de trámites.'
+    return
+  }
+  if (!editReady.value || !canEdit.value) return
+  retryCompleteness.value++
+  if (!addingOpeningService.value) await loadRegisteredOpeningServices()
+})
 watch(existingEditFingerprint, () => {
   manualSaveMessage.value = ''
   scheduleExistingEdit()
