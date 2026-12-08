@@ -1,3 +1,8 @@
+## [3.17.4] - 2026-12-08
+
+- Checklist operativo: control DH circular accesible para completar/reabrir, sin botones de texto duplicados. Conserva permisos, versiones y auditoría.
+- Evita vaciar el resumen durante reconciliaciones realtime de la misma revisión y permisos; conserva el filtro del checklist y el panel de validación. Difiere la reconciliación durante mutaciones y mantiene la revocación de acceso.
+
 ## [3.17.3] - 2026-12-08
 
 - Ajusta Resumen IDTRA a referencia visual aprobada: tarjetas compactas 7/5, 7/5 y 4/4/4, responsables a ancho completo, anillos de progreso y checklist lateral de equipo. El detalle logístico conserva acceso explícito, sin fila adicional. Sin cambios de API ni permisos.

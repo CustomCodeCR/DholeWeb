@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.17.3",
-  "ecosystemVersion": "3.17.3",
-  "releaseId": "DH-20261208-OPERATIONS-SUMMARY-REFERENCE-3173",
+  "version": "3.17.4",
+  "ecosystemVersion": "3.17.4",
+  "releaseId": "DH-20261208-OPERATIONS-CHECKLIST-STABLE-3174",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261208-OPERATIONS-SUMMARY-REFERENCE-3173"
+  "businessReleaseId": "DH-20261208-OPERATIONS-CHECKLIST-STABLE-3174"
 }
