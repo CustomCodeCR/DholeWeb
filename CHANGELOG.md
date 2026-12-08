@@ -1,3 +1,7 @@
+## [3.19.2] - 2026-12-08
+
+- Elimina la realimentación de eventos de la consulta de completitud y permite añadir servicios del catálogo en aperturas existentes mediante la revisión comercial versionada, sin reemplazar servicios contratados.
+
 ## [3.19.1] - 2026-12-08
 
 - Corrige menús CRM recortados por tarjetas mediante overlay flotante, ajusta altura sticky de Aperturas y separa datos, revisión y eventos automáticos sin códigos técnicos visibles.

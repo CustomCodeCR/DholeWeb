@@ -7,7 +7,7 @@ import { agentMatchesOrigin } from '@/modules/catalogs/utils/agentOriginCoverage
 import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs/utils/warehouseAgentOwnership'
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
-import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem } from '../services/operationsApi'
+import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard } from '../services/operationsApi'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
 import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
@@ -477,7 +477,7 @@ const form = ref({
   isImo: null as boolean | null, imoClass: '', unNumber: '', stackable: null as boolean | null,
   overweight: null as boolean | null, overweightNotes: '', carrierReference: '',
   agentReference: '', merchantReference: '', carrierId: '', agentId: '', merchantId: '', haulageMode: '', airline: '', roadCarrierReference: '', etm: '', eta: '',
-  services: [] as string[], observations: '',
+  services: [] as string[], serviceSelections: [] as Array<{ id: string; code: string; label: string }>, observations: '',
   contactReferences: '', contactIds: [] as string[], commercialReviewRequested: false,
   equipment: [] as Array<{ equipmentType: string; equipmentCatalogId?: string; quantity: number; weightKg?: number }>,
   originCountryCode: '', destinationCountryCode: '',
@@ -501,14 +501,24 @@ watch([selectedPol, eligibleAgents, catalogLoading], () => {
   if (!eligibleAgents.value.some(item => item.id === form.value.agentId)) setProvider('agent', '')
 })
 const serviceOptions = computed(() => currentCatalog('pricing-services').filter(item => item.isActive).map(item => ({ value: item.id, label: optionText(item) })))
-const selectedServiceLabels = computed(() => (form.value.services as unknown[]).map(service => {
-  if (typeof service === 'string') return serviceOptions.value.find(option => option.value === service)?.label || 'Servicio registrado'
+const registeredServiceLines = ref<OperationsServiceReviewDashboard['services']>([])
+const registeredServicesReady = ref(false)
+const registeredServicesError = ref('')
+const newOpeningServiceId = ref('')
+const newOpeningServiceReason = ref('')
+const addingOpeningService = ref(false)
+const openingServiceMessage = ref('')
+let openingServiceRequestKey = ''
+let openingServiceRequestFingerprint = ''
+const availableOpeningServices = computed(() => currentCatalog('pricing-services').filter(item => item.isActive && !registeredServiceLines.value.some(line => line.pricingServiceId === item.id || line.serviceCode.toUpperCase() === item.code.toUpperCase()) && !form.value.services.includes(item.id)).map(item => ({ value: item.id, label: optionText(item) })))
+const selectedServiceLabels = computed(() => [...new Set([...(form.value.services as unknown[]).map(service => {
+  if (typeof service === 'string') return registeredServiceLines.value.find(line => line.pricingServiceId === service)?.serviceName || serviceOptions.value.find(option => option.value === service)?.label || form.value.serviceSelections?.find(row => row.id === service)?.label || 'Servicio registrado'
   if (service && typeof service === 'object') {
     const row = service as Record<string, unknown>
     return String(row.name || row.serviceName || row.serviceCode || 'Servicio registrado')
   }
   return 'Servicio registrado'
-}))
+}), ...registeredServiceLines.value.map(line => line.serviceName)])])
 function setProvider(role: 'carrier' | 'agent' | 'merchant', id: string) {
   const group = role === 'carrier' ? 'carriers' : 'agents'
   const label = lookupLabel(group, id)
@@ -1340,7 +1350,8 @@ const retryCompleteness = ref(0)
 let completenessSequence = 0
 let completenessTimer: ReturnType<typeof setTimeout> | undefined
 const previewPayload = computed(() => ({ modality: modality.value, accountId: accountId.value, openingData: buildOpeningData() }))
-watch([previewPayload, activeStep, editingId, canEdit, retryCompleteness], () => {
+const previewFingerprint = computed(() => JSON.stringify(previewPayload.value))
+watch([previewFingerprint, editingId, canEdit, retryCompleteness], () => {
   const sequence = ++completenessSequence
   if (completenessTimer) clearTimeout(completenessTimer)
   completeness.value = null
@@ -1386,7 +1397,9 @@ function checklistStatus(item: ApertureChecklistItem) {
 }
 function refreshOpeningChecklist(event: Event) {
   const detail = (event as CustomEvent<{ endpoint?: string }>).detail
-  if (editingId.value && detail?.endpoint?.includes('/operations/')) retryCompleteness.value++
+  // Only actual mutations of this case may refresh the read-only preview.
+  const endpoint = detail?.endpoint?.split('?')[0] ?? ''
+  if (editingId.value && (endpoint === `/api/operations/cases/${editingId.value}` || endpoint.startsWith(`/api/operations/cases/${editingId.value}/`))) retryCompleteness.value++
 }
 onMounted(() => window.addEventListener('dhole:data:changed', refreshOpeningChecklist))
 onBeforeUnmount(() => window.removeEventListener('dhole:data:changed', refreshOpeningChecklist))
@@ -1487,6 +1500,7 @@ function persistExistingOpening(force = false): Promise<boolean> {
       const saved = await operationsApi.updateCase(id, { ...payload, expectedVersion: existingVersion.value })
       if (editingId.value !== id || auth.userId !== actor) return false
       existingVersion.value = saved.version
+      retryCompleteness.value++
       savedEditFingerprint.value = fingerprint
       lastAutoSaveAt.value = new Date(saved.updatedAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       autosaveState.value = existingEditDirty.value ? 'pending' : 'saved'
@@ -1505,6 +1519,58 @@ function persistExistingOpening(force = false): Promise<boolean> {
     }
   })()
   return editWrite
+}
+async function loadRegisteredOpeningServices() {
+  const id = editingId.value
+  if (!id) return
+  registeredServicesReady.value = false
+  registeredServicesError.value = ''
+  try {
+    const result = await operationsApi.caseServicesAndReviews(id)
+    if (editingId.value !== id) return
+    registeredServiceLines.value = result.services
+    registeredServicesReady.value = true
+  } catch {
+    if (editingId.value === id) registeredServicesError.value = 'No se pudieron consultar los servicios registrados. Reintenta antes de añadir otro.'
+  }
+}
+async function addOpeningService() {
+  const id = editingId.value
+  const item = currentCatalog('pricing-services').find(row => row.id === newOpeningServiceId.value && row.isActive)
+  const reason = newOpeningServiceReason.value.trim()
+  if (!id || !item || !canEdit.value || !editReady.value || !registeredServicesReady.value || addingOpeningService.value || saving.value || reason.length < 10 || !availableOpeningServices.value.some(option => option.value === item.id)) return
+  addingOpeningService.value = true
+  openingServiceMessage.value = ''
+  registeredServicesError.value = ''
+  try {
+    // Flush the opening before the versioned commercial command. Never overwrite concurrent edits.
+    if (existingEditDirty.value && !await persistExistingOpening()) throw new Error('Guarda las modificaciones pendientes antes de agregar el servicio.')
+    const fingerprint = JSON.stringify([id, item.id, reason])
+    if (openingServiceRequestFingerprint !== fingerprint) {
+      openingServiceRequestFingerprint = fingerprint
+      openingServiceRequestKey = crypto.randomUUID()
+    }
+    const result = await operationsApi.addCaseService(id, { idempotencyKey: openingServiceRequestKey,
+      serviceCode: item.code, serviceName: optionText(item), reason, catalogServiceId: item.id, expectedVersion: existingVersion.value })
+    const detail = await operationsApi.caseDetail(id)
+    if (editingId.value !== id) return
+    if (result.version == null || detail.version !== result.version) throw new Error('El servicio se registró, pero el expediente cambió. Actualiza la apertura para continuar.')
+    const persisted = JSON.parse(detail.openingDataJson || '{}') as { services?: string[]; serviceSelections?: typeof form.value.serviceSelections }
+    if (!Array.isArray(persisted.services) || !persisted.services.includes(item.id)) throw new Error('No se pudo confirmar el servicio en el expediente. Actualiza la apertura.')
+    form.value.services = persisted.services
+    form.value.serviceSelections = Array.isArray(persisted.serviceSelections) ? persisted.serviceSelections : []
+    existingVersion.value = detail.version
+    savedEditFingerprint.value = existingEditFingerprint.value
+    retryCompleteness.value++
+    newOpeningServiceId.value = ''
+    newOpeningServiceReason.value = ''
+    openingServiceRequestKey = ''
+    openingServiceRequestFingerprint = ''
+    openingServiceMessage.value = 'Servicio agregado. La revisión comercial quedó registrada en Pricing.'
+    await loadRegisteredOpeningServices()
+  } catch (cause) {
+    registeredServicesError.value = cause instanceof Error ? cause.message : 'No fue posible agregar el servicio.'
+  } finally { addingOpeningService.value = false }
 }
 watch(existingEditFingerprint, () => {
   manualSaveMessage.value = ''
@@ -1719,6 +1785,7 @@ onMounted(async () => {
       savedEditFingerprint.value = existingEditFingerprint.value
       hydratedEditActor = auth.userId
       editReady.value = true
+      await loadRegisteredOpeningServices()
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'No fue posible abrir la captura.'
     } finally { restoringOpening = false }
@@ -1727,7 +1794,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div id="operations-opening-wizard" :inert="finalizingOpening" :aria-busy="finalizingOpening" class="mx-auto w-full max-w-[1680px] space-y-4 px-3 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 scroll-mt-36">
+  <div id="operations-opening-wizard" :inert="finalizingOpening || addingOpeningService" :aria-busy="finalizingOpening || addingOpeningService" class="mx-auto w-full max-w-[1680px] space-y-4 px-3 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 scroll-mt-36">
     <RouterLink to="/operations/cases" class="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wide text-[var(--dh-primary)]">
       <ArrowLeft class="h-4 w-4" /> Trámites
     </RouterLink>
@@ -2031,7 +2098,20 @@ onMounted(async () => {
                 <p v-if="requiresExwPickup" class="mt-2 text-xs text-[var(--dh-text-muted)]">EXW incluye automáticamente el servicio de recolección.</p>
                 <p v-if="!serviceOptions.length" class="mt-2 text-xs text-[var(--dh-text-muted)]">Catálogo de servicios no disponible. <DhButton size="sm" variant="secondary" label="Reintentar" @click="loadPricingCatalogs" /></p>
               </div>
-              <div v-else class="md:col-span-2"><p class="mb-2 text-xs font-bold text-[var(--dh-text-muted)]">Servicios registrados</p><div class="flex flex-wrap gap-2"><DhBadge v-for="service in selectedServiceLabels" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!selectedServiceLabels.length" class="text-xs text-[var(--dh-text-muted)]">Sin servicios registrados</span></div></div>
+              <div v-else class="md:col-span-2 space-y-3">
+                <p class="text-xs font-bold text-[var(--dh-text-muted)]">Servicios registrados</p>
+                <div class="flex flex-wrap gap-2"><DhBadge v-for="service in selectedServiceLabels" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!selectedServiceLabels.length" class="text-xs text-[var(--dh-text-muted)]">Sin servicios registrados</span></div>
+                <div class="grid gap-3 border-t border-[var(--dh-border)] pt-3">
+                  <DhSelect searchable v-model="newOpeningServiceId" :options="availableOpeningServices" label="Agregar servicio" placeholder="Seleccionar servicio nuevo" :disabled="!registeredServicesReady || addingOpeningService" />
+                  <template v-if="newOpeningServiceId">
+                    <DhTextarea v-model="newOpeningServiceReason" label="Motivo de la adición" :rows="2" />
+                    <p class="text-xs text-[var(--dh-text-muted)]">Se conserva la QUO aceptada y se solicita revisión comercial por el servicio adicional.</p>
+                    <div><DhButton :icon="Plus" label="Agregar servicio" :loading="addingOpeningService" :disabled="!editReady || saving || newOpeningServiceReason.trim().length < 10" @click="addOpeningService" /></div>
+                  </template>
+                  <p v-if="openingServiceMessage" role="status" class="text-sm">{{ openingServiceMessage }}</p>
+                  <div v-if="registeredServicesError" role="alert" class="text-sm text-red-500">{{ registeredServicesError }} <DhButton size="sm" variant="secondary" label="Reintentar consulta" @click="loadRegisteredOpeningServices" /></div>
+                </div>
+              </div>
               <DhSelect v-if="showCarrier" searchable :model-value="form.carrierId" :options="providerOptions('carriers', form.carrierReference, form.carrierId)" label="Naviera" placeholder="Por confirmar" @update:model-value="setProvider('carrier', String($event || ''))" />
               <DhSelect v-if="editingId || !requiresWarehouse" searchable :disabled="!selectedPol" :model-value="form.agentId" :options="providerOptions('agents', form.agentReference, form.agentId)" label="Agente / oficina de origen" placeholder="Por confirmar" @update:model-value="setProvider('agent', String($event || ''))" />
               <p v-if="(editingId || !requiresWarehouse) && selectedPol && !eligibleAgents.length && !catalogLoading" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">No hay agentes activos con cobertura para el país de origen. Puede confirmarse en Coordinación Origen.</p>

@@ -297,7 +297,7 @@ export interface OperationsOriginProgress {
 export interface OperationsServiceReviewDashboard {
   services: Array<{
     id: string; serviceCode: string; serviceName: string; source: 'QUOTED' | 'OPERATIONS_ADDED'
-    requiresPricingReview: boolean; reviewStatus: string
+    requiresPricingReview: boolean; reviewStatus: string; pricingServiceId?: string | null
   }>
   alerts: Array<{
     id: string; serviceLineId: string; code: string; severity: 'YELLOW' | 'RED' | 'GREEN'
@@ -447,9 +447,9 @@ export const operationsApi = {
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
   addCaseService: (id: string, input: { idempotencyKey: string; serviceCode: string;
-    serviceName: string; reason: string }) =>
+    serviceName: string; reason: string; catalogServiceId?: string; expectedVersion?: number }) =>
     request<{ serviceId: string; reviewId: string; alertId: string;
-      severity: string; reviewStatus: string; duplicate: boolean }>(
+      severity: string; reviewStatus: string; duplicate: boolean; version?: number }>(
         `/api/operations/cases/${id}/services`, 'POST', input),
   caseTabs: (id: string) => request<{ caseId: string; tabs: OperationsCaseTab[] }>(
     `/api/operations/cases/${id}/tabs`),
