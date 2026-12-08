@@ -30,7 +30,7 @@ import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks } from '../utils/caseOverview'
 import { checklistPhaseGroups } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -118,6 +118,7 @@ watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.
 const openingSections = computed(() => {
   const data = openingData.value
   const routeMode = originShipmentSeed(data, record.value?.modalityCode || '')
+  const hasPodPoint = summaryRoutePoints(routeMode.transportType, {pol:openingField('pol',data),poe:openingField('poe',data),pod:openingField('pod',data)}).length === 3
   const consolidationType = String(data.consolidationType || (data.consolidationId || data.consolidationNumber ? 'OWN' : ''))
   const sections: Array<{ title: string; rows: Array<{ label: string; key: string }> }> = [
     { title: 'Ruta y transporte', rows: [
@@ -185,7 +186,7 @@ const openingSections = computed(() => {
   const conditional = new Set(['estimatedLoadingDate','gcf','tracking','warehouseEntryNumber','warehouseEntryDate','estimatedWarehouseEntryDate','cargoValue','consolidationType','externalConsolidationReference'])
   return sections.map(section => ({
     title: section.title,
-    rows: section.rows.filter(row => (row.key !== 'pod' || routeMode.transportType !== 'AIR') && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key) || data[row.key] != null && data[row.key] !== '') && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
+    rows: section.rows.filter(row => (row.key !== 'pod' || hasPodPoint) && (row.key !== 'carrierReference' || originCarrierApplicable(routeMode, consolidationType)) && (row.key !== 'airline' || routeMode.transportType === 'AIR') && (row.key !== 'externalConsolidationReference' || consolidationType === 'EXTERNAL') && (!['consolidationNumber','consolidationReference'].includes(row.key) || consolidationType !== 'EXTERNAL') && (!conditional.has(row.key) || applicableKeys.has(row.key) || (data[row.key] != null && data[row.key] !== '')) && (!hasAperturePanel.value || !['etm','eta','actualWeightValue','actualWeightUnit','actualWeightKg'].includes(row.key) || data[row.key] != null && data[row.key] !== '') && !inapplicable.has(row.key) && !inapplicable.has(fieldAliases[row.key] || row.key) && !['estimatedWeightUnit','actualWeightUnit','volumeUnit'].includes(row.key) && (!['quoteReferences','validFrom','validTo','freeDays','transitTime'].includes(row.key) || Boolean(record.value?.sourceQuoteId))).map(row => {
       const raw = row.key === 'pickupAddress' ? summaryLocationLabels(data.pickupLocations, data.pickupAddress) : row.key === 'destinationAddress' ? summaryLocationLabels(data.deliveryLocations, data.destinationAddress) : row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') :
         originPartyRoles.some(party => party.key === row.key) ? originPartyLabel(row.key as OriginPartyKey) : row.key === 'consolidationType' ? ({ OWN: 'Propio', EXTERNAL: 'De terceros' }[String(data[row.key]) as 'OWN' | 'EXTERNAL'] || openingField(row.key, data)) : openingField(row.key, data)
       const unitKey = units[row.key]
@@ -223,68 +224,21 @@ const triggerOptions = [{value:'MANUAL',label:'Manual'}, {value:'ORIGIN_WEIGHT_C
 const cancellationTarget = ref<CollaborationTask | null>(null)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const summaryChecklist = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value?.checklistSummary : undefined)
-const visibleSummaryTasks = computed(() => {
-  const unique = new Map<string, CollaborationTask>()
-  for (const task of collaborationTasks.value) {
-    if (['CANCELLED', 'SKIPPED'].includes(task.status) || workspace.value?.stages.some(stage => stage.id === task.caseStageId && stage.status === 'SKIPPED')) continue
-    const key = summaryTaskIdentity(task)
-    const existing = unique.get(key)
-    if (!existing || (isPendingOperationsTask(existing) && !isPendingOperationsTask(task))) unique.set(key, task)
-  }
-  return [...unique.values()]
-})
-const summaryTeams = computed(() => (summaryChecklist.value?.teams || []).flatMap(row => {
-  const team = collaboration.value?.teams.find(item => item.id === row.teamId)
-  return team && row.total > 0 ? [{...row,name:team.name,departmentCode:summaryGroupCode(team.departmentCode)}] : []
-}))
-const summaryFilter = ref<'ALL' | 'PENDING' | 'COMPLETED' | 'PLANNED'>('ALL')
-const summaryFilterOptions = [
-  {value:'ALL',label:'Todas las actividades'}, {value:'PENDING',label:'Pendientes registradas'},
-  {value:'COMPLETED',label:'Completadas'}, {value:'PLANNED',label:'Previstas'},
-]
-const summaryPages = ref<Record<string,number>>({})
-const summarySizes = ref<Record<string,number>>({})
-const summaryExpanded = ref<Record<string,boolean>>({})
-function summaryTaskDepartmentCode(task: CollaborationTask) {
-  return collaboration.value?.checklistTaskDepartments?.[task.id] || summaryGroupCode(
-    taskTeam(task)?.departmentCode || workspace.value?.stages.find(stage => stage.id === task.caseStageId)?.departmentCode || 'OTROS')
-}
-const summaryChecklistGroups = computed(() => (summaryChecklist.value?.departments || []).map(department => {
-  const tasks = visibleSummaryTasks.value.filter(task => summaryTaskDepartmentCode(task) === department.departmentCode)
-    .map(task => ({id:task.id,title:task.title,state:isPendingOperationsTask(task) ? 'PENDING' : 'COMPLETED',task,count:1}))
-  const planned = (summaryChecklist.value?.plannedActivities || []).filter(row => row.departmentCode === department.departmentCode)
-    .map(row => ({id:'planned:'+row.code+':'+row.title,title:row.title,state:'PLANNED',task:null,count:row.count}))
-  const all = [...tasks,...planned].sort((left,right) => Number(left.state === 'COMPLETED') - Number(right.state === 'COMPLETED'))
-  const rows = all.filter(row => summaryFilter.value === 'ALL' || row.state === summaryFilter.value)
-  const pageSize = summarySizes.value[department.departmentCode] ?? 10
-  const page = Math.min(summaryPages.value[department.departmentCode] ?? 1,Math.max(1,Math.ceil(rows.length/pageSize)))
-  return { ...department, teams:summaryTeams.value.filter(team => team.departmentCode === department.departmentCode),
-    visibleCount:rows.length, registeredVisible:tasks.length, pageSize,page, rows:rows.slice((page-1)*pageSize,page*pageSize),
-    open:summaryExpanded.value[department.departmentCode] ?? (summaryFilter.value !== 'ALL' ? rows.length > 0 : department.departmentCode === summaryGroupCode(currentResponsibility.value?.departmentCode || '')) }
-}))
-function setSummaryFilter(value: string | number | null) {
-  if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') summaryFilter.value = value
-}
-function setSummaryGroupOpen(code:string,event:Event) {
-  summaryExpanded.value[code] = (event.target as HTMLDetailsElement).open
-}
-function setSummaryPageSize(code:string,size:number) {
-  summarySizes.value[code] = size
-  summaryPages.value[code] = 1
-}
-watch([summaryFilter,caseId], () => { summaryPages.value = {}; summaryExpanded.value = {} })
-watch(caseId, () => { summaryFilter.value = 'ALL'; summarySizes.value = {} })
-const departmentChecklistLabels: Record<string, string> = {
-  APERTURAS: 'Aperturas', COORDINACION_ORIGEN: 'Coordinación de Origen',
-  TRANSITO: 'Tránsito', DOCUMENTACION: 'Documentación',
-}
-const checklistDepartment = computed(() => selectedTab.value === 'RESUMEN' ? 'APERTURAS' : selectedTab.value)
-const departmentChecklistTasks = computed(() => collaborationTasks.value.filter(task =>
-  !['CANCELLED', 'SKIPPED'].includes(task.status) &&
-  taskTeam(task)?.departmentCode === checklistDepartment.value))
+// A single shared checklist. Summary follows the case's current assignment;
+ // other tabs only offer assigned, authorized teams of that stage.
+const checklistTeamChoice = ref('')
+const checklistTeams = computed(() => assignedChecklistTeams(
+  (workspace.value?.stages || []).filter(stage => selectedTab.value !== 'DESTINO' || authorizedDestinationStageIds.value.has(stage.id)), collaboration.value?.caseId === caseId.value ? collaboration.value.teams : [],
+  selectedTab.value, currentResponsibility.value?.teamId || null))
+const checklistTeam = computed(() => checklistTeams.value.find(team => team.id === checklistTeamChoice.value) ||
+  checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
+const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
+  (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedTab.value))
+const departmentChecklistTasks = computed(() => scopedChecklistTasks(
+  collaboration.value?.caseId === caseId.value ? collaborationTasks.value : [],
+  workspace.value?.stages || [], checklistTeam.value))
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
-const departmentChecklistPlan = computed(() => collaboration.value?.checklistPlans?.find(plan => plan.departmentCode === checklistDepartment.value))
-const showDepartmentChecklist = computed(() => !!departmentChecklistLabels[checklistDepartment.value])
+const showDepartmentChecklist = computed(() => ['RESUMEN','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO'].includes(selectedTab.value))
 const departmentChecklistAnchor = ref<HTMLElement | null>(null)
 function scrollToDepartmentChecklist() {
   const anchor = departmentChecklistAnchor.value
@@ -296,7 +250,8 @@ const departmentChecklistFilter = ref<'ALL' | 'PENDING' | 'COMPLETED' | 'PLANNED
 const departmentChecklistPages = ref<Record<string, number>>({})
 const departmentChecklistSizes = ref<Record<string, number>>({})
 const departmentChecklistExpanded = ref<Record<string, boolean>>({})
-const departmentChecklistPlanned = computed(() => departmentChecklistPlan.value?.rules ?? [])
+const departmentChecklistPlanned = computed(() => (collaboration.value?.caseId === caseId.value ? collaboration.value.teamChecklistPlans || [] : [])
+  .filter(plan => plan.teamId === checklistTeam.value?.id))
 const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
 const departmentChecklistFilters = computed(() => [
   { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
@@ -304,11 +259,9 @@ const departmentChecklistFilters = computed(() => [
   { value: 'COMPLETED', label: 'Completadas (' + departmentChecklistProgress.value.completed + ')' },
   { value: 'PLANNED', label: 'Previstas (' + departmentChecklistPlanned.value.length + ')' },
 ])
-const departmentChecklistTeamNames = computed(() => [...new Set(departmentChecklistTasks.value
-  .map(task => taskTeam(task)?.name).filter((name): name is string => Boolean(name)))])
 const departmentChecklistGroups = computed(() => {
   const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: task.title, task, planned: false as const }))
-  const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.code, code: rule.code, title: rule.title, task: null, planned: true as const }))
+  const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: rule.title, task: null, planned: true as const }))
   const filter = departmentChecklistFilter.value
   return checklistPhaseGroups(checklistDepartment.value, [...tasks, ...planned]).map((group, index) => {
     const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
@@ -333,15 +286,9 @@ function selectDepartmentChecklistFilter(value: string | null) {
   if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') departmentChecklistFilter.value = value
 }
 const departmentChecklistPlanMessage = computed(() => {
-  switch (departmentChecklistPlan.value?.state) {
-    case 'PLANNED': return 'Esta etapa aún no inicia. Actividades previstas según el IDTRA.'
-    case 'WAITING_ASSIGNMENT': return 'La etapa aún no tiene equipo asignado. Actividades previstas.'
-    case 'REFERENCE_ONLY': return 'Actividades de referencia. El seguimiento registrado está reservado al equipo autorizado.'
-    case 'HISTORICAL': return 'Etapa o trámite finalizado. Se conserva únicamente el seguimiento registrado.'
-    case 'NOT_APPLICABLE': return 'Esta etapa no aplica al trámite.'
-    case 'REGISTERED_STAGE': return 'Actividades previstas pendientes de registrar en el checklist.'
-    default: return 'El servidor no ha devuelto la planificación de este departamento.'
-  }
+  if (!checklistTeam.value) return 'No hay un equipo asignado y autorizado para consultar este checklist.'
+  if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
+  return 'No hay actividades configuradas o registradas para este equipo.'
 })
 const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canNote).map(t => ({value:t.id,label:t.name})))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
@@ -773,9 +720,7 @@ const originProfileCurrent = computed(() => originProfile.value?.caseId === reco
 const originHasShippingReferences = computed(() => record.value?.modalityCode !== 'LCL')
 const originMaritimeProfile = computed(() => supportsPersistedOriginMaritimeBooking(record.value?.modalityCode, record.value?.openingDataJson))
 const originRouteFields = computed(() => [
-  { label: 'POL · Salida', value: openingField('pol', openingData.value) },
-  { label: 'POE · Entrada', value: openingField('poe', openingData.value) },
-  ...(originRouteBase.value.transportType !== 'AIR' ? [{ label: 'POD · Destino', value: openingField('pod', openingData.value) }] : []),
+  ...summaryRoutePoints(originRouteBase.value.transportType, {pol:openingField('pol',openingData.value),poe:openingField('poe',openingData.value),pod:openingField('pod',openingData.value)}),
   { label: 'Incoterm', value: openingField('incoterm', openingData.value) },
   { label: 'Tipo de embarque', value: openingField('shipmentType', openingData.value) || record.value?.modalityCode || '' },
   { label: 'Transporte', value: openingField('transportType', openingData.value) },
@@ -1333,30 +1278,20 @@ function responsibleName(id: string | null | undefined): string {
 const { openingDocuments, downloadDocument, documentError } = useOpeningDocuments(() => openingData.value.supportDocuments)
 const openingServices = computed(() => serviceLabels(openingData.value))
 const summarySteps = computed(() => summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status))
-const summaryRoute = computed(() => {
-  const air = originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType === 'AIR'
-  return ['POL · Salida', 'POE · Entrada', ...(air ? [] : ['POD · Destino'])].map(label => ({
-    label, value: openingSections.value.flatMap(section => section.rows).find(row => row.label === label)?.value || 'Por confirmar',
-  }))
-})
+const summaryRoute = computed(() => summaryRoutePoints(
+  originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType,
+  {pol: openingField('pol',openingData.value), poe: openingField('poe',openingData.value), pod: openingField('pod',openingData.value)}))
 const summaryMilestone = computed(() => nextSummaryMilestone(workspace.value?.milestones ?? []))
 const summarySemaphore = computed(() => !completeness.value ? 'Sin consultar' :
   isOperationsCaseOnHold(record.value?.status) ? 'En espera' :
   completeness.value.missingFields.length || transitionChecklist.value?.evaluation.checks.some(check => check.blocks) || commercialSeverity.value === 'RED' ? 'Atención requerida' :
   completeness.value.fields.some(field => field.completionStatus === 'PENDIENTE_PERMITIDO') || commercialSeverity.value === 'YELLOW' ? 'Datos por confirmar' : 'Sin bloqueantes conocidos')
 const summaryGeneral = computed(() => [
-  {label:'IDTRA',value:record.value?.idtra},
-  {label:'Estado',value:operationsLabel(record.value?.status)},
+  {label:'Estado del expediente',value:operationsLabel(record.value?.status)},
   {label:'Tipo de operación',value:summaryOperationLabel(openingData.value) || 'Por confirmar'},
-  {label:'Tipo de transporte',value:openingField('transportType',openingData.value) || 'Por confirmar'},
-  {label:'Tipo de embarque',value:record.value?.modalityCode},
-  {label:'QUO vinculada',value:workspace.value?.quotes.find(quote => quote.isPrimary)?.quoteNumber || workspace.value?.quotes[0]?.quoteNumber || 'Sin QUO'},
-  {label:'Casos vinculados',value:workspace.value?.relatedCases ? String(workspace.value.relatedCases.length) : 'Sin consultar'},
   {label:'Última actualización',value:dateLabel(record.value?.updatedAtUtc)},
 ])
 const summaryCommercialFields = computed(() => [
-  {label:'Cuenta',value:accountName.value || readable(openingData.value.clientName) || 'Pendiente de CRM'},
-  {label:'División',value:readable(openingData.value.crmDivisionName) || 'Cuenta general'},
   {label:'Ejecutivo comercial',value:clientExecutiveName.value || readable(openingData.value.executiveName) || responsibleName(record.value?.executiveUserId)},
   {label:'PO / referencia del cliente',value:openingField('clientPoReference',openingData.value) || 'Sin referencia'},
 ])
@@ -1379,10 +1314,10 @@ const summaryLogistics = computed(() => {
 const summaryDetailSections = computed(() => {
   const groups = [
     {title:'Ruta, condiciones y proveedores',keys:['carrierReference','agentReference','airline','roadCarrierReference','lclGroupAgentReference','haulageMode','portHandlingMode','pickupAddress','destinationAddress','whsName','warehouseAddress','consolidationType','consolidationNumber','consolidationReference','externalConsolidationReference']},
-    {title:'Mercancía y condiciones especiales',keys:['cargoDescription','cabysCode','cargoNature','isImo','stackable','overweight','packageType','actualWeightKg','cargoValue']},
+    {title:'Mercancía y condiciones especiales',keys:['cargoDescription','cabysCode','cargoNature','isImo','stackable','overweight','packageType','cargoValue']},
     {title:'Participantes y referencias de transporte',keys:['shippers','consignee','notify','bookingNumber','hblNumber','mblNumber','gcf','tracking','invoiceReference','departureVessel','departureVoyage']},
     {title:'Fechas y almacén de origen',keys:['etm','eta','shippingOrderDate','bookingConfirmedDate','cargoReadyDate','estimatedLoadingDate','warehouseEntryNumber','warehouseEntryDate','estimatedWarehouseEntryDate']},
-    {title:'Condiciones comerciales de referencia',keys:['transitTime','freeDays','quoteReferences','validFrom','validTo','observations']},
+    {title:'Condiciones comerciales de referencia',keys:['transitTime','freeDays','validFrom','validTo','observations']},
   ]
   const rows = openingSections.value.flatMap(section => section.rows)
   return groups.map(group => ({title:group.title, rows:group.keys.flatMap(key => rows.filter(row => row.key === key))})).filter(group => group.rows.length)
@@ -1391,7 +1326,6 @@ const summaryLinkedPage = ref(1)
 const summaryLinkedSize = ref(10)
 watch([caseId,summaryLinkedSize], () => {summaryLinkedPage.value = 1})
 const summaryLinkedCurrentPage = computed(() => Math.min(summaryLinkedPage.value,Math.max(1,Math.ceil(linkedCaseDocuments.value.length/summaryLinkedSize.value))))
-const latestAudit = computed(() => [...audit.value].sort((a,b) => new Date(b.occurredAtUtc).getTime() - new Date(a.occurredAtUtc).getTime()).slice(0,1))
 const summaryTransportIcon = computed(() => {
   const mode = String(openingData.value.transportType || record.value?.modalityCode || '').toUpperCase()
   return /AIR|A[EÉ]REO/.test(mode) ? Plane : /FTL|LTL|ROAD|TERRESTRE/.test(mode) ? Truck : Ship
@@ -1409,7 +1343,8 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
-watch([checklistDepartment, caseId], () => {
+watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
+watch([checklistDepartment, caseId, () => checklistTeam.value?.id], () => {
   departmentChecklistFilter.value = 'ALL'
   departmentChecklistPages.value = {}
   departmentChecklistSizes.value = {}
@@ -1859,7 +1794,6 @@ const authorizedDestinationStageIds = computed(() => new Set([
   ...authorizedDestinations.value.map(section => section.stageId),
   ...destinationStageSections.value.map(stage => stage.stageId),
 ]))
-const destinationTasks = computed(() => workspace.value?.tasks.filter(task => task.caseStageId !== null && authorizedDestinationStageIds.value.has(task.caseStageId)) ?? [])
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
   code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
@@ -1888,8 +1822,9 @@ const currentTasks = computed(() =>
   workspace.value?.tasks.filter(t => currentStage.value && t.caseStageId === currentStage.value.id) ?? [])
 // Preserve legacy workspace tasks not represented by the authorized collaboration list.
 const otherDepartmentTasks = computed(() => {
-  const visibleChecklistIds = new Set(departmentChecklistTasks.value.map(task => task.id))
-  return currentTasks.value.filter(task => !visibleChecklistIds.has(task.id))
+  // Workspace rows have no explicit owner-team field; when the scoped checklist
+  // is available, its authorized collaboration rows are the only task source.
+  return showDepartmentChecklist.value ? [] : currentTasks.value
 })
 const currentMilestones = computed(() =>
   workspace.value?.milestones.filter(m => currentStage.value && m.caseStageId === currentStage.value.id) ?? [])
@@ -2541,7 +2476,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
 
       <div v-if="selectedTab === 'RESUMEN'" class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0"><p class="break-words text-sm font-semibold">{{ accountName || readable(openingData.clientName) || 'Nombre pendiente de CRM' }}</p><p v-if="openingData.crmDivisionName" class="text-xs text-[var(--dh-text-muted)]">{{ openingData.crmDivisionName }}</p></div>
-        <div class="flex flex-wrap items-center gap-2"><DhBadge variant="neutral">{{ record.apertureType === 'AUTOMATIC' ? 'Automática' : 'Manual' }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Actualizado: {{ dateLabel(record.updatedAtUtc) }}</span></div>
+        <div class="flex flex-wrap items-center gap-2"><DhBadge variant="neutral">{{ record.apertureType === 'AUTOMATIC' ? 'Automática' : 'Manual' }}</DhBadge></div>
       </div>
       <OperationsApertureValidationPanel
         v-if="record.apertureType === 'AUTOMATIC' && (record.status === 'PENDING_VALIDATION' || record.status === 'APERTURA_REQUIERE_CAMBIOS')"
@@ -2579,9 +2514,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard padding="sm"><p class="text-2xl font-black tabular-nums">{{ summaryChecklist ? (summaryChecklist.percent == null ? '—' : summaryChecklist.percent + '%') : '—' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Progreso general · {{ summaryChecklist ? summaryChecklist.completed + '/' + summaryChecklist.total + ' tareas' : 'Sin proyección global' }}</p></DhCard>
           <DhCard padding="sm"><p class="text-2xl font-black tabular-nums"><DhBadge :variant="!completeness ? 'neutral' : completeness.missingFields.length ? 'danger' : 'success'"><span class="text-lg">{{ completeness ? completeness.missingFields.length : '—' }}</span></DhBadge></p><p class="text-xs text-[var(--dh-text-muted)]">Bloqueantes de apertura</p></DhCard>
           <DhCard padding="sm"><p class="text-2xl font-black tabular-nums"><DhBadge :variant="!completeness ? 'neutral' : completeness.fields.some(f => f.completionStatus === 'PENDIENTE_PERMITIDO') ? 'warning' : 'success'"><span class="text-lg">{{ completeness ? completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_PERMITIDO').length : '—' }}</span></DhBadge></p><p class="text-xs text-[var(--dh-text-muted)]">Datos de apertura por confirmar</p></DhCard>
-          <DhCard padding="sm"><p class="break-words text-lg font-black" :class="!record.sourceQuoteId ? 'text-[var(--dh-text)]' : ''">{{ record.sourceQuoteId ? commercialLabel : pendingQuoteLink ? 'Vinculación pendiente' : 'Sin QUO' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Estado comercial</p></DhCard>
+          <DhCard padding="sm"><p class="text-2xl font-black tabular-nums">{{ summaryChecklist?.pending ?? '—' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Tareas pendientes globales</p></DhCard>
         </div>
         <DhCard padding="sm" title="Información general" :icon="FolderOpen">
+          <template #actions><DhButton v-if="showDepartmentChecklist" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" /></template>
           <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
             <div v-for="field in summaryGeneral" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p></div>
           </div>
@@ -2593,16 +2529,39 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <div class="grid items-start gap-4 xl:grid-cols-2">
           <DhCard padding="sm" title="Información comercial" :icon="Building2">
             <dl class="grid gap-x-4 gap-y-3 sm:grid-cols-2"><div v-for="field in summaryCommercialFields" :key="field.label" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm font-semibold">{{ field.value }}</dd></div></dl>
-            <p class="mt-3 border-t border-[var(--dh-border)] pt-3 text-sm">{{ contactsLoading ? 'Consultando contactos…' : contactsError ? 'Contactos no disponibles' : contacts.length + ' contactos operativos' }}</p>
+            <details class="group mt-3 border-t border-[var(--dh-border)] pt-3">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden"><span>Detalles de la cuenta y contactos</span><ChevronDown class="h-4 w-4 group-open:rotate-180" /></summary>
+              <div class="mt-3"><div class="mb-3 grid gap-3 sm:grid-cols-2">
+                                          <div v-for="field in [{label:'Razón social', value:readable(accountDetails.legalName)}, {label:'Identificación', value:readable(accountDetails.taxId)}, {label:'Teléfono', value:readable(accountDetails.phone)}, {label:'Correo', value:readable(accountDetails.email)}, {label:'Dirección', value:readable(accountDetails.address)}].filter(x => x.value)" :key="field.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm">{{ field.value }}</p></div>
+            </div>
+            <h4 class="mb-2 border-t border-[var(--dh-border)] pt-3 text-sm font-semibold">Contactos operativos</h4>
+            <p v-if="contactsLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando CRM…</p>
+            <p v-else-if="contactsError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudieron consultar los contactos. Actualice el expediente para reintentar.</p>
+            <p v-else-if="!contacts.length" class="text-sm text-[var(--dh-text-muted)]">El cliente no tiene contactos operativos activos registrados.</p>
+            <div v-else class="grid gap-3 sm:grid-cols-2">
+              <div v-for="contact in contacts" :key="contact.id" class="min-w-0 border-b border-[var(--dh-border)] py-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="break-words text-sm font-bold">{{ contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(' ') || 'Nombre no registrado' }}</p>
+                  <DhBadge v-if="contact.isPrimary" variant="primary">Principal</DhBadge>
+                  <DhBadge v-if="selectedContacts.has(contact.id)" variant="neutral">En apertura</DhBadge>
+                  <DhBadge v-for="division in contact.divisions || []" :key="division.id" variant="neutral">{{ division.name }}</DhBadge>
+                </div>
+                <p v-if="contact.jobTitle" class="text-xs text-[var(--dh-text-muted)]">{{ contact.jobTitle }}</p>
+                <p class="mt-1 break-all text-sm">{{ contact.email || 'Correo no registrado' }}</p>
+                <p class="break-words text-xs text-[var(--dh-text-muted)]">{{ contact.phone || 'Teléfono no registrado' }}</p>
+              </div>
+            </div>
+          </div>
+            </details>
           </DhCard>
           <DhCard padding="sm" title="Asignación operativa" :icon="Users">
             <dl class="grid gap-x-4 gap-y-3 sm:grid-cols-2"><div v-for="field in summaryAssignmentFields" :key="field.label" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="mt-1 break-words text-sm font-semibold">{{ field.value }}</dd></div></dl>
-            <div class="mt-3 border-t border-[var(--dh-border)] pt-3"><DhBadge variant="neutral">{{ currentDepartmentStatus }}</DhBadge></div>
+            
           </DhCard>
         </div>
         <DhCard padding="sm" title="Información logística">
           <template #header><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="flex items-center gap-2 text-base font-black"><component :is="summaryTransportIcon" class="h-5 w-5 text-[var(--dh-primary)]" /> Información del embarque</h2><div class="flex flex-wrap items-center gap-1"><DhBadge variant="neutral">{{ record.modalityCode }}</DhBadge><DhBadge v-if="openingField('transportType', openingData)" variant="neutral">{{ openingField('transportType', openingData) }}</DhBadge><DhBadge v-if="openingField('incoterm', openingData)" variant="neutral">{{ openingField('incoterm', openingData) }}</DhBadge></div></div></template>
-          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" aria-label="Ruta POL, POE y POD">
+          <ol class="grid gap-0" :class="summaryRoute.length === 2 ? 'grid-cols-2' : 'grid-cols-3'" :aria-label="summaryRoute.length === 2 ? 'Ruta de origen a destino' : 'Ruta POL, POE y POD'">
             <li v-for="(point,index) in summaryRoute" :key="point.label" class="relative min-w-0 text-center">
               <span v-if="index < summaryRoute.length - 1" aria-hidden="true" class="absolute left-1/2 top-3 w-full border-t-2 border-dashed border-[var(--dh-primary)]" />
               <span class="relative mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-[var(--dh-card)] text-[var(--dh-primary)]"><MapPin class="h-5 w-5" aria-hidden="true" /></span>
@@ -2614,7 +2573,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-for="field in summaryLogistics" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value }}</p></div>
           </div>
           <div v-if="openingServices.length" class="mt-3 flex flex-wrap gap-1"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
-          <p v-if="summaryOriginDeparture" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
+          <p v-if="summaryOriginDeparture && !itineraryCurrent?.transit.some(leg => leg.actualDepartureAtUtc === summaryOriginDeparture)" class="mt-3 text-sm">Salida real de origen: {{ dateLabel(summaryOriginDeparture) }}</p>
           <div class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
             <details v-for="section in summaryDetailSections" :key="section.title" class="group rounded-xl border border-[var(--dh-border)]" :open="section.title === 'Ruta, condiciones y proveedores'">
               <summary class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><span>{{ section.title }}</span><span class="flex shrink-0 items-center gap-2 text-xs font-normal text-[var(--dh-text-muted)]">{{ section.rows.length }} campos <ChevronDown class="h-4 w-4 group-open:rotate-180" /></span></summary>
@@ -2656,7 +2615,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-else class="space-y-1"><DhBadge variant="warning">{{ pendingQuoteLink ? 'Vinculación pendiente de confirmación' : 'Cotización sin vincular' }}</DhBadge><p class="text-xs text-[var(--dh-text-muted)]">Requiere seguimiento comercial.</p></div>
             <DhButton v-if="canLinkQuote && !record.sourceQuoteId" size="sm" variant="secondary" label="Vincular QUO" class="mt-3" @click="selectCaseTab('QUO')" />
             <div v-if="record.sourceQuoteId" class="mt-3 space-y-2">
-              <DhBadge :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
               <div v-if="comparison?.hasSnapshot" class="flex flex-wrap gap-2">
                 <DhBadge variant="success">{{ comparisonCounts.match }} coinciden</DhBadge>
                 <DhBadge variant="warning">{{ unconfirmedCount }} por confirmar</DhBadge>
@@ -2666,91 +2624,13 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-if="canOpenComparison" size="sm" variant="secondary" label="Comparar con la QUO" @click="selectCaseTab('QUO')" />
             </div>
           </DhCard>
-        <DhCard padding="sm" title="Checklist operativo" :icon="ClipboardList" subtitle="Actividades consolidadas por departamento. Se completan desde sus etapas, sin repetir registros.">
-          <div v-if="summaryChecklist" class="space-y-3">
-            <div class="grid gap-3 sm:grid-cols-4">
-              <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Actividades aplicables</p><p class="text-xl font-bold tabular-nums">{{ summaryChecklist.total }}</p></div>
-              <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Completadas</p><p class="text-xl font-bold tabular-nums">{{ summaryChecklist.completed }}</p></div>
-              <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Pendientes registradas</p><p class="text-xl font-bold tabular-nums">{{ summaryChecklist.pending - summaryChecklist.planned }}</p></div>
-              <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Previstas</p><p class="text-xl font-bold tabular-nums">{{ summaryChecklist.planned }}</p></div>
-            </div>
-            <div class="flex items-center gap-3"><progress v-if="summaryChecklist.percent != null" class="h-2 min-w-0 flex-1" :value="summaryChecklist.percent" :max="100" aria-label="Progreso del checklist operativo" /><span class="text-sm font-semibold tabular-nums">{{ summaryChecklist.percent == null ? 'Sin actividades configuradas' : summaryChecklist.percent + '%' }}</span></div>
-            <div class="flex flex-wrap items-end justify-between gap-3 border-t border-[var(--dh-border)] pt-3">
-              <div class="w-full sm:max-w-xs"><DhSelect :model-value="summaryFilter" label="Estado de las actividades" :options="summaryFilterOptions" @update:model-value="setSummaryFilter" /></div>
-              <DhButton v-if="showDepartmentChecklist" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist de Aperturas" @click="scrollToDepartmentChecklist" />
-            </div>
-            <div v-for="group in summaryChecklistGroups" :key="group.departmentCode" class="rounded-xl border border-[var(--dh-border)]">
-              <details class="group" :open="group.open" @toggle="setSummaryGroupOpen(group.departmentCode,$event)">
-                <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-3 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden">
-                  <ClipboardList class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <span class="text-sm font-bold">{{ summaryDepartmentLabel(group.departmentCode) }}</span>
-                      <DhBadge :variant="group.state === 'NOT_APPLICABLE' || group.state === 'HISTORICAL' ? 'neutral' : group.state === 'UNCONFIGURED' || group.state === 'UNRESOLVED' ? 'warning' : 'neutral'">{{ summaryDepartmentState(group.state) }}</DhBadge>
-                    </div>
-                    <div v-if="group.state !== 'NOT_APPLICABLE' && group.total" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <progress v-if="group.percent != null" class="h-1.5 min-w-16 flex-1" :value="group.percent" :max="100" :aria-label="'Progreso de '+summaryDepartmentLabel(group.departmentCode)" />
-                      <span class="text-xs tabular-nums text-[var(--dh-text-muted)]">{{ group.completed }}/{{ group.total }} · {{ group.pending - group.planned }} pendientes · {{ group.planned }} previstas</span>
-                    </div>
-                  </div>
-                  <ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" />
-                </summary>
-                <div class="space-y-2 border-t border-[var(--dh-border)] px-3 py-3">
-                  <p v-if="group.state === 'NOT_APPLICABLE'" class="text-sm text-[var(--dh-text-muted)]">Este departamento no aplica al trámite y no se contabiliza en el progreso.</p>
-                  <p v-else-if="group.state === 'UNCONFIGURED'" class="text-sm text-[var(--dh-text-muted)]">Departamento aplicable sin actividades configuradas. No se considera completado automáticamente.</p>
-                  <p v-else-if="group.state === 'UNRESOLVED'" class="text-sm text-[var(--dh-text-muted)]">Aplicabilidad pendiente de confirmar.</p>
-                  <template v-else>
-                    <div v-if="group.teams.length" class="grid gap-2 sm:grid-cols-2">
-                      <div v-for="team in group.teams" :key="team.teamId" class="rounded-lg border border-[var(--dh-border)] px-3 py-2"><div class="flex flex-wrap justify-between gap-2 text-xs"><span class="font-semibold">{{ team.name }}</span><span class="tabular-nums">{{ team.completed }}/{{ team.total }} · {{ team.percent == null ? '—' : team.percent + '%' }}</span></div><progress v-if="team.percent != null" class="mt-2 h-1.5 w-full" :value="team.percent" :max="100" :aria-label="'Progreso de '+team.name" /></div>
-                    </div>
-                    <p v-if="group.registeredVisible < group.total - group.planned" class="text-xs text-[var(--dh-text-muted)]">El total incluye actividades cuyo detalle está reservado al equipo autorizado.</p>
-                    <ul v-if="group.rows.length" class="divide-y divide-[var(--dh-border)]">
-                      <li v-for="row in group.rows" :key="row.id" class="flex items-start gap-3 py-3">
-                        <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--dh-border)]" aria-hidden="true"><Check v-if="row.state === 'COMPLETED'" class="h-3.5 w-3.5 text-[var(--dh-primary)]" /><span v-else-if="row.state === 'PLANNED'" class="text-xs text-[var(--dh-text-muted)]">·</span></span>
-                        <div class="min-w-0 flex-1"><p class="break-words text-sm font-medium leading-5">{{ row.title }}{{ row.count > 1 ? ' × '+row.count : '' }}</p><p v-if="row.task && taskTeam(row.task)" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ taskTeam(row.task)?.name }}</p><p v-if="row.task?.completedAtUtc" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource === 'MANUAL' ? 'Manual' : 'Sin origen registrado' }}</p></div>
-                        <DhBadge :variant="row.state === 'COMPLETED' ? 'success' : row.state === 'PENDING' ? 'warning' : 'neutral'">{{ row.state === 'COMPLETED' ? 'Completada' : row.state === 'PLANNED' ? 'Prevista' : statusLabel(row.task?.status) }}</DhBadge>
-                      </li>
-                    </ul>
-                    <p v-else class="text-sm text-[var(--dh-text-muted)]">Sin actividades visibles para el filtro seleccionado.</p>
-                    <DhPagination v-if="group.visibleCount > 10" :page="group.page" :page-size="group.pageSize" :total="group.visibleCount" @update:page="summaryPages[group.departmentCode] = $event" @update:page-size="setSummaryPageSize(group.departmentCode,$event)" />
-                  </template>
-                </div>
-              </details>
-            </div>
-          </div>
-          <p v-else role="status" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Consultando checklist consolidado…' }}</p>
-        </DhCard>
         <DhCard padding="sm" title="Alertas e incidencias comerciales">
           <p v-if="!commercialReviews" class="text-sm text-[var(--dh-text-muted)]">Sin consulta autorizada de alertas comerciales.</p>
           <div v-for="alert in commercialReviews?.alerts.filter(item => !item.resolvedAtUtc) || []" :key="alert.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2"><p class="text-sm">{{ statusLabel(alert.code) }}</p><DhBadge :variant="alert.severity === 'RED' ? 'danger' : alert.severity === 'YELLOW' ? 'warning' : 'neutral'">{{ statusLabel(alert.status) }}</DhBadge></div>
           <p v-if="commercialReviews && !commercialReviews.alerts.some(item => !item.resolvedAtUtc)" class="text-sm text-[var(--dh-text-muted)]">Sin alertas comerciales activas registradas.</p>
         </DhCard>
-        <DhCard v-if="auth.hasScope('operations.audit.read')" padding="sm" title="Última actividad"><template #header><h2 class="flex items-center gap-2 text-base font-black"><History class="h-5 w-5 text-[var(--dh-primary)]" /> Última actividad</h2></template><OperationsAuditTimeline :events="latestAudit" :users="actors" compact empty-title="Sin movimientos" empty-description="Todavía no hay eventos registrados." /><DhButton v-if="audit.length" class="mt-2" size="sm" variant="secondary" label="Ver historial completo" @click="summaryHistoryOpen = true" /></DhCard>
+
         <div class="space-y-2">
-          <DhCard  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><Building2 class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Información del cliente</span><span class="text-xs text-[var(--dh-text-muted)]">{{ contactsLoading ? 'Consultando' : contactsError ? 'No disponible' : contacts.length + ' contactos' }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard padding="sm" title="Detalles de la cuenta" subtitle="Información general y contactos operativos de CRM">
-            <div class="mb-3 grid gap-3 sm:grid-cols-2">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Cuenta</p><p class="break-words text-sm font-bold">{{ accountName || readable(openingData.clientName) || 'Pendiente de CRM' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">División</p><p class="text-sm font-semibold">{{ openingData.crmDivisionName || 'Sin división' }}</p></div>
-              <div v-for="field in [{label:'Razón social', value:readable(accountDetails.legalName)}, {label:'Identificación', value:readable(accountDetails.taxId)}, {label:'Teléfono', value:readable(accountDetails.phone)}, {label:'Correo', value:readable(accountDetails.email)}, {label:'Dirección', value:readable(accountDetails.address)}].filter(x => x.value)" :key="field.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm">{{ field.value }}</p></div>
-            </div>
-            <h4 class="mb-2 border-t border-[var(--dh-border)] pt-3 text-sm font-semibold">Contactos operativos</h4>
-            <p v-if="contactsLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando CRM…</p>
-            <p v-else-if="contactsError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudieron consultar los contactos. Actualice el expediente para reintentar.</p>
-            <p v-else-if="!contacts.length" class="text-sm text-[var(--dh-text-muted)]">El cliente no tiene contactos operativos activos registrados.</p>
-            <div v-else class="grid gap-3 sm:grid-cols-2">
-              <div v-for="contact in contacts" :key="contact.id" class="min-w-0 border-b border-[var(--dh-border)] py-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <p class="break-words text-sm font-bold">{{ contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(' ') || 'Nombre no registrado' }}</p>
-                  <DhBadge v-if="contact.isPrimary" variant="primary">Principal</DhBadge>
-                  <DhBadge v-if="selectedContacts.has(contact.id)" variant="neutral">En apertura</DhBadge>
-                  <DhBadge v-for="division in contact.divisions || []" :key="division.id" variant="neutral">{{ division.name }}</DhBadge>
-                </div>
-                <p v-if="contact.jobTitle" class="text-xs text-[var(--dh-text-muted)]">{{ contact.jobTitle }}</p>
-                <p class="mt-1 break-all text-sm">{{ contact.email || 'Correo no registrado' }}</p>
-                <p class="break-words text-xs text-[var(--dh-text-muted)]">{{ contact.phone || 'Teléfono no registrado' }}</p>
-              </div>
-            </div>
-          </DhCard></div></details></DhCard>
           <DhCard v-if="noteOptions.length || collaboration?.notes.length" padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><MessageSquareText class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Anotaciones internas</span><span class="text-xs text-[var(--dh-text-muted)]">{{ collaboration?.notes.length ?? '—' }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard padding="sm" title="Historial de anotaciones internas" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente">
             <div v-if="collaboration?.writable && noteOptions.length" class="mb-3 space-y-2">
               <DhSelect v-model="noteTeam" :options="noteOptions" label="Equipo propietario" />
@@ -2824,7 +2704,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-for="row in protectedDocumentRows.slice((summaryDocumentCurrentPage-1)*summaryDocumentPageSize,summaryDocumentCurrentPage*summaryDocumentPageSize)" :key="row.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2 text-sm"><span class="min-w-0 break-words">{{ documentLabel(row.documentTypeCode) }} · {{ row.fileName }} · v{{ row.versionNumber }}</span><DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" /></div>
             <DhPagination v-if="protectedDocumentRows.length > 10" :page="summaryDocumentCurrentPage" :page-size="summaryDocumentPageSize" :total="protectedDocumentRows.length" @update:page="summaryDocumentPage = $event" @update:page-size="summaryDocumentPageSize = $event" />
           </DhCard></div></details></DhCard>
-          <DhCard  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><Users class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Validación de apertura y responsables</span><span class="text-xs text-[var(--dh-text-muted)]">{{ completeness ? completeness.missingFields.length + ' bloqueantes' : 'Sin consultar' }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard title="Validación de apertura" subtitle="Campos obligatorios y estados de confirmación" padding="sm">
+          <DhCard  padding="compact"><details  class="group min-w-0"><summary class="flex cursor-pointer list-none items-center gap-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] [&::-webkit-details-marker]:hidden"><Users class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" /><span class="min-w-0 flex-1">Validación de apertura y responsables</span><span class="text-xs text-[var(--dh-text-muted)]">{{ completeness ? completeness.missingFields.length + ' bloqueantes' : 'Sin consultar' }}</span><ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] group-open:rotate-180" aria-hidden="true" /></summary><div class="mt-2 space-y-2"><DhCard v-if="record.apertureType !== 'AUTOMATIC' || !['PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)" title="Validación de apertura" subtitle="Campos obligatorios y estados de confirmación" padding="sm">
             <p v-if="completenessError" role="alert" class="text-xs text-[var(--dh-text-muted)]">No se pudieron consultar los estados.</p>
             <p v-else-if="!completeness" class="text-xs text-[var(--dh-text-muted)]">Consultando estados…</p>
             <template v-else>
@@ -2874,9 +2754,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <div v-else class="grid gap-x-5 gap-y-1 sm:grid-cols-2 2xl:grid-cols-3">
               <div v-for="item in [
-                { key: 'Tipo de apertura', value: record.apertureType === 'AUTOMATIC' ? 'Automática · Pricing' : 'Manual' },
-                { key: 'PO / referencia cliente', value: openingData.clientPoReference || 'Sin referencia' },
-                { key: 'División CRM', value: openingData.crmDivisionName || 'No registrada' },
                 { key: 'Creado', value: dateLabel(record.createdAtUtc) },
                 { key: 'Creado por', value: responsibleName(record.createdBy) },
               ]" :key="item.key" class="min-w-0 border-b border-[var(--dh-border)] py-2">
@@ -3105,10 +2982,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <DhCard title="Destino final" subtitle="Ruta registrada en el expediente. Los servicios intermedios requieren un tramo operativo autorizado.">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div v-if="canPreviewDestination || hasAuthorizedDestination" class="min-w-0">
-              <p class="text-xs text-[var(--dh-text-muted)]">POE · Entrada</p>
-              <p class="break-words text-sm font-semibold">{{ openingField('poe', openingData) || 'Por confirmar' }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ summaryRoute[1]?.label || 'Destino' }}</p>
+              <p class="break-words text-sm font-semibold">{{ summaryRoute[1]?.value || 'Por confirmar' }}</p>
             </div>
-            <div v-if="originRouteBase.transportType !== 'AIR'" class="min-w-0">
+            <div v-if="summaryRoute.length === 3" class="min-w-0">
               <p class="text-xs text-[var(--dh-text-muted)]">POD · Destino final</p>
               <p class="break-words text-sm font-semibold">{{ openingField('pod', openingData) || 'Por confirmar' }}</p>
             </div>
@@ -3149,15 +3026,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="!destinationMilestones.length" class="text-sm text-[var(--dh-text-muted)]">No hay hitos registrados en las etapas autorizadas.</p>
           </DhCard>
-          <DhCard title="Tareas del departamento">
-            <div v-for="task in destinationTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
-              <p class="text-sm font-bold">{{ task.title }}</p>
-              <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
-              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ statusLabel(task.status) }} · {{ dateLabel(task.dueAtUtc) }}</p>
-            </div>
-            <p v-if="!destinationTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas en las etapas autorizadas.</p>
-          </DhCard>
-        </div>
+       </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
       <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
@@ -3543,7 +3412,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
-          <DhButton v-if="showDepartmentChecklist" class="w-full" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del departamento" @click="scrollToDepartmentChecklist" />
+          <DhButton v-if="showDepartmentChecklist" class="w-full" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
           <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ task.title }}</p>
@@ -3561,26 +3430,27 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
       <!-- The shared department checklist follows the operational content, never the tab bar. -->
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
-        aria-label="Checklist del departamento" class="scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
-      <DhCard v-if="showDepartmentChecklist" :key="checklistDepartment" padding="sm">
+        aria-label="Checklist del equipo" class="scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
+      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
             <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
             <div class="min-w-0">
-              <h2 class="text-base font-black text-[var(--dh-text)]">Checklist · {{ departmentChecklistLabels[checklistDepartment] }}</h2>
-              <p v-if="departmentChecklistTeamNames.length === 1" class="text-xs text-[var(--dh-text-muted)]">{{ departmentChecklistTeamNames[0] }}</p>
+              <h2 class="text-base font-black text-[var(--dh-text)]">Checklist operativo · {{ checklistTeam?.name || summaryDepartmentLabel(checklistDepartment) }}</h2>
+              <p v-if="checklistTeam" class="text-xs text-[var(--dh-text-muted)]">{{ summaryDepartmentLabel(checklistDepartment) }}</p>
             </div>
           </div>
           <span v-if="collaboration && departmentChecklistProgress.total" class="text-sm font-semibold tabular-nums text-[var(--dh-text-soft)]">{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }}</span>
           <DhBadge v-else-if="departmentChecklistPlanned.length" variant="neutral">Etapa prevista</DhBadge>
         </div>
-        <div v-if="collaboration" class="mt-3 space-y-3">
+        <div v-if="collaboration?.caseId === caseId" class="mt-3 space-y-3">
+          <DhSelect v-if="selectedTab !== 'RESUMEN' && checklistTeams.length > 1" :model-value="checklistTeam?.id || ''" label="Equipo asignado" :options="checklistTeams.map(team => ({value:team.id,label:team.name}))" @update:model-value="checklistTeamChoice = String($event)" />
           <div v-if="departmentChecklistProgress.total" class="space-y-1">
-            <div role="progressbar" aria-label="Progreso del checklist del departamento" :aria-valuenow="departmentChecklistProgress.percent" aria-valuemin="0" aria-valuemax="100" class="h-1.5 overflow-hidden rounded-full bg-[var(--dh-border)]">
+            <div role="progressbar" aria-label="Progreso del checklist del equipo" :aria-valuenow="departmentChecklistProgress.percent" aria-valuemin="0" aria-valuemax="100" class="h-1.5 overflow-hidden rounded-full bg-[var(--dh-border)]">
               <div class="h-full rounded-full bg-[var(--dh-primary)] transition-all" :style="{ width: departmentChecklistProgress.percent + '%' }" />
             </div>
             <div class="flex justify-between gap-2 text-xs text-[var(--dh-text-muted)]">
-              <span>Progreso del departamento</span><span class="font-bold tabular-nums text-[var(--dh-text)]">{{ departmentChecklistProgress.percent }}%</span>
+              <span>Progreso del equipo</span><span class="font-bold tabular-nums text-[var(--dh-text)]">{{ departmentChecklistProgress.percent }}%</span>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1">
@@ -3621,7 +3491,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div class="min-w-0 flex-1">
                     <p class="break-words text-sm font-semibold" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
                     <template v-if="row.task">
-                      <p v-if="departmentChecklistTeamNames.length > 1 && taskTeam(row.task)" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">{{ taskTeam(row.task)?.name }}</p>
                       <p v-if="row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
                     </template>
@@ -3645,7 +3514,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             {{ departmentChecklistFilter === 'ALL' ? departmentChecklistPlanMessage : 'Sin actividades en este estado.' }}
           </p>
         </div>
-        <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del departamento pendiente de consulta.' }}</p>
+        <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del equipo pendiente de consulta.' }}</p>
       </DhCard>
       </section>
     </template>

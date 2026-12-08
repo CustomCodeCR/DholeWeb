@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, summaryRoutePoints } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -22,7 +22,7 @@ test('compact drawer excludes operational detail and full summary retains author
   assert.ok(detail.indexOf('title="Cotización y seguimiento comercial"') < detail.indexOf('title="Validación de apertura"'))
   assert.match(detail, /fieldAliases/)
   assert.match(detail, /operationsApi\.openingCompleteness\(detail\.id\)/)
-  assert.match(detail, /title="Checklist operativo"/)
+  assert.match(detail, /Checklist operativo ·/)
   assert.match(detail, /title="Historial de anotaciones internas"/)
   assert.match(drawer, /title="Trámites vinculados"/)
   assert.match(drawer, /title="Cuenta y contactos"/)
@@ -66,10 +66,10 @@ test('summary prioritizes real stages and pending tasks while retaining expandab
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.ok(summary.indexOf('Progreso del trámite') < summary.indexOf('title="Información logística"'))
-  assert.ok(summary.indexOf('title="Checklist operativo"') < summary.indexOf('Historial de anotaciones internas'))
-  assert.match(summary, /summaryChecklistGroups/)
+  assert.ok(summary.indexOf('Ver checklist del equipo') < summary.indexOf('Historial de anotaciones internas'))
+  assert.doesNotMatch(summary, /summaryChecklistGroups/)
   assert.match(summary, /summarySteps/)
-  assert.match(summary, /Ver checklist de Aperturas/)
+  assert.match(summary, /Ver checklist del equipo/)
   assert.match(summary, /<details/)
   assert.match(summary, /operations\.audit\.read/)
 })
@@ -83,19 +83,20 @@ test('visual lifecycle includes uncreated future steps without implying completi
 })
 test('visual summary connects the route and uses compact audit presentation', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /aria-label="Ruta POL, POE y POD"/)
+  assert.match(detail, /Ruta de origen a destino/)
+  assert.match(detail, /summaryRoutePoints/)
   assert.match(detail, /border-dashed/)
-  assert.match(detail, /:events="latestAudit" :users="actors" compact/)
+  assert.match(detail, /:events="audit" :users="actors"/)
   assert.match(detail, /aria-label="Etapas del trámite"/)
 })
 
 test('consolidated summary uses server totals and remains a read-only checklist projection', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  assert.match(summary, /summaryChecklistGroups/)
-  assert.match(summary, /summaryChecklist\.pending/)
+  assert.doesNotMatch(summary, /summaryChecklistGroups/)
+  assert.match(summary, /summaryChecklist\?\.pending/)
   assert.doesNotMatch(summary, /label="Crear actividad"/)
-  assert.match(summary, /group\.pageSize/)
+  assert.match(detail, /group\.pageSize/)
   assert.equal(summaryDepartmentState('NOT_APPLICABLE'),'No aplica')
   const row = {id:'1',caseStageId:'leg1',ruleCode:'TRACK'}
   assert.equal(summaryTaskIdentity(row),summaryTaskIdentity({...row,id:'2'}))
@@ -124,10 +125,44 @@ test('summary resolves the real operation direction, multiple addresses and terr
 test('full-width grouped checklist and independent logistics/document sections preserve the canonical records', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  for (const title of ['Información general','Información comercial','Asignación operativa','Información logística','Checklist operativo','Documentación del expediente']) assert.ok(summary.includes('title="'+title+'"'),title)
+  for (const title of ['Información general','Información comercial','Asignación operativa','Información logística','Documentación del expediente']) assert.ok(summary.includes('title="'+title+'"'),title)
   assert.match(summary,/summaryDetailSections/)
-  assert.match(summary,/summaryChecklistGroups/)
-  assert.match(summary,/summaryPages\[group.departmentCode\]/)
+  assert.doesNotMatch(summary,/summaryChecklistGroups/)
+  assert.match(detail,/departmentChecklistPages\[group.key\]/)
   assert.match(summary,/linkedCaseDocuments\.slice/)
   assert.doesNotMatch(summary,/title="Datos del embarque"/)
+})
+
+test('one assigned authorized team owns the checklist even with multiple same-department teams', () => {
+  const stages = [{id:'s1',departmentCode:'COORDINACION_ORIGEN',status:'IN_PROGRESS',teamId:'a'},{id:'s2',departmentCode:'COORDINACION_ORIGEN',status:'READY',teamId:'b'},{id:'skip',departmentCode:'TRANSITO',status:'SKIPPED',teamId:'a'}]
+  const teams = [{id:'a',departmentCode:'COORDINACION_ORIGEN',canFollow:true,stageIds:['s1']},{id:'b',departmentCode:'COORDINACION_ORIGEN',canFollow:true,stageIds:['s2']},{id:'c',departmentCode:'COORDINACION_ORIGEN',canFollow:true,stageIds:[]}]
+  assert.deepEqual(assignedChecklistTeams(stages,teams,'RESUMEN','a').map(t=>t.id),['a'])
+  assert.deepEqual(assignedChecklistTeams(stages,teams,'RESUMEN',null),[])
+  assert.deepEqual(assignedChecklistTeams(stages,teams,'RESUMEN','c'),[])
+  assert.deepEqual(assignedChecklistTeams(stages,teams,'COORDINACION_ORIGEN','a').map(t=>t.id),['a','b'])
+  const task = (id,stage,owner,code,status='PENDING') => ({id,caseStageId:stage,ownerTeamId:owner,ruleCode:code,status,completedAtUtc:null})
+  const rows = [task('1','s1',null,'R'),task('2','s1',null,'R','COMPLETED'),task('3','s1','b','X'),task('4','s2','a','Y'),task('5','s2',null,'Z'),task('6','skip','a','Q'),task('7',null,'a',null)]
+  assert.deepEqual(scopedChecklistTasks(rows,stages,teams[0]).map(t=>t.id),['2','4','7'])
+  assert.deepEqual(scopedChecklistTasks(rows,stages,{...teams[0],canFollow:false}),[])
+})
+test('summary no longer repeats global checklist or account and trace fields', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
+  assert.doesNotMatch(summary,/summaryChecklistGroups|title="Última actividad"|>Información del cliente<|key: 'PO \/ referencia cliente'|key: 'División CRM'/)
+  assert.match(detail,/checklistTeam\?\.name/)
+  assert.match(detail,/teamChecklistPlans/)
+  assert.equal(detail.split('<DhCard v-if="showDepartmentChecklist"').length,2)
+})
+
+test('direct land and air routes omit inapplicable POD without inventing a destination', () => {
+  const direct = [{label:'Origen',value:'Miami'},{label:'Destino',value:'San José'}]
+  for (const transport of ['AIR','ROAD']) {
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'San José',pod:''}),direct)
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'San José',pod:'Por confirmar'}),direct)
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'San José',pod:'San José'}),direct)
+    assert.deepEqual(summaryRoutePoints(transport,{pol:'Miami',poe:'',pod:'San José'}),direct)
+  }
+  assert.equal(summaryRoutePoints('MARITIME',{pol:'Shanghai',poe:'Balboa',pod:''}).length,3)
+  assert.equal(summaryRoutePoints('MULTIMODAL',{pol:'Shanghai',poe:'Balboa',pod:'San José'}).length,3)
+  assert.equal(summaryRoutePoints('ROAD',{pol:'Managua',poe:'Peñas Blancas',pod:'San José'}).length,3)
 })
