@@ -32,8 +32,8 @@ test('Origin actual weight is independently captured and commercial reviews requ
   // FCL displays a DH card heading while the other modalities retain their section heading.
   assert.match(detail, /title: 'Peso de la mercancía', padding: 'sm'/)
   assert.match(detail, /title: 'Peso real de la mercancía', padding: 'sm'/)
-  assert.match(detail, /<h3 class="text-sm font-bold" :class="originMaritimeBento \? 'sr-only' : ''">Peso de la mercancía<\/h3>/)
-  assert.match(detail, /<h3 v-if="!originMaritimeBento" class="text-sm font-bold">Peso real de la mercancía<\/h3>/)
+  assert.match(detail, /<h3 class="text-sm font-bold" :class="originBento \? 'sr-only' : ''">Peso de la mercancía<\/h3>/)
+  assert.match(detail, /<h3 v-if="!originBento" class="text-sm font-bold">Peso real de la mercancía<\/h3>/)
   assert.match(detail, /amountLabel\(estimatedWeightKg\)/)
   assert.match(detail, /amountLabel\(confirmedWeightKg\)/)
   assert.match(detail, /amountLabel\(weightDifference\)/)
