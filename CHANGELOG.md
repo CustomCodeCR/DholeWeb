@@ -1,3 +1,7 @@
+## [3.26.2] - 2026-12-09
+
+- FCL: checklist automático según evidencia persistida, estado operativo visible al inicio, Bento sin estirar tarjetas y cutoffs con DhInput datetime-local y DhSelect de zona UTC, conservando contratos y offsets. CI y staging pendientes.
+
 ## [3.26.1] - 2026-12-09
 
 - PATCH: conserva por contexto POE/POD/naviera/agente/cliente los cargos opcionales Merchant/Carrier entre Pantallas 6 y 7 de tarifarios con múltiples opciones; recupera selección automática si faltan ambos indicadores, mantiene elección manual y prioriza precios vigentes. Protege contra respuestas obsoletas. Sin cambios REST/SignalR. CI y staging pendientes.

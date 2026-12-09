@@ -295,3 +295,30 @@ export function originTransitPreview(etd: string, eta: string): { state: 'PENDIN
   if (calendar && (new Date(a).toISOString().slice(0,10) !== etd || new Date(b).toISOString().slice(0,10) !== eta)) return { state: 'INVALID' }
   return { state: 'CALCULATED', days: (b-a)/86400000, calendar }
 }
+
+// Keep the selected origin wall clock and UTC offset separate in the UI.
+// Never convert a saved foreign-port cutoff to the operator's browser timezone.
+export const originInstantFields = ['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt']
+export const originInstantLocal = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? value.slice(0,16) : ''
+export function originInstantOffset(value: string): string {
+  const saved = value.match(/(Z|[+-]\d{2}:\d{2})$/)?.[1]
+  if (saved) return saved === 'Z' ? '+00:00' : saved
+  const minutes = -new Date().getTimezoneOffset()
+  return (minutes < 0 ? '-' : '+') + String(Math.floor(Math.abs(minutes)/60)).padStart(2,'0') + ':' + String(Math.abs(minutes)%60).padStart(2,'0')
+}
+export function originInstantWithLocal(previous: string, local: string): string {
+  return local ? local + originInstantOffset(previous) : ''
+}
+export function originInstantWithOffset(previous: string, offset: string): string {
+  // Preserve any seconds/fraction from existing records when only the offset changes.
+  return originInstantLocal(previous) ? previous.replace(/(Z|[+-]\d{2}:\d{2})$/, '') + offset : ''
+}
+export function originInstantOffsetOptions(value: string) {
+  const offsets = Array.from({ length: 105 }, (_, index) => {
+    const minutes = -720 + index * 15
+    return (minutes < 0 ? '-' : '+') + String(Math.floor(Math.abs(minutes)/60)).padStart(2,'0') + ':' + String(Math.abs(minutes)%60).padStart(2,'0')
+  })
+  const selected = originInstantOffset(value)
+  if (!offsets.includes(selected)) offsets.push(selected)
+  return offsets.map(offset => ({ label: 'UTC' + offset, value: offset }))
+}

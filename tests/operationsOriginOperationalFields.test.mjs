@@ -141,3 +141,14 @@ test('USA extends each active modality without duplicate or maritime carrier fie
   draft.values.proNumber = '456'
   assert.deepEqual(buildOriginDetailsPatch(draft, baseline, fields('FCL', false, true), true), { proNumber: '456' })
 })
+
+test('cutoff calendar preserves foreign wall-clock and explicit offset', async () => {
+  const { originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions } = await import('../src/modules/operations/utils/originOperationalFields.ts')
+  const saved = '2026-12-10T14:00:35+08:00'
+  assert.equal(originInstantLocal(saved), '2026-12-10T14:00')
+  assert.equal(originInstantOffset(saved), '+08:00')
+  assert.equal(originInstantWithLocal(saved, '2026-12-11T15:30'), '2026-12-11T15:30+08:00')
+  assert.equal(originInstantWithOffset(saved, '-06:00'), '2026-12-10T14:00:35-06:00')
+  assert.equal(originInstantWithLocal(saved, ''), '')
+  assert.ok(originInstantOffsetOptions(saved).some(row => row.value === '+08:00'))
+})
