@@ -1,3 +1,7 @@
+## [3.26.5] - 2026-12-09
+
+- Origen FCL: estado automático desde datos registrados; formulario de salida real y confirmación de zarpe con calendario, evidencia documental aprobada y permisos existentes. Checklist de carga a bordo y salida se actualiza tras confirmación. CI y staging pendientes.
+
 ## [3.26.4] - 2026-12-09
 
 - PATCH: edición individual de todas las alternativas de una MultiQUO por su ID persistido; guardar y continuar a otra opción desde pantalla 8, sin selección comercial ni pérdida del borrador. Reutiliza DhButton y PUT existente. CI y staging pendientes.

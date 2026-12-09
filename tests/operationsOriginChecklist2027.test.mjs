@@ -155,3 +155,11 @@ test('FCL equipment uses shared paginated DH table and one cutoff calendar per f
   assert.match(view, /originCutoffValue\(/)
   assert.match(view, /originFclBento \? 'Preparación y booking'/)
 })
+
+test('FCL exposes an explicit evidence-backed origin departure action', () => {
+  assert.match(view, /title="Confirmación de salida y zarpe"/)
+  assert.match(view, /type="datetime-local" label="Fecha y hora real de zarpe"/)
+  assert.match(view, /operationsApi.confirmOriginDeparture\(/)
+  assert.match(view, /originDepartureEvidenceOptions/)
+  assert.match(view, /!originFclBento && originEditing/)
+})
