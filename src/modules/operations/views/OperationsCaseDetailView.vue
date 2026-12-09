@@ -1235,8 +1235,8 @@ async function saveOriginPlanning() {
     }
     if (weightDirty.value) {
       if (pendingWeightKg.value == null) throw new Error('Indique un peso real válido o conserve el peso anterior.')
-      patch.actualWeightValue = Number(originWeightValue.value)
-      patch.actualWeightUnit = originWeightUnit.value
+      patch.actualWeightValue = originFtlWeightFromEquipment.value ? pendingWeightKg.value : Number(originWeightValue.value)
+      patch.actualWeightUnit = originFtlWeightFromEquipment.value ? 'KG' : originWeightUnit.value
     }
     if (Object.keys(patch).length === 1) return
     const saved = await operationsApi.updateOriginPlanning(detail.id, patch)
@@ -1273,7 +1273,15 @@ function weightKg(value: unknown, unit: unknown): number | null {
 }
 const estimatedWeightKg = computed(() => weightKg(openingData.value.estimatedWeightValue, openingData.value.estimatedWeightUnit))
 const confirmedWeightKg = computed(() => weightKg(openingData.value.actualWeightValue, openingData.value.actualWeightUnit))
-const pendingWeightKg = computed(() => weightKg(originWeightValue.value, originWeightUnit.value))
+const originFtlEquipmentWeightKg = computed(() => {
+  if (!originFtlProfile.value || originContainerMismatch.value || !originDetailsDraft.value.equipment.length) return null
+  const weights = originDetailsDraft.value.equipment.map(unit => weightKg(unit.weightValue, unit.weightUnit))
+  if (weights.some(weight => weight == null)) return null
+  const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0)
+  return total > 0 && total <= 1e12 ? Number(total.toFixed(6)) : null
+})
+const originFtlWeightFromEquipment = computed(() => originFtlProfile.value && !!originDetailsDraft.value.equipment.length)
+const pendingWeightKg = computed(() => originFtlWeightFromEquipment.value ? originFtlEquipmentWeightKg.value : weightKg(originWeightValue.value, originWeightUnit.value))
 const airVolumetricWeight = computed(() => {
   const values = originDetailsDraft.value.values
   const volume = Number(values.volumeValue), divisor = Number(values.airVolumetricDivisor)
@@ -1288,8 +1296,9 @@ const draftVolumeEquivalence = computed(() => {
   const result = originVolumeEquivalence(originDetailsDraft.value.values.volumeValue || '', originDetailsDraft.value.values.volumeUnit || '')
   return result ? `${amountLabel(result.cbm)} CBM · ${amountLabel(result.cft)} CFT` : ''
 })
-const weightDirty = computed(() => originWeightValue.value !== String(openingData.value.actualWeightValue ?? '') ||
-  originWeightUnit.value !== String(openingData.value.actualWeightUnit ?? 'KG'))
+const weightDirty = computed(() => originFtlWeightFromEquipment.value
+  ? originFtlEquipmentWeightKg.value != null && (confirmedWeightKg.value == null || Math.abs(originFtlEquipmentWeightKg.value - confirmedWeightKg.value) > 0.000001)
+  : originWeightValue.value !== String(openingData.value.actualWeightValue ?? '') || originWeightUnit.value !== String(openingData.value.actualWeightUnit ?? 'KG'))
 function hydrateOriginWeight() {
   originWeightValue.value = String(openingData.value.actualWeightValue ?? '')
   originWeightUnit.value = String(openingData.value.actualWeightUnit ?? 'KG')
@@ -3335,8 +3344,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhInput :model-value="originDetailsDraft.values.departureVessel ?? ''" @update:model-value="originDetailsDraft.values.departureVessel = $event" label="Buque" />
                   <DhInput :model-value="originDetailsDraft.values.departureVoyage ?? ''" @update:model-value="originDetailsDraft.values.departureVoyage = $event" label="Viaje" />
                 </template>
-                <DhInput v-if="originHasShippingReferences && !originFclBento" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
-                <DhInput v-if="originHasShippingReferences && !originFclBento" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
+                <DhInput v-if="originHasShippingReferences && !originFclBento && !originFtlBento" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
+                <DhInput v-if="originHasShippingReferences && !originFclBento && !originFtlBento" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
               </div>
               </component>
               <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originBento ? { title: 'Preparación y booking', padding: 'sm', class: originMaritimeBento ? 'min-w-0 order-[20] 2xl:col-span-2 space-y-2 [&>header]:mb-3' : 'min-w-0 order-[20] 2xl:col-span-1 space-y-2 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
@@ -3451,11 +3460,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </component>
               </template>
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
-              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[70] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: originFtlBento ? 'Totales de mercancía' : 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[70] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
-                  <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
-                  <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" />
+                  <template v-if="!originFtlWeightFromEquipment">
+                    <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
+                    <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" />
+                  </template>
+                  <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ originFtlEquipmentWeightKg == null ? 'Complete el peso y la unidad de cada furgón para calcular el total.' : 'Total calculado automáticamente a partir de los furgones.' }}</p>
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                 </div>
                 <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Diferencia actual: {{ amountLabel(draftWeightDifference) }} kg</p>
@@ -3478,7 +3490,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 { label: 'Llegada estimada (ETA)', value: originPlanningBase.eta },
                 { label: 'Días de tránsito estimados', value: estimatedTransitLabel },
                 ...(originMaritimeBento ? [{ label: 'Buque', value: originDetailsBase.values.departureVessel }, { label: 'Viaje', value: originDetailsBase.values.departureVoyage }] : []),
-                ...(originHasShippingReferences && !originFclBento ? [{ label: 'PO / referencia del cliente', value: originPlanningBase.clientPoReference || 'Sin referencia' }, { label: 'Factura', value: originPlanningBase.invoiceReference || 'Sin referencia' }] : []),
+                ...(originHasShippingReferences && !originFclBento && !originFtlBento ? [{ label: 'PO / referencia del cliente', value: originPlanningBase.clientPoReference || 'Sin referencia' }, { label: 'Factura', value: originPlanningBase.invoiceReference || 'Sin referencia' }] : []),
                 ...(originConsolidationApplicable && !originLclBento && originDetailsBase.values.consolidationType !== 'EXTERNAL' ? (originLtlProfile ? [{ label: 'Número de consolidado propio', value: originPlanningBase.consolidationReference || String(originPlanningBase.consolidationNumber ?? '') }] : [{ label: 'Consolidado', value: consolidationName || originPlanningBase.consolidationReference }, { label: 'Número de consolidado', value: String(originPlanningBase.consolidationNumber ?? '') }]) : []),
                 ...(originMaritimeProfile && !originBento ? [{ label: 'Número de booking', value: originPlanningBase.bookingNumber }, { label: 'Fecha de confirmación de booking', value: originPlanningBase.bookingConfirmedDate }, { label: 'Fecha de Shipping Order', value: originPlanningBase.shippingOrderDate }] : [])
               ]" :key="field.label" class="min-w-0">
@@ -3505,12 +3517,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></div></template>
                 </div>
               </component>
-              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[70] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: originFtlBento ? 'Totales de mercancía' : 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[70] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 class="text-sm font-bold" :class="originBento ? 'sr-only' : ''">Peso de la mercancía</h3>
             <div class="grid gap-3 sm:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Real (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(confirmedWeightKg) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(weightDifference) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Real (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(originFtlWeightFromEquipment ? originFtlEquipmentWeightKg : confirmedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(originFtlWeightFromEquipment ? draftWeightDifference : weightDifference) }}</p></div>
             </div>
               </component>
               <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile || originRoadProfile || originAirProfile" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[81] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
@@ -3527,7 +3539,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                 </template>
                 <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ row.index + 1 }} · {{ originEquipmentTypes?.[row.index] || 'Equipo' }}</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.containerNumber || 'Pendiente' }}</p></div>
+                  <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ row.index + 1 }} · {{ originEquipmentTypes?.[row.index] || 'Equipo' }}</p><p v-if="!originFtlBento" class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.containerNumber || 'Pendiente' }}</p></div>
                   <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Marchamo</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.sealNumber || 'Pendiente' }}</p></div>
                   <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Fecha de cargue</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.equipmentLoadedDate || 'Pendiente' }}</p></div>
                   <template v-if="originFtlProfile">
@@ -3585,7 +3597,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
+          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
             <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
               <div class="grid gap-3 sm:grid-cols-3">
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos</p><p class="text-xl font-black">{{ protectedDocumentRows.length }}</p></div>
@@ -3767,7 +3779,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originMaritimeProfile || originRoadProfile || originAirProfile)" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originMaritimeProfile || originRoadProfile || originAirProfile)" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
             <div v-if="protectedDocuments?.enabled" class="space-y-2">
               <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
                 <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
@@ -3785,7 +3797,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError) && (!originMaritimeBento || originProfileError || originProfileCurrent?.profile.isProvisional)" title="Perfil operativo" :class="originBento ? 'order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError) && (!originBento || originProfileError || originProfileCurrent?.profile.isProvisional || originProfileCurrent?.profile.code === 'UNRESOLVED')" title="Perfil operativo" :class="originBento ? 'order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm">
             <div v-if="originProfileCurrent" class="space-y-2">
               <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
             </div>
