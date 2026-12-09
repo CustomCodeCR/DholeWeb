@@ -1,3 +1,7 @@
+## [3.28.1] - 2026-12-09
+
+- Origen: estructura DH compartida con FCL, referencias BL automáticas, selección de consolidado persistente ante fallo de catálogo y reintento explícito. CI y staging pendientes.
+
 ## [3.28.0] - 2026-12-09
 
 - Origen LCL: referencias del consolidado de Pricing, dimensiones solo heredadas, tarjetas DH ordenadas, peso y volumen juntos, fecha real de zarpe y checklist automático marítimo. CI y staging pendientes.
