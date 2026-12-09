@@ -1,3 +1,7 @@
+## [3.26.6] - 2026-12-09
+
+- PATCH CRM: cuentas exclusivamente Shipper sin categoría ni ejecutivo; conserva campos habituales en relaciones mixtas. Reintegra el cambio sobre el release FCL concurrente 3.26.5. CI y staging pendientes.
+
 ## [3.26.5] - 2026-12-09
 
 - Origen FCL: estado automático desde datos registrados; formulario de salida real y confirmación de zarpe con calendario, evidencia documental aprobada y permisos existentes. Checklist de carga a bordo y salida se actualiza tras confirmación. CI y staging pendientes.
