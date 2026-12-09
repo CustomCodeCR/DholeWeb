@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.28.9",
-  "ecosystemVersion": "3.28.9",
-  "releaseId": "DH-20261209-ORIGIN-REDUNDANCY-3289",
+  "version": "3.28.10",
+  "ecosystemVersion": "3.28.10",
+  "releaseId": "DH-20261209-ORIGIN-ROUTE-CHECKLIST-DESCRIPTION-32810",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-ORIGIN-REDUNDANCY-3289"
+  "businessReleaseId": "DH-20261209-ORIGIN-ROUTE-CHECKLIST-DESCRIPTION-32810"
 }

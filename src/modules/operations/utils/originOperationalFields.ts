@@ -378,3 +378,10 @@ export function originLayoutGroup(group: string) {
     cardClass: 'min-w-0 space-y-2 [&>header]:mb-3 ' + (positions[group] || 'order-[50] 2xl:col-span-2'),
     fieldClass: ['Control de cutoffs','Cutoffs y entrega a terminal aérea'].includes(group) ? '' : 'lg:grid-cols-3' }
 }
+
+/** A single FTL unit represents the shipment; inherit its known opening description only when blank. */
+export function seedSingleFtlCargoDescription(draft: OriginDetailsDraft): void {
+  const description = draft.values.cargoDescription?.trim()
+  const unit = draft.equipment.length === 1 ? draft.equipment[0] : undefined
+  if (description && unit && !unit.cargoDescription?.trim()) unit.cargoDescription = description
+}

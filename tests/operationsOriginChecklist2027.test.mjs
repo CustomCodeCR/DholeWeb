@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { originLayoutGroup, originFieldGroups } from '../src/modules/operations/utils/originOperationalFields.ts'
-import { checklistPhaseGroups } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
+import { checklistPhaseGroups, checklistDisplayTitle } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('all four department checklists retain visibility, permissions and progress', () => {
   assert.match(view, /selectedTab.value === 'RESUMEN' \? currentResponsibility.value\?\.departmentCode/)
@@ -209,4 +209,19 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
   assert.match(view, /<template v-if="!originFtlWeightFromEquipment">/)
   assert.match(view, /!originBento \|\| originProfileError \|\| originProfileCurrent\?\.profile.isProvisional/)
   assert.match(view, /v-show="selectedTab === 'DOCUMENTACION' \|\| protectedDocumentsError \|\| protectedDocumentGroups.length \|\| documentAction/)
+})
+
+
+test('direct origin route omits POD and checklist titles omit display-only prefixes', () => {
+  assert.match(view, /key !== 'pod' \|\| !\['AIR', 'ROAD'\].includes/)
+  assert.match(view, /title: checklistDisplayTitle\(task.title\), task/)
+  assert.match(view, /title: checklistDisplayTitle\(rule.title\), task: null/)
+  assert.match(view, /seedSingleFtlCargoDescription\(originDetailsDraft.value\)/)
+})
+
+
+test('checklist titles strip technical prefixes without changing ordinary descriptions', () => {
+  assert.equal(checklistDisplayTitle('TER-04 · Validar peso y volumen'), 'Validar peso y volumen')
+  assert.equal(checklistDisplayTitle('AER-02: Confirmar vuelo'), 'Confirmar vuelo')
+  assert.equal(checklistDisplayTitle('Confirmar peso real de la carga'), 'Confirmar peso real de la carga')
 })

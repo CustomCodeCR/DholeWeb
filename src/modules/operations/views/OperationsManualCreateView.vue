@@ -10,6 +10,7 @@ import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { collaborationTaskTeam } from '../utils/caseOverview'
+import { checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { contactsForDivision, defaultDivisionContacts, groupDivisionContacts, divisionContactCount } from '../utils/accountDivisionContacts'
 import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
@@ -2747,7 +2748,7 @@ onMounted(async () => {
                 <li v-for="task in manualOpeningTasks" :key="task.id" class="flex items-start gap-2 border-b border-[var(--dh-border)] py-1 last:border-0">
                   <DhButton v-if="canToggleOpeningTask(task)" size="sm" variant="ghost" class="-ml-1 shrink-0 !min-h-9 !min-w-9 !rounded-full !p-1"
                     :disabled="manualChecklistBusy" :aria-pressed="task.status === 'COMPLETED'"
-                    :aria-label="(task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + task.title"
+                    :aria-label="(task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + checklistDisplayTitle(task.title)"
                     @click="toggleOpeningTask(task)">
                     <span class="flex h-5 w-5 items-center justify-center rounded-full border-2" :class="task.status === 'COMPLETED' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-[var(--dh-on-primary)]' : 'border-[var(--dh-border-strong)]'" aria-hidden="true">
                       <Check v-if="task.status === 'COMPLETED'" class="h-3.5 w-3.5" />
@@ -2758,7 +2759,7 @@ onMounted(async () => {
                     <span v-else class="h-5 w-5 rounded-full border border-[var(--dh-border)]" />
                   </span>
                   <div class="min-w-0 flex-1 py-1">
-                    <p class="break-words text-xs font-semibold leading-snug">{{ task.title }}</p>
+                    <p class="break-words text-xs font-semibold leading-snug">{{ checklistDisplayTitle(task.title) }}</p>
                     <p class="mt-0.5 text-[11px] text-[var(--dh-text-muted)]">{{ task.status === 'COMPLETED' ? 'Completado' : 'Pendiente' }}</p>
                   </div>
                 </li>
@@ -2772,13 +2773,13 @@ onMounted(async () => {
                     <CircleCheck v-if="item.completionStatus === 'CONFIRMADO'" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                     <CircleAlert v-else-if="item.completionStatus === 'PENDIENTE_BLOQUEANTE'" class="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
                     <span v-else class="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--dh-border)]" />
-                    <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ item.title }}</span><span class="mt-0.5 block text-[11px] text-[var(--dh-text-muted)]">{{ checklistStatus(item) }}</span><span v-if="item.pendingFields.length" class="mt-1 block text-[11px] text-red-500">{{ item.pendingFields.map(openingFieldLabel).join(', ') }}</span><span v-if="item.deferredFields?.length" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">Por confirmar: {{ item.deferredFields.map(openingFieldLabel).join(', ') }}</span><span v-if="item.nextAction" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">{{ item.nextAction }}</span></span>
+                    <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ checklistDisplayTitle(item.title) }}</span><span class="mt-0.5 block text-[11px] text-[var(--dh-text-muted)]">{{ checklistStatus(item) }}</span><span v-if="item.pendingFields.length" class="mt-1 block text-[11px] text-red-500">{{ item.pendingFields.map(openingFieldLabel).join(', ') }}</span><span v-if="item.deferredFields?.length" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">Por confirmar: {{ item.deferredFields.map(openingFieldLabel).join(', ') }}</span><span v-if="item.nextAction" class="mt-1 block text-[11px] text-[var(--dh-text-muted)]">{{ item.nextAction }}</span></span>
                     <ChevronRight class="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--dh-text-muted)]" />
                   </button>
                   <div v-else class="flex items-start gap-2">
                     <CircleCheck v-if="item.completionStatus === 'CONFIRMADO'" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                     <span v-else class="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--dh-border)]" />
-                    <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ item.title }}</span><span class="mt-0.5 block text-[11px] text-[var(--dh-text-muted)]">{{ item.completionStatus === 'CONFIRMADO' ? 'Completado automáticamente' : item.nextAction || 'Se confirma mediante el flujo operativo' }}</span></span>
+                    <span class="min-w-0 flex-1"><span class="block text-xs font-semibold leading-snug">{{ checklistDisplayTitle(item.title) }}</span><span class="mt-0.5 block text-[11px] text-[var(--dh-text-muted)]">{{ item.completionStatus === 'CONFIRMADO' ? 'Completado automáticamente' : item.nextAction || 'Se confirma mediante el flujo operativo' }}</span></span>
                   </div>
                 </li>
               </ol>
