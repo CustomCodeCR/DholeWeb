@@ -69,7 +69,11 @@ test('commercial snapshot cost metadata and terms use shared controls and financ
 test('origin consolidates logistics fields and places controls beside the main workspace', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   assert.match(detail, /2xl:grid-cols-\[minmax\(0,2fr\)_minmax\(320px,1fr\)\]/)
-  assert.match(detail, /title: 'Peso de la mercancía', padding: 'sm'/)
+  assert.match(detail, /title: 'Información real de mercancía', padding: 'sm'/)
+  assert.match(detail, /originInlineWeight && originCargoGroup\(group.title\)/)
+  assert.match(detail, /order-\[70\] 2xl:col-span-2/)
+  assert.match(detail, /amountLabel\(confirmedWeightKg\)/)
+  assert.match(detail, /amountLabel\(estimatedWeightKg\)/)
   assert.doesNotMatch(detail, /title="Perfil operativo y tránsito estimado"/)
   assert.match(detail, /<h3 class="text-sm font-bold" :class="originBento \? 'sr-only' : ''">Peso de la mercancía<\/h3>/)
   assert.match(detail, /label: 'Días de tránsito estimados', value: estimatedTransitLabel/)
