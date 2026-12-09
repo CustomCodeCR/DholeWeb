@@ -1,3 +1,7 @@
+## [3.27.0] - 2026-12-09
+
+- Origen FCL: calendario de zarpe solo fecha, sin documento obligatorio. Checklist de carga a bordo, salida, prealerta y transferencia automatizados; asignación por pool y notificación interna. CI y staging pendientes.
+
 ## [3.26.6] - 2026-12-09
 
 - PATCH CRM: cuentas exclusivamente Shipper sin categoría ni ejecutivo; conserva campos habituales en relaciones mixtas. Reintegra el cambio sobre el release FCL concurrente 3.26.5. CI y staging pendientes.
