@@ -124,7 +124,7 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
 
 test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
   assert.match(view, /const originBento = computed\(\(\) => originMaritimeBento.value \|\| originFtlBento.value \|\| originLtlBento.value \|\| originAirBento.value\)/)
-  assert.match(view, /v-if="originMaritimeBento" title="Booking y Shipping Order"/)
+  assert.match(view, /v-if="originMaritimeBento" :title="originFclBento \? 'Preparación y booking' : 'Booking y Shipping Order'"/)
   assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
 
@@ -146,4 +146,12 @@ test('LTL consolidation uses a manual DH input and never queries the LCL catalog
   assert.ok(view.includes("if (!currentRecord || mode !== 'LCL')"))
   assert.ok(view.includes('<DhInput v-if="originLtlProfile" :model-value="originPlanning.consolidationReference"'))
   assert.ok(view.includes('originPlanning.value.consolidationId = \'\''))
+})
+
+test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
+  assert.match(view, /<DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"/)
+  assert.match(view, /originContainerRows.length > 10/)
+  assert.match(view, /originFclBento && originInstantFields.includes\(field.key\)/)
+  assert.match(view, /originCutoffValue\(/)
+  assert.match(view, /originFclBento \? 'Preparación y booking'/)
 })
