@@ -1,3 +1,7 @@
+## [3.25.2] - 2026-12-08
+
+- QUO de Operations: Bento responsive mediante DhCard, datos comerciales agrupados, semáforo visible al inicio, tablas DH de comparación y costos a ancho completo, condiciones en tres columnas. Mantiene acciones, snapshot, REST, permisos de costos y SignalR; totales protegidos por operations.cost.read. Web y System 3.25.1 → 3.25.2. CI y staging pendientes; producción no autorizada.
+
 ## [3.25.1] - 2026-12-08
 
 - Documentación: muestra reglas transversales previstas de la API aunque no exista equipo activo asignado. Evita duplicar reglas y mantiene las actividades previstas sin acciones de escritura; no modifica asignación, estado ni permisos. Validación de staging pendiente.
