@@ -3013,10 +3013,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="comparisonError" role="alert" class="text-xs text-[var(--dh-text-muted)]">No se pudo consultar la comparación. Actualice el expediente.</p>
           <p v-else-if="!comparison?.hasSnapshot" class="text-xs text-[var(--dh-text-muted)]">No hay snapshot aceptado suficiente para comparar.</p>
           <template v-else>
-            <div class="grid gap-2 sm:grid-cols-3 lg:grid-cols-1 2xl:grid-cols-3" aria-label="Resumen de comparación comercial">
-              <DhCard padding="compact" class="min-w-0"><DhBadge variant="success">Coinciden</DhBadge><p class="mt-1 text-xl font-bold tabular-nums">{{ comparisonCounts.match }}</p><p class="text-xs text-[var(--dh-text-muted)]">Datos iguales a la QUO</p></DhCard>
-              <DhCard padding="compact" class="min-w-0"><DhBadge variant="warning">Por confirmar</DhBadge><p class="mt-1 text-xl font-bold tabular-nums">{{ unconfirmedCount }}</p><p class="text-xs text-[var(--dh-text-muted)]">Falta información verificable</p></DhCard>
-              <DhCard padding="compact" class="min-w-0"><DhBadge variant="danger">Diferencias</DhBadge><p class="mt-1 text-xl font-bold tabular-nums">{{ discrepancyCount }}</p><p class="text-xs text-[var(--dh-text-muted)]">Cambios respecto a lo cotizado</p></DhCard>
+            <div class="grid gap-2 sm:grid-cols-3 lg:grid-cols-1" aria-label="Resumen de comparación comercial">
+              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="success">Coinciden</DhBadge><p class="text-lg font-bold tabular-nums">{{ comparisonCounts.match }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">Datos iguales a la QUO</p></DhCard>
+              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="warning">Por confirmar</DhBadge><p class="text-lg font-bold tabular-nums">{{ unconfirmedCount }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">Falta información verificable</p></DhCard>
+              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="danger">Diferencias</DhBadge><p class="text-lg font-bold tabular-nums">{{ discrepancyCount }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">Cambios respecto a lo cotizado</p></DhCard>
             </div>
           </template>
         </DhCard>
