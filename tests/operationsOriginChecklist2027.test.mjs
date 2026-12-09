@@ -115,7 +115,7 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
   assert.match(view, /'Control de cutoffs': 'order-\[40\] 2xl:col-span-2'/)
   assert.match(view, /title: originFtlProfile \? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm'/)
   assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
-  assert.match(view, /record\?\.modalityCode === 'FCL' \? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2'/)
+  assert.match(view, /'grid min-w-0 items-start gap-3 2xl:grid-cols-2'/)
   assert.match(view, /type="datetime-local"/)
   assert.match(view, /originInstantWithOffset/)
   assert.match(view, /:class="originBento \? 'contents' : 'space-y-3'"/)
@@ -124,7 +124,7 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
 
 test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
   assert.match(view, /const originBento = computed\(\(\) => originMaritimeBento.value \|\| originFtlBento.value \|\| originLtlBento.value \|\| originAirBento.value\)/)
-  assert.match(view, /v-if="originMaritimeBento" :title="originFclBento \? 'Preparación y booking' : 'Preparación y booking LCL'"/)
+  assert.match(view, /v-if="originMaritimeBento" :title="'Preparación y booking'"/)
   assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
 
@@ -153,7 +153,7 @@ test('FCL equipment uses shared paginated DH table and one cutoff calendar per f
   assert.match(view, /originContainerRows.length > 10/)
   assert.match(view, /originFclBento && originInstantFields.includes\(field.key\)/)
   assert.match(view, /originCutoffValue\(/)
-  assert.match(view, /originFclBento \? 'Preparación y booking'/)
+  assert.match(view, /'Preparación y booking'/)
 })
 
 test('FCL exposes date-only departure and automatic handoff', () => {
@@ -166,4 +166,12 @@ test('FCL exposes date-only departure and automatic handoff', () => {
   assert.match(view, /ORIGIN_2027_PREALERT/)
   assert.match(view, /ORIGIN_2027_HANDOVER/)
   assert.match(view, /!originMaritimeBento && originEditing/)
+})
+
+test('Origin shares the FCL layout and preserves a saved consolidation during catalog failures', () => {
+  assert.match(view, /function originGroupTitle/)
+  assert.match(view, /if \(value && !row\) return/)
+  assert.match(view, /@click="loadConsolidationCatalog"/)
+  assert.ok(view.includes("'ORIGIN_2027_ORIGIN_DOCUMENTS'"))
+  assert.match(view, /Se conserva el consolidado registrado/)
 })
