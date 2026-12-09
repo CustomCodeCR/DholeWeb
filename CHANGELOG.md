@@ -1,3 +1,7 @@
+## [3.24.0] - 2026-12-08
+
+- Coordinación de Origen Aéreo y checklist AER: corrige reinicio de catálogos de aerolínea y aeropuerto de conexión, y sincroniza SemVer.
+
 ## [3.23.0] - 2026-12-08 (candidate, incomplete)
 
 - LTL: captura manual temporal de número de consolidado propio o externo, sin consultar el catálogo marítimo de Pricing; LCL mantiene su selector.
