@@ -199,3 +199,14 @@ test('all origin modes share full-width phases and common summary position in re
   assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)
   assert.equal((view.match(/originInlineWeight && originCargoGroup\(group.title\)/g)||[]).length,2)
 })
+
+
+test('FTL origin presents one editable source for cargo weight and shipping references', () => {
+  assert.equal((view.match(/originHasShippingReferences && !originFclBento && !originFtlBento/g)||[]).length, 3)
+  assert.match(view, /const originFtlEquipmentWeightKg = computed/)
+  assert.match(view, /weights.some\(weight => weight == null\)/)
+  assert.match(view, /patch.actualWeightUnit = originFtlWeightFromEquipment.value \? 'KG'/)
+  assert.match(view, /<template v-if="!originFtlWeightFromEquipment">/)
+  assert.match(view, /!originBento \|\| originProfileError \|\| originProfileCurrent\?\.profile.isProvisional/)
+  assert.match(view, /v-show="selectedTab === 'DOCUMENTACION' \|\| protectedDocumentsError \|\| protectedDocumentGroups.length \|\| documentAction/)
+})
