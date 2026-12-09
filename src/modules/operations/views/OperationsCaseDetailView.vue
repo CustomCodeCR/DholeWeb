@@ -325,7 +325,7 @@ const ftlEvidenceRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027
 const ftlAutomaticRules = ['ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
 const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
 const airAutomaticRules = ['ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
-const fclAutomaticRules = ['ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
+const fclAutomaticRules = ['ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
 const isAutomaticOriginTask = (task: CollaborationTask) => (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
 const ftlChecklistEvidenceTarget = ref<CollaborationTask | null>(null)
 const ftlChecklistEvidence = ref('')
@@ -1796,6 +1796,36 @@ const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTy
 })))
 const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
   protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
+const originDepartureDate = ref('')
+const originDepartureEvidence = ref('')
+const originDepartureEventId = ref('')
+const originDepartureBusy = ref(false)
+const originDepartureError = ref('')
+const originDepartureEvidenceOptions = computed(() => (protectedDocuments.value?.caseId === caseId.value ? protectedDocuments.value.items : []).filter(doc => doc.ownerStageId === origin.value?.stage.id && doc.status === 'APPROVED').flatMap(doc => {
+  const latest = [...doc.versions].sort((a,b) => b.versionNumber - a.versionNumber)[0]
+  return latest?.reviewStatus === 'APPROVED' ? [{ value: latest.storageFileId, label: documentLabel(doc.documentTypeCode) + ' · ' + latest.fileName }] : []
+}))
+const canRecordOriginDeparture = computed(() => originFclBento.value && !!origin.value && ['READY','IN_PROGRESS'].includes(origin.value.stage.status) && level('COORDINACION_ORIGEN') === 'EDITABLE' && auth.hasScope('operations.origin.departure.confirm') && !origin.value.progress?.actualDepartureAtUtc)
+const originDepartureCanSubmit = computed(() => canRecordOriginDeparture.value && !originPlanningDirty.value && !weightDirty.value && !originPlanningSaving.value && !originDepartureBusy.value && originDepartureEvidenceOptions.value.some(option => option.value === originDepartureEvidence.value) && !!originDepartureDate.value && Number.isFinite(Date.parse(originCutoffValue('', originDepartureDate.value))) && Date.parse(originCutoffValue('', originDepartureDate.value)) <= Date.now())
+watch([caseId, () => auth.userId], () => { originDepartureDate.value = ''; originDepartureEvidence.value = ''; originDepartureEventId.value = ''; originDepartureError.value = ''; originDepartureBusy.value = false })
+watch([originDepartureDate, originDepartureEvidence], () => { originDepartureEventId.value = ''; originDepartureError.value = '' })
+async function confirmOriginDeparture() {
+  if (!originDepartureCanSubmit.value || !origin.value || !record.value) return
+  const id = record.value.id, actor = auth.userId
+  originDepartureBusy.value = true; originDepartureError.value = ''
+  originDepartureEventId.value ||= crypto.randomUUID()
+  try {
+    await operationsApi.confirmOriginDeparture(id, { expectedVersion: origin.value.progress?.version ?? 0, eventId: originDepartureEventId.value, actualDepartureAtUtc: originCutoffValue('', originDepartureDate.value), evidenceStorageFileId: originDepartureEvidence.value })
+    if (caseId.value !== id || auth.userId !== actor) return
+    originDepartureDate.value = ''; originDepartureEvidence.value = ''; originDepartureEventId.value = ''
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = 'Zarpe confirmado. Revisa las actividades pendientes para completar la transferencia a Tránsito.'
+  } catch (cause) {
+    if (caseId.value !== id || auth.userId !== actor) return
+    const code = cause instanceof ApiError ? cause.code : ''
+    originDepartureError.value = code === 'DEPARTURE_APPROVED_EVIDENCE_REQUIRED' ? 'Selecciona un documento de evidencia aprobado y vigente.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Completa las demás actividades del checklist antes de confirmar la salida y transferir.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : 'No se pudo confirmar el zarpe. Verifica los datos y la versión del expediente.'
+  } finally { if (caseId.value === id && auth.userId === actor) originDepartureBusy.value = false }
+}
 const originMaritimeDocumentTypes = [
   { code: 'SHIPPING_ORDER', label: 'Shipping Order' },
   { code: 'BOOKING', label: 'Documento de booking' },
@@ -3300,7 +3330,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </component>
               <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originBento ? { title: originFclBento ? 'Preparación y booking' : 'Booking y Shipping Order', padding: 'sm', class: originFclBento ? 'min-w-0 order-[20] 2xl:col-span-2 space-y-2 [&>header]:mb-3' : 'min-w-0 order-[20] 2xl:col-span-1 space-y-2 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Booking y Shipping Order</h3>
-                <p class="text-xs text-[var(--dh-text-muted)]">El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ originFclBento ? 'Booking listo se actualiza con el número, la fecha de confirmación y la fecha de Shipping Order. Los documentos se validan por separado.' : 'El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.' }}</p>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                   <template v-if="originFclBento">
                     <DhInput :model-value="originDetailsDraft.values.cargoReadyDate ?? ''" @update:model-value="originDetailsDraft.values.cargoReadyDate = $event" type="date" label="Carga lista (CRD)" />
@@ -3502,7 +3532,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Origen</p>
                 <p class="mt-2 font-black">{{ statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
                 <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
-                <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc" class="mt-4 space-y-2">
+                <div v-if="!originFclBento && originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc" class="mt-4 space-y-2">
                   <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
                   <DhButton :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
                     :disabled="originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
@@ -3677,6 +3707,26 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </div>
         <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento ? 'contents' : 'min-w-0 space-y-4'">
           
+          <DhCard v-if="originFclBento && origin" title="Confirmación de salida y zarpe" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la salida real del buque, no la fecha estimada.">
+            <div v-if="origin.progress?.actualDepartureAtUtc" class="space-y-2">
+              <DhBadge variant="success">Zarpe confirmado</DhBadge>
+              <p class="text-sm font-semibold">{{ originCutoffLocal(origin.progress.actualDepartureAtUtc).replace('T',' ') }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">La salida fue registrada con evidencia. La transferencia conserva las validaciones del checklist.</p>
+            </div>
+            <div v-else-if="canRecordOriginDeparture" class="space-y-3">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <DhInput v-model="originDepartureDate" type="datetime-local" label="Fecha y hora real de zarpe" :disabled="originDepartureBusy" />
+                <DhSelect v-model="originDepartureEvidence" label="Evidencia de zarpe aprobada" searchable :options="originDepartureEvidenceOptions" :disabled="originDepartureBusy" />
+              </div>
+              <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora de Costa Rica. Selecciona únicamente un documento que acredite la salida real.</p>
+              <p v-if="!originDepartureEvidenceOptions.length" class="text-sm text-[var(--dh-text-muted)]">No hay evidencia aprobada de Origen. Registra el comprobante de zarpe en Documentación y solicita su revisión.</p>
+              <DhButton v-if="!originDepartureEvidenceOptions.length && canOpenOriginDocumentUpload && documentTypeOptions.some(option => option.value === 'OTHER')" variant="secondary" :icon="Upload" label="Adjuntar evidencia de zarpe" @click="openOriginDocumentUpload('OTHER')" />
+              <p v-if="originPlanningDirty || weightDirty" class="text-xs text-[var(--dh-text-muted)]">Guarda los cambios de planificación antes de confirmar.</p>
+              <p v-if="originDepartureError" role="alert" class="text-sm">{{ originDepartureError }}</p>
+              <div class="flex justify-end"><DhButton :icon="Ship" label="Confirmar zarpe" :loading="originDepartureBusy" :disabled="!originDepartureCanSubmit" @click="confirmOriginDeparture" /></div>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">La confirmación corresponde al equipo de Origen autorizado.</p>
+          </DhCard>
            <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
