@@ -164,7 +164,7 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
   }
   assert.equal(summaryRoutePoints('MARITIME',{pol:'Shanghai',poe:'Balboa',pod:''}).length,3)
   assert.equal(summaryRoutePoints('MULTIMODAL',{pol:'Shanghai',poe:'Balboa',pod:'San José'}).length,3)
-  assert.equal(summaryRoutePoints('ROAD',{pol:'Managua',poe:'Peñas Blancas',pod:'San José'}).length,3)
+  assert.deepEqual(summaryRoutePoints('ROAD',{pol:'Managua',poe:'Peñas Blancas',pod:'San José'}), [{label:'Origen',value:'Managua'},{label:'Destino',value:'Peñas Blancas'}])
 })
 
 
