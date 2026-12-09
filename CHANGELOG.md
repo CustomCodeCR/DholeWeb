@@ -1,3 +1,7 @@
+## [3.28.2] - 2026-12-09
+
+- PATCH Origen: reglas aplicables por modalidad, Incoterm, servicio y equipo; referencias BL automáticas y reconciliación del checklist. Conserva la corrección concurrente de Tránsito de 3.28.1. CI y staging pendientes.
+
 ## [3.28.1] - 2026-12-09
 
 - PATCH: Tránsito activo se presenta como En tránsito, no En proceso; respeta la etapa y asignación persistidas del backend. CI y staging pendientes.
