@@ -135,7 +135,8 @@ watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.
 const openingSections = computed(() => {
   const data = openingData.value
   const routeMode = originShipmentSeed(data, record.value?.modalityCode || '')
-  const hasPodPoint = summaryRoutePoints(routeMode.transportType, {pol:openingField('pol',data),poe:openingField('poe',data),pod:openingField('pod',data)}).length === 3
+  const routePoints = summaryRoutePoints(routeMode.transportType, {pol:openingField('pol',data),poe:openingField('poe',data),pod:openingField('pod',data)})
+  const hasPodPoint = routePoints.length === 3
   const consolidationType = String(data.consolidationType || (data.consolidationId || data.consolidationNumber ? 'OWN' : ''))
   const sections: Array<{ title: string; rows: Array<{ label: string; key: string }> }> = [
     { title: 'Ruta y transporte', rows: [
@@ -207,8 +208,9 @@ const openingSections = computed(() => {
       const raw = row.key === 'pickupAddress' ? summaryLocationLabels(data.pickupLocations, data.pickupAddress) : row.key === 'destinationAddress' ? summaryLocationLabels(data.deliveryLocations, data.destinationAddress) : row.key === 'consolidationReference' ? consolidationName.value || String(data.consolidationReference || '') :
         originPartyRoles.some(party => party.key === row.key) ? originPartyLabel(row.key as OriginPartyKey) : row.key === 'consolidationType' ? ({ OWN: 'Propio', EXTERNAL: 'De terceros' }[String(data[row.key]) as 'OWN' | 'EXTERNAL'] || openingField(row.key, data)) : openingField(row.key, data)
       const unitKey = units[row.key]
-      const value = unitKey ? summaryMeasure(raw, openingField(unitKey, data)) : raw
-      return { key: row.key, label: row.label, value: value || (
+      const directPoint = !hasPodPoint && (row.key === 'pol' || row.key === 'poe') ? routePoints[row.key === 'pol' ? 0 : 1] : undefined
+      const value = directPoint?.value ?? (unitKey ? summaryMeasure(raw, openingField(unitKey, data)) : raw)
+      return { key: row.key, label: directPoint?.label ?? row.label, value: value || (
         row.key === 'actualWeightValue' ? 'Pendiente de Coordinación Origen' : 'Por confirmar'
       ) }
     }),
@@ -851,6 +853,11 @@ const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key 
 const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
 const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '' })
 const originRouteBase = ref({ ...originRouteDraft.value })
+const originLegacyRoadDestination = computed(() => {
+  if (originRouteBase.value.transportType !== 'ROAD' || originRouteDraft.value.transportType !== 'ROAD') return ''
+  const points = summaryRoutePoints('ROAD', { pol: '', poe: openingField('poe', openingData.value), pod: openingField('pod', openingData.value) })
+  return points[1]?.value.includes(' · vía ') ? openingField('pod', openingData.value) : ''
+})
 const originCarrierVisible = computed(() => originCarrierApplicable(originRouteDraft.value, originDetailsDraft.value.values.consolidationType))
 const originRouteCatalogs = ref<Record<OriginRouteKey, CatalogItemSelectDto[]>>({ pol: [], poe: [], pod: [] })
 const originProviderCatalogs = ref<Record<'carrier' | 'agent', CatalogItemSelectDto[]>>({ carrier: [], agent: [] })
@@ -3319,7 +3326,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-else variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
             </template>
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteDraft.transportType === 'ROAD' ? (key === 'pol' ? 'Origen' : 'Destino') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
+              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteDraft.transportType === 'ROAD' ? (key === 'pol' ? 'Origen' : originLegacyRoadDestination ? 'Punto de entrada registrado' : 'Destino') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
+              <div v-if="originLegacyRoadDestination"><p class="text-xs text-[var(--dh-text-muted)]">Destino histórico registrado</p><p class="text-sm font-semibold">{{ originLegacyRoadDestination }}</p></div>
               <DhSelect v-model="originRouteDraft.incoterm" label="Incoterm" :options="originIncotermOptions" searchable />
               <DhSelect :model-value="originRouteDraft.transportType" label="Transporte" :options="originTransportOptions" @update:model-value="selectOriginTransport(String($event))" />
               <DhSelect v-model="originRouteDraft.shipmentType" label="Tipo de embarque" :options="originShipmentOptions(originRouteDraft.transportType)" />
