@@ -1,3 +1,7 @@
+## [3.26.2] - 2026-12-09
+
+- PATCH: edición individual de todas las alternativas de una MultiQUO por su ID persistido; guardar y continuar a otra opción desde pantalla 8, sin selección comercial ni pérdida del borrador. Reutiliza DhButton y PUT existente. CI y staging pendientes.
+
 ## [3.26.1] - 2026-12-09
 
 - PATCH: conserva por contexto POE/POD/naviera/agente/cliente los cargos opcionales Merchant/Carrier entre Pantallas 6 y 7 de tarifarios con múltiples opciones; recupera selección automática si faltan ambos indicadores, mantiene elección manual y prioriza precios vigentes. Protege contra respuestas obsoletas. Sin cambios REST/SignalR. CI y staging pendientes.
