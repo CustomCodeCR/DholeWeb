@@ -70,6 +70,10 @@ export interface SrmPricingSupplierCoverage extends SrmSupplierRouteInput {
   supplierName: string
   routeId: string
 }
+export interface SrmOperationsRoadSupplierCoverage extends Omit<SrmPricingSupplierCoverage, 'routeId'> {
+  routeId: string | null
+  hasRouteCoverage?: boolean
+}
 export interface SrmHaciendaResult {
   identification: string
   name: string
@@ -139,9 +143,13 @@ export const SrmApi = {
     await fetchClient<unknown>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/routes/' + encodeURIComponent(routeId), { method: 'DELETE' })
   },
-  async operationsRoadSupplierCoverage(originId: string, destinationId: string): Promise<SrmPricingSupplierCoverage[]> {
-    const query = new URLSearchParams({ originId, destinationId })
-    return fetchClient<SrmPricingSupplierCoverage[]>(base + '/operations-road-supplier-coverage?' + query, { method: 'GET' })
+  async operationsRoadSupplierCoverage(originId?: string, destinationId?: string): Promise<SrmOperationsRoadSupplierCoverage[]> {
+    const query = new URLSearchParams()
+    if (originId && destinationId) {
+      query.set('originId', originId)
+      query.set('destinationId', destinationId)
+    }
+    return fetchClient<SrmOperationsRoadSupplierCoverage[]>(base + '/operations-road-supplier-coverage?' + query, { method: 'GET' })
   },
   async pricingSupplierCoverage(mode: SrmTransportMode, originId: string, destinationId: string): Promise<SrmPricingSupplierCoverage[]> {
     const query = new URLSearchParams({ transportMode: mode, originId, destinationId })

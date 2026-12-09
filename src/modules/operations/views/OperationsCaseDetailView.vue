@@ -37,6 +37,7 @@ import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
 import { SrmApi } from '@/modules/srm/services/srmApi'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
@@ -994,15 +995,12 @@ async function loadOriginCatalogs() {
     try {
       if (key === 'roadCarrier') {
         const from = originRouteDraft.value.pol, to = originRouteDraft.value.poe
-        if (!from || !to || from.startsWith('saved:') || to.startsWith('saved:')) {
-          if (current()) { originCatalogOptions.value[key] = []; originCatalogError.value[key] = 'Seleccione primero POL y POE del catálogo.' }
-          return
-        }
-        const rows = await SrmApi.operationsRoadSupplierCoverage(from, to)
+        const hasCatalogRoute = !!from && !!to && !from.startsWith('saved:') && !to.startsWith('saved:')
+        const rows = await SrmApi.operationsRoadSupplierCoverage(hasCatalogRoute ? from : undefined, hasCatalogRoute ? to : undefined)
         if (!current()) return
         const options = new Map(rows.map(row => [row.supplierId, { value: row.supplierId, label: row.supplierName }]))
         const selected = originDetailsDraft.value.values[key]
-        if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Transportista registrado sin cobertura vigente' })
+        if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Transportista registrado no disponible en SRM' })
         originCatalogOptions.value[key] = [{ label: 'Por confirmar', value: '' }, ...options.values()]
         return
       }
@@ -1015,10 +1013,16 @@ async function loadOriginCatalogs() {
       if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Referencia registrada no disponible' })
       originCatalogOptions.value[key] = [{ label: 'Por confirmar', value: '' }, ...options.values()]
     } catch {
-      if (current()) { originCatalogOptions.value[key] = []; originCatalogError.value[key] = key === 'roadCarrier' ? 'No se pudo consultar la cobertura SRM.' : 'No se pudo consultar el catálogo Config.' }
+      if (current()) { originCatalogOptions.value[key] = []; originCatalogError.value[key] = key === 'roadCarrier' ? 'No se pudieron consultar los transportistas SRM.' : 'No se pudo consultar el catálogo Config.' }
     } finally { if (current()) originCatalogBusy.value[key] = false }
   }))
 }
+useRealtimeListRefresh({
+  prefixes: ['/api/config/srm/suppliers', '/api/config/catalog-items'],
+  refresh: () => {
+    if (selectedTab.value === 'COORDINACION_ORIGEN' && originRoadProfile.value && record.value) return loadOriginCatalogs()
+  },
+})
 function originSelectOptions(field: OriginField): OriginPartyOption[] {
   if (field.type === 'flag') return originFlagOptions
   if (field.type === 'unit') return originVolumeOptions

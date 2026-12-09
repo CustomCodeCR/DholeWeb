@@ -79,6 +79,7 @@ const categoryOptions = [
   { value: 'international-air', label: 'Transporte Internacional Aéreo' },
   { value: 'international-maritime', label: 'Transporte Internacional Marítimo' },
   { value: 'international-land', label: 'Transporte Internacional Terrestre' },
+  { value: 'road-transport', label: 'Transportista terrestre' },
   { value: 'fiscal-warehouse', label: 'Almacén Fiscal' },
   { value: 'general-warehouse', label: 'Almacén General' },
   { value: 'lawyer', label: 'Abogado' },
@@ -89,8 +90,7 @@ const categoryOptions = [
 ]
 const categoryValues = new Set(categoryOptions.map(option => option.value))
 const typeLabel = (value: string) =>
-  value === 'road-legacy' ? 'Transporte (pendiente de reclasificar)' :
-    categoryOptions.find(item => item.value === value)?.label || 'Otros'
+  categoryOptions.find(item => item.value === value)?.label || 'Otros'
 const resolvedSupplierTypes = computed(() =>
   [...new Set(supplierType.value.filter(value => categoryValues.has(value)))])
 const validSupplierType = computed(() => resolvedSupplierTypes.value.length > 0)
@@ -439,10 +439,10 @@ function normalizeSupplierCategory(value: string): string {
   const slug = value.trim().toLowerCase()
   // Preserve existing internal slugs for Pricing and map former specific types to "Otros".
   const aliases: Record<string, string> = {
-    transportista: 'road-legacy',
-    transporter: 'road-legacy',
-    'road-carrier': 'road-legacy',
-    'transportista-terrestre': 'road-legacy',
+    transportista: 'road-transport',
+    transporter: 'road-transport',
+    'road-carrier': 'road-transport',
+    'transportista-terrestre': 'road-transport',
     naviera: 'carrier',
     agente: 'agent',
     'agente-de-carga': 'agent',
@@ -450,13 +450,13 @@ function normalizeSupplierCategory(value: string): string {
     'aerolínea': 'airline',
     'empresa-hermana': 'sister-company',
     consolidador: 'coloader',
-    road: 'road-legacy',
-    transport: 'road-legacy',
-    'road-transport': 'road-legacy',
+    road: 'road-transport',
+    transport: 'road-transport',
+    'road-legacy': 'road-transport',
     otros: 'other',
   }
   const resolved = aliases[slug] || slug
-  return resolved === 'road-legacy' ? resolved : categoryValues.has(resolved) ? resolved : 'other'
+  return categoryValues.has(resolved) ? resolved : 'other'
 }
 function rawSupplierCategories(row: CatalogItemDto): string[] {
   const info = metadata(row)
