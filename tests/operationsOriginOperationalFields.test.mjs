@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails, originRouteSeed, originShipmentSeed, originShipmentOptions } from '../src/modules/operations/utils/originOperationalFields.ts'
+import { buildOriginDetailsPatch, hydrateOriginDetails, originFieldGroups, openingEquipmentTypes, sharedOperationalCase, hydrateSharedOriginDetails, originRouteSeed, originShipmentSeed, originShipmentOptions, seedSingleFtlCargoDescription } from '../src/modules/operations/utils/originOperationalFields.ts'
 const fields = (mode, gcf = false, us = false) => originFieldGroups(mode, gcf, us).flatMap(group => group.fields)
 test('fields respect modality and team', () => {
   const fcl = fields('FCL').map(f => f.key), lcl = fields('LCL', true, true).map(f => f.key)
@@ -170,4 +170,20 @@ test('LCL inherits Pricing defaults without dimensions or replacing case facts',
   assert.deepEqual(originLclPricingDefaults(row,{bookingNumber:'B-2',etd:'2026-12-11',carrier:'carrier-2'},[]),{bookingNumber:'B-2',etd:'2026-12-11',carrier:'carrier-2'})
   assert.deepEqual(originLclPricingDimensions([{lengthCm:100,widthCm:80,heightCm:90},{lengthCm:0,widthCm:1,heightCm:1}]),[{lengthCm:100,widthCm:80,heightCm:90}])
   assert.deepEqual(originLclPricingDimensions(null),[])
+})
+
+
+test('single FTL inherits opening description only when unit description is absent', () => {
+  const raw = {cargoDescription:'Mercancía de apertura', equipmentUnits:[{containerNumber:'TR-1'}]}
+  const base = hydrateSharedOriginDetails(raw, 1)
+  const draft = structuredClone(base)
+  seedSingleFtlCargoDescription(draft)
+  assert.equal(draft.equipment[0].cargoDescription, 'Mercancía de apertura')
+  assert.equal(buildOriginDetailsPatch(draft,base,fields('FTL'),false,true).equipment[0].cargoDescription,'Mercancía de apertura')
+  draft.equipment[0].cargoDescription = 'Descripción específica'
+  seedSingleFtlCargoDescription(draft)
+  assert.equal(draft.equipment[0].cargoDescription,'Descripción específica')
+  const multiple = hydrateSharedOriginDetails({...raw,equipmentUnits:[{containerNumber:'TR-1'},{containerNumber:'TR-2'}]},2)
+  seedSingleFtlCargoDescription(multiple)
+  assert.ok(multiple.equipment.every(unit => !unit.cargoDescription))
 })
