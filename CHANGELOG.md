@@ -1,3 +1,7 @@
+## [3.27.1] - 2026-12-09
+
+- FCL: distingue zarpe confirmado de transferencia efectiva y refleja la etapa Tránsito mientras espera asignación; recuperación del checklist con el backend. CI y staging pendientes.
+
 ## [3.27.0] - 2026-12-09
 
 - Origen FCL: calendario de zarpe solo fecha, sin documento obligatorio. Checklist de carga a bordo, salida, prealerta y transferencia automatizados; asignación por pool y notificación interna. CI y staging pendientes.

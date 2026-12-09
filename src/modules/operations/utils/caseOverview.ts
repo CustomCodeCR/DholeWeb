@@ -40,6 +40,8 @@ export function departmentStatusLabel(
   caseStatus: string | null | undefined,
   originStatusCode?: string | null,
 ): string {
+  if (departmentCode === 'COORDINACION_ORIGEN' && originStatusCode === 'IN_TRANSIT' && !['COMPLETED','SKIPPED'].includes(departmentStatus || ''))
+    return 'Zarpe confirmado · transferencia pendiente'
   if (departmentCode === 'COORDINACION_ORIGEN' && originStatusCode)
     return operationsLabel(originStatusCode)
   if (departmentCode === 'APERTURAS' && caseStatus && apertureLabels[caseStatus])
