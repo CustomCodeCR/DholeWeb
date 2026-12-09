@@ -605,7 +605,8 @@ async function submit() {
 }
 
 onMounted(() => {
-  void catalogs.loadAll()
+  // Refresh Config on each cost editor open; do not reuse the previous tab snapshot.
+  void catalogs.loadAll(true)
   void loadSrmPayee()
 })
 </script>

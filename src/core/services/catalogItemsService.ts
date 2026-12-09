@@ -131,7 +131,9 @@ export const CatalogItemsService = {
       return unwrapListResponse<CatalogItemSelectDto>(response)
     }
     // Search results are intentionally not cached; only stable, group-scoped lists.
-    const cacheable = Boolean((query?.catalogGroupSlug || query?.catalogGroupId) && !query?.search)
+    // The carrier catalog must reflect newly created or reactivated shipping lines.
+    const isCarrierCatalog = query?.catalogGroupSlug?.trim().toLowerCase() === 'carriers'
+    const cacheable = Boolean((query?.catalogGroupSlug || query?.catalogGroupId) && !query?.search && !isCarrierCatalog)
     return cacheable ? loadCatalogLookup(endpointWithQuery, load) : load()
   },
 
