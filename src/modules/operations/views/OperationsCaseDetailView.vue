@@ -31,14 +31,14 @@ import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans } from '../utils/caseOverview'
-import { checklistPhaseGroups } from '../utils/departmentChecklistGroups'
+import { checklistPhaseGroups, checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
-import { originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions } from '../utils/originOperationalFields'
+import { originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -296,8 +296,8 @@ const departmentChecklistFilters = computed(() => [
   { value: 'PLANNED', label: 'Previstas (' + departmentChecklistPlanned.value.length + ')' },
 ])
 const departmentChecklistGroups = computed(() => {
-  const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: task.title, task, planned: false as const }))
-  const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: rule.title, task: null, planned: true as const }))
+  const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: checklistDisplayTitle(task.title), task, planned: false as const }))
+  const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: checklistDisplayTitle(rule.title), task: null, planned: true as const }))
   const filter = departmentChecklistFilter.value
   return checklistPhaseGroups(checklistDepartment.value, [...tasks, ...planned]).map((group, index) => {
     const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
@@ -847,7 +847,7 @@ const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', conso
 const originPlanningBase = ref({ ...originPlanning.value })
 const originRouteKeys = ['pol', 'poe', 'pod'] as const
 type OriginRouteKey = typeof originRouteKeys[number]
-const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key !== 'pod' || originRouteDraft.value.transportType !== 'AIR'))
+const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key !== 'pod' || !['AIR', 'ROAD'].includes(originRouteDraft.value.transportType)))
 const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
 const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '' })
 const originRouteBase = ref({ ...originRouteDraft.value })
@@ -1084,6 +1084,7 @@ function hydrateOriginPlanning() {
   const count = originEquipmentTypes.value?.length
   originDetailsBase.value = hydrateSharedOriginDetails(data, count)
   originDetailsDraft.value = hydrateSharedOriginDetails(data, count)
+  if (originEditing.value && originFtlProfile.value) seedSingleFtlCargoDescription(originDetailsDraft.value)
   if (!originDetailsDraft.value.values.consolidationType && (data.consolidationId || data.consolidationNumber)) {
     originDetailsDraft.value.values.consolidationType = 'OWN'
     originDetailsBase.value.values.consolidationType = 'OWN'
@@ -1098,6 +1099,7 @@ async function startOriginEditing() {
   hydrateOriginWeight()
   originAutosaveFailed.value = false
   originEditing.value = true
+  if (originFtlProfile.value) seedSingleFtlCargoDescription(originDetailsDraft.value)
   applyOwnLclConsolidation(originSelectedConsolidation.value)
   if (originLclBento.value && consolidationCatalogError.value) void loadConsolidationCatalog()
   const editingCase = caseId.value
@@ -3317,7 +3319,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-else variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
             </template>
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
+              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteDraft.transportType === 'ROAD' ? (key === 'pol' ? 'Origen' : 'Destino') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
               <DhSelect v-model="originRouteDraft.incoterm" label="Incoterm" :options="originIncotermOptions" searchable />
               <DhSelect :model-value="originRouteDraft.transportType" label="Transporte" :options="originTransportOptions" @update:model-value="selectOriginTransport(String($event))" />
               <DhSelect v-model="originRouteDraft.shipmentType" label="Tipo de embarque" :options="originShipmentOptions(originRouteDraft.transportType)" />
@@ -3456,7 +3458,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                         <DhInput :model-value="originDetailsDraft.equipment[row.index]!.volumeValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeValue = String($event ?? '')" label="Volumen" type="number" :min="0" step="any" />
                         <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.volumeUnit || ''" label="Unidad de volumen" :options="originVolumeOptions" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeUnit = String($event)" />
                         <DhInput :model-value="originDetailsDraft.equipment[row.index]!.packageCount ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.packageCount = String($event ?? '')" label="Cantidad de bultos" type="number" :min="0" :step="1" />
-                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.cargoDescription ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.cargoDescription = String($event ?? '')" label="Descripción de carga" :maxlength="4000" />
+                        <DhInput :model-value="originDetailsDraft.equipment[row.index]!.cargoDescription ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.cargoDescription = String($event ?? '')" label="Descripción de carga" :placeholder="originDetailsDraft.values.cargoDescription || 'Descripción pendiente'" :maxlength="4000" />
                         <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.dangerousGoods || ''" label="Mercancía peligrosa" :options="originFlagOptions" @update:model-value="originDetailsDraft.equipment[row.index]!.dangerousGoods = String($event)" />
                         <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.overweight || ''" label="Sobrepeso" :options="originFlagOptions" @update:model-value="originDetailsDraft.equipment[row.index]!.overweight = String($event)" />
                       </template>
@@ -3550,7 +3552,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Marchamo</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.sealNumber || 'Pendiente' }}</p></div>
                   <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Fecha de cargue</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.equipmentLoadedDate || 'Pendiente' }}</p></div>
                   <template v-if="originFtlProfile">
-                    <div v-for="field in [{label:'Placa',value:originDetailsDraft.equipment[row.index]!.vehiclePlate},{label:'Peso real',value:originDetailsDraft.equipment[row.index]!.weightValue ? originDetailsDraft.equipment[row.index]!.weightValue + ' ' + (originDetailsDraft.equipment[row.index]!.weightUnit || '') : ''},{label:'Volumen',value:originDetailsDraft.equipment[row.index]!.volumeValue ? originDetailsDraft.equipment[row.index]!.volumeValue + ' ' + (originDetailsDraft.equipment[row.index]!.volumeUnit || '') : ''},{label:'Bultos',value:originDetailsDraft.equipment[row.index]!.packageCount},{label:'Descripción',value:originDetailsDraft.equipment[row.index]!.cargoDescription},{label:'Mercancía peligrosa',value:originDetailsDraft.equipment[row.index]!.dangerousGoods ? (originDetailsDraft.equipment[row.index]!.dangerousGoods === 'true' ? 'Sí' : 'No') : ''},{label:'Sobrepeso',value:originDetailsDraft.equipment[row.index]!.overweight ? (originDetailsDraft.equipment[row.index]!.overweight === 'true' ? 'Sí' : 'No') : ''}]" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value || 'Pendiente' }}</p></div>
+                    <div v-for="field in [{label:'Placa',value:originDetailsDraft.equipment[row.index]!.vehiclePlate},{label:'Peso real',value:originDetailsDraft.equipment[row.index]!.weightValue ? originDetailsDraft.equipment[row.index]!.weightValue + ' ' + (originDetailsDraft.equipment[row.index]!.weightUnit || '') : ''},{label:'Volumen',value:originDetailsDraft.equipment[row.index]!.volumeValue ? originDetailsDraft.equipment[row.index]!.volumeValue + ' ' + (originDetailsDraft.equipment[row.index]!.volumeUnit || '') : ''},{label:'Bultos',value:originDetailsDraft.equipment[row.index]!.packageCount},{label:'Descripción',value:originDetailsDraft.equipment[row.index]!.cargoDescription?.trim() || originDetailsDraft.values.cargoDescription},{label:'Mercancía peligrosa',value:originDetailsDraft.equipment[row.index]!.dangerousGoods ? (originDetailsDraft.equipment[row.index]!.dangerousGoods === 'true' ? 'Sí' : 'No') : ''},{label:'Sobrepeso',value:originDetailsDraft.equipment[row.index]!.overweight ? (originDetailsDraft.equipment[row.index]!.overweight === 'true' ? 'Sí' : 'No') : ''}]" :key="field.label" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.value || 'Pendiente' }}</p></div>
                   </template>
                 </div></template>
               </component>
@@ -3813,7 +3815,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhButton v-if="showDepartmentChecklist" :class="originBento ? 'order-[97] w-full xl:hidden 2xl:col-span-2' : 'w-full'" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
           <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="originBento ? 'order-[93] 2xl:col-span-2' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
-              <p class="text-sm font-bold">{{ task.title }}</p>
+              <p class="text-sm font-bold">{{ checklistDisplayTitle(task.title) }}</p>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
               <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ statusLabel(task.status) }} · {{ dateLabel(task.dueAtUtc) }}</p>
             </div>
