@@ -9,7 +9,10 @@ test('transport changes remove equipment and use terminal metadata', () => {
   assert.ok(!source.includes('needsEquipment || form.equipment.length'))
   assert.ok(source.includes("selectedRouteType('pol', selectedPol.value) !== routeTerminal.value"))
 })
-test('new manual openings validate estimated weight, volume and bultos without editing actual weight', () => {
+test('new manual openings allow blank measurements but validate supplied values without editing actual weight', () => {
+  for (const field of ['estimatedWeightValue', 'volumeValue', 'packageCount']) {
+    assert.ok(source.includes('suppliedMeasurement(form.value.' + field + ') &&'))
+  }
   assert.ok(source.includes('positive(form.value.estimatedWeightValue)'))
   assert.ok(source.includes("Number.isInteger(Number(form.value.packageCount))"))
   assert.ok(source.includes("weightValue: undefined, weightUnit: undefined, weightKg: undefined"))

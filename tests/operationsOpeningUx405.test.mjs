@@ -40,9 +40,13 @@ test('only actual active operational CRM contacts can be selected for notices', 
 })
 
 test('special conditions are accessible toggles and destination handling is exclusive', () => {
-  for (const field of ['isImo', 'stackable', 'overweight']) {
-    assert.ok(opening.includes('form.' + field + ' = toggleCondition(form.' + field + ')'))
-  }
+  assert.ok(opening.includes('form[field.key] = option.value'))
+  assert.ok(opening.includes('form.stackable = option.value'))
+  assert.ok(opening.includes('setContainerCondition(item, unit, field.key, option.value)'))
+  assert.ok(opening.includes('v-for="unit in item.quantity"'))
+  assert.ok(opening.includes('unitConditions: conditionsFor(item).map'))
+  assert.ok(opening.includes("label: 'Por confirmar', value: null"))
+  assert.doesNotMatch(opening, /toggleCondition\(/)
   for (const binding of ["form.portHandlingMode === 'Redestino'", "form.portHandlingMode === 'Anticipado'"]) {
     assert.ok(opening.includes(':aria-pressed="' + binding + '"'))
   }

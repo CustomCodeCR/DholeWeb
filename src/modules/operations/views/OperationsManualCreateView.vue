@@ -33,6 +33,11 @@ type InlandPoint = { address: string; latitude?: number | null; longitude?: numb
   cargoCondition?: 'FiscalCargo' | 'NationalizedCargo' | null;
   billingParty?: 'Exporter' | 'Importer' | 'Both' | 'ByAgreement' | null }
 
+type ContainerCondition = { unitNumber: number; isImo: boolean | null; overweight: boolean | null; imoClass: string; unNumber: string; overweightNotes: string }
+type PlannedEquipment = { equipmentType: string; equipmentCatalogId?: string; quantity: number; weightKg?: number; unitConditions?: ContainerCondition[] }
+type ConditionFlag = 'isImo' | 'overweight'
+type ConditionDetail = 'imoClass' | 'unNumber' | 'overweightNotes'
+
 const router = useRouter()
 const route = useRoute()
 const editingId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
@@ -481,7 +486,9 @@ const form = ref({
   agentReference: '', merchantReference: '', carrierId: '', agentId: '', merchantId: '', haulageMode: '', airline: '', roadCarrierReference: '', etm: '', eta: '',
   services: [] as string[], serviceSelections: [] as Array<{ id: string; code: string; label: string }>, observations: '',
   contactReferences: '', contactIds: [] as string[], commercialReviewRequested: false,
-  equipment: [] as Array<{ equipmentType: string; equipmentCatalogId?: string; quantity: number; weightKg?: number }>,
+  equipment: [] as PlannedEquipment[],
+  // Old quotations may declare a positive condition without identifying the container.
+  legacyContainerConditions: null as Record<ConditionFlag, boolean> | null,
   originCountryCode: '', destinationCountryCode: '',
   cabysSearch: '', cabysCode: '', portHandlingMode: '',
   shippers: [] as string[], consignee: '', notify: '',
@@ -837,7 +844,75 @@ watch([requiresExwPickup, pickupServiceSelected, pickupCatalogOption], () => {
 const pickupRequired = computed(() => requiresExwPickup.value || pickupServiceSelected.value)
 const stackableApplicable = computed(() => ['LCL', 'LTL', 'AIR', 'AIRCONSOL'].includes(effectiveShipment.value))
 function conditionLabel(value: boolean | null) { return value === true ? 'Sí' : value === false ? 'No' : 'Por confirmar' }
-function toggleCondition(value: boolean | null) { return value !== true }
+const conditionChoices = [{ label: 'Sí', value: true }, { label: 'No', value: false }, { label: 'Por confirmar', value: null }] as const
+const conditionFields = [{ key: 'isImo', label: 'IMO / Peligrosa' }, { key: 'overweight', label: 'Sobrepeso' }] as const
+const fclConditions = computed(() => effectiveShipment.value === 'FCL')
+function containerCondition(item: PlannedEquipment, unitNumber: number): ContainerCondition {
+  const existing = Array.isArray(item.unitConditions) ? item.unitConditions.find(row => row.unitNumber === unitNumber) : undefined
+  if (existing) return existing
+  // Only a legacy negative declaration or a single legacy unit is attributable without guessing.
+  const legacy = !Array.isArray(item.unitConditions)
+  const flag = (key: ConditionFlag) => legacy && (form.value[key] === false || totalEquipment.value === 1) ? form.value[key] : null
+  const isImo = flag('isImo'), overweight = flag('overweight')
+  return { unitNumber, isImo, overweight, imoClass: isImo === true ? form.value.imoClass : '',
+    unNumber: isImo === true ? form.value.unNumber : '', overweightNotes: overweight === true ? form.value.overweightNotes : '' }
+}
+function conditionsFor(item: PlannedEquipment): ContainerCondition[] {
+  const count = Number(item.quantity)
+  if (!Number.isSafeInteger(count) || count <= 0) return []
+  return Array.from({ length: count }, (_, i) => containerCondition(item, i + 1))
+}
+const plannedConditions = computed(() => fclConditions.value ? form.value.equipment.flatMap(conditionsFor) : [])
+const unresolvedLegacyConditions = computed(() => form.value.legacyContainerConditions ??
+  (fclConditions.value && totalEquipment.value > 1 && form.value.equipment.every(item => !Array.isArray(item.unitConditions))
+    ? { isImo: form.value.isImo === true, overweight: form.value.overweight === true } : null))
+function aggregateCondition(key: ConditionFlag): boolean | null {
+  if (!fclConditions.value) return form.value[key]
+  const units = plannedConditions.value
+  if (units.some(row => row[key] === true)) return true
+  if (units.length && units.every(row => row[key] === false)) return false
+  return unresolvedLegacyConditions.value?.[key] ? true : null
+}
+function conditionDetail(key: ConditionDetail): string {
+  if (!fclConditions.value) return form.value[key]
+  const flag = key === 'overweightNotes' ? 'overweight' : 'isImo'
+  const details = [...new Set(plannedConditions.value.filter(row => row[flag] === true).map(row => row[key]).filter(Boolean))]
+  // The per-container values are authoritative; do not invent a shared class or UN number.
+  return details.length === 1 ? details[0] : details.length === 0 && unresolvedLegacyConditions.value?.[flag] ? form.value[key] : ''
+}
+function ensureContainerCondition(item: PlannedEquipment, unitNumber: number): ContainerCondition {
+  if (!Array.isArray(item.unitConditions)) {
+    form.value.legacyContainerConditions = unresolvedLegacyConditions.value
+    item.unitConditions = conditionsFor(item)
+  }
+  if (!item.unitConditions.some(row => row.unitNumber === unitNumber)) item.unitConditions.push(containerCondition(item, unitNumber))
+  return item.unitConditions.find(row => row.unitNumber === unitNumber)!
+}
+function setContainerCondition(item: PlannedEquipment, unitNumber: number, key: ConditionFlag, value: boolean | null) {
+  const row = ensureContainerCondition(item, unitNumber)
+  row[key] = value
+  if (value !== true && key === 'isImo') { row.imoClass = ''; row.unNumber = '' }
+  if (value !== true && key === 'overweight') row.overweightNotes = ''
+}
+function setContainerConditionDetail(item: PlannedEquipment, unitNumber: number, key: ConditionDetail, value: unknown) {
+  ensureContainerCondition(item, unitNumber)[key] = String(value ?? '')
+}
+function setEquipmentQuantity(item: PlannedEquipment, value: unknown) {
+  item.quantity = Math.max(1, Math.floor(Number(value) || 1))
+  if (Array.isArray(item.unitConditions)) item.unitConditions = item.unitConditions.filter(row => row.unitNumber <= item.quantity)
+}
+function conditionSummary(key: ConditionFlag) {
+  if (!fclConditions.value) return conditionLabel(form.value[key])
+  const units = plannedConditions.value
+  const yes = units.filter(row => row[key] === true).length
+  const no = units.filter(row => row[key] === false).length
+  const unknown = units.length - yes - no
+  return units.length ? [yes && yes + ' sí', no && no + ' no', unknown && unknown + ' por confirmar'].filter(Boolean).join(' · ') : 'Por confirmar'
+}
+function equipmentConditionSummary(item: PlannedEquipment) {
+  return conditionsFor(item).map(row => 'Contenedor ' + row.unitNumber + ': IMO ' + conditionLabel(row.isImo) + ', sobrepeso ' + conditionLabel(row.overweight)).join(' · ')
+}
+const suppliedMeasurement = (value: unknown) => value != null && String(value).trim() !== ''
 const saveValidationIssues = computed(() => {
   const issues: string[] = []
   if (editingId.value ? !canEdit.value : !/^[0-9a-f-]{36}$/i.test(companyId.value)) issues.push(editingId.value ? 'Permiso de edición' : 'Empresa')
@@ -872,9 +947,9 @@ const blockers = computed(() => {
     if (form.value.pol.trim() && selectedRouteType('pol', selectedPol.value) !== routeTerminal.value) result.push('Origen compatible con la modalidad')
     if (form.value.poe.trim() && selectedRouteType('poe', selectedPoe.value) !== routeTerminal.value) result.push('Entrada compatible con la modalidad')
     if (showPod.value && form.value.pod.trim() && selectedRouteType('pod', selectedPod.value) !== 'SD') result.push('Destino final compatible')
-    if (!positive(form.value.estimatedWeightValue) || !['KG', 'LB'].includes(form.value.estimatedWeightUnit)) result.push('Peso estimado')
-    if (!positive(form.value.volumeValue) || !['CBM','CFT'].includes(form.value.volumeUnit)) result.push('Volumen de carga')
-    if (!positive(form.value.packageCount) || !Number.isInteger(Number(form.value.packageCount))) result.push('Cantidad de bultos')
+    if (suppliedMeasurement(form.value.estimatedWeightValue) && (!positive(form.value.estimatedWeightValue) || !['KG', 'LB'].includes(form.value.estimatedWeightUnit))) result.push('Peso estimado inválido')
+    if (suppliedMeasurement(form.value.volumeValue) && (!positive(form.value.volumeValue) || !['CBM','CFT'].includes(form.value.volumeUnit))) result.push('Volumen inválido')
+    if (suppliedMeasurement(form.value.packageCount) && (!positive(form.value.packageCount) || !Number.isInteger(Number(form.value.packageCount)))) result.push('Cantidad de bultos inválida')
     if (showCarrier.value && !form.value.carrierId) result.push('Naviera')
   }
   if (!incoterms.includes(selectedIncoterm.value) || (!isMaritime.value && ['FAS','FOB','CFR','CIF'].includes(selectedIncoterm.value))) result.push('Incoterm aplicable al transporte')
@@ -889,11 +964,16 @@ const blockers = computed(() => {
     if (!warehouseOptions.value.some(option => option.value === selectedWarehouse.value)) result.push('WHS compatible con el agente')
   }
   if (requiresWarehouse.value && !(warehouse.value || (!warehouseOptions.value.length && form.value.warehouseAddress.trim()))) result.push('WHS global o dirección del WHS')
-  if (editingId.value && form.value.isImo && (!form.value.imoClass || !form.value.unNumber)) result.push('Clase IMO / número UN')
-  if (editingId.value && form.value.overweight && !form.value.overweightNotes.trim()) result.push('Observaciones de sobrepeso')
+  if (fclConditions.value) {
+    if (plannedConditions.value.some(row => row.isImo === true && (!row.imoClass.trim() || !row.unNumber.trim()))) result.push('Clase IMO / número UN por contenedor')
+    if (plannedConditions.value.some(row => row.overweight === true && !row.overweightNotes.trim())) result.push('Observaciones de sobrepeso por contenedor')
+  } else {
+    if (editingId.value && form.value.isImo && (!form.value.imoClass || !form.value.unNumber)) result.push('Clase IMO / número UN')
+    if (editingId.value && form.value.overweight && !form.value.overweightNotes.trim()) result.push('Observaciones de sobrepeso')
+  }
   return [...new Set(result)]
 })
-function addEquipment() { form.value.equipment.push({ equipmentType: '', equipmentCatalogId: '', quantity: 1 }) }
+function addEquipment() { form.value.equipment.push({ equipmentType: '', equipmentCatalogId: '', quantity: 1, ...(fclConditions.value ? { unitConditions: [] } : {}) }) }
 
 function toggleOperationalContact(id: string, selected: boolean) {
   contactsTouched.value = true
@@ -1308,8 +1388,15 @@ function buildOpeningData() {
       ...(!editingId.value ? { pickupContact: undefined, pickupWindow: undefined } : {}),
       estimatedWeightKg: estimatedKg.value,
       stackable: stackableApplicable.value ? form.value.stackable : null,
-      isImo: form.value.isImo,
-      overweight: form.value.overweight,
+      isImo: aggregateCondition('isImo'),
+      overweight: aggregateCondition('overweight'),
+      imoClass: conditionDetail('imoClass'),
+      unNumber: conditionDetail('unNumber'),
+      overweightNotes: conditionDetail('overweightNotes'),
+      legacyContainerConditions: fclConditions.value && unresolvedLegacyConditions.value ? {
+        isImo: unresolvedLegacyConditions.value.isImo && plannedConditions.value.some(row => row.isImo === null),
+        overweight: unresolvedLegacyConditions.value.overweight && plannedConditions.value.some(row => row.overweight === null),
+      } : null,
       consolidationId: effectiveShipment.value === 'LCL' ? form.value.consolidationId || null : null,
       consolidationNumber: effectiveShipment.value === 'LCL' ? form.value.consolidationNumber : null,
       consolidationReference: ['LCL', 'LTL'].includes(effectiveShipment.value) ? String(selectedConsolidation.value?.name ?? form.value.consolidationReference ?? '').trim() : '',
@@ -1336,6 +1423,7 @@ function buildOpeningData() {
         equipmentCatalogId: resolvedEquipmentId(item) || undefined,
         ...(!editingId.value ? { equipmentCatalogCode: catalogCode(equipmentCatalogKey.value, resolvedEquipmentId(item)) } : {}),
         quantity: Number(item.quantity),
+        ...(fclConditions.value ? { unitConditions: conditionsFor(item).map(row => ({ ...row })) } : {}),
         ...(editingId.value && item.weightKg != null ? { weightKg: item.weightKg } : {}),
       })).filter(() => needsEquipment.value || Boolean(editingId.value)),
       completionStatus: blockers.value.length ? 'DRAFT_INCOMPLETE' : 'READY_FOR_ORIGIN',
@@ -1513,9 +1601,10 @@ const manualReviewSections = computed(() => [
     ...(requiresWarehouse.value ? [{ label: 'WHS', value: [warehouse.value ? optionText(warehouse.value) : '', warehouseOwnerLabel.value, warehouseAddress.value].filter(Boolean).join(' · ') || 'Por seleccionar' }] : []),
   ] },
   { title: 'Mercancía y equipos', icon: Package, step: 2, rows: [
-    { label: 'IMO', value: conditionLabel(form.value.isImo) },
+    { label: 'IMO', value: conditionSummary('isImo') },
     ...(stackableApplicable.value ? [{ label: 'Estibable', value: conditionLabel(form.value.stackable) }] : []),
-    { label: 'Sobrepeso', value: conditionLabel(form.value.overweight) },
+    { label: 'Sobrepeso', value: conditionSummary('overweight') },
+    ...(fclConditions.value ? form.value.equipment.map((item, i) => ({ label: 'Contenedores ' + (item.equipmentType || i + 1), value: equipmentConditionSummary(item) })) : []),
     ...(['LCL','LTL'].includes(effectiveShipment.value) ? [{ label: 'Nombre del consolidado', value: selectedConsolidation.value?.name || form.value.consolidationReference || 'Por confirmar' }] : []),
     { label: 'Cantidad de bultos', value: form.value.packageCount || 'Por completar' },
     { label: 'Peso estimado', value: positive(form.value.estimatedWeightValue) ? form.value.estimatedWeightValue + ' ' + form.value.estimatedWeightUnit : 'Por completar' },
@@ -2240,7 +2329,7 @@ onMounted(async () => {
             <p v-if="form.cabysCode" class="text-xs font-black">CABYS seleccionado: {{ form.cabysCode }}</p>
           </div>
           <div class="2xl:col-span-2"><DhTextarea v-model="form.cargoDescription" label="Descripción de la mercancía" :rows="3" /></div>
-          <p class="text-xs text-[var(--dh-text-muted)] 2xl:col-span-2">Registra las medidas estimadas. Coordinación Origen confirma el peso real y las fechas de transporte.</p>
+          <p class="text-xs text-[var(--dh-text-muted)] 2xl:col-span-2">Bultos, peso estimado y volumen son opcionales en Aperturas. Coordinación Origen completa y confirma las medidas.</p>
           <div v-if="effectiveShipment === 'LCL'" class="space-y-2 2xl:col-span-2">
             <DhSelect searchable :model-value="selectedConsolidation?.id || form.consolidationId || ''" :options="consolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationLoading" @update:model-value="selectConsolidation" />
             <p v-if="consolidationLoading" class="text-xs text-[var(--dh-text-muted)]">Consultando consolidados…</p>
@@ -2271,14 +2360,27 @@ onMounted(async () => {
               <p v-if="editingId && effectiveShipment === 'AIR'" class="text-sm">Dimensiones: <strong>{{ [form.lengthCm, form.widthCm, form.heightCm].map(x => measurementLabel(positive(x) ? Number(x) : null)).join(' × ') }} cm</strong></p>
             </div>
           </DhCard>
-          <div class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4 sm:p-5">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div><h4 class="text-sm font-black">Condiciones especiales</h4><p class="text-xs text-[var(--dh-text-muted)]">Se mostrarán únicamente los campos que correspondan.</p></div>
+          <div v-if="!fclConditions || (editingId && isMaritime)" class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-input)]/40 p-4 sm:p-5">
+            <div v-if="!fclConditions" class="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div><h4 class="text-sm font-black">Condiciones especiales</h4><p class="text-xs text-[var(--dh-text-muted)]">Selecciona una respuesta directamente.</p></div>
             </div>
-            <div class="flex flex-wrap gap-3">
-              <DhButton class="min-w-[150px]" :variant="form.isImo === true ? 'primary' : 'secondary'" :aria-pressed="form.isImo === true" :label="'IMO / Peligrosa · ' + conditionLabel(form.isImo)" @click="form.isImo = toggleCondition(form.isImo)" />
-              <DhButton v-if="stackableApplicable" class="min-w-[150px]" :variant="form.stackable === true ? 'primary' : 'secondary'" :aria-pressed="form.stackable === true" :label="'Estibable · ' + conditionLabel(form.stackable)" @click="form.stackable = toggleCondition(form.stackable)" />
-              <DhButton class="min-w-[150px]" :variant="form.overweight === true ? 'primary' : 'secondary'" :aria-pressed="form.overweight === true" :label="'Sobrepeso · ' + conditionLabel(form.overweight)" @click="form.overweight = toggleCondition(form.overweight)" />
+            <div v-if="!fclConditions" class="space-y-3">
+              <div v-for="field in conditionFields" :key="field.key" class="space-y-1">
+                <p class="text-xs font-semibold">{{ field.label }}</p>
+                <div class="flex flex-wrap gap-1" role="group" :aria-label="field.label">
+                  <DhButton v-for="option in conditionChoices" :key="option.label" size="sm" :label="option.label"
+                    :variant="form[field.key] === option.value ? 'primary' : 'secondary'" :aria-pressed="form[field.key] === option.value"
+                    @click="form[field.key] = option.value" />
+                </div>
+              </div>
+              <div v-if="stackableApplicable" class="space-y-1">
+                <p class="text-xs font-semibold">Estibable</p>
+                <div class="flex flex-wrap gap-1" role="group" aria-label="Estibable">
+                  <DhButton v-for="option in conditionChoices" :key="option.label" size="sm" :label="option.label"
+                    :variant="form.stackable === option.value ? 'primary' : 'secondary'" :aria-pressed="form.stackable === option.value"
+                    @click="form.stackable = option.value" />
+                </div>
+              </div>
             </div>
             <div v-if="editingId && isMaritime" class="mt-4 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-input)]/30 p-4">
               <div class="mb-3">
@@ -2312,7 +2414,7 @@ onMounted(async () => {
                 </button>
               </div>
             </div>
-            <div class="mt-3 grid gap-3 md:grid-cols-2">
+            <div v-if="!fclConditions" class="mt-3 grid gap-3 md:grid-cols-2">
               <DhInput v-if="form.isImo" v-model="form.imoClass" label="Clase IMO" />
               <DhInput v-if="form.isImo" v-model="form.unNumber" label="Número UN" />
               <DhInput v-if="form.overweight" v-model="form.overweightNotes" label="Requerimientos por sobrepeso" />
@@ -2322,7 +2424,7 @@ onMounted(async () => {
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--dh-border)] bg-[rgb(var(--dh-primary-rgb)/0.04)] px-5 py-4">
               <div>
                 <h4 class="text-base font-black">{{ effectiveShipment === 'FTL' ? 'Distribución de furgones FTL' : 'Distribución de contenedores FCL' }}</h4>
-                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cada tipo se agrega una vez. Utiliza Cantidad para varias unidades iguales.</p>
+                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cada tipo se agrega una vez. Utiliza Cantidad para varias unidades iguales y configura las condiciones de cada contenedor.</p>
               </div>
               <DhButton variant="secondary" :icon="Plus" :label="effectiveShipment === 'FTL' ? 'Añadir furgón' : 'Añadir contenedor'" size="sm"
                 :disabled="Boolean(assignmentPendingId)" @click="addEquipment" />
@@ -2353,11 +2455,34 @@ onMounted(async () => {
                     />
                   </div>
                   <DhInput :model-value="item.quantity" label="Cantidad" type="number" :min="1" :step="1"
-                    @update:model-value="item.quantity = Math.max(1, Math.floor(Number($event) || 1))" />
+                    @update:model-value="setEquipmentQuantity(item, $event)" />
                 </div>
                 <p v-if="item.equipmentType" class="mt-2 text-xs text-[var(--dh-text-muted)]">
                   {{ item.equipmentType }}
                 </p>
+                <div v-if="fclConditions" class="mt-3 space-y-3" data-testid="opening-container-conditions">
+                  <p v-if="unresolvedLegacyConditions?.isImo || unresolvedLegacyConditions?.overweight" class="text-xs text-[var(--dh-text-muted)]">La declaración anterior no identifica las unidades. Confirma las condiciones de cada contenedor.</p>
+                  <DhCard v-for="unit in item.quantity" :key="unit" :title="'Condiciones especiales · Unidad ' + unit" padding="sm">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <div v-for="field in conditionFields" :key="field.key" class="space-y-1">
+                        <p class="text-xs font-semibold">{{ field.label }}</p>
+                        <div class="flex flex-wrap gap-1" role="group" :aria-label="field.label + ' contenedor ' + (index + 1) + ' unidad ' + unit">
+                          <DhButton v-for="option in conditionChoices" :key="option.label" size="sm" :label="option.label"
+                            :variant="containerCondition(item, unit)[field.key] === option.value ? 'primary' : 'secondary'"
+                            :aria-pressed="containerCondition(item, unit)[field.key] === option.value"
+                            @click="setContainerCondition(item, unit, field.key, option.value)" />
+                        </div>
+                      </div>
+                      <template v-if="containerCondition(item, unit).isImo === true">
+                        <DhInput :model-value="containerCondition(item, unit).imoClass" label="Clase IMO" @update:model-value="setContainerConditionDetail(item, unit, 'imoClass', $event)" />
+                        <DhInput :model-value="containerCondition(item, unit).unNumber" label="Número UN" @update:model-value="setContainerConditionDetail(item, unit, 'unNumber', $event)" />
+                      </template>
+                      <DhInput v-if="containerCondition(item, unit).overweight === true" class="sm:col-span-2"
+                        :model-value="containerCondition(item, unit).overweightNotes" label="Requerimientos por sobrepeso"
+                        @update:model-value="setContainerConditionDetail(item, unit, 'overweightNotes', $event)" />
+                    </div>
+                  </DhCard>
+                </div>
               </div>
               <div v-if="form.equipment.length"
                 class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--dh-primary)]/20 bg-[rgb(var(--dh-primary-rgb)/0.05)] px-4 py-3">
@@ -2532,9 +2657,9 @@ onMounted(async () => {
                   <span v-for="(item, i) in form.equipment.filter(x => needsEquipment && x.equipmentType)" :key="i" class="rounded-lg border border-[var(--dh-primary)]/20 px-3 py-1.5 text-xs font-bold">{{ item.quantity }} × {{ item.equipmentType }}</span>
                 </div>
                 <div class="mt-4 flex flex-wrap gap-2">
-                  <DhBadge :variant="form.isImo ? 'warning' : 'neutral'">IMO: {{ conditionLabel(form.isImo) }}</DhBadge>
+                  <DhBadge :variant="aggregateCondition('isImo') ? 'warning' : 'neutral'">IMO: {{ conditionSummary('isImo') }}</DhBadge>
                   <DhBadge v-if="stackableApplicable" variant="neutral">Estibable: {{ conditionLabel(form.stackable) }}</DhBadge>
-                  <DhBadge :variant="form.overweight ? 'warning' : 'neutral'">Sobrepeso: {{ conditionLabel(form.overweight) }}</DhBadge>
+                  <DhBadge :variant="aggregateCondition('overweight') ? 'warning' : 'neutral'">Sobrepeso: {{ conditionSummary('overweight') }}</DhBadge>
                   <DhBadge v-if="['LCL','LTL'].includes(effectiveShipment)" variant="neutral">Consolidado: {{ form.consolidationReference || 'Por confirmar' }}</DhBadge>
                   <DhBadge v-if="isMaritime && form.portHandlingMode" variant="neutral">{{ form.portHandlingMode }}</DhBadge>
                   <DhBadge v-if="form.cargoNature" variant="neutral">{{ form.cargoNature }}</DhBadge>

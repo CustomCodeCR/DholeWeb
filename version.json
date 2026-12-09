@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.25.2",
-  "ecosystemVersion": "3.25.2",
-  "releaseId": "DH-20261208-QUO-BENTO-3252",
-  "releaseStatus": "candidate-staging-validation-pending",
-  "businessReleaseId": "DH-20261208-QUO-BENTO-3252"
+  "version": "3.26.0",
+  "ecosystemVersion": "3.26.0",
+  "releaseId": "DH-20261209-APERTURAS-CONTAINER-CONDITIONS-3260",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261209-APERTURAS-CONTAINER-CONDITIONS-3260"
 }
