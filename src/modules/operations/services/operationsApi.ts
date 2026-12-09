@@ -497,7 +497,7 @@ export const operationsApi = {
     `/api/operations/cases/${id}/origin/profile`),
   caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
     `/api/operations/cases/${id}/origin/progress`),
-  confirmOriginDeparture: (id: string, input: { expectedVersion: number; eventId: string; actualDepartureAtUtc: string; evidenceStorageFileId: string }) =>
+  confirmOriginDeparture: (id: string, input: { expectedVersion: number; eventId: string; actualDepartureAtUtc?: string; actualDepartureDate?: string; evidenceStorageFileId?: string | null }) =>
     request<{ statusCode: string; version: number; duplicate: boolean }>(`/api/operations/cases/${id}/origin/departure-confirmations`, 'POST', input),
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
