@@ -1,3 +1,7 @@
+## [3.25.1] - 2026-12-08
+
+- Documentación: muestra reglas transversales previstas de la API aunque no exista equipo activo asignado. Evita duplicar reglas y mantiene las actividades previstas sin acciones de escritura; no modifica asignación, estado ni permisos. Validación de staging pendiente.
+
 ## [3.25.0] - 2026-12-08 (candidate, incomplete)
 
 - Documentation Bento using shared DH cards, inherited shipment data, current-version status counts and one sticky checklist. Expand document catalog labels. Full review/version/release flow, DOC evidence rules, CI and staging remain pending. No production authorization.

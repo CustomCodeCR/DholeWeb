@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.25.0",
-  "ecosystemVersion": "3.25.0",
-  "releaseId": "DH-20261208-DOCUMENTATION-BENTO-3250",
-  "releaseStatus": "candidate-implementation-incomplete",
-  "businessReleaseId": "DH-20261208-DOCUMENTATION-BENTO-3250"
+  "version": "3.25.1",
+  "ecosystemVersion": "3.25.1",
+  "releaseId": "DH-20261208-DOCUMENTATION-VISIBILITY-3251",
+  "releaseStatus": "candidate-staging-validation-pending",
+  "businessReleaseId": "DH-20261208-DOCUMENTATION-VISIBILITY-3251"
 }

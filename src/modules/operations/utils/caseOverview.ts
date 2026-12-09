@@ -186,3 +186,22 @@ export function summaryRoutePoints(transport: string, route: {pol:string;poe:str
   ]
   return [{label:'POL · Salida',value:pol || 'Por confirmar'},{label:'POE · Entrada',value:poe || 'Por confirmar'},{label:'POD · Destino',value:pod || 'Por confirmar'}]
 }
+
+/** Transversal documentation reference comes from the case-authorized API, never from invented task IDs. */
+export function documentationReferencePlans(
+  plans: readonly { departmentCode: string; state: string; rules: readonly { code: string; title: string }[] }[],
+  registered: readonly { ruleCode: string | null }[],
+  teamPlans: readonly { stageId: string; teamId: string; code: string; title: string }[],
+) {
+  const result = [...teamPlans]
+  const seen = new Set([...registered.map(task => task.ruleCode), ...teamPlans.map(plan => plan.code)])
+  for (const plan of plans) {
+    if (plan.departmentCode !== 'DOCUMENTACION' || ['NOT_APPLICABLE','HISTORICAL'].includes(plan.state)) continue
+    for (const rule of plan.rules) {
+      if (seen.has(rule.code)) continue
+      seen.add(rule.code)
+      result.push({stageId:'documentation-reference',teamId:'',code:rule.code,title:rule.title})
+    }
+  }
+  return result
+}
