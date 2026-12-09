@@ -58,7 +58,7 @@ test('SRM does not request or render shipment modes and retains historical metad
   assert.match(view, /if \(!countryIds\.value\.length\)/)
 })
 
-test('SRM categorizes each logistics service precisely without retaining generic transport as a selectable type', () => {
+test('SRM categorizes each logistics service and exposes the explicit terrestrial carrier category', () => {
   const expected = [
     ['agent', 'Agente'],
     ['coloader', 'Coloader'],
@@ -69,6 +69,7 @@ test('SRM categorizes each logistics service precisely without retaining generic
     ['international-air', 'Transporte Internacional Aéreo'],
     ['international-maritime', 'Transporte Internacional Marítimo'],
     ['international-land', 'Transporte Internacional Terrestre'],
+    ['road-transport', 'Transportista terrestre'],
     ['fiscal-warehouse', 'Almacén Fiscal'],
     ['general-warehouse', 'Almacén General'],
     ['lawyer', 'Abogado'],
@@ -81,6 +82,9 @@ test('SRM categorizes each logistics service precisely without retaining generic
   const values = [...categoryList.matchAll(/\{ value: '([^']+)', label: '([^']+)' \}/g)]
     .map((match) => [match[1], match[2]])
   assert.deepEqual(values, expected)
+  assert.ok(!values.some(([slug]) => slug === 'transport' || slug === 'road'))
+  assert.match(view, /transportista: 'road-transport'/)
+  assert.match(view, /'road-legacy': 'road-transport'/)
   assert.doesNotMatch(view, /customSupplierType|__custom__/)
   assert.match(view, /normalizeSupplierCategory/)
   assert.match(view, /legacySupplierTypes/)
