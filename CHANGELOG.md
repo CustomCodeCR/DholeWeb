@@ -1,3 +1,7 @@
+## [3.28.10] - 2026-12-09
+
+- PATCH: ocultar POD en rutas terrestres/aéreas, preservar destino histórico, ocultar prefijos técnicos de checklist y heredar descripción de Aperturas al único furgón FTL cuando falta. En múltiples furgones mostrar descripción general de referencia sin copiarla a cada unidad. Mantener reglas, permisos, persistencia y realtime. Web/System 3.28.9 → 3.28.10; CI y staging pendientes; producción no autorizada.
+
 ## [3.28.9] - 2026-12-09
 
 - PATCH: eliminar duplicación de PO/factura y peso en Origen FTL; calcular y persistir total desde furgones completos en KG, conservar datos históricos y evitar tarjetas redundantes de perfil/documentos. Web/System 3.28.8 → 3.28.9; 19 componentes sin cambio. CI y staging pendientes; producción no autorizada.
