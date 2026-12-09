@@ -1,3 +1,7 @@
+## [3.28.4] - 2026-12-09
+
+- PATCH: versión coordinada de reconciliación de prealerta y traspaso marítimo; no requiere entrega SMTP en staging. Conserva componentes DH. CI y staging pendientes.
+
 ## [3.28.3] - 2026-12-09
 
 - PATCH: versión coordinada para prealertas de zarpe por Sistema y correo; conserva el centro de notificaciones DH y los canales de entrega existentes. CI y staging pendientes.
