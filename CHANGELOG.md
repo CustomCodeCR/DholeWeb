@@ -1,3 +1,7 @@
+## [3.29.6] - 2026-12-09
+
+- PATCH DH-20261209-PANAMA-SINGLE-TEAM-3296: Panamá único equipo oficial; cola Origen Panamá histórica fuera del catálogo oficial, sin cambiar IDs ni accesos de expedientes activos. Listado recibe etapa vigente y equipo real desde Operations 0.74.3; Auth 2.4.2 sincroniza permisos. CI/staging pendientes.
+
 ## [3.29.5] - 2026-12-09
 
 - PATCH DH-20261209-ORGANIGRAM-TEAM-CATALOG-3295: directorio de equipos agrupado por organigrama; colas internas por etapa y país conservan IDs, membresías, permisos, auditoría y realtime. Equipos fuera del organigrama en revisión, excluidos de indicadores oficiales. Operations 0.74.2; CI/staging pendientes.
