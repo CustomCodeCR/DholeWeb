@@ -1,3 +1,7 @@
+## [3.28.9] - 2026-12-09
+
+- PATCH: eliminar duplicación de PO/factura y peso en Origen FTL; calcular y persistir total desde furgones completos en KG, conservar datos históricos y evitar tarjetas redundantes de perfil/documentos. Web/System 3.28.8 → 3.28.9; 19 componentes sin cambio. CI y staging pendientes; producción no autorizada.
+
 ## [3.28.8] - 2026-12-09
 
 - PATCH: refrescar navieras de Config al abrir costos y ante invalidaciones realtime, evitando reutilizar snapshots del navegador y carreras entre cargas; conserva componentes DH, IDs y snapshots históricos. CI/staging pendientes.
