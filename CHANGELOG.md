@@ -1,6 +1,10 @@
-## [3.26.2] - 2026-12-09
+## [3.26.3] - 2026-12-09
 
 - PATCH: edición individual de todas las alternativas de una MultiQUO por su ID persistido; guardar y continuar a otra opción desde pantalla 8, sin selección comercial ni pérdida del borrador. Reutiliza DhButton y PUT existente. CI y staging pendientes.
+
+## [3.26.2] - 2026-12-09
+
+- FCL: checklist automático según evidencia persistida, estado operativo visible al inicio, Bento sin estirar tarjetas y cutoffs con DhInput datetime-local y DhSelect de zona UTC, conservando contratos y offsets. CI y staging pendientes.
 
 ## [3.26.1] - 2026-12-09
 
