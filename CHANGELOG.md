@@ -1,3 +1,7 @@
+## [3.28.4] - 2026-12-09
+
+- PATCH: una sola matriz visual de Origen para FCL/LCL/FTL/LTL/aéreo/USA, estado operativo arriba, tarjetas de ancho completo, peso integrado en mercancía y tabla DH paginada para equipos FCL/FTL. Conserva la prealerta dual 3.28.3 y las reglas operativas. CI y staging pendientes.
+
 ## [3.28.3] - 2026-12-09
 
 - PATCH: versión coordinada para prealertas de zarpe por Sistema y correo; conserva el centro de notificaciones DH y los canales de entrega existentes. CI y staging pendientes.
