@@ -1,3 +1,7 @@
+## [3.25.0] - 2026-12-08 (candidate, incomplete)
+
+- Documentation Bento using shared DH cards, inherited shipment data, current-version status counts and one sticky checklist. Expand document catalog labels. Full review/version/release flow, DOC evidence rules, CI and staging remain pending. No production authorization.
+
 ## [3.24.0] - 2026-12-08
 
 - Coordinación de Origen Aéreo y checklist AER: corrige reinicio de catálogos de aerolínea y aeropuerto de conexión, y sincroniza SemVer.
