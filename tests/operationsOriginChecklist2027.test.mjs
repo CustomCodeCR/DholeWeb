@@ -124,7 +124,7 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
 
 test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
   assert.match(view, /const originBento = computed\(\(\) => originMaritimeBento.value \|\| originFtlBento.value \|\| originLtlBento.value \|\| originAirBento.value\)/)
-  assert.match(view, /v-if="originMaritimeBento" :title="originFclBento \? 'Preparación y booking' : 'Booking y Shipping Order'"/)
+  assert.match(view, /v-if="originMaritimeBento" :title="originFclBento \? 'Preparación y booking' : 'Preparación y booking LCL'"/)
   assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
 
@@ -165,5 +165,5 @@ test('FCL exposes date-only departure and automatic handoff', () => {
   assert.match(view, /Transferencia automática a Tránsito/)
   assert.match(view, /ORIGIN_2027_PREALERT/)
   assert.match(view, /ORIGIN_2027_HANDOVER/)
-  assert.match(view, /!originFclBento && originEditing/)
+  assert.match(view, /!originMaritimeBento && originEditing/)
 })
