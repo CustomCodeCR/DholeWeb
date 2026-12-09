@@ -28,7 +28,7 @@ test('stackable is captured in new and existing openings with explicit unknown s
   assert.match(opening, /v-if="stackableApplicable"[^\n]*Estibable/)
   assert.match(opening, /stackable: stackableApplicable\.value \? form\.value\.stackable : null/)
   assert.ok(opening.includes("stackable: null as boolean | null"))
-  assert.match(opening, /toggleCondition\(form\.stackable\)/)
+  assert.match(opening, /form\.stackable = option\.value/)
   assert.match(detail, /key: 'stackable'/)
   assert.match(presentation, /data\[key\] === true \? 'Sí' : data\[key\] === false \? 'No' : ''/)
 })
