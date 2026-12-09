@@ -157,7 +157,13 @@ async function loadFirstAvailable(slugs: string[]): Promise<PricingCatalogItem[]
 
 async function loadAll(force = false) {
   if (loaded.value && !force) return
-  if (activeLoad && !force) return activeLoad
+  if (activeLoad) {
+    if (!force) return activeLoad
+    // A realtime invalidation or drawer open during an in-flight load must refresh
+    // after that load, not allow its older snapshot to overwrite the latest rows.
+    await activeLoad
+    return loadAll(true)
+  }
 
   loading.value = true
   activeLoad = (async () => {
@@ -427,7 +433,7 @@ function findBestMatch(
   return best?.item
 }
 
-export function usePricingCatalogs() {
+export function usePricingCatalogs(refreshOnLoad = false) {
   installCatalogRefresh()
   function resolveRateLabels(rate: RateDto): RateDto {
     const label = (
@@ -554,7 +560,7 @@ export function usePricingCatalogs() {
     profileOptions: computed(() => options(importProfiles.value)),
     incotermOptions: computed(() => options(incoterms.value)),
     serviceOptions: computed(() => options(services.value)),
-    loadAll,
+    loadAll: (force = refreshOnLoad) => loadAll(force),
     findById,
     findByCode,
     findBestMatch,

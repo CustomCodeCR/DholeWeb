@@ -1,3 +1,7 @@
+## [3.28.8] - 2026-12-09
+
+- PATCH: refrescar navieras de Config al abrir costos y ante invalidaciones realtime, evitando reutilizar snapshots del navegador y carreras entre cargas; conserva componentes DH, IDs y snapshots históricos. CI/staging pendientes.
+
 ## [3.28.7] - 2026-12-09
 
 - PATCH: sincronizar la versión del ecosistema con la corrección de asignación FTL/LTL de Operations 0.73.5. Sin cambios visuales; CI y staging pendientes.
