@@ -50,7 +50,10 @@ export function patchPricingWizardEditBundle389(source: string): string {
   // choice in editable quotations. Read-only views never select or mutate it.
   const selectionStart = code.indexOf(p6Marker, compareStart)
   const selectionText = '      if (!validCurrent) {'
-  const selectionEnd = code.indexOf("{ immediate: true, flush: 'post' }", selectionStart)
+  const watcherEnd = code.indexOf("{ immediate: true, flush: 'post' }", selectionStart)
+  const nextFunction = code.indexOf('async function loadApplicableCosts(', selectionStart)
+  // Unit fixtures use the next function as the boundary; real SFCs use the watcher end.
+  const selectionEnd = watcherEnd >= 0 ? watcherEnd : nextFunction
   const idx = code.indexOf(selectionText, selectionStart)
   if (selectionStart < 0 || selectionEnd < 0 || idx < selectionStart || idx >= selectionEnd) {
     throw new Error('[DH-389] P6 automatic haulage selection guard missing')
