@@ -3429,12 +3429,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     </DhDataTable>
                     <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                   </template>
-                  <template v-if="!originFclBento"><div v-for="row in originContainerPageRows" :key="row.id" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                  <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
                     <p class="text-sm font-semibold">Equipo {{ row.index + 1 }} · {{ originEquipmentTypes?.[row.index] || 'Sin tipo conciliado' }}</p>
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :label="originFtlProfile ? 'Referencia del furgón' : 'Número de contenedor'" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.originDetailsDraft.equipment[row.index]!.length" />
-                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.sealNumber" label="Número de marchamo" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.originDetailsDraft.equipment[row.index]!.length" />
-                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.originDetailsDraft.equipment[row.index]!.length" />
+                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :label="originFtlProfile ? 'Referencia del furgón' : 'Número de contenedor'" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
+                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.sealNumber" label="Número de marchamo" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
+                      <DhInput v-if="!originFtlBento" v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" label="Fecha de equipo cargado" type="date" :disabled="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" />
                       <template v-if="originFtlProfile">
                         <DhInput :model-value="originDetailsDraft.equipment[row.index]!.vehiclePlate ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.vehiclePlate = String($event ?? '')" label="Placa del vehículo" />
                         <DhInput :model-value="originDetailsDraft.equipment[row.index]!.weightValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.weightValue = String($event ?? '')" label="Peso real" type="number" :min="0" step="any" />
@@ -3526,7 +3526,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template></DhDataTable>
                   <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                 </template>
-                <template v-if="!originFclBento"><div v-for="row in originContainerPageRows" :key="row.id" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
+                <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ row.index + 1 }} · {{ originEquipmentTypes?.[row.index] || 'Equipo' }}</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.containerNumber || 'Pendiente' }}</p></div>
                   <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Marchamo</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.sealNumber || 'Pendiente' }}</p></div>
                   <div v-if="!originFtlBento"><p class="text-xs text-[var(--dh-text-muted)]">Fecha de cargue</p><p class="text-sm font-semibold">{{ originDetailsDraft.equipment[row.index]!.equipmentLoadedDate || 'Pendiente' }}</p></div>
