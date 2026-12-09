@@ -1,3 +1,7 @@
+## [3.8.3] - 2026-12-09
+
+- PATCH: edición individual MultiQUO y guardado verificado antes de pasar a otra alternativa. Backport selectivo del candidato develop 3.26.4; sin cambios de Operations ni REST/SignalR. CI y staging pendientes.
+
 ## [3.8.2] - 2026-12-09
 
 - PATCH: selective backport of multi-option Merchant/Carrier from develop candidate 3.26.1; preserve independent transport charges, automatic selection and user choice. CI and staging validation required before promotion. No unrelated Operations changes.

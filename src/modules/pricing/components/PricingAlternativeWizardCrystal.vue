@@ -5119,6 +5119,32 @@ async function hydrateExistingRate() {
   }
 }
 
+const nextSavedAlternativeId = ref<string | null>(null)
+
+function canEditSavedAlternative(rateId: string) {
+  const group = savedQuoteGroup.value
+  return Boolean(canUpdateRateStatus.value && group?.alternatives.some(option => option.rateId === rateId)
+    && (!group.selectedRateId || group.selectedRateId === rateId)
+    && !props.modificationRequestId && !props.rateRequestId && !props.sellerEditRequestId
+    && !sellerModificationSourceActive.value)
+}
+
+async function editSavedAlternative(rateId: string) {
+  if (!canEditSavedAlternative(rateId) || saving.value || saveButtonWorking.value || uploadingFinalBackups.value) return
+  if (props.viewOnly) {
+    await router.push({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'edit' } })
+    return
+  }
+  if (rateId === editingRate.value?.id || step.value !== 8 || pendingModificationDelivery.value) return
+  // Never discard an unsaved draft when changing the active alternative.
+  nextSavedAlternativeId.value = rateId
+  try {
+    await handleSaveRateClick()
+  } finally {
+    nextSavedAlternativeId.value = null
+  }
+}
+
 function editCurrentRate() {
   if (!editingRate.value) return
   router.replace({ name: 'pricing-rate-wizard', params: { rateId: editingRate.value.id }, query: { mode: 'edit' } })
@@ -6676,6 +6702,12 @@ async function saveRate() {
       })
       return
     }
+    // Only switch after the existing update and persisted-detail verification succeeded.
+    const nextAlternative = nextSavedAlternativeId.value
+    if (nextAlternative && nextAlternative !== rateId && canEditSavedAlternative(nextAlternative)) {
+      await router.replace({ name: 'pricing-rate-wizard', params: { rateId: nextAlternative }, query: { mode: 'edit' } })
+      return
+    }
     // An edited quotation is a new revision awaiting explicit delivery; show it immediately.
     await router.replace({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })
     return
@@ -7132,23 +7164,32 @@ onMounted(async () => {
       </div>
       <div v-if="savedQuoteGroup && savedQuoteGroup.alternatives.length > 1" class="mt-4 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p class="text-sm font-black">Cotización {{ savedQuoteGroup.parentQuoteNumber }} · {{ finalizedSavedGroup ? 'Opción elegida: ' + (primarySavedGroupAlternative?.suffix || '—') : 'Seleccione una de las opciones' }}</p>
+          <p class="text-sm font-black">Cotización {{ savedQuoteGroup.parentQuoteNumber }} · {{ finalizedSavedGroup ? 'Opción elegida: ' + (primarySavedGroupAlternative?.suffix || '—') : viewOnly ? 'Seleccione una de las opciones' : 'Edición de alternativas' }}</p>
           <span class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ savedQuoteGroup.alternatives.length }} opciones FCL</span>
         </div>
+        <p v-if="!viewOnly && !finalizedSavedGroup" class="mb-3 text-xs text-[var(--dh-text-muted)]">Cada opción conserva sus propios cargos. Complete la pantalla 8 para guardar la opción actual y editar otra sin perder cambios.</p>
         <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           <div v-for="option in savedQuoteGroup.alternatives" :key="option.rateId"
             class="min-w-0 rounded-xl border border-[var(--dh-border)] p-3 text-left text-xs"
-            :class="option.rateId === primarySavedGroupAlternative?.rateId ? 'border-[var(--dh-primary)] bg-[var(--dh-card)]' : 'bg-[var(--dh-input)]'">
+            :class="option.rateId === editingRate.id ? 'border-[var(--dh-primary)] bg-[var(--dh-card)]' : 'bg-[var(--dh-input)]'">
             <button type="button" class="block w-full text-left hover:text-[var(--dh-primary)] disabled:cursor-default disabled:opacity-75"
-              :disabled="finalizedSavedGroup && option.rateId !== savedQuoteGroup?.selectedRateId"
+              :disabled="!viewOnly || (finalizedSavedGroup && option.rateId !== savedQuoteGroup?.selectedRateId)"
               @click="router.push({ name: 'pricing-rate-wizard', params: { rateId: option.rateId }, query: { mode: 'view' } })">
               <strong class="block truncate text-[var(--dh-text)]">{{ option.quoteNumber }}</strong>
               <span class="mt-1 block truncate text-[var(--dh-text-muted)]">{{ option.poeName }} → {{ option.podName || 'POD pendiente' }}</span>
               <span class="mt-1 block truncate">{{ option.carrierName }} · {{ option.haulageMode }}</span>
             </button>
+            <div v-if="canEditSavedAlternative(option.rateId)" class="mt-2 flex flex-wrap items-center gap-2">
+              <span v-if="!viewOnly && option.rateId === editingRate.id" class="font-bold text-[var(--dh-primary)]">Editando esta opción</span>
+              <DhButton v-else size="sm" variant="secondary"
+                :disabled="saving || saveButtonWorking || uploadingFinalBackups || (!viewOnly && (step !== 8 || pendingModificationDelivery))"
+                @click="editSavedAlternative(option.rateId)">
+                {{ viewOnly ? 'Editar opción ' : 'Guardar y editar opción ' }}{{ option.suffix }}
+              </DhButton>
+            </div>
             <span v-if="option.status === 'Selected'" class="mt-2 block text-xs font-bold text-[var(--dh-primary)]">Sub-QUO principal seleccionada</span>
             <span v-else-if="finalizedSavedGroup" class="mt-2 block text-xs font-semibold text-[var(--dh-text-muted)]">No seleccionada · Alternativa del mismo grupo</span>
-            <button v-else-if="authStore.hasScope('pricing.rate.update')" type="button"
+            <button v-else-if="viewOnly && authStore.hasScope('pricing.rate.update')" type="button"
               class="mt-2 rounded-lg border border-[var(--dh-border)] px-2 py-1.5 font-bold hover:border-[var(--dh-primary)]"
               @click="selectCommercialGroupAlternative(option.rateId)">
               Elegir como QUO definitiva
