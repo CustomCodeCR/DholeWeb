@@ -112,11 +112,10 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('whs', 'WHS operativo', 'catalog'), f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso', 'date'),
       f('warehouseEntryDate', 'Fecha real de ingreso', 'date'), f('warehouseEntryNumber', 'Número de ingreso WHS'),
       f('warehouseReceiptReference', 'Referencia warehouse receipt'), f('warehouseReceivedPackageCount', 'Bultos recibidos en WHS', 'number'),
-      f('warehouseReceptionNotes', 'Diferencias / incidencia de recepción'), f('cargoValue', 'Valor de la carga', 'number'), f('cargoValueCurrency', 'Moneda del valor', 'currency'),
+      f('warehouseReceptionNotes', 'Diferencias / incidencia de recepción'),
     ] },
     { title: 'Carga recibida y condiciones', fields: [
       f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
-      f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number'),
       f('cargoDescription', 'Descripción de carga'), f('stackable', 'Estibable', 'flag'), f('overweight', 'Sobrepeso', 'flag'),
       f('imo', 'Carga IMO', 'flag'), f('imoClass', 'Clase IMO'), f('unNumber', 'Número UN (4 dígitos)'),
     ] },
@@ -333,4 +332,18 @@ export function originCutoffLocal(value: string): string {
 export function originCutoffValue(previous: string, local: string): string {
   if (!local) return ''
   return local === originCutoffLocal(previous) ? previous : local + '-06:00'
+}
+
+/** Estimates never replace case-specific facts. */
+export function originLclPricingDefaults(row: { booking?: string | null; etd?: string | null; carrierId?: string | null } | undefined, current: { bookingNumber: string; etd: string; carrier: string }, activeCarrierIds: string[]) {
+  const date = String(row?.etd ?? '').slice(0,10)
+  return { bookingNumber: current.bookingNumber || row?.booking?.trim() || '', etd: current.etd || (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''), carrier: current.carrier || (row?.carrierId && activeCarrierIds.includes(row.carrierId) ? row.carrierId : '') }
+}
+export function originLclPricingDimensions(lines: unknown) {
+  if (!Array.isArray(lines)) return []
+  return lines.flatMap(line => {
+    if (!line || typeof line !== 'object') return []
+    const lengthCm = Number(line.lengthCm), widthCm = Number(line.widthCm), heightCm = Number(line.heightCm)
+    return [lengthCm,widthCm,heightCm].every(n => Number.isFinite(n) && n > 0) ? [{lengthCm,widthCm,heightCm}] : []
+  })
 }

@@ -161,3 +161,13 @@ test('FCL cutoff displays Costa Rica clock and round-trips foreign instants with
   assert.equal(originCutoffValue(original, '2026-12-10T01:00'), '2026-12-10T01:00-06:00')
   assert.equal(originCutoffValue(original, ''), '')
 })
+
+test('LCL inherits Pricing defaults without dimensions or replacing case facts', async () => {
+  const { originLclPricingDefaults, originLclPricingDimensions } = await import('../src/modules/operations/utils/originOperationalFields.ts')
+  for (const key of ['cargoLengthCm','cargoWidthCm','cargoHeightCm','cargoValue','cargoValueCurrency']) assert.ok(!fields('LCL').some(f => f.key === key), key)
+  const row = {booking:'B-1',etd:'2026-12-10',carrierId:'carrier-1'}
+  assert.deepEqual(originLclPricingDefaults(row,{bookingNumber:'',etd:'',carrier:''},['carrier-1']),{bookingNumber:'B-1',etd:'2026-12-10',carrier:'carrier-1'})
+  assert.deepEqual(originLclPricingDefaults(row,{bookingNumber:'B-2',etd:'2026-12-11',carrier:'carrier-2'},[]),{bookingNumber:'B-2',etd:'2026-12-11',carrier:'carrier-2'})
+  assert.deepEqual(originLclPricingDimensions([{lengthCm:100,widthCm:80,heightCm:90},{lengthCm:0,widthCm:1,heightCm:1}]),[{lengthCm:100,widthCm:80,heightCm:90}])
+  assert.deepEqual(originLclPricingDimensions(null),[])
+})

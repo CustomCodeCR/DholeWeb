@@ -1,3 +1,7 @@
+## [3.28.0] - 2026-12-09
+
+- Origen LCL: referencias del consolidado de Pricing, dimensiones solo heredadas, tarjetas DH ordenadas, peso y volumen juntos, fecha real de zarpe y checklist automático marítimo. CI y staging pendientes.
+
 ## [3.27.1] - 2026-12-09
 
 - FCL: distingue zarpe confirmado de transferencia efectiva y refleja la etapa Tránsito mientras espera asignación; recuperación del checklist con el backend. CI y staging pendientes.
