@@ -30,7 +30,7 @@ import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans } from '../utils/caseOverview'
 import { checklistPhaseGroups } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -265,8 +265,15 @@ const departmentChecklistFilter = ref<'ALL' | 'PENDING' | 'COMPLETED' | 'PLANNED
 const departmentChecklistPages = ref<Record<string, number>>({})
 const departmentChecklistSizes = ref<Record<string, number>>({})
 const departmentChecklistExpanded = ref<Record<string, boolean>>({})
-const departmentChecklistPlanned = computed(() => (collaboration.value?.caseId === caseId.value ? collaboration.value.teamChecklistPlans || [] : [])
-  .filter(plan => plan.teamId === checklistTeam.value?.id && checklistStageIds.value.has(plan.stageId)))
+const departmentChecklistPlanned = computed(() => {
+  const snapshot = collaboration.value?.caseId === caseId.value ? collaboration.value : null
+  if (!snapshot) return []
+  const teamPlans = (snapshot.teamChecklistPlans || [])
+    .filter(plan => plan.teamId === checklistTeam.value?.id && checklistStageIds.value.has(plan.stageId))
+  return selectedTab.value === 'DOCUMENTACION'
+    ? documentationReferencePlans(snapshot.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
+    : teamPlans
+})
 const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
 const departmentChecklistFilters = computed(() => [
   { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
@@ -301,6 +308,8 @@ function selectDepartmentChecklistFilter(value: string | null) {
   if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') departmentChecklistFilter.value = value
 }
 const departmentChecklistPlanMessage = computed(() => {
+  if (selectedTab.value === 'DOCUMENTACION' && !checklistTeam.value && departmentChecklistPlanned.value.length)
+    return 'Plan documental transversal · actividades previstas. La ejecución requiere asignación y permisos del equipo de Documentación.'
   if (!checklistTeam.value) return 'No hay un equipo asignado y autorizado para consultar este checklist.'
   if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
   return 'No hay actividades configuradas o registradas para este equipo.'

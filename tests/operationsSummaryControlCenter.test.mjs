@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, summaryRoutePoints } from '../src/modules/operations/utils/caseOverview.ts'
+import { summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentState, summaryTaskIdentity, nextSummaryMilestone, summaryGroupCode, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, summaryRoutePoints, documentationReferencePlans } from '../src/modules/operations/utils/caseOverview.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('missing measurements are not zero and units are displayed together', () => {
   assert.equal(summaryMeasure('', 'KG'), '')
@@ -205,4 +205,21 @@ test('active stage scope excludes future, historical and other-department tasks 
   assert.deepEqual(assignedChecklistTeams(stages,[team],'RESUMEN','a','open'),[team])
   const rows = stages.map(s=>({id:s.id,caseStageId:s.id,ownerTeamId:'a',ruleCode:s.id,status:'PENDING',completedAtUtc:null}))
   assert.deepEqual(scopedChecklistTasks(rows,stages,team,new Set(['open'])).map(t=>t.id),['open'])
+})
+
+
+test('documentation reference is visible without assignment and does not fabricate task progress or duplicate rules', () => {
+  const rule = (code) => ({code,title:code})
+  const doc = {departmentCode:'DOCUMENTACION',state:'WAITING_ASSIGNMENT',rules:[rule('DOC_2027_DIGITAL_FILE'),rule('DOC_2027_DRAFT_REVIEW'),rule('DOC_2027_STATUS')]}
+  const origin = {departmentCode:'COORDINACION_ORIGEN',state:'PLANNED',rules:[rule('ORIGIN_2027_TEST')]}
+  const plans = documentationReferencePlans([doc,origin],[],[])
+  assert.equal(plans.length,3)
+  assert.ok(plans.every(p => p.stageId === 'documentation-reference' && p.teamId === ''))
+  const team = {stageId:'stage',teamId:'team',...rule('DOC_2027_DRAFT_REVIEW')}
+  assert.deepEqual(documentationReferencePlans([doc],[{ruleCode:'DOC_2027_DIGITAL_FILE'}],[team]).map(p=>p.code),['DOC_2027_DRAFT_REVIEW','DOC_2027_STATUS'])
+  assert.deepEqual(documentationReferencePlans([{...doc,state:'HISTORICAL'}],[],[]),[])
+  assert.deepEqual(documentationReferencePlans([{...doc,state:'NOT_APPLICABLE'}],[],[]),[])
+  const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(view,/documentationReferencePlans\(snapshot.checklistPlans/)
+  assert.match(view,/task: null, planned: true as const/)
 })
