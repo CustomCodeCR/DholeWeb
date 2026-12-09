@@ -36,3 +36,8 @@ export function checklistPhaseGroups<T extends { code: string | null }>(departme
     return { key: phase.key, title: phase.title, rows: [...buckets.get(phase.key)!].sort((a,b) => rank(a) - rank(b)) }
   }).filter(phase => phase.rows.length > 0)
 }
+
+/** Remove display-only numbering, keeping rule codes and task identity intact. */
+export function checklistDisplayTitle(title: string): string {
+  return title.replace(/^\s*[A-Z]{2,12}-\d{1,4}\s*[·:–—-]\s*/u, '').trim() || title
+}
