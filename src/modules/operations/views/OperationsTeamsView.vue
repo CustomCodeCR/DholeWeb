@@ -80,7 +80,7 @@ function organizationKey(team: OperationsTeam): OrganizationKey {
       case 'Origen · LCL y Aéreo internacional': return 'lclAir'
       case 'Origen · Centroamérica': return 'regional'
       case 'Origen · Costa Rica': return 'costaRica'
-      case 'Origen · Panamá': return 'panama'
+      case 'Origen · Panamá': return 'legacy'
       case 'Origen · Tránsito': return 'transit'
       default: return 'legacy'
     }
