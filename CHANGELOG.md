@@ -1,3 +1,7 @@
+## [3.26.0] - 2026-12-09
+
+- Aperturas: medidas opcionales, selección directa de condiciones Sí/No/Por confirmar, IMO y sobrepeso independientes por unidad FCL y resumen actualizado con los componentes DH existentes. Mantiene autosave, comprobación REST y SignalR existentes. CI y staging pendientes; producción no autorizada.
+
 ## [3.25.2] - 2026-12-08
 
 - QUO de Operations: Bento responsive mediante DhCard, datos comerciales agrupados, semáforo visible al inicio, tablas DH de comparación y costos a ancho completo, condiciones en tres columnas. Mantiene acciones, snapshot, REST, permisos de costos y SignalR; totales protegidos por operations.cost.read. Web y System 3.25.1 → 3.25.2. CI y staging pendientes; producción no autorizada.

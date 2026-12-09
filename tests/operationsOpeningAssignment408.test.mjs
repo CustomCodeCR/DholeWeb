@@ -25,10 +25,10 @@ test('Aperturas does not collect weight or per-container weight', () => {
   assert.match(opening, /editingId\.value && item\.weightKg != null/)
 })
 test('stackable is captured in new and existing openings with explicit unknown state', () => {
-  assert.match(opening, /v-if="stackableApplicable"[^\n]*Estibable/)
+  assert.match(opening, /v-if="stackableApplicable"[\s\S]{0,200}Estibable/)
   assert.match(opening, /stackable: stackableApplicable\.value \? form\.value\.stackable : null/)
   assert.ok(opening.includes("stackable: null as boolean | null"))
-  assert.match(opening, /toggleCondition\(form\.stackable\)/)
+  assert.match(opening, /form\.stackable = option\.value/)
   assert.match(detail, /key: 'stackable'/)
   assert.match(presentation, /data\[key\] === true \? 'Sí' : data\[key\] === false \? 'No' : ''/)
 })

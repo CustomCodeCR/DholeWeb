@@ -30,9 +30,9 @@ test('cargo uses the Pricing CABYS endpoint and exclusive destination handling',
   assert.match(view, /CABYS seleccionado/)
   assert.match(view, /toggleHandling\('Redestino'\)/)
   assert.match(view, /toggleHandling\('Anticipado'\)/)
-  assert.match(view, /form\.isImo = toggleCondition\(form\.isImo\)/)
-  assert.match(view, /form\.stackable = toggleCondition\(form\.stackable\)/)
-  assert.match(view, /form\.overweight = toggleCondition\(form\.overweight\)/)
+  assert.match(view, /form\[field\.key\] = option\.value/)
+  assert.match(view, /form\.stackable = option\.value/)
+  assert.match(view, /setContainerCondition\(item, unit, field\.key, option\.value\)/)
 })
 
 test('attachments are saved in Storage and referenced by openingData for drafts', () => {

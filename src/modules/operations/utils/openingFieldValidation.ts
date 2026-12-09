@@ -21,7 +21,7 @@ const fields: Record<string, string> = {
   operationDirection: 'Sentido de operación', pol: 'POL / origen', poe: 'POE / entrada',
   pod: 'POD / destino final', polTerminalType: 'Terminal de origen',
   poeTerminalType: 'Terminal de entrada', podTerminalType: 'Terminal de destino',
-  incoterm: 'Incoterm', equipment: 'Tipo y cantidad de equipo', cargoDescription: 'Descripción de carga',
+  incoterm: 'Incoterm', equipment: 'Tipo y cantidad de equipo', equipmentConditions: 'Condiciones por contenedor', cargoDescription: 'Descripción de carga',
   estimatedWeight: 'Peso estimado', actualWeight: 'Peso real', actualWeightInput: 'Restricción de peso real',
   dimensions: 'Dimensiones', volume: 'Volumen', deliveryLocations: 'Puntos de entrega',
   destinationAddress: 'Dirección de entrega', portHandlingMode: 'Operación portuaria',
