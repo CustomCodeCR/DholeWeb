@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.28.6",
-  "ecosystemVersion": "3.28.6",
-  "releaseId": "DH-20261209-APERTURE-HISTORY-3286",
+  "version": "3.28.7",
+  "ecosystemVersion": "3.28.7",
+  "releaseId": "DH-20261209-LAND-ORIGIN-ASSIGNMENT-3287",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-APERTURE-HISTORY-3286"
+  "businessReleaseId": "DH-20261209-LAND-ORIGIN-ASSIGNMENT-3287"
 }

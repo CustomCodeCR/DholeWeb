@@ -1,3 +1,7 @@
+## [3.28.7] - 2026-12-09
+
+- PATCH: sincronizar la versión del ecosistema con la corrección de asignación FTL/LTL de Operations 0.73.5. Sin cambios visuales; CI y staging pendientes.
+
 ## [3.28.6] - 2026-12-09
 
 - PATCH: mostrar Apertura manual finalizada con envío directo a Origen como Completada en progreso y tarjeta de validación, según estado y fecha persistidos. Conservar etapas realmente omitidas, permisos y contratos existentes. Regresión añadida; CI y staging pendientes.
