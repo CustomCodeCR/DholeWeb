@@ -203,7 +203,7 @@ test('Multi-POE: each Screen 6 optional snapshot is restored independently in Sc
   assert.equal(state.dholeHaulageOptionsByContext.value[second]?.[0]?.id, caldera.id)
   assert.equal(state.dholeHaulageOptionsByContext.value[first]?.[0]?.id, merchant.id)
   state.costs.value = []
-  const block = between('const dholeHaulageContextCosts = computed(() => {', '\\n\\n// The imported Maersk/MSC')
+  const block = between('const dholeHaulageContextCosts = computed(() => {', '\n\n// The imported Maersk/MSC')
   const env = {
     currentCostContextKey: () => state.context,
     applicableConfiguredCosts: () => [],
