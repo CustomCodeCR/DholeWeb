@@ -489,6 +489,15 @@ function patchWizard(source: string) {
   if (syncStart < 0 || syncEnd < 0) throw new Error('[haulage screen6] Missing optional sync helper.')
   const syncBlock = `function syncHaulageOptionalLines() {
   if (props.viewOnly && props.rateId) return
+  // A restored multi-option route may have lost both flags before P7.
+  // Recover only a validated route's recommendation, never override a manual choice.
+  if (!props.viewOnly && !props.rateId && step.value === 7 && multiCarrierSelectionMode.value
+    && !form.merchantHaulage && !form.carrierHaulage
+    && dholeHaulageOptionsByContext.value[currentCostContextKey()]?.length) {
+    const mode = dholeHaulageRecommended.value
+    form.merchantHaulage = mode === 'merchant'
+    form.carrierHaulage = mode === 'carrier'
+  }
 
   rateLines.value.forEach((line) => {
     if (isPanamaOverweightSupplement(line)) return
