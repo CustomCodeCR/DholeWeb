@@ -1,3 +1,7 @@
+## [3.28.6] - 2026-12-09
+
+- PATCH: mostrar Apertura manual finalizada con envío directo a Origen como Completada en progreso y tarjeta de validación, según estado y fecha persistidos. Conservar etapas realmente omitidas, permisos y contratos existentes. Regresión añadida; CI y staging pendientes.
+
 ## [3.28.5] - 2026-12-09
 
 - PATCH: distribución visual DH unificada para Origen FCL/LCL/FTL/LTL/aéreo/USA, con estado operativo arriba, tarjetas de ancho completo, peso integrado y equipos paginados; conserva prealertas y transferencia de 3.28.4. Pruebas de regresión adaptadas a la estructura compartida. CI y staging pendientes.

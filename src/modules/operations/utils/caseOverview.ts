@@ -90,7 +90,7 @@ export function collaborationTaskTeam<T extends {id:string;stageIds:readonly str
 }
 
 /** Expected lifecycle checkpoints; missing stages are never marked complete or unlocked. */
-export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmentCode:string;status:string}>, currentId?: string | null, caseStatus?: string | null) {
+export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmentCode:string;status:string;completedAtUtc?:string|null}>, currentId?: string | null, caseStatus?: string | null, apertureType?: string | null) {
   const groups = [
     { key:'opening', label:'Apertura', codes:['APERTURAS'] },
     { key:'origin', label:'Origen', codes:['COORDINACION_ORIGEN'] },
@@ -101,7 +101,11 @@ export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmen
   return groups.map(group => {
     const matches = stages.filter(stage => group.codes.includes(stage.departmentCode))
     const active = matches.some(stage => stage.id === currentId && !['COMPLETED','SKIPPED'].includes(stage.status))
-    const completed = matches.length > 0 && matches.every(stage => ['COMPLETED','SKIPPED'].includes(stage.status)) && matches.some(stage => stage.status === 'COMPLETED')
+    // Manual direct-to-origin creation persists a closed SKIPPED aperture; the API treats it as validated.
+    // Only this recorded opening milestone is presented as completed; genuine skipped stages stay skipped.
+    const manualOpeningFinalized = group.key === 'opening' && apertureType === 'MANUAL' &&
+      matches.length > 0 && matches.every(stage => stage.status === 'SKIPPED' && Boolean(stage.completedAtUtc))
+    const completed = manualOpeningFinalized || (matches.length > 0 && matches.every(stage => ['COMPLETED','SKIPPED'].includes(stage.status)) && matches.some(stage => stage.status === 'COMPLETED'))
     const skipped = matches.length > 0 && matches.every(stage => stage.status === 'SKIPPED')
     const closed = group.key === 'close' && ['CLOSED','COMPLETED'].includes(caseStatus || '')
     const state = closed || completed ? 'completed' : skipped ? 'skipped' : active ? 'current' : 'pending'
