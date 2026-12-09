@@ -322,3 +322,15 @@ export function originInstantOffsetOptions(value: string) {
   if (!offsets.includes(selected)) offsets.push(selected)
   return offsets.map(offset => ({ label: 'UTC' + offset, value: offset }))
 }
+
+// FCL operational screen uses a single Costa Rica clock (UTC-06:00 year round).
+// Convert persisted instants for display; do not change an unchanged legacy value.
+export function originCutoffLocal(value: string): string {
+  if (!value || !/(Z|[+-]\d{2}:\d{2})$/.test(value)) return ''
+  const instant = Date.parse(value)
+  return Number.isFinite(instant) ? new Date(instant - 6 * 3600000).toISOString().slice(0,16) : ''
+}
+export function originCutoffValue(previous: string, local: string): string {
+  if (!local) return ''
+  return local === originCutoffLocal(previous) ? previous : local + '-06:00'
+}

@@ -1,3 +1,7 @@
+## [3.26.3] - 2026-12-09
+
+- FCL: reorganiza preparación y booking, itinerario, carga, referencias y contenedores en tabla DH paginada. Cutoffs con calendario único y hora Costa Rica, sin selector por campo. Checklist actualizado con hechos persistidos al guardar. CI y staging pendientes.
+
 ## [3.26.2] - 2026-12-09
 
 - FCL: checklist automático según evidencia persistida, estado operativo visible al inicio, Bento sin estirar tarjetas y cutoffs con DhInput datetime-local y DhSelect de zona UTC, conservando contratos y offsets. CI y staging pendientes.
