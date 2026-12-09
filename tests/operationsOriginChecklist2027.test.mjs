@@ -210,3 +210,11 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
   assert.match(view, /!originBento \|\| originProfileError \|\| originProfileCurrent\?\.profile.isProvisional/)
   assert.match(view, /v-show="selectedTab === 'DOCUMENTACION' \|\| protectedDocumentsError \|\| protectedDocumentGroups.length \|\| documentAction/)
 })
+
+
+test('direct origin route omits POD and checklist titles omit display-only prefixes', () => {
+  assert.match(view, /key !== 'pod' \|\| !\['AIR', 'ROAD'\].includes/)
+  assert.match(view, /title: checklistDisplayTitle\(task.title\), task/)
+  assert.match(view, /title: checklistDisplayTitle\(rule.title\), task: null/)
+  assert.match(view, /seedSingleFtlCargoDescription\(originDetailsDraft.value\)/)
+})
