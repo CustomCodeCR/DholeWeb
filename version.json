@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.8.3",
-  "ecosystemVersion": "3.8.3",
-  "releaseId": "DH-20261209-PRICING-MULTI-QUO-EDIT-3264",
+  "version": "3.28.8",
+  "ecosystemVersion": "3.28.8",
+  "releaseId": "DH-20261209-PRICING-CARRIER-CATALOG-3288",
   "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-PRICING-MULTI-QUO-EDIT-3264"
+  "businessReleaseId": "DH-20261209-PRICING-CARRIER-CATALOG-3288"
 }
