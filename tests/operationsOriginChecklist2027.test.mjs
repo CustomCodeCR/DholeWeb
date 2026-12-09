@@ -115,7 +115,9 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
   assert.match(view, /'Control de cutoffs': 'order-\[40\] 2xl:col-span-2'/)
   assert.match(view, /title: originFtlProfile \? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm'/)
   assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
-  assert.match(view, /originBento \? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2'/)
+  assert.match(view, /record\?\.modalityCode === 'FCL' \? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2'/)
+  assert.match(view, /type="datetime-local"/)
+  assert.match(view, /originInstantWithOffset/)
   assert.match(view, /:class="originBento \? 'contents' : 'space-y-3'"/)
 })
 
