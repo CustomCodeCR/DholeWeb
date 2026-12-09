@@ -2400,9 +2400,9 @@ watch([caseId, () => auth.userId], () => {
   originRouteLoading.value = false
   originRouteError.value = ''
   ++originCatalogSequence
-  originCatalogOptions.value = { whs: [], carrier: [], roadCarrier: [] }
-  originCatalogError.value = { whs: '', carrier: '', roadCarrier: '' }
-  originCatalogBusy.value = { whs: false, carrier: false, roadCarrier: false }
+  originCatalogOptions.value = { whs: [], carrier: [], roadCarrier: [], airlineId: [], airConnectionAirport: [] }
+  originCatalogError.value = { whs: '', carrier: '', roadCarrier: '', airlineId: '', airConnectionAirport: '' }
+  originCatalogBusy.value = { whs: false, carrier: false, roadCarrier: false, airlineId: false, airConnectionAirport: false }
   for (const { key } of originPartyRoles) {
     ++originPartySequence[key]
     originPartyOptions.value[key] = []
