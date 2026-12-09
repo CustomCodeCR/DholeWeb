@@ -1754,6 +1754,12 @@ onBeforeUnmount(() => { resetGeneratedFile(); closeDocumentPreview() })
 
 const documentTypeLabels: Record<string, string> = {
   HAWB: 'Guía aérea HAWB', MAWB: 'Guía aérea MAWB', MSDS: 'Ficha de seguridad MSDS', DG_ACCEPTANCE: 'Aceptación de mercancía peligrosa',
+  VGM: 'VGM', SEA_WAYBILL: 'Sea Waybill', TELEX_RELEASE: 'Telex Release', ORIGINAL_BL: 'Original BL',
+  AIR_BOOKING_CONFIRMATION: 'Confirmación de reserva aérea', AIR_SHIPPING_INSTRUCTIONS: 'Instrucciones de embarque aéreo',
+  ROAD_BOL: 'BOL terrestre', CUSTOMS_TRANSIT_DOCUMENT: 'Documento de tránsito aduanero', BORDER_CROSSING_DOCUMENT: 'Documento de cruce fronterizo',
+  CONSOLIDATION_DOCUMENT: 'Documento de consolidación', PURCHASE_ORDER: 'Orden de compra', SPECIAL_CERTIFICATE: 'Certificado especial',
+  TRACEABILITY_LETTER: 'Carta de trazabilidad', DELAY_LETTER: 'Carta de retraso',
+  RECEIVED_DRAFT_HBL: 'Draft HBL', RECEIVED_DRAFT_MBL: 'Draft MBL', RECEIVED_DRAFT_HAWB: 'Draft HAWB',
   HBL: 'House Bill of Lading', MBL: 'Master Bill of Lading', BOOKING: 'Booking',
   SHIPPING_ORDER: 'Shipping Order', BOOKING_REQUEST: 'Solicitud de booking',
   SHIPPING_INSTRUCTIONS: 'Instrucciones de embarque', COMMERCIAL_INVOICE: 'Factura comercial',
@@ -1899,6 +1905,32 @@ const filteredDocumentRows = computed(() => {
     [row.fileName, operationalDepartmentLabel(row.departmentCode), row.comment || ''], documentTypeFilter.value, documentSearch.value))
 })
 const protectedDocumentGroups = computed(() => operationalDocumentGroups(filteredDocumentRows.value))
+// Current versions only: superseded approvals must never inflate the status summary.
+const currentCaseDocumentVersions = computed(() => protectedDocuments.value?.enabled && protectedDocuments.value.caseId === caseId.value
+  ? protectedDocuments.value.items.map(doc => [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]).filter((row): row is NonNullable<typeof row> => row !== undefined)
+  : [])
+const documentStatusCounts = computed(() => ({
+  total: currentCaseDocumentVersions.value.length,
+  approved: currentCaseDocumentVersions.value.filter(row => row.reviewStatus === 'APPROVED').length,
+  rejected: currentCaseDocumentVersions.value.filter(row => row.reviewStatus === 'REJECTED').length,
+  pending: currentCaseDocumentVersions.value.filter(row => !['APPROVED','REJECTED'].includes(row.reviewStatus)).length,
+}))
+const inheritedDocumentationFields = computed(() => {
+  const data = openingData.value
+  const field = (key: string) => openingField(key, data)
+  const measurement = (valueKey: string, unitKey: string) => field(valueKey) ? [field(valueKey),field(unitKey)].filter(Boolean).join(' ') : ''
+  return [
+    { label: 'IDTRA', value: record.value?.idtra || '' },
+    { label: 'Cuenta', value: accountName.value || readable(data.clientName) },
+    { label: 'Modalidad', value: field('shipmentType') || record.value?.modalityCode || '' },
+    { label: 'Booking', value: field('bookingNumber') },
+    ...originPartyRoles.map(party => ({ label: party.label, value: originPartyLabel(party.key) })),
+    { label: 'Descripción de carga', value: field('cargoDescription') },
+    { label: 'Peso', value: measurement('actualWeightValue','actualWeightUnit') || measurement('estimatedWeightValue','estimatedWeightUnit') },
+    { label: 'Volumen', value: measurement('volumeValue','volumeUnit') },
+    { label: 'Bultos', value: field('packageCount') },
+  ]
+})
 const protectedDocumentColumns: DhTableColumn<OperationalDocumentRow>[] = [
   { key: 'departmentCode', label: 'Área' }, { key: 'documentTypeCode', label: 'Tipo' },
   { key: 'fileName', label: 'Archivo' }, { key: 'comment', label: 'Comentario' }, { key: 'versionNumber', label: 'Versión' },
@@ -2636,7 +2668,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </template>
       </DhTabs>
 
-      <div class="min-w-0" :class="selectedTab === 'RESUMEN' || originBento ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'RESUMEN' || originBento ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
@@ -3186,8 +3218,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
        </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'space-y-4' : originBento ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
-        <div :class="originBento ? 'contents' : 'space-y-4'">
+      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : originBento ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+        <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento ? 'contents' : 'space-y-4'">
           <DhCard v-if="selectedTab === 'TRANSITO'" title="Seguimiento del embarque">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in originRouteFields.filter(field => field.label !== 'Modalidad')" :key="field.label" class="min-w-0">
@@ -3409,25 +3441,39 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">Esta etapa no está activa en el flujo del trámite.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" title="Documentación operativa" :class="originBento ? 'order-[85] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
+          <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="1. Información del expediente" padding="sm" class="min-w-0 2xl:col-span-2" subtitle="Datos heredados de Aperturas y Origen. No se solicitan de nuevo.">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div v-for="field in inheritedDocumentationFields" :key="field.label" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
+              </div>
+              <div v-for="point in summaryRoute" :key="point.label" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ point.label }}</p>
+                <p class="break-words text-sm font-semibold">{{ point.value || 'Por confirmar' }}</p>
+              </div>
+            </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="2. Estado documental" padding="sm" class="min-w-0" subtitle="Conteos de las versiones vigentes del registro protegido; no certifican integridad ni liberación.">
+            <div v-if="protectedDocuments?.enabled && protectedDocuments.caseId === caseId && !protectedDocumentsError" class="grid grid-cols-2 gap-2">
+              <div v-for="item in [{label:'Registrados',value:documentStatusCounts.total},{label:'Pendientes de revisión',value:documentStatusCounts.pending},{label:'Aprobados',value:documentStatusCounts.approved},{label:'Rechazados',value:documentStatusCounts.rejected}]" :key="item.label" class="min-w-0 rounded-xl bg-[var(--dh-input)] p-3">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ item.label }}</p><p class="text-lg font-black tabular-nums">{{ item.value }}</p>
+              </div>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">Estado documental no disponible.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="3. Recepción y generación" padding="sm" class="min-w-0" subtitle="Clasifique archivos recibidos o genere documentos a partir del expediente guardado.">
+            <div class="flex flex-wrap gap-2">
+              <DhButton :icon="Upload" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir archivos'" :disabled="!canUploadCaseDocuments || documentGenerateBusy || documentUploadBusy" @click="openDocumentAction('upload')" />
+              <DhButton :icon="FilePlus" label="Generar documento" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
+            </div>
+            <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-1 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
             <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
               <div class="grid gap-3 sm:grid-cols-3">
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos</p><p class="text-xl font-black">{{ protectedDocumentRows.length }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Vinculados de apertura / QUO</p><p class="text-xl font-black">{{ linkedCaseDocuments.length }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos generados</p><p class="text-xl font-black">{{ protectedDocumentRows.filter(row => row.documentTypeCode.startsWith('GENERATED_')).length }}</p></div>
-              </div>
-              <div class="grid gap-3 md:grid-cols-2">
-                <div class="rounded-xl border border-[var(--dh-border)] p-4 space-y-2">
-                  <h3 class="flex items-center gap-2 text-sm font-bold"><Upload class="h-4 w-4" /> Subir documentos</h3>
-                  <p class="text-sm text-[var(--dh-text-muted)]">Adjunte archivos originales o recibidos de terceros y clasifíquelos por área y tipo.</p>
-                  <DhButton :icon="Upload" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir archivos'" :disabled="!canUploadCaseDocuments || documentGenerateBusy || documentUploadBusy" @click="openDocumentAction('upload')" />
-                </div>
-                <div class="rounded-xl border border-[var(--dh-border)] p-4 space-y-2">
-                  <h3 class="flex items-center gap-2 text-sm font-bold"><FilePlus class="h-4 w-4" /> Generar documentos</h3>
-                  <p class="text-sm text-[var(--dh-text-muted)]">Seleccione el documento. DHOLE obtiene automáticamente los datos registrados en el trámite.</p>
-                  <DhButton :icon="FilePlus" label="Generar documento" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
-                  <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
-                </div>
               </div>
               <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro protegido no está habilitado en este entorno.</p>
               <p v-else-if="protectedDocuments?.enabled && !canUploadCaseDocuments" class="text-sm text-[var(--dh-text-muted)]">Consulta disponible. La carga requiere permiso documental y una etapa asignada autorizada.</p>
@@ -3498,10 +3544,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </template>
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'DOCUMENTACION' && itineraryCurrent?.canCompleteDocumentation" title="Finalización documental" subtitle="Requiere etapas de destino y documentos aprobados.">
+          <DhCard v-if="selectedTab === 'DOCUMENTACION' && itineraryCurrent?.canCompleteDocumentation" title="6. Finalización documental" class="min-w-0 2xl:col-span-2 order-last" subtitle="Requiere etapas de destino y documentos aprobados.">
             <DhButton label="Completar documentación" :disabled="workflowBusy || !departmentCanAdvance('DOCUMENTACION')" @click="openDocumentation" />
           </DhCard>
-          <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Documentos vinculados" subtitle="Documentos existentes de apertura y cotización, sin duplicar referencias.">
+          <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Documentos vinculados" class="min-w-0 2xl:col-span-2" subtitle="Documentos existentes de apertura y cotización, sin duplicar referencias.">
             <p v-if="!filteredLinkedDocuments.length" class="text-sm text-[var(--dh-text-muted)]">{{ linkedCaseDocuments.length ? 'No hay documentos vinculados que coincidan con los filtros.' : 'No hay documentos vinculados.' }}</p>
             <div v-for="entry in filteredLinkedDocuments" :key="entry.item.storageId || entry.item.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span class="break-words">{{ entry.source }} · {{ entry.item.label }} · {{ entry.item.fileName }}</span>
@@ -3624,10 +3670,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </div>
       </div>
       </div>
-      <!-- Single shared checklist: sticky right rail in Summary and applicable Origin profiles. -->
+      <!-- Single shared checklist: sticky right rail in Summary, Documentation and applicable Origin profiles. -->
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
-        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : originBento ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
-      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" :class="selectedTab === 'RESUMEN' || originBento ? 'border border-[var(--dh-primary)]' : ''">
+        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : originBento ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
+      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" :class="selectedTab === 'DOCUMENTACION' || selectedTab === 'RESUMEN' || originBento ? 'border border-[var(--dh-primary)]' : ''">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
             <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />

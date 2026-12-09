@@ -1,0 +1,14 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+test('documentation uses existing DH cards and one sticky checklist, with responsive stacking', () => {
+  assert.ok(view.includes("selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]'"))
+  assert.ok(view.includes("selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-"))
+  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
+  for (const label of ['1. Información del expediente','2. Estado documental','3. Recepción y generación','4. Registro documental y versiones']) assert.ok(view.includes(label))
+  assert.ok(view.includes('protectedDocuments.value.caseId === caseId.value'))
+  assert.ok(view.includes('b.versionNumber-a.versionNumber'))
+  assert.ok(view.includes('originPartyLabel(party.key)'))
+  assert.doesNotMatch(view,/setInterval\(/)
+})
