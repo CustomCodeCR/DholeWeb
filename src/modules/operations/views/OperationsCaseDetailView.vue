@@ -1414,9 +1414,14 @@ const currentResponsibility = computed(() => {
   const active = stages.filter(stage => isActiveChecklistStage(stage.status))
   const primary = active.filter(stage => stage.departmentCode !== 'DOCUMENTACION')
   const candidates = primary.length ? primary : active
+  // A transferred case can wait in Transit pool without an assigned operator. Documentation is transversal.
+  const queuedTransit = stages.find(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'PENDING')
+  if (!primary.length && queuedTransit && stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'COMPLETED')) return queuedTransit
   return candidates.find(stage => stage.departmentCode === 'APERTURAS') || candidates.find(stage => stage.status === 'IN_PROGRESS') || candidates.find(stage => stage.status === 'READY') || candidates[0] || stages.find(stage => !['COMPLETED','SKIPPED','WAITING_ARRIVAL'].includes(stage.status))
 })
-const currentDepartmentStatus = computed(() => departmentStatusLabel(
+const currentDepartmentStatus = computed(() => currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
+  ? 'Tránsito · pendiente de asignación'
+  : departmentStatusLabel(
   currentResponsibility.value?.departmentCode, currentResponsibility.value?.status,
   record.value?.status,
   currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN'
@@ -3720,8 +3725,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-else class="text-sm text-[var(--dh-text-muted)]">La confirmación corresponde al equipo de Origen autorizado.</p>
           </DhCard>
           <DhCard v-if="originFclBento && origin" title="Transferencia automática a Tránsito" class="order-last min-w-0 2xl:col-span-2" padding="sm">
-            <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Procesando checklist y prealerta' : 'Pendiente de confirmar zarpe' }}</DhBadge>
-            <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se envía mediante notificación interna a Documentación y Tránsito. Cuando las demás actividades estén completas, el sistema realiza la transferencia y la asignación mediante el pool autorizado.</p>
+            <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Zarpe confirmado · transferencia pendiente' : 'Pendiente de confirmar zarpe' }}</DhBadge>
+            <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. Al completar el checklist, el sistema transfiere el trámite al pool de Tránsito sin volver a registrar el zarpe.</p>
           </DhCard>
            <DhCard v-if="!originFclBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">

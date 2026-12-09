@@ -10,6 +10,8 @@ test('visible operative status comes from its department rather than raw DRAFT',
   assert.equal(departmentStatusLabel('APERTURAS', 'PENDING', 'PENDING_VALIDATION'), 'Pendiente de validación')
   assert.equal(departmentStatusLabel('COORDINACION_ORIGEN', 'IN_PROGRESS', 'ACTIVE', 'BOOKING_READY'), 'Booking listo')
   assert.equal(departmentStatusLabel('TRANSITO', 'IN_PROGRESS', 'ACTIVE'), 'En proceso')
+  assert.equal(departmentStatusLabel('COORDINACION_ORIGEN', 'IN_PROGRESS', 'ACTIVE', 'IN_TRANSIT'), 'Zarpe confirmado · transferencia pendiente')
+  assert.equal(departmentStatusLabel('COORDINACION_ORIGEN', 'COMPLETED', 'ACTIVE', 'IN_TRANSIT'), 'En tránsito')
 })
 
 test('list and drawer expose CRM identity, team, operative and dual validators', () => {
