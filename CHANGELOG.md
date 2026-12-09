@@ -1,3 +1,7 @@
+## [3.8.2] - 2026-12-09
+
+- PATCH: selective backport of multi-option Merchant/Carrier from develop candidate 3.26.1; preserve independent transport charges, automatic selection and user choice. CI and staging validation required before promotion. No unrelated Operations changes.
+
 ## [3.8.1] - 2026-12-08 (master candidate)
 
 - PATCH DH-20261208-PRICING-SAVED-PICKUP-381: conserva las líneas guardadas de recolecta LCL propio en modo consulta, Excel y edición sin duplicar importes; backport selectivo de develop y prueba de regresión. CI y validación funcional pendientes.

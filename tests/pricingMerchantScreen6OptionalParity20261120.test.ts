@@ -56,13 +56,14 @@ function fixture() {
     dholeHaulageLoadedContext: { value: '' },
     dholeHaulageScreen7OptionCosts: { value: [] as typeof merchant[] },
     dholeHaulageScreen7OptionContext: { value: '' },
+    dholeHaulageOptionsByContext: { value: {} as Record<string, (typeof merchant)[]> },
     dholeHaulageRequestVersion: 0,
     props: { viewOnly: false },
     toastStore: { backendError: (error: unknown) => { throw error } },
     selected: [merchant],
     currentCostContextKey: () => state.context,
     loadApplicableCosts: async () => { state.queried++; state.costs.value = []; return state.contextualResult },
-    finalOptionalMatchesCurrentContext: (cost: { id: string }) => cost.id === merchant.id,
+    finalOptionalMatchesCurrentContext: (cost: { id: string }) => state.selected.some(row => row.id === cost.id),
     loadAllApplicableOptionalCosts: async () => state.selected,
     syncHaulageOptionalLines: () => { state.syncCount++ },
     get dholeMerchantAvailable() {
@@ -85,6 +86,7 @@ function fixture() {
     dholeHaulageLoadedContext: state.dholeHaulageLoadedContext,
     dholeHaulageScreen7OptionCosts: state.dholeHaulageScreen7OptionCosts,
     dholeHaulageScreen7OptionContext: state.dholeHaulageScreen7OptionContext,
+    dholeHaulageOptionsByContext: state.dholeHaulageOptionsByContext,
     finalOptionalMatchesCurrentContext: state.finalOptionalMatchesCurrentContext,
     props: state.props,
     currentCostContextKey: state.currentCostContextKey,
@@ -164,6 +166,9 @@ test('Screen 6 comparison includes valid Screen 7 Merchant options even if appli
     costs: { value: [] },
     dholeHaulageScreen7OptionCosts: { value: [merchant] },
     dholeHaulageScreen7OptionContext: { value: state.context },
+    dholeHaulageOptionsByContext: { value: {} },
+    step: { value: 6 },
+    props: { rateId: null },
     costResolvedByBackendContext: () => false,
     finalOptionalMatchesCurrentContext: () => true,
     computed: (fn: () => unknown) => ({ get value() { return fn() } }),
@@ -183,4 +188,47 @@ test('Optional Merchant lookup is never re-filtered by generic price-band applic
   assert.match(block, /applicableConfiguredCosts\(\)\.filter\(\(cost\) =>\s*cost\.isActive !== false && cost\.costType !== 'Optional'/)
   assert.match(block, /cost\.costType !== 'Optional'/)
   assert.match(block, /dholeHaulageScreen7OptionContext\.value === contextKey/)
+})
+
+
+test('Multi-POE: each Screen 6 optional snapshot is restored independently in Screen 7', async () => {
+  const { state, merchant, callback } = fixture()
+  const first = state.context
+  await callback()
+  state.context = 'FCL|CALDERA|GAM|MAERSK'
+  const second = state.context
+  const caldera = { ...merchant, id: 'INLAND_CALDERA_GAM', name: 'Inland Caldera al GAM (Merchant)' }
+  state.selected = [caldera]
+  await callback()
+  assert.equal(state.dholeHaulageOptionsByContext.value[second]?.[0]?.id, caldera.id)
+  assert.equal(state.dholeHaulageOptionsByContext.value[first]?.[0]?.id, merchant.id)
+  state.costs.value = []
+  const block = between('const dholeHaulageContextCosts = computed(() => {', '\n\n// The imported Maersk/MSC')
+  const env = {
+    currentCostContextKey: () => state.context,
+    applicableConfiguredCosts: () => [],
+    costs: state.costs,
+    dholeHaulageScreen7OptionCosts: { value: [caldera] },
+    dholeHaulageScreen7OptionContext: { value: second },
+    dholeHaulageOptionsByContext: state.dholeHaulageOptionsByContext,
+    step: { value: 7 }, props: { rateId: null },
+    costResolvedByBackendContext: () => true,
+    finalOptionalMatchesCurrentContext: () => true,
+    computed: (fn: () => unknown) => ({ get value() { return fn() } }),
+  }
+  const result = runSource(block, env, 'dholeHaulageContextCosts')
+  assert.equal(result.value.length, 1)
+  assert.equal(result.value[0].id, caldera.id)
+  state.context = first
+  assert.equal(result.value.length, 1)
+  assert.equal(result.value[0].id, merchant.id)
+  // The fresh context price wins over the handoff snapshot.
+  state.costs.value = [{ ...merchant, costAmount: 470 }]
+  assert.equal(result.value[0].costAmount, 470)
+  state.costs.value = []
+  state.context = 'FCL|RODMAN|GAM|MSC'
+  assert.equal(result.value.length, 0)
+  state.context = first
+  env.props.rateId = 'persisted' as any
+  assert.equal(result.value.length, 0)
 })

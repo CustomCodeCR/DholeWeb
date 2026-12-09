@@ -22,6 +22,8 @@ let dholeHaulageRequestVersion = 0
 // must not vanish from Screen 6 just because its amount is resolved later.
 const dholeHaulageScreen7OptionCosts = ref<CostSelectDto[]>([])
 const dholeHaulageScreen7OptionContext = ref('')
+// Each provider alternative retains its own P6 optional catalogue until P7.
+const dholeHaulageOptionsByContext = ref<Record<string, CostSelectDto[]>>({})
 const dholeHaulageContextCosts = computed(() => {
   const contextKey = currentCostContextKey()
   const fixedAndVariable = applicableConfiguredCosts().filter((cost) =>
@@ -38,8 +40,11 @@ const dholeHaulageContextCosts = computed(() => {
   const optionalFromScreen7 = dholeHaulageScreen7OptionContext.value === contextKey
     ? dholeHaulageScreen7OptionCosts.value
     : []
+  const savedOptions = step.value === 7 && !props.rateId
+    ? (dholeHaulageOptionsByContext.value[contextKey] ?? []).filter(finalOptionalMatchesCurrentContext)
+    : []
   return [...new Map(
-    [...fixedAndVariable, ...optionalFromContext, ...optionalFromScreen7]
+    [...savedOptions, ...optionalFromScreen7, ...fixedAndVariable, ...optionalFromContext]
       .filter((cost) => cost.isActive !== false)
       .map((cost) => [cost.id, cost] as const),
   ).values()]
@@ -309,6 +314,10 @@ async function dholeMergeScreen7OptionalCostsForComparison(
     ...cost, __dholePricingContextKey: requestedContext,
   }))
   dholeHaulageScreen7OptionContext.value = requestedContext
+  dholeHaulageOptionsByContext.value = {
+    ...dholeHaulageOptionsByContext.value,
+    [requestedContext]: [...dholeHaulageScreen7OptionCosts.value],
+  }
   costs.value = [...byId.values()]
   return true
 }
@@ -480,6 +489,15 @@ function patchWizard(source: string) {
   if (syncStart < 0 || syncEnd < 0) throw new Error('[haulage screen6] Missing optional sync helper.')
   const syncBlock = `function syncHaulageOptionalLines() {
   if (props.viewOnly && props.rateId) return
+  // A restored multi-option route may have lost both flags before P7.
+  // Recover only a validated route's recommendation, never override a manual choice.
+  if (!props.viewOnly && !props.rateId && step.value === 7 && multiCarrierSelectionMode.value
+    && !form.merchantHaulage && !form.carrierHaulage
+    && dholeHaulageOptionsByContext.value[currentCostContextKey()]?.length) {
+    const mode = dholeHaulageRecommended.value
+    form.merchantHaulage = mode === 'merchant'
+    form.carrierHaulage = mode === 'carrier'
+  }
 
   rateLines.value.forEach((line) => {
     if (isPanamaOverweightSupplement(line)) return
@@ -490,7 +508,8 @@ function patchWizard(source: string) {
     }
     // A configured Inland can be Fixed/Variable. Classify the actual route
     // before deciding whether this is a shared fixed charge or an alternative.
-    const configured = line.costId ? costs.value.find((cost) => cost.id === line.costId) : null
+    const configured = line.costId ? (dholeHaulageContextCosts.value.find((cost) => cost.id === line.costId)
+      ?? costs.value.find((cost) => cost.id === line.costId)) : null
     const association = dholeHaulageOptionalAssociation(configured ?? line)
     if (association) {
       const selected = association === 'merchant' ? form.merchantHaulage : form.carrierHaulage
