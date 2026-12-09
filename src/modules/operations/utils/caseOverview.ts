@@ -44,6 +44,8 @@ export function departmentStatusLabel(
     return 'Zarpe confirmado · transferencia pendiente'
   if (departmentCode === 'COORDINACION_ORIGEN' && originStatusCode)
     return operationsLabel(originStatusCode)
+  if (departmentCode === 'TRANSITO' && departmentStatus === 'IN_PROGRESS')
+    return operationsLabel('IN_TRANSIT')
   if (departmentCode === 'APERTURAS' && caseStatus && apertureLabels[caseStatus])
     return apertureLabels[caseStatus]
   return operationsLabel(departmentStatus || caseStatus)
