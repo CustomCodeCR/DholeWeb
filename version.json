@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.29.1",
-  "ecosystemVersion": "3.29.1",
-  "releaseId": "DH-20261209-SRM-ROAD-CARRIER-3291",
+  "version": "3.29.2",
+  "ecosystemVersion": "3.29.2",
+  "releaseId": "DH-20261209-DOCUMENT-UPLOAD-IDENTITY-3292",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-SRM-ROAD-CARRIER-3291"
+  "businessReleaseId": "DH-20261209-DOCUMENT-UPLOAD-IDENTITY-3292"
 }

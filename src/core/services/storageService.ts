@@ -97,6 +97,11 @@ function downloadBlob(blob: Blob, fileName: string): void {
   URL.revokeObjectURL(url)
 }
 
+// A logical upload has its own request identity, independent of the display name
+// and bytes. Retain it only until Storage acknowledges the upload. Registration
+// retries use the returned Storage ID, not a second upload.
+const pendingProtectedUploads = new WeakMap<File, Map<string, string>>()
+
 export const StorageService = {
   async getFilesByEntity(sourceService: string, entityType: string, entityId: string): Promise<StorageFileDto[]> {
     const params = new URLSearchParams({ sourceService, entityType, entityId })
@@ -160,12 +165,24 @@ export const StorageService = {
   },
 
   async uploadProtectedOperationsDocument(ownerId: string, file: File): Promise<{ id: string; fileName: string }> {
+    let requests = pendingProtectedUploads.get(file)
+    if (!requests) {
+      requests = new Map<string, string>()
+      pendingProtectedUploads.set(file, requests)
+    }
+    const ownerKey = ownerId.toLowerCase()
+    const uploadId = requests.get(ownerKey) ?? crypto.randomUUID()
+    requests.set(ownerKey, uploadId)
     const body = new FormData()
     body.append('file', file)
+    body.append('uploadId', uploadId)
     const response = await callEndpoint<unknown>({
       method: 'POST', path: '/api/v1/storage/operations-documents/' + encodeURIComponent(ownerId) + '/files', baseUrl: STORAGE_BASE_URL,
     }, { body, isFormData: true })
-    return unwrapApiResponse<{ id: string; fileName: string }>(response as never)
+    const uploaded = unwrapApiResponse<{ id: string; fileName: string }>(response as never)
+    if (!uploaded?.id) throw new Error('Storage did not acknowledge the protected upload.')
+    if (requests.get(ownerKey) === uploadId) requests.delete(ownerKey)
+    return uploaded
   },
 
   async getOperationsDocumentContent(stageId: string, fileId: string): Promise<Blob> {

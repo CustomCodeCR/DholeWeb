@@ -1,3 +1,7 @@
+## [3.29.2] - 2026-12-09
+
+- PATCH: identidad de carga protegida independiente del nombre de archivo en Operaciones; reintentos mantienen el mismo identificador hasta respuesta de Storage. Conserva registro, versiones, ACL, componentes DH y realtime. CI/staging pendientes.
+
 ## [3.29.1] - 2026-12-09
 
 - PATCH: categoría Transportista terrestre en SRM, incluyendo categorías terrestre local e internacional existentes; selección de proveedor activo FTL/LTL sin exigir cobertura exacta. Conserva ID, permisos, componentes DH y refresco por invalidación realtime. CI/staging pendientes.

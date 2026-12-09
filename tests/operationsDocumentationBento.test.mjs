@@ -12,3 +12,13 @@ test('documentation uses existing DH cards and one sticky checklist, with respon
   assert.ok(view.includes('originPartyLabel(party.key)'))
   assert.doesNotMatch(view,/setInterval\(/)
 })
+
+
+test('protected document upload identity is independent of filename and retained until acknowledgement', () => {
+  const storage = readFileSync(new URL('../src/core/services/storageService.ts', import.meta.url), 'utf8')
+  assert.match(storage, /new WeakMap<File, Map<string, string>>\(\)/)
+  assert.match(storage, /requests\.get\(ownerKey\) \?\? crypto\.randomUUID\(\)/)
+  assert.match(storage, /body\.append\('uploadId', uploadId\)/)
+  assert.match(storage, /if \(!uploaded\?\.id\) throw new Error/)
+  assert.match(storage, /requests\.delete\(ownerKey\)/)
+})
