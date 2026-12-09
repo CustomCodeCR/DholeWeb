@@ -1,3 +1,7 @@
+## [3.26.1] - 2026-12-09
+
+- PATCH: conserva por contexto POE/POD/naviera/agente/cliente los cargos opcionales Merchant/Carrier entre Pantallas 6 y 7 de tarifarios con múltiples opciones; recupera selección automática si faltan ambos indicadores, mantiene elección manual y prioriza precios vigentes. Protege contra respuestas obsoletas. Sin cambios REST/SignalR. CI y staging pendientes.
+
 ## [3.26.0] - 2026-12-09
 
 - Aperturas: medidas opcionales, selección directa de condiciones Sí/No/Por confirmar, IMO y sobrepeso independientes por unidad FCL y resumen actualizado con los componentes DH existentes. Mantiene autosave, comprobación REST y SignalR existentes. CI y staging pendientes; producción no autorizada.

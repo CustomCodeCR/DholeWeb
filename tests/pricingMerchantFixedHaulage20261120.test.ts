@@ -63,6 +63,10 @@ function environment() {
     isMultimodalViaPanama: () => true,
     selectedDestination: { value: { name: 'Multimodal vía Panamá' } },
     props: { viewOnly: false, rateId: null },
+    step: { value: 7 }, multiCarrierSelectionMode: { value: true },
+    currentCostContextKey: () => 'BALBOA',
+    dholeHaulageOptionsByContext: { value: { BALBOA: [merchant] } },
+    dholeHaulageRecommended: { value: 'merchant' },
     form: { merchantHaulage: true, carrierHaulage: false },
     costs: { value: [merchant, carrier] },
     rateLines: { value: [
@@ -171,4 +175,16 @@ test('saved Panama excess is independent of Merchant/Carrier selection', () => {
   assert.equal(excess.costAmount, 400)
   assert.equal(excess.saleAmount, 560)
   assert.equal(excess.applyDestinationTax, true)
+})
+
+
+test('Missing flags on a previously validated alternative recover Merchant automatically', () => {
+  const { state, sync } = environment()
+  state.form.merchantHaulage = false
+  state.form.carrierHaulage = false
+  sync()
+  assert.equal(state.form.merchantHaulage, true)
+  assert.equal(state.form.carrierHaulage, false)
+  assert.equal(state.rateLines.value[0]?.included, true)
+  assert.equal(state.rateLines.value[1]?.included, false)
 })

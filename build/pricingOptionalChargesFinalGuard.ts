@@ -160,8 +160,9 @@ async function ensureAllApplicableOptionalCosts() {
   if (isOwnLclMatrixContext()) return
 
   try {
-    const optionalCosts = await loadAllApplicableOptionalCosts()
     const contextKey = currentCostContextKey()
+    const optionalCosts = await loadAllApplicableOptionalCosts()
+    if (contextKey !== currentCostContextKey()) return
     const merged = new Map(costs.value.map((cost) => [cost.id, cost]))
 
     optionalCosts.forEach((cost) => {
