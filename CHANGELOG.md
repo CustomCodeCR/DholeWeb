@@ -1,3 +1,7 @@
+## [3.28.3] - 2026-12-09
+
+- PATCH: versión coordinada para prealertas de zarpe por Sistema y correo; conserva el centro de notificaciones DH y los canales de entrega existentes. CI y staging pendientes.
+
 ## [3.28.2] - 2026-12-09
 
 - PATCH Origen: reglas aplicables por modalidad, Incoterm, servicio y equipo; referencias BL automáticas y reconciliación del checklist. Conserva la corrección concurrente de Tránsito de 3.28.1. CI y staging pendientes.
