@@ -140,7 +140,11 @@ test('LTL uses the existing Bento checklist rail and terrestrial documents', () 
   assert.match(view, /const originLtlProfile = computed/)
   assert.match(view, /originLtlBento.value/)
   assert.match(view, /WAREHOUSE_RECEIPT/)
-  assert.match(view, /Consolidación LTL/)
+  const consolidation = originFieldGroups('LTL', false, false).find(group => group.title === 'Consolidación LTL')
+  assert.ok(consolidation)
+  assert.ok(consolidation.fields.some(field => field.key === 'consolidationType'))
+  assert.equal(originLayoutGroup(consolidation.title).title, 'Control de consolidación')
+  assert.match(originLayoutGroup(consolidation.title).cardClass, /2xl:col-span-2/)
 })
 
 test('LTL consolidation uses a manual DH input and never queries the LCL catalog', () => {
