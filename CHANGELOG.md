@@ -1,3 +1,8 @@
+## [3.29.3] - 2026-12-09
+
+- PATCH: bandeja de autorizaciones vencidas muestra QUO, código o nombre comercial, nunca UUID; conserva decisiones y actualización realtime. Pricing 1.38.1.
+- Release DH-20261209-EXPIRED-RATE-COMMERCIAL-REFERENCE-3293; CI y staging pendientes.
+
 ## [3.29.2] - 2026-12-09
 
 - PATCH: identidad de carga protegida independiente del nombre de archivo en Operaciones; reintentos mantienen el mismo identificador hasta respuesta de Storage. Conserva registro, versiones, ACL, componentes DH y realtime. CI/staging pendientes.

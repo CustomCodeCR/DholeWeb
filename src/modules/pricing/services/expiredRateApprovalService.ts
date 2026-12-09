@@ -4,6 +4,9 @@ import { unwrapApiResponse } from '@/core/api/apiResponse'
 export interface ExpiredRateApproval {
   id: string
   rateId: string
+  quoNumber?: string | null
+  rateCode?: string | null
+  rateName?: string | null
   revisionNumber: number
   reason: string
   requestedByUserId: string
@@ -21,6 +24,16 @@ export interface ExpiredRateApprovalStatus {
   canUpdate: boolean
   currentApproval: ExpiredRateApproval | null
   history: ExpiredRateApproval[]
+}
+
+// Keep technical IDs for requests and decisions only.
+export function expiredRateCommercialLabel(item: Pick<ExpiredRateApproval, 'quoNumber' | 'rateCode' | 'rateName'>): string {
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+  for (const value of [item.quoNumber, item.rateCode, item.rateName]) {
+    const label = value?.trim()
+    if (label && !uuid.test(label)) return label
+  }
+  return 'Referencia de tarifa no disponible'
 }
 
 const api = '/api/pricing'
