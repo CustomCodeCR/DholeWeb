@@ -45,7 +45,7 @@ export function departmentStatusLabel(
   if (departmentCode === 'COORDINACION_ORIGEN' && originStatusCode)
     return operationsLabel(originStatusCode)
   if (departmentCode === 'TRANSITO' && departmentStatus === 'IN_PROGRESS')
-    return originLabels.IN_TRANSIT
+    return operationsLabel('IN_TRANSIT')
   if (departmentCode === 'APERTURAS' && caseStatus && apertureLabels[caseStatus])
     return apertureLabels[caseStatus]
   return operationsLabel(departmentStatus || caseStatus)
