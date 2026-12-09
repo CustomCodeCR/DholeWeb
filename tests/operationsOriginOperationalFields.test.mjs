@@ -152,3 +152,12 @@ test('cutoff calendar preserves foreign wall-clock and explicit offset', async (
   assert.equal(originInstantWithLocal(saved, ''), '')
   assert.ok(originInstantOffsetOptions(saved).some(row => row.value === '+08:00'))
 })
+
+test('FCL cutoff displays Costa Rica clock and round-trips foreign instants without mutation', async () => {
+  const { originCutoffLocal, originCutoffValue } = await import('../src/modules/operations/utils/originOperationalFields.ts')
+  const original = '2026-12-10T14:00:35+08:00'
+  assert.equal(originCutoffLocal(original), '2026-12-10T00:00')
+  assert.equal(originCutoffValue(original, '2026-12-10T00:00'), original)
+  assert.equal(originCutoffValue(original, '2026-12-10T01:00'), '2026-12-10T01:00-06:00')
+  assert.equal(originCutoffValue(original, ''), '')
+})
