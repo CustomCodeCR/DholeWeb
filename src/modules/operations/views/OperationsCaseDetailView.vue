@@ -1235,8 +1235,13 @@ async function saveOriginPlanning() {
     }
     if (weightDirty.value) {
       if (pendingWeightKg.value == null) throw new Error('Indique un peso real válido o conserve el peso anterior.')
-      patch.actualWeightValue = originFtlWeightFromEquipment.value ? pendingWeightKg.value : Number(originWeightValue.value)
-      patch.actualWeightUnit = originFtlWeightFromEquipment.value ? 'KG' : originWeightUnit.value
+      if (originFtlWeightFromEquipment.value) {
+        patch.actualWeightValue = pendingWeightKg.value
+        patch.actualWeightUnit = 'KG'
+      } else {
+        patch.actualWeightValue = Number(originWeightValue.value)
+        patch.actualWeightUnit = originWeightUnit.value
+      }
     }
     if (Object.keys(patch).length === 1) return
     const saved = await operationsApi.updateOriginPlanning(detail.id, patch)
