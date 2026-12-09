@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.26.5",
-  "ecosystemVersion": "3.26.5",
-  "releaseId": "DH-20261209-FCL-BOOKING-DEPARTURE-3265",
+  "version": "3.26.6",
+  "ecosystemVersion": "3.26.6",
+  "releaseId": "DH-20261209-CRM-SHIPPER-ONLY-3266",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-FCL-BOOKING-DEPARTURE-3265"
+  "businessReleaseId": "DH-20261209-CRM-SHIPPER-ONLY-3266"
 }
