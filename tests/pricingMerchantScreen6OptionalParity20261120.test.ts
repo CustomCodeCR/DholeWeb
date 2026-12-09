@@ -63,7 +63,7 @@ function fixture() {
     selected: [merchant],
     currentCostContextKey: () => state.context,
     loadApplicableCosts: async () => { state.queried++; state.costs.value = []; return state.contextualResult },
-    finalOptionalMatchesCurrentContext: (cost: { id: string }) => cost.id === merchant.id,
+    finalOptionalMatchesCurrentContext: (cost: { id: string }) => state.selected.some(row => row.id === cost.id),
     loadAllApplicableOptionalCosts: async () => state.selected,
     syncHaulageOptionalLines: () => { state.syncCount++ },
     get dholeMerchantAvailable() {
@@ -199,7 +199,9 @@ test('Multi-POE: each Screen 6 optional snapshot is restored independently in Sc
   const second = state.context
   const caldera = { ...merchant, id: 'INLAND_CALDERA_GAM', name: 'Inland Caldera al GAM (Merchant)' }
   state.selected = [caldera]
-  // Simulate the second provider's own validated optional catalogue.
+  await callback()
+  assert.equal(state.dholeHaulageOptionsByContext.value[second]?.[0]?.id, caldera.id)
+  assert.equal(state.dholeHaulageOptionsByContext.value[first]?.[0]?.id, merchant.id)
   state.costs.value = []
   const block = between('const dholeHaulageContextCosts = computed(() => {', '\\n\\n// The imported Maersk/MSC')
   const env = {
@@ -208,7 +210,7 @@ test('Multi-POE: each Screen 6 optional snapshot is restored independently in Sc
     costs: state.costs,
     dholeHaulageScreen7OptionCosts: { value: [caldera] },
     dholeHaulageScreen7OptionContext: { value: second },
-    dholeHaulageOptionsByContext: { value: { ...state.dholeHaulageOptionsByContext.value, [second]: [caldera] } },
+    dholeHaulageOptionsByContext: state.dholeHaulageOptionsByContext,
     step: { value: 7 }, props: { rateId: null },
     costResolvedByBackendContext: () => true,
     finalOptionalMatchesCurrentContext: () => true,
