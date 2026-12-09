@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { originLayoutGroup, originFieldGroups } from '../src/modules/operations/utils/originOperationalFields.ts'
 import { checklistPhaseGroups } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('all four department checklists retain visibility, permissions and progress', () => {
@@ -112,7 +113,7 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
   assert.match(view, /:is="originBento \? 'div' : DhCard"/)
   assert.match(view, /data-origin-maritime-bento-fields/)
   assert.equal((view.match(/class: originMaritimeGroupClass\(group.title\)/g)||[]).length, 2)
-  assert.match(view, /'Control de cutoffs': 'order-\[40\] 2xl:col-span-2'/)
+  assert.match(originLayoutGroup('Control de cutoffs').cardClass, /order-\[40\] 2xl:col-span-2/)
   assert.match(view, /title: originFtlProfile \? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm'/)
   assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
   assert.match(view, /'grid min-w-0 items-start gap-3 2xl:grid-cols-2'/)
@@ -174,4 +175,23 @@ test('Origin shares the FCL layout and preserves a saved consolidation during ca
   assert.match(view, /@click="loadConsolidationCatalog"/)
   assert.ok(view.includes("'ORIGIN_2027_ORIGIN_DOCUMENTS'"))
   assert.match(view, /Se conserva el consolidado registrado/)
+})
+
+test('all origin modes share full-width phases and common summary position in read and edit', () => {
+  for (const mode of ['FCL','LCL','FTL','LTL','AIR','AIRCONSOL']) {
+    for (const group of originFieldGroups(mode,true,true,true)) {
+      assert.match(originLayoutGroup(group.title).cardClass, /2xl:col-span-2/)
+    }
+  }
+  for (const title of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) {
+    assert.equal(originLayoutGroup(title).title,'Información real de mercancía')
+    assert.match(originLayoutGroup(title).cardClass,/order-\[70\]/)
+    assert.equal(originLayoutGroup(title).fieldClass,'lg:grid-cols-3')
+  }
+  for (const title of ['Documentación LCL','Referencias documentales terrestres','Guías aéreas','Documentación y seguimiento']) assert.equal(originLayoutGroup(title).title,'Documentación y seguimiento')
+  assert.match(view,/originBento \? 'min-w-0 order-\[1\] 2xl:col-span-2/)
+  assert.doesNotMatch(view,/order-\[90\] 2xl:col-span-1/)
+  assert.equal((view.match(/v-if="originFclBento \|\| originFtlBento"/g)||[]).length,2)
+  assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)
+  assert.equal((view.match(/originInlineWeight && originCargoGroup\(group.title\)/g)||[]).length,2)
 })

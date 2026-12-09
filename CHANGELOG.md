@@ -1,3 +1,7 @@
+## [3.28.3] - 2026-12-09
+
+- PATCH: Origen usa una sola matriz de distribución DH para FCL, LCL, FTL, LTL, aéreo y perfiles USA, con estado operativo arriba, secciones de ancho completo y tabla paginada de equipos para FCL/FTL. Sin cambios de reglas operativas ni contratos. CI y staging pendientes.
+
 ## [3.28.2] - 2026-12-09
 
 - PATCH Origen: reglas aplicables por modalidad, Incoterm, servicio y equipo; referencias BL automáticas y reconciliación del checklist. Conserva la corrección concurrente de Tránsito de 3.28.1. CI y staging pendientes.

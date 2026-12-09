@@ -347,3 +347,34 @@ export function originLclPricingDimensions(lines: unknown) {
     return [lengthCm,widthCm,heightCm].every(n => Number.isFinite(n) && n > 0) ? [{lengthCm,widthCm,heightCm}] : []
   })
 }
+
+/** One shared Origin layout, independent of modality and assigned team. Only the
+ * field definitions select which operational cards exist. Keep classes literal for Tailwind. */
+export function originLayoutGroup(group: string) {
+  const titles: Record<string, string> = {
+    'Consolidación LCL': 'Control de consolidación', 'Consolidación LTL': 'Control de consolidación',
+    'Coordinación de bodega': 'Recepción de mercancía en WHS',
+    'Carga recibida y condiciones': 'Información real de mercancía', 'Mercancía y dimensiones': 'Información real de mercancía',
+    'Documentación LCL': 'Documentación y seguimiento', 'Referencias documentales terrestres': 'Documentación y seguimiento',
+    'Guías aéreas': 'Documentación y seguimiento',
+    'Preparación y reserva terrestre': 'Preparación y reserva', 'Preparación y reserva aérea': 'Preparación y reserva',
+  }
+  const positions: Record<string, string> = {
+    'Consolidación LCL': 'order-[10] 2xl:col-span-2', 'Consolidación LTL': 'order-[10] 2xl:col-span-2',
+    'Preparación y reserva terrestre': 'order-[20] 2xl:col-span-2', 'Preparación y reserva aérea': 'order-[20] 2xl:col-span-2',
+    'Preparación y reserva': 'order-[20] 2xl:col-span-2', 'Preparación LCL': 'order-[20] 2xl:col-span-2',
+    'Vuelo y conexiones': 'order-[31] 2xl:col-span-2', 'Buque y viaje': 'order-[31] 2xl:col-span-2',
+    'Control de cutoffs': 'order-[40] 2xl:col-span-2', 'Cutoffs y entrega a terminal aérea': 'order-[40] 2xl:col-span-2',
+    'Coordinación de bodega': 'order-[42] 2xl:col-span-2', 'USA · Recepción en bodega': 'order-[43] 2xl:col-span-2',
+    'Recolección y cargue': 'order-[41] 2xl:col-span-2', 'Recolección LTL': 'order-[41] 2xl:col-span-2', 'Recolección y recepción aérea': 'order-[41] 2xl:col-span-2',
+    'USA · Pickup y entrega local': 'order-[44] 2xl:col-span-2', 'USA · Seguimiento terrestre': 'order-[46] 2xl:col-span-2',
+    'Seguimiento terrestre': 'order-[45] 2xl:col-span-2', 'Equipos y contenedores': 'order-[65] 2xl:col-span-2',
+    'Información real de mercancía': 'order-[70] 2xl:col-span-2', 'Carga recibida y condiciones': 'order-[70] 2xl:col-span-2',
+    'Mercancía y dimensiones': 'order-[70] 2xl:col-span-2', 'Peso cobrable aéreo': 'order-[71] 2xl:col-span-2',
+    'Documentación y seguimiento': 'order-[80] 2xl:col-span-2', 'Documentación LCL': 'order-[80] 2xl:col-span-2',
+    'Referencias documentales terrestres': 'order-[80] 2xl:col-span-2', 'Guías aéreas': 'order-[80] 2xl:col-span-2',
+  }
+  return { title: titles[group] || group,
+    cardClass: 'min-w-0 space-y-2 [&>header]:mb-3 ' + (positions[group] || 'order-[50] 2xl:col-span-2'),
+    fieldClass: ['Control de cutoffs','Cutoffs y entrega a terminal aérea'].includes(group) ? '' : 'lg:grid-cols-3' }
+}
