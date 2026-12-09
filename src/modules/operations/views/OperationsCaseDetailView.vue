@@ -1907,7 +1907,7 @@ const filteredDocumentRows = computed(() => {
 const protectedDocumentGroups = computed(() => operationalDocumentGroups(filteredDocumentRows.value))
 // Current versions only: superseded approvals must never inflate the status summary.
 const currentCaseDocumentVersions = computed(() => protectedDocuments.value?.enabled && protectedDocuments.value.caseId === caseId.value
-  ? protectedDocuments.value.items.map(doc => [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]).filter(Boolean)
+  ? protectedDocuments.value.items.map(doc => [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]).filter((row): row is NonNullable<typeof row> => row !== undefined)
   : [])
 const documentStatusCounts = computed(() => ({
   total: currentCaseDocumentVersions.value.length,
