@@ -162,8 +162,8 @@ test('FCL equipment uses shared paginated DH table and one cutoff calendar per f
 })
 
 test('FCL exposes date-only departure and automatic handoff', () => {
-  assert.match(view, /title="Confirmación de salida y zarpe"/)
-  assert.match(view, /type="date" label="Fecha real de zarpe"/)
+  assert.match(view, /:title="originMaritimeBento \? 'Confirmación de salida y zarpe' : 'Confirmación de salida'"/)
+  assert.match(view, /type="date" :label="'Fecha real de ' \+ originDepartureLabel"/)
   assert.match(view, /operationsApi.confirmOriginDeparture\(/)
   assert.doesNotMatch(view, /originDepartureEvidenceOptions/)
   assert.match(view, /actualDepartureDate: originDepartureDate.value/)
@@ -224,4 +224,20 @@ test('checklist titles strip technical prefixes without changing ordinary descri
   assert.equal(checklistDisplayTitle('TER-04 · Validar peso y volumen'), 'Validar peso y volumen')
   assert.equal(checklistDisplayTitle('AER-02: Confirmar vuelo'), 'Confirmar vuelo')
   assert.equal(checklistDisplayTitle('Confirmar peso real de la carga'), 'Confirmar peso real de la carga')
+})
+
+
+test('road and air departure reuse the same date-only command and road coordination is data-driven', () => {
+  assert.match(view, /const canRecordOriginDeparture = computed\(\(\) => originBento.value/)
+  assert.match(view, /v-if="originBento && origin" :title="originMaritimeBento/)
+  assert.match(view, /actualDepartureDate: originDepartureDate.value/)
+  assert.match(view, /const ftlAutomaticRules = \['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08'/)
+  assert.doesNotMatch(view, /const ftlEvidenceRules = \[[^\]]*ORIGIN_2027_TER_0[78]/)
+  assert.match(view, /originInternationalRoad.value/)
+  assert.match(view, /originExportCoordinationRequired.value/)
+  assert.match(view, /checklistDisplayTitle\(ftlChecklistEvidenceTarget\?\.title/)
+  for (const mode of ['FTL','LTL']) {
+    const fields = originFieldGroups(mode,false,false).flatMap(g=>g.fields)
+    for (const key of ['roadDocumentsSentDate','roadExportConfirmedDate','roadBorderDate']) assert.equal(fields.filter(f=>f.key===key && f.type==='date').length,1)
+  }
 })
