@@ -26,7 +26,7 @@ test('Operations dashboard uses scoped API aggregates, DhSelect and a route to t
 test('Team directory is navigable, accessible, and audit is collapsed by default', () => {
   const teams = read('src/modules/operations/views/OperationsTeamsView.vue')
   assert.match(teams, /<nav v-else/)
-  assert.match(teams, /:aria-current="selectedId === team\.id/)
+  assert.match(teams, /:aria-current="selectedGroup\?\.id === team\.id/)
   assert.match(teams, /<details v-if="canAudit"/)
   assert.match(teams, /<DhMultiSelect v-else v-model="memberIds"/)
 })
@@ -88,4 +88,17 @@ test('Operations dashboard subscribes to the existing SignalR Hub and reconciles
   assert.match(cases, /endpoint: '\/api\/operations\/cases', method: 'SIGNALR'/)
   const nginx = read('nginx.conf')
   assert.match(nginx, /location = \/hubs\/operations\s*\{[\s\S]*?proxy_set_header Upgrade \$http_upgrade;/)
+})
+
+test('Team directory groups organization without changing authorization-bearing pool IDs', () => {
+  const teams = read('src/modules/operations/views/OperationsTeamsView.vue')
+  assert.match(teams, /case 'APERTURAS': case 'DOCUMENTACION': return 'documentation'/)
+  assert.match(teams, /case 'Origen · Centroamérica': return 'regional'/)
+  assert.match(teams, /case 'DESTINO_CO': case 'DESTINO_CW': case 'INVENTARIOS': return 'regional'/)
+  assert.match(teams, /case 'Origen · Costa Rica': return 'costaRica'/)
+  assert.match(teams, /case 'Origen · Panamá': return 'panama'/)
+  assert.match(teams, /group\.key !== 'legacy'/)
+  assert.match(teams, /pool\.companyId \+ ':' \+ key/)
+  assert.match(teams, /v-model="poolSelection"/)
+  assert.match(teams, /operationsApi\.saveMember\(selected\.value\.id/)
 })

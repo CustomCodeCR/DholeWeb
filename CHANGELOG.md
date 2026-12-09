@@ -1,3 +1,7 @@
+## [3.29.5] - 2026-12-09
+
+- PATCH DH-20261209-ORGANIGRAM-TEAM-CATALOG-3295: directorio de equipos agrupado por organigrama; colas internas por etapa y país conservan IDs, membresías, permisos, auditoría y realtime. Equipos fuera del organigrama en revisión, excluidos de indicadores oficiales. Operations 0.74.2; CI/staging pendientes.
+
 ## [3.29.4] - 2026-12-09
 
 - PATCH DH-20261209-REGIONAL-ORIGIN-LAND-3294: sincronización del release de permisos FTL/LTL de Origen regional (Operations 0.74.1, Auth 2.4.1). La vista de equipos utiliza los scopes devueltos por el API existente; sin cambios visuales ni contratos REST/SignalR. CI y staging pendientes.

@@ -67,6 +67,54 @@ const catalogKeys: Record<string, string> = {
   'Cuentas Corporativas': 'corporate',
   'Pricing': 'pricing',
 }
+// Organizational teams and technical assignment queues are different concepts.
+// Never merge authorization-bearing team IDs or transfer members implicitly.
+const organizationOrder = ['documentation', 'usa', 'fcl', 'lclAir', 'regional', 'costaRica', 'panama', 'transit', 'finance', 'pricing', 'corporate', 'legacy'] as const
+type OrganizationKey = typeof organizationOrder[number]
+type OrganizationGroup = { id: string; key: OrganizationKey; companyId: string; pools: OperationsTeam[] }
+function organizationKey(team: OperationsTeam): OrganizationKey {
+  if (team.departmentCode === 'COORDINACION_ORIGEN') {
+    switch (team.name) {
+      case 'Origen · Estados Unidos': return 'usa'
+      case 'Origen · FCL internacional': return 'fcl'
+      case 'Origen · LCL y Aéreo internacional': return 'lclAir'
+      case 'Origen · Centroamérica': return 'regional'
+      case 'Origen · Costa Rica': return 'costaRica'
+      case 'Origen · Panamá': return 'panama'
+      case 'Origen · Tránsito': return 'transit'
+      default: return 'legacy'
+    }
+  }
+  switch (team.departmentCode) {
+    case 'APERTURAS': case 'DOCUMENTACION': return 'documentation'
+    case 'COSTA_RICA': return 'costaRica'
+    case 'PANAMA': return 'panama'
+    case 'DESTINO_GT': case 'DESTINO_SV': case 'DESTINO_HN': case 'DESTINO_NI':
+    case 'DESTINO_CO': case 'DESTINO_CW': case 'INVENTARIOS': return 'regional'
+    case 'TRANSITO': return 'transit'
+    case 'FINANZAS': return 'finance'
+    case 'PRICING': return 'pricing'
+    case 'CUENTAS_CORPORATIVAS': return 'corporate'
+    default: return 'legacy'
+  }
+}
+const teamGroups = computed(() => {
+  const groups = new Map<string, OrganizationGroup>()
+  for (const pool of teams.value) {
+    const key = organizationKey(pool)
+    const id = pool.companyId + ':' + key
+    const group = groups.get(id)
+    if (group) group.pools.push(pool)
+    else groups.set(id, { id, key, companyId: pool.companyId, pools: [pool] })
+  }
+  return [...groups.values()].sort((a, b) => organizationOrder.indexOf(a.key) - organizationOrder.indexOf(b.key))
+})
+const groupName = (key: OrganizationKey) => t('operations.organizationTeams.' + key)
+const groupMemberCount = (group: OrganizationGroup) => new Set(group.pools.flatMap(pool => pool.members.map(member => member.userId))).size
+const groupActive = (group: OrganizationGroup) => group.pools.some(pool => pool.isActive)
+const selectedGroup = computed(() => teamGroups.value.find(group => group.pools.some(pool => pool.id === selectedId.value)))
+const officialTeamCount = computed(() => teamGroups.value.filter(group => group.key !== 'legacy').length)
+const legacyPoolCount = computed(() => teamGroups.value.filter(group => group.key === 'legacy').reduce((count, group) => count + group.pools.length, 0))
 function teamName(team: OperationsTeam): string {
   return catalogKeys[team.name] ? t('operations.catalog.' + catalogKeys[team.name]) : team.name
 }
@@ -85,21 +133,36 @@ function memberLabel(count: number): string {
 }
 const departments = computed(() => [
   { label: t('operations.allDepartments'), value: '' },
-  ...departmentCodes.map(value => ({ label: departmentName(value), value })),
+  ...organizationOrder.filter(key => teamGroups.value.some(group => group.key === key))
+    .map(value => ({ label: groupName(value), value })),
 ])
-const filteredTeams = computed(() => teams.value.filter(team =>
-  !departmentFilter.value || team.departmentCode === departmentFilter.value))
-const teamOptions = computed(() => filteredTeams.value
-  .map(team => ({
-    value: team.id,
-    label: teamName(team) + ' · ' + memberLabel(team.members.length),
-  }))
-  .sort((a, b) => a.label.localeCompare(b.label)))
+const filteredGroups = computed(() => teamGroups.value.filter(group =>
+  !departmentFilter.value || group.key === departmentFilter.value))
+const filteredTeams = computed(() => filteredGroups.value.flatMap(group => group.pools))
+const multipleCompanies = computed(() => new Set(teams.value.map(team => team.companyId)).size > 1)
+const groupLabel = (group: OrganizationGroup) => groupName(group.key) + (multipleCompanies.value ? ' · ' + group.companyId.slice(0, 8) : '')
+const teamOptions = computed(() => filteredGroups.value.map(group => ({
+  value: group.id,
+  label: groupLabel(group) + ' · ' + memberLabel(groupMemberCount(group)),
+})))
+function chooseGroup(id: string) {
+  const group = filteredGroups.value.find(candidate => candidate.id === id)
+  if (!group || selectedGroup.value?.id === id) return
+  chooseTeam((group.pools.find(pool => pool.isActive) ?? group.pools[0])?.id ?? '')
+}
 const teamSelection = computed({
+  get: () => selectedGroup.value?.id ?? '',
+  set: (value: string) => chooseGroup(value),
+})
+const poolOptions = computed(() => (selectedGroup.value?.pools ?? []).map(pool => ({
+  value: pool.id,
+  label: teamName(pool) + ' · ' + departmentName(pool.departmentCode),
+})))
+const poolSelection = computed({
   get: () => selectedId.value,
   set: (value: string) => chooseTeam(value),
 })
-const activeTeams = computed(() => teams.value.filter(team => team.isActive).length)
+const activeTeams = computed(() => teamGroups.value.filter(group => group.key !== 'legacy' && groupActive(group)).length)
 const activeMembers = computed(() => new Set(teams.value.filter(team => team.isActive)
   .flatMap(team => team.members.filter(member => member.isAvailable).map(member => member.userId))).size)
 const members = computed(() => [...(selected.value?.members ?? [])]
@@ -296,7 +359,7 @@ onMounted(initialize)
     <div v-if="success" role="status" class="rounded-2xl border border-green-500/25 bg-green-500/10 px-4 py-3 text-sm font-semibold text-green-700 dark:text-green-300">{{ success }}</div>
 
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <DhCard padding="sm"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('operations.totalTeams') }}</p><p class="mt-2 text-3xl font-black text-[var(--dh-text)]">{{ teams.length }}</p></DhCard>
+      <DhCard padding="sm"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('operations.totalTeams') }}</p><p class="mt-2 text-3xl font-black text-[var(--dh-text)]">{{ officialTeamCount }}</p></DhCard>
       <DhCard padding="sm"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('operations.activeTeams') }}</p><p class="mt-2 text-3xl font-black text-[var(--dh-text)]">{{ activeTeams }}</p></DhCard>
       <DhCard padding="sm"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('operations.totalPeople') }}</p><p class="mt-2 text-3xl font-black text-[var(--dh-text)]">{{ allMembers }}</p></DhCard>
       <DhCard padding="sm"><p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('operations.availablePeople') }}</p><p class="mt-2 text-3xl font-black text-[var(--dh-text)]">{{ activeMembers }}</p></DhCard>
@@ -305,37 +368,40 @@ onMounted(initialize)
     <div class="grid items-start gap-4 lg:grid-cols-[minmax(300px,0.88fr)_minmax(0,2.12fr)]">
       <DhCard :title="t('operations.teamsDirectory')" :subtitle="t('operations.teamsDirectoryHint')" :icon="UsersRound">
         <div class="space-y-3">
-          <DhSelect v-model="departmentFilter" :label="t('operations.teamDepartmentFilter')" :options="departments" :placeholder="''" />
+          <DhSelect v-model="departmentFilter" :label="t('operations.organizationTeamFilter')" :options="departments" :placeholder="''" />
+          <p v-if="legacyPoolCount" role="status" class="text-xs text-[var(--dh-text-muted)]">{{ t('operations.legacyPoolsHint', { count: legacyPoolCount }) }}</p>
           <div class="lg:hidden">
             <DhSelect v-model="teamSelection" :label="t('operations.selectTeam')" :options="teamOptions" :placeholder="t('operations.teamChoosePlaceholder')" :disabled="loading || !filteredTeams.length" />
           </div>
           <p v-if="!loading && !teams.length" class="py-6 text-center text-sm text-[var(--dh-text-muted)]">{{ t('operations.teamEmptyHint') }}</p>
           <p v-else-if="!filteredTeams.length" class="py-6 text-center text-sm text-[var(--dh-text-muted)]">{{ t('operations.teamSearchEmpty') }}</p>
           <nav v-else :aria-label="t('operations.selectTeam')" class="hidden max-h-[62vh] space-y-2 overflow-y-auto pr-1 lg:block">
-            <button v-for="team in filteredTeams" :key="team.id" type="button"
+            <button v-for="team in filteredGroups" :key="team.id" type="button"
               class="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]"
-              :class="selectedId === team.id
+              :class="selectedGroup?.id === team.id
                 ? 'border-[var(--dh-primary)] bg-[var(--dh-input)] shadow-sm'
                 : 'border-[var(--dh-border)] hover:border-[var(--dh-primary)] hover:bg-[var(--dh-input)]'"
-              :aria-current="selectedId === team.id ? 'true' : undefined" @click="chooseTeam(team.id)">
+              :aria-current="selectedGroup?.id === team.id ? 'true' : undefined" @click="chooseGroup(team.id)">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl dh-bg-primary-soft text-[var(--dh-primary)]">
                 <UsersRound class="h-5 w-5" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-bold text-[var(--dh-text)]">{{ teamName(team) }}</span>
-                <span class="mt-1 block truncate text-xs text-[var(--dh-text-muted)]">{{ departmentName(team.departmentCode) }} · {{ memberLabel(team.members.length) }}</span>
+                <span class="block truncate text-sm font-bold text-[var(--dh-text)]">{{ groupLabel(team) }}</span>
+                <span class="mt-1 block truncate text-xs text-[var(--dh-text-muted)]">{{ memberLabel(groupMemberCount(team)) }}</span>
               </span>
-              <span class="h-2 w-2 shrink-0 rounded-full" :class="team.isActive ? 'bg-emerald-500' : 'bg-gray-400'" />
+              <span class="h-2 w-2 shrink-0 rounded-full" :class="groupActive(team) ? 'bg-emerald-500' : 'bg-gray-400'" />
             </button>
           </nav>
         </div>
       </DhCard>
 
       <div v-if="selected" class="space-y-4">
-        <DhCard :title="teamName(selected)" :subtitle="departmentName(selected.departmentCode)" :icon="ShieldCheck">
+        <DhCard v-if="selectedGroup" :title="groupLabel(selectedGroup)" :subtitle="teamName(selected)" :icon="ShieldCheck">
           <template #actions>
-            <DhButton v-if="canManage" :label="selected.isActive ? t('operations.deactivate') : t('operations.activate')" variant="secondary" size="sm" :loading="busy" @click="toggleTeam" />
+            <DhButton v-if="canManage && selectedGroup.key !== 'legacy'" :label="selected.isActive ? t('operations.deactivate') : t('operations.activate')" variant="secondary" size="sm" :loading="busy" @click="toggleTeam" />
           </template>
+          <DhSelect v-if="poolOptions.length > 1" v-model="poolSelection" :label="t('operations.assignmentQueue')" :options="poolOptions" :disabled="busy" />
+          <p v-if="poolOptions.length > 1" class="text-xs text-[var(--dh-text-muted)]">{{ t('operations.assignmentQueueHint') }}</p>
           <div class="flex flex-wrap gap-2">
             <DhBadge :variant="selected.isActive ? 'success' : 'neutral'">{{ selected.isActive ? t('operations.active') : t('operations.inactive') }}</DhBadge>
             <DhBadge variant="primary">{{ memberLabel(selected.members.length) }}</DhBadge>
