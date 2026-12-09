@@ -337,10 +337,10 @@ const openInstructions = computed(() => (collaboration.value?.instructions || []
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
 const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!taskTeam(task)?.canManage && task.status === 'PENDING'
-const ftlEvidenceRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
-const ftlAutomaticRules = ['ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
+const ftlEvidenceRules = ['ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
+const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
 const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
-const airAutomaticRules = ['ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
+const airAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
 const fclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
 const lclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_WAREHOUSE','CONSOLIDATION','ORIGIN_2027_CONSOLIDATION_CLOSE','ORIGIN_2027_STACKABILITY','ORIGIN_2027_LCL_CHARGEABLE_WEIGHT']
 const isAutomaticOriginTask = (task: CollaborationTask) => (record.value?.modalityCode === 'LCL' && originMaritimeProfile.value && lclAutomaticRules.includes(task.ruleCode || '')) || (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
@@ -349,7 +349,7 @@ const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
 const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
-  if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value)) return false
+  if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !team?.canFollow || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
   if (team.canManage) return true
@@ -1056,7 +1056,17 @@ function setOriginConsolidationType(value: string) {
   if (value === 'OWN') originDetailsDraft.value.values.externalConsolidationReference = ''
   else if (value === 'EXTERNAL') selectOriginConsolidation('')
 }
-const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true')) })).filter(group => group.fields.length))
+const originInternationalRoad = computed(() => {
+  const from = record.value?.originCountryCode?.trim().toUpperCase(), to = record.value?.destinationCountryCode?.trim().toUpperCase()
+  return originRoadProfile.value && Boolean(from && to && from !== to)
+})
+const originExportCoordinationRequired = computed(() => {
+  const incoterm = originRouteDraft.value.incoterm || String(openingData.value.incoterm || '')
+  const services = [openingData.value.serviceSelections, openingData.value.services].flatMap(value => Array.isArray(value) ? value : [])
+  return ['FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'].includes(incoterm.toUpperCase()) ||
+    services.some(value => /(?:aduana|customs|despacho).*(?:export|origen)|(?:export|origen).*(?:aduana|customs|despacho)/i.test(typeof value === 'string' ? value : JSON.stringify(value)))
+})
+const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true') && (!['roadBorderDate','roadBorderNotes','roadExportConfirmedDate'].includes(field.key) || originInternationalRoad.value) && (field.key !== 'roadExportConfirmedDate' || originExportCoordinationRequired.value)) })).filter(group => group.fields.length))
 function setManualLtlConsolidation(value: string | number) {
   originPlanning.value.consolidationReference = String(value)
   originPlanning.value.consolidationId = ''
@@ -1839,7 +1849,8 @@ const originDepartureDate = ref('')
 const originDepartureEventId = ref('')
 const originDepartureBusy = ref(false)
 const originDepartureError = ref('')
-const canRecordOriginDeparture = computed(() => originMaritimeBento.value && !!origin.value && ['READY','IN_PROGRESS'].includes(origin.value.stage.status) && level('COORDINACION_ORIGEN') === 'EDITABLE' && auth.hasScope('operations.origin.departure.confirm') && !origin.value.progress?.actualDepartureAtUtc)
+const originDepartureLabel = computed(() => originMaritimeBento.value ? 'zarpe' : originAirBento.value ? 'salida del vuelo' : originLtlBento.value ? 'salida del consolidado' : 'salida del furgón')
+const canRecordOriginDeparture = computed(() => originBento.value && !!origin.value && ['READY','IN_PROGRESS'].includes(origin.value.stage.status) && level('COORDINACION_ORIGEN') === 'EDITABLE' && auth.hasScope('operations.origin.departure.confirm') && !origin.value.progress?.actualDepartureAtUtc)
 const originDepartureCanSubmit = computed(() => canRecordOriginDeparture.value && !originPlanningDirty.value && !weightDirty.value && !originPlanningSaving.value && !originDepartureBusy.value && /^\d{4}-\d{2}-\d{2}$/.test(originDepartureDate.value) && Number.isFinite(Date.parse(originDepartureDate.value + 'T00:00:00-06:00')) && Date.parse(originDepartureDate.value + 'T00:00:00-06:00') <= Date.now())
 watch([caseId, () => auth.userId], () => { originDepartureDate.value = ''; originDepartureEventId.value = ''; originDepartureError.value = ''; originDepartureBusy.value = false })
 watch(originDepartureDate, () => { originDepartureEventId.value = ''; originDepartureError.value = '' })
@@ -1853,11 +1864,11 @@ async function confirmOriginDeparture() {
     if (caseId.value !== id || auth.userId !== actor) return
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Zarpe confirmado. La prealerta y la transferencia a Tránsito se procesan automáticamente según el checklist.'
+    if (caseId.value === id && auth.userId === actor) message.value = 'Salida confirmada. La prealerta y la transferencia a Tránsito se procesan automáticamente según el checklist.'
   } catch (cause) {
     if (caseId.value !== id || auth.userId !== actor) return
     const code = cause instanceof ApiError ? cause.code : ''
-    originDepartureError.value = code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de zarpe válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Completa las demás actividades del checklist antes de confirmar la salida y transferir.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : 'No se pudo confirmar el zarpe. Verifica los datos y la versión del expediente.'
+    originDepartureError.value = code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de salida válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Completa las demás actividades del checklist antes de confirmar la salida y transferir.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : 'No se pudo confirmar la salida. Verifica los datos y la versión del expediente.'
   } finally { if (caseId.value === id && auth.userId === actor) originDepartureBusy.value = false }
 }
 const originMaritimeDocumentTypes = [
@@ -2649,7 +2660,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
       <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskTeamId || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
     </DhModal>
-    <DhModal :open="!!ftlChecklistEvidenceTarget" :title="ftlChecklistEvidenceTarget?.title || 'Registrar evidencia'" @close="!collaborationBusy && (ftlChecklistEvidenceTarget = null)">
+    <DhModal :open="!!ftlChecklistEvidenceTarget" :title="checklistDisplayTitle(ftlChecklistEvidenceTarget?.title || 'Registrar evidencia')" @close="!collaborationBusy && (ftlChecklistEvidenceTarget = null)">
       <div class="space-y-3">
         <DhInput v-if="ftlEvidenceNeedsDate" v-model="ftlChecklistEventDate" type="date" label="Fecha real del evento" />
         <DhTextarea v-model="ftlChecklistEvidence" label="Resultado, referencia de evidencia y observaciones" :rows="4" />
@@ -3581,7 +3592,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
                   <DhButton :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
                     :disabled="originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
-                  <p class="text-xs text-[var(--dh-text-muted)]">La transición a Tránsito requiere confirmación de salida real con evidencia. Este formulario no la simula.</p>
+                  <p class="text-xs text-[var(--dh-text-muted)]">La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.</p>
                 </div>
               </div>
             </div>
@@ -3752,28 +3763,28 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </div>
         <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento ? 'contents' : 'min-w-0 space-y-4'">
           
-          <DhCard v-if="originMaritimeBento && origin" title="Confirmación de salida y zarpe" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la salida real del buque, no la fecha estimada.">
+          <DhCard v-if="originBento && origin" :title="originMaritimeBento ? 'Confirmación de salida y zarpe' : 'Confirmación de salida'" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la fecha real de salida, no la estimada.">
             <div v-if="origin.progress?.actualDepartureAtUtc" class="space-y-2">
-              <DhBadge variant="success">Zarpe confirmado</DhBadge>
+              <DhBadge variant="success">{{ originMaritimeBento ? 'Zarpe confirmado' : 'Salida confirmada' }}</DhBadge>
               <p class="text-sm font-semibold">{{ originCutoffLocal(origin.progress.actualDepartureAtUtc).slice(0,10).split('-').reverse().join('/') }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">La salida fue confirmada por el operativo. El sistema envía la prealerta y transfiere el trámite cuando se completan las demás actividades.</p>
             </div>
             <div v-else-if="canRecordOriginDeparture" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
-                <DhInput v-model="originDepartureDate" type="date" label="Fecha real de zarpe" :disabled="originDepartureBusy" />
+                <DhInput v-model="originDepartureDate" type="date" :label="'Fecha real de ' + originDepartureLabel" :disabled="originDepartureBusy" />
               </div>
               <p class="text-xs text-[var(--dh-text-muted)]">Al confirmar la fecha se registra automáticamente la salida real y se actualiza el checklist. No se requiere adjuntar evidencia.</p>
               <p v-if="originPlanningDirty || weightDirty" class="text-xs text-[var(--dh-text-muted)]">Guarda los cambios de planificación antes de confirmar.</p>
               <p v-if="originDepartureError" role="alert" class="text-sm">{{ originDepartureError }}</p>
-              <div class="flex justify-end"><DhButton :icon="Ship" label="Confirmar zarpe" :loading="originDepartureBusy" :disabled="!originDepartureCanSubmit" @click="confirmOriginDeparture" /></div>
+              <div class="flex justify-end"><DhButton :icon="originMaritimeBento ? Ship : originAirBento ? Plane : Truck" :label="originMaritimeBento ? 'Confirmar zarpe' : 'Confirmar salida'" :loading="originDepartureBusy" :disabled="!originDepartureCanSubmit" @click="confirmOriginDeparture" /></div>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">La confirmación corresponde al equipo de Origen autorizado.</p>
           </DhCard>
-          <DhCard v-if="originMaritimeBento && origin" title="Transferencia automática a Tránsito" class="order-last min-w-0 2xl:col-span-2" padding="sm">
-            <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Zarpe confirmado · transferencia pendiente' : 'Pendiente de confirmar zarpe' }}</DhBadge>
-            <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. Al completar el checklist, el sistema transfiere el trámite al pool de Tránsito sin volver a registrar el zarpe.</p>
+          <DhCard v-if="originBento && origin" title="Transferencia automática a Tránsito" class="order-last min-w-0 2xl:col-span-2" padding="sm">
+            <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Salida confirmada · transferencia pendiente' : 'Pendiente de confirmar salida' }}</DhBadge>
+            <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. Al completar el checklist, el sistema transfiere el trámite al pool de Tránsito sin volver a registrar la salida.</p>
           </DhCard>
-           <DhCard v-if="!originMaritimeBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+           <DhCard v-if="!originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
