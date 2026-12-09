@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.8.1",
-  "ecosystemVersion": "3.8.1",
-  "releaseId": "DH-20261208-PRICING-SAVED-PICKUP-381",
-  "releaseStatus": "master-candidate-ci-pending",
-  "businessReleaseId": "DH-20261208-PRICING-SAVED-PICKUP-381"
+  "version": "3.8.2",
+  "ecosystemVersion": "3.8.2",
+  "releaseId": "DH-20261209-PRICING-MULTI-HAULAGE-3261",
+  "releaseStatus": "master-candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261209-PRICING-MULTI-HAULAGE-3261"
 }
