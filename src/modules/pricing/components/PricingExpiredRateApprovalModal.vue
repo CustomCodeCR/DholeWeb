@@ -6,6 +6,7 @@ import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import {
   expiredRateApprovalService,
+  expiredRateCommercialLabel,
   type ExpiredRateApproval,
   type ExpiredRateApprovalStatus,
 } from '@/modules/pricing/services/expiredRateApprovalService'
@@ -152,7 +153,7 @@ onBeforeUnmount(() => window.removeEventListener('dhole:notification:received', 
         class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <strong>Tarifa {{ item.rateId }}</strong>
+          <strong>{{ expiredRateCommercialLabel(item) }}</strong>
           <span class="text-xs text-[var(--dh-text-muted)]">
             Revisión {{ item.revisionNumber }} · {{ new Date(item.requestedAtUtc).toLocaleString('es-CR') }}
           </span>

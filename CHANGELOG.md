@@ -1,3 +1,7 @@
+## [3.29.3] - 2026-12-09
+
+- PATCH DH-20261209-EXPIRED-RATE-COMMERCIAL-REFERENCE-3293: referencia comercial en autorizaciones de tarifas vencidas. Promoción aislada; CI y staging pendientes.
+
 ## [3.28.8] - 2026-12-09
 
 - Promoción selectiva a master del PATCH de catálogo de navieras de develop 3.28.8; solo cambios de actualización, caché y regresión de costos. No incorpora otros módulos ni releases de develop. CI y staging pendientes.

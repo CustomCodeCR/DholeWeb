@@ -70,3 +70,13 @@ test('expiry reasons and decisions are accessible from quotation history even af
     assert.match(view, /@click="openExpiryHistory"/)
   }
 })
+
+
+test('supervisor sees commercial identifiers, not persistence UUIDs', () => {
+  assert.match(modal, /expiredRateCommercialLabel\(item\)/)
+  assert.doesNotMatch(modal, /\{\{\s*item\.rateId\s*\}\}/)
+  assert.match(service, /\[item\.quoNumber, item\.rateCode, item\.rateName\]/)
+  assert.match(service, /!uuid\.test\(label\)/)
+  assert.match(service, /Referencia de tarifa no disponible/)
+  assert.match(modal, /expiredRateApprovalService\.decide\(item\.id, approve, comment\)/)
+})
