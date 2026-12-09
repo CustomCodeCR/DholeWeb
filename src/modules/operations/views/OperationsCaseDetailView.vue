@@ -3291,8 +3291,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <DhInput v-model="originPlanning.eta" :type="originAirProfile ? 'text' : 'date'" :label="originAirProfile ? 'Llegada estimada (ETA, fecha, hora y zona)' : 'Llegada estimada (ETA)'" :placeholder="originAirProfile ? '2026-12-10T18:00-06:00' : undefined" />
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Días de tránsito estimados</p><p class="text-sm font-semibold">{{ draftTransitLabel }}</p></div>
                 <template v-if="originFclBento">
-                  <DhInput v-model="originDetailsDraft.values.departureVessel" label="Buque" />
-                  <DhInput v-model="originDetailsDraft.values.departureVoyage" label="Viaje" />
+                  <DhInput :model-value="originDetailsDraft.values.departureVessel ?? ''" @update:model-value="originDetailsDraft.values.departureVessel = $event" label="Buque" />
+                  <DhInput :model-value="originDetailsDraft.values.departureVoyage ?? ''" @update:model-value="originDetailsDraft.values.departureVoyage = $event" label="Viaje" />
                 </template>
                 <DhInput v-if="originHasShippingReferences && !originFclBento" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
                 <DhInput v-if="originHasShippingReferences && !originFclBento" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
@@ -3303,8 +3303,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">El estado Booking listo se actualiza al registrar el número, la fecha de confirmación y el Shipping Order protegido en Documentación.</p>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                   <template v-if="originFclBento">
-                    <DhInput v-model="originDetailsDraft.values.cargoReadyDate" type="date" label="Carga lista (CRD)" />
-                    <DhInput v-model="originDetailsDraft.values.bookingRequestedDate" type="date" label="Solicitud de booking" />
+                    <DhInput :model-value="originDetailsDraft.values.cargoReadyDate ?? ''" @update:model-value="originDetailsDraft.values.cargoReadyDate = $event" type="date" label="Carga lista (CRD)" />
+                    <DhInput :model-value="originDetailsDraft.values.bookingRequestedDate ?? ''" @update:model-value="originDetailsDraft.values.bookingRequestedDate = $event" type="date" label="Solicitud de booking" />
                   </template>
                   <DhInput v-model="originPlanning.bookingNumber" label="Número de booking" :maxlength="250" />
                   <DhInput v-model="originPlanning.bookingConfirmedDate" type="date" label="Confirmación de booking" />
@@ -3377,7 +3377,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   </div>
                   <p v-if="!originEquipmentTypes || originEquipmentTypes.length !== originDetailsDraft.equipment.length" role="alert" class="text-sm text-[var(--dh-text-muted)]">La cantidad de equipos de Aperturas no coincide con los registros existentes. Debe conciliarse antes de editar las unidades.</p>
                   <template v-if="originFclBento">
-                    <div class="flex flex-wrap items-end gap-3"><div class="min-w-0"><DhInput v-model="originDetailsDraft.values.estimatedLoadingDate" type="date" label="Cargue estimado" /></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
+                    <div class="flex flex-wrap items-end gap-3"><div class="min-w-0"><DhInput :model-value="originDetailsDraft.values.estimatedLoadingDate ?? ''" @update:model-value="originDetailsDraft.values.estimatedLoadingDate = $event" type="date" label="Cargue estimado" /></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
                     <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
                       <template #cell-type="{ row }"><span class="font-semibold">{{ row.index + 1 }} · {{ row.type }}</span></template>
                       <template #cell-container="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :disabled="originContainerMismatch" :name="'container-' + row.id" /></template>
@@ -3454,7 +3454,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { title: group.title, padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">{{ group.title }}</h3>
                 <p v-if="originFclBento && group.title === 'Control de cutoffs'" class="text-xs text-[var(--dh-text-muted)]">Fechas y horas de Costa Rica.</p>
-                <div class="grid gap-3 sm:grid-cols-2" :class="!originBento || (originFclBento && group.title !== 'Control de cutoffs') ? 'lg:grid-cols-3' : ''"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div><div v-if="group.title === 'Peso cobrable aéreo'"><p class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico (kg)</p><p class="font-semibold">{{ amountLabel(airVolumetricWeight) }}</p></div>
+                <div class="grid gap-3 sm:grid-cols-2" :class="!originBento || (originFclBento && group.title !== 'Control de cutoffs') ? 'lg:grid-cols-3' : ''"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ originFclBento && originInstantFields.includes(field.key) ? field.label.replace(' (fecha, hora y zona)', '') : field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div><div v-if="group.title === 'Peso cobrable aéreo'"><p class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico (kg)</p><p class="font-semibold">{{ amountLabel(airVolumetricWeight) }}</p></div>
                   <template v-if="originFclBento && group.title === 'Información real de mercancía'"><div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(confirmedWeightKg) }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div></template>
                   <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></div></template>
                 </div>
