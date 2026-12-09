@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.26.3",
-  "ecosystemVersion": "3.26.3",
-  "releaseId": "DH-20261209-FCL-WORKSPACE-3263",
+  "version": "3.26.4",
+  "ecosystemVersion": "3.26.4",
+  "releaseId": "DH-20261209-PRICING-MULTI-QUO-EDIT-3264",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-FCL-WORKSPACE-3263"
+  "businessReleaseId": "DH-20261209-PRICING-MULTI-QUO-EDIT-3264"
 }
