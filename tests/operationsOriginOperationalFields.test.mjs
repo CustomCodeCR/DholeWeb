@@ -126,3 +126,18 @@ test('LTL reuses road and warehouse fields without maritime or full truck equipm
   const next = hydrateOriginDetails({ roadItinerary: 'Ruta terrestre', warehouseReceivedPackageCount: 3, stackable: false })
   assert.deepEqual(buildOriginDetailsPatch(next, base, ltl, false), { roadItinerary: 'Ruta terrestre', warehouseReceivedPackageCount: 3, stackable: false })
 })
+
+
+test('USA extends each active modality without duplicate or maritime carrier fields', () => {
+  for (const mode of ['FCL', 'LCL', 'AIR', 'FTL', 'LTL']) {
+    const keys = fields(mode, false, true).map(f => f.key)
+    assert.equal(new Set(keys).size, keys.length)
+    for (const key of ['tracking', 'proNumber', 'pickupReference', 'actualLocalDeliveryDate', 'roadWaybillNumber']) assert.ok(keys.includes(key), mode + ': ' + key)
+    assert.ok(!fields(mode).some(f => f.key === 'proNumber'))
+  }
+  assert.ok(!originFieldGroups('FCL', false, true, false).flatMap(g => g.fields).some(f => f.key === 'proNumber'))
+  const baseline = hydrateSharedOriginDetails({ proNumber: '123', actualLocalDeliveryDate: '2026-12-08' })
+  const draft = structuredClone(baseline)
+  draft.values.proNumber = '456'
+  assert.deepEqual(buildOriginDetailsPatch(draft, baseline, fields('FCL', false, true), true), { proNumber: '456' })
+})
