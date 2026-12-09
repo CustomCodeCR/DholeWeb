@@ -433,7 +433,7 @@ function findBestMatch(
   return best?.item
 }
 
-export function usePricingCatalogs() {
+export function usePricingCatalogs(refreshOnLoad = false) {
   installCatalogRefresh()
   function resolveRateLabels(rate: RateDto): RateDto {
     const label = (
@@ -560,7 +560,7 @@ export function usePricingCatalogs() {
     profileOptions: computed(() => options(importProfiles.value)),
     incotermOptions: computed(() => options(incoterms.value)),
     serviceOptions: computed(() => options(services.value)),
-    loadAll,
+    loadAll: (force = refreshOnLoad) => loadAll(force),
     findById,
     findByCode,
     findBestMatch,

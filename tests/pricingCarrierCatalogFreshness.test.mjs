@@ -7,7 +7,9 @@ import ts from 'typescript'
 const source = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
 test('opening the cost drawer refreshes canonical carrier options', () => {
-  assert.match(source('src/modules/pricing/components/PricingCostFormDrawer.vue'), /onMounted\(\(\) => \{[\s\S]*?catalogs\.loadAll\(true\)/)
+  assert.match(source('src/modules/pricing/components/PricingCostFormDrawer.vue'), /const catalogs = usePricingCatalogs\(true\)/)
+  assert.match(source('src/modules/pricing/components/PricingCostFormDrawer.vue'), /onMounted\(\(\) => \{[\s\S]*?catalogs\.loadAll\(\)/)
+  assert.match(source('build/pricingCostMultiPortSelection.ts'), /await catalogs\.loadAll\(\)/)
   assert.match(source('src/core/services/catalogItemsService.ts'), /!query\?\.search && !isCarrierCatalog/)
 })
 
@@ -36,7 +38,7 @@ test('forced refresh after a pending load cannot be overwritten by the older car
   vm.runInNewContext(compiled, context)
   const catalogs = context.exports.usePricingCatalogs()
   const initial = catalogs.loadAll()
-  const refreshed = catalogs.loadAll(true)
+  const refreshed = context.exports.usePricingCatalogs(true).loadAll()
   assert.equal(carrierRequests, 1)
   resolveFirst([old])
   await Promise.all([initial, refreshed])

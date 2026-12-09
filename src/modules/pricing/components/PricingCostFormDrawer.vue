@@ -63,7 +63,8 @@ const props = defineProps<{ cost?: CostDto; onSaved?: () => void | Promise<void>
 const { locale, t } = useI18n()
 const drawerStore = useDrawerStore()
 const toastStore = useToastStore()
-const catalogs = usePricingCatalogs()
+// Cost editor needs current Config rows on every mount, including the compiled multi-port form.
+const catalogs = usePricingCatalogs(true)
 type CostPayee = { supplierId: string | null; supplierName: string | null;
   supplierCode: string | null; supplierType: string | null }
 type PricingPayeeOption = { id: string; name: string; code: string;
@@ -605,8 +606,7 @@ async function submit() {
 }
 
 onMounted(() => {
-  // Refresh Config on each cost editor open; do not reuse the previous tab snapshot.
-  void catalogs.loadAll(true)
+  void catalogs.loadAll()
   void loadSrmPayee()
 })
 </script>
