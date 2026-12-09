@@ -188,9 +188,10 @@ export function summaryRoutePoints(transport: string, route: {pol:string;poe:str
   const air = transport === 'AIR'
   const road = transport === 'ROAD'
   const direct = air || road
+  const roadVia = road && poe && pod && poe.toLowerCase() !== pod.toLowerCase()
   if (direct) return [
     {label:'Origen',value:pol || 'Por confirmar'},
-    {label:'Destino',value:poe || pod || 'Por confirmar'},
+    {label:'Destino',value:roadVia ? `${pod} · vía ${poe}` : poe || pod || 'Por confirmar'},
   ]
   return [{label:'POL · Salida',value:pol || 'Por confirmar'},{label:'POE · Entrada',value:poe || 'Por confirmar'},{label:'POD · Destino',value:pod || 'Por confirmar'}]
 }
