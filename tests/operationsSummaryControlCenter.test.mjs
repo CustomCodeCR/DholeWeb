@@ -223,3 +223,16 @@ test('documentation reference is visible without assignment and does not fabrica
   assert.match(view,/documentationReferencePlans\(snapshot.checklistPlans/)
   assert.match(view,/task: null, planned: true as const/)
 })
+
+
+test('manual opening finalized before direct origin is completed in summary, not skipped', () => {
+  const opening = {id:'a',departmentCode:'APERTURAS',status:'SKIPPED',completedAtUtc:'2026-12-09T12:00:00Z'}
+  const origin = {id:'o',departmentCode:'COORDINACION_ORIGEN',status:'IN_PROGRESS'}
+  const transit = {id:'t',departmentCode:'TRANSITO',status:'SKIPPED',completedAtUtc:'2026-12-09T12:00:00Z'}
+  const rows = summaryLifecycleSteps([opening,origin,transit], 'o', 'OPEN', 'MANUAL')
+  assert.deepEqual(rows.map(r => r.state), ['completed','current','skipped','pending','pending'])
+  assert.equal(rows[0].hint, 'Completado')
+  assert.equal(summaryLifecycleSteps([opening,origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'skipped')
+  assert.equal(summaryLifecycleSteps([{...opening,completedAtUtc:null},origin], 'o', 'OPEN', 'MANUAL')[0].state, 'skipped')
+  assert.equal(summaryLifecycleSteps([{...opening,status:'COMPLETED'},origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'completed')
+})
