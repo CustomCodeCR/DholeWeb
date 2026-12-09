@@ -1,3 +1,7 @@
+## [3.26.5] - 2026-12-09
+
+- PATCH CRM: cuentas exclusivamente Shipper sin categoría ni ejecutivo; oculta campos, omite validación y evita enviar valores comerciales por defecto. Conserva campos habituales en relaciones mixtas. CI y staging pendientes.
+
 ## [3.26.4] - 2026-12-09
 
 - PATCH: edición individual de todas las alternativas de una MultiQUO por su ID persistido; guardar y continuar a otra opción desde pantalla 8, sin selección comercial ni pérdida del borrador. Reutiliza DhButton y PUT existente. CI y staging pendientes.
