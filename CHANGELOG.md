@@ -1,3 +1,7 @@
+## [3.29.4] - 2026-12-09
+
+- PATCH DH-20261209-REGIONAL-ORIGIN-LAND-3294: sincronización del release de permisos FTL/LTL de Origen regional (Operations 0.74.1, Auth 2.4.1). La vista de equipos utiliza los scopes devueltos por el API existente; sin cambios visuales ni contratos REST/SignalR. CI y staging pendientes.
+
 ## [3.29.3] - 2026-12-09
 
 - PATCH: bandeja de autorizaciones vencidas muestra QUO, código o nombre comercial, nunca UUID; conserva decisiones y actualización realtime. Pricing 1.38.1.
