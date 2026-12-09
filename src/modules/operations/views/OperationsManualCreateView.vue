@@ -878,7 +878,7 @@ function conditionDetail(key: ConditionDetail): string {
   const flag = key === 'overweightNotes' ? 'overweight' : 'isImo'
   const details = [...new Set(plannedConditions.value.filter(row => row[flag] === true).map(row => row[key]).filter(Boolean))]
   // The per-container values are authoritative; do not invent a shared class or UN number.
-  return details.length === 1 ? details[0] : details.length === 0 && unresolvedLegacyConditions.value?.[flag] ? form.value[key] : ''
+  return details.length === 1 ? (details[0] ?? '') : details.length === 0 && unresolvedLegacyConditions.value?.[flag] ? form.value[key] : ''
 }
 function ensureContainerCondition(item: PlannedEquipment, unitNumber: number): ContainerCondition {
   if (!Array.isArray(item.unitConditions)) {
