@@ -1,3 +1,7 @@
+## [3.29.1] - 2026-12-09
+
+- PATCH: categoría Transportista terrestre en SRM, incluyendo categorías terrestre local e internacional existentes; selección de proveedor activo FTL/LTL sin exigir cobertura exacta. Conserva ID, permisos, componentes DH y refresco por invalidación realtime. CI/staging pendientes.
+
 ## [3.29.0] - 2026-12-09
 
 - MINOR DH-20261209-ORIGIN-ALL-MODES-DEPARTURE-3290: confirmación de salida por fecha en FCL, LCL, FTL, LTL y aéreo; fechas de coordinación documental/exportación/fronteras terrestres con checklist automático. Reutiliza prealerta System/Email, Outbox y pool de Tránsito con control de requisitos e idempotencia. Ecosistema 3.28.10 → 3.29.0, Operations 0.73.5 → 0.74.0. CI/staging pendientes; producción no autorizada.

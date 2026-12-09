@@ -12,7 +12,7 @@ test('SRM extends service categories while preserving multiselect and legacy his
     'Transporte Internacional Aéreo', 'Transporte Internacional Marítimo',
     'Transporte Internacional Terrestre', 'Almacén Fiscal', 'Almacén General',
     'Abogado', 'Transporte Local Terrestre', 'Agencia de Aduanas',
-    'Consolidadora de Carga', 'Control de Inventario',
+    'Consolidadora de Carga', 'Control de Inventario', 'Transportista terrestre',
   ]
   for (const label of categories) assert.ok(view.includes(label), label)
   assert.doesNotMatch(view, /\{ value: 'road', label: 'Transportista' \}/)
@@ -41,4 +41,13 @@ test('route editor binds Config POL, POE and POD with typed CRUD', () => {
   assert.match(panel, /SrmApi\.deleteSupplierRoute/)
   assert.match(view, /:can-manage="canEditSuppliers"/)
   assert.match(api, /async pricingSupplierCoverage/)
+})
+
+test('Origin can nominate SRM road suppliers without forcing an exact route', () => {
+  const origin = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(view, /road-transport/)
+  assert.match(api, /operationsRoadSupplierCoverage\(originId\?: string, destinationId\?: string\)/)
+  assert.match(origin, /operationsRoadSupplierCoverage\(hasCatalogRoute \? from : undefined, hasCatalogRoute \? to : undefined\)/)
+  assert.match(origin, /row\.supplierId/)
+  assert.match(origin, /useRealtimeListRefresh/)
 })
