@@ -102,7 +102,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('consolidationType', 'Tipo de consolidado', 'consolidationType'), f('externalConsolidationReference', 'Número de consolidado externo'),
       f('consolidationCutoffDate', 'Fecha de cierre de consolidado', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
     ] },
-    { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking'), f('roadBorderNotes', 'Incidencias de gestión fronteriza (opcional)')] },
+    { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking (opcional)'), f('roadBorderNotes', 'Incidencias de gestión fronteriza (opcional)')] },
     { title: 'Referencias documentales terrestres', fields: [f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('cartaPorteReference', 'Referencia carta de porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
   ]
   if (mode === 'LCL') return [

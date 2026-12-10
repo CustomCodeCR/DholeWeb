@@ -1,3 +1,7 @@
+## [3.29.7] - 2026-12-09
+
+- PATCH: Identifica tracking LTL como opcional y mantiene la interfaz DH. CI y staging pendientes.
+
 ## [3.29.6] - 2026-12-09
 
 - PATCH: Oculta dimensiones en Origen LTL; muestra HTTP y código de error de carga documental sin exponer detalles internos. CI y staging pendientes.
