@@ -150,10 +150,20 @@ export function isMaritimeOnlyIncoterm(code: string): boolean {
 }
 
 /** Illustrative named-place route; independent of pricing charge inclusion and persistence. */
-export function incotermRouteVisualization(code: string, modality: string) {
+export function incotermRouteVisualization(code: string, modality: string, shipmentMode = '') {
   const term = normalizeIncotermCode(code)
+  const mode = modality.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  const shipment = shipmentMode.trim().toUpperCase().replace(/[\s_-]/g, '')
+  const resolvedMode = ['MARITIME','MARITIMO','SEA','OCEAN'].includes(mode) ? 'Maritime'
+    : ['AIR','AEREO'].includes(mode) ? 'Air'
+    : ['LAND','TERRESTRE','ROAD'].includes(mode) ? 'Land'
+    : mode === 'MULTIMODAL' ? 'Multimodal'
+    : ['FTL','LTL'].includes(shipment) ? 'Land'
+    : ['AIR','AIRCONSOL','AEREO','AEREOCONSOL'].includes(shipment) ? 'Air'
+    : ['FCL','LCL','RORO','BREAKBULK'].includes(shipment) ? 'Maritime' : ''
+  modality = resolvedMode
   const maritime = modality === 'Maritime' || modality === 'Multimodal'
-  if (!ICC_INCOTERM_CODES.has(term) || (!maritime && modality !== 'Air' && modality !== 'Land')) return null
+  if (!ICC_INCOTERM_CODES.has(term) || !resolvedMode) return null
   if (!maritime && isMaritimeOnlyIncoterm(term)) return null
   const nodes = [
     { key: 'prepare', label: 'Mercancía preparada', icon: 'package' },
