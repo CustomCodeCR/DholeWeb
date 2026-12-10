@@ -1,3 +1,7 @@
+## [3.36.3] - 2026-12-10 (candidate)
+
+- PATCH: use the canonical shipment mode for Incoterm route rendering; universal terms such as EXW must never be rejected for unresolved transport metadata. Remove duplicated explanatory text and misleading compatibility message; retain actual maritime-only validation. Add opaque Config catalog code and canonical shipment regression coverage. CI and authenticated staging pending.
+
 ## [3.36.2] - 2026-12-10 (candidate)
 
 - PATCH: draw a native SVG responsibility line inside the existing visible Incoterm information panel, with transport icons and risk marker. Browser fixture exercises the actual Incoterm selector, computed line colors and theme changes. Staging deployment verifies the public release and exact served chart bundle. CI and authenticated staging pending.

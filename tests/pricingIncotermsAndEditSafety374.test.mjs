@@ -18,11 +18,16 @@ test('Commercial direction is compact but manual override and automatic reset re
   assert.match(wizard, /pricingQuoteOperationOverride \? '\(manual\)' : '\(automática\)'/)
   assert.match(wizard, /value: '', label: 'Automático según cliente y ruta'/)
 })
-test('Term-specific documentary requirements do not create or silently remove charges', () => {
-  for(const term of ['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP']) {
-    assert.match(wizard, new RegExp('    ' + term + ':'))
+test('Term-specific visual explanations do not create or silently remove charges', () => {
+  const util = file('src/modules/pricing/utils/pricingIncotermPerspective.ts')
+  for (const term of ['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP']) {
+    assert.match(util, new RegExp('    ' + term + ': \\{ name:'))
   }
-  assert.match(wizard, /no elimina cargos contratados ni crea seguros o fletes nuevos/)
+  const panel = wizard.slice(wizard.indexOf('data-incoterm-route-panel'), wizard.indexOf('<PricingCrystalMultiSelect', wizard.indexOf('data-incoterm-route-panel')))
+  assert.ok(panel.includes('incotermRoute.description'))
+  assert.doesNotMatch(panel, /@click|@change|v-model|rateLines|serviceIds|rebuildRateLines/)
+  assert.match(wizard, /applyIncotermAutomaticChargeGuard\(\)/)
+  assert.match(util, /NEVER use this value to hide\/delete stored RateDetails/)
 })
 test('Both wizards fail closed when a persisted RateDetail ID is missing from the edit snapshot', () => {
   for(const src of [wizard,stable]) {
