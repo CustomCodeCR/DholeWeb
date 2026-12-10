@@ -1675,7 +1675,7 @@ async function saveRoute() {
       <CrmRecordFollowups :account-id="String(account.id)" :account-ids="groupAccountIds" @create="openCalendarFollowup" />
     </section>
     <section v-else-if="activeTab === 'log'" id="crm-account-log" role="tabpanel" class="space-y-4">
-      <CrmSalesCalendar view="log" :account-id="String(account.id)"
+      <CrmSalesCalendar view="log" :account-id="String(account.id)" :key="'account-log:' + account.id"
         :account-name="String(account.displayName || account.legalName)" @changed="load" />
     </section>
     <section v-else-if="activeTab === 'agenda'" id="crm-account-agenda" role="tabpanel" class="space-y-4">
