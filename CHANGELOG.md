@@ -1,6 +1,6 @@
-## [3.31.0] - 2026-12-10 (draft)
+## [3.31.0] - 2026-12-10 (candidate)
 
-- MINOR DH-20261210-GCF-3310: selector de generación GCF explícita en Origen, configuración de numeración anual junto a IDTRA y visualización jerárquica en itinerarios. Candidato sin validación integral.
+- MINOR DH-20261210-GCF-3310: selector explícito manual/automático, configuración anual junto al IDTRA y referencias master/país/hijo mediante componentes DH existentes. CI final y staging pendientes.
 
 ## [3.30.2] - 2026-12-10
 
