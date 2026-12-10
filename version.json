@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.36.2",
-  "ecosystemVersion": "3.36.2",
-  "releaseId": "DH-20261210-PRICING-INCOTERM-SVG-3362",
+  "version": "3.36.3",
+  "ecosystemVersion": "3.36.3",
+  "releaseId": "DH-20261210-PRICING-CRC-AGENCY-3363",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-PRICING-INCOTERM-SVG-3362"
+  "businessReleaseId": "DH-20261210-PRICING-CRC-AGENCY-3363"
 }

@@ -1,3 +1,7 @@
+## [3.36.3] - 2026-12-10 (candidate)
+
+- PATCH: recognize the existing CRC agency charge in destination, including air LCL coloader lines, and validate any included positive customs sale. Remove only redundant unpriced automatic placeholders; preserve saved and manual details. Existing REST/realtime unchanged. Regression test in prebuild; CI and authenticated staging pending.
+
 ## [3.36.2] - 2026-12-10 (candidate)
 
 - PATCH: draw a native SVG responsibility line inside the existing visible Incoterm information panel, with transport icons and risk marker. Browser fixture exercises the actual Incoterm selector, computed line colors and theme changes. Staging deployment verifies the public release and exact served chart bundle. CI and authenticated staging pending.
