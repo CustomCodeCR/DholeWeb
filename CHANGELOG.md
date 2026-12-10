@@ -1,3 +1,7 @@
+## [3.35.2] - 2026-12-10 (candidate)
+
+- PATCH: reconcile the RoRo/Break Bulk cargo title with the earlier Miami/air Vite transform, retaining air and LTL/LCL labels. Scope the replacement to the existing cargo panel, preserve fail-closed anchors and execute regression tests in prebuild. Full CI and authenticated staging pending.
+
 ## [3.35.1] - 2026-12-10 (candidate)
 
 - PATCH: resolve the special maritime TypeScript transform with the explicit .ts extension under Node 24 ESM, fixing prebuild and Docker test module loading. Preserve the original CI checks. Full build and staging pending.

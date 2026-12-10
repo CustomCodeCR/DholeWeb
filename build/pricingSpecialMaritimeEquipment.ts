@@ -1,6 +1,19 @@
 import type { Plugin } from 'vite'
 
 const WIZARD = '/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
+// Miami/air runs earlier in Vite and adds the air branch to the same cargo title.
+// Preserve that branch verbatim, and fail if a future transform changes the contract.
+export function patchSpecialMaritimeCargoTitle(panel: string): string {
+  const legacy = "shipmentModeForApi === 'Ltl' ? 'LTL' : 'LCL'"
+  const airAware = "isAirLcl ? 'Aérea' : " + legacy
+  const candidates = [legacy, airAware].map(expression => 'Medidas de la carga {{ ' + expression + ' }}')
+  const hits = candidates.flatMap((anchor, index) =>
+    Array.from({ length: panel.split(anchor).length - 1 }, () => ({ anchor, expression: [legacy, airAware][index]! })))
+  if (hits.length !== 1) throw new Error('[special maritime] cargo title missing or ambiguous')
+  const { anchor, expression } = hits[0]!
+  return panel.replace(anchor, 'Medidas de la carga {{ specialMaritimeMode ? displayValue(selectedEquipment) : (' + expression + ') }}')
+}
+
 // Apply after the legacy pricing transforms; never change existing FCL/LCL rules globally.
 export function patchSpecialMaritimeWizard(source: string): string {
   let code = source
@@ -49,16 +62,13 @@ export function patchSpecialMaritimeWizard(source: string): string {
   const rows = code.indexOf('v-for="(line, index) in consolidatedCargoLines"')
   const start = code.lastIndexOf('v-if="consolidatedCargoMode"', rows)
   if (rows < 0 || start < 0 || rows - start > 10000) throw new Error('[special maritime] cargo panel missing')
-  code = code.slice(0,start) + code.slice(start).replace('v-if="consolidatedCargoMode"', 'v-if="consolidatedCargoMode || specialMaritimeMode"')
-  all("Medidas de la carga {{ shipmentModeForApi === 'Ltl' ? 'LTL' : 'LCL' }}", "Medidas de la carga {{ specialMaritimeMode ? selectedEquipment?.name : shipmentModeForApi === 'Ltl' ? 'LTL' : 'LCL' }}")
-  // Dedicated physical CBM label for the special cargo; ordinary LCL retains its billing metrics.
-  const metric = 'Volumen físico'
-  const metricPos = code.indexOf(metric, rows)
-  if (metricPos < 0) throw new Error('[special maritime] physical metric missing')
-  // Hide the three LCL commercial metrics and explanatory texts only in this panel.
-  const panelEnd = code.indexOf('<DhTextarea v-model="form.cargoObservations"',metricPos)
+  // Resolve the panel bounds on the unmodified source before changing its length.
+  const panelEnd = code.indexOf('<DhTextarea v-model="form.cargoObservations"', rows)
   if (panelEnd < 0) throw new Error('[special maritime] cargo panel end missing')
-  let panel = code.slice(start,panelEnd)
+  let panel = code.slice(start, panelEnd)
+  if (!panel.includes('Volumen físico')) throw new Error('[special maritime] physical metric missing')
+  panel = patchSpecialMaritimeCargoTitle(panel.replace('v-if="consolidatedCargoMode"', 'v-if="consolidatedCargoMode || specialMaritimeMode"'))
+  // Hide the three LCL commercial metrics and explanatory texts only in this panel.
   panel = panel.replace(/<div class="crystal-metric[^\"]*">(?=\s*<span[^>]*>(?:Volumen facturable|Equivalente por peso|\{\{ cargoVolumeUnit \}\} cobrable))/g, '<div v-if="!specialMaritimeMode" class="crystal-metric crystal-metric--neutral">')
   panel = panel.replace(/<p class="mt-1 text-xs font-semibold text-\[var\(--dh-text-muted\)\]">/g, '<p v-if="!specialMaritimeMode" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">')
   code = code.slice(0,start) + panel + code.slice(panelEnd)

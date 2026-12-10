@@ -20,3 +20,15 @@ test('invalid dimensions and volume are rejected', () => {
   assert.throws(() => specialMaritimePhysicalCbm([{quantity:1,lengthCm:0,widthCm:1,heightCm:1}]),RangeError)
   assert.throws(() => specialMaritimeFreightQuantity('PerCbm',0),RangeError)
 })
+
+import { patchSpecialMaritimeCargoTitle } from '../build/pricingSpecialMaritimeEquipment.ts'
+
+test('final cargo title accepts the Miami/air transform without losing its air or LTL/LCL branches', () => {
+  const legacy = "shipmentModeForApi === 'Ltl' ? 'LTL' : 'LCL'"
+  for (const expression of [legacy, "isAirLcl ? 'Aérea' : " + legacy]) {
+    const title = '<p>Medidas de la carga {{ ' + expression + ' }}</p>'
+    assert.equal(patchSpecialMaritimeCargoTitle(title), '<p>Medidas de la carga {{ specialMaritimeMode ? displayValue(selectedEquipment) : (' + expression + ') }}</p>')
+    assert.throws(() => patchSpecialMaritimeCargoTitle(title + title), /ambiguous/)
+  }
+  assert.throws(() => patchSpecialMaritimeCargoTitle('<p>unexpected</p>'), /missing/)
+})
