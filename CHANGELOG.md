@@ -1,3 +1,7 @@
+## [3.35.4] - 2026-12-10 (candidate)
+
+- PATCH: use physical cargo lines as the single weight source for RoRo/Break Bulk in P3 and P4, propagate a single-line total to unit weight, prevent arbitrary redistribution for multiple lines, and exclude the legacy FCL aggregate watcher and duplicate P4 fields. Add regression tests for changed weight, quantity and zero. CI and authenticated staging pending.
+
 ## [3.35.3] - 2026-12-10 (candidate)
 
 - PATCH: separate RoRo and Break Bulk from dimensional container types in the shared DH selector. Reconcile active canonical and legacy catalog rows by UUID, normalize incomplete dimension metadata and legacy labels, retain existing equipment IDs, and test conventional 40-foot types and special cargo separation. Authenticated staging validation pending.

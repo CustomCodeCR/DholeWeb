@@ -28,3 +28,10 @@ export function specialMaritimeFreightQuantity(basis: SpecialMaritimeFreightBasi
   if (basis !== 'PerCbm' || !Number.isFinite(volumeCbm) || volumeCbm <= 0) throw new RangeError('Base o volumen inválido')
   return volumeCbm
 }
+
+// A total is only editable outside the line editor when exactly one line exists.
+// Its unit weight is derived without rounding, so quantity × weight remains exact.
+export function specialMaritimeUnitWeightForTotal(totalKg: number, quantity: number): number {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new RangeError('Cantidad inválida')
+  return Math.max(0, Number.isFinite(totalKg) ? totalKg : 0) / quantity
+}

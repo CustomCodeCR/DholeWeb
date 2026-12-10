@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.35.3",
-  "ecosystemVersion": "3.35.3",
-  "releaseId": "DH-20261210-MARITIME-EQUIPMENT-SELECTION-3353",
+  "version": "3.35.4",
+  "ecosystemVersion": "3.35.4",
+  "releaseId": "DH-20261210-SPECIAL-MARITIME-WEIGHT-SYNC-3354",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-MARITIME-EQUIPMENT-SELECTION-3353"
+  "businessReleaseId": "DH-20261210-SPECIAL-MARITIME-WEIGHT-SYNC-3354"
 }
