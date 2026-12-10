@@ -2105,7 +2105,8 @@ function isCrcCustomsLine(line: RateLine, serviceId: string) {
   if (['DestinationCharge', 'AgentCharge', 'CustomsCharge'].includes(line.costDetailType)
     && (name === 'servicio agencia' || name === 'servicio de agencia')
     && (!line.serviceIds?.length || line.serviceIds.includes(serviceId))
-    && ([line.currencyCode, line.currencyName].some((value) => normalizeCatalogValue(value ?? '') === 'crc')
+    && (normalizeCatalogValue(line.currencyName) === 'crc'
+      || normalizeCatalogValue(line.currencyCode) === 'crc'
       || /aduan|costa rica/.test(normalizeCatalogValue(String(line.notes ?? ''))))) return true
   return line.costDetailType === 'CustomsCharge'
     && /aduan|nacionaliz/.test(name)
