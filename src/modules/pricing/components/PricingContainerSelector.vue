@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { DhSelect } from '@/shared/components/atoms'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
+import { isSpecialMaritimeEquipment } from '@/modules/pricing/utils/specialMaritimeEquipment'
 
 const props = withDefaults(
   defineProps<{
@@ -11,6 +12,7 @@ const props = withDefaults(
     excludedEquipmentIds?: string[]
     error?: string
     showResolvedLabel?: boolean
+    allowSpecialEquipment?: boolean
   }>(),
   {
     transport: 'maritime',
@@ -18,6 +20,7 @@ const props = withDefaults(
     excludedEquipmentIds: () => [],
     error: '',
     showResolvedLabel: true,
+    allowSpecialEquipment: false,
   },
 )
 
@@ -52,13 +55,19 @@ const hasDimensionCatalogs = computed(
 const sizeOptions = computed(() =>
   isLand.value ? catalogs.landEquipmentSizeOptions.value : catalogs.containerSizeOptions.value,
 )
+const specialItems = computed(() => !isLand.value && props.allowSpecialEquipment
+  ? equipmentItems.value.filter(item => isSpecialMaritimeEquipment(item) && (!props.excludedEquipmentIds.includes(item.id) || item.id === props.modelValue))
+  : [])
+const specialKind = computed(() => specialItems.value.find(item => item.id === kindId.value))
+const specialKindOptions = computed(() => specialItems.value.map(item => ({ label: item.name, value: item.id })))
+
 const kindOptions = computed(() => {
   const excluded = new Set(props.excludedEquipmentIds)
   const kinds = isLand.value
     ? catalogs.landEquipmentKindsForSize(sizeId.value)
     : catalogs.containerKindsForSize(sizeId.value)
 
-  return kinds
+  const regularOptions = kinds
     .filter((kind) => {
       const equipment = isLand.value
         ? catalogs.resolveLandEquipment(sizeId.value, kind.id)
@@ -70,13 +79,15 @@ const kindOptions = computed(() => {
       label: item.name,
       value: item.id,
     }))
+  return [...regularOptions, ...specialKindOptions.value]
 })
 
 const legacyEquipmentOptions = computed(() => {
   const excluded = new Set(props.excludedEquipmentIds)
   const source = isLand.value ? catalogs.landEquipmentOptions.value : catalogs.containerOptions.value
   return source.filter(
-    (option) => option.value === props.modelValue || !excluded.has(option.value),
+    (option) => (option.value === props.modelValue || !excluded.has(option.value))
+      && (!isSpecialMaritimeEquipment(catalogs.findById(equipmentItems.value, option.value)) || specialItems.value.some(item => item.id === option.value)),
   )
 })
 
@@ -88,6 +99,15 @@ function hydrateFromEquipment() {
       sizeId.value = ''
       kindId.value = ''
     }
+    return
+  }
+
+  const special = specialItems.value.find(item => item.id === props.modelValue)
+  if (special) {
+    hydrating = true
+    sizeId.value = ''
+    kindId.value = special.id
+    hydrating = false
     return
   }
 
@@ -113,6 +133,10 @@ watch(
 
 watch([sizeId, () => props.excludedEquipmentIds], () => {
   if (hydrating) return
+  if (sizeId.value && specialKind.value && props.modelValue === specialKind.value.id) {
+    kindId.value = ''
+    return
+  }
   if (kindId.value && !kindOptions.value.some((option) => option.value === kindId.value)) {
     kindId.value = ''
   }
@@ -120,6 +144,13 @@ watch([sizeId, () => props.excludedEquipmentIds], () => {
 
 watch([sizeId, kindId], () => {
   if (hydrating || !hasDimensionCatalogs.value) return
+
+  if (specialKind.value) {
+    const id = specialKind.value.id
+    sizeId.value = ''
+    if (id !== props.modelValue) emit('update:modelValue', id)
+    return
+  }
 
   if (!sizeId.value || !kindId.value) {
     if (props.modelValue) emit('update:modelValue', '')
@@ -161,9 +192,9 @@ onMounted(() => {
     />
     <DhSelect
       v-model="kindId"
-      :disabled="disabled || !sizeId"
+      :disabled="disabled || (!sizeId && !specialKindOptions.length)"
       :label="isLand ? 'Tipo de equipo' : 'Tipo'"
-      :placeholder="isLand ? 'Furgón seco, refrigerado...' : 'Dry Van, High Cube...'"
+      :placeholder="isLand ? 'Furgón seco, refrigerado...' : allowSpecialEquipment ? 'Dry Van, High Cube, RoRo, Break Bulk...' : 'Dry Van, High Cube...'"
       :options="kindOptions"
       :error="error && sizeId ? error : undefined"
     />

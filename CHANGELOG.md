@@ -1,3 +1,7 @@
+## [3.35.0] - 2026-12-10 (candidate, incomplete)
+
+- Prepare opt-in RoRo/Break Bulk support in shared PricingContainerSelector, without requiring a container size, and tested physical volume/freight-basis helpers. Wire P3 special selector, P4 shared dimensional rows, P6 basis, physical CBM payload, and legacy FCL guard exceptions via final Vite transform. Candidate only; runtime smoke and roundtrip/Operations validation pending. Do not merge until validated.
+
 ## [3.34.1] - 2026-12-10 (candidate)
 
 - PATCH: synchronized ecosystem metadata for ConfigService NU1903 security remediation; no UI, REST or realtime changes. CI/staging pending.
