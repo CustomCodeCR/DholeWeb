@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.35.6",
-  "ecosystemVersion": "3.35.6",
-  "releaseId": "DH-20261210-SPECIAL-MARITIME-REQUEST-RECOVERY-3356",
+  "version": "3.35.7",
+  "ecosystemVersion": "3.35.7",
+  "releaseId": "DH-20261210-PRICING-AIR-MODIFICATION-SERVICES-3357",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-SPECIAL-MARITIME-REQUEST-RECOVERY-3356"
+  "businessReleaseId": "DH-20261210-PRICING-AIR-MODIFICATION-SERVICES-3357"
 }
