@@ -301,7 +301,7 @@ export function pricingP7Reconcile391(): Plugin {
       const end = code.indexOf('<div v-else-if="step === 4"', start)
       const panel = code.indexOf('data-incoterm-route-panel', start)
       if (start < 0 || end < 0 || panel < start || panel >= end
-        || !code.includes('data-incoterm-route="ready"') || !code.includes('const incotermRoute = computed(')) {
+        || !code.includes('data-incoterm-route-svg') || !code.includes('data-incoterm-route="ready"') || !code.includes('const incotermRoute = computed(')) {
         throw new Error('Pricing P3 lost its Incoterm route after source transforms')
       }
       // Only the dedicated browser-smoke build gets this fixture seam.
@@ -313,7 +313,7 @@ defineExpose({
     form.shipmentMode = shipment
     await nextTickForPoe()
     catalogs.incoterms = [{ id: 'smoke-' + term, code: term, value: term, label: term } as CatalogItemSelectDto]
-    form.incotermId = 'smoke-' + term
+    form.incotermId = ''
     pricingQuoteOperationOverride.value = direction
     // The smoke environment has no authenticated catalog API. Use the
     // fixture catalog already supplied above, rather than rendering the loading shell.

@@ -286,6 +286,21 @@ jobs:
           done
           docker compose --env-file "$DHOLE_ENV_FILE" -f "$COMPOSE_FILE" -f "$COMPOSE_OVERRIDE" -p "$COMPOSE_PROJECT" ps dhole-web
           docker exec "$CONTAINER_ID" wget -qO- http://127.0.0.1/health | grep -qx 'ok'
+          # Verify the public staging edge serves the same release and chart bundle
+          # as the running container, not merely a successful health endpoint.
+          WEB_VERSION="$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')"
+          PUBLIC_BASE="https://dhole.customcodecr.com"
+          manifest="$(curl -fsS --retry 4 --retry-delay 2 --max-time 15 -H 'Cache-Control: no-cache' "$PUBLIC_BASE/version.json?commit=$GITHUB_SHA")"
+          printf '%s' "$manifest" | python3 -c 'import json,sys; p=json.load(sys.stdin); assert p["version"]==sys.argv[1] and p["commit"]==sys.argv[2] and p["channel"]=="staging", "Public staging serves unexpected release: "+str(p); print("Public staging release:",p["version"],p["commit"])' "$WEB_VERSION" "${GITHUB_SHA::12}"
+          ASSET="$(docker exec "$CONTAINER_ID" sh -ec 'find /usr/share/nginx/html/assets -type f -name "PricingAlternativeWizardCrystal-*.js"')"
+          test -n "$ASSET"
+          docker exec "$CONTAINER_ID" grep -q 'data-incoterm-route-svg' "$ASSET"
+          docker exec "$CONTAINER_ID" grep -q 'data-risk-marker' "$ASSET"
+          EXPECTED_SHA="$(docker exec "$CONTAINER_ID" sha256sum "$ASSET" | awk '{print $1}')"
+          ACTUAL_SHA="$(curl -fsS --retry 3 --retry-delay 2 --max-time 20 "$PUBLIC_BASE/assets/${ASSET##*/}" | sha256sum | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA" || { echo "::error::Public Pricing bundle differs from deployed container"; exit 1; }
+          echo "Public Pricing bundle verified: ${ASSET##*/}"
+
 
       - name: Report Docker disk usage
         if: always()

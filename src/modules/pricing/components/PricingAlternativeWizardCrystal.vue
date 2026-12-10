@@ -8086,54 +8086,58 @@ onMounted(async () => {
               <DhInput v-model="form.validTo" type="date" :label="form.rateType === 'Tariff' ? 'Vigente hasta del tarifario' : 'Vigente hasta'" />
             </div>
 
-            <section v-if="form.incotermId" data-incoterm-route-panel class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 md:p-4 text-xs" aria-live="polite">
+            <div v-if="form.incotermId" data-incoterm-route-panel class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 md:p-4 text-xs">
               <div v-if="incotermRoute" data-incoterm-route="ready" :data-term="incotermRoute.term" :data-operation="operationType" class="space-y-3" role="group" :aria-label="'Incoterm ' + incotermRoute.term">
-                <h3 class="font-bold text-sm text-[var(--dh-text)]">Alcance del Incoterm</h3>
-                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <DhBadge variant="primary">{{ incotermRoute.term }}</DhBadge>
-                  <span class="font-bold text-[var(--dh-text)]">{{ incotermRoute.name }}</span>
-                  <span class="ml-auto text-[var(--dh-text-muted)]">
-                    {{ operationType === 'Import' ? 'Importador · comprador' : operationType === 'Export' ? 'Exportador · vendedor' : 'Perspectiva por definir' }}
-                  </span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <DhBadge :label="incotermRoute.term" variant="primary" />
+                  <h3 class="text-sm font-black text-[var(--dh-text)]">{{ incotermRoute.name }} · Incoterms 2020</h3>
+                  <span class="ml-auto font-semibold text-[var(--dh-text-soft)]">{{ operationType === 'Import' ? 'Importador · comprador' : operationType === 'Export' ? 'Exportador · vendedor' : 'Perspectiva por definir' }}</span>
                 </div>
-                <div class="overflow-x-auto pb-2" tabindex="0" aria-label="Recorrido logístico; deslice horizontalmente en pantallas pequeñas">
-                  <div class="flex min-w-[640px] items-stretch">
-                    <div v-for="(node, index) in incotermRoute.nodes" :key="node.key" class="min-w-0 flex-1 text-center">
-                      <div class="mx-auto flex h-9 items-center justify-center text-[var(--dh-text-soft)]" aria-hidden="true">
-                        <Factory v-if="node.icon === 'factory'" class="h-6 w-6" />
-                        <Package v-else-if="node.icon === 'package'" class="h-6 w-6" />
-                        <Warehouse v-else-if="node.icon === 'warehouse'" class="h-6 w-6" />
-                        <Anchor v-else-if="node.icon === 'port'" class="h-6 w-6" />
-                        <Ship v-else-if="node.icon === 'ship'" class="h-6 w-6" />
-                        <Plane v-else-if="node.icon === 'plane'" class="h-6 w-6" />
-                        <Truck v-else class="h-6 w-6" />
-                        <Truck v-if="node.key === 'freight' && form.modality === 'Multimodal'" class="ml-1 h-5 w-5" />
+                <div class="overflow-x-auto pb-2" tabindex="0" aria-label="Recorrido logístico; deslice para ver todos los puntos">
+                  <div class="min-w-[720px] py-2">
+                    <div class="flex items-center">
+                      <div v-for="node in incotermRoute.nodes" :key="node.key" :data-route-node="node.key" class="flex flex-1 justify-center text-[var(--dh-text)]" aria-hidden="true">
+                        <Factory v-if="node.icon === 'factory'" class="h-8 w-8" />
+                        <Package v-else-if="node.icon === 'package'" class="h-8 w-8" />
+                        <Warehouse v-else-if="node.icon === 'warehouse'" class="h-8 w-8" />
+                        <Anchor v-else-if="node.icon === 'port'" class="h-8 w-8" />
+                        <Ship v-else-if="node.icon === 'ship'" class="h-8 w-8" />
+                        <Plane v-else-if="node.icon === 'plane'" class="h-8 w-8" />
+                        <Truck v-else class="h-8 w-8" />
+                        <Truck v-if="node.key === 'freight' && form.modality === 'Multimodal'" class="ml-1 h-6 w-6" />
                       </div>
-                      <div class="relative flex h-6 items-center justify-center">
-                        <span v-if="index < incotermRoute.nodes.length - 1" aria-hidden="true"
-                          class="absolute left-1/2 top-1/2 h-1.5 w-full -translate-y-1/2 rounded-full"
-                          :data-party="index < incotermRoute.costIndex ? 'seller' : 'buyer'"
-                          :class="index < incotermRoute.costIndex
-                            ? (operationType === 'Import' ? 'bg-blue-500/35' : 'bg-blue-500')
-                            : (operationType === 'Export' ? 'bg-red-500/35' : 'bg-red-500')" />
-                        <TriangleAlert v-if="index === incotermRoute.riskIndex" class="relative z-10 h-5 w-5 rounded-sm bg-[var(--dh-card)] text-amber-500" aria-label="Transferencia de riesgo" />
-                        <span v-else class="relative z-10 h-2.5 w-2.5 rounded-full border border-[var(--dh-text-soft)] bg-[var(--dh-card)]" aria-hidden="true" />
-                      </div>
-                      <p class="px-1 text-[11px] font-semibold leading-tight text-[var(--dh-text-soft)]">{{ node.label }}</p>
+                    </div>
+                    <svg data-incoterm-route-svg class="block w-full" width="100%" height="42" viewBox="0 0 1000 42" preserveAspectRatio="none" role="img" :aria-label="'Distribución de responsabilidades y transferencia de riesgo: ' + incotermRoute.term">
+                      <title>Alcance del Incoterm {{ incotermRoute.term }}</title>
+                      <line v-for="(_, index) in incotermRoute.nodes.slice(0, -1)" :key="index"
+                        :x1="1000 * (index + 0.5) / incotermRoute.nodes.length"
+                        :x2="1000 * (index + 1.5) / incotermRoute.nodes.length"
+                        y1="21" y2="21" stroke-width="9" stroke-linecap="butt"
+                        :data-party="index < incotermRoute.costIndex ? 'seller' : 'buyer'"
+                        :stroke="index < incotermRoute.costIndex ? 'var(--color-blue-500, #3b82f6)' : 'var(--color-red-500, #ef4444)'"
+                        :stroke-opacity="index < incotermRoute.costIndex ? (operationType === 'Import' ? 0.35 : 1) : (operationType === 'Export' ? 0.35 : 1)" />
+                      <circle v-for="(node, index) in incotermRoute.nodes" :key="node.key"
+                        :cx="1000 * (index + 0.5) / incotermRoute.nodes.length" cy="21" r="5"
+                        fill="var(--dh-card-solid)" stroke="var(--dh-text-soft)" stroke-width="1.5" />
+                      <g data-risk-marker :transform="'translate(' + (1000 * (incotermRoute.riskIndex + 0.5) / incotermRoute.nodes.length) + ' 21)'">
+                        <circle r="12" fill="var(--color-amber-400, #fbbf24)" stroke="var(--dh-card-solid)" stroke-width="2" />
+                        <text x="0" y="5" text-anchor="middle" font-size="15" font-weight="800" fill="#18181b">!</text>
+                      </g>
+                    </svg>
+                    <div class="flex items-start">
+                      <p v-for="node in incotermRoute.nodes" :key="node.key" class="min-w-0 flex-1 px-1 text-center text-[11px] font-semibold leading-tight text-[var(--dh-text-soft)]">{{ node.label }}</p>
                     </div>
                   </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[var(--dh-text-muted)]">
-                  <span class="inline-flex items-center gap-1.5"><span class="h-1 w-5 rounded-full bg-blue-500" aria-hidden="true" /> Costos del vendedor</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="h-1 w-5 rounded-full bg-red-500" aria-hidden="true" /> Costos del comprador</span>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[var(--dh-text-soft)]">
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><span class="h-1.5 w-6 rounded-full bg-blue-500" aria-hidden="true" /> Vendedor / exportador</span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><span class="h-1.5 w-6 rounded-full bg-red-500" aria-hidden="true" /> Comprador / importador</span>
                   <span class="inline-flex items-center gap-1.5"><TriangleAlert class="h-4 w-4 text-amber-500" aria-hidden="true" /> Transferencia de riesgo</span>
                 </div>
                 <p class="font-semibold leading-relaxed text-[var(--dh-text)]">{{ incotermRoute.description }}</p>
                 <p class="text-[var(--dh-text-muted)]">Recorrido ilustrativo: los puntos y gastos de terminal dependen del lugar pactado y del contrato de transporte.</p>
               </div>
-              <p v-else data-incoterm-route="unavailable" class="text-[var(--dh-text-muted)]">No se puede representar el Incoterm seleccionado con la modalidad actual. Revise ambos datos.</p>
-            </section>
-            <div v-if="form.incotermId" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3 text-xs">
+              <p v-else data-incoterm-route="unavailable" class="text-[var(--dh-text-muted)]">Seleccione un Incoterm compatible con la modalidad para ver el recorrido.</p>
               <p class="font-semibold text-[var(--dh-text-muted)]">
                 {{ incotermOperationExplanation(operationType, selectedIncotermCode) }}
               </p>

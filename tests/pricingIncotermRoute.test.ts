@@ -44,9 +44,10 @@ test('air and road have no port nodes and exclude sea-only terms', () => {
 test('existing wizard uses reactive direction, modality and term without extra selectors', () => {
   const source = readFileSync(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
   assert.match(source, /incotermRouteVisualization\(selectedIncotermCode\.value, form\.modality, form\.shipmentMode\)/)
-  assert.ok(source.includes("operationType === 'Import' ? 'bg-blue-500/35'"))
-  assert.ok(source.includes("operationType === 'Export' ? 'bg-red-500/35'"))
-  assert.ok(source.includes('index === incotermRoute.riskIndex'))
+  assert.ok(source.includes('data-incoterm-route-svg'))
+  assert.ok(source.includes("operationType === 'Import' ? 0.35 : 1"))
+  assert.ok(source.includes("operationType === 'Export' ? 0.35 : 1"))
+  assert.ok(source.includes('data-risk-marker'))
 })
 
 test('restored modality aliases and shipment fallback keep the chart visible', () => {

@@ -28,6 +28,6 @@ for (const binding of ['routeOperation', 'resolveClientRouteOperation', 'pricing
   }
 }
 
-for (const marker of ['data-incoterm-route-panel', 'Alcance del Incoterm', 'data-party']) {
+for (const marker of ['data-incoterm-route-panel', 'data-incoterm-route-svg', 'data-risk-marker', 'data-party']) {
   if (!code.includes(marker)) throw new Error('Pricing production bundle lost Incoterm visualization: ' + marker)
 }
