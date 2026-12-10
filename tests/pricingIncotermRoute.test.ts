@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { incotermRouteVisualization } from '../src/modules/pricing/utils/pricingIncotermPerspective.ts'
+import { incotermRouteNodeActive, incotermRouteVisualization } from '../src/modules/pricing/utils/pricingIncotermPerspective.ts'
 
 const terms = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP']
 test('all maritime terms have valid independent cost and risk markers', () => {
@@ -45,8 +45,8 @@ test('existing wizard uses reactive direction, modality and term without extra s
   const source = readFileSync(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
   assert.match(source, /incotermRouteVisualization\(\s*selectedIncotermCode\.value, form\.modality, shipmentModeForApi\.value,/)
   assert.ok(source.includes('data-incoterm-route-svg'))
-  assert.ok(source.includes("operationType === 'Import' ? 0.35 : 1"))
-  assert.ok(source.includes("operationType === 'Export' ? 0.35 : 1"))
+  assert.ok(source.includes("operationType === 'Import' ? 0.48 : 1"))
+  assert.ok(source.includes("operationType === 'Export' ? 0.48 : 1"))
   assert.ok(source.includes('data-risk-marker'))
 })
 
@@ -75,4 +75,15 @@ test('the panel contains only the diagram, legend and concise explanation', () =
   assert.doesNotMatch(source, /Los seis bloques de servicios permanecen disponibles/)
   assert.doesNotMatch(source, /Requisito de \{\{ selectedIncotermCode \}\}/)
   assert.ok(source.includes('v-else-if="maritimeIncotermIncompatible"'))
+})
+
+test('node emphasis follows commercial perspective and cost boundary, not risk boundary', () => {
+  for (const term of terms) {
+    const route = incotermRouteVisualization(term, 'Maritime')!
+    for (let index = 0; index < route.nodes.length; index++) {
+      assert.equal(incotermRouteNodeActive(index, route.costIndex, 'Import'), index >= route.costIndex)
+      assert.equal(incotermRouteNodeActive(index, route.costIndex, 'Export'), index <= route.costIndex)
+      assert.equal(incotermRouteNodeActive(index, route.costIndex, ''), false)
+    }
+  }
 })

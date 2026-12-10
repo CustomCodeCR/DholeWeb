@@ -204,3 +204,10 @@ export function incotermRouteVisualization(code: string, modality: string, shipm
     riskIndex: nodes.findIndex(node => node.key === rule.risk),
   }
 }
+
+/** Visual cost responsibility only; the handover node is shared by both parties. */
+export function incotermRouteNodeActive(index: number, costIndex: number, operation: string): boolean {
+  if (operation === 'Import') return index >= costIndex
+  if (operation === 'Export') return index <= costIndex
+  return false
+}
