@@ -43,3 +43,46 @@ export function specialMaritimeFreightLineBasis(stored: string | null | undefine
 export function specialMaritimeContainerChargeAllowed(basis: string | null | undefined): boolean {
   return basis !== 'PerContainer' && basis !== 'PerTeu'
 }
+
+export type RecoveredSpecialMaritimeLine = SpecialMaritimeCargoLine & { weightKg: number; description: string }
+const positiveNumber = (value: unknown) => {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** Read the original Sales snapshot, never a derived Pricing form or placeholder.
+ * Legacy aggregate measurements are unambiguous only for one declared unit.
+ * A partially saved multi-row snapshot is not replaced by a guessed aggregate.
+ */
+export function recoverSpecialMaritimeSellerCargo(
+  form: Record<string, unknown>,
+  requestContext: Record<string, unknown> = {},
+  sellerContext: Record<string, unknown> = {},
+): RecoveredSpecialMaritimeLine[] | null {
+  const raw = (key: string) => form[key] ?? requestContext[key] ?? sellerContext[key]
+  const rows = sellerContext.consolidatedCargoLines
+  if (Array.isArray(rows) && rows.length) {
+    const multiplier = sellerContext.cargoDimensionStorageUnit === 'in' ? 2.54 : 1
+    const result: RecoveredSpecialMaritimeLine[] = []
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return null
+      const quantity = positiveNumber(row.quantity)
+      const weightKg = positiveNumber(row.weightKg)
+      const lengthCm = positiveNumber(row.length) * multiplier
+      const widthCm = positiveNumber(row.width) * multiplier
+      const heightCm = positiveNumber(row.height) * multiplier
+      if (!Number.isSafeInteger(quantity) || !quantity || !weightKg || !lengthCm || !widthCm || !heightCm) return null
+      result.push({quantity, weightKg, lengthCm, widthCm, heightCm, description: String(row.description ?? '')})
+    }
+    return result
+  }
+  const packages = positiveNumber(raw('cargoPackages'))
+  const pallets = positiveNumber(raw('cargoPallets'))
+  if (Math.max(packages, pallets) !== 1) return null
+  const weightKg = positiveNumber(raw('cargoWeightKg'))
+  const lengthCm = positiveNumber(raw('cargoLengthCm'))
+  const widthCm = positiveNumber(raw('cargoWidthCm'))
+  const heightCm = positiveNumber(raw('cargoHeightCm'))
+  if (!weightKg || !lengthCm || !widthCm || !heightCm) return null
+  return [{quantity: 1, weightKg, lengthCm, widthCm, heightCm, description: String(raw('cargoDescription') ?? '')}]
+}

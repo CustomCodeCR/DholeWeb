@@ -80,3 +80,25 @@ test('P6 special basis sits outside the cost wrapper and FCL tariff card is hidd
   assert.ok(output.includes(cost))
   assert.ok(output.includes('v-if="!specialMaritimeMode && shipmentModeForApi'))
 })
+
+import { recoverSpecialMaritimeSellerCargo } from '../src/modules/pricing/utils/specialMaritimeEquipment.ts'
+
+test('historical RoRo request recovers original 16500 kg and exact measurements without relying on draft state', () => {
+  const form = { cargoPackages:1, cargoPallets:1, cargoWeightKg:16500, cargoLengthCm:1508, cargoWidthCm:962, cargoHeightCm:1560 }
+  const recovered = recoverSpecialMaritimeSellerCargo(form, {}, { consolidatedCargoLines: [] })
+  assert.ok(recovered)
+  assert.equal(recovered[0]?.weightKg,16500)
+  assert.equal(recovered[0]?.heightCm,1560)
+  assert.equal(specialMaritimePhysicalCbm(recovered), 2263.08576)
+  assert.equal(specialMaritimeFreightQuantity('PerCbm',specialMaritimePhysicalCbm(recovered))*30,67892.5728)
+  assert.equal(recoverSpecialMaritimeSellerCargo({...form,cargoPackages:2}),null)
+  assert.equal(recoverSpecialMaritimeSellerCargo({...form,cargoHeightCm:0}),null)
+  assert.equal(recoverSpecialMaritimeSellerCargo(form,{}, {consolidatedCargoLines:[{quantity:1,weightKg:16500,length:0,width:962,height:1560}]}),null)
+})
+
+test('explicit original cargo rows take precedence and convert storage inches exactly once', () => {
+  const recovered = recoverSpecialMaritimeSellerCargo({}, {}, {cargoDimensionStorageUnit:'in',consolidatedCargoLines:[{quantity:2,weightKg:1000,length:100,width:50,height:50},{quantity:1,weightKg:500,length:10,width:20,height:30}]})
+  assert.ok(recovered)
+  assert.equal(recovered[0]?.lengthCm,254)
+  assert.equal(recovered.reduce((sum,line)=>sum+line.quantity*line.weightKg,0),2500)
+})
