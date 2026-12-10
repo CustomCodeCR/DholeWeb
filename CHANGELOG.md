@@ -1,3 +1,7 @@
+## [3.34.0] - 2026-12-10
+
+- MINOR DH-20261210-CRM-INLINE-BITACORA-3340: editor de bitácora visible directamente en Cuentas y Prospectos; conserva permisos, adjuntos, borradores, acuerdos, REST y realtime. Promoción exclusiva desde develop; CI master pendiente.
+
 ## [3.33.1] - 2026-12-10
 
 - Corrige formulario de ubicaciones de prospectos: país, provincia, cantón, distrito, señas y mapa opcional; edición y borradores persistentes.
