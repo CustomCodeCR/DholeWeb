@@ -33,6 +33,22 @@ export function patchSpecialMaritimePrimaryWeightInput(source: string): string {
   return code
 }
 
+// Put the basis alongside the cost and sale, not inside the cost field wrapper.
+export function patchSpecialMaritimeProviderUi(source: string): string {
+  const tagPattern = /<DhInput\b(?:[^"'<>]|"[^"]*"|'[^']*')*\/>/g
+  const cost = [...source.matchAll(tagPattern)].filter(match => /v-model(?:\.number)?="form\.freightCost"/.test(match[0]))
+  if (!cost.length) throw new Error('[special maritime] freight input missing')
+  const basis = '<div v-if="specialMaritimeMode" class="min-w-0 space-y-1"><DhSelect v-model="form.specialMaritimeBasis" label="Base de cobro del flete" :options="[{value: \'PerShipment\', label: \'Por embarque\'}, {value: \'PerCbm\', label: \'Por volumen (CBM)\'}]" /><p class="text-xs font-semibold text-[var(--dh-text-muted)]">Volumen físico: {{ lclPhysicalCbm.toFixed(3) }} CBM · Cantidad: {{ specialMaritimeQuantity(form.specialMaritimeBasis).toFixed(3) }}</p><DhButton v-if="!consolidatedCargoLinesReady" type="button" variant="secondary" size="sm" @click="step = 4">Completar medidas de carga</DhButton></div>'
+  let code = source
+  for (const match of cost.reverse()) {
+    const index = match.index!
+    const wrapper = code.lastIndexOf('<div data-required-field="freightCost"', index)
+    const insert = wrapper >= 0 && index - wrapper < 600 && !code.slice(wrapper, index).includes('</div>') ? wrapper : index
+    code = code.slice(0, insert) + basis + '\n' + code.slice(insert)
+  }
+  return code.replaceAll('v-if="shipmentModeForApi === \'Fcl\' && (form.modality === \'Maritime\' || form.modality === \'Multimodal\') && (form.manualRate || !form.selectedImportRateId)"', 'v-if="!specialMaritimeMode && shipmentModeForApi === \'Fcl\' && (form.modality === \'Maritime\' || form.modality === \'Multimodal\') && (form.manualRate || !form.selectedImportRateId)"')
+}
+
 // Apply after the legacy pricing transforms; never change existing FCL/LCL rules globally.
 export function patchSpecialMaritimeWizard(source: string): string {
   let code = source
@@ -44,8 +60,9 @@ export function patchSpecialMaritimeWizard(source: string): string {
     if (!code.includes(anchor)) throw new Error('[special maritime] missing: ' + anchor)
     code = code.replaceAll(anchor, replacement)
   }
-  one('<script setup lang="ts">', '<script setup lang="ts">\nimport { isSpecialMaritimeEquipment, specialMaritimeUnitWeightForTotal } from "@/modules/pricing/utils/specialMaritimeEquipment"')
+  one('<script setup lang="ts">', '<script setup lang="ts">\nimport { isSpecialMaritimeEquipment, specialMaritimeUnitWeightForTotal, specialMaritimeFreightLineBasis, specialMaritimeContainerChargeAllowed } from "@/modules/pricing/utils/specialMaritimeEquipment"')
   all('freightSale: 0,', 'freightSale: 0,\n    specialMaritimeBasis: "PerShipment" as "PerShipment" | "PerCbm",')
+  one("'freightCost', 'freightSale', 'freeDays',", "'freightCost', 'freightSale', 'specialMaritimeBasis', 'freeDays',")
   const selected = 'const selectedEquipment = computed('
   one(selected, 'const specialMaritimeMode = computed(() => isSpecialMaritimeEquipment(findById(equipmentSource.value, form.equipmentId)) && ["Maritime", "Multimodal"].includes(String(form.modality)) && String(form.shipmentMode).toUpperCase() === "FCL")\n' + selected)
   // Primary FCL selector only: additional conventional containers cannot choose special equipment.
@@ -64,10 +81,20 @@ export function patchSpecialMaritimeWizard(source: string): string {
     if (!tag.includes('v-if="!consolidatedCargoMode"')) return tag
     return tag.replace('v-if="!consolidatedCargoMode"', 'v-if="!consolidatedCargoMode && !specialMaritimeMode"')
   })
+  // Preserve all special cargo rows in the existing Sales handoff contract.
+  for (const field of ['consolidatedCargoLines', 'cargoVolumeUnit', 'cargoWeightInputUnit', 'cargoDimensionInputUnit', 'cargoDimensionStorageUnit', 'physicalVolumeCbm', 'billableVolumeCbm', 'chargeableVolumeCbm']) {
+    const anchor = field + ': consolidatedCargoMode.value'
+    if (code.includes(anchor)) code = code.replaceAll(anchor, field + ': (consolidatedCargoMode.value || specialMaritimeMode.value)')
+  }
+  one("  if (mode !== 'LCL' && mode !== 'LTL') return", "  if (mode !== 'LCL' && mode !== 'LTL' && !specialMaritimeMode.value) return")
+  one('        ...item,\n        key: crypto.randomUUID(),', '        ...item,\n        ...(specialMaritimeMode.value ? { unitType: "Other" as const, isStackable: false, length: cargoDimensionFromCm(number(item.length) * (context?.cargoDimensionStorageUnit === "in" ? 2.54 : 1)), width: cargoDimensionFromCm(number(item.width) * (context?.cargoDimensionStorageUnit === "in" ? 2.54 : 1)), height: cargoDimensionFromCm(number(item.height) * (context?.cargoDimensionStorageUnit === "in" ? 2.54 : 1)) } : {}),\n        key: crypto.randomUUID(),')
+  one('  if (!lengthCm || !widthCm || !heightCm) return', '  if (!lengthCm || !widthCm || !heightCm) {\n    if (specialMaritimeMode.value) consolidatedCargoLines.value = [{ ...createConsolidatedCargoLine(), unitType: "Other", isStackable: false, weightKg: Math.max(0, number(sourceForm.cargoWeightKg)) }]\n    return\n  }')
+  one('async function saveOpenRequest() {', 'async function saveOpenRequest() {\n  if (!specialMaritimeCargoReady()) return')
+  one('async function advanceSequentialWizard() {', 'async function advanceSequentialWizard() {\n  if (step.value >= 5 && !specialMaritimeCargoReady()) return')
   // Existing consolidated line editor and payload are reused without switching ShipmentMode.
   one('function cargoLineBillableCbm(line: ConsolidatedCargoLineUi) {', 'function cargoLineBillableCbm(line: ConsolidatedCargoLineUi) {\n  if (specialMaritimeMode.value) return cargoLinePhysicalCbm(line)')
   one('function cargoLineForcedNonStackable(line: ConsolidatedCargoLineUi) {', 'function cargoLineForcedNonStackable(line: ConsolidatedCargoLineUi) {\n  if (specialMaritimeMode.value) return false')
-  one('function syncConsolidatedCargoForm() {', 'function syncConsolidatedCargoForm() {\n  if (specialMaritimeMode.value) {\n    form.cargoPackages = consolidatedTotalPackages.value\n    form.cargoWeightKg = consolidatedTotalWeightKg.value\n    return\n  }')
+  one('function syncConsolidatedCargoForm() {', 'function syncConsolidatedCargoForm() {\n  if (specialMaritimeMode.value) {\n    form.cargoPackages = consolidatedTotalPackages.value\n    form.cargoWeightKg = consolidatedTotalWeightKg.value\n    const line = consolidatedCargoLines.value.length === 1 ? consolidatedCargoLines.value[0] : undefined\n    form.cargoLengthCm = line ? cargoDimensionToCm(line.length) : 0\n    form.cargoWidthCm = line ? cargoDimensionToCm(line.width) : 0\n    form.cargoHeightCm = line ? cargoDimensionToCm(line.height) : 0\n    return\n  }')
   one('function hydrateConsolidatedCargoLines(rate: RateDto) {', 'function hydrateConsolidatedCargoLines(rate: RateDto) {\n  if (specialMaritimeMode.value) {\n    const freight = rate.rateDetails.find(detail => detail.costDetailType === "Freight")\n    form.specialMaritimeBasis = freight?.chargeBasis === "PerCbm" ? "PerCbm" : "PerShipment"\n  }')
   one('function consolidatedCargoPayload(commonText = \'\') {', 'function consolidatedCargoPayload(commonText = \'\') {\n  if (specialMaritimeMode.value) return consolidatedCargoLines.value.map((line, index) => ({ description: [line.description || form.cargoDescription, index === 0 ? commonText : ""].filter(Boolean).join(" · "), packages: cargoLineQuantity(line), pallets: 0, weightKg: cargoLineTotalWeightKg(line), lengthCm: cargoDimensionToCm(line.length), widthCm: cargoDimensionToCm(line.width), heightCm: cargoDimensionToCm(line.height), unitType: "Other", isStackable: false }))')
   // Only the cargo hydration function should accept the special mode.
@@ -77,15 +104,30 @@ export function patchSpecialMaritimeWizard(source: string): string {
   code = code.slice(0, hydrateGuard) + code.slice(hydrateGuard).replace('if (!consolidatedCargoMode.value) return', 'if (!consolidatedCargoMode.value && !specialMaritimeMode.value) return')
   all('totalVolumeCbm: consolidatedCargoMode.value ? lclPhysicalCbm.value : 0,', 'totalVolumeCbm: (consolidatedCargoMode.value || specialMaritimeMode.value) ? lclPhysicalCbm.value : 0,')
   // Keep the real P4 guard even when another transform changes canNext.
-  one('async function next() {', 'async function next() {\n  if (specialMaritimeMode.value && step.value === 4 && !consolidatedCargoLinesReady.value) { toastStore.error("Complete cantidad y dimensiones de todas las piezas."); return }')
-  one('async function saveRate() {', 'async function saveRate() {\n  if (specialMaritimeMode.value && !consolidatedCargoLinesReady.value) { step.value = 4; toastStore.error("Complete cantidad y dimensiones de todas las piezas."); return }')
+  one('async function next() {', 'async function next() {\n  if (step.value >= 4 && !specialMaritimeCargoReady()) return')
+  one('async function saveRate() {', 'async function saveRate() {\n  if (!specialMaritimeCargoReady()) return')
   one('const fclMissingUnitCount = computed(() => {', 'const fclMissingUnitCount = computed(() => {\n  if (specialMaritimeMode.value) return 0')
   one('const fclOverweightUnitCount = computed(() => {', 'const fclOverweightUnitCount = computed(() => {\n  if (specialMaritimeMode.value) return 0')
   one('function defaultChargeBasis(type: CostDetailType): ChargeBasis {', 'function defaultChargeBasis(type: CostDetailType): ChargeBasis {\n  if (specialMaritimeMode.value && type === "Freight") return form.specialMaritimeBasis')
-  one('function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {', 'function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {\n  if (specialMaritimeMode.value && line.costDetailType === "Freight") return form.specialMaritimeBasis')
-  one('function quantityForRateLine(line: RateLine) {', 'function quantityForRateLine(line: RateLine) {\n  if (specialMaritimeMode.value && line.costDetailType === "Freight") return form.specialMaritimeBasis === "PerCbm" ? lclPhysicalCbm.value : 1')
+  one('function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {', 'function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {\n  if (specialMaritimeMode.value && specialMaritimeOceanLine(line)) return specialMaritimeFreightLineBasis(line.chargeBasis, form.specialMaritimeBasis)')
+  one('function quantityForRateLine(line: RateLine) {', 'function quantityForRateLine(line: RateLine) {\n  if (specialMaritimeMode.value && specialMaritimeOceanLine(line)) return specialMaritimeQuantity(specialMaritimeFreightLineBasis(line.chargeBasis, form.specialMaritimeBasis))')
   one('const providerFreightCost = computed(() =>', 'const providerFreightCost = computed(() =>\n  specialMaritimeMode.value ? number(form.freightCost) * (form.specialMaritimeBasis === "PerCbm" ? lclPhysicalCbm.value : 1) :')
   one('const providerFreightSale = computed(() =>', 'const providerFreightSale = computed(() =>\n  specialMaritimeMode.value ? number(form.freightSale) * (form.specialMaritimeBasis === "PerCbm" ? lclPhysicalCbm.value : 1) :')
+  const reconcileStart = code.indexOf('function reconcileFclFreightLines() {')
+  const reconcileEnd = code.indexOf('\n}\n', reconcileStart)
+  if (reconcileStart < 0 || reconcileEnd < 0) throw new Error('[special maritime] freight reconciliation missing')
+  const reconcile = code.slice(reconcileStart, reconcileEnd)
+  if (!reconcile.includes("chargeBasis: 'PerContainer' as ChargeBasis")) throw new Error('[special maritime] freight reconciliation basis missing')
+  code = code.slice(0, reconcileStart) + reconcile
+    .replace("chargeBasis: 'PerContainer' as ChargeBasis", "chargeBasis: (specialMaritimeMode.value ? form.specialMaritimeBasis : 'PerContainer') as ChargeBasis")
+    .replace('quantityOverride: allocation.quantity,', 'quantityOverride: specialMaritimeMode.value ? specialMaritimeQuantity(form.specialMaritimeBasis) : allocation.quantity,')
+    .replace("noteParts.push('Flete específico para ' + allocation.quantity + ' × ' + allocation.containerTypeName)", "noteParts.push(specialMaritimeMode.value ? 'Flete de carga especial · ' + allocation.containerTypeName : 'Flete específico para ' + allocation.quantity + ' × ' + allocation.containerTypeName)")
+    + code.slice(reconcileEnd)
+  one('function applicableCost(cost: CostSelectDto) {', 'function applicableCost(cost: CostSelectDto) {\n  if (specialMaritimeMode.value && !specialMaritimeContainerChargeAllowed(cost.chargeBasis)) return false')
+  one('const includedLines = computed(() => rateLines.value.filter((line) =>', 'const includedLines = computed(() => rateLines.value.filter(specialMaritimeLineAllowed).filter((line) =>')
+  one('function standardSectionLines(section: RateSection) {\n  return rateLines.value.filter(', 'function standardSectionLines(section: RateSection) {\n  return rateLines.value.filter(specialMaritimeLineAllowed).filter(')
+  one('const agentLines = computed(() =>\n  rateLines.value.filter(', 'const agentLines = computed(() =>\n  rateLines.value.filter(specialMaritimeLineAllowed).filter(')
+  one('async function saveManualOceanFreight() {', 'async function saveManualOceanFreight() {\n  if (specialMaritimeMode.value) { toastStore.warning("Carga especial", "El flete se guarda en la cotización, no como tarifario FCL por contenedor."); return }')
   // Do not use normal container tariff bundles or publish them as special equipment.
   one('async function searchApprovedRates() {', 'async function searchApprovedRates() {\n  if (specialMaritimeMode.value) { availableRates.value = []; selectedFclBundleKey.value = ""; fclSelectedImportRateIds.value = {}; fclRatesByContainer.value = {}; form.selectedImportRateId = ""; form.manualRate = true; return }')
   // Locate the existing LCL cargo panel by its unique rows rather than its styling.
@@ -98,20 +140,20 @@ export function patchSpecialMaritimeWizard(source: string): string {
   let panel = code.slice(start, panelEnd)
   if (!panel.includes('Volumen físico')) throw new Error('[special maritime] physical metric missing')
   panel = patchSpecialMaritimeCargoTitle(panel.replace('v-if="consolidatedCargoMode"', 'v-if="consolidatedCargoMode || specialMaritimeMode"'))
+  panel = panel.replace('v-if="consolidatedCargoMode && !isMiamiLcl && !isAirLcl"', 'v-if="(consolidatedCargoMode || specialMaritimeMode) && !isMiamiLcl && !isAirLcl"')
+  panel = panel.replace('Peso total consolidado', "{{ specialMaritimeMode ? 'Peso total de la carga' : 'Peso total consolidado' }}")
+  panel = panel.replace('Unidades de carga: {{ consolidatedTotalPackages }} · Tarimas incluidas: {{ consolidatedTotalPallets }}.', 'Unidades de carga: {{ consolidatedTotalPackages }}<span v-if="!specialMaritimeMode"> · Tarimas incluidas: {{ consolidatedTotalPallets }}</span>.')
   // Hide the three LCL commercial metrics and explanatory texts only in this panel.
   panel = panel.replace(/<div class="crystal-metric[^\"]*">(?=\s*<span[^>]*>(?:Volumen facturable|Equivalente por peso|CBM cobrable|CFT cobrable|\{\{ cargoVolumeUnit \}\} cobrable))/g, '<div v-if="!specialMaritimeMode" class="crystal-metric crystal-metric--neutral">')
   panel = panel.replace(/<p class="mt-1 text-xs font-semibold text-\[var\(--dh-text-muted\)\]">/g, '<p v-if="!specialMaritimeMode" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">')
   code = code.slice(0,start) + panel + code.slice(panelEnd)
-  // Insert the basis next to the existing P6 price fields, using the same DH controls.
-  const price = /<DhInput\b[^>]*v-model(?:\.number)?="form\.freightCost"[^>]*\/>/g
-  const priceMatches = [...code.matchAll(price)]
-  if (!priceMatches.length) throw new Error('[special maritime] freight input missing')
-  // All matches share form state; render the choice only in the active provider panel.
-  code = code.replace(price, match => '<DhSelect v-if="specialMaritimeMode" v-model="form.specialMaritimeBasis" label="Base de cobro del flete" :options="[{value: \'PerShipment\', label: \'Por embarque\'}, {value: \'PerCbm\', label: \'Por volumen (CBM)\'}]" />\n' + match)
+  if (code.includes('const usesSelectableCargoUnits = computed(() => consolidatedCargoMode.value)'))
+    one('const usesSelectableCargoUnits = computed(() => consolidatedCargoMode.value)', 'const usesSelectableCargoUnits = computed(() => consolidatedCargoMode.value || specialMaritimeMode.value)')
+  code = patchSpecialMaritimeProviderUi(code)
   // Ensure a special shipment remains one legacy equipment reference. Physical pieces live in cargoLines.
   const end = code.lastIndexOf('</script>')
   if (end < 0) throw new Error('[special maritime] script end missing')
-  code = code.slice(0,end) + `\nwatch(specialMaritimeMode, enabled => {\n  if (!enabled) return\n  form.equipmentQuantity = 1\n  fclExtraContainers.value = []\n  form.selectedImportRateId = ''\n  form.manualRate = true\n  syncConsolidatedCargoForm()\n})\nwatch(() => [form.specialMaritimeBasis, lclPhysicalCbm.value], () => {\n  if (!specialMaritimeMode.value || step.value < 7 || hydratingExistingRate.value) return\n  rateLines.value.filter(line => line.costDetailType === 'Freight').forEach(line => { line.chargeBasis = form.specialMaritimeBasis })\n})\n` + code.slice(end)
+  code = code.slice(0,end) + `\nfunction specialMaritimeOceanLine(line: RateLine) {\n  return line.costDetailType === 'Freight' && !/terrestre|land freight/i.test(line.name)\n}\nfunction specialMaritimeQuantity(basis: 'PerShipment' | 'PerCbm') {\n  return basis === 'PerCbm' ? lclPhysicalCbm.value : 1\n}\nfunction specialMaritimeLineAllowed(line: RateLine) {\n  return !specialMaritimeMode.value || specialMaritimeOceanLine(line) || Boolean(line.detailId || line.manual) || specialMaritimeContainerChargeAllowed(line.chargeBasis)\n}\nfunction specialMaritimeCargoReady() {\n  if (!specialMaritimeMode.value) return true\n  if (consolidatedCargoLinesReady.value && lclPhysicalCbm.value > 0 && consolidatedTotalWeightKg.value > 0) return true\n  step.value = 4\n  toastStore.warning('Medidas de carga pendientes', 'Complete peso, cantidad y dimensiones reales de todas las piezas antes de cotizar.')\n  return false\n}\nwatch(specialMaritimeMode, enabled => {\n  if (!enabled) return\n  form.equipmentQuantity = 1\n  fclExtraContainers.value = []\n  form.selectedImportRateId = ''\n  form.manualRate = true\n  syncConsolidatedCargoForm()\n})\nwatch(() => [form.specialMaritimeBasis, lclPhysicalCbm.value], () => {\n  if (!specialMaritimeMode.value || step.value < 7 || hydratingExistingRate.value) return\n  rateLines.value.filter(specialMaritimeOceanLine).forEach(line => { line.chargeBasis = form.specialMaritimeBasis; line.quantityOverride = specialMaritimeQuantity(form.specialMaritimeBasis) })\n})\n` + code.slice(end)
   return code
 }
 

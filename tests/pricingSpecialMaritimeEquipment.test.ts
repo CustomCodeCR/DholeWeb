@@ -56,3 +56,27 @@ test('primary P3 weight input patch accepts quoted arrow handlers and preserves 
   assert.ok(disabled.includes(':disabled="(viewOnly) || (specialMaritimeMode && consolidatedCargoLines.length !== 1)"'))
   assert.throws(() => patchSpecialMaritimePrimaryWeightInput(other), /missing/)
 })
+
+import { specialMaritimeFreightLineBasis, specialMaritimeContainerChargeAllowed } from '../src/modules/pricing/utils/specialMaritimeEquipment.ts'
+import { patchSpecialMaritimeProviderUi } from '../build/pricingSpecialMaritimeEquipment.ts'
+
+test('special freight uses actual physical CBM and never a container quantity', () => {
+  const volume = specialMaritimePhysicalCbm([{quantity: 1, lengthCm: 1508, widthCm: 962, heightCm: 1560}])
+  assert.ok(volume > 2263 && volume < 2264)
+  assert.equal(specialMaritimeFreightLineBasis('PerContainer', 'PerCbm'), 'PerCbm')
+  assert.equal(specialMaritimeFreightLineBasis('PerShipment', 'PerCbm'), 'PerShipment')
+  assert.equal(specialMaritimeFreightQuantity('PerCbm', volume) * 30, volume * 30)
+  assert.equal(specialMaritimeFreightQuantity('PerShipment', volume) * 30, 30)
+  assert.equal(specialMaritimeContainerChargeAllowed('PerContainer'), false)
+  assert.equal(specialMaritimeContainerChargeAllowed('PerTeu'), false)
+  assert.equal(specialMaritimeContainerChargeAllowed('PerDocument'), true)
+})
+
+test('P6 special basis sits outside the cost wrapper and FCL tariff card is hidden', () => {
+  const cost = '<div data-required-field="freightCost"><DhInput v-model.number="form.freightCost" label="Costo" /></div>'
+  const card = '<div v-if="shipmentModeForApi === \'Fcl\' && (form.modality === \'Maritime\' || form.modality === \'Multimodal\') && (form.manualRate || !form.selectedImportRateId)">Crear flete marítimo manual</div>'
+  const output = patchSpecialMaritimeProviderUi(cost + card)
+  assert.ok(output.indexOf('Base de cobro del flete') < output.indexOf('data-required-field="freightCost"'))
+  assert.ok(output.includes(cost))
+  assert.ok(output.includes('v-if="!specialMaritimeMode && shipmentModeForApi'))
+})

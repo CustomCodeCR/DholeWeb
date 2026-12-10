@@ -35,3 +35,11 @@ export function specialMaritimeUnitWeightForTotal(totalKg: number, quantity: num
   if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new RangeError('Cantidad inválida')
   return Math.max(0, Number.isFinite(totalKg) ? totalKg : 0) / quantity
 }
+
+export function specialMaritimeFreightLineBasis(stored: string | null | undefined, selected: SpecialMaritimeFreightBasis): SpecialMaritimeFreightBasis {
+  return stored === 'PerCbm' || stored === 'PerShipment' ? stored : selected
+}
+
+export function specialMaritimeContainerChargeAllowed(basis: string | null | undefined): boolean {
+  return basis !== 'PerContainer' && basis !== 'PerTeu'
+}
