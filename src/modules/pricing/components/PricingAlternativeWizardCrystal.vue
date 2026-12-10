@@ -8,6 +8,11 @@ import {
   ChevronRight,
   ChevronDown,
   CircleCheck,
+  Anchor,
+  Factory,
+  Package,
+  Warehouse,
+  TriangleAlert,
   ExternalLink,
   Edit3,
   FileUp,
@@ -65,7 +70,7 @@ import { reconcileActiveCostCatalog } from '@/modules/pricing/utils/pricingScree
 import { resolvePersistedCargoWeightKg } from '@/modules/pricing/utils/pricingPersistedCargoWeight'
 import { resolvePickupChargeBasis, pickupUsesFlatQuantity } from '@/modules/pricing/utils/pricingPickupChargeBasis'
 import { shouldIncludePricedLine } from '@/modules/pricing/utils/pricingLineInclusion'
-import { incotermClientSections, incotermOperationExplanation, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
+import { incotermClientSections, incotermRouteNodeActive, incotermRouteVisualization, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
 import { applyFreightUnitAmount, singleIncludedFreightLine } from '@/modules/pricing/utils/pricingFreightUnitSync'
 import { removeDuplicateFclFreight } from '@/modules/pricing/utils/pricingFclFreightDeduplication'
 import { dedupeEquivalentReleaseLines } from '@/modules/pricing/utils/pricingReleaseLineDeduplication'
@@ -1529,22 +1534,6 @@ const selectedWarehouse = computed(() => findById(catalogs.warehouses, form.ware
 const maritimeIncotermIncompatible = computed(() =>
   (form.modality === 'Air' || form.modality === 'Land')
   && isMaritimeOnlyIncoterm(selectedIncotermCode.value))
-const incotermDocumentationTip = computed(() => {
-  const requirements: Record<string, string> = {
-    EXW: 'Indique la fábrica o bodega y la dirección exacta de recolecta; el POL no sustituye ese lugar.',
-    FCA: 'Indique la bodega, almacén o terminal pactada y quién realiza la carga o descarga.',
-    FAS: 'Indique puerto y punto exacto al costado del buque.',
-    FOB: 'Indique puerto y punto de entrega a bordo del buque.',
-    CFR: 'Indique puerto de destino pagado y si el THC/descarga está incluido en el flete.',
-    CIF: 'Documente el seguro contratado por el vendedor y el flete hasta el puerto pactado; no duplique la prima.',
-    CPT: 'Indique lugar exacto hasta el que el vendedor paga el transporte y dónde entregó al transportista.',
-    CIP: 'Indique destino pagado y evidencia de seguro del vendedor; no agregue otra prima sin contratación.',
-    DAP: 'Indique dirección final de entrega, sin incluir descarga del vendedor salvo acuerdo.',
-    DPU: 'Indique lugar pactado y cómo el vendedor realizará la descarga.',
-    DDP: 'Indique entrega, aduana e impuestos de importación y confirme viabilidad legal del vendedor.',
-  }
-  return requirements[selectedIncotermCode.value] ?? ''
-})
 
 function normalizedWarehouseContactModes(contact: WarehouseContactDirectoryEntry) {
   return [...new Set([...(contact.shipmentModes ?? []), ...(contact.modalities ?? [])]
@@ -2139,6 +2128,9 @@ const shipmentModeForApi = computed<ShipmentMode>(() => {
   if (value === 'AIR' || value === 'AEREO' || value === 'AÉREO') return 'Air'
   return 'Fcl'
 })
+const incotermRoute = computed(() => incotermRouteVisualization(
+  selectedIncotermCode.value, form.modality, shipmentModeForApi.value,
+))
 const consolidatedCargoMode = computed(() =>
   shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl',
 )
@@ -7626,18 +7618,59 @@ onMounted(async () => {
               <DhInput v-model="form.validTo" type="date" :label="form.rateType === 'Tariff' ? 'Vigente hasta del tarifario' : 'Vigente hasta'" />
             </div>
 
-            <div v-if="form.incotermId" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3 text-xs">
-              <p class="font-semibold text-[var(--dh-text-muted)]">
-                {{ incotermOperationExplanation(operationType, selectedIncotermCode) }}
-              </p>
-              <p v-if="incotermDocumentationTip" class="font-semibold text-[var(--dh-text)]">
-                Requisito de {{ selectedIncotermCode }}: {{ incotermDocumentationTip }}
-              </p>
-              <p v-if="maritimeIncotermIncompatible" role="alert" class="font-bold text-amber-600">
-                Este Incoterm corresponde al tramo marítimo, no a un transporte exclusivamente aéreo o terrestre. Seleccione uno compatible antes de emitir; se conserva el valor histórico sin borrar cargos.
-              </p>
-              <p class="text-[var(--dh-text-muted)]">
-                Los seis bloques de servicios permanecen disponibles. Un Incoterm determina responsabilidades, pero no elimina cargos contratados ni crea seguros o fletes nuevos sin confirmación.
+            <div v-if="form.incotermId && (incotermRoute || maritimeIncotermIncompatible)" data-incoterm-route-panel :data-selected-term="selectedIncotermCode" :data-modality="form.modality" :data-shipment-mode="shipmentModeForApi" class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 md:p-4 text-xs">
+              <div v-if="incotermRoute" data-incoterm-route="ready" :data-term="incotermRoute.term" :data-operation="operationType" class="space-y-3" role="group" :aria-label="'Incoterm ' + incotermRoute.term">
+                <div class="flex flex-wrap items-center gap-2">
+                  <DhBadge :label="incotermRoute.term" variant="primary" />
+                  <h3 class="text-sm font-black text-[var(--dh-text)]">{{ incotermRoute.name }} · Incoterms 2020</h3>
+                  <span class="ml-auto font-semibold text-[var(--dh-text-soft)]">{{ operationType === 'Import' ? 'Importador · comprador' : operationType === 'Export' ? 'Exportador · vendedor' : 'Perspectiva por definir' }}</span>
+                </div>
+                <div class="overflow-x-auto pb-2" tabindex="0" aria-label="Recorrido logístico; deslice para ver todos los puntos">
+                  <div class="min-w-[720px] py-2">
+                    <div class="flex items-center">
+                      <div v-for="(node, index) in incotermRoute.nodes" :key="node.key" :data-route-node="node.key" :data-route-active="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType)" class="flex flex-1 justify-center transition-colors" :class="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? 'text-[var(--dh-primary)]' : 'text-[var(--dh-text-soft)] opacity-50'" :style="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? { filter: 'drop-shadow(0 0 4px color-mix(in srgb, var(--dh-primary) 55%, transparent))' } : undefined" aria-hidden="true">
+                        <Factory v-if="node.icon === 'factory'" class="h-8 w-8" />
+                        <Package v-else-if="node.icon === 'package'" class="h-8 w-8" />
+                        <Warehouse v-else-if="node.icon === 'warehouse'" class="h-8 w-8" />
+                        <Anchor v-else-if="node.icon === 'port'" class="h-8 w-8" />
+                        <Ship v-else-if="node.icon === 'ship'" class="h-8 w-8" />
+                        <Plane v-else-if="node.icon === 'plane'" class="h-8 w-8" />
+                        <Truck v-else class="h-8 w-8" />
+                        <Truck v-if="node.key === 'freight' && form.modality === 'Multimodal'" class="ml-1 h-6 w-6" />
+                      </div>
+                    </div>
+                    <svg data-incoterm-route-svg class="block w-full" width="100%" height="42" viewBox="0 0 1000 42" preserveAspectRatio="none" role="img" :aria-label="'Distribución de responsabilidades y transferencia de riesgo: ' + incotermRoute.term">
+                      <title>Alcance del Incoterm {{ incotermRoute.term }}</title>
+                      <line v-for="(_, index) in incotermRoute.nodes.slice(0, -1)" :key="index"
+                        :x1="1000 * (index + 0.5) / incotermRoute.nodes.length"
+                        :x2="1000 * (index + 1.5) / incotermRoute.nodes.length"
+                        y1="21" y2="21" stroke-width="9" stroke-linecap="butt"
+                        :data-party="index < incotermRoute.costIndex ? 'seller' : 'buyer'"
+                        :stroke="index < incotermRoute.costIndex ? 'var(--color-blue-500, #3b82f6)' : 'var(--color-red-500, #ef4444)'"
+                        :stroke-opacity="index < incotermRoute.costIndex ? (operationType === 'Import' ? 0.48 : 1) : (operationType === 'Export' ? 0.48 : 1)"
+                        :style="(operationType === 'Import' && index >= incotermRoute.costIndex) || (operationType === 'Export' && index < incotermRoute.costIndex) ? { filter: index < incotermRoute.costIndex ? 'drop-shadow(0 0 4px var(--color-blue-500, #3b82f6))' : 'drop-shadow(0 0 4px var(--color-red-500, #ef4444))' } : undefined" />
+                      <circle v-for="(node, index) in incotermRoute.nodes" :key="node.key"
+                        :cx="1000 * (index + 0.5) / incotermRoute.nodes.length" cy="21" r="5"
+                        fill="var(--dh-card-solid)" :stroke="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? 'var(--dh-primary)' : 'var(--dh-text-soft)'" :stroke-opacity="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? 1 : 0.55" stroke-width="1.5" />
+                      <g data-risk-marker :transform="'translate(' + (1000 * (incotermRoute.riskIndex + 0.5) / incotermRoute.nodes.length) + ' 21)'">
+                        <circle r="12" fill="var(--color-amber-400, #fbbf24)" stroke="var(--dh-card-solid)" stroke-width="2" />
+                        <text x="0" y="5" text-anchor="middle" font-size="15" font-weight="800" fill="#18181b">!</text>
+                      </g>
+                    </svg>
+                    <div class="flex items-start">
+                      <p v-for="node in incotermRoute.nodes" :key="node.key" class="min-w-0 flex-1 px-1 text-center text-[11px] font-semibold leading-tight text-[var(--dh-text-soft)]">{{ node.label }}</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[var(--dh-text-soft)]">
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><span class="h-1.5 w-6 rounded-full bg-blue-500" aria-hidden="true" /> Vendedor / exportador</span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><span class="h-1.5 w-6 rounded-full bg-red-500" aria-hidden="true" /> Comprador / importador</span>
+                  <span class="inline-flex items-center gap-1.5"><TriangleAlert class="h-4 w-4 text-amber-500" aria-hidden="true" /> Transferencia de riesgo</span>
+                </div>
+                <p class="font-semibold leading-relaxed text-[var(--dh-text)]">{{ incotermRoute.description }}</p>
+              </div>
+              <p v-else-if="maritimeIncotermIncompatible" role="alert" class="text-xs font-semibold text-amber-600">
+                Este Incoterm es exclusivo del transporte marítimo. Seleccione uno válido para esta modalidad.
               </p>
             </div>
             <PricingCrystalMultiSelect
