@@ -14,6 +14,11 @@ import {
   ChevronRight,
   ChevronDown,
   CircleCheck,
+  Anchor,
+  Factory,
+  Package,
+  Warehouse,
+  TriangleAlert,
   ExternalLink,
   Edit3,
   FileUp,
@@ -70,7 +75,7 @@ import { resolveCostPricing } from '@/modules/pricing/utils/pricingCostRules'
 import { resolvePersistedCargoWeightKg } from '@/modules/pricing/utils/pricingPersistedCargoWeight'
 import { resolvePickupChargeBasis, pickupUsesFlatQuantity } from '@/modules/pricing/utils/pricingPickupChargeBasis'
 import { shouldIncludePricedLine } from '@/modules/pricing/utils/pricingLineInclusion'
-import { incotermClientSections, incotermOperationExplanation, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
+import { incotermClientSections, incotermOperationExplanation, incotermRouteVisualization, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
 import { costRelationMatches, costLegacyPortMatches } from '@/modules/pricing/utils/pricingCostMultiRelations'
 import { reconcileActiveCostCatalog } from '@/modules/pricing/utils/pricingScreenSevenCostRecovery'
 import { captureInlandRows, restoreInlandRows, type InlandRowMemory } from '@/modules/pricing/utils/pricingInlandDraftMemory'
@@ -1844,6 +1849,7 @@ const selectedIncotermCode = computed(() => normalizeIncotermCode(
   selectedIncoterm.value?.code,
   [displayValue(selectedIncoterm.value), selectedIncoterm.value?.label].filter(Boolean).join(' '),
 ))
+const incotermRoute = computed(() => incotermRouteVisualization(selectedIncotermCode.value, form.modality))
 const selectedWarehouse = computed(() => findById(catalogs.warehouses, form.warehouseId))
 const maritimeIncotermIncompatible = computed(() =>
   (form.modality === 'Air' || form.modality === 'Land')
@@ -8081,6 +8087,48 @@ onMounted(async () => {
             </div>
 
             <div v-if="form.incotermId" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3 text-xs">
+              <div v-if="incotermRoute" class="space-y-3" role="group" :aria-label="'Incoterm ' + incotermRoute.term">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <DhBadge variant="primary">{{ incotermRoute.term }}</DhBadge>
+                  <span class="font-bold text-[var(--dh-text)]">{{ incotermRoute.name }}</span>
+                  <span class="ml-auto text-[var(--dh-text-muted)]">
+                    {{ operationType === 'Import' ? 'Importador · comprador' : operationType === 'Export' ? 'Exportador · vendedor' : 'Perspectiva por definir' }}
+                  </span>
+                </div>
+                <div class="overflow-x-auto pb-2" tabindex="0" aria-label="Recorrido logístico; deslice horizontalmente en pantallas pequeñas">
+                  <div class="flex min-w-[640px] items-stretch">
+                    <div v-for="(node, index) in incotermRoute.nodes" :key="node.key" class="min-w-0 flex-1 text-center">
+                      <div class="mx-auto flex h-9 items-center justify-center text-[var(--dh-text-soft)]" aria-hidden="true">
+                        <Factory v-if="node.icon === 'factory'" class="h-6 w-6" />
+                        <Package v-else-if="node.icon === 'package'" class="h-6 w-6" />
+                        <Warehouse v-else-if="node.icon === 'warehouse'" class="h-6 w-6" />
+                        <Anchor v-else-if="node.icon === 'port'" class="h-6 w-6" />
+                        <Ship v-else-if="node.icon === 'ship'" class="h-6 w-6" />
+                        <Plane v-else-if="node.icon === 'plane'" class="h-6 w-6" />
+                        <Truck v-else class="h-6 w-6" />
+                        <Truck v-if="node.key === 'freight' && form.modality === 'Multimodal'" class="ml-1 h-5 w-5" />
+                      </div>
+                      <div class="relative flex h-6 items-center justify-center">
+                        <span v-if="index < incotermRoute.nodes.length - 1" aria-hidden="true"
+                          class="absolute left-1/2 top-1/2 h-1 w-full -translate-y-1/2 rounded-full"
+                          :class="index < incotermRoute.costIndex
+                            ? (operationType === 'Import' ? 'bg-blue-500/35' : 'bg-blue-500')
+                            : (operationType === 'Export' ? 'bg-red-500/35' : 'bg-red-500')" />
+                        <TriangleAlert v-if="index === incotermRoute.riskIndex" class="relative z-10 h-5 w-5 rounded-sm bg-[var(--dh-card)] text-amber-500" aria-label="Transferencia de riesgo" />
+                        <span v-else class="relative z-10 h-2.5 w-2.5 rounded-full border border-[var(--dh-text-soft)] bg-[var(--dh-card)]" aria-hidden="true" />
+                      </div>
+                      <p class="px-1 text-[11px] font-semibold leading-tight text-[var(--dh-text-soft)]">{{ node.label }}</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[var(--dh-text-muted)]">
+                  <span class="inline-flex items-center gap-1.5"><span class="h-1 w-5 rounded-full bg-blue-500" aria-hidden="true" /> Costos del vendedor</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="h-1 w-5 rounded-full bg-red-500" aria-hidden="true" /> Costos del comprador</span>
+                  <span class="inline-flex items-center gap-1.5"><TriangleAlert class="h-4 w-4 text-amber-500" aria-hidden="true" /> Transferencia de riesgo</span>
+                </div>
+                <p class="font-semibold leading-relaxed text-[var(--dh-text)]">{{ incotermRoute.description }}</p>
+                <p class="text-[var(--dh-text-muted)]">Recorrido ilustrativo: los puntos y gastos de terminal dependen del lugar pactado y del contrato de transporte.</p>
+              </div>
               <p class="font-semibold text-[var(--dh-text-muted)]">
                 {{ incotermOperationExplanation(operationType, selectedIncotermCode) }}
               </p>
