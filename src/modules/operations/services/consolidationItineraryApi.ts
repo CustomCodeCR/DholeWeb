@@ -16,11 +16,11 @@ const root = '/api/operations/consolidation-itineraries'
 const pricing = '/api/pricing/own-lcl-consolidations/schedules'
 export const consolidationItineraryApi = {
   list: (page: number, pageSize: number, search: string) =>
-    fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search })),
+    fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search }), { method: 'GET' }),
   cases: (id: string, page: number, pageSize: number, countryCode: string) =>
     fetchClient<LinkedCasesPage>(root + '/' + encodeURIComponent(id) + '/cases?' + new URLSearchParams({
       page: String(page), pageSize: String(pageSize), countryCode,
-    })),
+    }), { method: 'GET' }),
   create: (body: SaveSchedule) => fetchClient<{ id: string; version: number }>(root, { method: 'POST', body }),
   update: (id: string, body: SaveSchedule) =>
     fetchClient<{ id: string; version: number }>(root + '/' + encodeURIComponent(id), { method: 'PUT', body }),

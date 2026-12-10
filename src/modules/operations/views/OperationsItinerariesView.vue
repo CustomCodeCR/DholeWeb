@@ -69,8 +69,8 @@ const countryOptions = computed(() => [
     label: countryLabel(row.countryCode) + ' (' + row.count + ')' })),
 ])
 const isPricing = computed(() => editRow.value?.source === 'PRICING')
-const validForm = computed(() => form.etd && (!form.cutoff || form.cutoff <= form.etd)
-  && (isPricing.value || (form.name.trim() && form.origin.trim() && form.destination.trim())))
+const validForm = computed(() => Boolean(form.etd && (!form.cutoff || form.cutoff <= form.etd)
+  && (isPricing.value || (form.name.trim() && form.origin.trim() && form.destination.trim()))))
 function formatDate(value: string | null) {
   if (!value) return '—'
   const [year, month, day] = value.slice(0, 10).split('-')
@@ -93,7 +93,7 @@ async function loadList() {
       const latest = rows.value.find(row => row.id === selected.value?.id)
       if (latest) selected.value = latest
     }
-  } catch (error) {
+  } catch {
     if (disposed || generation !== listGeneration) return
     rows.value = []; total.value = 0; canManage.value = false
     listError.value = 'No fue posible cargar los itinerarios. Verifique su acceso a Operaciones.'
@@ -135,7 +135,7 @@ async function save() {
       const result = await api.updatePricingDates(row.id, { ...dates, expectedVersion: row.version })
       pendingPricing.set(row.id, result)
       rows.value = rows.value.map(item => item.id === row.id ? { ...item, ...result } : item)
-      if (selected.value?.id === row.id) selected.value = { ...selected.value, ...result }
+      if (selected.value && selected.value.id === row.id) selected.value = { ...selected.value, ...result }
       toast.success('Fechas guardadas en Pricing', 'Los trámites vinculados se actualizan automáticamente.')
     } else {
       const body = { name: form.name.trim(), modality: form.modality, origin: form.origin.trim(),

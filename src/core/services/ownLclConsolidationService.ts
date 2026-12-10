@@ -276,6 +276,8 @@ export interface AutomaticOwnLclConsolidationRequest {
   consolidationNumber?: number | null
   booking: string | null
   etd: string | null
+  scheduleCutoff?: string | null
+  expectedScheduleVersion?: number | null
   carrierId: string | null
   carrierName: string | null
   carrierCode: string | null
