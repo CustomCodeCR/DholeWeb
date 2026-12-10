@@ -27,3 +27,7 @@ for (const binding of ['routeOperation', 'resolveClientRouteOperation', 'pricing
     throw new Error('Unresolved Pricing wizard runtime binding: ' + binding)
   }
 }
+
+for (const marker of ['data-incoterm-route-panel', 'Alcance del Incoterm', 'data-party']) {
+  if (!code.includes(marker)) throw new Error('Pricing production bundle lost Incoterm visualization: ' + marker)
+}

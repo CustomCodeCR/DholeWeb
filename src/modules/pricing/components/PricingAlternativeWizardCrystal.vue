@@ -1849,7 +1849,7 @@ const selectedIncotermCode = computed(() => normalizeIncotermCode(
   selectedIncoterm.value?.code,
   [displayValue(selectedIncoterm.value), selectedIncoterm.value?.label].filter(Boolean).join(' '),
 ))
-const incotermRoute = computed(() => incotermRouteVisualization(selectedIncotermCode.value, form.modality))
+const incotermRoute = computed(() => incotermRouteVisualization(selectedIncotermCode.value, form.modality, form.shipmentMode))
 const selectedWarehouse = computed(() => findById(catalogs.warehouses, form.warehouseId))
 const maritimeIncotermIncompatible = computed(() =>
   (form.modality === 'Air' || form.modality === 'Land')
@@ -8086,8 +8086,9 @@ onMounted(async () => {
               <DhInput v-model="form.validTo" type="date" :label="form.rateType === 'Tariff' ? 'Vigente hasta del tarifario' : 'Vigente hasta'" />
             </div>
 
-            <div v-if="form.incotermId" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3 text-xs">
-              <div v-if="incotermRoute" class="space-y-3" role="group" :aria-label="'Incoterm ' + incotermRoute.term">
+            <section v-if="form.incotermId" data-incoterm-route-panel class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 md:p-4 text-xs" aria-live="polite">
+              <div v-if="incotermRoute" data-incoterm-route="ready" :data-term="incotermRoute.term" :data-operation="operationType" class="space-y-3" role="group" :aria-label="'Incoterm ' + incotermRoute.term">
+                <h3 class="font-bold text-sm text-[var(--dh-text)]">Alcance del Incoterm</h3>
                 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <DhBadge variant="primary">{{ incotermRoute.term }}</DhBadge>
                   <span class="font-bold text-[var(--dh-text)]">{{ incotermRoute.name }}</span>
@@ -8110,7 +8111,8 @@ onMounted(async () => {
                       </div>
                       <div class="relative flex h-6 items-center justify-center">
                         <span v-if="index < incotermRoute.nodes.length - 1" aria-hidden="true"
-                          class="absolute left-1/2 top-1/2 h-1 w-full -translate-y-1/2 rounded-full"
+                          class="absolute left-1/2 top-1/2 h-1.5 w-full -translate-y-1/2 rounded-full"
+                          :data-party="index < incotermRoute.costIndex ? 'seller' : 'buyer'"
                           :class="index < incotermRoute.costIndex
                             ? (operationType === 'Import' ? 'bg-blue-500/35' : 'bg-blue-500')
                             : (operationType === 'Export' ? 'bg-red-500/35' : 'bg-red-500')" />
@@ -8129,6 +8131,9 @@ onMounted(async () => {
                 <p class="font-semibold leading-relaxed text-[var(--dh-text)]">{{ incotermRoute.description }}</p>
                 <p class="text-[var(--dh-text-muted)]">Recorrido ilustrativo: los puntos y gastos de terminal dependen del lugar pactado y del contrato de transporte.</p>
               </div>
+              <p v-else data-incoterm-route="unavailable" class="text-[var(--dh-text-muted)]">No se puede representar el Incoterm seleccionado con la modalidad actual. Revise ambos datos.</p>
+            </section>
+            <div v-if="form.incotermId" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3 text-xs">
               <p class="font-semibold text-[var(--dh-text-muted)]">
                 {{ incotermOperationExplanation(operationType, selectedIncotermCode) }}
               </p>

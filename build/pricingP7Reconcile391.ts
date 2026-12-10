@@ -296,7 +296,41 @@ export function pricingP7Reconcile391(): Plugin {
     name: 'dhole-pricing-p7-contextual-cost-reconcile-391',
     transform(source, id) {
       if (id.includes('?') || !id.replace(/\\/g, '/').endsWith(WIZARD)) return null
-      return { code: patchSpecialMaritimeWizard(patchPricingP7Reconcile391(source)), map: null }
+      let code = patchSpecialMaritimeWizard(patchPricingP7Reconcile391(source))
+      const start = code.indexOf('<div v-else-if="step === 3"')
+      const end = code.indexOf('<div v-else-if="step === 4"', start)
+      const panel = code.indexOf('data-incoterm-route-panel', start)
+      if (start < 0 || end < 0 || panel < start || panel >= end
+        || !code.includes('data-incoterm-route="ready"') || !code.includes('const incotermRoute = computed(')) {
+        throw new Error('Pricing P3 lost its Incoterm route after source transforms')
+      }
+      // Only the dedicated browser-smoke build gets this fixture seam.
+      if (process.env.DHOLE_PRICING_RUNTIME_SMOKE === '1') {
+        const hook = `
+defineExpose({
+  async exerciseIncotermRoute(term: string, mode: Modality, shipment: string, direction: RateOperationType) {
+    form.modality = mode
+    form.shipmentMode = shipment
+    await nextTickForPoe()
+    catalogs.incoterms = [{ id: 'smoke-' + term, code: term, value: term, label: term } as CatalogItemSelectDto]
+    form.incotermId = 'smoke-' + term
+    pricingQuoteOperationOverride.value = direction
+    // The smoke environment has no authenticated catalog API. Use the
+    // fixture catalog already supplied above, rather than rendering the loading shell.
+    loadingCatalogs.value = false
+    step.value = 3
+    await nextTickForPoe()
+    return {
+      step: step.value, loadingCatalogs: loadingCatalogs.value, incotermId: form.incotermId, code: selectedIncotermCode.value,
+      modality: form.modality, shipment: form.shipmentMode, operation: operationType.value,
+      routeTerm: incotermRoute.value?.term ?? null, routeNodes: incotermRoute.value?.nodes.length ?? 0,
+    }
+  },
+})
+`
+        code = code.replace('</script>', hook + '</script>')
+      }
+      return { code, map: null }
     },
   }
 }

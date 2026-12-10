@@ -1,3 +1,7 @@
+## [3.36.1] - 2026-12-10 (candidate)
+
+- PATCH: render the Incoterm diagram as an independent P3 section; resolve restored transport context and show an explicit fallback instead of silently hiding the graph. Guard the transformed template and production bundle; exercise actual P3 EXW/FOB/CIP/DAP DOM and responsibility color in the production browser fixture. CI and authenticated staging pending.
+
 ## [3.36.0] - 2026-12-10 (candidate)
 
 - MINOR: selected Incoterm cost and risk route in the existing Pricing P3 panel, with Spanish explanations, transport-specific icons and import/export line emphasis. Existing selection, charges, REST and realtime unchanged. Regression tests added to prebuild; CI and authenticated staging pending.
