@@ -120,7 +120,7 @@ test('LTL reuses road and warehouse fields without maritime or full truck equipm
   const ltl = fields('LTL')
   const keys = ltl.map(f => f.key)
   for (const key of ['roadCarrier','roadReservationReference','warehouseEntryDate','warehouseReceivedPackageCount','consolidationType','stackable','tracking','roadWaybillNumber']) assert.ok(keys.includes(key), key)
-  for (const key of ['hblNumber','departureVessel','estimatedLoadingDate','containerNumber']) assert.ok(!keys.includes(key), key)
+  for (const key of ['hblNumber','departureVessel','estimatedLoadingDate','containerNumber','cargoLengthCm','cargoWidthCm','cargoHeightCm']) assert.ok(!keys.includes(key), key)
   assert.equal(new Set(keys).size, keys.length)
   const base = hydrateOriginDetails({})
   const next = hydrateOriginDetails({ roadItinerary: 'Ruta terrestre', warehouseReceivedPackageCount: 3, stackable: false })

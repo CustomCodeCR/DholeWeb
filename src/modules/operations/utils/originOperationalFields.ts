@@ -95,7 +95,6 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
     ] },
     { title: 'Carga recibida y condiciones', fields: [
       f('packageCount', 'Cantidad de bultos', 'number'), f('volumeValue', 'Volumen real', 'number'), f('volumeUnit', 'Unidad de volumen', 'unit'),
-      f('cargoLengthCm', 'Largo (cm)', 'number'), f('cargoWidthCm', 'Ancho (cm)', 'number'), f('cargoHeightCm', 'Alto (cm)', 'number'),
       f('cargoDescription', 'Descripción de carga'), f('stackable', 'Estibable', 'flag'), f('imo', 'Mercancía peligrosa', 'flag'),
       f('imoClass', 'Clase de mercancía peligrosa'), f('unNumber', 'Número UN (4 dígitos)'),
     ] },
