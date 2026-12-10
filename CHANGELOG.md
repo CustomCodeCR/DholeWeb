@@ -1,3 +1,7 @@
+## [3.35.7] - 2026-12-10 (candidate)
+
+- PATCH: hide POD and port handling for Air/Land seller handoffs, normalize modification payloads, recover service labels from requested catalog IDs and support legacy name-only service selection. Regression guards added; CI and staging pending.
+
 ## [3.35.6] - 2026-12-10 (candidate)
 
 - PATCH: recover special maritime cargo from the original Sales handoff snapshot after stale local drafts and before validation. Support exact single-unit legacy dimensions, reject ambiguous/missing cargo, respect Pricing's screen permissions and clarify manual carrier selection. Regression tests reproduce 16,500 kg and 1,508 × 962 × 1,560 cm. CI and authenticated staging pending.
