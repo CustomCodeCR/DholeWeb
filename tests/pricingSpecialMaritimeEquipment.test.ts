@@ -32,3 +32,12 @@ test('final cargo title accepts the Miami/air transform without losing its air o
   }
   assert.throws(() => patchSpecialMaritimeCargoTitle('<p>unexpected</p>'), /missing/)
 })
+
+import { specialMaritimeUnitWeightForTotal } from '../src/modules/pricing/utils/specialMaritimeEquipment.ts'
+
+test('changing P3 weight updates the single physical line, including quantity and zero', () => {
+  assert.equal(specialMaritimeUnitWeightForTotal(15001, 1), 15001)
+  assert.equal(specialMaritimeUnitWeightForTotal(15001, 2) * 2, 15001)
+  assert.equal(specialMaritimeUnitWeightForTotal(0, 1), 0)
+  assert.throws(() => specialMaritimeUnitWeightForTotal(100, 0), RangeError)
+})

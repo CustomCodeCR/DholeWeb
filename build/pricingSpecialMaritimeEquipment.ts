@@ -25,7 +25,7 @@ export function patchSpecialMaritimeWizard(source: string): string {
     if (!code.includes(anchor)) throw new Error('[special maritime] missing: ' + anchor)
     code = code.replaceAll(anchor, replacement)
   }
-  one('<script setup lang="ts">', '<script setup lang="ts">\nimport { isSpecialMaritimeEquipment } from "@/modules/pricing/utils/specialMaritimeEquipment"')
+  one('<script setup lang="ts">', '<script setup lang="ts">\nimport { isSpecialMaritimeEquipment, specialMaritimeUnitWeightForTotal } from "@/modules/pricing/utils/specialMaritimeEquipment"')
   all('freightSale: 0,', 'freightSale: 0,\n    specialMaritimeBasis: "PerShipment" as "PerShipment" | "PerCbm",')
   const selected = 'const selectedEquipment = computed('
   one(selected, 'const specialMaritimeMode = computed(() => isSpecialMaritimeEquipment(findById(equipmentSource.value, form.equipmentId)) && ["Maritime", "Multimodal"].includes(String(form.modality)) && String(form.shipmentMode).toUpperCase() === "FCL")\n' + selected)
@@ -34,6 +34,20 @@ export function patchSpecialMaritimeWizard(source: string): string {
   if ((code.match(selector) ?? []).length !== 1) throw new Error('[special maritime] primary selector not found')
   code = code.replace(selector, '$1\n                      :allow-special-equipment="true"')
   one(':disabled="!canAddFclContainer"', ':disabled="!canAddFclContainer || specialMaritimeMode"')
+  // P3 and P4 share the physical lines, never the legacy FCL weight map.
+  one('function fclUnitWeight(typeId: string, index: number) {', 'function fclUnitWeight(typeId: string, index: number) {\n  if (specialMaritimeMode.value && typeId === form.equipmentId) return index === 0 ? consolidatedTotalWeightKg.value : 0')
+  one('function setFclUnitWeight(typeId: string, index: number, rawValue: number) {', 'function setFclUnitWeight(typeId: string, index: number, rawValue: number) {\n  if (specialMaritimeMode.value && typeId === form.equipmentId) {\n    if (index !== 0 || consolidatedCargoLines.value.length !== 1) return\n    const line = consolidatedCargoLines.value[0]!\n    line.weightKg = specialMaritimeUnitWeightForTotal(rawValue, cargoLineQuantity(line))\n    syncConsolidatedCargoForm()\n    return\n  }')
+  one('    const weights = mode === \'Fcl\'\n', '    if (specialMaritimeMode.value) return\n    const weights = mode === \'Fcl\'\n')
+  // Scope the editable aggregate to the P3 maritime primary equipment control.
+  const primaryWeight = /<DhInput\s+:model-value="fclUnitWeight\(form\.equipmentId, 0\)"[^>]*@update:model-value="\(value\) => setFclUnitWeight\(form\.equipmentId, 0, Number\(value\)\)"[^>]*\/>/g
+  const primaryWeightMatches = [...code.matchAll(primaryWeight)]
+  if (!primaryWeightMatches.length) throw new Error('[special maritime] primary weight input missing')
+  code = code.replace(primaryWeight, tag => tag.replace('<DhInput', '<DhInput :disabled="specialMaritimeMode && consolidatedCargoLines.length !== 1"').replace('label="Peso (kg) *"', ':label="specialMaritimeMode ? (consolidatedCargoLines.length === 1 ? \'Peso total (kg)\' : \'Peso total (editar líneas en pantalla 4)\') : \'Peso (kg) *\'"'))
+  // The summary in P4 is calculated from the rows, not independently editable.
+  code = code.replace(/<DhInput\b[^>]*v-model\.number="form\.cargo(?:WeightKg|Packages)"[^>]*\/>/g, tag => {
+    if (!tag.includes('v-if="!consolidatedCargoMode"')) return tag
+    return tag.replace('v-if="!consolidatedCargoMode"', 'v-if="!consolidatedCargoMode && !specialMaritimeMode"')
+  })
   // Existing consolidated line editor and payload are reused without switching ShipmentMode.
   one('function cargoLineBillableCbm(line: ConsolidatedCargoLineUi) {', 'function cargoLineBillableCbm(line: ConsolidatedCargoLineUi) {\n  if (specialMaritimeMode.value) return cargoLinePhysicalCbm(line)')
   one('function cargoLineForcedNonStackable(line: ConsolidatedCargoLineUi) {', 'function cargoLineForcedNonStackable(line: ConsolidatedCargoLineUi) {\n  if (specialMaritimeMode.value) return false')
@@ -69,7 +83,7 @@ export function patchSpecialMaritimeWizard(source: string): string {
   if (!panel.includes('Volumen físico')) throw new Error('[special maritime] physical metric missing')
   panel = patchSpecialMaritimeCargoTitle(panel.replace('v-if="consolidatedCargoMode"', 'v-if="consolidatedCargoMode || specialMaritimeMode"'))
   // Hide the three LCL commercial metrics and explanatory texts only in this panel.
-  panel = panel.replace(/<div class="crystal-metric[^\"]*">(?=\s*<span[^>]*>(?:Volumen facturable|Equivalente por peso|\{\{ cargoVolumeUnit \}\} cobrable))/g, '<div v-if="!specialMaritimeMode" class="crystal-metric crystal-metric--neutral">')
+  panel = panel.replace(/<div class="crystal-metric[^\"]*">(?=\s*<span[^>]*>(?:Volumen facturable|Equivalente por peso|CBM cobrable|CFT cobrable|\{\{ cargoVolumeUnit \}\} cobrable))/g, '<div v-if="!specialMaritimeMode" class="crystal-metric crystal-metric--neutral">')
   panel = panel.replace(/<p class="mt-1 text-xs font-semibold text-\[var\(--dh-text-muted\)\]">/g, '<p v-if="!specialMaritimeMode" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">')
   code = code.slice(0,start) + panel + code.slice(panelEnd)
   // Insert the basis next to the existing P6 price fields, using the same DH controls.
