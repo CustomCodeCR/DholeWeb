@@ -1639,7 +1639,7 @@ watch(inlineLogCreation, enabled => {
           se enviará al procesarse la actividad guardada, siempre que el inicio no haya vencido.
         </p>
         <div v-if="inlineLogCreation" class="sm:col-span-2 space-y-2" data-crm-inline-log-actions>
-          <p v-if="error" role="alert" class="text-xs font-semibold text-red-500">{{ error }}</p>
+          <p v-if="inlineLogCreation && error" role="alert" class="text-xs font-semibold text-red-500">{{ error }}</p>
           <div class="flex flex-wrap justify-end">
             <button type="submit" class="calendar-btn calendar-primary calendar-create-submit"
               :disabled="saving || activityTypesLoading || !editor.ownerId || !selectableActivityTypes.some(item => item.value === editor.type)">
@@ -1649,8 +1649,8 @@ watch(inlineLogCreation, enabled => {
         </div>
       </form>
       </div>
-      <template v-if="!inlineLogCreation" #footer>
-        <div class="w-full space-y-2">
+      <template #footer>
+        <div v-if="!inlineLogCreation" class="w-full space-y-2">
           <p v-if="error" role="alert" class="text-xs font-semibold text-red-500">{{ error }}</p>
           <div class="grid w-full grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end" data-crm-calendar-create-actions>
             <button type="button" class="calendar-btn" @click="creationOpen=false">Cancelar</button>
