@@ -1,3 +1,7 @@
+## [3.36.0] - 2026-12-10 (candidate)
+
+- MINOR: selected Incoterm cost and risk route in the existing Pricing P3 panel, with Spanish explanations, transport-specific icons and import/export line emphasis. Existing selection, charges, REST and realtime unchanged. Regression tests added to prebuild; CI and authenticated staging pending.
+
 ## [3.35.7] - 2026-12-10 (candidate)
 
 - PATCH: hide POD and port handling for Air/Land seller handoffs, normalize modification payloads, recover service labels from requested catalog IDs and support legacy name-only service selection. Regression guards added; CI and staging pending.
