@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.35.2",
-  "ecosystemVersion": "3.35.2",
-  "releaseId": "DH-20261210-RORO-WEB-TRANSFORM-3352",
+  "version": "3.35.3",
+  "ecosystemVersion": "3.35.3",
+  "releaseId": "DH-20261210-MARITIME-EQUIPMENT-SELECTION-3353",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-RORO-WEB-TRANSFORM-3352"
+  "businessReleaseId": "DH-20261210-MARITIME-EQUIPMENT-SELECTION-3353"
 }

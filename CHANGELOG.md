@@ -1,3 +1,7 @@
+## [3.35.3] - 2026-12-10 (candidate)
+
+- PATCH: separate RoRo and Break Bulk from dimensional container types in the shared DH selector. Reconcile active canonical and legacy catalog rows by UUID, normalize incomplete dimension metadata and legacy labels, retain existing equipment IDs, and test conventional 40-foot types and special cargo separation. Authenticated staging validation pending.
+
 ## [3.35.2] - 2026-12-10 (candidate)
 
 - PATCH: reconcile the RoRo/Break Bulk cargo title with the earlier Miami/air Vite transform, retaining air and LTL/LCL labels. Scope the replacement to the existing cargo panel, preserve fail-closed anchors and execute regression tests in prebuild. Full CI and authenticated staging pending.

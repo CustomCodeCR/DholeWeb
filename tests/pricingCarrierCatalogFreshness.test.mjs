@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import * as maritimeCatalog from '../src/modules/pricing/utils/maritimeContainerCatalog.ts'
 
 const source = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -23,7 +24,8 @@ test('forced refresh after a pending load cannot be overwritten by the older car
     exports: {},
     require: (name) => {
       if (name === 'vue') return { ref: (value) => ({ value }), computed: (fn) => ({ get value() { return fn() } }) }
-      if (name.endsWith('/catalogItemsService')) return { CatalogItemsService: { select: ({ catalogGroupSlug }) => {
+      if (name.endsWith('/maritimeContainerCatalog')) return maritimeCatalog
+      if (name.endsWith('/catalogItemsService')) return { CatalogItemsService: { selectMaritimeEquipment: async () => [], select: ({ catalogGroupSlug }) => {
         if (catalogGroupSlug !== 'carriers') return Promise.resolve([])
         carrierRequests++
         if (carrierRequests === 1) return new Promise(resolve => { resolveFirst = resolve })
