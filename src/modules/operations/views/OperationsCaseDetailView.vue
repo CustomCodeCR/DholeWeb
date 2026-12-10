@@ -10,6 +10,7 @@ import {
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
+import { consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow } from '../services/consolidationItineraryApi'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { NotificationsService } from '@/core/services/notificationsService'
@@ -29,7 +30,7 @@ import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentat
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
-import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
+import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
@@ -93,6 +94,7 @@ const openingData = computed<Record<string, unknown>>(() => {
 })
 const consolidationName = ref('')
 const consolidationRows = ref<OperationsConsolidation[]>([])
+const itineraryRows = ref<ScheduleRow[]>([])
 const pricingDimensions = ref<ReturnType<typeof originLclPricingDimensions>>([])
 const consolidationCatalogError = ref('')
 const consolidationCatalogLoading = ref(false)
@@ -103,24 +105,29 @@ async function loadConsolidationCatalog() {
   const currentRecord = record.value
   if (consolidationLoadedCase !== currentRecord?.id) {
     consolidationRows.value = []
+    itineraryRows.value = []
     pricingDimensions.value = []
     consolidationLoadedCase = currentRecord?.id || ''
   }
   consolidationName.value = String(openingData.value.consolidationReference || '')
   consolidationCatalogError.value = ''
   const mode = currentRecord?.modalityCode
-  if (!currentRecord || mode !== 'LCL') { consolidationCatalogLoading.value = false; return }
+  if (!currentRecord || !mode || !['LCL', 'LTL'].includes(mode)) { itineraryRows.value = []; consolidationCatalogLoading.value = false; return }
   const data = openingData.value
   consolidationCatalogLoading.value = true
   try {
-    const rows = await operationsQuoteApi.consolidations(mode)
+    const schedules = await consolidationItinerariesForModality(mode)
     if (generation !== consolidationLookup) return
-    consolidationRows.value = rows
-    if (data.consolidationId || data.consolidationNumber) {
-      const row = rows.find(item => data.consolidationId ? item.id === data.consolidationId : item.number === data.consolidationNumber)
-      if (generation === consolidationLookup) consolidationName.value = row?.name || String(data.consolidationReference || '')
+    itineraryRows.value = schedules
+    const linked = schedules.find(row => row.id === String(data.sharedItineraryId || data.consolidationId || ''))
+    if (linked) consolidationName.value = linked.name
+    if (mode === 'LCL') {
+      // Pricing is used only for optional booking/equipment enrichment, never as the selector.
+      const rows = await operationsQuoteApi.consolidations(mode).catch(() => [] as OperationsConsolidation[])
+      if (generation !== consolidationLookup) return
+      consolidationRows.value = rows
     }
-    if (currentRecord.sourceQuoteOptionId) {
+    if (mode === 'LCL' && currentRecord.sourceQuoteOptionId) {
       try {
         const quote = await operationsQuoteApi.detail(currentRecord.sourceQuoteOptionId)
         if (generation === consolidationLookup) {
@@ -129,10 +136,11 @@ async function loadConsolidationCatalog() {
         }
       } catch { /* Optional dimensions: never require manual entry. */ }
     }
-  } catch { if (generation === consolidationLookup) consolidationCatalogError.value = 'No se pudieron consultar los consolidados de Pricing.' }
+  } catch { if (generation === consolidationLookup) consolidationCatalogError.value = 'No se pudieron consultar los itinerarios.' }
   finally { if (generation === consolidationLookup) consolidationCatalogLoading.value = false }
 }
-watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.modalityCode, openingData.value.consolidationId, openingData.value.consolidationNumber, openingData.value.consolidationReference], loadConsolidationCatalog, { immediate: true })
+watch(() => [record.value?.id, record.value?.sourceQuoteOptionId, record.value?.modalityCode, openingData.value.consolidationId, openingData.value.sharedItineraryId, openingData.value.consolidationNumber, openingData.value.consolidationReference], loadConsolidationCatalog, { immediate: true })
+useOperationsDashboardRealtime(() => { if (record.value && ['LCL','LTL'].includes(record.value.modalityCode)) void loadConsolidationCatalog() })
 const openingSections = computed(() => {
   const data = openingData.value
   const routeMode = originShipmentSeed(data, record.value?.modalityCode || '')
@@ -846,7 +854,7 @@ const originWeightValue = ref('')
 const originWeightUnit = ref('KG')
 const originWeightSaving = ref(false)
 const originWeightStale = ref(false)
-const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', consolidationId: '', consolidationNumber: null as number | null, clientPoReference: '', invoiceReference: '', bookingNumber: '', bookingConfirmedDate: '', shippingOrderDate: '' })
+const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', consolidationId: '', itineraryId: '', consolidationNumber: null as number | null, clientPoReference: '', invoiceReference: '', bookingNumber: '', bookingConfirmedDate: '', shippingOrderDate: '' })
 const originPlanningBase = ref({ ...originPlanning.value })
 const originRouteKeys = ['pol', 'poe', 'pod'] as const
 type OriginRouteKey = typeof originRouteKeys[number]
@@ -1049,16 +1057,18 @@ const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) 
   JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value))
 const originConsolidationApplicable = computed(() => ['LCL','LTL'].includes(record.value?.modalityCode || ''))
 const originSelectedConsolidation = computed(() => consolidationRows.value.find(row => originPlanning.value.consolidationId ? row.id === originPlanning.value.consolidationId : originPlanning.value.consolidationNumber != null ? row.number === originPlanning.value.consolidationNumber : false))
+const originSelectedItinerary = computed(() => itineraryRows.value.find(row => row.id === originPlanning.value.itineraryId))
 const originConsolidationOptions = computed(() => {
-  const options = consolidationRows.value.filter(row => row.isActive || row.id === originSelectedConsolidation.value?.id).map(row => ({ label: `${row.number} · ${row.name}`, value: row.id }))
-  const saved = originPlanning.value.consolidationId
-  if (saved && !options.some(row => row.value === saved)) options.unshift({ value: saved, label: [originPlanning.value.consolidationNumber, originPlanning.value.consolidationReference || 'Consolidado registrado'].filter(Boolean).join(' · ') })
+  const options = itineraryRows.value.map(row => ({ label: itineraryOptionLabel(row), value: row.id }))
+  const saved = originPlanning.value.itineraryId
+  if (saved && !options.some(row => row.value === saved))
+    options.unshift({ value: saved, label: originPlanning.value.consolidationReference || 'Itinerario registrado (no disponible)' })
   return [{ label: 'Por confirmar / sin consolidado propio', value: '' }, ...options]
 })
 function setOriginConsolidationType(value: string) {
   originDetailsDraft.value.values.consolidationType = value
   if (value === 'OWN') originDetailsDraft.value.values.externalConsolidationReference = ''
-  else if (value === 'EXTERNAL') selectOriginConsolidation('')
+  else if (value === 'EXTERNAL' || !value) selectOriginConsolidation('')
 }
 const originInternationalRoad = computed(() => {
   const from = record.value?.originCountryCode?.trim().toUpperCase(), to = record.value?.destinationCountryCode?.trim().toUpperCase()
@@ -1071,16 +1081,11 @@ const originExportCoordinationRequired = computed(() => {
     services.some(value => /(?:aduana|customs|despacho).*(?:export|origen)|(?:export|origen).*(?:aduana|customs|despacho)/i.test(typeof value === 'string' ? value : JSON.stringify(value)))
 })
 const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true') && (!['roadBorderDate','roadBorderNotes','roadExportConfirmedDate'].includes(field.key) || originInternationalRoad.value) && (field.key !== 'roadExportConfirmedDate' || originExportCoordinationRequired.value)) })).filter(group => group.fields.length))
-function setManualLtlConsolidation(value: string | number) {
-  originPlanning.value.consolidationReference = String(value)
-  originPlanning.value.consolidationId = ''
-  originPlanning.value.consolidationNumber = null
-}
 function applyOwnLclConsolidation(row: OperationsConsolidation | undefined) {
   if (!originLclBento.value || originDetailsDraft.value.values.consolidationType !== 'OWN' || !row) return
   const defaults = originLclPricingDefaults(row, { bookingNumber: originPlanning.value.bookingNumber, etd: originPlanning.value.etd, carrier: originRouteDraft.value.carrier }, originProviderCatalogs.value.carrier.filter(item => item.isActive).map(item => item.id))
   originPlanning.value.bookingNumber = defaults.bookingNumber
-  originPlanning.value.etd = defaults.etd
+  originPlanning.value.etd = originSelectedItinerary.value?.etd?.slice(0, 10) || defaults.etd
   originRouteDraft.value.carrier = defaults.carrier
 }
 const originConsolidationReferenceFacts = computed(() => {
@@ -1089,24 +1094,29 @@ const originConsolidationReferenceFacts = computed(() => {
   return [{label:'Equipo del consolidado',value:row.containerName},{label:'Ruta del consolidado',value:[row.polName,row.poeName].filter(Boolean).join(' → ')}, ...(row.booking && row.booking !== originPlanning.value.bookingNumber ? [{label:'Booking del consolidado',value:row.booking}] : []), ...(row.etd && row.etd !== originPlanning.value.etd ? [{label:'ETD del consolidado',value:row.etd}] : [])].filter(f => f.value)
 })
 function selectOriginConsolidation(value: string | number) {
-  const row = consolidationRows.value.find(item => item.id === String(value))
-  if (value && !row) return // Keep the persisted selection when Pricing is temporarily unavailable.
-  originPlanning.value.consolidationId = row?.id || ''
-  originPlanning.value.consolidationNumber = row?.number ?? null
+  const row = itineraryRows.value.find(item => item.id === String(value))
+  if (value && !row) return
+  originPlanning.value.itineraryId = row?.id || ''
+  const pricing = row?.source === 'PRICING' ? consolidationRows.value.find(item => item.id === row.id) : undefined
+  originPlanning.value.consolidationId = row?.source === 'PRICING' ? row.id : ''
+  originPlanning.value.consolidationNumber = pricing?.number ?? null
   originPlanning.value.consolidationReference = row?.name || ''
-  applyOwnLclConsolidation(row)
+  if (row) originDetailsDraft.value.values.consolidationType = 'OWN'
+  applyOwnLclConsolidation(pricing)
+  if (row?.etd) originPlanning.value.etd = row.etd.slice(0, 10)
+  if (row) originDetailsDraft.value.values.consolidationCutoffDate = row.cutoff?.slice(0, 10) || ''
 }
 function hydrateOriginPlanning() {
   const data = openingData.value
   const date = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 10) : ''
   const air = ['AIR','AIRCONSOL'].includes(record.value?.modalityCode || '')
-  originPlanningBase.value = { etd: air ? String(data.etm ?? '') : date(data.etm), eta: air ? String(data.eta ?? '') : date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
+  originPlanningBase.value = { etd: air ? String(data.etm ?? '') : date(data.etm), eta: air ? String(data.eta ?? '') : date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), itineraryId: String(data.sharedItineraryId || data.consolidationId || ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
   originPlanning.value = { ...originPlanningBase.value }
   const count = originEquipmentTypes.value?.length
   originDetailsBase.value = hydrateSharedOriginDetails(data, count)
   originDetailsDraft.value = hydrateSharedOriginDetails(data, count)
   if (originEditing.value && originFtlProfile.value) seedSingleFtlCargoDescription(originDetailsDraft.value)
-  if (!originDetailsDraft.value.values.consolidationType && (data.consolidationId || data.consolidationNumber)) {
+  if (!originDetailsDraft.value.values.consolidationType && (data.sharedItineraryId || data.consolidationId || data.consolidationNumber)) {
     originDetailsDraft.value.values.consolidationType = 'OWN'
     originDetailsBase.value.values.consolidationType = 'OWN'
   }
@@ -1122,7 +1132,7 @@ async function startOriginEditing() {
   originEditing.value = true
   if (originFtlProfile.value) seedSingleFtlCargoDescription(originDetailsDraft.value)
   applyOwnLclConsolidation(originSelectedConsolidation.value)
-  if (originLclBento.value && consolidationCatalogError.value) void loadConsolidationCatalog()
+  if (originConsolidationApplicable.value && consolidationCatalogError.value) void loadConsolidationCatalog()
   const editingCase = caseId.value
   void loadOriginRouteCatalogs().then(() => { if (caseId.value === editingCase && originEditing.value) applyOwnLclConsolidation(originSelectedConsolidation.value) })
   void loadOriginCatalogs()
@@ -3371,7 +3381,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" :class="originBento ? 'contents' : 'space-y-3'">
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[30] 2xl:col-span-2 [&>header]:mb-3' } : {}">
               <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
-                <DhInput v-model="originPlanning.etd" :type="originAirProfile ? 'text' : 'date'" :label="originAirProfile ? 'Salida estimada (ETD, fecha, hora y zona)' : 'Salida estimada (ETD)'" :placeholder="originAirProfile ? '2026-12-10T14:00-06:00' : undefined" />
+                <DhInput v-model="originPlanning.etd" :disabled="Boolean(originSelectedItinerary?.etd)" :type="originAirProfile ? 'text' : 'date'" :label="originAirProfile ? 'Salida estimada (ETD, fecha, hora y zona)' : 'Salida estimada (ETD)'" :placeholder="originAirProfile ? '2026-12-10T14:00-06:00' : undefined" />
                 <DhInput v-model="originPlanning.eta" :type="originAirProfile ? 'text' : 'date'" :label="originAirProfile ? 'Llegada estimada (ETA, fecha, hora y zona)' : 'Llegada estimada (ETA)'" :placeholder="originAirProfile ? '2026-12-10T18:00-06:00' : undefined" />
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Días de tránsito estimados</p><p class="text-sm font-semibold">{{ draftTransitLabel }}</p></div>
                 <template v-if="originMaritimeBento">
@@ -3426,9 +3436,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                        </div>
                        <div v-if="field.key === 'volumeUnit' && draftVolumeEquivalence && !originInlineWeight" class="text-sm font-semibold">{{ draftVolumeEquivalence }}</div>
                       <div v-if="field.key === 'consolidationType' && originDetailsDraft.values.consolidationType === 'OWN'" class="space-y-2">
-                        <DhInput v-if="originLtlProfile" :model-value="originPlanning.consolidationReference" label="Número de consolidado propio" placeholder="Digite el número de consolidado" @update:model-value="setManualLtlConsolidation" />
-                        <DhSelect v-else searchable :model-value="originSelectedConsolidation?.id || originPlanning.consolidationId || ''" :options="originConsolidationOptions" label="Número de consolidado propio (Pricing)" placeholder="Buscar por número o nombre" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
-                        <div v-if="!originLtlProfile && consolidationCatalogError" role="alert" class="space-y-1"><p class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }} Se conserva el consolidado registrado.</p><DhButton variant="secondary" size="sm" label="Reintentar" :disabled="consolidationCatalogLoading" @click="loadConsolidationCatalog" /></div>
+                        <DhSelect searchable :model-value="originPlanning.itineraryId" :options="originConsolidationOptions" label="Consolidado / itinerario" placeholder="Buscar por nombre, número o ruta" :disabled="consolidationCatalogLoading" @update:model-value="selectOriginConsolidation" />
+                        <p v-if="!originPlanning.itineraryId && originPlanning.consolidationReference" class="text-xs text-[var(--dh-text-muted)]">Referencia anterior: {{ originPlanning.consolidationReference }}. Seleccione el itinerario correspondiente.</p>
+                        <p v-if="originSelectedItinerary" class="text-xs text-[var(--dh-text-muted)]">ETD y corte compartidos desde Itinerarios.</p>
+                        <div v-if="consolidationCatalogError" role="alert" class="space-y-1"><p class="text-xs text-[var(--dh-text-muted)]">{{ consolidationCatalogError }} Se conserva el consolidado registrado.</p><DhButton variant="secondary" size="sm" label="Reintentar" :disabled="consolidationCatalogLoading" @click="loadConsolidationCatalog" /></div>
                       </div>
                       <p v-if="originCatalogFieldError(field)" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ originCatalogFieldError(field) }}</p>
                     </template>
@@ -3526,7 +3537,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 { label: 'Días de tránsito estimados', value: estimatedTransitLabel },
                 ...(originMaritimeBento ? [{ label: 'Buque', value: originDetailsBase.values.departureVessel }, { label: 'Viaje', value: originDetailsBase.values.departureVoyage }] : []),
                 ...(originHasShippingReferences && !originFclBento && !originFtlBento ? [{ label: 'PO / referencia del cliente', value: originPlanningBase.clientPoReference || 'Sin referencia' }, { label: 'Factura', value: originPlanningBase.invoiceReference || 'Sin referencia' }] : []),
-                ...(originConsolidationApplicable && !originLclBento && originDetailsBase.values.consolidationType !== 'EXTERNAL' ? (originLtlProfile ? [{ label: 'Número de consolidado propio', value: originPlanningBase.consolidationReference || String(originPlanningBase.consolidationNumber ?? '') }] : [{ label: 'Consolidado', value: consolidationName || originPlanningBase.consolidationReference }, { label: 'Número de consolidado', value: String(originPlanningBase.consolidationNumber ?? '') }]) : []),
+                ...(originConsolidationApplicable && !originLclBento && originDetailsBase.values.consolidationType !== 'EXTERNAL' ? (originLtlProfile ? [{ label: 'Número de consolidado propio', value: consolidationName || originPlanningBase.consolidationReference || String(originPlanningBase.consolidationNumber ?? '') }] : [{ label: 'Consolidado', value: consolidationName || originPlanningBase.consolidationReference }, { label: 'Número de consolidado', value: String(originPlanningBase.consolidationNumber ?? '') }]) : []),
                 ...(originMaritimeProfile && !originBento ? [{ label: 'Número de booking', value: originPlanningBase.bookingNumber }, { label: 'Fecha de confirmación de booking', value: originPlanningBase.bookingConfirmedDate }, { label: 'Fecha de Shipping Order', value: originPlanningBase.shippingOrderDate }] : [])
               ]" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>

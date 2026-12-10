@@ -34,3 +34,19 @@ test('manual itinerary uses searchable POL and POE catalog selections instead of
   assert.ok(helper.includes("item.isActive && routeTerminalType"))
   assert.doesNotMatch(view,/v-model="form\.(origin|destination)"/)
 })
+
+test('Origin and Aperturas select the same itineraries for both consolidation modalities', () => {
+  const origin = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const opening = read('src/modules/operations/views/OperationsManualCreateView.vue')
+  const api = read('src/modules/operations/services/consolidationItineraryApi.ts')
+  for (const view of [origin, opening]) {
+    assert.ok(view.includes('consolidationItinerariesForModality'))
+    assert.ok(view.includes('Consolidado / itinerario'))
+    assert.ok(view.includes('useOperationsDashboardRealtime'))
+  }
+  assert.ok(origin.includes('originPlanning.itineraryId'))
+  assert.ok(opening.includes('itinerarySelectionId: form.value.itinerarySelectionId'))
+  assert.ok(api.includes('row.modality === modality'))
+  assert.doesNotMatch(origin,/Digite el número de consolidado/)
+  assert.doesNotMatch(opening,/v-model="form\.consolidationReference"/)
+})

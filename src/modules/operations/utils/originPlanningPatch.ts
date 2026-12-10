@@ -5,6 +5,7 @@ export interface OriginPlanningDraft {
   eta: string
   consolidationReference: string
   consolidationId: string
+  itineraryId?: string
   consolidationNumber: number | null
   clientPoReference: string
   invoiceReference: string
@@ -34,7 +35,10 @@ export function buildOriginPlanningPatch(
     }
   }
   const changed = current.consolidationId !== baseline.consolidationId || current.consolidationNumber !== baseline.consolidationNumber || current.consolidationReference !== baseline.consolidationReference
-  if (modality === 'LTL' && changed) {
+  if (['LCL', 'LTL'].includes(modality) && current.itineraryId !== undefined &&
+      (current.itineraryId !== baseline.itineraryId || changed)) {
+    patch.itineraryId = current.itineraryId
+  } else if (modality === 'LTL' && changed) {
     patch.consolidationReference = current.consolidationReference.trim()
     patch.consolidationId = ''
     patch.consolidationNumber = null
