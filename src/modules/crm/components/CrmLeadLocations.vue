@@ -38,7 +38,7 @@ const locationAutosave = useCrmDraftAutosave({
   apply: (snapshot: ReturnType<typeof captureLeadLocation>) => {
     addressType.value = snapshot.addressType
     location.value = { ...snapshot.location }
-    geography.value = { ...emptyAddressLocation(), countryId: props.countryId || '', ...snapshot.geography }
+    geography.value = snapshot.geography ? { ...emptyAddressLocation(), ...snapshot.geography } : { ...emptyAddressLocation(), countryId: props.countryId || '' }
     reference.value = snapshot.reference ?? ''
   },
 })
@@ -211,7 +211,7 @@ async function save() {
       <DhTextarea v-model="reference" label="Referencia adicional (opcional)" :rows="2" />
       <DhButton type="button" variant="secondary" :icon="MapPin" :label="mapOpen ? 'Ocultar mapa' : 'Seleccionar ubicación en el mapa (opcional)'"
         @click="mapOpen = !mapOpen" />
-      <CrmVisitMapPicker v-if="mapOpen" v-model="location" />
+      <CrmVisitMapPicker v-model="location" v-if="mapOpen" />
       <div class="flex justify-end gap-2">
         <DhButton type="button" variant="secondary" label="Cancelar" @click="resetEditor" />
         <DhButton type="submit" :disabled="saving || !addressText" :label="saving ? 'Guardando…' : 'Guardar ubicación'" />
