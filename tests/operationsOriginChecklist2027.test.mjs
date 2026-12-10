@@ -147,10 +147,13 @@ test('LTL uses the existing Bento checklist rail and terrestrial documents', () 
   assert.match(originLayoutGroup(consolidation.title).cardClass, /2xl:col-span-2/)
 })
 
-test('LTL consolidation uses a manual DH input and never queries the LCL catalog', () => {
-  assert.ok(view.includes("if (!currentRecord || mode !== 'LCL')"))
-  assert.ok(view.includes('<DhInput v-if="originLtlProfile" :model-value="originPlanning.consolidationReference"'))
-  assert.ok(view.includes('originPlanning.value.consolidationId = \'\''))
+test('LTL and LCL use the shared itinerary selector; LTL never queries the Pricing LCL catalog', () => {
+  assert.ok(view.includes("!['LCL', 'LTL'].includes(mode)"))
+  assert.ok(view.includes('consolidationItinerariesForModality(mode)'))
+  assert.ok(view.includes("if (mode === 'LCL')"))
+  assert.ok(view.includes(':model-value="originPlanning.itineraryId"'))
+  assert.ok(view.includes("originPlanning.value.consolidationId = row?.source === 'PRICING' ? row.id : ''"))
+  assert.doesNotMatch(view, /setManualLtlConsolidation/)
 })
 
 test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
