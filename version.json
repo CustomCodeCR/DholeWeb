@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.29.3",
-  "ecosystemVersion": "3.29.3",
-  "releaseId": "DH-20261209-EXPIRED-RATE-COMMERCIAL-REFERENCE-3293",
+  "version": "3.32.0",
+  "ecosystemVersion": "3.32.0",
+  "releaseId": "DH-20261210-CRM-GEO-DATE-3320",
   "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-EXPIRED-RATE-COMMERCIAL-REFERENCE-3293"
+  "businessReleaseId": "DH-20261210-CRM-GEO-DATE-3320"
 }

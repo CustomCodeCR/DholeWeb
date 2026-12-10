@@ -88,6 +88,7 @@ const columns = computed<DhTableColumn<CrmRow>[]>(() => {
     { key: '_crmType', label: 'Tipo de cliente' },
     { key: '_crmSeller', label: 'Vendedor asignado' },
     { key: '_crmCategory', label: 'Categoría' },
+    { key: '_crmCreated', label: 'Fecha de creación' },
     { key: '_crmStatus', label: t('common.status') },
     action,
   ]
@@ -97,6 +98,8 @@ const columns = computed<DhTableColumn<CrmRow>[]>(() => {
     { key: '_crmSeller', label: 'Vendedor asignado' },
     { key: '_crmEmail', label: 'Correo' },
     { key: '_crmPhone', label: 'Teléfono' },
+    { key: '_crmCountry', label: 'País' },
+    { key: '_crmCreated', label: 'Fecha de creación' },
     { key: '_crmStatus', label: 'Calificación' },
     action,
   ]
@@ -169,6 +172,10 @@ const tableRows = computed(() => (section.value === 'finance' || section.value =
   _crmTax: String(item.taxId ?? '—'),
   _crmGroup: item.parentAccountId ? 'Cuenta vinculada' : 'Principal / independiente',
   _crmCountry: countryLabels.value[String(item.countryId ?? '')] || '—',
+  _crmCreated: (() => {
+    const date = new Date(String(item.createdAt ?? ''))
+    return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'es-CR', { dateStyle: 'medium', timeZone: 'America/Costa_Rica' }).format(date)
+  })(),
   _crmSeller: section.value === 'accounts' || section.value === 'leads'
     ? (sellerNames.value[String(item.id)] ?? 'Consultando vendedor…') : '—',
   _crmCategory: accountCategoryLabel(item),
@@ -237,6 +244,13 @@ const financeAccountsLoading = ref(false)
 const financeTab = ref<'credit' | 'contracts'>(can('crm.credit.read') ? 'credit' : 'contracts')
 const dashboard = reactive({ accounts: 0, leads: 0, opportunities: 0, activities: 0, weighted: 0, loaded: false })
 const configWarning = ref('')
+const isIdentityDirectory = computed(() => ['accounts', 'leads'].includes(section.value))
+const locationFilter = ref(emptyAddressLocation())
+const locationFilterKey = ref(0)
+const createdFrom = ref('')
+const createdTo = ref('')
+const createdSort = ref('')
+const dateFilterInvalid = computed(() => Boolean(createdFrom.value && createdTo.value && createdFrom.value > createdTo.value))
 const accountTypeFilter = ref<string[]>([])
 const accountCategoryFilter = ref<string[]>([])
 const accountSellerFilter = ref<string[]>([])
@@ -257,7 +271,7 @@ const accountRelationOptions = [
 ].map(value => ({ value, label: value }))
 const hasAccountFilters = computed(() => Boolean(
   search.value.trim() || accountTypeFilter.value.length || accountCategoryFilter.value.length ||
-  accountSellerFilter.value.length || accountRelationFilter.value.length,
+  accountSellerFilter.value.length || accountRelationFilter.value.length || createdFrom.value || createdTo.value || createdSort.value || locationFilter.value.countryId,
 ))
 async function loadAccountFilterOptions() {
   accountFilterOptionsError.value = ''
@@ -274,6 +288,12 @@ function clearAccountFilters() {
   accountCategoryFilter.value = []
   accountSellerFilter.value = []
   accountRelationFilter.value = []
+}
+function clearIdentityFilters() {
+  search.value = ''
+  createdFrom.value = ''; createdTo.value = ''; createdSort.value = ''
+  locationFilter.value = emptyAddressLocation(); locationFilterKey.value++
+  page.value = 1; void load()
 }
 function refreshWorkspace() {
   void load()
@@ -558,6 +578,7 @@ async function loadAgendaIdentityLabels(records: CrmRow[]) {
 }
 
 async function load() {
+  if (isIdentityDirectory.value && dateFilterInvalid.value) return
   error.value = ''; success.value = ''
   if (!allowed.value) return
   loading.value = true
@@ -618,6 +639,10 @@ async function load() {
     } else {
       const response = await crmList(model.value!.resource, {
         page: page.value, pageSize: pageSize.value, q: search.value.trim(),
+        ...(isIdentityDirectory.value ? { countryId: locationFilter.value.countryId, admin1Code: locationFilter.value.admin1Code,
+          admin2Code: locationFilter.value.admin2Code, admin3Code: locationFilter.value.admin3Code,
+          admin3Name: locationFilter.value.admin3Code ? '' : locationFilter.value.admin3Name,
+          createdFrom: createdFrom.value, createdTo: createdTo.value, createdSort: createdSort.value } : {}),
         ...(section.value === 'accounts' && accountTypeFilter.value.length ? { customerTypeCode: accountTypeFilter.value.join(',') } : {}),
         ...(section.value === 'accounts' && accountCategoryFilter.value.length ? { categoryCode: accountCategoryFilter.value.join(',') } : {}),
         ...(section.value === 'accounts' && accountSellerFilter.value.length ? { seller: accountSellerFilter.value.join(',') } : {}),
@@ -880,11 +905,11 @@ watch([accountTypeFilter, accountCategoryFilter, accountSellerFilter, accountRel
         <div class="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3">
           <div v-if="section !== 'settings'" class="flex min-w-[210px] flex-1 items-center gap-2 rounded-lg border border-[var(--dh-border)] bg-[var(--dh-input)] px-3">
             <Search class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)]" />
-            <input v-model="search" type="search" :aria-label="section === 'accounts' ? 'Buscar cuentas por nombre, razón social o cédula' : t('common.search')" :placeholder="section === 'accounts' ? 'Buscar por nombre, razón social o cédula…' : t('common.search')"
+            <input v-model="search" type="search" :aria-label="isIdentityDirectory ? 'Buscar cuentas o prospectos por nombre, razón social o cédula, o por dirección' : t('common.search')" :placeholder="isIdentityDirectory ? 'Buscar por nombre, razón social o cédula, o por dirección…' : t('common.search')"
               class="min-w-0 w-full bg-transparent py-2.5 text-sm text-[var(--dh-text)] outline-none"
               @keyup.enter="page=1;load()" />
           </div>
-          <DhButton v-if="section !== 'settings'" :label="t('common.search')" variant="secondary"
+          <DhButton v-if="section !== 'settings'" :label="t('common.search')" variant="secondary" :disabled="isIdentityDirectory && dateFilterInvalid"
             @click="page=1;load()" />
           <div v-if="section === 'accounts'" class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3" data-crm-account-multi-filters>
             <div class="mb-3 flex items-center justify-between gap-3">
@@ -907,6 +932,19 @@ watch([accountTypeFilter, accountCategoryFilter, accountSellerFilter, accountRel
                 placeholder="Todas las relaciones" :options="accountRelationOptions"
                 search-placeholder="Buscar relación..." />
             </div>
+          </div>
+          <div v-if="isIdentityDirectory" class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3" data-crm-identity-filters>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs font-bold text-[var(--dh-text-muted)]">Fecha de creación y ubicación</p>
+              <DhButton label="Limpiar fecha y ubicación" size="sm" variant="ghost" @click="clearIdentityFilters" />
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <DhInput v-model="createdFrom" label="Creado desde" type="date" :max="createdTo || undefined" />
+              <DhInput v-model="createdTo" label="Creado hasta" type="date" :min="createdFrom || undefined" :error="dateFilterInvalid ? 'La fecha final debe ser igual o posterior a la inicial.' : undefined" />
+              <DhSelect v-model="createdSort" label="Ordenar por" :options="[{value:'',label:'Nombre'}, {value:'desc',label:'Más recientes primero'}, {value:'asc',label:'Más antiguos primero'}]" placeholder="" />
+            </div>
+            <div class="mt-3"><CrmAddressLocationFields :key="locationFilterKey" v-model="locationFilter" filter-mode /></div>
+            <div class="mt-3 flex justify-end"><DhButton label="Aplicar filtros" :disabled="dateFilterInvalid || loading" @click="page=1;load()" /></div>
           </div>
           <p v-if="section === 'accounts' && accountFilterOptionsError"
             role="status" class="w-full text-xs text-[var(--dh-text-muted)]">{{ accountFilterOptionsError }}</p>
