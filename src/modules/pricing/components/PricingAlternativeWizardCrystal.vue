@@ -75,7 +75,7 @@ import { resolveCostPricing } from '@/modules/pricing/utils/pricingCostRules'
 import { resolvePersistedCargoWeightKg } from '@/modules/pricing/utils/pricingPersistedCargoWeight'
 import { resolvePickupChargeBasis, pickupUsesFlatQuantity } from '@/modules/pricing/utils/pricingPickupChargeBasis'
 import { shouldIncludePricedLine } from '@/modules/pricing/utils/pricingLineInclusion'
-import { incotermClientSections, incotermOperationExplanation, incotermRouteVisualization, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
+import { incotermClientSections, incotermRouteVisualization, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
 import { costRelationMatches, costLegacyPortMatches } from '@/modules/pricing/utils/pricingCostMultiRelations'
 import { reconcileActiveCostCatalog } from '@/modules/pricing/utils/pricingScreenSevenCostRecovery'
 import { captureInlandRows, restoreInlandRows, type InlandRowMemory } from '@/modules/pricing/utils/pricingInlandDraftMemory'
@@ -1849,27 +1849,10 @@ const selectedIncotermCode = computed(() => normalizeIncotermCode(
   selectedIncoterm.value?.code,
   [displayValue(selectedIncoterm.value), selectedIncoterm.value?.label].filter(Boolean).join(' '),
 ))
-const incotermRoute = computed(() => incotermRouteVisualization(selectedIncotermCode.value, form.modality, form.shipmentMode))
 const selectedWarehouse = computed(() => findById(catalogs.warehouses, form.warehouseId))
 const maritimeIncotermIncompatible = computed(() =>
   (form.modality === 'Air' || form.modality === 'Land')
   && isMaritimeOnlyIncoterm(selectedIncotermCode.value))
-const incotermDocumentationTip = computed(() => {
-  const requirements: Record<string, string> = {
-    EXW: 'Indique la fábrica o bodega y la dirección exacta de recolecta; el POL no sustituye ese lugar.',
-    FCA: 'Indique la bodega, almacén o terminal pactada y quién realiza la carga o descarga.',
-    FAS: 'Indique puerto y punto exacto al costado del buque.',
-    FOB: 'Indique puerto y punto de entrega a bordo del buque.',
-    CFR: 'Indique puerto de destino pagado y si el THC/descarga está incluido en el flete.',
-    CIF: 'Documente el seguro contratado por el vendedor y el flete hasta el puerto pactado; no duplique la prima.',
-    CPT: 'Indique lugar exacto hasta el que el vendedor paga el transporte y dónde entregó al transportista.',
-    CIP: 'Indique destino pagado y evidencia de seguro del vendedor; no agregue otra prima sin contratación.',
-    DAP: 'Indique dirección final de entrega, sin incluir descarga del vendedor salvo acuerdo.',
-    DPU: 'Indique lugar pactado y cómo el vendedor realizará la descarga.',
-    DDP: 'Indique entrega, aduana e impuestos de importación y confirme viabilidad legal del vendedor.',
-  }
-  return requirements[selectedIncotermCode.value] ?? ''
-})
 
 function normalizedWarehouseContactModes(contact: WarehouseContactDirectoryEntry) {
   return [...new Set([...(contact.shipmentModes ?? []), ...(contact.modalities ?? [])]
@@ -2470,6 +2453,10 @@ const shipmentModeForApi = computed<ShipmentMode>(() => {
   if (value === 'AIR' || value === 'AEREO' || value === 'AÉREO') return 'Air'
   return 'Fcl'
 })
+// Use the same canonical shipment code as the actual P3 logistics UI.
+const incotermRoute = computed(() => incotermRouteVisualization(
+  selectedIncotermCode.value, form.modality, shipmentModeForApi.value,
+))
 const consolidatedCargoMode = computed(() =>
   shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl',
 )
@@ -8106,7 +8093,7 @@ onMounted(async () => {
               <DhInput v-model="form.validTo" type="date" :label="form.rateType === 'Tariff' ? 'Vigente hasta del tarifario' : 'Vigente hasta'" />
             </div>
 
-            <div v-if="form.incotermId" data-incoterm-route-panel class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 md:p-4 text-xs">
+            <div v-if="form.incotermId && (incotermRoute || maritimeIncotermIncompatible)" data-incoterm-route-panel :data-selected-term="selectedIncotermCode" :data-modality="form.modality" :data-shipment-mode="shipmentModeForApi" class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 md:p-4 text-xs">
               <div v-if="incotermRoute" data-incoterm-route="ready" :data-term="incotermRoute.term" :data-operation="operationType" class="space-y-3" role="group" :aria-label="'Incoterm ' + incotermRoute.term">
                 <div class="flex flex-wrap items-center gap-2">
                   <DhBadge :label="incotermRoute.term" variant="primary" />
@@ -8155,20 +8142,9 @@ onMounted(async () => {
                   <span class="inline-flex items-center gap-1.5"><TriangleAlert class="h-4 w-4 text-amber-500" aria-hidden="true" /> Transferencia de riesgo</span>
                 </div>
                 <p class="font-semibold leading-relaxed text-[var(--dh-text)]">{{ incotermRoute.description }}</p>
-                <p class="text-[var(--dh-text-muted)]">Recorrido ilustrativo: los puntos y gastos de terminal dependen del lugar pactado y del contrato de transporte.</p>
               </div>
-              <p v-else data-incoterm-route="unavailable" class="text-[var(--dh-text-muted)]">Seleccione un Incoterm compatible con la modalidad para ver el recorrido.</p>
-              <p class="font-semibold text-[var(--dh-text-muted)]">
-                {{ incotermOperationExplanation(operationType, selectedIncotermCode) }}
-              </p>
-              <p v-if="incotermDocumentationTip" class="font-semibold text-[var(--dh-text)]">
-                Requisito de {{ selectedIncotermCode }}: {{ incotermDocumentationTip }}
-              </p>
-              <p v-if="maritimeIncotermIncompatible" role="alert" class="font-bold text-amber-600">
-                Este Incoterm corresponde al tramo marítimo, no a un transporte exclusivamente aéreo o terrestre. Seleccione uno compatible antes de emitir; se conserva el valor histórico sin borrar cargos.
-              </p>
-              <p class="text-[var(--dh-text-muted)]">
-                Los seis bloques de servicios permanecen disponibles. Un Incoterm determina responsabilidades, pero no elimina cargos contratados ni crea seguros o fletes nuevos sin confirmación.
+              <p v-else-if="maritimeIncotermIncompatible" role="alert" class="text-xs font-semibold text-amber-600">
+                Este Incoterm es exclusivo del transporte marítimo. Seleccione uno válido para esta modalidad.
               </p>
             </div>
             <PricingCrystalMultiSelect

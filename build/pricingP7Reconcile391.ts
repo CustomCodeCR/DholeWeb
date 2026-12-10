@@ -312,7 +312,7 @@ defineExpose({
     form.modality = mode
     form.shipmentMode = shipment
     await nextTickForPoe()
-    catalogs.incoterms = [{ id: 'smoke-' + term, code: term, value: term, label: term } as CatalogItemSelectDto]
+    catalogs.incoterms = [{ id: 'smoke-' + term, code: 'INC-2026-001', value: term, label: term + ' Incoterms 2020' } as CatalogItemSelectDto]
     form.incotermId = ''
     pricingQuoteOperationOverride.value = direction
     // The smoke environment has no authenticated catalog API. Use the
@@ -322,7 +322,7 @@ defineExpose({
     await nextTickForPoe()
     return {
       step: step.value, loadingCatalogs: loadingCatalogs.value, incotermId: form.incotermId, code: selectedIncotermCode.value,
-      modality: form.modality, shipment: form.shipmentMode, operation: operationType.value,
+      modality: form.modality, shipment: form.shipmentMode, canonicalShipment: shipmentModeForApi.value, operation: operationType.value,
       routeTerm: incotermRoute.value?.term ?? null, routeNodes: incotermRoute.value?.nodes.length ?? 0,
     }
   },
