@@ -1418,6 +1418,7 @@ watch(inlineLogCreation, enabled => {
       @close="creationOpen=false">
       <div class="space-y-4">
       <h3 v-if="inlineLogCreation" class="text-base font-bold">Nueva gestión</h3>
+      <p v-if="inlineLogCreation && notice" role="status" class="rounded-xl border border-emerald-500/30 p-3 text-sm text-emerald-600">{{ notice }}</p>
       <div v-if="!inlineLogCreation" class="grid grid-cols-2 gap-2 rounded-xl border border-[var(--dh-border)] p-2" data-crm-calendar-activity-mode>
         <button type="button" class="calendar-btn calendar-mode-choice" :class="[{ 'calendar-primary': !creatingReminder }, view !== 'agenda' ? 'col-span-2' : '']"
           :disabled="saving || Boolean(pendingDocumentRecord) || !can('crm.activity.create')"
@@ -1705,7 +1706,7 @@ watch(inlineLogCreation, enabled => {
       <p v-if="logFrom && logTo && logFrom > logTo" role="alert" class="text-sm text-amber-600">La fecha inicial debe ser anterior a la final.</p>
       <p v-if="pending" role="status" class="text-sm text-[var(--dh-text-muted)]">Consultando bitácora…</p>
       <p v-if="error && !creationOpen" role="alert" class="rounded-xl border border-red-500/30 p-3 text-sm text-red-500">{{ error }}</p>
-      <p v-if="notice" role="status" class="rounded-xl border border-emerald-500/30 p-3 text-sm text-emerald-600">{{ notice }}</p>
+      <p v-if="notice && !inlineLogCreation" role="status" class="rounded-xl border border-emerald-500/30 p-3 text-sm text-emerald-600">{{ notice }}</p>
       <div class="rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
         <div class="mb-3 flex items-center justify-between gap-2">
           <strong class="text-sm">Registros completados ({{ logTotal }})</strong>
