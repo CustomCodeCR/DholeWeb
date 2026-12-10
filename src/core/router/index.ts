@@ -152,6 +152,14 @@ export const router = createRouter({
             requiredScope: 'operations.case.read' },
         },
         {
+          path: 'operations/itineraries',
+          name: 'operations-itineraries',
+          component: () => import('@/modules/operations/views/OperationsItinerariesView.vue'),
+          meta: { tabTitleKey: 'operations.itineraries', closable: true,
+            requiredScope: 'operations.consolidation-itinerary.read',
+            requiredAnyScopes: ['operations.case.read'] },
+        },
+        {
           path: 'operations/teams',
           name: 'operations-teams',
           component: () => import('@/modules/operations/views/OperationsTeamsView.vue'),

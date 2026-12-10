@@ -1,6 +1,6 @@
 export const operationsMessages = {
   es: {
-    title: 'Operaciones', cases: 'Trámites', apertures: 'Aperturas', teams: 'Equipos',
+    title: 'Operaciones', itineraries: 'Itinerarios', cases: 'Trámites', apertures: 'Aperturas', teams: 'Equipos',
     teamsTitle: 'Equipos operativos', teamsSubtitle: 'Selecciona un equipo y asigna sus colaboradores.',
     casesSubtitle: 'Todos los expedientes logísticos autorizados.',
     aperturesSubtitle: 'Bandeja de validaciones de Aperturas.',
@@ -193,7 +193,7 @@ export const operationsMessages = {
     },
   },
   en: {
-    title: 'Operations', cases: 'Cases', apertures: 'Openings', teams: 'Teams',
+    title: 'Operations', itineraries: 'Itineraries', cases: 'Cases', apertures: 'Openings', teams: 'Teams',
     teamsTitle: 'Operations teams', teamsSubtitle: 'Select a team and assign its members.',
     casesSubtitle: 'All permitted logistics cases.',
     aperturesSubtitle: 'Opening validation queue.',

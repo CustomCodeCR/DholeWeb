@@ -16,6 +16,7 @@ import {
   type OwnLclMatrixType,
   type OwnLclPricingLineDto,
 } from '@/core/services/ownLclConsolidationService'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { PRICING_SCOPES } from '@/core/auth/scopes'
@@ -78,6 +79,8 @@ const form = reactive({
   consolidationNumber: null as number | null,
   booking: '',
   etd: '',
+  scheduleCutoff: '',
+  expectedScheduleVersion: null as number | null,
   carrierId: '',
   containerId: '',
   polId: '',
@@ -95,6 +98,7 @@ const form = reactive({
 const columns: DhTableColumn<OwnLclTableRow>[] = [
   { key: 'consolidation', label: 'Consolidado', width: '180px' },
   { key: 'route', label: 'Ruta / logística' },
+  { key: 'scheduleCutoff', label: 'Fecha de corte', width: '120px' },
   { key: 'etd', label: 'ETD', width: '120px' },
   { key: 'capacity', label: 'Capacidad', align: 'right', width: '190px' },
   { key: 'ocean', label: 'Ocean Freight', align: 'right', width: '150px' },
@@ -293,7 +297,7 @@ function resetForm() {
   readOnly.value = false
   Object.assign(form, {
     name: '', consolidationNumber: null,
-    booking: '', etd: '', carrierId: '', containerId: '', polId: '', panamaArrivalPortCode: '',
+    booking: '', etd: '', scheduleCutoff: '', expectedScheduleVersion: null, carrierId: '', containerId: '', polId: '', panamaArrivalPortCode: '',
     oceanFreight: 0, maximumCbm: 50, carrierDestinationCostTotal: 0,
     panamaToCostaRicaCost: 2140, bunkerCost: 476, costaRicaTransferBaseCbm: 95,
     freightProfitPerCbm: 5.69,
@@ -381,6 +385,8 @@ async function openRow(row: OwnLclTableRow, mode: 'view' | 'edit') {
     consolidationNumber: row.consolidationNumber,
     booking: row.booking ?? '',
     etd: row.etd ?? '',
+    scheduleCutoff: row.scheduleCutoff ?? '',
+    expectedScheduleVersion: row.scheduleVersion ?? null,
     carrierId: row.carrierId ?? '',
     containerId: row.containerId ?? '',
     polId: row.polId ?? '',
@@ -430,7 +436,19 @@ async function persistConsolidationName(id: string, name: string, showToast = fa
     .then(async () => {
       const renamed = await OwnLclConsolidationService.rename(id, normalizedName)
       const row = rows.value.find((item) => item.id === id)
-      if (row) row.name = renamed.name
+      if (row) {
+        // A rename may advance the schedule revision; never silently accept an
+        // unrelated concurrent change to the dates.
+        if (selectedId.value === id && form.expectedScheduleVersion === row.scheduleVersion
+            && renamed.scheduleVersion <= (row.scheduleVersion ?? 0) + 1
+            && renamed.etd === row.etd && renamed.scheduleCutoff === (row.scheduleCutoff ?? null)) {
+          form.expectedScheduleVersion = renamed.scheduleVersion
+        }
+        row.name = renamed.name
+        row.scheduleVersion = renamed.scheduleVersion
+        row.scheduleCutoff = renamed.scheduleCutoff
+        row.etd = renamed.etd
+      }
 
       // No sobrescribir lo que el usuario sigue escribiendo mientras una petición anterior termina.
       if (selectedId.value === id && form.name.trim() === normalizedName) {
@@ -591,6 +609,8 @@ function buildPayload() {
     consolidationNumber: form.consolidationNumber && form.consolidationNumber > 0 ? Math.trunc(form.consolidationNumber) : null,
     booking: form.booking.trim() || null,
     etd: form.etd || null,
+    scheduleCutoff: form.scheduleCutoff || null,
+    expectedScheduleVersion: form.expectedScheduleVersion,
     carrierId: carrier?.id ?? null,
     carrierName: carrier?.label ?? null,
     carrierCode: carrier?.code || carrier?.value || '',
@@ -714,6 +734,10 @@ async function save() {
     return
   }
   const body = buildPayload()
+  if (body.scheduleCutoff && body.etd && body.scheduleCutoff > body.etd) {
+    toastStore.warning('Fecha de corte inválida', 'La fecha de corte no puede ser posterior al ETD.')
+    return
+  }
   if (!body.booking || !body.etd || !body.carrierCode || !body.panamaArrivalPortCode || !body.polCode || !body.containerCode || body.oceanFreight <= 0) {
     toastStore.warning('Datos incompletos', 'Ingrese booking y ETD; seleccione naviera, POE, POL y equipo; e indique el flete marítimo.')
     return
@@ -785,6 +809,17 @@ function closeEditor() {
   previewError.value = ''
 }
 
+async function refreshScheduleRows() {
+  const data = await OwnLclConsolidationService.browse()
+  rows.value = data.map(row => ({ ...row })) as OwnLclTableRow[]
+  if (readOnly.value && selected.value) {
+    form.etd = selected.value.etd ?? ''
+    form.scheduleCutoff = selected.value.scheduleCutoff ?? ''
+    form.expectedScheduleVersion = selected.value.scheduleVersion ?? null
+  }
+}
+useRealtimeListRefresh({ prefixes: ['/api/pricing/rates', '/api/pricing'],
+  refresh: refreshScheduleRows, isEditing: () => editorOpen.value && !readOnly.value })
 onMounted(load)
 </script>
 
@@ -837,6 +872,7 @@ onMounted(load)
               <p class="mt-0.5 truncate text-xs text-[var(--dh-text-muted)]">{{ row.carrierName || row.carrierCode || 'Naviera pendiente' }} · {{ row.booking || 'Sin booking' }} · {{ row.containerCode || row.containerName || 'Sin equipo' }}</p>
             </div>
           </template>
+          <template #cell-scheduleCutoff="{ row }"><span class="font-bold">{{ row.scheduleCutoff || '—' }}</span></template>
           <template #cell-etd="{ row }"><span class="font-bold">{{ row.etd || '—' }}</span></template>
           <template #cell-capacity="{ row }">
             <div class="text-right">
@@ -933,7 +969,8 @@ onMounted(load)
               <DhInput v-model="form.name" label="Nombre del consolidado" placeholder="Ej. Consolidado China 1 / Miami 1" :disabled="readOnly" />
               <DhInput v-model.number="form.consolidationNumber" type="number" min="1" step="1" label="Número del consolidado" placeholder="Automático si se deja vacío" :disabled="readOnly" />
               <DhInput v-model="form.booking" label="Booking" placeholder="Booking de naviera" :disabled="readOnly" />
-              <DhInput v-model="form.etd" type="date" label="ETD" :disabled="readOnly" />
+              <DhInput v-model="form.scheduleCutoff" type="date" label="Fecha de corte" :max="form.etd || undefined" :disabled="readOnly" />
+              <DhInput v-model="form.etd" type="date" label="ETD" :min="form.scheduleCutoff || undefined" :disabled="readOnly" />
               <DhSelect v-model="form.carrierId" label="Naviera" :disabled="readOnly" :options="[{ label: 'Seleccione', value: '' }, ...carriers.map((x) => ({ label: x.label, value: x.id }))]" />
               <PricingLocationSearchSelect v-model="form.polId" label="Origen (POL)" placeholder="Buscar puerto de origen" search-placeholder="Buscar ciudad, puerto o código…" terminal-type="CY" :disabled="readOnly" :options="polLocationOptions" />
               <PricingLocationSearchSelect v-model="form.panamaArrivalPortCode" label="Puerto de llegada naviera (POE)" placeholder="Buscar POE" search-placeholder="Buscar cualquier POE activo…" terminal-type="CY" :disabled="readOnly" :options="poeLocationOptions" />
