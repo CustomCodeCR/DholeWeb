@@ -388,6 +388,8 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     }
     if (canView('operations.case.read') && canView('operations.consolidation-itinerary.read'))
       operationsChildren.push({ label: t('operations.itineraries'), path: '/operations/itineraries', icon: CalendarClock })
+    if (canView('operations.case.read'))
+      operationsChildren.push({ label: t('operations.gcf'), path: '/operations/gcf', icon: History })
     if ((canView('operations.team.read') || canView('operations.team.manage')))
       operationsChildren.push({ label: t('operations.teams'), path: '/operations/teams', icon: Users })
     items.push({ label: t('operations.title'), icon: Workflow, children: operationsChildren })

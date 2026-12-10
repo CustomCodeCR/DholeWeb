@@ -372,7 +372,8 @@ watch(clientSearch, () => {
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
 watch(() => auth.userId, () => { closeDrawer(); rows.value = []; total.value = 0; page.value = 1; void load() })
-onMounted(() => { void load(); void loadClients() })
+watch(() => route.query.sequence, value => { if (value === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
+onMounted(() => { void load(); void loadClients(); if (route.query.sequence === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
 onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSequence++ })
 </script>
 
