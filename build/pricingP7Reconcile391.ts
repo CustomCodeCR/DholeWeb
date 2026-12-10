@@ -1,4 +1,4 @@
-import { patchSpecialMaritimeWizard } from './pricingSpecialMaritimeEquipment'
+import { patchSpecialMaritimeWizard } from './pricingSpecialMaritimeEquipment.ts'
 import type { Plugin } from 'vite'
 
 const WIZARD = '/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
