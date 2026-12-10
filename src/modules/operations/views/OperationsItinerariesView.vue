@@ -86,6 +86,7 @@ let disposed = false
 const columns: DhTableColumn<ScheduleRow>[] = [
   { key: 'name', label: 'Consolidado' },
   { key: 'modality', label: 'Modalidad', width: '120px' },
+  { key: 'gcfMaster', label: 'GCF Master' },
   { key: 'route', label: 'Ruta' },
   { key: 'cutoff', label: 'Fecha de corte', width: '140px' },
   { key: 'etd', label: 'Fecha de salida (ETD)', width: '160px' },
@@ -93,6 +94,7 @@ const columns: DhTableColumn<ScheduleRow>[] = [
 ]
 const caseColumns: DhTableColumn<LinkedCase>[] = [
   { key: 'idtra', label: 'Trámite' },
+  { key: 'gcf', label: 'GCF Hijo' },
   { key: 'modalityCode', label: 'Modalidad' },
   { key: 'status', label: 'Estado' },
   { key: 'actions', label: '', align: 'right' },
@@ -243,6 +245,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
           <p class="text-xs text-[var(--dh-text-muted)]">{{ row.source === 'PRICING' ? 'Consolidado marítimo propio' : 'Operaciones' }}</p>
         </template>
         <template #cell-modality="{ row }">{{ row.modality === 'AIR' ? 'Aéreo' : row.modality }}</template>
+        <template #cell-gcfMaster="{ row }">{{ row.gcfMaster || '—' }}</template>
         <template #cell-route="{ row }">{{ row.origin || 'Pendiente' }} → {{ row.destination || 'Pendiente' }}</template>
         <template #cell-cutoff="{ row }">{{ formatDate(row.cutoff) }}</template>
         <template #cell-etd="{ row }">{{ formatDate(row.etd) }}</template>
@@ -255,6 +258,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
         <DhCard title="Calendario del consolidado" padding="sm">
           <div class="grid gap-3 sm:grid-cols-2">
             <div><p class="text-xs text-[var(--dh-text-muted)]">Modalidad</p><p class="font-bold">{{ selected.modality }}</p></div>
+            <div v-if="selected.gcfMaster"><p class="text-xs text-[var(--dh-text-muted)]">GCF Master</p><p class="font-bold">{{ selected.gcfMaster }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Ruta</p><p class="font-bold">{{ selected.origin || 'Pendiente' }} → {{ selected.destination || 'Pendiente' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de corte</p><p class="font-bold">{{ formatDate(selected.cutoff) }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">ETD</p><p class="font-bold">{{ formatDate(selected.etd) }}</p></div>
@@ -272,7 +276,9 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
           <p v-else-if="!details?.total" class="text-sm text-[var(--dh-text-muted)]">No hay trámites asociados visibles.</p>
           <div v-for="group in details?.groups ?? []" :key="group.countryCode" class="mb-4 space-y-2">
             <h3 class="font-black">{{ countryLabel(group.countryCode) }} <span class="text-xs text-[var(--dh-text-muted)]">({{ details?.countries.find(x => (x.countryCode || 'UNSPECIFIED') === group.countryCode)?.count ?? group.cases.length }})</span></h3>
+            <p v-if="group.cases.find(row => row.gcfMasterCountry)?.gcfMasterCountry" class="text-sm text-[var(--dh-text-muted)]">Master país: {{ group.cases.find(row => row.gcfMasterCountry)?.gcfMasterCountry }}</p>
             <DhDataTable :columns="caseColumns" :rows="group.cases" :loading="detailLoading" @row-click="$router.push({name:'operations-case-detail',params:{id:$event.caseId}})">
+              <template #cell-gcf="{ row }">{{ row.gcf || '—' }}</template>
               <template #cell-status="{ row }">{{ operationsLabel(row.status) }}</template>
               <template #cell-actions="{ row }"><RouterLink :to="{name:'operations-case-detail',params:{id:row.caseId}}" class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]">Abrir <ArrowUpRight class="h-4 w-4" /></RouterLink></template>
             </DhDataTable>

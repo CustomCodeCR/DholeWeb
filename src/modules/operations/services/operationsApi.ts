@@ -428,6 +428,9 @@ export const operationsApi = {
   editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string; automaticTrigger?:string|null }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
   cancelCollaborationTask: (id: string, taskId: string, version: number) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/' + version, 'DELETE'),
   completeCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; completed: boolean; evidence?: string; eventDate?: string }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/completion', 'POST', body),
+  gcfSequence: (year: number) => request<{ year: number; nextNumber: number }>('/api/operations/gcf-sequence?year=' + encodeURIComponent(year)),
+  configureGcfSequence: (year: number, nextNumber: number, expectedNextNumber: number, reason: string) =>
+    request<{ year: number; nextNumber: number }>('/api/operations/gcf-sequence', 'PUT', { year, nextNumber, expectedNextNumber, reason }),
   idtraSequence: () => request<{ nextNumber: number }>('/api/operations/idtra-sequence'),
   configureIdtraSequence: (nextNumber: number, expectedNextNumber: number, reason: string) =>
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
@@ -502,7 +505,7 @@ export const operationsApi = {
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string }) =>
+  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(

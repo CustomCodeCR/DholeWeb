@@ -921,6 +921,11 @@ let originRealtimePending = false
 let originPartialSnapshot = false
 const originDetailsDraft = ref(hydrateOriginDetails(null))
 const originDetailsBase = ref(hydrateOriginDetails(null))
+const originGcfMode = ref<'AUTO' | 'MANUAL'>('AUTO')
+const originGcfManual = ref('')
+const originGcfFromConsolidation = computed(() => record.value?.modalityCode === 'LTL' &&
+  originDetailsDraft.value.values.consolidationType === 'OWN' && Boolean(originPlanning.value.itineraryId))
+const originGcfOptions = [{ value: 'AUTO', label: 'Generar automáticamente' }, { value: 'MANUAL', label: 'Ingresar manualmente' }]
 const originContainerPage = ref(1)
 const originContainerPageSize = ref(10)
 const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente' })))
@@ -931,7 +936,7 @@ const originContainersComplete = computed(() => originDetailsDraft.value.equipme
 const originContainerMismatch = computed(() => !originEquipmentTypes.value || originEquipmentTypes.value.length !== originDetailsDraft.value.equipment.length)
 watch([caseId,originContainerPageSize], () => { originContainerPage.value = 1 })
 const originGroups = computed(() => (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) ? originFieldGroups(record.value?.modalityCode || '',
-  originProfileCurrent.value?.profile.fields.some(f => f.code === 'gcf') === true,
+  true,
   originProfileCurrent.value?.profile.isUnitedStates === true,
   openingData.value.requiresPickup === true || String(openingData.value.incoterm || openingData.value.incotermName || '').toUpperCase() === 'EXW' || !!openingData.value.pickupAddress) : [])
 type OriginPartyOption = { value: string; label: string }
@@ -1115,6 +1120,8 @@ function hydrateOriginPlanning() {
   const count = originEquipmentTypes.value?.length
   originDetailsBase.value = hydrateSharedOriginDetails(data, count)
   originDetailsDraft.value = hydrateSharedOriginDetails(data, count)
+  originGcfMode.value = data.gcfMode === 'MANUAL' || (!data.gcfMode && data.gcf) ? 'MANUAL' : 'AUTO'
+  originGcfManual.value = String(data.gcf ?? '')
   if (originEditing.value && originFtlProfile.value) seedSingleFtlCargoDescription(originDetailsDraft.value)
   if (!originDetailsDraft.value.values.consolidationType && (data.sharedItineraryId || data.consolidationId || data.consolidationNumber)) {
     originDetailsDraft.value.values.consolidationType = 'OWN'
@@ -1230,9 +1237,9 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
     return false
   }
 }
-async function saveOriginPlanning() {
+async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
   const detail = record.value
-  if (!detail || !originEditing.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
+  if (!detail || !originEditing.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
   const actor = auth.userId
   const submitted = captureOriginDraft()
@@ -1245,6 +1252,10 @@ async function saveOriginPlanning() {
     const originDetails = buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
       originGroups.value.flatMap(group => group.fields), originMaritimeProfile.value && detail.modalityCode === 'FCL', originFtlProfile.value)
     if (Object.keys(originDetails).length) patch.originDetails = originDetails
+    if (gcfMode) {
+      patch.gcfMode = gcfMode
+      if (gcfMode === 'MANUAL') patch.gcfValue = originGcfManual.value.trim()
+    }
     for (const key of visibleOriginRouteKeys.value) {
       if (originRouteDraft.value[key] === originRouteBase.value[key]) continue
       const item = originRouteCatalogs.value[key].find(row => row.id === originRouteDraft.value[key] && row.isActive)
@@ -1286,7 +1297,9 @@ async function saveOriginPlanning() {
     if (caseId.value === detail.id && auth.userId === actor) {
       originAutosaveFailed.value = true
       const code = cause instanceof ApiError ? cause.code : ''
-      error.value = code === 'OPERATIONS_ORIGIN_ROUTE_COUNTRY_REVIEW_REQUIRED' ? 'El cambio de país requiere revisión de equipos y destino.' :
+      error.value = code === 'OPERATIONS_GCF_REFERENCE_CONFLICT' ? 'El GCF ya está asignado o pertenece a un consolidado propio.' :
+        code === 'OPERATIONS_GCF_REFERENCE_INVALID' ? 'Ingrese una referencia GCF válida.' :
+        code === 'OPERATIONS_ORIGIN_ROUTE_COUNTRY_REVIEW_REQUIRED' ? 'El cambio de país requiere revisión de equipos y destino.' :
         code === 'OPERATIONS_ORIGIN_ROUTE_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario existente requiere revisión antes de cambiar la ruta.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario o zarpe confirmado requiere conciliación antes de cambiar el transporte.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_STATUS_REVIEW_REQUIRED' ? 'El estado operativo actual debe conciliarse antes de cambiar el embarque.' :
@@ -3411,7 +3424,20 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p v-if="originFclBento && group.title === 'Control de cutoffs'" class="text-xs text-[var(--dh-text-muted)]">Fechas y horas de Costa Rica. Los registros internacionales se convierten automáticamente.</p>
                   <div class="grid gap-3 sm:grid-cols-2" :class="originBento ? originLayoutGroup(group.title).fieldClass : 'lg:grid-cols-3'">
                     <template v-for="field in group.fields" :key="field.key">
-                      <DhSelect v-if="field.type === 'flag' || field.type === 'unit' || field.type === 'catalog' || field.type === 'consolidationType'" :label="field.label"
+                      <div v-if="field.key === 'gcf'" class="min-w-0 space-y-2">
+                        <p class="text-xs text-[var(--dh-text-muted)]">GCF confirmado</p>
+                        <p class="break-words font-semibold">{{ originDetailsBase.values.gcf || 'Pendiente de asignación' }}</p>
+                        <template v-if="originGcfFromConsolidation">
+                          <p class="text-xs text-[var(--dh-text-muted)]">Se asigna desde el consolidado terrestre y el país de destino.</p>
+                          <p v-if="originSelectedItinerary?.gcfMaster" class="text-xs text-[var(--dh-text-muted)]">Master: {{ originSelectedItinerary.gcfMaster }}</p>
+                        </template>
+                        <template v-else>
+                          <DhSelect label="Tipo de generación GCF" :model-value="originGcfMode" :options="originGcfOptions" :disabled="originPlanningSaving" @update:model-value="originGcfMode = $event === 'MANUAL' ? 'MANUAL' : 'AUTO'" />
+                          <DhInput v-if="originGcfMode === 'MANUAL'" v-model="originGcfManual" label="Referencia GCF manual" :maxlength="120" :disabled="originPlanningSaving" />
+                          <DhButton size="sm" variant="secondary" :label="originGcfMode === 'AUTO' ? 'Generar GCF' : 'Guardar GCF manual'" :disabled="originPlanningStale || (originGcfMode === 'MANUAL' && !originGcfManual.trim())" :loading="originPlanningSaving" @click="saveOriginPlanning(originGcfMode)" />
+                        </template>
+                      </div>
+                      <DhSelect v-else-if="field.type === 'flag' || field.type === 'unit' || field.type === 'catalog' || field.type === 'consolidationType'" :label="field.label"
                         :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
                         :searchable="field.type === 'catalog'" :disabled="originCatalogFieldBusy(field)"
                         @update:model-value="field.key === 'consolidationType' ? setOriginConsolidationType(String($event)) : originDetailsDraft.values[field.key] = String($event)" />
