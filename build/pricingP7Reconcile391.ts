@@ -315,10 +315,13 @@ defineExpose({
     catalogs.incoterms = [{ id: 'smoke-' + term, code: term, value: term, label: term } as CatalogItemSelectDto]
     form.incotermId = 'smoke-' + term
     pricingQuoteOperationOverride.value = direction
+    // The smoke environment has no authenticated catalog API. Use the
+    // fixture catalog already supplied above, rather than rendering the loading shell.
+    loadingCatalogs.value = false
     step.value = 3
     await nextTickForPoe()
     return {
-      step: step.value, incotermId: form.incotermId, code: selectedIncotermCode.value,
+      step: step.value, loadingCatalogs: loadingCatalogs.value, incotermId: form.incotermId, code: selectedIncotermCode.value,
       modality: form.modality, shipment: form.shipmentMode, operation: operationType.value,
       routeTerm: incotermRoute.value?.term ?? null, routeNodes: incotermRoute.value?.nodes.length ?? 0,
     }
