@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.33.1",
-  "ecosystemVersion": "3.33.1",
-  "releaseId": "DH-20261210-CRM-LEAD-LOCATION-3331",
+  "version": "3.34.0",
+  "ecosystemVersion": "3.34.0",
+  "releaseId": "DH-20261210-CRM-INLINE-BITACORA-3340",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-CRM-LEAD-LOCATION-3331"
+  "businessReleaseId": "DH-20261210-CRM-INLINE-BITACORA-3340"
 }
