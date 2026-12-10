@@ -1,3 +1,4 @@
+import { patchSpecialMaritimeWizard } from './pricingSpecialMaritimeEquipment.ts'
 import type { Plugin } from 'vite'
 
 const WIZARD = '/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
@@ -295,7 +296,7 @@ export function pricingP7Reconcile391(): Plugin {
     name: 'dhole-pricing-p7-contextual-cost-reconcile-391',
     transform(source, id) {
       if (id.includes('?') || !id.replace(/\\/g, '/').endsWith(WIZARD)) return null
-      return { code: patchPricingP7Reconcile391(source), map: null }
+      return { code: patchSpecialMaritimeWizard(patchPricingP7Reconcile391(source)), map: null }
     },
   }
 }

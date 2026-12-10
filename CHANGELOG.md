@@ -1,3 +1,7 @@
+## [3.35.6] - 2026-12-10 (master candidate)
+
+- Promoción selectiva de RoRo y Break Bulk (#1558, #1560–#1565): selector DH, dimensiones y CBM físicos, base de flete explícita, sincronización de peso y recuperación del snapshot de Sales. Pruebas existentes conservadas. CI y validación funcional pendientes.
+
 ## [3.34.0] - 2026-12-10
 
 - MINOR DH-20261210-CRM-INLINE-BITACORA-3340: editor de bitácora visible directamente en Cuentas y Prospectos; conserva permisos, adjuntos, borradores, acuerdos, REST y realtime. Promoción exclusiva desde develop; CI master pendiente.

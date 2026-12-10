@@ -21,6 +21,7 @@ import type {
 type NoContent = Record<string, never>
 
 import { getTransientAccessToken } from '@/core/auth/transientSession'
+import { mergeMaritimeCatalogRows } from '@/modules/pricing/utils/maritimeContainerCatalog'
 
 // Shared in-memory cache for the lookup lists used across Pricing and other modules.
 // Cache is isolated by session/impersonation, bounded by TTL and invalidated on catalog writes.
@@ -135,6 +136,18 @@ export const CatalogItemsService = {
     const isCarrierCatalog = query?.catalogGroupSlug?.trim().toLowerCase() === 'carriers'
     const cacheable = Boolean((query?.catalogGroupSlug || query?.catalogGroupId) && !query?.search && !isCarrierCatalog)
     return cacheable ? loadCatalogLookup(endpointWithQuery, load) : load()
+  },
+
+  async selectMaritimeEquipment(): Promise<CatalogItemSelectDto[]> {
+    const [canonical, legacy] = await Promise.allSettled([
+      this.select({ catalogGroupSlug: 'container-types' }),
+      this.select({ catalogGroupSlug: 'containers-types' }),
+    ])
+    if (canonical.status === 'rejected' && legacy.status === 'rejected') throw canonical.reason
+    return mergeMaritimeCatalogRows(
+      canonical.status === 'fulfilled' ? canonical.value : [],
+      legacy.status === 'fulfilled' ? legacy.value : [],
+    )
   },
 
   async getByGroupSlug(catalogGroupSlug: string): Promise<CatalogItemDto[]> {
