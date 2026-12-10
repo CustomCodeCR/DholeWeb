@@ -270,7 +270,6 @@ export default defineConfig({
     // Assert the actual transformed P3 template, not only the original SFC.
     {
       name: 'dhole-pricing-incoterm-route-integrity',
-      enforce: 'pre',
       transform(source, id) {
         if (id.includes('?') || !id.replaceAll('\\\\', '/').endsWith('/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')) return null
         const start = source.indexOf('<div v-else-if="step === 3"')
