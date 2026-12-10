@@ -152,19 +152,25 @@ export function isMaritimeOnlyIncoterm(code: string): boolean {
 /** Illustrative named-place route; independent of pricing charge inclusion and persistence. */
 export function incotermRouteVisualization(code: string, modality: string, shipmentMode = '') {
   const term = normalizeIncotermCode(code)
-  const mode = modality.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-  const shipment = shipmentMode.trim().toUpperCase().replace(/[\s_-]/g, '')
-  const resolvedMode = ['MARITIME','MARITIMO','SEA','OCEAN'].includes(mode) ? 'Maritime'
-    : ['AIR','AEREO'].includes(mode) ? 'Air'
-    : ['LAND','TERRESTRE','ROAD'].includes(mode) ? 'Land'
-    : mode === 'MULTIMODAL' ? 'Multimodal'
+  if (!ICC_INCOTERM_CODES.has(term)) return null
+  const token = (value: unknown) => String(value ?? '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const mode = token(modality)
+  const shipment = token(shipmentMode)
+  // Transport selection is authoritative; shipment code is the fallback for restored drafts.
+  const resolvedMode = ['MULTIMODAL','MULTIMODALTRANSPORT'].includes(mode) ? 'Multimodal'
+    : ['MARITIME','MARITIMO','SEA','OCEAN','TRANSPORTEMARITIMO'].includes(mode) ? 'Maritime'
+    : ['AIR','AEREO','AIRFREIGHT','TRANSPORTEAEREO'].includes(mode) ? 'Air'
+    : ['LAND','TERRESTRE','ROAD','TRANSPORTETERRESTRE'].includes(mode) ? 'Land'
     : ['FTL','LTL'].includes(shipment) ? 'Land'
-    : ['AIR','AIRCONSOL','AEREO','AEREOCONSOL'].includes(shipment) ? 'Air'
+    : ['AIR','AIRCONSOL','AEREO','AEREOCONSOL','AIRCARGO'].includes(shipment) ? 'Air'
     : ['FCL','LCL','RORO','BREAKBULK'].includes(shipment) ? 'Maritime' : ''
-  modality = resolvedMode
+  const maritimeOnly = isMaritimeOnlyIncoterm(term)
+  // A valid multimodal Incoterm never becomes incompatible just because
+  // transport metadata is still loading. Use neutral logistics nodes until resolved.
+  if (maritimeOnly && (resolvedMode === 'Air' || resolvedMode === 'Land')) return null
+  modality = resolvedMode || (maritimeOnly ? 'Maritime' : '')
   const maritime = modality === 'Maritime' || modality === 'Multimodal'
-  if (!ICC_INCOTERM_CODES.has(term) || !resolvedMode) return null
-  if (!maritime && isMaritimeOnlyIncoterm(term)) return null
   const nodes = [
     { key: 'prepare', label: 'Mercancía preparada', icon: 'package' },
     { key: 'seller', label: 'Vendedor', icon: 'factory' },
@@ -172,9 +178,9 @@ export function incotermRouteVisualization(code: string, modality: string, shipm
     ...(maritime ? [
       { key: 'alongside', label: 'Al costado del buque', icon: 'port' },
       { key: 'onboard', label: 'A bordo del buque', icon: 'ship' },
-    ] : [{ key: 'departure', label: modality === 'Air' ? 'Aeropuerto de salida' : 'Salida / frontera', icon: modality === 'Air' ? 'plane' : 'truck' }]),
-    { key: 'freight', label: 'Transporte principal', icon: maritime ? 'ship' : modality === 'Air' ? 'plane' : 'truck' },
-    { key: 'arrival', label: maritime ? 'Puerto de destino' : modality === 'Air' ? 'Aeropuerto de destino' : 'Llegada / frontera', icon: maritime ? 'port' : modality === 'Air' ? 'plane' : 'truck' },
+    ] : [{ key: 'departure', label: modality === 'Air' ? 'Aeropuerto de salida' : modality === 'Land' ? 'Salida / frontera' : 'Punto de salida', icon: modality === 'Air' ? 'plane' : modality === 'Land' ? 'truck' : 'package' }]),
+    { key: 'freight', label: 'Transporte principal', icon: maritime ? 'ship' : modality === 'Air' ? 'plane' : modality === 'Land' ? 'truck' : 'package' },
+    { key: 'arrival', label: maritime ? 'Puerto de destino' : modality === 'Air' ? 'Aeropuerto de destino' : modality === 'Land' ? 'Llegada / frontera' : 'Punto de llegada', icon: maritime ? 'port' : modality === 'Air' ? 'plane' : modality === 'Land' ? 'truck' : 'package' },
     { key: 'delivery', label: 'Lugar de destino pactado', icon: 'warehouse' },
     { key: 'unloaded', label: 'Mercancía descargada', icon: 'package' },
   ]

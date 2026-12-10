@@ -1,3 +1,7 @@
+## [3.36.4] - 2026-12-10 (candidate)
+
+- PATCH: canonical Incoterm route and concise visual panel; preserve CRC agency changes. CI and authenticated staging pending.
+
 ## [3.36.3] - 2026-12-10 (candidate)
 
 - PATCH: recognize the existing CRC agency charge in destination, including air LCL coloader lines, and validate any included positive customs sale. Remove only redundant unpriced automatic placeholders; preserve saved and manual details. Existing REST/realtime unchanged. Regression test in prebuild; CI and authenticated staging pending.

@@ -39,11 +39,11 @@ test('air and road have no port nodes and exclude sea-only terms', () => {
     }
   }
   assert.equal(incotermRouteVisualization('unknown', 'Maritime'), null)
-  assert.equal(incotermRouteVisualization('EXW', ''), null)
+  assert.ok(incotermRouteVisualization('EXW', ''))
 })
 test('existing wizard uses reactive direction, modality and term without extra selectors', () => {
   const source = readFileSync(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
-  assert.match(source, /incotermRouteVisualization\(selectedIncotermCode\.value, form\.modality, form\.shipmentMode\)/)
+  assert.match(source, /incotermRouteVisualization\(\s*selectedIncotermCode\.value, form\.modality, shipmentModeForApi\.value,/)
   assert.ok(source.includes('data-incoterm-route-svg'))
   assert.ok(source.includes("operationType === 'Import' ? 0.35 : 1"))
   assert.ok(source.includes("operationType === 'Export' ? 0.35 : 1"))
@@ -55,4 +55,24 @@ test('restored modality aliases and shipment fallback keep the chart visible', (
   assert.ok(incotermRouteVisualization('EXW', '', 'FCL'))
   assert.equal(incotermRouteVisualization('EXW', 'Aéreo', 'LCL')?.nodes.find(n => n.key === 'freight')?.icon, 'plane')
   assert.equal(incotermRouteVisualization('EXW', '', 'LTL')?.nodes.find(n => n.key === 'freight')?.icon, 'truck')
+})
+
+test('universally applicable terms never hide when restored transport metadata is incomplete', () => {
+  for (const term of ['EXW','FCA','CPT','CIP','DAP','DPU','DDP']) {
+    for (const mode of ['', 'unknown', 'Maritime', 'Air', 'Land']) {
+      const route = incotermRouteVisualization(term, mode)
+      assert.ok(route, term + '/' + mode)
+      assert.ok(route.nodes.length >= 8)
+    }
+  }
+  assert.equal(incotermRouteVisualization('EXW', 'TRANSPORTE MARÍTIMO', 'Fcl')?.nodes.find(n => n.key === 'freight')?.icon, 'ship')
+  assert.equal(incotermRouteVisualization('EXW', 'unknown', 'Fcl')?.nodes.find(n => n.key === 'freight')?.icon, 'ship')
+  assert.equal(incotermRouteVisualization('EXW', 'Air', 'Lcl')?.nodes.find(n => n.key === 'freight')?.icon, 'plane')
+})
+test('the panel contains only the diagram, legend and concise explanation', () => {
+  const source = readFileSync(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /Seleccione un Incoterm compatible con la modalidad para ver el recorrido/)
+  assert.doesNotMatch(source, /Los seis bloques de servicios permanecen disponibles/)
+  assert.doesNotMatch(source, /Requisito de \{\{ selectedIncotermCode \}\}/)
+  assert.ok(source.includes('v-else-if="maritimeIncotermIncompatible"'))
 })
