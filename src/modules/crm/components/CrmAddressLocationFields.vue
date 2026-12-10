@@ -7,7 +7,7 @@ import { crmPath, crmRequest } from '../services/crmApi'
 import { countryIso, costaRicaPostalCode, emptyAddressLocation,
   type CrmAddressLocation, type CrmGeoCountry, type CrmGeoOption, type CrmGeoResponse } from '../model/crmAddressLocation'
 
-const props = defineProps<{ modelValue: CrmAddressLocation; defaultCountryId?: string }>()
+const props = defineProps<{ modelValue: CrmAddressLocation; defaultCountryId?: string; filterMode?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: CrmAddressLocation] }>()
 const countries = ref<CatalogItemSelectDto[]>([])
 const geoCountries = ref<CrmGeoCountry[]>([])
@@ -22,7 +22,7 @@ const postalNotice = ref('')
 let requestVersion = 0
 let postalRequestVersion = 0
 
-const countryOptions = computed(() => countries.value.map(item => ({ value: item.id, label: item.label })))
+const countryOptions = computed(() => [...(props.filterMode ? [{ value: '', label: 'Todos los países' }] : []), ...countries.value.map(item => ({ value: item.id, label: item.label }))])
 const selectedIso = computed(() => props.modelValue.countryCode)
 const isCostaRica = computed(() => selectedIso.value === 'CR')
 const isPanama = computed(() => selectedIso.value === 'PA')
@@ -73,7 +73,7 @@ function selectCountry(id: string) {
   firstOptions.value = []; secondOptions.value = []; thirdOptions.value = []
   patch({ ...emptyAddressLocation(), countryId: id, countryCode: iso })
   if (iso) void divisions(1, iso)
-  else warning.value = 'El país no tiene un código ISO2 reconocible; ingresá la dirección manualmente.'
+  else { loading.value = false; warning.value = props.filterMode && !id ? '' : 'El país no tiene un código ISO2 reconocible; ingresá la dirección manualmente.' }
 }
 function selectFirst(code: string) {
   ++requestVersion
@@ -108,7 +108,7 @@ watch(() => [
   postalLoading.value = false
   // CR has a locally computed five-digit code. Panama needs an exact geolocated
   // address for its official 2026 postal system, not merely a corregimiento.
-  if (!iso || iso === 'CR' || iso === 'PA' || !locality.trim()) return
+  if (props.filterMode || !iso || iso === 'CR' || iso === 'PA' || !locality.trim()) return
   postalLoading.value = true
   try {
     const query = new URLSearchParams({
@@ -166,32 +166,32 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="grid gap-3 sm:col-span-2 sm:grid-cols-2">
-    <div class="sm:col-span-2">
-      <DhSelect label="País de la dirección" :model-value="modelValue.countryId"
+  <div class="grid gap-3 sm:col-span-2" :class="filterMode ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-2'">
+    <div :class="filterMode ? '' : 'sm:col-span-2'">
+      <DhSelect :label="filterMode ? 'País' : 'País de la dirección'" :searchable="filterMode" :model-value="modelValue.countryId"
         :options="countryOptions" placeholder="Seleccionar país"
         :disabled="Boolean(defaultCountryId)"
         @update:model-value="selectCountry(String($event))" />
     </div>
     <DhSelect :label="firstLabel" :model-value="modelValue.admin1Code"
-      :options="firstOptions.map(item => ({ value: item.code, label: item.name }))"
+      :options="[...(filterMode ? [{ value: '', label: 'Todas las provincias / estados' }] : []), ...firstOptions.map(item => ({ value: item.code, label: item.name }))]" :searchable="filterMode"
       :disabled="!selectedIso || loading && firstOptions.length === 0"
       placeholder="Seleccionar división" @update:model-value="selectFirst(String($event))" />
     <DhSelect :label="secondLabel" :model-value="modelValue.admin2Code"
-      :options="secondOptions.map(item => ({ value: item.code, label: item.name }))"
+      :options="[...(filterMode ? [{ value: '', label: 'Todos los cantones / localidades' }] : []), ...secondOptions.map(item => ({ value: item.code, label: item.name }))]" :searchable="filterMode"
       :disabled="!modelValue.admin1Code || loading && secondOptions.length === 0"
       placeholder="Seleccionar localidad" @update:model-value="selectSecond(String($event))" />
     <DhSelect v-if="hasThirdLevel" :label="thirdLabel" :model-value="modelValue.admin3Code"
-      :options="thirdOptions.map(item => ({ value: item.code, label: item.name }))"
+      :options="[...(filterMode ? [{ value: '', label: 'Todos los distritos' }] : []), ...thirdOptions.map(item => ({ value: item.code, label: item.name }))]" :searchable="filterMode"
       :disabled="!modelValue.admin2Code || loading && thirdOptions.length === 0"
       :placeholder="isPanama ? 'Seleccionar corregimiento' : 'Seleccionar distrito'"
       @update:model-value="selectThird(String($event))" />
     <DhInput v-if="hasThirdLevel && modelValue.admin2Code && warning && !thirdOptions.length"
       :model-value="modelValue.admin3Name" :label="isPanama ? 'Corregimiento (manual)' : 'Distrito (manual)'"
       @update:model-value="patch({ admin3Code: '', admin3Name: String($event) })" />
-    <DhInput v-if="!hasThirdLevel" :model-value="modelValue.admin3Name" label="Distrito / barrio / sector (opcional)"
+    <DhInput v-if="!hasThirdLevel && (!filterMode || selectedIso)" :model-value="modelValue.admin3Name" label="Distrito / barrio / sector (opcional)"
       @update:model-value="patch({ admin3Code: '', admin3Name: String($event) })" />
-    <DhInput :model-value="modelValue.postalCode" label="Código postal"
+    <DhInput v-if="!filterMode" :model-value="modelValue.postalCode" label="Código postal"
       placeholder="Ingresar código postal"
       :disabled="isCostaRica && !!costaRicaPostalCode(modelValue)"
       @update:model-value="patch({ postalCode: String($event) })" />
@@ -206,7 +206,7 @@ onMounted(async () => {
     <p v-if="postalNotice" class="text-xs text-[var(--dh-text-muted)] sm:col-span-2" role="status">
       {{ postalNotice }} Datos de GeoNames / Open-Meteo.
     </p>
-    <p v-if="isPanama" class="text-xs text-[var(--dh-text-muted)] sm:col-span-2">
+    <p v-if="isPanama && !filterMode" class="text-xs text-[var(--dh-text-muted)] sm:col-span-2">
       En Panamá el código postal se determina por la ubicación exacta, no solo por el corregimiento.
       <a href="https://www.codigospostalespanama.gob.pa/" target="_blank" rel="noopener noreferrer"
         class="font-semibold underline">Consultar código postal oficial de Panamá</a>.
@@ -216,7 +216,7 @@ onMounted(async () => {
       Consultando divisiones administrativas…
     </p>
     <p v-if="warning" class="text-xs text-amber-600 sm:col-span-2" role="status">{{ warning }}</p>
-    <p v-if="!hasThirdLevel && selectedIso" class="text-xs text-[var(--dh-text-muted)] sm:col-span-2">
+    <p v-if="!filterMode && !hasThirdLevel && selectedIso" class="text-xs text-[var(--dh-text-muted)] sm:col-span-2">
       Algunos países tienen niveles adicionales que no están disponibles en el catálogo público.
       Especificá los niveles adicionales y señas en la dirección exacta cuando corresponda.
     </p>

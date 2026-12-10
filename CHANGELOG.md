@@ -1,3 +1,7 @@
+## [3.33.0] - 2026-12-10
+
+- CRM: filtros de fecha de creación, ubicación jerárquica y búsqueda por dirección en cuentas y prospectos.
+
 ## [3.29.3] - 2026-12-09
 
 - PATCH DH-20261209-EXPIRED-RATE-COMMERCIAL-REFERENCE-3293: referencia comercial en autorizaciones de tarifas vencidas. Promoción aislada; CI y staging pendientes.
