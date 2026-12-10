@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
+import CrmAddressLocationFields from './CrmAddressLocationFields.vue'
+import { emptyAddressLocation } from '../model/crmAddressLocation'
 import { MapPin, Plus, Pencil, RefreshCw, X } from 'lucide-vue-next'
 import { crmError, crmPath, crmRequest, type CrmRow } from '../services/crmApi'
 import CrmVisitMapPicker from './CrmVisitMapPicker.vue'
@@ -20,7 +23,14 @@ const expectedVersion = ref(0)
 const editorOpen = ref(false)
 const addressType = ref('WORK')
 const location = ref<LocationModel>({ address: '', latitude: null, longitude: null })
-function captureLeadLocation() { return { addressType: addressType.value, location: location.value } }
+const geography = ref(emptyAddressLocation())
+const reference = ref('')
+const mapOpen = ref(false)
+const addressText = computed(() => location.value.address.trim() || [geography.value.admin3Name, geography.value.admin2Name, geography.value.admin1Name].filter(Boolean).join(', '))
+function updateManualAddress(address: string) {
+  if (address !== location.value.address) location.value = { address, latitude: null, longitude: null }
+}
+function captureLeadLocation() { return { addressType: addressType.value, location: location.value, geography: geography.value, reference: reference.value } }
 const locationAutosave = useCrmDraftAutosave({
   scope: () => 'lead-location:' + props.leadId + ':' + (editingId.value || 'new'),
   enabled: () => editorOpen.value,
@@ -28,6 +38,8 @@ const locationAutosave = useCrmDraftAutosave({
   apply: (snapshot: ReturnType<typeof captureLeadLocation>) => {
     addressType.value = snapshot.addressType
     location.value = { ...snapshot.location }
+    geography.value = snapshot.geography ? { ...emptyAddressLocation(), ...snapshot.geography } : { ...emptyAddressLocation(), countryId: props.countryId || '' }
+    reference.value = snapshot.reference ?? ''
   },
 })
 let requestId = 0
@@ -66,6 +78,9 @@ function resetEditor() {
   editingId.value = ''
   expectedVersion.value = 0
   addressType.value = 'WORK'
+  geography.value = { ...emptyAddressLocation(), countryId: props.countryId || '' }
+  reference.value = ''
+  mapOpen.value = false
   location.value = { address: '', latitude: null, longitude: null }
   editorOpen.value = false
 }
@@ -81,6 +96,14 @@ function startEditing(item: CrmRow) {
   editingId.value = String(item.id)
   expectedVersion.value = Number(item.rowVersion ?? 0)
   addressType.value = String(item.addressType ?? 'WORK')
+  geography.value = {
+    countryId: String(item.countryId ?? props.countryId ?? ''), countryCode: String(item.countryCode ?? ''),
+    admin1Code: String(item.admin1Code ?? ''), admin1Name: String(item.admin1Name ?? ''),
+    admin2Code: String(item.admin2Code ?? ''), admin2Name: String(item.admin2Name ?? ''),
+    admin3Code: String(item.admin3Code ?? ''), admin3Name: String(item.admin3Name ?? ''), postalCode: String(item.postalCode ?? ''),
+  }
+  reference.value = String(item.location ?? '')
+  mapOpen.value = false
   location.value = {
     address: String(item.addressText ?? ''),
     latitude: item.locationLatitude == null ? null : Number(item.locationLatitude),
@@ -93,9 +116,9 @@ function startEditing(item: CrmRow) {
 }
 async function save() {
   if (saving.value || !props.canManage || props.converted) return
-  const address = location.value.address.trim()
+  const address = addressText.value
   if (!address) {
-    error.value = 'Indicá la dirección o seleccioná un punto en el mapa.'
+    error.value = 'Indicá las señas, seleccioná una división administrativa o marcá un punto en el mapa.'
     return
   }
   saving.value = true
@@ -105,16 +128,19 @@ async function save() {
     const body = {
       addressType: addressType.value,
       addressText: address,
+      ...geography.value,
+      countryId: geography.value.countryId || null,
+      location: reference.value || null,
       locationLatitude: location.value.latitude,
       locationLongitude: location.value.longitude,
     }
     if (editingId.value) {
       await crmRequest(crmPath('lead-addresses', editingId.value), 'PATCH', {
-        ...body, expectedVersion: expectedVersion.value,
+        ...body, expectedVersion: expectedVersion.value, updateGeography: true,
       })
     } else {
       await crmRequest(crmPath('leads', props.leadId, 'addresses'), 'POST', {
-        ...body, countryId: props.countryId || null,
+        ...body,
       })
     }
     locationAutosave.commit()
@@ -164,6 +190,7 @@ async function save() {
           <div class="min-w-0">
             <p class="text-xs font-bold text-[var(--dh-text-muted)]">{{ typeLabel(item.addressType) }}</p>
             <p class="mt-1 break-words text-sm font-semibold">{{ item.addressText }}</p>
+            <p v-if="item.countryCode || item.admin1Name" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ [item.admin3Name, item.admin2Name, item.admin1Name, item.countryCode].filter(Boolean).join(', ') }}<span v-if="item.postalCode"> · CP {{ item.postalCode }}</span></p>
           </div>
         </div>
         <button v-if="canManage && !converted" type="button" class="visit-location-action self-end"
@@ -177,17 +204,17 @@ async function save() {
         <h4 class="text-sm font-extrabold">{{ editingId ? 'Editar ubicación' : 'Nueva ubicación' }}</h4>
         <button type="button" aria-label="Cerrar edición" @click="resetEditor"><X class="h-4 w-4" /></button>
       </div>
-      <label class="block text-xs font-bold text-[var(--dh-text-muted)]">Tipo de ubicación
-        <select v-model="addressType" class="visit-location-select mt-2">
-          <option v-for="item in locationTypes" :key="item.value" :value="item.value">{{ item.label }}</option>
-        </select>
-      </label>
-      <CrmVisitMapPicker v-model="location" />
+      <DhSelect v-model="addressType" label="Tipo de ubicación" :options="locationTypes" />
+      <CrmAddressLocationFields v-model="geography" />
+      <DhTextarea :model-value="location.address" label="Dirección exacta / señas" :rows="3"
+        @update:model-value="updateManualAddress" />
+      <DhTextarea v-model="reference" label="Referencia adicional (opcional)" :rows="2" />
+      <DhButton type="button" variant="secondary" :icon="MapPin" :label="mapOpen ? 'Ocultar mapa' : 'Seleccionar ubicación en el mapa (opcional)'"
+        @click="mapOpen = !mapOpen" />
+      <CrmVisitMapPicker v-model="location" v-if="mapOpen" />
       <div class="flex justify-end gap-2">
-        <button type="button" class="visit-location-action" @click="resetEditor">Cancelar</button>
-        <button type="submit" class="visit-location-action" :disabled="saving || !location.address.trim()">
-          {{ saving ? 'Guardando…' : 'Guardar ubicación' }}
-        </button>
+        <DhButton type="button" variant="secondary" label="Cancelar" @click="resetEditor" />
+        <DhButton type="submit" :disabled="saving || !addressText" :label="saving ? 'Guardando…' : 'Guardar ubicación'" />
       </div>
     </form>
   </section>
@@ -197,5 +224,4 @@ async function save() {
 .visit-location-action { display:inline-flex;align-items:center;gap:.4rem;border:1px solid var(--dh-border);border-radius:.7rem;min-height:38px;padding:.55rem .7rem;font-size:.78rem;font-weight:700; }
 .visit-location-action:hover:not(:disabled) { border-color:var(--dh-primary);color:var(--dh-primary); }
 .visit-location-action:disabled { opacity:.55; }
-.visit-location-select { display:block;width:100%;padding:.65rem;border:1px solid var(--dh-border);border-radius:.7rem;background:var(--dh-input);color:var(--dh-text); }
 </style>
