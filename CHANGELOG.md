@@ -1,3 +1,7 @@
+## [3.34.1] - 2026-12-10 (candidate)
+
+- PATCH: synchronized ecosystem metadata for ConfigService NU1903 security remediation; no UI, REST or realtime changes. CI/staging pending.
+
 ## [3.34.0] - 2026-12-10 (candidate)
 
 - MINOR DH-20261210-CRM-INLINE-BITACORA-3340: editor de bitácora visible directamente en Cuentas y Prospectos, con contexto precargado y reinicio tras guardar. Conserva permisos, adjuntos, borradores, acuerdos, REST y reconciliación SignalR; agenda global conserva el modal. CI y staging pendientes.
