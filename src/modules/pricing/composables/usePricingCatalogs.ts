@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import type { CostDto, RateDto } from '@/core/interfaces/pricing'
+import { maritimeContainerDimensions } from '@/modules/pricing/utils/maritimeContainerCatalog'
 
 export interface PricingCatalogItem {
   id: string
@@ -176,7 +177,7 @@ async function loadAll(force = false) {
       loadFirstAvailable([PRICING_CATALOG_SLUGS.pol, 'ports']),
       loadFirstAvailable([PRICING_CATALOG_SLUGS.poe, 'ports']),
       loadFirstAvailable([PRICING_CATALOG_SLUGS.pod, 'ports']),
-      loadFirstAvailable([PRICING_CATALOG_SLUGS.containerTypes, 'containers-types']),
+      CatalogItemsService.selectMaritimeEquipment().then(items => items.map(mapSelectItem)).catch(() => [] as PricingCatalogItem[]),
       loadFirstAvailable([PRICING_CATALOG_SLUGS.containerSizes]),
       loadFirstAvailable([PRICING_CATALOG_SLUGS.containerKinds]),
       loadFirstAvailable([PRICING_CATALOG_SLUGS.landEquipmentTypes]),
@@ -246,6 +247,8 @@ function compact(value: string) {
 
 function equipmentDimensions(item?: PricingCatalogItem | null): ContainerEquipmentDimensions | null {
   if (!item) return null
+  const maritime = maritimeContainerDimensions(item)
+  if (maritime) return maritime
 
   if (item.metadataJson) {
     try {

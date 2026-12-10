@@ -4260,7 +4260,7 @@ async function loadCatalogs() {
       select('land-equipment-types'),
       select('land-equipment-sizes'),
       select('land-equipment-kinds'),
-      select('container-types'),
+      CatalogItemsService.selectMaritimeEquipment(),
       select('agents'),
       select('carriers'),
       select('currencies'),
