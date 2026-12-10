@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.35.5",
-  "ecosystemVersion": "3.35.5",
-  "releaseId": "DH-20261210-SPECIAL-MARITIME-COMMERCIAL-FLOW-3355",
+  "version": "3.35.6",
+  "ecosystemVersion": "3.35.6",
+  "releaseId": "DH-20261210-SPECIAL-MARITIME-REQUEST-RECOVERY-3356",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-SPECIAL-MARITIME-COMMERCIAL-FLOW-3355"
+  "businessReleaseId": "DH-20261210-SPECIAL-MARITIME-REQUEST-RECOVERY-3356"
 }

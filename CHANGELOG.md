@@ -1,3 +1,7 @@
+## [3.35.6] - 2026-12-10 (candidate)
+
+- PATCH: recover special maritime cargo from the original Sales handoff snapshot after stale local drafts and before validation. Support exact single-unit legacy dimensions, reject ambiguous/missing cargo, respect Pricing's screen permissions and clarify manual carrier selection. Regression tests reproduce 16,500 kg and 1,508 × 962 × 1,560 cm. CI and authenticated staging pending.
+
 ## [3.35.5] - 2026-12-10 (candidate)
 
 - PATCH: carry special maritime cargo dimensions through the existing Sales request context, guard missing volume, preserve freight CBM/shipment basis across reconciliation and alternatives, prevent automatic container/TEU charges, and align P6 controls while removing the FCL tariff creation action. Regression tests included; CI and authenticated staging pending.
