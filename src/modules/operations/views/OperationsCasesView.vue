@@ -23,6 +23,16 @@ const auth = useAuthStore()
 const canCreate = computed(() => auth.hasScope('operations.case.create'))
 const canConfigureIdtra = computed(() => ['SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role)))
 const sequenceOpen = ref(false)
+const sequenceKind = ref<'IDTRA' | 'GCF'>('IDTRA')
+const gcfYear = ref(new Date().getFullYear().toString())
+const confirmedYear = ref<number | null>(null)
+const sequenceLabel = computed(() => sequenceKind.value === 'GCF' ? 'GCF' : 'IDTRA')
+const displaySequence = (number: number) => sequenceKind.value === 'GCF'
+  ? `GCF-${confirmedYear.value ?? gcfYear.value}-${String(number).padStart(4, '0')}` : `IDTRA${number}`
+function selectSequence(value: unknown) {
+  sequenceKind.value = value === 'GCF' ? 'GCF' : 'IDTRA'
+  void openSequence()
+}
 const sequenceBusy = ref(false)
 const sequenceCurrent = ref<number | null>(null)
 const sequenceNext = ref('')
@@ -34,6 +44,7 @@ const validSequence = computed(() => sequenceCurrent.value !== null
   && Number.isSafeInteger(Number(sequenceNext.value))
   && Number(sequenceNext.value) >= sequenceCurrent.value
   && Number(sequenceNext.value) <= 999999999999
+  && (sequenceKind.value === 'IDTRA' || confirmedYear.value === Number(gcfYear.value))
   && sequenceReason.value.trim().length >= 3
   && sequenceReason.value.trim().length <= 500)
 async function openSequence() {
@@ -46,7 +57,9 @@ async function openSequence() {
   sequenceNext.value = ''
   sequenceReason.value = ''
   try {
-    const result = await operationsApi.idtraSequence()
+    const result = sequenceKind.value === 'GCF'
+      ? await operationsApi.gcfSequence(Number(gcfYear.value)) : await operationsApi.idtraSequence()
+    confirmedYear.value = sequenceKind.value === 'GCF' ? Number(gcfYear.value) : null
     sequenceCurrent.value = result.nextNumber
     sequenceNext.value = String(result.nextNumber)
   } catch { sequenceError.value = 'No se pudo consultar el consecutivo. Verifique Operations.' }
@@ -58,11 +71,13 @@ async function saveSequence() {
   sequenceError.value = ''
   sequenceSuccess.value = ''
   try {
-    const result = await operationsApi.configureIdtraSequence(Number(sequenceNext.value), sequenceCurrent.value, sequenceReason.value.trim())
+    const result = sequenceKind.value === 'GCF'
+      ? await operationsApi.configureGcfSequence(Number(gcfYear.value), Number(sequenceNext.value), sequenceCurrent.value, sequenceReason.value.trim())
+      : await operationsApi.configureIdtraSequence(Number(sequenceNext.value), sequenceCurrent.value, sequenceReason.value.trim())
     sequenceCurrent.value = result.nextNumber
     sequenceNext.value = String(result.nextNumber)
     sequenceReason.value = ''
-    sequenceSuccess.value = 'Próximo IDTRA confirmado por Operations.'
+    sequenceSuccess.value = 'Próximo ' + sequenceLabel.value + ' confirmado por Operations.'
   } catch { sequenceError.value = 'No se guardó el consecutivo. Es posible que se haya creado un trámite o que otro administrador lo haya cambiado. Consulte el valor actual.' }
   finally { sequenceBusy.value = false }
 }
@@ -365,32 +380,37 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSeq
   <div class="mx-auto w-full max-w-[1680px] space-y-5 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
     <DhPageHeader title="Trámites" subtitle="Crea, busca y administra todos los expedientes operativos IDTRA a los que tienes acceso." :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
-        <DhButton v-if="canConfigureIdtra" variant="secondary" label="Consecutivo IDTRA" @click="openSequence" />
+        <DhButton v-if="canConfigureIdtra" variant="secondary" label="Consecutivos" @click="openSequence" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
         <RouterLink v-if="canCreate" :to="{ name: 'operations-case-create' }"><DhButton :icon="Plus" label="Nuevo trámite" /></RouterLink>
       </template>
     </DhPageHeader>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</div>
 
-    <DhDrawer :open="sequenceOpen && canConfigureIdtra" title="Configuración de consecutivo IDTRA" size="lg" @close="sequenceOpen = false">
+    <DhDrawer :open="sequenceOpen && canConfigureIdtra" title="Configuración de consecutivos" size="lg" @close="sequenceOpen = false">
       <div class="space-y-4">
+        <DhSelect label="Tipo de consecutivo" :model-value="sequenceKind" :options="[{ value: 'IDTRA', label: 'IDTRA' }, { value: 'GCF', label: 'GCF anual' }]" :disabled="sequenceBusy" @update:model-value="selectSequence" />
+        <div v-if="sequenceKind === 'GCF'" class="flex items-end gap-2">
+          <DhInput v-model="gcfYear" type="number" label="Año" :min="1" :max="9999" :disabled="sequenceBusy" />
+          <DhButton variant="secondary" label="Consultar año" :disabled="!/^\d{4}$/.test(gcfYear)" :loading="sequenceBusy" @click="openSequence" />
+        </div>
         <DhCard padding="sm" title="Migración y continuidad">
-          <p class="text-sm text-[var(--dh-text-muted)]">El número ingresado corresponde al siguiente IDTRA nuevo. Los expedientes históricos conservan su identificador original. Nunca se reutilizan números emitidos ni se disminuye el consecutivo.</p>
+          <p class="text-sm text-[var(--dh-text-muted)]">El número ingresado corresponde a la siguiente referencia nueva. Los expedientes históricos conservan su identificador original. Nunca se reutilizan números emitidos ni se disminuye el consecutivo.</p>
           <div v-if="sequenceCurrent !== null" class="mt-3 space-y-1">
             <p class="text-xs text-[var(--dh-text-muted)]">Siguiente número confirmado</p>
-            <p class="text-xl font-bold tabular-nums">IDTRA{{ sequenceCurrent }}</p>
+            <p class="text-xl font-bold tabular-nums">{{ displaySequence(sequenceCurrent) }}</p>
           </div>
         </DhCard>
-        <DhInput v-model="sequenceNext" type="number" label="Primer número / siguiente IDTRA" :min="sequenceCurrent || 1" :max="999999999999" :step="1" :disabled="sequenceBusy || sequenceCurrent === null" />
+        <DhInput v-model="sequenceNext" type="number" :label="'Próximo consecutivo ' + sequenceLabel" :min="sequenceCurrent || 1" :max="999999999999" :step="1" :disabled="sequenceBusy || sequenceCurrent === null" />
         <DhTextarea v-model="sequenceReason" label="Motivo del cambio" placeholder="Ej. nueva fecha de corte de migración" :disabled="sequenceBusy" />
-        <p v-if="validSequence" class="text-sm text-[var(--dh-text-muted)]">Los próximos números serán IDTRA{{ Number(sequenceNext) }} e IDTRA{{ Number(sequenceNext) + 1 }} si no hay otra asignación concurrente.</p>
+        <p v-if="validSequence" class="text-sm text-[var(--dh-text-muted)]">La próxima referencia prevista es {{ displaySequence(Number(sequenceNext)) }}.</p>
         <p v-if="sequenceError" role="alert" class="text-sm text-red-500">{{ sequenceError }}</p>
         <DhBadge v-if="sequenceSuccess" variant="success">{{ sequenceSuccess }}</DhBadge>
         <DhButton variant="secondary" label="Consultar valor actual" :loading="sequenceBusy" @click="openSequence" />
       </div>
       <template #footer>
         <DhButton variant="secondary" label="Cerrar" @click="sequenceOpen = false" />
-        <DhButton label="Guardar próximo IDTRA" :disabled="!validSequence" :loading="sequenceBusy" @click="saveSequence" />
+        <DhButton :label="'Guardar próximo ' + sequenceLabel" :disabled="!validSequence" :loading="sequenceBusy" @click="saveSequence" />
       </template>
     </DhDrawer>
 

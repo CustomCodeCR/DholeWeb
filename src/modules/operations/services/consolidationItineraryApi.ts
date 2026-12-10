@@ -2,10 +2,10 @@ import { fetchClient } from '@/core/api/fetchConfig'
 
 export type ScheduleRow = {
   id: string; name: string; modality: string; origin: string | null; destination: string | null
-  cutoff: string | null; etd: string | null; version: number; source: 'PRICING' | 'OPERATIONS'
+  cutoff: string | null; etd: string | null; version: number; source: 'PRICING' | 'OPERATIONS'; gcfMaster?: string | null
 }
 export type SchedulePage = { items: ScheduleRow[]; total: number; page: number; pageSize: number; canManage: boolean }
-export type LinkedCase = { caseId: string; idtra: string; destinationCountryCode: string | null; modalityCode: string; status: string }
+export type LinkedCase = { caseId: string; idtra: string; destinationCountryCode: string | null; modalityCode: string; status: string; gcf?: string | null; gcfMasterCountry?: string | null }
 export type LinkedCasesPage = {
   countries: { countryCode: string | null; count: number }[]
   groups: { countryCode: string; cases: LinkedCase[] }[]

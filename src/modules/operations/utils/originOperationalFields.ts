@@ -65,7 +65,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('cutoffSiAt', 'Cutoff documental (fecha, hora y zona)'), f('airCargoCutoffAt', 'Cutoff de carga (fecha, hora y zona)'),
       f('terminalDeliveredAt', 'Entrega a terminal (fecha, hora y zona)'), f('airTerminalAccepted', 'Carga aceptada por terminal', 'flag'),
     ] },
-    { title: 'Guías aéreas', fields: [f('hawb', 'Número HAWB'), f('mawb', 'Número MAWB')] },
+    { title: 'Guías aéreas', fields: [f('hawb', 'Número HAWB'), f('mawb', 'Número MAWB'), ...(gcf ? [f('gcf', 'GCF')] : [])] },
   ]
   if (mode === 'FTL') return [
     { title: 'Preparación y reserva terrestre', fields: [
@@ -77,7 +77,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date'), f('actualLoadingDate', 'Fecha real de cargue', 'date'),
     ] },
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking')] },
-    { title: 'Referencias documentales terrestres', fields: [f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('cartaPorteReference', 'Referencia carta porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
+    { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('cartaPorteReference', 'Referencia carta porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
   ]
   if (mode === 'LTL') return [
     { title: 'Preparación y reserva terrestre', fields: [
@@ -103,7 +103,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('consolidationCutoffDate', 'Fecha de cierre de consolidado', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
     ] },
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking (opcional)'), f('roadBorderNotes', 'Incidencias de gestión fronteriza (opcional)')] },
-    { title: 'Referencias documentales terrestres', fields: [f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('cartaPorteReference', 'Referencia carta de porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
+    { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('cartaPorteReference', 'Referencia carta de porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
   ]
   if (mode === 'LCL') return [
     { title: 'Preparación LCL', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date')] },

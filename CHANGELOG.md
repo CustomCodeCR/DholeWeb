@@ -1,3 +1,7 @@
+## [3.31.0] - 2026-12-10 (candidate)
+
+- MINOR DH-20261210-GCF-3310: selector explícito manual/automático, configuración anual junto al IDTRA y referencias master/país/hijo mediante componentes DH existentes. CI final y staging pendientes.
+
 ## [3.30.2] - 2026-12-10
 
 - PATCH DH-20261210-ITINERARY-SELECTION-3302: Aperturas y Coordinación Origen seleccionan el consolidado LCL/LTL desde Itinerarios, por identidad; sincronización de referencia/ETD/corte y conservación de datos históricos. CI/staging pendientes.
