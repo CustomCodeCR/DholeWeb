@@ -267,6 +267,38 @@ export default defineConfig({
     // Final post-386/387/389 cost reconciliation, before Vue compilation.
     pricingWizardBundleOnlyFinal(),
     pricingP7Reconcile391(),
+    // Assert the actual transformed P3 template, not only the original SFC.
+    {
+      name: 'dhole-pricing-incoterm-route-integrity',
+      enforce: 'pre',
+      transform(source, id) {
+        if (id.includes('?') || !id.replaceAll('\\\\', '/').endsWith('/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')) return null
+        const start = source.indexOf('<div v-else-if="step === 3"')
+        const end = source.indexOf('<div v-else-if="step === 4"', start)
+        const panel = source.indexOf('data-incoterm-route-panel', start)
+        if (start < 0 || end < 0 || panel < start || panel >= end
+          || !source.includes('data-incoterm-route="ready"') || !source.includes('const incotermRoute = computed(')) {
+          throw new Error('Pricing P3 lost its Incoterm route after source transforms')
+        }
+        // Only the dedicated browser-smoke build gets this fixture seam.
+        if (process.env.DHOLE_PRICING_RUNTIME_SMOKE !== '1') return null
+        const hook = `
+defineExpose({
+  async exerciseIncotermRoute(term: string, mode: Modality, shipment: string, direction: RateOperationType) {
+    form.modality = mode
+    form.shipmentMode = shipment
+    await nextTickForPoe()
+    catalogs.incoterms = [{ id: 'smoke-' + term, code: term, value: term, label: term } as CatalogItemSelectDto]
+    form.incotermId = 'smoke-' + term
+    pricingQuoteOperationOverride.value = direction
+    step.value = 3
+    await nextTickForPoe()
+  },
+})
+`
+        return { code: source.replace('</script>', hook + '</script>'), map: null }
+      },
+    },
     vue(),
     tailwindcss(),
   ],
