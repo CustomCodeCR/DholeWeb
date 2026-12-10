@@ -1973,10 +1973,14 @@ async function uploadCaseDocuments() {
       if (documents.caseId === id) protectedDocuments.value = documents
     }
     if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = '' }
-  } catch {
-    if (current()) documentUploadError.value = documentUploadPending.value
+  } catch (cause) {
+    const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
+    const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
+    const diagnostic = [httpStatus, errorCode].filter(Boolean).join(' · ')
+    if (current()) documentUploadError.value = (documentUploadPending.value
       ? 'El archivo ya se cargó. Reintente registrar su asociación sin volver a subirlo.'
-      : 'No se pudo completar la carga. Revise el expediente documental antes de reintentar.'
+      : 'No se pudo completar la carga. Revise el expediente documental antes de reintentar.')
+      + (diagnostic ? ' (' + diagnostic + ')' : '')
   } finally {
     if (current()) documentUploadBusy.value = false
   }
