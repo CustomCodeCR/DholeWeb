@@ -38,6 +38,7 @@
             if (!wizard?.exerciseIncotermRoute) throw new Error('Missing actual P3 browser fixture hook')
             for (const [term, mode, shipment, direction, party, color] of [
               ['EXW','Maritime','FCL','Import','buyer','bg-red-500'],
+              ['EXW','Maritime','Fcl','Export','seller','bg-blue-500'],
               ['FOB','Maritime','FCL','Export','seller','bg-blue-500'],
               ['CIP','Air','AIR','Import','buyer','bg-red-500'],
               ['DAP','Land','FTL','Export','seller','bg-blue-500'],
@@ -51,6 +52,8 @@
               const chart = document.querySelector('[data-incoterm-route="ready"]')
               if (!chart || chart.dataset.term !== term || chart.dataset.operation !== direction || chart.getBoundingClientRect().height < 40)
                 throw new Error('P3 Incoterm chart not visible: ' + JSON.stringify({term, direction, state, chart: chart ? {term: chart.dataset.term, operation: chart.dataset.operation, height: chart.getBoundingClientRect().height} : null, panel: document.querySelector('[data-incoterm-route-panel]')?.textContent?.slice(0, 200), page: document.querySelector('.crystal-panel')?.textContent?.slice(0, 3500), selector: document.querySelector('[data-required-field="incotermId"]')?.outerHTML?.slice(0, 800), chartText: document.body.textContent.includes('Alcance del Incoterm')}))
+              if (chart.parentElement.textContent.includes('Los seis bloques') || chart.parentElement.textContent.includes('Requisito de') || chart.parentElement.textContent.includes('Seleccione un Incoterm compatible'))
+                throw new Error('Redundant Incoterm instructions remain visible')
               const svg = chart.querySelector('svg[data-incoterm-route-svg]')
               const line = svg?.querySelector('line[data-party="' + party + '"]')
               const dimmed = svg?.querySelector('line[data-party="' + (party === 'seller' ? 'buyer' : 'seller') + '"]')
