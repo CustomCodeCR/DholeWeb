@@ -41,3 +41,18 @@ test('changing P3 weight updates the single physical line, including quantity an
   assert.equal(specialMaritimeUnitWeightForTotal(0, 1), 0)
   assert.throws(() => specialMaritimeUnitWeightForTotal(100, 0), RangeError)
 })
+
+import { patchSpecialMaritimePrimaryWeightInput } from '../build/pricingSpecialMaritimeEquipment.ts'
+
+test('primary P3 weight input patch accepts quoted arrow handlers and preserves other inputs', () => {
+  const tag = '<DhInput :model-value="fclUnitWeight(form.equipmentId, 0)" type="number" min="0" step="1" label="Peso (kg) *" @update:model-value="(value) => setFclUnitWeight(form.equipmentId, 0, Number(value))" />'
+  const other = tag.replaceAll('form.equipmentId', 'row.containerTypeId')
+  const patched = patchSpecialMaritimePrimaryWeightInput(tag + '\n' + other)
+  assert.ok(patched.includes(':disabled="specialMaritimeMode && consolidatedCargoLines.length !== 1"'))
+  assert.ok(patched.includes('Peso total (editar líneas en pantalla 4)'))
+  assert.ok(patched.endsWith(other))
+  assert.ok(patched.includes('@update:model-value="(value) => setFclUnitWeight(form.equipmentId, 0, Number(value))"'))
+  const disabled = patchSpecialMaritimePrimaryWeightInput(tag.replace('<DhInput', '<DhInput :disabled="viewOnly"'))
+  assert.ok(disabled.includes(':disabled="(viewOnly) || (specialMaritimeMode && consolidatedCargoLines.length !== 1)"'))
+  assert.throws(() => patchSpecialMaritimePrimaryWeightInput(other), /missing/)
+})

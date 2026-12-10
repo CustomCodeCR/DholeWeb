@@ -14,6 +14,25 @@ export function patchSpecialMaritimeCargoTitle(panel: string): string {
   return panel.replace(anchor, 'Medidas de la carga {{ specialMaritimeMode ? displayValue(selectedEquipment) : (' + expression + ') }}')
 }
 
+// Vue handlers contain => inside quoted attributes; do not stop at that >.
+export function patchSpecialMaritimePrimaryWeightInput(source: string): string {
+  let matches = 0
+  const code = source.replace(/<DhInput\b(?:[^"'<>]|"[^"]*"|'[^']*')*\/>/g, tag => {
+    if (!/:model-value="fclUnitWeight\(\s*form\.equipmentId,\s*0\s*\)"/.test(tag)) return tag
+    if (!tag.includes('setFclUnitWeight(form.equipmentId, 0,')) return tag
+    matches++
+    const guard = 'specialMaritimeMode && consolidatedCargoLines.length !== 1'
+    const existing = /:disabled="([^"]*)"/
+    let updated = existing.test(tag)
+      ? tag.replace(existing, (_, expression) => ':disabled="(' + expression + ') || (' + guard + ')"')
+      : tag.replace('<DhInput', '<DhInput :disabled="' + guard + '"')
+    updated = updated.replace(/label="Peso \(kg\) \*"/, ':label="specialMaritimeMode ? (consolidatedCargoLines.length === 1 ? \'Peso total (kg)\' : \'Peso total (editar líneas en pantalla 4)\') : \'Peso (kg) *\'"')
+    return updated
+  })
+  if (!matches) throw new Error('[special maritime] primary weight input missing')
+  return code
+}
+
 // Apply after the legacy pricing transforms; never change existing FCL/LCL rules globally.
 export function patchSpecialMaritimeWizard(source: string): string {
   let code = source
@@ -39,10 +58,7 @@ export function patchSpecialMaritimeWizard(source: string): string {
   one('function setFclUnitWeight(typeId: string, index: number, rawValue: number) {', 'function setFclUnitWeight(typeId: string, index: number, rawValue: number) {\n  if (specialMaritimeMode.value && typeId === form.equipmentId) {\n    if (index !== 0 || consolidatedCargoLines.value.length !== 1) return\n    const line = consolidatedCargoLines.value[0]!\n    line.weightKg = specialMaritimeUnitWeightForTotal(rawValue, cargoLineQuantity(line))\n    syncConsolidatedCargoForm()\n    return\n  }')
   one('    const weights = mode === \'Fcl\'\n', '    if (specialMaritimeMode.value) return\n    const weights = mode === \'Fcl\'\n')
   // Scope the editable aggregate to the P3 maritime primary equipment control.
-  const primaryWeight = /<DhInput\s+:model-value="fclUnitWeight\(form\.equipmentId, 0\)"[^>]*@update:model-value="\(value\) => setFclUnitWeight\(form\.equipmentId, 0, Number\(value\)\)"[^>]*\/>/g
-  const primaryWeightMatches = [...code.matchAll(primaryWeight)]
-  if (!primaryWeightMatches.length) throw new Error('[special maritime] primary weight input missing')
-  code = code.replace(primaryWeight, tag => tag.replace('<DhInput', '<DhInput :disabled="specialMaritimeMode && consolidatedCargoLines.length !== 1"').replace('label="Peso (kg) *"', ':label="specialMaritimeMode ? (consolidatedCargoLines.length === 1 ? \'Peso total (kg)\' : \'Peso total (editar líneas en pantalla 4)\') : \'Peso (kg) *\'"'))
+  code = patchSpecialMaritimePrimaryWeightInput(code)
   // The summary in P4 is calculated from the rows, not independently editable.
   code = code.replace(/<DhInput\b[^>]*v-model\.number="form\.cargo(?:WeightKg|Packages)"[^>]*\/>/g, tag => {
     if (!tag.includes('v-if="!consolidatedCargoMode"')) return tag
