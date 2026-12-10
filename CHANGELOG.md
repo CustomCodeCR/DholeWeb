@@ -1,3 +1,7 @@
+## [3.35.7] - 2026-12-10
+
+- PATCH: hide POD and port handling for Air/Land seller handoffs, normalize modification payloads, recover service labels from requested catalog IDs and support legacy name-only service selection.
+
 ## [3.35.6] - 2026-12-10 (master candidate)
 
 - Promoción selectiva de RoRo y Break Bulk (#1558, #1560–#1565): selector DH, dimensiones y CBM físicos, base de flete explícita, sincronización de peso y recuperación del snapshot de Sales. Pruebas existentes conservadas. CI y validación funcional pendientes.

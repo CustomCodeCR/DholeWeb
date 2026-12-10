@@ -60,6 +60,7 @@ interface PricingModificationWorkItem {
   kind?: string
   payload?: {
     form?: Record<string, unknown>
+    requestContext?: Record<string, unknown>
     pickupLocations?: RatePickupLocationDto[]
     supportDocuments?: SupportDocument[]
     sellerContext?: Record<string, unknown> & { portHandlingMode?: string | null }
@@ -195,6 +196,12 @@ async function hydrateSellerModificationSource() {
     sellerModificationSource.value = source
     // Seller receives ONLY the four commercial screens, never Pricing's cost/sale amounts.
     Object.assign(form, source.form)
+    if (['Air', 'Land'].includes(form.modality)) form.podId = ''
+    if (!Array.isArray(source.form.serviceIds)) {
+      const names = source.names?.serviceNames
+      if (Array.isArray(names)) form.serviceIds = catalogs.services.filter(service => names.some(name =>
+        typeof name === 'string' && normalizeCatalogValue(name) === normalizeCatalogValue(displayValue(service)))).map(service => service.id)
+    }
     // Hydrate exactly as the existing "Editar mi solicitud" flow, including
     // priority, pickup locations, attached files and requested cargo context.
     if (source.priority && ['Green', 'Yellow', 'Red'].includes(source.priority))
@@ -284,6 +291,8 @@ async function submitSellerModification() {
     // Effective services include insurance implied by a positive declared cargo value.
     // Persist the ID, not just the display label, so Pricing can reconcile the charge.
     requestedForm.serviceIds = effectiveServices.value.map(service => service.id)
+    const withoutPod = ['Air', 'Land'].includes(form.modality)
+    if (withoutPod) requestedForm.podId = ''
     for (const key of ['modality', 'shipmentMode', 'equipmentId', 'validTo']) {
       if (!modificationComparable(requestedForm[key]) && modificationComparable(source.form[key]))
         requestedForm[key] = source.form[key]
@@ -298,7 +307,7 @@ async function submitSellerModification() {
         supportDocuments: supportDocuments.value,
         sellerContext: {
           cargoReadyDate: form.loadDate,
-          portHandlingMode: sellerPortHandlingMode.value || null,
+          portHandlingMode: withoutPod ? null : sellerPortHandlingMode.value || null,
           // The same payload as a normal seller request: preserve each package,
           // normalized kilogram weights, saved input dimensions and stackability.
           consolidatedCargoLines: consolidatedCargoMode.value
@@ -315,7 +324,7 @@ async function submitSellerModification() {
         requestContext: {
           originName: displayValue(selectedOrigin.value),
           destinationName: displayValue(selectedDestination.value),
-          podName: displayValue(selectedPod.value),
+          podName: withoutPod ? '' : displayValue(selectedPod.value),
           equipmentName: displayValue(selectedEquipment.value),
           incotermName: displayValue(selectedIncoterm.value),
           serviceNames: effectiveServices.value.map(s => displayValue(s)),
@@ -423,6 +432,13 @@ async function applyPricingModification() {
   if (typeof proposal.equipmentId === 'string' && proposal.equipmentId.trim())
     form.equipmentId = proposal.equipmentId
   const workPayload = pricingModificationWorkItem.value?.payload
+  // Respect explicit service selections, including an empty selection. Recover legacy name-only requests by catalog identity.
+  if (!Array.isArray(proposal.serviceIds)) {
+    const names = workPayload?.requestContext?.serviceNames
+    if (Array.isArray(names)) form.serviceIds = catalogs.services.filter(service => names.some(name =>
+      typeof name === 'string' && normalizeCatalogValue(name) === normalizeCatalogValue(displayValue(service)))).map(service => service.id)
+  }
+  if (['Air', 'Land'].includes(form.modality)) form.podId = ''
   if (Array.isArray(workPayload?.pickupLocations))
     pickupLocations.value = workPayload.pickupLocations.map(pickup => ({ ...pickup }))
   if (Array.isArray(workPayload?.supportDocuments))
@@ -432,6 +448,7 @@ async function applyPricingModification() {
   if (['LCL', 'LTL'].includes(String(proposal.shipmentMode ?? '').toUpperCase()))
     restoreSellerConsolidatedCargo(proposal, workPayload?.sellerContext)
   await nextTick()
+  if (['Air', 'Land'].includes(form.modality)) form.podId = ''
   // Historical seller requests may contain cargoValue and the insurance label but
   // omit the service ID. Use the same effective service catalog as a new request.
   if (number(form.cargoValue) > 0 && cargoInsuranceService.value

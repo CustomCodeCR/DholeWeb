@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { resolveRequestFclAllocation } from '@/modules/pricing/utils/requestEquipmentLabel'
 import {
   ArrowRight, Box, CalendarDays, ChevronDown, ClipboardList, Download,
@@ -66,6 +67,8 @@ const modality = computed(() => {
   if (value === 'Air') return 'Aéreo'
   return value
 })
+
+const hasMaritimePod = computed(() => !props.isLand && !['air', 'airconsol', 'aéreo', 'land', 'terrestre'].includes(String(raw('modality') ?? '').trim().toLowerCase()))
 
 const clientType = computed(() => {
   // Respetar la clasificación elegida al solicitar la tarifa, sin asumir
@@ -256,9 +259,31 @@ const cargoCondition = computed(() => {
   const conditions = [...new Set(pickups)]
   return conditions.length ? conditions.join(' / ') : format(raw('cargoCondition')) || 'No indicada'
 })
+const requestedServiceIds = computed(() => {
+  const ids = props.snapshot.form.serviceIds ?? props.snapshot.context.serviceIds
+  return Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && Boolean(id.trim())))] : []
+})
+const catalogServiceNames = ref<string[]>([])
+let serviceGeneration = 0
+watch(requestedServiceIds, async ids => {
+  const generation = ++serviceGeneration
+  catalogServiceNames.value = []
+  if (!ids.length) return
+  try {
+    const items = await CatalogItemsService.select({ catalogGroupSlug: 'pricing-services' })
+    if (generation !== serviceGeneration) return
+    catalogServiceNames.value = ids.flatMap(id => {
+      const item = items.find(entry => entry.id.toLowerCase() === id.toLowerCase())
+      return item ? [item.label || item.value || item.code || ''].filter(Boolean) : []
+    })
+  } catch { /* Keep the submitted names when the catalog is unavailable. */ }
+}, { immediate: true })
 const serviceList = computed(() => {
-  const names = props.serviceLabels.split(',').map((v) => v.trim()).filter(Boolean)
-  return names.length ? names : []
+  const names = props.serviceLabels.split(',').map(v => v.trim()).filter(v => v && v !== 'No indicado')
+  const contextNames = raw('serviceNames')
+  const submitted = Array.isArray(contextNames) ? contextNames.filter((v): v is string => typeof v === 'string' && Boolean(v.trim())) : []
+  return [...new Set(catalogServiceNames.value.length === requestedServiceIds.value.length && requestedServiceIds.value.length
+    ? catalogServiceNames.value : [...names, ...submitted, ...catalogServiceNames.value])]
 })
 function inlandLocation(kind: 'pickup' | 'delivery') {
   const enabled = serviceList.value.some(name => kind === 'pickup'
@@ -425,7 +450,7 @@ function fileKind(fileName: string): string {
             <div class="min-w-0 flex-1"><div class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">{{ isLand ? 'Origen' : 'Origen · POL' }}</div><p class="flex items-start gap-1 text-sm font-black"><MapPin class="mt-0.5 h-4 w-4 shrink-0 text-[var(--dh-primary)]" /><span>{{ fromName }}</span></p></div>
             <ArrowRight class="h-4 w-4 shrink-0 text-[var(--dh-primary)]" />
             <div class="min-w-0 flex-1"><div class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">{{ isLand ? 'Destino' : 'Entrada · POE' }}</div><p class="flex items-start gap-1 text-sm font-black"><MapPin class="mt-0.5 h-4 w-4 shrink-0 text-[var(--dh-primary)]" /><span>{{ toName }}</span></p></div>
-            <template v-if="!isLand && finalDestinationName !== 'No indicado'"><ArrowRight class="h-4 w-4 shrink-0 self-center text-[var(--dh-primary)]" /><div class="min-w-0 flex-1"><div class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Destino final · POD</div><p class="flex items-start gap-1 text-sm font-black"><MapPin class="mt-0.5 h-4 w-4 shrink-0 text-[var(--dh-primary)]" /><span>{{ finalDestinationName }}</span></p></div></template>
+            <template v-if="hasMaritimePod && finalDestinationName !== 'No indicado'"><ArrowRight class="h-4 w-4 shrink-0 self-center text-[var(--dh-primary)]" /><div class="min-w-0 flex-1"><div class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Destino final · POD</div><p class="flex items-start gap-1 text-sm font-black"><MapPin class="mt-0.5 h-4 w-4 shrink-0 text-[var(--dh-primary)]" /><span>{{ finalDestinationName }}</span></p></div></template>
           </div>
           <dl class="grid gap-3 px-4 pb-4 text-sm sm:grid-cols-2">
             <div><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Incoterm</dt><dd class="font-bold">{{ incotermLabel || label('incotermCode') }}</dd></div>
@@ -436,8 +461,8 @@ function fileKind(fileName: string): string {
             <div v-if="inlandPickup && !inlandPickups.length"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Transporte de recolección · Ubicación</dt><dd class="break-words font-semibold">{{ inlandPickup.address }}<span v-if="inlandPickup.coordinates" class="mt-1 block text-xs text-[var(--dh-text-muted)]">{{ inlandPickup.coordinates }}</span></dd></div>
             <div v-if="inlandDelivery && !inlandDeliveries.length"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Transporte de entrega · Ubicación</dt><dd class="break-words font-semibold">{{ inlandDelivery.address }}<span v-if="inlandDelivery.coordinates" class="mt-1 block text-xs text-[var(--dh-text-muted)]">{{ inlandDelivery.coordinates }}</span></dd></div>
             <div><dt class="mb-1 flex items-center gap-1 text-xs font-semibold text-[var(--dh-text-muted)]"><Warehouse class="h-3.5 w-3.5" /> Almacén / WHS</dt><dd class="font-semibold">{{ firstProvided(label('warehouseName'), label('warehouseLabel')) }}</dd></div>
-            <div v-if="!isLand"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Destino final (POD)</dt><dd class="font-semibold">{{ firstProvided(snapshot.podName, podLabel) }}</dd></div>
-            <div v-if="!isLand"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Muellaje</dt><dd class="font-semibold">{{ portHandling || 'No indicado' }}</dd></div>
+            <div v-if="hasMaritimePod"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Destino final (POD)</dt><dd class="font-semibold">{{ firstProvided(snapshot.podName, podLabel) }}</dd></div>
+            <div v-if="hasMaritimePod"><dt class="mb-1 text-xs font-semibold text-[var(--dh-text-muted)]">Muellaje</dt><dd class="font-semibold">{{ portHandling || 'No indicado' }}</dd></div>
           </dl>
         </section>
 
