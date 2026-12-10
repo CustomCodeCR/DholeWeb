@@ -75,7 +75,7 @@ import { resolveCostPricing } from '@/modules/pricing/utils/pricingCostRules'
 import { resolvePersistedCargoWeightKg } from '@/modules/pricing/utils/pricingPersistedCargoWeight'
 import { resolvePickupChargeBasis, pickupUsesFlatQuantity } from '@/modules/pricing/utils/pricingPickupChargeBasis'
 import { shouldIncludePricedLine } from '@/modules/pricing/utils/pricingLineInclusion'
-import { incotermClientSections, incotermRouteVisualization, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
+import { incotermClientSections, incotermRouteNodeActive, incotermRouteVisualization, incotermSectionApplicability, isMaritimeOnlyIncoterm, normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPerspective'
 import { costRelationMatches, costLegacyPortMatches } from '@/modules/pricing/utils/pricingCostMultiRelations'
 import { reconcileActiveCostCatalog } from '@/modules/pricing/utils/pricingScreenSevenCostRecovery'
 import { captureInlandRows, restoreInlandRows, type InlandRowMemory } from '@/modules/pricing/utils/pricingInlandDraftMemory'
@@ -8103,7 +8103,7 @@ onMounted(async () => {
                 <div class="overflow-x-auto pb-2" tabindex="0" aria-label="Recorrido logístico; deslice para ver todos los puntos">
                   <div class="min-w-[720px] py-2">
                     <div class="flex items-center">
-                      <div v-for="node in incotermRoute.nodes" :key="node.key" :data-route-node="node.key" class="flex flex-1 justify-center text-[var(--dh-text)]" aria-hidden="true">
+                      <div v-for="(node, index) in incotermRoute.nodes" :key="node.key" :data-route-node="node.key" :data-route-active="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType)" class="flex flex-1 justify-center transition-colors" :class="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? 'text-[var(--dh-primary)]' : 'text-[var(--dh-text-soft)] opacity-50'" :style="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? { filter: 'drop-shadow(0 0 4px color-mix(in srgb, var(--dh-primary) 55%, transparent))' } : undefined" aria-hidden="true">
                         <Factory v-if="node.icon === 'factory'" class="h-8 w-8" />
                         <Package v-else-if="node.icon === 'package'" class="h-8 w-8" />
                         <Warehouse v-else-if="node.icon === 'warehouse'" class="h-8 w-8" />
@@ -8122,10 +8122,11 @@ onMounted(async () => {
                         y1="21" y2="21" stroke-width="9" stroke-linecap="butt"
                         :data-party="index < incotermRoute.costIndex ? 'seller' : 'buyer'"
                         :stroke="index < incotermRoute.costIndex ? 'var(--color-blue-500, #3b82f6)' : 'var(--color-red-500, #ef4444)'"
-                        :stroke-opacity="index < incotermRoute.costIndex ? (operationType === 'Import' ? 0.35 : 1) : (operationType === 'Export' ? 0.35 : 1)" />
+                        :stroke-opacity="index < incotermRoute.costIndex ? (operationType === 'Import' ? 0.48 : 1) : (operationType === 'Export' ? 0.48 : 1)"
+                        :style="(operationType === 'Import' && index >= incotermRoute.costIndex) || (operationType === 'Export' && index < incotermRoute.costIndex) ? { filter: index < incotermRoute.costIndex ? 'drop-shadow(0 0 4px var(--color-blue-500, #3b82f6))' : 'drop-shadow(0 0 4px var(--color-red-500, #ef4444))' } : undefined" />
                       <circle v-for="(node, index) in incotermRoute.nodes" :key="node.key"
                         :cx="1000 * (index + 0.5) / incotermRoute.nodes.length" cy="21" r="5"
-                        fill="var(--dh-card-solid)" stroke="var(--dh-text-soft)" stroke-width="1.5" />
+                        fill="var(--dh-card-solid)" :stroke="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? 'var(--dh-primary)' : 'var(--dh-text-soft)'" :stroke-opacity="incotermRouteNodeActive(index, incotermRoute.costIndex, operationType) ? 1 : 0.55" stroke-width="1.5" />
                       <g data-risk-marker :transform="'translate(' + (1000 * (incotermRoute.riskIndex + 0.5) / incotermRoute.nodes.length) + ' 21)'">
                         <circle r="12" fill="var(--color-amber-400, #fbbf24)" stroke="var(--dh-card-solid)" stroke-width="2" />
                         <text x="0" y="5" text-anchor="middle" font-size="15" font-weight="800" fill="#18181b">!</text>

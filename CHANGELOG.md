@@ -1,3 +1,7 @@
+## [3.36.5] - 2026-12-10 (candidate)
+
+- PATCH: emphasize applicable Incoterm route icons using DH primary color; soften other-party icons and lines, add active route glow and browser regression coverage. No business or realtime changes.
+
 ## [3.36.4] - 2026-12-10 (candidate)
 
 - PATCH: canonical Incoterm route and concise visual panel; preserve CRC agency changes. CI and authenticated staging pending.

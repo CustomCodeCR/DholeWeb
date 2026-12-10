@@ -40,6 +40,8 @@
               ['EXW','Maritime','FCL','Import','buyer','bg-red-500'],
               ['EXW','Maritime','Fcl','Export','seller','bg-blue-500'],
               ['FOB','Maritime','FCL','Export','seller','bg-blue-500'],
+              ['FCA','Land','FTL','Import','buyer','bg-red-500'],
+              ['FCA','Land','FTL','Export','seller','bg-blue-500'],
               ['CIP','Air','AIR','Import','buyer','bg-red-500'],
               ['DAP','Land','FTL','Export','seller','bg-blue-500'],
             ]) {
@@ -64,6 +66,17 @@
                 || getComputedStyle(line).stroke === getComputedStyle(dimmed).stroke
                 || !svg.querySelector('[data-risk-marker]') || !freightIcon)
                 throw new Error('Actual SVG line, risk marker or modality icon missing: ' + term)
+              const activeNodes = [...chart.querySelectorAll('[data-route-active="true"]')]
+              const inactiveNodes = [...chart.querySelectorAll('[data-route-active="false"]')]
+              if (!activeNodes.length || !inactiveNodes.length || activeNodes.some(node => Number(getComputedStyle(node).opacity) !== 1 || getComputedStyle(node).filter === 'none') || inactiveNodes.some(node => Number(getComputedStyle(node).opacity) !== 0.5 || getComputedStyle(node).filter !== 'none') || getComputedStyle(line).filter === 'none' || getComputedStyle(dimmed).filter !== 'none')
+                throw new Error('Incorrect Incoterm node emphasis: ' + term + '/' + direction)
+              const expectedPrimary = getComputedStyle(chart.querySelector('[data-route-active="true"]')).color
+              const probe = document.createElement('span')
+              probe.style.color = 'var(--dh-primary)'
+              chart.append(probe)
+              const primary = getComputedStyle(probe).color
+              probe.remove()
+              if (expectedPrimary !== primary) throw new Error('Active icons do not follow DH primary')
               document.documentElement.classList.toggle('dark')
               await new Promise(resolve => requestAnimationFrame(resolve))
               if (svg.getBoundingClientRect().height < 30 || getComputedStyle(line).stroke === 'none')
