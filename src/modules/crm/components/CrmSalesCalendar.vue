@@ -102,6 +102,7 @@ onUnmounted(() => {
 })
 const selected = ref(new Date())
 const creationOpen = ref(false)
+const inlineLogCreation = computed(() => props.view === 'log' && scopedRecord.value && can('crm.activity.create'))
 const active = ref<CalendarEvent | null>(null)
 const detailInviteeIds = ref<string[]>([])
 const detailInviteesBusy = ref(false)
@@ -1060,6 +1061,7 @@ async function create() {
     calendarDraft.commit()
     pendingDocumentRecord.value = null
     creationOpen.value = false
+    if (inlineLogCreation.value) openCreation()
     selected.value = requiresSchedule ? start : new Date()
     notice.value = !requiresSchedule
       ? 'Gestión registrada en bitácora, sin cita ni avisos para la gestión.' +
@@ -1169,6 +1171,11 @@ function openEvent(item: CalendarEvent) {
   active.value = item; moveAt.value = localInput(item.at)
   error.value = ''; notice.value = ''
 }
+// Account and prospect log tabs share the same editor, but start directly in the page.
+watch(inlineLogCreation, enabled => {
+  if (enabled) openCreation()
+  else if (props.view === 'log' && scopedRecord.value) creationOpen.value = false
+}, { immediate: true })
 </script>
 
 <template>
@@ -1397,149 +1404,21 @@ function openEvent(item: CalendarEvent) {
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="calendar-btn" :disabled="pending" @click="load"><RefreshCw class="h-4 w-4" /> Actualizar</button>
-          <button v-if="can('crm.activity.create')" type="button" class="calendar-btn calendar-primary" @click="openCreation()">
+          <button v-if="can('crm.activity.create') && !inlineLogCreation" type="button" class="calendar-btn calendar-primary" @click="openCreation()">
             <Plus class="h-4 w-4" /> Registrar gestión
           </button>
         </div>
       </div>
-      <div class="grid gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 sm:grid-cols-2 xl:grid-cols-4">
-        <label class="calendar-label">Desde
-          <input v-model="logFrom" type="date" class="calendar-input" aria-label="Bitácora desde" />
-        </label>
-        <label class="calendar-label">Hasta
-          <input v-model="logTo" type="date" class="calendar-input" aria-label="Bitácora hasta" />
-        </label>
-        <label class="calendar-label">Tipo de gestión
-          <select v-model="logType" class="calendar-input">
-            <option value="">Todos los tipos</option>
-            <option v-for="item in bitacoraTypeChoices" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <label class="calendar-label">Responsable
-          <select v-model="ownerFilter" class="calendar-input" :disabled="!canSeeAllLogOwners">
-            <option value="">{{ canSeeAllLogOwners ? 'Todos los responsables' : 'Mis registros' }}</option>
-            <option v-for="ownerId in ownerChoices" :key="ownerId" :value="ownerId">
-              {{ calendarDirectory.find(x => x.id === ownerId)?.displayName || calendarLabels.owners[ownerId] || ownerId }}
-            </option>
-          </select>
-        </label>
-      </div>
-      <div v-if="!scopedRecord" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
-        <div class="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-          <label class="calendar-label">Buscar cliente o prospecto
-            <input v-model="logClientQuery" type="search" class="calendar-input"
-              placeholder="Nombre del cliente o prospecto…" @keyup.enter.prevent="searchLogClients" />
-          </label>
-          <button type="button" class="calendar-btn" :disabled="logClientLoading" @click="searchLogClients">
-            {{ logClientLoading ? 'Buscando…' : 'Buscar clientes' }}
-          </button>
-          <label class="calendar-label">Filtrar notas por cliente
-            <select v-model="logClientSelection" class="calendar-input">
-              <option value="">Todos los clientes y prospectos</option>
-              <option v-for="item in logClientOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
-          </label>
-        </div>
-        <p v-if="logClientError" class="mt-2 text-xs text-[var(--dh-text-muted)]" role="status">{{ logClientError }}</p>
-      </div>
-      <p v-if="logFrom && logTo && logFrom > logTo" role="alert" class="text-sm text-amber-600">La fecha inicial debe ser anterior a la final.</p>
-      <p v-if="pending" role="status" class="text-sm text-[var(--dh-text-muted)]">Consultando bitácora…</p>
-      <p v-if="error && !creationOpen" role="alert" class="rounded-xl border border-red-500/30 p-3 text-sm text-red-500">{{ error }}</p>
-      <p v-if="notice" role="status" class="rounded-xl border border-emerald-500/30 p-3 text-sm text-emerald-600">{{ notice }}</p>
-      <div class="rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
-        <div class="mb-3 flex items-center justify-between gap-2">
-          <strong class="text-sm">Registros completados ({{ logTotal }})</strong>
-          <span class="text-xs text-[var(--dh-text-muted)]">Página {{ logPage }}</span>
-        </div>
-        <p v-if="!pending && !logRows.length" class="rounded-xl border border-dashed border-[var(--dh-border)] p-6 text-sm text-[var(--dh-text-muted)]">
-          No hay gestiones registradas con estos filtros.
-        </p>
-        <div class="grid gap-3 lg:grid-cols-2" data-crm-commercial-notes>
-          <article v-for="event in logRows" :key="event.key"
-            class="flex min-w-0 flex-col gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-shell)] p-4 shadow-sm">
-            <div class="flex items-start gap-3">
-              <span class="rounded-xl bg-[var(--dh-primary)]/10 p-2 text-[var(--dh-primary)]"><NotebookPen class="h-5 w-5" /></span>
-              <div class="min-w-0 flex-1">
-                <span class="text-[11px] font-semibold uppercase tracking-wide text-[var(--dh-text-muted)]">
-                  {{ event.scheduled ? 'Gestión realizada' : 'Nota de bitácora' }} · {{ labelFor(event) }}
-                </span>
-                <h3 class="mt-1 break-words text-base font-extrabold">{{ event.subject }}</h3>
-              </div>
-            </div>
-            <p class="line-clamp-5 min-h-8 whitespace-pre-wrap break-words text-sm text-[var(--dh-text)]">
-              {{ event.notes || 'Sin descripción adicional. Abrí el detalle para revisar el registro y sus documentos.' }}
-            </p>
-            <div class="mt-auto space-y-1 border-t border-[var(--dh-border)] pt-3 text-xs text-[var(--dh-text-muted)]">
-              <p v-if="!scopedRecord" class="font-semibold text-[var(--dh-text)]">{{ clientName(event) }}</p>
-              <p>{{ ownerName(event) }} · {{ event.at.toLocaleString('es-CR') }}</p>
-            </div>
-            <button type="button" class="calendar-btn self-start" @click="detail(event)">Abrir nota y documentos</button>
-          </article>
-        </div>
-        <div v-if="logTotal > logPageSize" class="mt-4 flex items-center justify-end gap-2">
-          <button type="button" class="calendar-btn" :disabled="pending || logPage<=1" @click="logPage--">Anterior</button>
-          <span class="text-xs text-[var(--dh-text-muted)]">{{ logPage }} / {{ Math.max(1, Math.ceil(logTotal / logPageSize)) }}</span>
-          <button type="button" class="calendar-btn" :disabled="pending || logPage * logPageSize >= logTotal" @click="logPage++">Siguiente</button>
-        </div>
-      </div>
     </template>
-    <DhModal :open="Boolean(active)" title="Detalle de actividad comercial" size="lg" @close="active=null">
-      <div v-if="active" class="space-y-3">
-      <div class="flex justify-between gap-3">
-        <div><h3 class="font-extrabold">{{ active.subject }}</h3>
-          <p class="mt-1 text-sm text-[var(--dh-text-muted)]">{{ labelFor(active) }} · {{ statusLabel(effectiveStatus(active)) }} · {{ active.at.toLocaleString('es-CR') }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cliente: {{ clientName(active) }} · Responsable: {{ ownerName(active) }}</p>
-          <p v-if="active.scheduled" class="mt-1 text-xs text-[var(--dh-text-muted)]">
-            Recordatorios: 24 horas y 1 hora antes, {{ active.reminderLeadMinutes ?? 60 }} minutos antes y al inicio.
-            {{ active.reminderRepeatMinutes ? reminderRepeatLabel(active.reminderRepeatMinutes) + ' mientras esté pendiente.' : 'Cada 24 horas si vence.' }}
-            Sistema y correo electrónico.
-          </p>
-          <p v-else class="mt-1 text-xs text-[var(--dh-text-muted)]">Registro en bitácora · Sin recordatorios.</p>
-          <p v-if="active.source==='activity' && active.scheduled" class="mt-1 text-xs text-[var(--dh-text-muted)]">
-            Repetición de actividad: {{ activityRepeatLabel(active.repeatEveryDays) }}.
-          </p>
-        </div>
-        <button type="button" aria-label="Cerrar detalle" @click="active=null"><X class="h-4 w-4" /></button>
-      </div>
-      <div v-if="active.source==='followup' && (active.ownerId===auth.userId || canManageAcrossUsers)"
-        class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-        <p class="text-sm font-semibold">Usuarios invitados</p>
-        <div class="flex gap-2">
-          <input v-model.trim="inviteeQuery" class="calendar-input min-w-0 flex-1"
-            placeholder="Buscar asistentes…" @keyup.enter.prevent="searchInvitees" />
-          <button type="button" class="calendar-btn" @click="searchInvitees" :disabled="inviteesBusy">Buscar</button>
-        </div>
-        <DhMultiSelect v-model="detailInviteeIds" label="Usuarios internos"
-          :options="detailInviteeChoices"
-          placeholder="Seleccionar invitadas" search-placeholder="Buscar…" empty-text="Buscá usuarios activos." />
-        <div v-if="detailInviteesLoadError" role="alert" class="text-xs text-amber-600">
-          {{ detailInviteesLoadError }}
-        </div>
-        <p v-if="detailInviteesReady" role="status" class="text-xs text-[var(--dh-text-muted)]">
-          {{ detailInviteeIds.length }} invitados guardados en CRM
-        </p>
-        <div v-if="error" role="alert" class="text-xs text-amber-600">{{ error }}</div>
-        <button type="button" class="calendar-btn calendar-primary"
-          :disabled="detailInviteesBusy || !detailInviteesReady"
-          @click="saveDetailInvitees">Actualizar invitados</button>
-      </div>
-      <div v-if="canMove(active)" class="mt-3 flex flex-wrap items-end gap-2">
-        <label class="calendar-label">Cambiar fecha y hora
-          <input v-model="moveAt" class="calendar-input" type="datetime-local" />
-        </label>
-        <button type="button" class="calendar-btn calendar-primary" :disabled="moving || !moveAt"
-          @click="applyManualMove">Reprogramar</button>
-      </div>
-      <div class="mt-3 flex flex-wrap gap-2">
-        <button type="button" class="calendar-btn" @click="detail(active)">Abrir y gestionar actividad</button>
-        <button v-if="active.accountId" type="button" class="calendar-btn"
-          @click="router.push('/crm/accounts/'+encodeURIComponent(active.accountId))">Volver a la cuenta</button>
-      </div>
-      </div>
-    </DhModal>
-    <DhModal :open="creationOpen" :title="creatingReminder ? 'Nueva actividad comercial' : 'Nueva bitácora comercial'" size="lg" surface="solid" @close="creationOpen=false">
+    <component :is="inlineLogCreation ? 'section' : DhModal"
+      v-if="!inlineLogCreation || creationOpen"
+      v-bind="inlineLogCreation
+        ? { class: 'rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4', 'aria-label': 'Registrar gestión' }
+        : { open: creationOpen, title: creatingReminder ? 'Nueva actividad comercial' : 'Nueva bitácora comercial', size: 'lg', surface: 'solid' }"
+      @close="creationOpen=false">
       <div class="space-y-4">
-      <div class="grid grid-cols-2 gap-2 rounded-xl border border-[var(--dh-border)] p-2" data-crm-calendar-activity-mode>
+      <h3 v-if="inlineLogCreation" class="text-base font-bold">Nueva gestión</h3>
+      <div v-if="!inlineLogCreation" class="grid grid-cols-2 gap-2 rounded-xl border border-[var(--dh-border)] p-2" data-crm-calendar-activity-mode>
         <button type="button" class="calendar-btn calendar-mode-choice" :class="[{ 'calendar-primary': !creatingReminder }, view !== 'agenda' ? 'col-span-2' : '']"
           :disabled="saving || Boolean(pendingDocumentRecord) || !can('crm.activity.create')"
           @click="setReminderMode(false)">Registrar en bitácora</button>
@@ -1684,7 +1563,7 @@ function openEvent(item: CalendarEvent) {
           <label class="calendar-label sm:col-span-2">{{ creatingReminder ? 'Minuta de la actividad' : 'Detalle de la gestión / bitácora' }}
             <textarea v-model="editor.minutes" rows="9" maxlength="20000"
               class="calendar-input min-h-48 resize-y"
-              placeholder="Escribí la minuta completa: asistentes, temas tratados, decisiones y próximos pasos." />
+               :placeholder="inlineLogCreation ? 'Escribí aquí la gestión realizada con el cliente o prospecto…' : 'Escribí la minuta completa: asistentes, temas tratados, decisiones y próximos pasos.'" />
           </label>
           <label class="calendar-label sm:col-span-2">Acuerdos alcanzados
             <textarea v-model.trim="editor.agreements" class="calendar-input min-h-24" maxlength="6000" placeholder="Resumen de acuerdos de la llamada, visita, correo o reunión" />
@@ -1758,9 +1637,18 @@ function openEvent(item: CalendarEvent) {
           Los avisos de actividades futuras se activan al guardar. Si ya pasó la hora del recordatorio anticipado,
           se enviará al procesarse la actividad guardada, siempre que el inicio no haya vencido.
         </p>
+        <div v-if="inlineLogCreation" class="sm:col-span-2 space-y-2" data-crm-inline-log-actions>
+          <p v-if="error" role="alert" class="text-xs font-semibold text-red-500">{{ error }}</p>
+          <div class="flex flex-wrap justify-end">
+            <button type="submit" class="calendar-btn calendar-primary calendar-create-submit"
+              :disabled="saving || activityTypesLoading || !editor.ownerId || !selectableActivityTypes.some(item => item.value === editor.type)">
+              {{ saving ? 'Guardando…' : 'Guardar en bitácora' }}
+            </button>
+          </div>
+        </div>
       </form>
       </div>
-      <template #footer>
+      <template v-if="!inlineLogCreation" #footer>
         <div class="w-full space-y-2">
           <p v-if="error" role="alert" class="text-xs font-semibold text-red-500">{{ error }}</p>
           <div class="grid w-full grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end" data-crm-calendar-create-actions>
@@ -1772,7 +1660,144 @@ function openEvent(item: CalendarEvent) {
           </div>
         </div>
       </template>
+    </component>
+    <template v-if="view === 'log'">
+      <div class="grid gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 sm:grid-cols-2 xl:grid-cols-4">
+        <label class="calendar-label">Desde
+          <input v-model="logFrom" type="date" class="calendar-input" aria-label="Bitácora desde" />
+        </label>
+        <label class="calendar-label">Hasta
+          <input v-model="logTo" type="date" class="calendar-input" aria-label="Bitácora hasta" />
+        </label>
+        <label class="calendar-label">Tipo de gestión
+          <select v-model="logType" class="calendar-input">
+            <option value="">Todos los tipos</option>
+            <option v-for="item in bitacoraTypeChoices" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
+        </label>
+        <label class="calendar-label">Responsable
+          <select v-model="ownerFilter" class="calendar-input" :disabled="!canSeeAllLogOwners">
+            <option value="">{{ canSeeAllLogOwners ? 'Todos los responsables' : 'Mis registros' }}</option>
+            <option v-for="ownerId in ownerChoices" :key="ownerId" :value="ownerId">
+              {{ calendarDirectory.find(x => x.id === ownerId)?.displayName || calendarLabels.owners[ownerId] || ownerId }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div v-if="!scopedRecord" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
+        <div class="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <label class="calendar-label">Buscar cliente o prospecto
+            <input v-model="logClientQuery" type="search" class="calendar-input"
+              placeholder="Nombre del cliente o prospecto…" @keyup.enter.prevent="searchLogClients" />
+          </label>
+          <button type="button" class="calendar-btn" :disabled="logClientLoading" @click="searchLogClients">
+            {{ logClientLoading ? 'Buscando…' : 'Buscar clientes' }}
+          </button>
+          <label class="calendar-label">Filtrar notas por cliente
+            <select v-model="logClientSelection" class="calendar-input">
+              <option value="">Todos los clientes y prospectos</option>
+              <option v-for="item in logClientOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+            </select>
+          </label>
+        </div>
+        <p v-if="logClientError" class="mt-2 text-xs text-[var(--dh-text-muted)]" role="status">{{ logClientError }}</p>
+      </div>
+      <p v-if="logFrom && logTo && logFrom > logTo" role="alert" class="text-sm text-amber-600">La fecha inicial debe ser anterior a la final.</p>
+      <p v-if="pending" role="status" class="text-sm text-[var(--dh-text-muted)]">Consultando bitácora…</p>
+      <p v-if="error && !creationOpen" role="alert" class="rounded-xl border border-red-500/30 p-3 text-sm text-red-500">{{ error }}</p>
+      <p v-if="notice" role="status" class="rounded-xl border border-emerald-500/30 p-3 text-sm text-emerald-600">{{ notice }}</p>
+      <div class="rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <strong class="text-sm">Registros completados ({{ logTotal }})</strong>
+          <span class="text-xs text-[var(--dh-text-muted)]">Página {{ logPage }}</span>
+        </div>
+        <p v-if="!pending && !logRows.length" class="rounded-xl border border-dashed border-[var(--dh-border)] p-6 text-sm text-[var(--dh-text-muted)]">
+          No hay gestiones registradas con estos filtros.
+        </p>
+        <div class="grid gap-3 lg:grid-cols-2" data-crm-commercial-notes>
+          <article v-for="event in logRows" :key="event.key"
+            class="flex min-w-0 flex-col gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-shell)] p-4 shadow-sm">
+            <div class="flex items-start gap-3">
+              <span class="rounded-xl bg-[var(--dh-primary)]/10 p-2 text-[var(--dh-primary)]"><NotebookPen class="h-5 w-5" /></span>
+              <div class="min-w-0 flex-1">
+                <span class="text-[11px] font-semibold uppercase tracking-wide text-[var(--dh-text-muted)]">
+                  {{ event.scheduled ? 'Gestión realizada' : 'Nota de bitácora' }} · {{ labelFor(event) }}
+                </span>
+                <h3 class="mt-1 break-words text-base font-extrabold">{{ event.subject }}</h3>
+              </div>
+            </div>
+            <p class="line-clamp-5 min-h-8 whitespace-pre-wrap break-words text-sm text-[var(--dh-text)]">
+              {{ event.notes || 'Sin descripción adicional. Abrí el detalle para revisar el registro y sus documentos.' }}
+            </p>
+            <div class="mt-auto space-y-1 border-t border-[var(--dh-border)] pt-3 text-xs text-[var(--dh-text-muted)]">
+              <p v-if="!scopedRecord" class="font-semibold text-[var(--dh-text)]">{{ clientName(event) }}</p>
+              <p>{{ ownerName(event) }} · {{ event.at.toLocaleString('es-CR') }}</p>
+            </div>
+            <button type="button" class="calendar-btn self-start" @click="detail(event)">Abrir nota y documentos</button>
+          </article>
+        </div>
+        <div v-if="logTotal > logPageSize" class="mt-4 flex items-center justify-end gap-2">
+          <button type="button" class="calendar-btn" :disabled="pending || logPage<=1" @click="logPage--">Anterior</button>
+          <span class="text-xs text-[var(--dh-text-muted)]">{{ logPage }} / {{ Math.max(1, Math.ceil(logTotal / logPageSize)) }}</span>
+          <button type="button" class="calendar-btn" :disabled="pending || logPage * logPageSize >= logTotal" @click="logPage++">Siguiente</button>
+        </div>
+      </div>
+    </template>
+    <DhModal :open="Boolean(active)" title="Detalle de actividad comercial" size="lg" @close="active=null">
+      <div v-if="active" class="space-y-3">
+      <div class="flex justify-between gap-3">
+        <div><h3 class="font-extrabold">{{ active.subject }}</h3>
+          <p class="mt-1 text-sm text-[var(--dh-text-muted)]">{{ labelFor(active) }} · {{ statusLabel(effectiveStatus(active)) }} · {{ active.at.toLocaleString('es-CR') }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cliente: {{ clientName(active) }} · Responsable: {{ ownerName(active) }}</p>
+          <p v-if="active.scheduled" class="mt-1 text-xs text-[var(--dh-text-muted)]">
+            Recordatorios: 24 horas y 1 hora antes, {{ active.reminderLeadMinutes ?? 60 }} minutos antes y al inicio.
+            {{ active.reminderRepeatMinutes ? reminderRepeatLabel(active.reminderRepeatMinutes) + ' mientras esté pendiente.' : 'Cada 24 horas si vence.' }}
+            Sistema y correo electrónico.
+          </p>
+          <p v-else class="mt-1 text-xs text-[var(--dh-text-muted)]">Registro en bitácora · Sin recordatorios.</p>
+          <p v-if="active.source==='activity' && active.scheduled" class="mt-1 text-xs text-[var(--dh-text-muted)]">
+            Repetición de actividad: {{ activityRepeatLabel(active.repeatEveryDays) }}.
+          </p>
+        </div>
+        <button type="button" aria-label="Cerrar detalle" @click="active=null"><X class="h-4 w-4" /></button>
+      </div>
+      <div v-if="active.source==='followup' && (active.ownerId===auth.userId || canManageAcrossUsers)"
+        class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+        <p class="text-sm font-semibold">Usuarios invitados</p>
+        <div class="flex gap-2">
+          <input v-model.trim="inviteeQuery" class="calendar-input min-w-0 flex-1"
+            placeholder="Buscar asistentes…" @keyup.enter.prevent="searchInvitees" />
+          <button type="button" class="calendar-btn" @click="searchInvitees" :disabled="inviteesBusy">Buscar</button>
+        </div>
+        <DhMultiSelect v-model="detailInviteeIds" label="Usuarios internos"
+          :options="detailInviteeChoices"
+          placeholder="Seleccionar invitadas" search-placeholder="Buscar…" empty-text="Buscá usuarios activos." />
+        <div v-if="detailInviteesLoadError" role="alert" class="text-xs text-amber-600">
+          {{ detailInviteesLoadError }}
+        </div>
+        <p v-if="detailInviteesReady" role="status" class="text-xs text-[var(--dh-text-muted)]">
+          {{ detailInviteeIds.length }} invitados guardados en CRM
+        </p>
+        <div v-if="error" role="alert" class="text-xs text-amber-600">{{ error }}</div>
+        <button type="button" class="calendar-btn calendar-primary"
+          :disabled="detailInviteesBusy || !detailInviteesReady"
+          @click="saveDetailInvitees">Actualizar invitados</button>
+      </div>
+      <div v-if="canMove(active)" class="mt-3 flex flex-wrap items-end gap-2">
+        <label class="calendar-label">Cambiar fecha y hora
+          <input v-model="moveAt" class="calendar-input" type="datetime-local" />
+        </label>
+        <button type="button" class="calendar-btn calendar-primary" :disabled="moving || !moveAt"
+          @click="applyManualMove">Reprogramar</button>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" class="calendar-btn" @click="detail(active)">Abrir y gestionar actividad</button>
+        <button v-if="active.accountId" type="button" class="calendar-btn"
+          @click="router.push('/crm/accounts/'+encodeURIComponent(active.accountId))">Volver a la cuenta</button>
+      </div>
+      </div>
     </DhModal>
+
   </section>
 </template>
 
