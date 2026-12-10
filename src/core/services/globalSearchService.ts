@@ -76,10 +76,12 @@ export async function searchGlobalRecords(
           id: `operations-case:${record.id}`,
           title: record.idtra,
           description: [
+            response.gcfByCase?.[record.id]?.matched || response.gcfByCase?.[record.id]?.current,
+            response.gcfByCase?.[record.id]?.matched && response.gcfByCase[record.id]?.matched !== response.gcfByCase[record.id]?.current ? 'GCF histórico' : '',
             response.clientNames?.[record.accountId], record.quoteNumber,
             record.originCountryCode, record.destinationCountryCode,
           ].filter(Boolean).join(' · '),
-          category: 'Trámite / IDTRA',
+          category: response.gcfByCase?.[record.id]?.matched ? 'Trámite / GCF' : 'Trámite / IDTRA',
           path: `/operations/cases/${encodeURIComponent(record.id)}`,
         }))
       },
@@ -299,7 +301,8 @@ export async function searchGlobalRecords(
     .sort((a, b) => {
       const rank = (record: GlobalSearchRecord) => {
         const name = record.title.toLocaleLowerCase()
-        return name === queryLower ? 0 : name.startsWith(queryLower) ? 1 : name.includes(queryLower) ? 2 : 3
+        const reference = record.category === 'Trámite / GCF' ? record.description.split(' · ')[0]?.toLocaleLowerCase() : undefined
+        return name === queryLower || reference === queryLower ? 0 : name.startsWith(queryLower) || reference?.startsWith(queryLower) ? 1 : name.includes(queryLower) || reference?.includes(queryLower) ? 2 : 3
       }
       return rank(a) - rank(b)
     })

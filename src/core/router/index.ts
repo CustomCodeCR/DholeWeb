@@ -160,6 +160,13 @@ export const router = createRouter({
             requiredAnyScopes: ['operations.case.read'] },
         },
         {
+          path: 'operations/gcf',
+          name: 'operations-gcf',
+          component: () => import('@/modules/operations/views/OperationsGcfHistoryView.vue'),
+          meta: { tabTitleKey: 'operations.gcf', closable: true,
+            requiredScope: 'operations.case.read' },
+        },
+        {
           path: 'operations/teams',
           name: 'operations-teams',
           component: () => import('@/modules/operations/views/OperationsTeamsView.vue'),
