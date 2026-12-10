@@ -317,6 +317,11 @@ defineExpose({
     pricingQuoteOperationOverride.value = direction
     step.value = 3
     await nextTickForPoe()
+    return {
+      step: step.value, incotermId: form.incotermId, code: selectedIncotermCode.value,
+      modality: form.modality, shipment: form.shipmentMode, operation: operationType.value,
+      routeTerm: incotermRoute.value?.term ?? null, routeNodes: incotermRoute.value?.nodes.length ?? 0,
+    }
   },
 })
 `
