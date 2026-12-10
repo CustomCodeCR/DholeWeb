@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { incotermRouteVisualization } from '../src/modules/pricing/utils/pricingIncotermPerspective.ts'
+
+const terms = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP']
+test('all maritime terms have valid independent cost and risk markers', () => {
+  for (const term of terms) {
+    const route = incotermRouteVisualization(term, 'Maritime')!
+    assert.ok(route)
+    assert.ok(route.riskIndex >= 0 && route.riskIndex <= route.costIndex)
+    assert.ok(route.costIndex < route.nodes.length)
+    assert.equal(route.nodes.find(n => n.key === 'freight')?.icon, 'ship')
+  }
+})
+test('C terms transfer risk in origin but pay freight to destination', () => {
+  for (const term of ['CFR', 'CIF', 'CPT', 'CIP']) {
+    const route = incotermRouteVisualization(term, 'Maritime')!
+    assert.ok(route.riskIndex < route.costIndex)
+    assert.equal(route.nodes[route.riskIndex]?.key, ['CFR','CIF'].includes(term) ? 'onboard' : 'carrier')
+  }
+})
+test('EXW is origin, DPU includes unloading; DAP/DDP do not', () => {
+  for (const modality of ['Maritime','Air','Land','Multimodal']) {
+    for (const [term,key] of [['EXW','seller'],['DAP','delivery'],['DDP','delivery'],['DPU','unloaded']] as const) {
+      const r = incotermRouteVisualization(term, modality)!
+      assert.equal(r.nodes[r.costIndex]?.key, key)
+      assert.equal(r.costIndex, r.riskIndex)
+    }
+  }
+})
+test('air and road have no port nodes and exclude sea-only terms', () => {
+  for (const [mode,icon] of [['Air','plane'],['Land','truck']] as const) {
+    for (const term of ['FAS','FOB','CFR','CIF']) assert.equal(incotermRouteVisualization(term, mode), null)
+    for (const term of ['EXW','FCA','CPT','CIP','DAP','DPU','DDP']) {
+      const r = incotermRouteVisualization(term, mode)!
+      assert.equal(r.nodes.find(n => n.key === 'freight')?.icon, icon)
+      assert.ok(r.nodes.every(n => n.icon !== 'ship' && n.icon !== 'port'))
+    }
+  }
+  assert.equal(incotermRouteVisualization('unknown', 'Maritime'), null)
+  assert.equal(incotermRouteVisualization('EXW', ''), null)
+})
+test('existing wizard uses reactive direction, modality and term without extra selectors', () => {
+  const source = readFileSync(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
+  assert.match(source, /incotermRouteVisualization\(selectedIncotermCode\.value, form\.modality\)/)
+  assert.ok(source.includes("operationType === 'Import' ? 'bg-blue-500/35'"))
+  assert.ok(source.includes("operationType === 'Export' ? 'bg-red-500/35'"))
+  assert.ok(source.includes('index === incotermRoute.riskIndex'))
+})
