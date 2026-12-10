@@ -30,6 +30,8 @@ export interface OwnLclConsolidationDto {
   name: string
   booking: string | null
   etd: string | null
+  scheduleCutoff?: string | null
+  scheduleVersion?: number
   carrierId: string | null
   carrierName: string | null
   carrierCode: string | null
@@ -353,12 +355,12 @@ export const OwnLclConsolidationService = {
     const response = await callEndpoint<unknown>(endpoints.linkedQuotes, { params: { id } })
     return unwrapListResponse<OwnLclLinkedQuoteDto>(response)
   },
-  async rename(id: string, name: string): Promise<{ id: string; name: string }> {
+  async rename(id: string, name: string): Promise<{ id: string; name: string; scheduleVersion: number; scheduleCutoff: string | null; etd: string | null }> {
     const response = await callEndpoint<unknown, { name: string }>(endpoints.rename, {
       params: { id },
       body: { name },
     })
-    return unwrapApiResponse<{ id: string; name: string }>(response as never)
+    return unwrapApiResponse<{ id: string; name: string; scheduleVersion: number; scheduleCutoff: string | null; etd: string | null }>(response as never)
   },
   async getAutomation(id: string): Promise<OwnLclAutomationSnapshotDto> {
     const response = await callEndpoint<unknown>(endpoints.getAutomation, { params: { id } })
