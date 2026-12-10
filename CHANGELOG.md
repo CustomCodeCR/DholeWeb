@@ -1,3 +1,7 @@
+## [3.30.1] - 2026-12-10
+
+- PATCH DH-20261210-ITINERARY-POL-POE-3301: reutilizar selector de ubicaciones de Pricing y catálogos POL/POE en itinerarios manuales. Filtrar terminal según modalidad; conservar contrato de ruta y bloquear texto libre. CI/staging pendientes.
+
 ## [3.30.0] - 2026-12-09 (candidate)
 
 - MINOR DH-20261209-SHARED-CONSOLIDATION-ITINERARIES-3300: Operaciones → Itinerarios con tabla DH paginada, búsqueda, detalle de IDTRA agrupados por país, calendario manual, actualización de ETD y corte compartidos de Pricing, y reconciliación SignalR sin recargas periódicas. Pricing muestra el mismo corte y ETD con versión de calendario. CI y staging pendientes.

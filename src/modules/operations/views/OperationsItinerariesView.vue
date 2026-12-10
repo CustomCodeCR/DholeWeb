@@ -10,6 +10,10 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage } from '../services/consolidationItineraryApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import PricingLocationSearchSelect from '@/modules/pricing/components/PricingLocationSearchSelect.vue'
+import { CatalogItemsService } from '@/core/services/catalogItemsService'
+import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
+import { type RouteTerminal, routeOptions, resolveRouteId } from '../utils/routeCatalog'
 import { operationsLabel } from '../utils/caseOverview'
 
 const auth = useAuthStore()
@@ -38,7 +42,43 @@ const linkIdtra = ref('')
 const editRow = ref<ScheduleRow | null>(null)
 const formError = ref('')
 const pendingPricing = new Map<string, {version: number; cutoff: string | null; etd: string | null}>()
-const form = reactive({ name: '', modality: 'LTL', origin: '', destination: '', cutoff: '', etd: '' })
+const form = reactive({ name: '', modality: 'LTL', originId: '', destinationId: '', cutoff: '', etd: '' })
+const polItems = ref<CatalogItemSelectDto[]>([])
+const poeItems = ref<CatalogItemSelectDto[]>([])
+const catalogLoading = ref(false)
+const catalogError = ref('')
+let catalogGeneration = 0
+const routeTerminal = computed<RouteTerminal>(() => form.modality === 'AIR' ? 'APT' :
+  ['FTL', 'LTL'].includes(form.modality) ? 'SD' : 'CY')
+const polOptions = computed(() => routeOptions(polItems.value, routeTerminal.value))
+const poeOptions = computed(() => routeOptions(poeItems.value, routeTerminal.value))
+const selectedPol = computed(() => polOptions.value.find(x => x.value === form.originId))
+const selectedPoe = computed(() => poeOptions.value.find(x => x.value === form.destinationId))
+async function loadRouteCatalogs(restore = false) {
+  const generation = ++catalogGeneration
+  catalogLoading.value = true
+  catalogError.value = ''
+  try {
+    const [pol, poe] = await Promise.all([
+      CatalogItemsService.select({ catalogGroupSlug: 'pol' }),
+      CatalogItemsService.select({ catalogGroupSlug: 'poe' }),
+    ])
+    if (disposed || generation !== catalogGeneration || !modal.value) return
+    polItems.value = pol; poeItems.value = poe
+    if (restore && !form.originId) form.originId = resolveRouteId(pol, routeTerminal.value, editRow.value?.origin)
+    if (restore && !form.destinationId) form.destinationId = resolveRouteId(poe, routeTerminal.value, editRow.value?.destination)
+  } catch {
+    if (disposed || generation !== catalogGeneration) return
+    polItems.value = []; poeItems.value = []
+    catalogError.value = 'No fue posible cargar POL y POE. Vuelva a intentar.'
+  } finally { if (!disposed && generation === catalogGeneration) catalogLoading.value = false }
+}
+function changeModality(value: string | number) {
+  const previous = routeTerminal.value
+  form.modality = String(value)
+  if (routeTerminal.value !== previous) { form.originId = ''; form.destinationId = '' }
+}
+function refreshRouteCatalogs() { if (modal.value && !isPricing.value) void loadRouteCatalogs() }
 let listGeneration = 0
 let detailGeneration = 0
 let searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -70,7 +110,7 @@ const countryOptions = computed(() => [
 ])
 const isPricing = computed(() => editRow.value?.source === 'PRICING')
 const validForm = computed(() => Boolean(form.etd && (!form.cutoff || form.cutoff <= form.etd)
-  && (isPricing.value || (form.name.trim() && form.origin.trim() && form.destination.trim()))))
+  && (isPricing.value || (form.name.trim() && !catalogLoading.value && !catalogError.value && selectedPol.value && selectedPoe.value))))
 function formatDate(value: string | null) {
   if (!value) return '—'
   const [year, month, day] = value.slice(0, 10).split('-')
@@ -121,9 +161,13 @@ function closeDetail() { ++detailGeneration; selected.value = null; details.valu
 function openEdit(row: ScheduleRow | null) {
   if (!mayManage.value) return
   editRow.value = row; formError.value = ''
-  Object.assign(form, { name: row?.name ?? '', modality: row?.modality ?? 'LTL', origin: row?.origin ?? '',
-    destination: row?.destination ?? '', cutoff: row?.cutoff ?? '', etd: row?.etd ?? '' })
+  Object.assign(form, { name: row?.name ?? '', modality: row?.modality ?? 'LTL', originId: '',
+    destinationId: '', cutoff: row?.cutoff ?? '', etd: row?.etd ?? '' })
+  ++catalogGeneration
+  catalogLoading.value = false; catalogError.value = ''
+  polItems.value = []; poeItems.value = []
   modal.value = true
+  if (row?.source !== 'PRICING') void loadRouteCatalogs(true)
 }
 async function save() {
   if (!mayManage.value || !validForm.value || saving.value) return
@@ -138,8 +182,9 @@ async function save() {
       if (selected.value && selected.value.id === row.id) selected.value = { ...selected.value, ...result }
       toast.success('Fechas guardadas en Pricing', 'Los trámites vinculados se actualizan automáticamente.')
     } else {
-      const body = { name: form.name.trim(), modality: form.modality, origin: form.origin.trim(),
-        destination: form.destination.trim(), ...dates, expectedVersion: row?.version }
+      if (!selectedPol.value || !selectedPoe.value) return
+      const body = { name: form.name.trim(), modality: form.modality, origin: selectedPol.value.label,
+        destination: selectedPoe.value.label, ...dates, expectedVersion: row?.version }
       if (row) await api.update(row.id, body)
       else await api.create(body)
       toast.success('Itinerario guardado')
@@ -177,8 +222,8 @@ async function reconcile() { await loadList(); if (selected.value) await loadDet
 useOperationsDashboardRealtime(reconcile)
 useRealtimeListRefresh({ prefixes: ['/api/pricing/rates', '/api/pricing', '/api/operations/consolidation-itineraries'],
   refresh: reconcile, isEditing: () => modal.value })
-onMounted(loadList)
-onBeforeUnmount(() => { disposed = true; ++listGeneration; ++detailGeneration; if (searchTimer) clearTimeout(searchTimer) })
+onMounted(() => { void loadList(); window.addEventListener('dhole:catalog:changed', refreshRouteCatalogs) })
+onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refreshRouteCatalogs); ++catalogGeneration; disposed = true; ++listGeneration; ++detailGeneration; if (searchTimer) clearTimeout(searchTimer) })
 </script>
 
 <template>
@@ -240,10 +285,26 @@ onBeforeUnmount(() => { disposed = true; ++listGeneration; ++detailGeneration; i
       <div class="space-y-4">
         <p v-if="isPricing" class="text-sm text-[var(--dh-text-muted)]">Las fechas se guardan directamente en Pricing y se propagan a los trámites asociados.</p>
         <DhInput v-model="form.name" label="Nombre del consolidado" :disabled="isPricing || saving" />
-        <DhSelect :model-value="form.modality" label="Modalidad" :options="modalities" :disabled="Boolean(editRow) || saving" @update:model-value="form.modality = String($event)" />
+        <DhSelect :model-value="form.modality" label="Modalidad" :options="modalities" :disabled="Boolean(editRow) || saving" @update:model-value="changeModality" />
         <div class="grid gap-3 sm:grid-cols-2">
-          <DhInput v-model="form.origin" label="Origen" :disabled="isPricing || saving" />
-          <DhInput v-model="form.destination" label="Destino" :disabled="isPricing || saving" />
+          <template v-if="isPricing">
+            <DhInput :model-value="editRow?.origin ?? ''" label="Origen (POL)" disabled />
+            <DhInput :model-value="editRow?.destination ?? ''" label="Destino (POE)" disabled />
+          </template>
+          <template v-else>
+            <div>
+              <PricingLocationSearchSelect v-model="form.originId" label="Origen (POL)" placeholder="Buscar origen" search-placeholder="Ciudad, puerto, aeropuerto o código…" :options="polOptions" :terminal-type="routeTerminal" :disabled="saving || catalogLoading" />
+              <p v-if="editRow?.origin && !selectedPol && !catalogLoading" class="mt-1 text-xs text-[var(--dh-text-muted)]">Origen registrado: {{ editRow.origin }}. Seleccione su ubicación del catálogo.</p>
+            </div>
+            <div>
+              <PricingLocationSearchSelect v-model="form.destinationId" label="Destino (POE)" placeholder="Buscar destino" search-placeholder="Ciudad, puerto, aeropuerto o código…" :options="poeOptions" :terminal-type="routeTerminal" :disabled="saving || catalogLoading" />
+              <p v-if="editRow?.destination && !selectedPoe && !catalogLoading" class="mt-1 text-xs text-[var(--dh-text-muted)]">Destino registrado: {{ editRow.destination }}. Seleccione su ubicación del catálogo.</p>
+            </div>
+            <div v-if="catalogLoading || catalogError || !polOptions.length || !poeOptions.length" class="sm:col-span-2 flex items-center gap-2">
+              <p class="text-sm text-[var(--dh-text-muted)]" role="status">{{ catalogLoading ? 'Cargando ubicaciones…' : catalogError || 'No hay ubicaciones activas para esta modalidad.' }}</p>
+              <DhButton v-if="!catalogLoading" label="Reintentar" variant="secondary" :disabled="saving" @click="loadRouteCatalogs()" />
+            </div>
+          </template>
           <DhInput v-model="form.cutoff" type="date" label="Fecha de corte" :max="form.etd || undefined" :disabled="saving" />
           <DhInput v-model="form.etd" type="date" label="Fecha de salida (ETD)" :min="form.cutoff || undefined" :disabled="saving" />
         </div>

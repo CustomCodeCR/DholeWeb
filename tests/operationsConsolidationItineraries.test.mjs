@@ -19,3 +19,18 @@ test('both modules use the same Pricing cutoff and ETD with optimistic version',
   assert.ok(pricing.includes('scheduleCutoff'))
   assert.ok(pricing.includes('expectedScheduleVersion'))
 })
+
+test('manual itinerary uses searchable POL and POE catalog selections instead of arbitrary route text', () => {
+  const view = read('src/modules/operations/views/OperationsItinerariesView.vue')
+  const helper = read('src/modules/operations/utils/routeCatalog.ts')
+  assert.ok(view.includes("catalogGroupSlug: 'pol'"))
+  assert.ok(view.includes("catalogGroupSlug: 'poe'"))
+  assert.match(view,/PricingLocationSearchSelect v-model="form\.originId"/)
+  assert.match(view,/PricingLocationSearchSelect v-model="form\.destinationId"/)
+  assert.ok(view.includes("['FTL', 'LTL'].includes(form.modality) ? 'SD' : 'CY'"))
+  assert.ok(view.includes('origin: selectedPol.value.label'))
+  assert.ok(view.includes('destination: selectedPoe.value.label'))
+  assert.ok(helper.includes("matches.length === 1"))
+  assert.ok(helper.includes("item.isActive && routeTerminalType"))
+  assert.doesNotMatch(view,/v-model="form\.(origin|destination)"/)
+})

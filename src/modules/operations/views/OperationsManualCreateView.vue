@@ -17,6 +17,7 @@ import { crmGet, crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { StorageService } from '@/core/services/storageService'
+import { routeTerminalType, type RouteTerminal } from '@/modules/operations/utils/routeCatalog'
 import PricingLocationSearchSelect from '@/modules/pricing/components/PricingLocationSearchSelect.vue'
 import PricingWizardStepper from '@/modules/pricing/components/PricingWizardStepper.vue'
 import PricingContainerSelector from '@/modules/pricing/components/PricingContainerSelector.vue'
@@ -364,17 +365,6 @@ let restoringOpening = false
 const currentCatalog = (key: string) => catalogs.value[key] || []
 const optionText = (item: CatalogItemSelectDto) => String(item.value || item.label || item.code).trim()
 const catalogChoices = (key: string) => currentCatalog(key).filter(item => item.isActive).map(item => ({ value: optionText(item), label: optionText(item) }))
-type RouteTerminal = 'CY' | 'SD' | 'APT'
-function routeTerminalType(item: CatalogItemSelectDto, fallback: RouteTerminal): RouteTerminal {
-  let configured = ''
-  try { configured = String(JSON.parse(item.metadataJson || '{}')?.terminalType || '').trim().toUpperCase() }
-  catch { /* Legacy catalog items use the code or group fallback. */ }
-  if (configured === 'CY' || configured === 'SD' || configured === 'APT') return configured
-  const code = String(item.code || '').trim().toUpperCase()
-  for (const terminal of ['CY', 'SD', 'APT'] as const)
-    if (code.split('_').includes(terminal)) return terminal
-  return fallback
-}
 const routeTerminal = computed<RouteTerminal>(() =>
   form.value.transportType === 'AIR' ? 'APT' : form.value.transportType === 'ROAD' ? 'SD' : 'CY')
 const locationChoices = (key: string) => currentCatalog(key).filter(item => item.isActive &&
