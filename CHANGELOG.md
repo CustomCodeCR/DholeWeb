@@ -1,3 +1,7 @@
+## [3.36.2] - 2026-12-10 (candidate)
+
+- PATCH: draw a native SVG responsibility line inside the existing visible Incoterm information panel, with transport icons and risk marker. Browser fixture exercises the actual Incoterm selector, computed line colors and theme changes. Staging deployment verifies the public release and exact served chart bundle. CI and authenticated staging pending.
+
 ## [3.36.1] - 2026-12-10 (candidate)
 
 - PATCH: render the Incoterm diagram as an independent P3 section; resolve restored transport context and show an explicit fallback instead of silently hiding the graph. Guard the transformed template and production bundle; exercise actual P3 EXW/FOB/CIP/DAP DOM and responsibility color in the production browser fixture. CI and authenticated staging pending.
