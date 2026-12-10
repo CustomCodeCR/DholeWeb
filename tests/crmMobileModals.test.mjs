@@ -35,7 +35,7 @@ test('draft recovery has the top opaque layer and compact action grid', () => {
 })
 
 test('activity creation remains functional with two mobile columns and sticky footer', () => {
-  assert.match(calendar, /:open="creationOpen"[^>]*size="lg" surface="solid"/)
+  assert.match(calendar, /open: creationOpen,[^}]*size: 'lg', surface: 'solid'/)
   assert.match(calendar, /data-crm-calendar-activity-mode/)
   assert.match(calendar, /calendar-mode-choice/)
   assert.match(calendar, /white-space:normal;overflow-wrap:anywhere/)
