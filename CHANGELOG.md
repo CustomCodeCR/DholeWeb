@@ -1,3 +1,7 @@
+## [3.35.1] - 2026-12-10 (candidate)
+
+- PATCH: resolve the special maritime TypeScript transform with the explicit .ts extension under Node 24 ESM, fixing prebuild and Docker test module loading. Preserve the original CI checks. Full build and staging pending.
+
 ## [3.35.0] - 2026-12-10 (candidate, incomplete)
 
 - Prepare opt-in RoRo/Break Bulk support in shared PricingContainerSelector, without requiring a container size, and tested physical volume/freight-basis helpers. Wire P3 special selector, P4 shared dimensional rows, P6 basis, physical CBM payload, and legacy FCL guard exceptions via final Vite transform. Candidate only; runtime smoke and roundtrip/Operations validation pending. Do not merge until validated.

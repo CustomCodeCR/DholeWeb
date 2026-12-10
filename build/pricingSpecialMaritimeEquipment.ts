@@ -14,8 +14,8 @@ export function patchSpecialMaritimeWizard(source: string): string {
   }
   one('<script setup lang="ts">', '<script setup lang="ts">\nimport { isSpecialMaritimeEquipment } from "@/modules/pricing/utils/specialMaritimeEquipment"')
   all('freightSale: 0,', 'freightSale: 0,\n    specialMaritimeBasis: "PerShipment" as "PerShipment" | "PerCbm",')
-  const selected = 'const selectedEquipment = computed(() => findById(equipmentSource.value, form.equipmentId))'
-  one(selected, selected + '\nconst specialMaritimeMode = computed(() => isSpecialMaritimeEquipment(selectedEquipment.value) && ["Maritime", "Multimodal"].includes(String(form.modality)) && String(form.shipmentMode).toUpperCase() === "FCL")')
+  const selected = 'const selectedEquipment = computed('
+  one(selected, 'const specialMaritimeMode = computed(() => isSpecialMaritimeEquipment(findById(equipmentSource.value, form.equipmentId)) && ["Maritime", "Multimodal"].includes(String(form.modality)) && String(form.shipmentMode).toUpperCase() === "FCL")\n' + selected)
   // Primary FCL selector only: additional conventional containers cannot choose special equipment.
   const selector = /(<PricingContainerSelector\s+v-model="form\.equipmentId"\s+transport="maritime")/g
   if ((code.match(selector) ?? []).length !== 1) throw new Error('[special maritime] primary selector not found')
