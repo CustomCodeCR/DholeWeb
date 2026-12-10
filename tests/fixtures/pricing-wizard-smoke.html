@@ -46,7 +46,7 @@
               await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
               const chart = document.querySelector('[data-incoterm-route="ready"]')
               if (!chart || chart.dataset.term !== term || chart.dataset.operation !== direction || chart.getBoundingClientRect().height < 40)
-                throw new Error('P3 Incoterm chart not visible: ' + JSON.stringify({term, direction, state, chart: chart ? {term: chart.dataset.term, operation: chart.dataset.operation, height: chart.getBoundingClientRect().height} : null, panel: document.querySelector('[data-incoterm-route-panel]')?.textContent?.slice(0, 200), page: document.querySelector('.pricing-crystal-shell')?.textContent?.slice(0, 300)}))
+                throw new Error('P3 Incoterm chart not visible: ' + JSON.stringify({term, direction, state, chart: chart ? {term: chart.dataset.term, operation: chart.dataset.operation, height: chart.getBoundingClientRect().height} : null, panel: document.querySelector('[data-incoterm-route-panel]')?.textContent?.slice(0, 200), page: document.querySelector('.crystal-panel')?.textContent?.slice(0, 3500), selector: document.querySelector('[data-required-field="incotermId"]')?.outerHTML?.slice(0, 800), chartText: document.body.textContent.includes('Alcance del Incoterm')}))
               if (!Array.from(chart.querySelectorAll('[data-party="' + party + '"]')).some(node => node.classList.contains(color)))
                 throw new Error('Incoterm responsibility line is not highlighted: ' + term)
             }
