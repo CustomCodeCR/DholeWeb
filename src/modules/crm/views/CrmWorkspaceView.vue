@@ -586,6 +586,7 @@ async function loadAgendaIdentityLabels(records: CrmRow[]) {
   agendaIdentityLoading.value = false
 }
 async function load() {
+  if (isIdentityDirectory.value && dateFilterInvalid.value) return
   error.value = ''; success.value = ''
   if (!allowed.value) return
   loading.value = true
@@ -923,9 +924,9 @@ watch([accountTypeFilter, accountCategoryFilter, accountSellerFilter, accountRel
         <div class="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3">
           <div v-if="section !== 'settings'" class="flex min-w-[210px] flex-1 items-center gap-2 rounded-lg border border-[var(--dh-border)] bg-[var(--dh-input)] px-3">
             <Search class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)]" />
-            <input v-model="search" type="search" :aria-label="isIdentityDirectory ? 'Buscar por nombre, razón social, cédula o dirección' : t('common.search')" :placeholder="isIdentityDirectory ? 'Buscar por nombre, razón social, cédula o dirección…' : t('common.search')"
+            <input v-model="search" type="search" :aria-label="isIdentityDirectory ? 'Buscar cuentas o prospectos por nombre, razón social o cédula, o por dirección' : t('common.search')" :placeholder="isIdentityDirectory ? 'Buscar por nombre, razón social o cédula, o por dirección…' : t('common.search')"
               class="min-w-0 w-full bg-transparent py-2.5 text-sm text-[var(--dh-text)] outline-none"
-              @keyup.enter="if (!isIdentityDirectory || !dateFilterInvalid) { page=1;load() }" />
+              @keyup.enter="page=1;load()" />
           </div>
           <DhButton v-if="section !== 'settings'" :label="t('common.search')" variant="secondary" :disabled="isIdentityDirectory && dateFilterInvalid"
             @click="page=1;load()" />
