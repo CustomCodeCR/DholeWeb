@@ -15,8 +15,8 @@ export type SaveSchedule = { name: string; modality: string; origin: string; des
 const root = '/api/operations/consolidation-itineraries'
 const pricing = '/api/pricing/own-lcl-consolidations/schedules'
 export const consolidationItineraryApi = {
-  list: (page: number, pageSize: number, search: string) =>
-    fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search }), { method: 'GET' }),
+  list: (page: number, pageSize: number, search: string, modality?: string) =>
+    fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' }),
   cases: (id: string, page: number, pageSize: number, countryCode: string) =>
     fetchClient<LinkedCasesPage>(root + '/' + encodeURIComponent(id) + '/cases?' + new URLSearchParams({
       page: String(page), pageSize: String(pageSize), countryCode,
@@ -29,4 +29,19 @@ export const consolidationItineraryApi = {
       pricing + '/' + encodeURIComponent(id), { method: 'PATCH', body }),
   link: (id: string, idtra: string) =>
     fetchClient<{ caseId: string }>(root + '/' + encodeURIComponent(id) + '/cases', { method: 'POST', body: { idtra } }),
+}
+
+/** Same paginated catalog as Operations → Itinerarios, never a second consolidation directory. */
+export async function consolidationItinerariesForModality(modality: string): Promise<ScheduleRow[]> {
+  if (!['LCL', 'LTL'].includes(modality)) return []
+  const items = new Map<string, ScheduleRow>()
+  for (let page = 1; page <= 1000; page++) {
+    const result = await consolidationItineraryApi.list(page, 100, '', modality)
+    for (const row of result.items) if (row.modality === modality) items.set(row.id, row)
+    if (!result.items.length || page * 100 >= result.total) return [...items.values()]
+  }
+  throw new Error('El catálogo de itinerarios excede el límite de consulta.')
+}
+export function itineraryOptionLabel(row: ScheduleRow): string {
+  return [row.name, [row.origin, row.destination].filter(Boolean).join(' → '), row.etd ? 'ETD ' + row.etd.slice(0, 10) : ''].filter(Boolean).join(' · ')
 }

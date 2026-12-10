@@ -66,3 +66,12 @@ test('legacy opening without persisted transport still exposes maritime fields',
   assert.equal(supportsPersistedOriginMaritimeBooking('FCL', '{"transportType":"AIR"}'), false)
   assert.equal(supportsPersistedOriginMaritimeBooking('FCL', '{'), false)
 })
+
+test('shared itinerary selection sends only its identity for both LCL and LTL', () => {
+  for (const mode of ['LCL','LTL']) {
+    const before = { ...baseline, itineraryId: 'existing-itinerary' }
+    const next = { ...before, itineraryId: 'new-itinerary', consolidationReference: 'Canonical schedule' }
+    assert.deepEqual(buildOriginPlanningPatch(next, before, 9, mode, true), { expectedVersion: 9, itineraryId: 'new-itinerary' })
+    assert.deepEqual(buildOriginPlanningPatch({ ...next, itineraryId: '' }, next, 10, mode, true), { expectedVersion: 10, itineraryId: '' })
+  }
+})

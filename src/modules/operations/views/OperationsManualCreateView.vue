@@ -8,7 +8,7 @@ import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
-import { useOperationsCaseRealtime } from '../composables/useOperationsCaseRealtime'
+import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { collaborationTaskTeam } from '../utils/caseOverview'
 import { checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
@@ -28,7 +28,8 @@ import { normalizeIncotermCode } from '@/modules/pricing/utils/pricingIncotermPe
 import { operationForClientCountry, resolveCrmCountryCode } from '@/modules/pricing/utils/pricingClientCountryOperation'
 import { catalogMetadata, resolveLocationCountryCode } from '@/modules/pricing/utils/pricingCountryIso'
 import type { RateOperationType } from '@/core/interfaces/pricing'
-import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsQuoteDetail, type OperationsConsolidation } from '../services/operationsQuoteApi'
+import { consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow } from '../services/consolidationItineraryApi'
+import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsQuoteDetail } from '../services/operationsQuoteApi'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 
 type InlandPoint = { address: string; latitude?: number | null; longitude?: number | null;
@@ -198,6 +199,8 @@ function hydrateQuoteOpening(rate: OperationsQuoteDetail) {
     selectShipment(mode)
   }
   if (mode === 'LCL') {
+    form.value.sharedItineraryId = ''
+    form.value.itinerarySelectionId = null
     form.value.consolidationId = rate.consolidationId || ''
     form.value.consolidationNumber = rate.consolidationNumber ?? null
     form.value.consolidationReference = rate.consolidationReference || ''
@@ -471,7 +474,7 @@ const form = ref({
   lengthUnit: 'CM', widthUnit: 'CM', heightUnit: 'CM', operationDirection: '',
   clientCountryId: '', clientCountryOverrideId: '', operationOverride: '' as RateOperationType | '',
   pickupLocations: [] as InlandPoint[], deliveryLocations: [] as InlandPoint[], requiresDelivery: false, warehouseId: '', warehouseAddress: '',
-  volumeValue: '', volumeUnit: 'CBM', consolidationReference: '', consolidationId: '', consolidationNumber: null as number | null,
+  volumeValue: '', volumeUnit: 'CBM', consolidationReference: '', consolidationId: '', sharedItineraryId: '', itinerarySelectionId: null as string | null, consolidationNumber: null as number | null,
   isImo: null as boolean | null, imoClass: '', unNumber: '', stackable: null as boolean | null,
   overweight: null as boolean | null, overweightNotes: '', carrierReference: '',
   agentReference: '', merchantReference: '', carrierId: '', agentId: '', merchantId: '', haulageMode: '', airline: '', roadCarrierReference: '', etm: '', eta: '',
@@ -784,7 +787,7 @@ const volumeUnitSelection = computed({
 function measurementLabel(value: number | null) {
   return value == null ? '—' : value.toLocaleString('es-CR', { maximumFractionDigits: 4 })
 }
-const consolidationRows = ref<OperationsConsolidation[]>([])
+const consolidationRows = ref<ScheduleRow[]>([])
 const consolidationLoading = ref(false)
 const consolidationError = ref('')
 let consolidationRequest = 0
@@ -792,29 +795,39 @@ async function loadConsolidations() {
   const generation = ++consolidationRequest
   consolidationRows.value = []
   consolidationError.value = ''
-  if (effectiveShipment.value !== 'LCL') { consolidationLoading.value = false; return }
+  if (!['LCL','LTL'].includes(effectiveShipment.value)) { consolidationLoading.value = false; return }
   consolidationLoading.value = true
   try {
-    const rows = await operationsQuoteApi.consolidations('LCL')
+    const rows = await consolidationItinerariesForModality(effectiveShipment.value)
     if (generation === consolidationRequest) consolidationRows.value = rows
   } catch (cause) {
-    if (generation === consolidationRequest) consolidationError.value = 'No se pudieron consultar los consolidados de Pricing. ' + (cause instanceof Error ? cause.message : '')
+    if (generation === consolidationRequest) consolidationError.value = 'No se pudieron consultar los itinerarios. ' + (cause instanceof Error ? cause.message : '')
   } finally { if (generation === consolidationRequest) consolidationLoading.value = false }
 }
-const selectedConsolidation = computed(() => consolidationRows.value.find(row => form.value.consolidationId ? row.id === form.value.consolidationId : form.value.consolidationNumber != null ? row.number === form.value.consolidationNumber : false))
-const consolidationOptions = computed(() => [{ label: 'Por confirmar / sin consolidado propio', value: '' }, ...consolidationRows.value.filter(row => row.isActive || row.id === selectedConsolidation.value?.id).map(row => ({ label: row.name, value: row.id }))])
+const currentItineraryId = computed(() => form.value.sharedItineraryId || form.value.consolidationId || '')
+const selectedConsolidation = computed(() => consolidationRows.value.find(row => row.id === currentItineraryId.value))
+const consolidationOptions = computed(() => {
+  const options = consolidationRows.value.map(row => ({ label: itineraryOptionLabel(row), value: row.id }))
+  if (currentItineraryId.value && !options.some(row => row.value === currentItineraryId.value))
+    options.unshift({ value: currentItineraryId.value, label: form.value.consolidationReference || 'Itinerario registrado (no disponible)' })
+  return [{ label: 'Por confirmar / sin consolidado propio', value: '' }, ...options]
+})
 function selectConsolidation(value: string | number) {
   const row = consolidationRows.value.find(item => item.id === String(value))
-  form.value.consolidationId = row?.id || ''
-  form.value.consolidationNumber = row?.number ?? null
+  if (value && !row) return
+  const samePricing = row?.source === 'PRICING' && row.id === form.value.consolidationId
+  form.value.itinerarySelectionId = row?.id || ''
+  form.value.consolidationId = row?.source === 'PRICING' ? row.id : ''
+  form.value.sharedItineraryId = row?.source === 'OPERATIONS' ? row.id : ''
+  if (!samePricing) form.value.consolidationNumber = null
   form.value.consolidationReference = row?.name || ''
 }
 watch(effectiveShipment, (mode, previous) => {
   if (previous && mode !== previous && !restoringOpening && !applyingQuote) selectConsolidation('')
   void loadConsolidations()
 }, { immediate: true })
-watch(activeStep, step => { if (step === 2 && effectiveShipment.value === 'LCL' && !consolidationLoading.value && (!consolidationRows.value.length || consolidationError.value)) void loadConsolidations() })
-watch(selectedConsolidation, row => { if (row && effectiveShipment.value === 'LCL') { form.value.consolidationId = row.id; form.value.consolidationNumber = row.number; form.value.consolidationReference = row.name } })
+watch(activeStep, step => { if (step === 2 && ['LCL','LTL'].includes(effectiveShipment.value) && !consolidationLoading.value && (!consolidationRows.value.length || consolidationError.value)) void loadConsolidations() })
+useOperationsDashboardRealtime(() => { if (['LCL','LTL'].includes(effectiveShipment.value)) void loadConsolidations() })
 function isPickupService(service: unknown) {
   const item = typeof service === 'string' ? currentCatalog('pricing-services').find(row => row.id === service) : service
   const row = item && typeof item === 'object' ? item as unknown as Record<string, unknown> : {}
@@ -1388,6 +1401,8 @@ function buildOpeningData() {
         isImo: unresolvedLegacyConditions.value.isImo && plannedConditions.value.some(row => row.isImo === null),
         overweight: unresolvedLegacyConditions.value.overweight && plannedConditions.value.some(row => row.overweight === null),
       } : null,
+      itinerarySelectionId: form.value.itinerarySelectionId,
+      sharedItineraryId: ['LCL','LTL'].includes(effectiveShipment.value) ? form.value.sharedItineraryId || null : null,
       consolidationId: effectiveShipment.value === 'LCL' ? form.value.consolidationId || null : null,
       consolidationNumber: effectiveShipment.value === 'LCL' ? form.value.consolidationNumber : null,
       consolidationReference: ['LCL', 'LTL'].includes(effectiveShipment.value) ? String(selectedConsolidation.value?.name ?? form.value.consolidationReference ?? '').trim() : '',
@@ -2321,13 +2336,12 @@ onMounted(async () => {
           </div>
           <div class="2xl:col-span-2"><DhTextarea v-model="form.cargoDescription" label="Descripción de la mercancía" :rows="3" /></div>
           <p class="text-xs text-[var(--dh-text-muted)] 2xl:col-span-2">Bultos, peso estimado y volumen son opcionales en Aperturas. Coordinación Origen completa y confirma las medidas.</p>
-          <div v-if="effectiveShipment === 'LCL'" class="space-y-2 2xl:col-span-2">
-            <DhSelect searchable :model-value="selectedConsolidation?.id || form.consolidationId || ''" :options="consolidationOptions" label="Nombre del consolidado" placeholder="Buscar consolidado de Pricing" :disabled="consolidationLoading" @update:model-value="selectConsolidation" />
+          <div v-if="['LCL','LTL'].includes(effectiveShipment)" class="space-y-2 2xl:col-span-2">
+            <DhSelect searchable :model-value="currentItineraryId" :options="consolidationOptions" label="Consolidado / itinerario" placeholder="Buscar por nombre, número o ruta" :disabled="consolidationLoading" @update:model-value="selectConsolidation" />
             <p v-if="consolidationLoading" class="text-xs text-[var(--dh-text-muted)]">Consultando consolidados…</p>
             <p v-else-if="consolidationError" class="text-xs text-[var(--dh-text-muted)]">{{ consolidationError }} <DhButton size="sm" variant="secondary" label="Reintentar" @click="loadConsolidations" /></p>
             <p v-if="!selectedConsolidation && form.consolidationReference" class="text-xs text-[var(--dh-text-muted)]">Referencia guardada: {{ form.consolidationReference }}</p>
           </div>
-          <DhInput v-else-if="effectiveShipment === 'LTL'" v-model="form.consolidationReference" label="Nombre del consolidado" placeholder="Por confirmar si aún no está disponible" />
           <div class="grid gap-3 sm:grid-cols-2 2xl:col-span-2 2xl:grid-cols-3">
             <DhInput v-model="form.packageCount" label="Cantidad de bultos" type="number" :min="0" />
             <DhSelect v-model="form.packageType" label="Tipo de bulto" :options="packageTypeChoiceOptions" placeholder="Seleccione tipo de bulto" />
