@@ -1,4 +1,4 @@
-## [3.32.0] - 2026-12-10
+## [3.33.0] - 2026-12-10
 
 - CRM: filtros de fecha de creación, ubicación jerárquica y búsqueda por dirección en cuentas y prospectos.
 
