@@ -1,3 +1,7 @@
+## [3.33.1] - 2026-12-10
+
+- Corrige formulario de ubicaciones de prospectos: país, provincia, cantón, distrito, señas y mapa opcional; edición y borradores persistentes.
+
 ## [3.33.0] - 2026-12-10
 
 - CRM: filtros de fecha de creación, ubicación jerárquica y búsqueda por dirección en cuentas y prospectos.
