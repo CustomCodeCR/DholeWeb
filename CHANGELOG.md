@@ -1,3 +1,7 @@
+## [3.32.0] - 2026-12-10
+
+- CRM: filtros de fecha de creación, ubicación jerárquica y búsqueda por dirección en cuentas y prospectos.
+
 ## [3.31.0] - 2026-12-10 (candidate)
 
 - MINOR DH-20261210-GCF-3310: selector explícito manual/automático, configuración anual junto al IDTRA y referencias master/país/hijo mediante componentes DH existentes. CI final y staging pendientes.
