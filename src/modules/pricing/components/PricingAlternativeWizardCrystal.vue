@@ -1771,17 +1771,35 @@ function isCrcCustomsLine(line: RateLine, serviceId: string) {
   // Historical CRC customs quotes stored this service as a manual
   // DestinationCharge named "Servicio de agencia", with no CostId/serviceIds.
   // Treat that same paid row as customs instead of appending a duplicate.
-  if (line.manual && name === 'servicio de agencia'
+  if (['DestinationCharge', 'AgentCharge', 'CustomsCharge'].includes(line.costDetailType)
+    && (name === 'servicio agencia' || name === 'servicio de agencia')
+    && (!line.serviceIds?.length || line.serviceIds.includes(serviceId))
     && (normalizeCatalogValue(line.currencyName) === 'crc'
+      || normalizeCatalogValue(line.currencyCode) === 'crc'
       || /aduan|costa rica/.test(normalizeCatalogValue(String(line.notes ?? ''))))) return true
   return line.costDetailType === 'CustomsCharge'
     && /aduan|nacionaliz/.test(name)
     && /crc|costa rica|nacionaliz/.test(name)
 }
 
+// Only discard the unpriced, unsaved automatic placeholder when an included
+// agency charge already covers the requested service. Keep all saved/manual rows.
+function removeEmptyCrcCustomsFallback(lines: RateLine[], serviceId: string) {
+  if (!lines.some((line) => line.included && isCrcCustomsLine(line, serviceId)
+    && number(line.saleAmount) > 0)) return
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]
+    if (line && line.key === 'service:customs-cr' && !line.detailId && !line.costId
+      && !line.manual && number(line.costAmount) === 0 && number(line.saleAmount) === 0) {
+      lines.splice(index, 1)
+    }
+  }
+}
+
 function ensureCrcCustomsLine(lines: RateLine[], currency: CatalogItemSelectDto) {
   const service = selectedCrcCustomsService.value
   if (!service || !crcImportContext.value || !visibleSections.value.includes('destination_charges')) return
+  removeEmptyCrcCustomsFallback(lines, service.id)
   if (lines.some((line) => isCrcCustomsLine(line, service.id))) return
 
   // No inventar un precio: el rubro faltante exige un importe antes de guardar.
@@ -6099,8 +6117,10 @@ async function saveRate() {
 
   const customsService = selectedCrcCustomsService.value
   if (customsService && crcImportContext.value) {
-    const customsLine = includedLines.value.find((line) => isCrcCustomsLine(line, customsService.id))
-    if (!customsLine || number(customsLine.saleAmount) <= 0) {
+    removeEmptyCrcCustomsFallback(rateLines.value, customsService.id)
+    const hasPricedCustoms = includedLines.value.some((line) =>
+      isCrcCustomsLine(line, customsService.id) && number(line.saleAmount) > 0)
+    if (!hasPricedCustoms) {
       step.value = 7
       toastStore.error(
         'Servicio de aduanas sin precio',
