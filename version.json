@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.30.0",
-  "ecosystemVersion": "3.30.0",
-  "releaseId": "DH-20261209-SHARED-CONSOLIDATION-ITINERARIES-3300",
+  "version": "3.30.1",
+  "ecosystemVersion": "3.30.1",
+  "releaseId": "DH-20261210-ITINERARY-POL-POE-3301",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261209-SHARED-CONSOLIDATION-ITINERARIES-3300"
+  "businessReleaseId": "DH-20261210-ITINERARY-POL-POE-3301"
 }
