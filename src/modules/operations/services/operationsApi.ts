@@ -45,6 +45,15 @@ export interface OperationsValidator {
   comment?: string | null
   reviewedAtUtc?: string | null
 }
+export type OperationsGcfRow = {
+  id: string; code: string; kind: string; parentCode: string | null
+  issuedAtUtc: string; retiredAtUtc: string | null; issuedBy: string | null; retiredBy: string | null
+  case: { id: string; idtra: string; accountId: string; modalityCode: string; destinationCountryCode: string | null } | null
+  schedule: { id: string; name: string; modality: string } | null
+  country: string | null
+}
+export type OperationsGcfFilters = { q?: string; year?: string; kind?: string; state?: string; country?: string; modality?: string }
+export type OperationsGcfMatch = { current: string | null; matched: string | null }
 export type OperationsCaseRow = {
   id: string
   idtra: string
@@ -428,6 +437,11 @@ export const operationsApi = {
   editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string; automaticTrigger?:string|null }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
   cancelCollaborationTask: (id: string, taskId: string, version: number) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/' + version, 'DELETE'),
   completeCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; completed: boolean; evidence?: string; eventDate?: string }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId + '/completion', 'POST', body),
+  gcfHistory: (page = 1, pageSize = 25, filters: OperationsGcfFilters = {}) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+    for (const [key, value] of Object.entries(filters)) if (value?.trim()) params.set(key, value.trim())
+    return request<Paged<OperationsGcfRow> & { people: Record<string, string> }>('/api/operations/gcf-references?' + params.toString())
+  },
   gcfSequence: (year: number) => request<{ year: number; nextNumber: number }>('/api/operations/gcf-sequence?year=' + encodeURIComponent(year)),
   configureGcfSequence: (year: number, nextNumber: number, expectedNextNumber: number, reason: string) =>
     request<{ year: number; nextNumber: number }>('/api/operations/gcf-sequence', 'PUT', { year, nextNumber, expectedNextNumber, reason }),
@@ -436,7 +450,7 @@ export const operationsApi = {
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
   dashboard: (teamId?: string) => request<OperationsDashboard>(
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
-  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string> }>(
+  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch> }>(
     '/api/operations/cases?' + caseQuery(page, pageSize, filters)),
   linkQuote: (caseId: string, rateId: string, expectedVersion: number) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion }),
   caseDetail: (id: string) => request<OperationsCaseDetail>('/api/operations/cases/' + id),
