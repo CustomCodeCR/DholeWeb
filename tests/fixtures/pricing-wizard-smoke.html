@@ -43,12 +43,28 @@
               ['DAP','Land','FTL','Export','seller','bg-blue-500'],
             ]) {
               const state = await wizard.exerciseIncotermRoute(term, mode, shipment, direction)
+              const selector = document.querySelector('[data-required-field="incotermId"] select, select[data-required-field="incotermId"]')
+              if (!selector) throw new Error('Actual Incoterm selector not mounted')
+              selector.value = 'smoke-' + term
+              selector.dispatchEvent(new Event('change', { bubbles: true }))
               await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
               const chart = document.querySelector('[data-incoterm-route="ready"]')
               if (!chart || chart.dataset.term !== term || chart.dataset.operation !== direction || chart.getBoundingClientRect().height < 40)
                 throw new Error('P3 Incoterm chart not visible: ' + JSON.stringify({term, direction, state, chart: chart ? {term: chart.dataset.term, operation: chart.dataset.operation, height: chart.getBoundingClientRect().height} : null, panel: document.querySelector('[data-incoterm-route-panel]')?.textContent?.slice(0, 200), page: document.querySelector('.crystal-panel')?.textContent?.slice(0, 3500), selector: document.querySelector('[data-required-field="incotermId"]')?.outerHTML?.slice(0, 800), chartText: document.body.textContent.includes('Alcance del Incoterm')}))
-              if (!Array.from(chart.querySelectorAll('[data-party="' + party + '"]')).some(node => node.classList.contains(color)))
-                throw new Error('Incoterm responsibility line is not highlighted: ' + term)
+              const svg = chart.querySelector('svg[data-incoterm-route-svg]')
+              const line = svg?.querySelector('line[data-party="' + party + '"]')
+              const dimmed = svg?.querySelector('line[data-party="' + (party === 'seller' ? 'buyer' : 'seller') + '"]')
+              const freightIcon = chart.querySelector('[data-route-node="freight"] svg.lucide-' + (mode === 'Maritime' ? 'ship' : mode === 'Air' ? 'plane' : 'truck'))
+              if (!svg || svg.getBoundingClientRect().width < 300 || svg.getBoundingClientRect().height < 30
+                || !line || Number(getComputedStyle(line).strokeOpacity) !== 1
+                || !dimmed || Number(getComputedStyle(dimmed).strokeOpacity) >= 0.5
+                || getComputedStyle(line).stroke === getComputedStyle(dimmed).stroke
+                || !svg.querySelector('[data-risk-marker]') || !freightIcon)
+                throw new Error('Actual SVG line, risk marker or modality icon missing: ' + term)
+              document.documentElement.classList.toggle('dark')
+              await new Promise(resolve => requestAnimationFrame(resolve))
+              if (svg.getBoundingClientRect().height < 30 || getComputedStyle(line).stroke === 'none')
+                throw new Error('SVG disappears after theme change: ' + term)
             }
             document.body.dataset.incotermRouteSmoke = 'passed'
           }
