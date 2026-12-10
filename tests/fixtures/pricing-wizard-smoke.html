@@ -10,6 +10,7 @@
     import { createI18n } from 'vue-i18n'
     import PricingWizard from '/src/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
     let failed = ''
+    let wizard = null
     const report = (error) => {
       failed ||= String(error?.stack || error?.message || error)
       document.body.dataset.smokeError = failed.substring(0, 1000)
@@ -18,7 +19,7 @@
     window.addEventListener('error', (event) => report(event.error || event.message))
     window.addEventListener('unhandledrejection', (event) => report(event.reason))
     try {
-      const app = createApp({ render: () => h(PricingWizard, { rateId: null, viewOnly: false }) })
+      const app = createApp({ render: () => h(PricingWizard, { rateId: null, viewOnly: false, ref: (instance) => { wizard = instance } }) })
       const router = createRouter({
         history: createWebHistory(),
         routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -29,11 +30,28 @@
       app.use(createI18n({ legacy: false, locale: 'es', messages: { es: {} } }))
       await router.isReady()
       app.mount('#app')
-      setTimeout(() => {
-        if (!failed) {
-          document.body.dataset.smokeStatus =
-            document.querySelector('.pricing-crystal-shell') ? 'ready' : 'empty'
-        }
+      setTimeout(async () => {
+        if (failed) return
+        try {
+          if (import.meta.env.PROD) {
+            if (!wizard?.exerciseIncotermRoute) throw new Error('Missing actual P3 browser fixture hook')
+            for (const [term, mode, shipment, direction, party, color] of [
+              ['EXW','Maritime','FCL','Import','buyer','bg-red-500'],
+              ['FOB','Maritime','FCL','Export','seller','bg-blue-500'],
+              ['CIP','Air','AIR','Import','buyer','bg-red-500'],
+              ['DAP','Land','FTL','Export','seller','bg-blue-500'],
+            ]) {
+              await wizard.exerciseIncotermRoute(term, mode, shipment, direction)
+              const chart = document.querySelector('[data-incoterm-route="ready"]')
+              if (!chart || chart.dataset.term !== term || chart.dataset.operation !== direction || chart.getBoundingClientRect().height < 40)
+                throw new Error('P3 Incoterm chart not visible: ' + term + ' ' + direction)
+              if (!Array.from(chart.querySelectorAll('[data-party="' + party + '"]')).some(node => node.classList.contains(color)))
+                throw new Error('Incoterm responsibility line is not highlighted: ' + term)
+            }
+            document.body.dataset.incotermRouteSmoke = 'passed'
+          }
+          document.body.dataset.smokeStatus = document.querySelector('.pricing-crystal-shell') ? 'ready' : 'empty'
+        } catch (error) { report(error) }
       }, 1300)
     } catch (error) { report(error) }
   </script>
