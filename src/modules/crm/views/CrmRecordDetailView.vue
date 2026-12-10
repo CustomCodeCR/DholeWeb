@@ -1685,7 +1685,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', syncActivityOnFocus))
       </section>
       <section v-if="section === 'leads' && leadTab === 'log'"
         id="crm-lead-panel-log" role="tabpanel" class="crm-panel space-y-3 p-4">
-        <CrmSalesCalendar view="log" :lead-id="id" :lead-name="String(record.name || record.companyName || '')" />
+        <CrmSalesCalendar view="log" :lead-id="id" :key="'lead-log:' + id" :lead-name="String(record.name || record.companyName || '')" />
       </section>
       <section v-if="section === 'leads' && leadTab === 'agenda' && (can('crm.activity.read') || can('crm.activity.read-all') || can('crm.task.manage') || can('crm.followup.manage'))"
         id="crm-lead-panel-agenda" role="tabpanel" class="crm-panel space-y-3 p-4">
