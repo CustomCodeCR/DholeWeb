@@ -1,3 +1,7 @@
+## [3.40.8] - 2026-12-11
+
+- PATCH: expose independent editable loading, unloading and final delivery locations in road documentation using existing DH inputs and saved reviewed fields; show full country names from backend. Preserve existing draft and realtime flow.
+
 ## [3.40.7] - 2026-12-11
 
 - PATCH: coordinate road document original template fidelity release with Operations 0.81.5 and System; no UI, API or realtime contract changes in Web.

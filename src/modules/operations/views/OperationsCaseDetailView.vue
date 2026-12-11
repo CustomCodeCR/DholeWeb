@@ -2042,10 +2042,10 @@ const roadOcrLabels: Record<string, string> = {
   invoiceNumber: 'Número de factura', shipper: 'Embarcador / exportador', consignee: 'Consignatario', notifyParty: 'Notificar a',
   shipperAddress: 'Dirección del exportador', consigneeAddress: 'Dirección del consignatario', notifyAddress: 'Dirección de Notify',
   shipperTaxId: 'Identificación del exportador', consigneeTaxId: 'RUC del consignatario', notifyTaxId: 'RUC de Notify',
-  loadingPlace: 'Lugar de carga', unloadingPlace: 'Lugar de descarga', exitCustoms: 'Aduana de salida', entryCustoms: 'Aduana de ingreso',
+  loadingPlace: 'Lugar de carga', unloadingPlace: 'Lugar de descarga', finalDeliveryPlace: 'Destino final de la mercadería', exitCustoms: 'Aduana de salida', entryCustoms: 'Aduana de ingreso',
   driver: 'Conductor', passport: 'Pasaporte', driverLicense: 'Licencia', driverNationality: 'Nacionalidad',
   trailerPlate: 'Placa furgón', tractorPlate: 'Placa cabezal', sealNumber: 'Marchamo', carrier: 'Transportista', carrierCode: 'Código transportista',
-  loadingDate: 'Fecha de carga', cargoOrigin: 'Procedencia de carga', destination: 'País de destino',
+  loadingDate: 'Fecha de carga', cargoOrigin: 'País de origen', destination: 'País de destino',
   packages: 'Bultos declarados (referencia)', grossWeight: 'Peso bruto declarado (referencia)', netWeight: 'Peso neto (referencia)',
   totalAmount: 'Valor de factura (referencia, no flete)', containerNumber: 'Contenedor (referencia)',
 }
@@ -2055,6 +2055,8 @@ const roadOcrFieldKeys = Object.keys(roadOcrLabels).filter(key => !roadOcrRefere
 // maintain a competing browser-only version of fiscal identities.
 const roadInheritedFields = computed(() => ({ ...(roadDocumentSnapshot.value?.inheritedFields || {}) }))
 const roadOcrEditableKeys = computed(() => roadOcrFieldKeys.filter(key => !Object.hasOwn(roadInheritedFields.value, key)))
+const roadManualPlaces = ['loadingPlace', 'unloadingPlace', 'finalDeliveryPlace']
+const roadOtherEditableKeys = computed(() => roadOcrEditableKeys.value.filter(key => !roadManualPlaces.includes(key)))
 const roadCommercialSuggestion = computed(() => roadDocumentSnapshot.value?.commercialSuggestion || null)
 const canUseRoadCommercial = computed(() => !!roadCommercialSuggestion.value && !!roadDocumentForm.value && !roadDocumentDisabled.value && !roadDocumentForm.value.internationalFreight.trim() && !roadDocumentForm.value.insurance.trim())
 function useRoadCommercial() {
@@ -2086,7 +2088,7 @@ const roadCargoDiscrepancies = computed(() => {
 const roadInheritedRows = computed(() => roadOcrFieldKeys.filter(key => Object.hasOwn(roadInheritedFields.value, key)).map(key => ({ key, ...roadInheritedFields.value[key]! })))
 const roadInheritedGroups = computed(() => [
   { title: 'Participantes · CRM', keys: ['shipper','shipperTaxId','shipperAddress','consignee','consigneeTaxId','consigneeAddress','notifyParty','notifyTaxId','notifyAddress'] },
-  { title: 'Ruta y aduanas', keys: ['cargoOrigin','destination','loadingPlace','unloadingPlace','exitCustoms','entryCustoms','loadingDate'] },
+  { title: 'Ruta y aduanas', keys: ['cargoOrigin','destination','exitCustoms','entryCustoms','loadingDate'] },
   { title: 'Transportista, conductor y equipo', keys: ['carrier','carrierCode','driver','passport','driverLicense','driverNationality','trailerPlate','tractorPlate','sealNumber'] },
   { title: 'Referencias documentales', keys: ['invoiceNumber'] },
 ].map(group => ({ ...group, rows: group.keys.flatMap(key => roadInheritedRows.value.filter(row => row.key === key)) })).filter(group => group.rows.length))
@@ -4335,11 +4337,19 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <h4 class="text-sm font-semibold">Datos de borradores anteriores pendientes de conciliación</h4>
                   <p v-for="row in roadHistoricalValues" :key="row.key" class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[row.key] }}: {{ roadDocumentForm.reviewedFields[row.key] }} · confirmar en {{ row.source }}</p>
                 </div>
-                <div v-if="roadOcrEditableKeys.length" class="space-y-3">
+                <DhCard title="Lugares de carga y entrega" padding="sm">
+                  <p class="text-xs text-[var(--dh-text-muted)]">Digite los lugares físicos reales. El país del trámite no sustituye una bodega, terminal o dirección de entrega.</p>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <DhInput v-model="roadDocumentForm.reviewedFields.loadingPlace" label="Lugar de carga" placeholder="Bodega o lugar donde se carga" :disabled="roadDocumentDisabled" />
+                    <DhInput v-model="roadDocumentForm.reviewedFields.unloadingPlace" label="Lugar de descarga" placeholder="Bodega o terminal de descarga" :disabled="roadDocumentDisabled" />
+                    <DhInput v-model="roadDocumentForm.reviewedFields.finalDeliveryPlace" label="Destino final de la mercadería" placeholder="Lugar donde queda la carga" :disabled="roadDocumentDisabled" class="sm:col-span-2" />
+                  </div>
+                </DhCard>
+                <div v-if="roadOtherEditableKeys.length || roadDocumentForm.ocrSourceVersionIds.length" class="space-y-3">
                   <h4 class="text-sm font-semibold">Datos adicionales para el documento</h4>
                   <p class="text-xs text-[var(--dh-text-muted)]">Solo información específica de Carta de Porte o manifiesto que no está registrada en el expediente. No modifica los datos de Aperturas, Origen o CRM.</p>
-                  <div v-if="roadOcrEditableKeys.length" class="grid gap-3 sm:grid-cols-2">
-                    <DhInput v-for="key in roadOcrEditableKeys" :key="key" :model-value="roadDocumentForm.reviewedFields[key] || ''" :label="roadOcrLabels[key]" :disabled="roadDocumentDisabled" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields[key] = String(value ?? '') }" />
+                  <div v-if="roadOtherEditableKeys.length" class="grid gap-3 sm:grid-cols-2">
+                    <DhInput v-for="key in roadOtherEditableKeys" :key="key" :model-value="roadDocumentForm.reviewedFields[key] || ''" :label="roadOcrLabels[key]" :disabled="roadDocumentDisabled" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields[key] = String(value ?? '') }" />
                   </div>
                   <div v-if="roadDocumentForm.ocrSourceVersionIds.length" class="flex flex-wrap items-center gap-2">
                     <span class="text-xs text-[var(--dh-text-muted)]">{{ roadDocumentForm.ocrSourceVersionIds.length }} versiones de respaldo asociadas</span>
