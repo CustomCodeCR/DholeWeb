@@ -2040,6 +2040,51 @@ async function analyzeRoadOcr() {
     if (current()) roadOcrError.value = 'No se pudo analizar el documento. Verifique que el adjunto siga vigente, que DataExtraction esté disponible y que el archivo no supere 20 MB.'
   } finally { if (current()) roadOcrBusy.value = false }
 }
+type RoadOriginProposal = { caseId: string; caseVersion: number; actor: string | null | undefined; versionId: string; fileName: string; field: RoadOcrField; target: string }
+const roadOriginProposal = ref<RoadOriginProposal | null>(null)
+function originOcrTarget(field: RoadOcrField) {
+  return field.key === 'invoiceNumber' ? 'invoiceReference' : roadOriginFields.includes(field.key) ? field.key : ''
+}
+function canHandoffRoadOcr(field: RoadOcrField) {
+  const result = roadOcrResult.value, target = originOcrTarget(field)
+  return !!result && !!target && !roadDocumentDirty.value && !roadDocumentBusy.value &&
+    level('COORDINACION_ORIGEN') === 'EDITABLE' && originRoadProfile.value &&
+    !roadInheritedFields.value[field.key]?.value && field.value.length <= 250 &&
+    !result.fields.some(other => other.key === field.key && other.value !== field.value)
+}
+function handoffRoadOcr(field: RoadOcrField) {
+  const result = roadOcrResult.value
+  if (!result || !canHandoffRoadOcr(field)) return
+  roadOriginProposal.value = { caseId: result.caseId, caseVersion: result.caseVersion,
+    actor: auth.userId, versionId: result.versionId, fileName: result.fileName, field: { ...field }, target: originOcrTarget(field) }
+  selectCaseTab('COORDINACION_ORIGEN')
+}
+const canApplyOriginProposal = computed(() => {
+  const p = roadOriginProposal.value
+  return !!p && p.caseId === caseId.value && p.caseVersion === record.value?.version && p.actor === auth.userId &&
+    selectedTab.value === 'COORDINACION_ORIGEN' && level('COORDINACION_ORIGEN') === 'EDITABLE' &&
+    !loading.value && !originPlanningSaving.value && !originPlanningDirty.value && !weightDirty.value &&
+    roadOcrDocuments.value.some(source => source.versionId === p.versionId) &&
+    originGroups.value.some(group => group.fields.some(field => field.key === p.target)) &&
+    !String(hydrateSharedOriginDetails(openingData.value).values[p.target] || '').trim()
+})
+async function applyOriginProposal() {
+  const p = roadOriginProposal.value
+  if (!p || !canApplyOriginProposal.value) return
+  if (!originEditing.value) await startOriginEditing()
+  if (roadOriginProposal.value !== p || !canApplyOriginProposal.value || !originEditing.value) return
+  if (originDetailsDraft.value.values[p.target]?.trim()) return
+  // Explicit approval enters the existing versioned Origin save/autosave path.
+  // No second editable value or cross-department permission is introduced.
+  originDetailsDraft.value.values[p.target] = p.field.value
+  roadOriginProposal.value = null
+}
+watch([caseId, () => auth.userId], () => { roadOriginProposal.value = null })
+watch(() => record.value?.version, version => {
+  if (roadOriginProposal.value && roadOriginProposal.value.caseVersion !== version) roadOriginProposal.value = null
+})
+onBeforeUnmount(() => { roadOriginProposal.value = null })
+
 function recordRoadOcrSource() {
   const form = roadDocumentForm.value, result = roadOcrResult.value
   if (!form || !result) return
@@ -3757,6 +3802,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
           </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && roadOriginProposal && roadOriginProposal.caseId === caseId" title="Propuesta OCR de Documentación" padding="sm" :class="originBento ? 'min-w-0 order-[-1] 2xl:col-span-2' : undefined">
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ roadOriginProposal.fileName }} · línea {{ roadOriginProposal.field.line }}</p>
+            <p class="text-sm font-semibold">{{ roadOcrLabels[roadOriginProposal.field.key] }}: {{ roadOriginProposal.field.value }}</p>
+            <p class="text-xs break-words">{{ roadOriginProposal.field.evidence }}</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">Confirma contra el archivo original. El valor se guardará mediante la edición habitual de Origen; no se cambia un campo previamente registrado.</p>
+            <div class="flex flex-wrap gap-2">
+              <DhButton size="sm" label="Confirmar valor en Origen" :disabled="!canApplyOriginProposal" @click="applyOriginProposal" />
+              <DhButton size="sm" variant="secondary" label="Descartar propuesta" @click="roadOriginProposal = null" />
+            </div>
+          </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && roadDocumentApplicable" title="Carta de Porte · Documentación" padding="sm" :class="originBento ? 'min-w-0 2xl:col-span-2' : undefined">
             <p class="text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p>
             <p class="text-xs text-[var(--dh-text-muted)]">La numeración se prepara en Documentación; aquí se consulta sin duplicarla. La emisión oficial continúa deshabilitada.</p>
@@ -4100,6 +4155,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <template #cell-evidence="{ row }"><p class="break-words text-xs">{{ row.evidence }}</p><p class="text-xs text-[var(--dh-text-muted)]">Línea {{ row.line }}<span v-if="row.page"> · Página {{ row.page }}</span></p></template>
                       <template #cell-actions="{ row }">
                         <DhButton v-if="canApplyRoadOcrField(row)" size="sm" variant="secondary" label="Usar valor" @click="applyRoadOcrField(row)" />
+                        <DhButton v-else-if="canHandoffRoadOcr(row)" size="sm" variant="secondary" label="Revisar en Origen" @click="handoffRoadOcr(row)" />
                         <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrReferenceOnly.includes(row.key) ? 'Referencia' : Object.hasOwn(roadInheritedFields, row.key) ? 'Revisar en ' + roadInheritedFields[row.key]?.source : 'Revisar / editar manualmente' }}</span>
                       </template>
                     </DhDataTable>
