@@ -5,6 +5,8 @@ import { DhButton, DhTextarea } from '@/shared/components/atoms'
 import { PricingService } from '@/core/services/pricingService'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
+import { useAuthStore } from '@/core/stores/authStore'
+import { PRICING_SCOPES } from '@/core/auth/scopes'
 
 const props = defineProps<{
   rateId: string
@@ -14,6 +16,10 @@ const props = defineProps<{
 
 const modalStore = useModalStore()
 const toastStore = useToastStore()
+const authStore = useAuthStore()
+const canWithdraw = computed(() =>
+  authStore.hasScope(PRICING_SCOPES.rates.update) && authStore.hasScope(PRICING_SCOPES.sale.withdraw),
+)
 const form = reactive({
   decision: 'Cancelled' as 'Cancelled' | 'RejectedByClient',
   reason: '',
@@ -29,7 +35,7 @@ const reasonError = computed(() => {
 })
 
 async function submit() {
-  if (form.saving) return
+  if (form.saving || !canWithdraw.value) return
   form.submitted = true
   if (!reason.value || reason.value.length > 1000) return
 
@@ -46,7 +52,7 @@ async function submit() {
     modalStore.close()
     await props.onSaved?.()
   } catch (error) {
-    toastStore.backendError(error, 'No se pudo registrar la cancelación. Verifique el estado de la cotización.')
+    toastStore.backendError(error, 'No se pudo registrar la cancelación. Verifique el permiso Retirar ventas aceptadas y el estado de la cotización.')
   } finally {
     form.saving = false
   }
@@ -99,6 +105,7 @@ async function submit() {
       {{ reason.length }} / 1000 caracteres
     </p>
 
+    <p v-if="!canWithdraw" class="text-xs font-semibold text-[var(--dh-text-muted)]">No dispone del permiso Retirar ventas aceptadas.</p>
     <div class="flex flex-wrap justify-end gap-2">
       <DhButton
         type="button"
@@ -112,7 +119,7 @@ async function submit() {
         :label="form.decision === 'Cancelled' ? 'Confirmar cancelación' : 'Confirmar rechazo'"
         variant="danger"
         :loading="form.saving"
-        :disabled="form.saving || !reason || reason.length > 1000"
+        :disabled="form.saving || !canWithdraw || !reason || reason.length > 1000"
       />
     </div>
   </form>

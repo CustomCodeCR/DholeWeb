@@ -4,6 +4,18 @@
 - Add a versioned review of inherited Origin facts inside the existing DH card, showing pending/current/re-review states and requiring a reason after changed facts.
 - Full modal routing, exceptional correction workflow, checklist integration, carrier automation and arrival notification workflow remain pending validation and implementation.
 
+## [3.40.9] - 2026-12-11
+
+- PATCH: independent manual road loading, unloading and final delivery places with typed DH inputs; display full country names. Preserve 3.40.8 pricing changes, templates and realtime flow.
+
+## [3.40.8] - 2026-12-11 (candidate)
+
+- PATCH: require the existing explicit withdrawal scope in accepted quotation cancellation, explain missing permission, retain DH modal and existing refresh/realtime flow. Coordinate Pricing 1.40.1 and System 3.40.8. CI and staging pending.
+
+## [3.40.7] - 2026-12-11
+
+- PATCH: coordinate road document original template fidelity release with Operations 0.81.5 and System; no UI, API or realtime contract changes in Web.
+
 ## [3.40.6] - 2026-12-11
 
 - PATCH: unify server road document projection, organize CRM and operational fields and highlight weight discrepancies; preserve Transit inline changes from 3.40.5. CI and staging pending.
