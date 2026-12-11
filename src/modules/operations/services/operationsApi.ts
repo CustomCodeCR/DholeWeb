@@ -264,6 +264,7 @@ export interface OperationsTransitTracking {
   caseId: string; caseVersion: number; stageId: string; transport: string; canEdit: boolean; hasLegs: boolean;
   departureAt: string | null; arrivalAt: string | null; legacyEta: string | null;
   canConfirmArrival: boolean; canHandoff: boolean; observations: TransitObservation[]
+  canReviewOrigin?: boolean; originReview?: { isCurrent: boolean; reviewedAt: string | null; reviewerId: string | null; reason: string | null }
 }
 export interface TransitTrackingInput {
   requestId: string; expectedCaseVersion: number; status: string; location: string; occurredAt: string;
@@ -537,6 +538,7 @@ export const operationsApi = {
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
   caseTransitTracking: (id: string) => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking`),
   saveTransitTracking: (id: string, input: TransitTrackingInput) => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking`, 'POST', input),
+  reviewTransitOrigin: (id: string, input: {expectedCaseVersion: number; reason: string | null}) => request<unknown>(`/api/operations/cases/${id}/transit/origin-review`, 'POST', input),
   confirmTransitArrival: (id: string, input: {expectedCaseVersion: number; actualAt: string; evidence: string}) => request<unknown>(`/api/operations/cases/${id}/transit/arrival`, 'POST', input),
   transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),

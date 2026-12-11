@@ -358,6 +358,7 @@ const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
 const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
+  if (task.ruleCode === 'TRANSIT_2027_ORIGIN_REVIEW') return false
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !team?.canFollow || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
@@ -1586,10 +1587,37 @@ const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTit
 watch([caseId, selectedTab], () => { summaryDetail.value = null })
 const transitTracking = ref<OperationsTransitTracking | null>(null)
 const transitTrackingError = ref('')
+const transitReviewOpen = ref(false)
+const transitReviewReason = ref('')
+const transitReviewVersion = ref<number | null>(null)
+const transitReviewBusy = ref(false)
+const transitReviewError = ref('')
 const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
   transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
 const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
+function openTransitReview() {
+  const current = transitTrackingCurrent.value
+  if (!current?.canReviewOrigin || transitReviewBusy.value || transitFormOpen.value) return
+  transitReviewVersion.value = current.caseVersion
+  transitReviewReason.value = ''; transitReviewError.value = ''; transitReviewOpen.value = true
+}
+async function submitTransitReview() {
+  const current = transitTrackingCurrent.value, id = record.value?.id, actor = auth.userId
+  if (!id || !current?.canReviewOrigin || transitReviewBusy.value || transitReviewVersion.value !== current.caseVersion ||
+      (current.originReview?.reviewedAt && !transitReviewReason.value.trim()) || transitReviewReason.value.trim().length > 2000) return
+  transitReviewBusy.value = true; transitReviewError.value = ''
+  try {
+    await operationsApi.reviewTransitOrigin(id, {expectedCaseVersion: current.caseVersion, reason: transitReviewReason.value.trim() || null})
+    if (caseId.value !== id || auth.userId !== actor) return
+    transitReviewOpen.value = false; transitReviewReason.value = ''; transitReviewVersion.value = null
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = 'Revisión de Origen registrada.'
+  } catch {
+    if (caseId.value === id && auth.userId === actor) transitReviewError.value = 'No se pudo registrar la revisión. Verifica los datos y la versión vigente.'
+  } finally { if (caseId.value === id && auth.userId === actor) transitReviewBusy.value = false }
+}
+
 const transitStatusOptions = computed(() => {
   const mode = transitTrackingCurrent.value?.transport
   return [{value:'IN_TRANSIT',label:'En tránsito'}, {value:'DELAYED',label:'Retrasado'}, {value:'CUSTOMS_HOLD',label:'Retenido en aduana'},
@@ -1644,10 +1672,12 @@ function closeTransitForm() {
   if (transitBusy.value) return
   transitForm.value = null; transitArrivalForm.value = null; transitHandoffForm.value = null; transitFormError.value = ''
 }
+const transitRoutineUpdate = computed(() => transitTrackingCurrent.value?.transport === 'MARITIME' && transitForm.value?.kind === 'TRACKING')
 const transitPayload = computed<TransitTrackingInput | null>(() => {
   const form = transitForm.value, current = transitTrackingCurrent.value
-  if (!form || !current?.canEdit || transitFormStale.value || !form.location.trim() || form.location.length > 250 ||
-      !form.detail.trim() || form.detail.length > 4000 || form.reference.length > 250 ||
+  if (!form || !current?.canEdit || transitFormStale.value ||
+      (!transitRoutineUpdate.value && (!form.location.trim() || !form.detail.trim())) || form.location.length > 250 ||
+      form.detail.length > 4000 || form.reference.length > 250 ||
       !transitStatusOptions.value.some(x=>x.value===form.status) || !transitEventOptions.value.some(x=>x.value===form.kind)) return null
   const occurredAt = transitIso(form.occurred), nextUpdateAt = transitIso(form.next), legacyEta = current.hasLegs ? null : transitIso(form.eta)
   if (!occurredAt || Date.parse(occurredAt)>Date.now() || (form.next && (!nextUpdateAt || Date.parse(nextUpdateAt)<Date.parse(occurredAt))) ||
@@ -1679,6 +1709,7 @@ async function submitTransitForm() {
 }
 watch([caseId, () => auth.userId], () => {
   transitTracking.value=null; transitTrackingError.value=''; transitBusy.value=false; closeTransitForm()
+  transitReviewOpen.value=false; transitReviewReason.value=''; transitReviewVersion.value=null; transitReviewBusy.value=false; transitReviewError.value=''
 })
 const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
@@ -3937,19 +3968,34 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : originBento ? ('grid min-w-0 items-start gap-3 2xl:grid-cols-2') : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' ? 'contents' : 'space-y-4'">
           <DhCard v-if="selectedTab === 'TRANSITO'" title="1. Información del expediente" padding="sm" class="min-w-0 order-[0] 2xl:col-span-2" subtitle="Datos heredados de Aperturas, Origen y Documentación. No se solicitan de nuevo.">
+            <template v-if="transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt" #actions>
+              <DhBadge :variant="transitTrackingCurrent?.originReview?.isCurrent ? 'success' : 'warning'">{{ transitTrackingCurrent?.originReview?.isCurrent ? 'Origen revisado' : transitTrackingCurrent?.originReview?.reviewedAt ? 'Cambios pendientes de revisar' : 'Revisión pendiente' }}</DhBadge>
+              <DhButton v-if="transitTrackingCurrent?.canReviewOrigin && !transitTrackingCurrent?.originReview?.isCurrent && !transitReviewOpen" size="sm" :disabled="transitFormOpen || transitReviewBusy" label="Revisar datos de Origen" @click="openTransitReview" />
+            </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
               <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><p class="break-words text-sm font-semibold">{{ record?.idtra || 'Por confirmar' }}</p></div>
-              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
               <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
               <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
               <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }}</p><p class="break-words text-sm font-semibold">{{ readable((unit as Record<string,unknown>).containerNumber) || 'Pendiente' }} · {{ readable((unit as Record<string,unknown>).sealNumber) || 'Sin marchamo' }}</p>
+              </div>
+            </div>
+            <div v-if="transitTrackingCurrent?.originReview?.reviewedAt" class="mt-3 text-xs text-[var(--dh-text-muted)]">Última revisión: {{ dateLabel(transitTrackingCurrent.originReview.reviewedAt) }}<template v-if="transitTrackingCurrent.originReview.reason"> · {{ transitTrackingCurrent.originReview.reason }}</template></div>
+            <div v-if="transitReviewOpen" class="mt-3 space-y-3 border-t border-[var(--dh-border)] pt-3">
+              <p class="text-sm">Confirma que la ruta, naviera, buque, viaje, contenedores y referencias de Origen coinciden con la información operativa. Esta revisión no modifica los datos.</p>
+              <DhTextarea v-model="transitReviewReason" :label="transitTrackingCurrent?.originReview?.reviewedAt ? 'Motivo de la nueva revisión (obligatorio)' : 'Observación (opcional)'" :rows="3" :disabled="transitReviewBusy" />
+              <p v-if="transitReviewVersion !== transitTrackingCurrent?.caseVersion" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cancela y vuelve a revisar los datos vigentes.</p>
+              <p v-if="transitReviewError" role="alert" class="text-sm">{{ transitReviewError }}</p>
+              <div class="flex flex-wrap justify-end gap-2">
+                <DhButton size="sm" variant="secondary" label="Cancelar" :disabled="transitReviewBusy" @click="transitReviewOpen = false" />
+                <DhButton size="sm" :icon="Check" label="Confirmar revisión" :loading="transitReviewBusy" :disabled="!transitTrackingCurrent?.canReviewOrigin || transitReviewVersion !== transitTrackingCurrent.caseVersion || (!!transitTrackingCurrent?.originReview?.reviewedAt && !transitReviewReason.trim()) || transitReviewReason.trim().length > 2000" @click="submitTransitReview" />
               </div>
             </div>
           </DhCard>
@@ -4556,7 +4602,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Salida real · Origen</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.departureAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
-                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">ETA revisada · Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : 'Sin revisión · ver ETA de Origen' }}</p></div>
+                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">ETA revisada · Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : openingField('eta', openingData) || 'Por confirmar' }}</p></div>
                 <div v-if="transitTrackingCurrent.departureAt && transitTrackingCurrent.arrivalAt"><p class="text-xs text-[var(--dh-text-muted)]">Tiempo de tránsito real</p><p class="font-semibold">{{ new Intl.NumberFormat('es-CR',{maximumFractionDigits:2}).format((Date.parse(transitTrackingCurrent.arrivalAt)-Date.parse(transitTrackingCurrent.departureAt))/86400000) }} días</p></div>
               </div>
               <div v-if="!transitFormOpen" class="mt-3 flex flex-wrap gap-2">
@@ -4573,15 +4619,15 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
                   <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" :disabled="transitBusy || transitFormStale" />
-                  <DhInput v-model="transitForm.location" label="Última ubicación / punto de control" :maxlength="250" :disabled="transitBusy || transitFormStale" />
+                  <DhInput v-model="transitForm.location"  :label="transitRoutineUpdate ? 'Última ubicación (opcional)' : 'Última ubicación / punto de control'" :maxlength="250" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-model="transitForm.occurred" type="datetime-local" label="Fecha y hora del seguimiento (local)" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-model="transitForm.next" type="datetime-local" label="Próxima actualización (local)" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-if="!transitTrackingCurrent?.hasLegs" v-model="transitForm.eta" type="datetime-local" label="ETA revisada (local)" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-model="transitForm.reference" label="Referencia, frontera, conexión o documento" :maxlength="250" :disabled="transitBusy || transitFormStale" />
                 </div>
-                <DhTextarea v-model="transitForm.detail" :label="transitForm.kind === 'VEHICLE_CHANGE' ? 'Datos del nuevo conductor/equipo y motivo' : transitForm.kind === 'BORDER' ? 'Resultado del cruce e incidencias' : 'Observaciones, resultado y evidencia'" :rows="3" :disabled="transitBusy || transitFormStale" />
+                <DhTextarea v-model="transitForm.detail" :label="transitForm.kind === 'VEHICLE_CHANGE' ? 'Datos del nuevo conductor/equipo y motivo' : transitForm.kind === 'BORDER' ? 'Resultado del cruce e incidencias' : transitRoutineUpdate ? 'Observaciones (opcional)' : 'Observaciones, resultado y evidencia'" :rows="3" :disabled="transitBusy || transitFormStale" />
                 <p class="text-xs text-[var(--dh-text-muted)]">Cada actualización se registra en el historial. Las fechas utilizan la zona horaria de tu dispositivo.</p>
-                <p v-if="!transitPayload && !transitFormStale" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ !transitForm.location.trim() ? 'Indica la última ubicación o punto de control.' : !transitForm.detail.trim() ? 'Indica las observaciones o el resultado del seguimiento.' : 'Revisa los límites de texto, el estado y las fechas antes de guardar.' }}</p>
+                <p v-if="!transitPayload && !transitFormStale" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ !transitRoutineUpdate && !transitForm.location.trim() ? 'Indica la última ubicación o punto de control.' : !transitRoutineUpdate && !transitForm.detail.trim() ? 'Indica las observaciones o el resultado del seguimiento.' : 'Revisa los límites de texto, el estado y las fechas antes de guardar.' }}</p>
               </template>
               <template v-if="transitArrivalForm">
                 <p class="text-sm font-semibold">{{ transitArrivalLabel(transitTrackingCurrent?.transport) }}</p>

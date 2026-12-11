@@ -31,3 +31,17 @@ test('Transit edits inside its DH card, keeps stale drafts visible and never ope
   assert.ok(view.includes('Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'))
   assert.ok(view.includes('if (transitFormOpen.value && !transitBusy.value)'))
 })
+
+
+test('Maritime routine ETA and status updates do not require location or evidence', () => {
+  assert.ok(view.includes("transitTrackingCurrent.value?.transport === 'MARITIME' && transitForm.value?.kind === 'TRACKING'"))
+  assert.ok(view.includes('(!transitRoutineUpdate.value && (!form.location.trim() || !form.detail.trim()))'))
+  assert.ok(view.includes('Última ubicación (opcional)'))
+  assert.ok(view.includes('Observaciones (opcional)'))
+  assert.ok(view.includes("openingField('eta', openingData) || 'Por confirmar'"))
+})
+
+
+test('Origin review reuses the inherited data card and a versioned server command', () => {
+  for (const marker of ['operationsApi.reviewTransitOrigin', 'Confirmar revisión', 'Origen revisado', 'Motivo de la nueva revisión', 'transitReviewVersion !== transitTrackingCurrent']) assert.ok(view.includes(marker))
+})
