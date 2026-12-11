@@ -261,7 +261,7 @@ export interface TransitObservation {
   kind: string; detail: string; reference: string | null
 }
 export interface OperationsTransitTracking {
-  caseId: string; caseVersion: number; stageId: string; transport: string; canEdit: boolean; hasLegs: boolean;
+  caseId: string; caseVersion: number; stageId: string; ownerDepartment?: string; transport: string; canEdit: boolean; hasLegs: boolean;
   departureAt: string | null; arrivalAt: string | null; legacyEta: string | null;
   canConfirmArrival: boolean; canHandoff: boolean; observations: TransitObservation[]
   canReviewOrigin?: boolean; originReview?: { isCurrent: boolean; reviewedAt: string | null; reviewerId: string | null; reason: string | null }
