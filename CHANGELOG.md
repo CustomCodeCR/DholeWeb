@@ -1,3 +1,7 @@
+## [3.43.1] - 2026-12-11 (candidate)
+
+- PATCH: preserve negotiated air quotation lines when correcting stackability, weight, packages or pallets; cancel stale catalog reconciliation and retain validation for new services or transport changes. Regression coverage for both stackability directions. CI and authenticated staging pending.
+
 ## [3.40.8] - 2026-12-11 (candidate)
 
 - PATCH: require the existing explicit withdrawal scope in accepted quotation cancellation, explain missing permission, retain DH modal and existing refresh/realtime flow. Coordinate Pricing 1.40.1 and System 3.40.8. CI and staging pending.

@@ -833,3 +833,25 @@ test('quantity-only amendment supersedes stale recovery without changing the rev
   assert.equal(await recovery, false)
   assert.deepEqual(q.root.rateLines.value.map((line: any) => line.detailId), ['F', 'D'])
 })
+
+
+test('air stackability plus cargo corrections preserve reviewed amounts and reach save without catalog', async () => {
+  for (const initial of [false, true]) {
+    const q = fixture()
+    Object.assign(q.root.form, { modality: 'Air', nonStackable: initial, cargoWeightKg: 100, cargoPackages: 2, cargoPallets: 1 })
+    q.root.shipmentModeForApi.value = 'AirConsol'
+    q.original.value = q.snapshot()
+    Object.assign(q.root.form, { nonStackable: !initial, cargoWeightKg: 240, cargoPackages: 4, cargoPallets: 3 })
+    q.root.rateLines.value[0].costAmount = 4
+    q.root.rateLines.value[0].saleAmount = 6
+    const before = JSON.stringify(q.root.rateLines.value)
+    let queries = 0
+    q.root.loadApplicableCosts = async () => { queries++; return false }
+    assert.equal(await q.verify(), true)
+    assert.equal(queries, 0)
+    assert.equal(JSON.stringify(q.root.rateLines.value), before)
+    q.root.form.serviceIds.push('ADUANAS')
+    assert.equal(await q.verify(), false)
+    assert.equal(queries, 2)
+  }
+})
