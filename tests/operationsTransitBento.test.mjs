@@ -6,7 +6,7 @@ test('Transit reuses the single responsive sticky DH checklist', () => {
   assert.ok(view.includes("selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start"))
   assert.ok(view.includes("originBento || selectedTab === 'TRANSITO' ? 'xl:sticky"))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
-  for (const title of ['1. Información del expediente', '2. Itinerario por tramo', '3. Estado operativo de Tránsito', '4. Hitos y seguimiento', '5. Documentación y comunicaciones']) assert.ok(view.includes(title))
+  for (const title of ['Ruta y datos del embarque', 'Itinerario y referencias de Origen', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
   assert.ok(view.includes('leg.actualTransit?.state'))
   assert.ok(view.includes('leg.arrivalDeviationDays == null'))
   assert.doesNotMatch(view, /setInterval\(/)
@@ -16,7 +16,7 @@ test('Transit exposes stage status, authorized itinerary setup and transport-spe
   for (const label of ['Estado operativo de Tránsito', 'Confirmar aterrizaje', 'Confirmar arribo', 'Confirmar llegada', 'Editar datos del tramo', 'El servicio de itinerarios está deshabilitado']) assert.ok(view.includes(label))
   assert.ok(view.includes('transitArrivalLabel(leg.transportCode)'))
   assert.ok(view.includes('v-if="itineraryCurrent?.canPrepare"'))
-  const itinerary = view.slice(view.indexOf('title="2. Itinerario por tramo"'), view.indexOf('data-operations-tracking-card'))
+  const itinerary = view.slice(view.indexOf('data-transit-itinerary-card'), view.indexOf('data-operations-tracking-card'))
   assert.doesNotMatch(itinerary, /@click="prepareWorkflow"/)
   assert.ok(itinerary.includes('disponible en Resumen'))
 })
@@ -29,8 +29,8 @@ test('Transit tracking uses versioned persisted observations and independent leg
 
 test('Transit edits inside its DH card, keeps stale drafts visible and never opens an editor modal', () => {
   assert.doesNotMatch(view, /<DhModal :open="transitFormOpen"/)
-  const card = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf("selectedTab === 'TRANSITO' ? '4. Hitos y seguimiento'"))
-  for (const token of ['#actions', 'label="Modificar datos"', 'data-transit-inline-editor', 'Finalizar edición', 'Descartar pendientes', 'transitFormStale', 'transitArrivalValid', 'submitTransitForm']) assert.ok(card.includes(token), token)
+  const card = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf('data-operations-milestones'))
+  for (const token of ['#actions', 'label="Modificar datos"', 'data-transit-inline-editor', 'Finalizar edición', 'Descartar pendientes', 'transitFormStale', 'submitTransitForm']) assert.ok(card.includes(token), token)
   assert.ok(view.includes('Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'))
   assert.ok(view.includes('if (transitFormOpen.value && !transitBusy.value)'))
 })
@@ -72,9 +72,9 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
 })
 
 
-test('Transit follows origin review, itinerary, operational tracking, history and communications in DOM and grid order', () => {
-  const markers = ['title="1. Información del expediente"', 'title="2. Itinerario por tramo"', 'title="3. Estado operativo de Tránsito"', "selectedTab === 'TRANSITO' ? '4. Hitos y seguimiento'", 'title="5. Documentación y comunicaciones"']
-  const orders = [0, 10, 20, 30, 40]
+test('Transit matches Origin cards in process order, with separate arrival and same server guards', () => {
+  const markers = ['data-transit-route-card', 'data-transit-reference-card', 'data-transit-road-card', 'data-transit-equipment-card', 'data-transit-review-card', 'data-transit-itinerary-card', 'data-operations-tracking-card', 'data-operations-milestones', 'data-transit-communications-card', 'data-transit-arrival-card']
+  const orders = [0, 5, 6, 7, 8, 10, 20, 30, 40, 94]
   let previous = -1
   for (const [index, marker] of markers.entries()) {
     const position = view.indexOf(marker)
@@ -82,11 +82,22 @@ test('Transit follows origin review, itinerary, operational tracking, history an
     assert.ok(view.slice(position, view.indexOf('>', position)).includes('order-[' + orders[index] + ']'), marker)
     previous = position
   }
-  const tracking = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf(markers[3]))
+  const tracking = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf('data-operations-milestones'))
   let last = -1
-  for (const marker of ['Estado del transporte', 'Salida real · Origen', 'ETA revisada · equipo responsable', 'Última ubicación', 'Último seguimiento', 'Próxima actualización', 'Llegada real', 'Tiempo de tránsito real']) {
+  for (const marker of ['Estado del transporte', 'Salida real · Origen', 'ETA revisada · equipo responsable', 'Última ubicación', 'Último seguimiento', 'Próxima actualización']) {
     const position = tracking.indexOf(marker)
     assert.ok(position > last, marker)
     last = position
   }
+  assert.doesNotMatch(tracking, /@click="openTransitArrival"|@click="openTransitHandoff"/)
+  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
+  for (const marker of ['Llegada real', 'Tiempo de tránsito real', 'transitTrackingCurrent.canConfirmArrival', 'transitTrackingCurrent.canHandoff', 'stageCanAdvance(transitTrackingCurrent.stageId)', 'data-transit-arrival-editor', 'transitArrivalValid', 'transitFormStale', 'submitTransitForm']) assert.ok(arrival.includes(marker), marker)
+})
+test('Destination shares the Origin responsive card grid and the existing sticky checklist', () => {
+  assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start"))
+  assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' ? 'xl:sticky"))
+  const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
+  for (const marker of ['grid min-w-0 items-start gap-3 2xl:grid-cols-2', 'Ruta y datos de destino', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'stageCanAdvance(section.stageId)']) assert.ok(destination.includes(marker), marker)
+  assert.ok(view.includes('v-if="selectedTab === \'DESTINO\' && showDepartmentChecklist"'))
+  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
 })
