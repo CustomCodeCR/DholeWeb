@@ -1,6 +1,10 @@
-## [3.40.5] - 2026-12-11
+## [3.40.6] - 2026-12-11
 
-- PATCH: group terrestrial document data by CRM participants, route, transport and references; consume the server printable projection, show estimated or actual weight discrepancies clearly and avoid duplicate fiscal/address resolution. Reuse DH components. CI and staging pending.
+- PATCH: unify server road document projection, organize CRM and operational fields and highlight weight discrepancies; preserve Transit inline changes from 3.40.5. CI and staging pending.
+
+## [3.40.5] - 2026-12-11 (staging candidate)
+
+- PATCH: rebase Transit inline DH card editing and arrival confirmation onto 3.40.4; preserve latest bundled road templates, REST, version guards and realtime. New CI and staging pending.
 
 ## [3.40.4] - 2026-12-11
 
