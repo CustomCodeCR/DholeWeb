@@ -426,6 +426,13 @@ export type RoadDocumentCargoLine = { packages: number; description: string; gro
 export type RoadDocumentDraftPayload = {
   issuer: 'Own' | 'Panama'; externalOrManualCp: string | null; payment: 'Collect' | 'Prepaid' | null
   currency: string; internationalFreight: number | null; insurance: number | null; lines: RoadDocumentCargoLine[]
+  reviewedFields?: Record<string, string> | null; ocrSourceVersionIds?: string[] | null
+}
+export type RoadOcrField = { key: string; value: string; evidence: string; line: number; page?: number | null }
+export type RoadOcrRow = RoadDocumentCargoLine & { evidence: string; line: number }
+export interface RoadOcrResult {
+  caseId: string; caseVersion: number; documentId: string; versionId: string; documentType: string; fileName: string
+  fields: RoadOcrField[]; rows: RoadOcrRow[]; warnings: string[]; requiresHumanReview: boolean
 }
 export interface RoadDocumentDraftSnapshot {
   caseId: string; caseVersion: number; draftVersion: number; canEdit: boolean; gcf: string; cpNumber: string
@@ -434,6 +441,7 @@ export interface RoadDocumentDraftSnapshot {
   totalPackages: number; totalGrossWeightKg: number; totalFreightAndInsurance: number; inputBlockers: string[]; issuanceEnabled: boolean
 }
 export const operationsApi = {
+  analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),
   roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
   saveRoadDocumentDraft: (id: string, body: { expectedCaseVersion: number; expectedDraftVersion: number; draft: RoadDocumentDraftPayload }) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`, 'PUT', body),
   caseClosure: (id: string) => request<OperationsClosure>(`/api/operations/cases/${id}/closure`),
