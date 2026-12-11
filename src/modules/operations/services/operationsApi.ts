@@ -444,6 +444,7 @@ export interface RoadDocumentDraftSnapshot {
 }
 export const operationsApi = {
   analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),
+  roadDocumentReference: (id: string) => request<{ caseId: string; caseVersion: number; draftVersion: number; gcf: string; cpNumber: string | null; state: 'NOT_PREPARED' | 'DRAFT_ONLY' }>(`/api/operations/cases/${id}/road-document-reference`),
   roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
   saveRoadDocumentDraft: (id: string, body: { expectedCaseVersion: number; expectedDraftVersion: number; draft: RoadDocumentDraftPayload }) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`, 'PUT', body),
   caseClosure: (id: string) => request<OperationsClosure>(`/api/operations/cases/${id}/closure`),
