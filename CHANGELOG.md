@@ -1,3 +1,7 @@
+## [3.39.0] - 2026-12-10 (staging candidate)
+
+- MINOR: independent Transit presentation release: responsive bento, shared sticky checklist, transport-specific inherited references, actual duration and signed arrival deviation, and authorized existing customer notification history. Existing workflow, permissions and realtime contracts retained. New connection/incidence workflows, TRA-01–TRA-13 rules, tracking integrations and SLA are outside this delivery.
+
 ## [3.38.3] - 2026-12-10
 
 - PATCH: register initial road driver/equipment/customs fields in Origin, show shared values in Documentation and Transit, remove duplicate Origin CP editor, expose historical values and cargo discrepancy warnings, clarify issuance blockers by department. Adds read-only canonical CP reference across Origin/Transit, permission-gated QUO subtotal import, and reviewed OCR handoff into existing Origin editing. Official issuance remains disabled.
