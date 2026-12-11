@@ -10,7 +10,7 @@ import {
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
-import { consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow } from '../services/consolidationItineraryApi'
+import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { NotificationsService } from '@/core/services/notificationsService'
@@ -1735,8 +1735,19 @@ const roadDocumentStale = ref(false)
 const roadDocumentError = ref('')
 const roadDocumentMessage = ref('')
 let roadDocumentSequence = 0
-const roadDocumentModalities = ['FCL', 'FTL', 'LTL']
-const roadDocumentApplicable = computed(() => !!record.value && record.value.id === caseId.value && roadDocumentModalities.includes(record.value.modalityCode))
+function supportsRoadDocuments(modality: string, openingDataJson: string) {
+  try {
+    const data = JSON.parse(openingDataJson || '{}') as Record<string, unknown>
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false
+    const read = (key: string) => typeof data[key] === 'string' ? String(data[key]).trim().toUpperCase() : ''
+    const shipment = read('shipmentType') || modality.trim().toUpperCase()
+    const transport = read('transportType')
+    return ['FCL', 'FTL', 'LTL'].includes(shipment) && (
+      ['ROAD', 'LAND', 'TERRESTRE'].includes(transport) ||
+      (!transport && ['FTL', 'LTL'].includes(modality) && ['FTL', 'LTL'].includes(shipment)))
+  } catch { return false }
+}
+const roadDocumentApplicable = computed(() => !!record.value && record.value.id === caseId.value && supportsRoadDocuments(record.value.modalityCode, record.value.openingDataJson))
 const roadDocumentVisible = computed(() => selectedTab.value === 'DOCUMENTACION' && roadDocumentApplicable.value)
 const roadDocumentDirty = computed(() => !!roadDocumentForm.value && JSON.stringify(roadDocumentForm.value) !== roadDocumentBase.value)
 const roadDocumentDisabled = computed(() => !roadDocumentSnapshot.value?.canEdit || roadDocumentBusy.value || roadDocumentStale.value)
@@ -1854,6 +1865,52 @@ async function saveRoadDocument() {
 watch([caseId, () => auth.userId], resetRoadDocument)
 watch([roadDocumentVisible, () => record.value?.version, protectedDocuments], () => { if (roadDocumentVisible.value) void loadRoadDocument() })
 onBeforeUnmount(resetRoadDocument)
+watch(roadDocumentApplicable, applicable => { if (!applicable) resetRoadDocument() })
+
+// The itinerary remains the data source; all document preparation is inside the IDTRA.
+const roadManifestScheduleId = computed(() => roadDocumentVisible.value && record.value?.modalityCode === 'LTL'
+  ? String(openingData.value.sharedItineraryId || openingData.value.consolidationId || '') : '')
+const manifestPreparation = ref<RoadManifestPreparation | null>(null)
+const manifestLoading = ref(false)
+const manifestError = ref('')
+let manifestGeneration = 0
+const manifestColumns: DhTableColumn<RoadManifestPreparationRow>[] = [
+  { key: 'number', label: 'GCF' }, { key: 'level', label: 'Tipo' },
+  { key: 'country', label: 'País' }, { key: 'cargoCount', label: 'Cargas' },
+  { key: 'packages', label: 'Bultos' }, { key: 'grossWeightKg', label: 'Peso bruto (kg)' },
+]
+const caseManifestRows = computed(() => (manifestPreparation.value?.manifests ?? []).filter(row =>
+  row.level === 'Master' || (row.level === 'Country' && row.country === record.value?.destinationCountryCode) ||
+  (row.level === 'Cargo' && row.number === roadDocumentSnapshot.value?.gcf)))
+const manifestBlockerLabels: Record<string, string> = {
+  ...roadDocumentBlockerLabels,
+  NO_LINKED_CARGOS: 'No hay cargas vinculadas', MASTER_GCF_REQUIRED: 'GCF Master pendiente',
+  COUNTRY_GCF_REQUIRED: 'GCF Master por país pendiente', CHILD_GCF_MISMATCH: 'GCF hijo no corresponde al país',
+  CARGO_DRAFT_REQUIRED: 'Borrador documental pendiente', DUPLICATE_CP_NUMBER: 'Numeración CP duplicada',
+  INCOMPATIBLE_CARGO: 'Transporte o embarque incompatible', MANIFEST_HIERARCHY_INVALID: 'Jerarquía documental inválida',
+}
+function clearManifestPreparation() {
+  ++manifestGeneration
+  manifestPreparation.value = null; manifestLoading.value = false; manifestError.value = ''
+}
+async function loadManifestPreparation() {
+  clearManifestPreparation()
+  const id = roadManifestScheduleId.value
+  if (!id) return
+  const actor = auth.userId, currentCase = caseId.value, generation = manifestGeneration
+  const current = () => generation === manifestGeneration && roadManifestScheduleId.value === id && caseId.value === currentCase && auth.userId === actor
+  manifestLoading.value = true
+  try {
+    const result = await consolidationItineraryApi.roadManifestPreparation(id)
+    if (current() && result.scheduleId === id && result.cargos.some(c => c.caseId === currentCase)) manifestPreparation.value = result
+    else if (current()) manifestError.value = 'El trámite no está vinculado al consolidado consultado.'
+  } catch {
+    if (current()) manifestError.value = 'No se pudo consultar la preparación completa. Se requiere acceso documental a todas las cargas del consolidado.'
+  } finally { if (current()) manifestLoading.value = false }
+}
+watch([roadManifestScheduleId, caseId, () => auth.userId, () => record.value?.version, protectedDocuments], () => { void loadManifestPreparation() })
+useOperationsDashboardRealtime(() => { if (roadManifestScheduleId.value) void loadManifestPreparation() })
+onBeforeUnmount(clearManifestPreparation)
 
 const protectedDownloadError = ref('')
 const protectedDownloadBusy = ref<string | null>(null)
@@ -1925,7 +1982,7 @@ async function generateCaseDocument() {
   documentGenerateBusy.value = true; documentGenerateError.value = ''
   try {
     const fresh = await operationsApi.caseDetail(id)
-    if (type === 'CARGO_MANIFEST' && roadDocumentModalities.includes(fresh.modalityCode)) throw new Error('El manifiesto terrestre debe utilizar exclusivamente la plantilla DOCX original.')
+    if (type === 'CARGO_MANIFEST' && supportsRoadDocuments(fresh.modalityCode, fresh.openingDataJson)) throw new Error('El manifiesto terrestre debe utilizar exclusivamente la plantilla DOCX original.')
     const work = await operationsApi.caseWorkspace(id)
     if (!stillCurrent() || fresh.id !== id || work.caseId !== id) return
     const raw = JSON.parse(fresh.openingDataJson || '{}') as Record<string, unknown>
@@ -3856,6 +3913,27 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-else-if="!roadDocumentLoading" label="Reintentar consulta" variant="secondary" @click="loadRoadDocument(true)" />
             </div>
           </DhCard>
+        <DhCard v-if="roadManifestScheduleId" title="Preparación de manifiestos terrestres" subtitle="Master, Master por país e hijos · información de todas las cargas vinculadas." padding="sm" class="min-w-0 2xl:col-span-2">
+          <template #actions><DhButton label="Actualizar" :icon="RefreshCw" variant="secondary" :loading="manifestLoading" @click="loadManifestPreparation" /></template>
+          <p v-if="manifestError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ manifestError }}</p>
+          <p v-else-if="manifestLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando datos completos del consolidado…</p>
+          <template v-if="manifestPreparation">
+            <div v-if="manifestPreparation.blockers.length" class="space-y-2">
+              <p class="font-semibold text-sm">Pendientes para completar los manifiestos</p>
+              <p v-for="blocker in manifestPreparation.blockers" :key="blocker" class="text-xs text-[var(--dh-text-muted)]">{{ manifestBlockerLabels[blocker] || blocker }}</p>
+              <div v-for="cargo in manifestPreparation.cargos.filter(c => c.blockers.length)" :key="cargo.caseId" class="rounded-xl border border-[var(--dh-border)] p-3">
+                <RouterLink :to="{name:'operations-case-detail',params:{id:cargo.caseId}}" class="font-semibold text-[var(--dh-primary)]">{{ cargo.idtra }} · {{ cargo.gcf || 'GCF pendiente' }}</RouterLink>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ cargo.blockers.map(b => manifestBlockerLabels[b] || b).join(' · ') }}</p>
+              </div>
+            </div>
+            <DhDataTable v-else :columns="manifestColumns" :rows="caseManifestRows" empty-text="No hay manifiestos preparados.">
+              <template #cell-level="{ row }">{{ row.level === 'Master' ? 'Master' : row.level === 'Country' ? 'Master por país' : 'Hijo por carga' }}</template>
+              <template #cell-country="{ row }">{{ row.country ? countryLabel(row.country) : 'Todos los países' }}</template>
+              <template #cell-grossWeightKg="{ row }">{{ row.grossWeightKg.toFixed(3) }}</template>
+            </DhDataTable>
+            <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Emisión deshabilitada hasta validar el formato de los DOCX originales.</p>
+          </template>
+        </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
             <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
               <div class="grid gap-3 sm:grid-cols-3">
