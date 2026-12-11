@@ -1,6 +1,10 @@
-## [3.40.8] - 2026-12-11
+## [3.40.9] - 2026-12-11
 
-- PATCH: expose independent editable loading, unloading and final delivery locations in road documentation using existing DH inputs and saved reviewed fields; show full country names from backend. Preserve existing draft and realtime flow.
+- PATCH: independent manual road loading, unloading and final delivery places with typed DH inputs; display full country names. Preserve 3.40.8 pricing changes, templates and realtime flow.
+
+## [3.40.8] - 2026-12-11 (candidate)
+
+- PATCH: require the existing explicit withdrawal scope in accepted quotation cancellation, explain missing permission, retain DH modal and existing refresh/realtime flow. Coordinate Pricing 1.40.1 and System 3.40.8. CI and staging pending.
 
 ## [3.40.7] - 2026-12-11
 
