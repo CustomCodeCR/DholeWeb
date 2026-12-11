@@ -1,6 +1,6 @@
-## [3.39.0] - 2026-12-10 (draft; not for deployment)
+## [3.39.0] - 2026-12-10 (staging candidate)
 
-- MINOR: responsive Transit bento, shared sticky checklist, transport-specific inherited references, actual duration and signed arrival deviation, and existing customer notification history. Full connection/incidence workflows, evidence checklist and coordinated CI/staging remain pending.
+- MINOR: independent Transit presentation release: responsive bento, shared sticky checklist, transport-specific inherited references, actual duration and signed arrival deviation, and authorized existing customer notification history. Existing workflow, permissions and realtime contracts retained. New connection/incidence workflows, TRA-01–TRA-13 rules, tracking integrations and SLA are outside this delivery.
 
 ## [3.38.3] - 2026-12-10
 
