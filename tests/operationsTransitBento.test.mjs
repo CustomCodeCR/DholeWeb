@@ -40,3 +40,8 @@ test('Maritime routine ETA and status updates do not require location or evidenc
   assert.ok(view.includes('Observaciones (opcional)'))
   assert.ok(view.includes("openingField('eta', openingData) || 'Por confirmar'"))
 })
+
+
+test('Origin review reuses the inherited data card and a versioned server command', () => {
+  for (const marker of ['operationsApi.reviewTransitOrigin', 'Confirmar revisión', 'Origen revisado', 'Motivo de la nueva revisión', 'transitReviewVersion !== transitTrackingCurrent']) assert.ok(view.includes(marker))
+})
