@@ -21,7 +21,7 @@ import {
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
-  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsDestinationSection,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -1725,7 +1725,7 @@ const protectedDocuments = ref<OperationsDocumentsV2 | null>(null)
 const protectedDocumentsError = ref(false)
 
 type RoadLineEdit = { id: string; packages: string; description: string; grossWeightKg: string }
-type RoadDraftEdit = { issuer: string; externalOrManualCp: string; payment: string; currency: string; internationalFreight: string; insurance: string; lines: RoadLineEdit[] }
+type RoadDraftEdit = { issuer: string; externalOrManualCp: string; payment: string; currency: string; internationalFreight: string; insurance: string; lines: RoadLineEdit[]; reviewedFields: Record<string, string>; ocrSourceVersionIds: string[] }
 const roadDocumentSnapshot = ref<RoadDocumentDraftSnapshot | null>(null)
 const roadDocumentForm = ref<RoadDraftEdit | null>(null)
 const roadDocumentBase = ref('')
@@ -1787,7 +1787,7 @@ function installRoadDocument(snapshot: RoadDocumentDraftSnapshot) {
   const d = snapshot.draft
   const form: RoadDraftEdit = { issuer: d.issuer, externalOrManualCp: d.externalOrManualCp ?? '',
     payment: d.payment ?? '', currency: d.currency, internationalFreight: String(d.internationalFreight ?? ''),
-    insurance: String(d.insurance ?? ''), lines: d.lines.map(l => ({ id: crypto.randomUUID(), packages: String(l.packages),
+    insurance: String(d.insurance ?? ''), reviewedFields: { ...(d.reviewedFields ?? {}) }, ocrSourceVersionIds: [...(d.ocrSourceVersionIds ?? [])], lines: d.lines.map(l => ({ id: crypto.randomUUID(), packages: String(l.packages),
       description: l.description, grossWeightKg: String(l.grossWeightKg) })) }
   roadDocumentSnapshot.value = snapshot; roadDocumentForm.value = form
   roadDocumentBase.value = JSON.stringify(form); roadDocumentStale.value = false
@@ -1841,7 +1841,8 @@ async function saveRoadDocument() {
   const draft: RoadDocumentDraftPayload = { issuer: form.issuer === 'Panama' ? 'Panama' : 'Own',
     externalOrManualCp: form.externalOrManualCp.trim() || null,
     payment: form.payment === 'Collect' || form.payment === 'Prepaid' ? form.payment : null,
-    currency: form.currency, internationalFreight: freight, insurance, lines }
+    currency: form.currency, internationalFreight: freight, insurance, lines,
+    reviewedFields: { ...form.reviewedFields }, ocrSourceVersionIds: [...form.ocrSourceVersionIds] }
   roadDocumentBusy.value = true; roadDocumentError.value = ''; roadDocumentMessage.value = ''
   try {
     const saved = await operationsApi.saveRoadDocumentDraft(id, { expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion, draft })
@@ -1850,7 +1851,9 @@ async function saveRoadDocument() {
   } catch (cause) {
     if (current()) {
       const code = cause instanceof ApiError ? cause.code : ''
-      if (code === 'OPERATIONS_ROAD_DRAFT_VERSION_CONFLICT') {
+      if (code === 'OPERATIONS_OCR_SOURCE_CHANGED') {
+        roadDocumentError.value = 'El documento de respaldo cambió. Revise nuevamente la extracción o quite sus referencias OCR antes de guardar manualmente.'
+      } else if (code === 'OPERATIONS_ROAD_DRAFT_VERSION_CONFLICT') {
         roadDocumentStale.value = true
         roadDocumentError.value = 'El expediente cambió. Revise sus cambios antes de descartar y recargar.'
       } else roadDocumentError.value = 'No se pudo guardar el borrador terrestre. Verifique los permisos y los datos.'
@@ -1865,6 +1868,93 @@ async function saveRoadDocument() {
 watch([caseId, () => auth.userId], resetRoadDocument)
 watch([roadDocumentVisible, () => record.value?.version, protectedDocuments], () => { if (roadDocumentVisible.value) void loadRoadDocument() })
 onBeforeUnmount(resetRoadDocument)
+
+const roadOcrLabels: Record<string, string> = {
+  invoiceNumber: 'Número de factura', shipper: 'Embarcador / exportador', consignee: 'Consignatario', notifyParty: 'Notificar a',
+  shipperAddress: 'Dirección del exportador', consigneeAddress: 'Dirección del consignatario',
+  shipperTaxId: 'Identificación del exportador', consigneeTaxId: 'RUC del consignatario', notifyTaxId: 'RUC de Notify',
+  loadingPlace: 'Lugar de carga', unloadingPlace: 'Lugar de descarga', exitCustoms: 'Aduana de salida', entryCustoms: 'Aduana de ingreso',
+  driver: 'Conductor', passport: 'Pasaporte', driverLicense: 'Licencia', driverNationality: 'Nacionalidad',
+  trailerPlate: 'Placa furgón', tractorPlate: 'Placa cabezal', sealNumber: 'Marchamo', carrier: 'Transportista', carrierCode: 'Código transportista',
+  loadingDate: 'Fecha de carga', cargoOrigin: 'Procedencia de carga', destination: 'País de destino',
+  packages: 'Bultos declarados (referencia)', grossWeight: 'Peso bruto declarado (referencia)', netWeight: 'Peso neto (referencia)',
+  totalAmount: 'Valor de factura (referencia, no flete)', containerNumber: 'Contenedor (referencia)',
+}
+const roadOcrReferenceOnly = ['packages', 'grossWeight', 'netWeight', 'totalAmount', 'containerNumber']
+const roadOcrEditableKeys = Object.keys(roadOcrLabels).filter(key => !roadOcrReferenceOnly.includes(key))
+const roadOcrSource = ref('')
+const roadOcrBusy = ref(false)
+const roadOcrError = ref('')
+const roadOcrResult = ref<RoadOcrResult | null>(null)
+let roadOcrGeneration = 0
+const roadOcrDocuments = computed(() => (protectedDocuments.value?.caseId === caseId.value ? protectedDocuments.value.items : [])
+  .filter(doc => ['COMMERCIAL_INVOICE','PACKING_LIST','LOADING_ORDER'].includes(doc.documentTypeCode) && doc.status !== 'REJECTED')
+  .flatMap(doc => {
+    const version = [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]
+    return version && version.reviewStatus !== 'REJECTED' ? [{ documentId: doc.id, versionId: version.id,
+      value: version.id, label: doc.documentTypeCode === 'COMMERCIAL_INVOICE' ? 'Factura comercial · ' + version.fileName :
+        doc.documentTypeCode === 'PACKING_LIST' ? 'Packing List · ' + version.fileName : 'Orden de carga · ' + version.fileName }] : []
+  }))
+const roadOcrIdentity = computed(() => [caseId.value, auth.userId, roadDocumentVisible.value, roadDocumentSnapshot.value?.caseVersion,
+  roadDocumentSnapshot.value?.canEdit, ...roadOcrDocuments.value.map(x => x.versionId).sort()].join('|'))
+const roadOcrFieldColumns: DhTableColumn<RoadOcrField>[] = [
+  { key: 'key', label: 'Campo' }, { key: 'value', label: 'Valor propuesto' },
+  { key: 'evidence', label: 'Evidencia' }, { key: 'actions', label: 'Acción' },
+]
+const roadOcrRowColumns: DhTableColumn<RoadOcrRow>[] = [
+  { key: 'packages', label: 'Bultos' }, { key: 'description', label: 'Descripción' },
+  { key: 'grossWeightKg', label: 'Peso bruto (kg)' }, { key: 'evidence', label: 'Evidencia' },
+]
+function clearRoadOcr() {
+  ++roadOcrGeneration; roadOcrBusy.value = false; roadOcrResult.value = null; roadOcrError.value = ''
+}
+watch(roadOcrIdentity, () => { clearRoadOcr(); roadOcrSource.value = '' })
+watch(roadOcrSource, clearRoadOcr)
+onBeforeUnmount(clearRoadOcr)
+async function analyzeRoadOcr() {
+  const source = roadOcrDocuments.value.find(x => x.versionId === roadOcrSource.value), snapshot = roadDocumentSnapshot.value
+  if (!source || !snapshot || roadDocumentDisabled.value || roadOcrBusy.value || !roadDocumentVisible.value) return
+  clearRoadOcr()
+  const generation = roadOcrGeneration, identity = roadOcrIdentity.value
+  const current = () => generation === roadOcrGeneration && identity === roadOcrIdentity.value && roadDocumentVisible.value
+  roadOcrBusy.value = true
+  try {
+    const result = await operationsApi.analyzeRoadDocument(caseId.value, { documentId: source.documentId,
+      versionId: source.versionId, expectedCaseVersion: snapshot.caseVersion })
+    if (current() && result.caseId === caseId.value && result.caseVersion === snapshot.caseVersion &&
+        result.versionId === source.versionId && result.documentId === source.documentId) roadOcrResult.value = result
+  } catch {
+    if (current()) roadOcrError.value = 'No se pudo analizar el documento. Verifique que el adjunto siga vigente, que DataExtraction esté disponible y que el archivo no supere 20 MB.'
+  } finally { if (current()) roadOcrBusy.value = false }
+}
+function recordRoadOcrSource() {
+  const form = roadDocumentForm.value, result = roadOcrResult.value
+  if (!form || !result) return
+  if (!form.ocrSourceVersionIds.includes(result.versionId)) form.ocrSourceVersionIds.push(result.versionId)
+}
+function canApplyRoadOcrField(field: RoadOcrField) {
+  const form = roadDocumentForm.value, result = roadOcrResult.value
+  return !!form && !!result && !roadDocumentDisabled.value && roadOcrEditableKeys.includes(field.key) &&
+    !form.reviewedFields[field.key]?.trim() &&
+    !result.fields.some(other => other.key === field.key && other.value !== field.value) &&
+    (form.ocrSourceVersionIds.includes(result.versionId) || form.ocrSourceVersionIds.length < 30)
+}
+function applyRoadOcrField(field: RoadOcrField) {
+  if (!canApplyRoadOcrField(field) || !roadDocumentForm.value) return
+  roadDocumentForm.value.reviewedFields[field.key] = field.value
+  recordRoadOcrSource()
+}
+const canApplyRoadOcrRows = computed(() => !!roadDocumentForm.value && !roadDocumentDisabled.value &&
+  roadDocumentForm.value.lines.length === 0 && !!roadOcrResult.value?.rows.length &&
+  roadOcrResult.value.documentType === 'PACKING_LIST' &&
+  (roadDocumentForm.value.ocrSourceVersionIds.includes(roadOcrResult.value.versionId) || roadDocumentForm.value.ocrSourceVersionIds.length < 30))
+function applyRoadOcrRows() {
+  if (!canApplyRoadOcrRows.value || !roadDocumentForm.value || !roadOcrResult.value) return
+  roadDocumentForm.value.lines = roadOcrResult.value.rows.map(row => ({ id: crypto.randomUUID(),
+    packages: String(row.packages), description: row.description, grossWeightKg: String(row.grossWeightKg) }))
+  recordRoadOcrSource()
+}
+
 watch(roadDocumentApplicable, applicable => { if (!applicable) resetRoadDocument() })
 
 // The itinerary remains the data source; all document preparation is inside the IDTRA.
@@ -3870,6 +3960,44 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div class="grid gap-2 sm:grid-cols-3">
                   <div v-for="evidence in roadEvidence" :key="evidence.label" class="flex items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3">
                     <span class="text-sm">{{ evidence.label }}</span><DhBadge :variant="evidence.ok ? 'success' : 'neutral'">{{ evidence.ok ? 'Aprobado' : 'Pendiente' }}</DhBadge>
+                  </div>
+                </div>
+                <div class="space-y-3 rounded-xl border border-[var(--dh-border)] p-3">
+                  <h4 class="text-sm font-semibold">Analizar documentos (OCR)</h4>
+                  <p class="text-xs text-[var(--dh-text-muted)]">Selecciona la factura comercial, Packing List u orden de carga ya adjunta al trámite. Los datos son propuestas: no se aprueban documentos ni se modifica el expediente automáticamente.</p>
+                  <div class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <DhSelect v-model="roadOcrSource" label="Documento de respaldo" :options="roadOcrDocuments" searchable :disabled="roadDocumentDisabled || roadOcrBusy" />
+                    <DhButton label="Analizar con OCR" :icon="FileText" :loading="roadOcrBusy" :disabled="roadDocumentDisabled || !roadOcrSource || roadOcrBusy" @click="analyzeRoadOcr" />
+                  </div>
+                  <p v-if="!roadOcrDocuments.length" class="text-xs text-[var(--dh-text-muted)]">Adjunta primero los documentos en el registro documental de este IDTRA.</p>
+                  <p v-if="roadOcrError" role="alert" class="text-sm">{{ roadOcrError }}</p>
+                  <template v-if="roadOcrResult">
+                    <p class="text-sm font-semibold">Revisar resultados · {{ roadOcrResult.fileName }}</p>
+                    <p v-for="warning in roadOcrResult.warnings" :key="warning" class="text-xs text-[var(--dh-text-muted)]">{{ warning }}</p>
+                    <DhDataTable :columns="roadOcrFieldColumns" :rows="roadOcrResult.fields" empty-text="No se localizaron campos inequívocos.">
+                      <template #cell-key="{ row }">{{ roadOcrLabels[row.key] || row.key }}</template>
+                      <template #cell-evidence="{ row }"><p class="break-words text-xs">{{ row.evidence }}</p><p class="text-xs text-[var(--dh-text-muted)]">Línea {{ row.line }}<span v-if="row.page"> · Página {{ row.page }}</span></p></template>
+                      <template #cell-actions="{ row }">
+                        <DhButton v-if="canApplyRoadOcrField(row)" size="sm" variant="secondary" label="Usar valor" @click="applyRoadOcrField(row)" />
+                        <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrReferenceOnly.includes(row.key) ? 'Referencia' : 'Revisar / editar manualmente' }}</span>
+                      </template>
+                    </DhDataTable>
+                    <template v-if="roadOcrResult.rows.length">
+                      <DhDataTable :columns="roadOcrRowColumns" :rows="roadOcrResult.rows" />
+                      <DhButton label="Usar líneas revisadas del Packing List" :disabled="!canApplyRoadOcrRows" @click="applyRoadOcrRows" />
+                      <p v-if="roadDocumentForm.lines.length" class="text-xs text-[var(--dh-text-muted)]">No se reemplazan ni duplican líneas existentes. Revísalas manualmente en Mercancías.</p>
+                    </template>
+                  </template>
+                </div>
+                <div class="space-y-3">
+                  <h4 class="text-sm font-semibold">Datos para el documento</h4>
+                  <p class="text-xs text-[var(--dh-text-muted)]">Valores revisados para Carta de Porte y manifiesto; no modifican automáticamente los datos confirmados de Aperturas, Origen o CRM.</p>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <DhInput v-for="key in roadOcrEditableKeys" :key="key" :model-value="roadDocumentForm.reviewedFields[key] || ''" :label="roadOcrLabels[key]" :disabled="roadDocumentDisabled" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields[key] = String(value ?? '') }" />
+                  </div>
+                  <div v-if="roadDocumentForm.ocrSourceVersionIds.length" class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-[var(--dh-text-muted)]">{{ roadDocumentForm.ocrSourceVersionIds.length }} versiones de respaldo asociadas</span>
+                    <DhButton variant="secondary" size="sm" label="Quitar referencias OCR para revisión manual" :disabled="roadDocumentDisabled" @click="roadDocumentForm.ocrSourceVersionIds = []" />
                   </div>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
