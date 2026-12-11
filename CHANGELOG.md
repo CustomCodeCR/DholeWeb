@@ -1,3 +1,8 @@
+## [3.41.0] - 2026-12-11 (incomplete candidate; not released)
+
+- Maritime routine tracking permits independent ETA and status updates without mandatory location and observations; incidents retain evidence requirements. Original ETA and ETD are identified separately from Transit revisions.
+- Full routing, Origin review, carrier automation and arrival notification workflow remain pending validation and implementation.
+
 ## [3.40.5] - 2026-12-11 (staging candidate)
 
 - PATCH: rebase Transit inline DH card editing and arrival confirmation onto 3.40.4; preserve latest bundled road templates, REST, version guards and realtime. New CI and staging pending.
