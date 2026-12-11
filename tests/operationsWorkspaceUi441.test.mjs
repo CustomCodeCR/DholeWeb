@@ -78,7 +78,7 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /<h3 class="text-sm font-bold" :class="originBento \? 'sr-only' : ''">Peso de la mercancía<\/h3>/)
   assert.match(detail, /label: 'Días de tránsito estimados', value: estimatedTransitLabel/)
   // Non-Bento profiles retain the original sidebar; maritime and FTL use the shared Bento controls.
-  const sidebarStart = detail.indexOf(`<div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento ? 'contents' : 'min-w-0 space-y-4'">`)
+  const sidebarStart = detail.indexOf(`<div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' ? 'contents' : 'min-w-0 space-y-4'">`)
   assert.ok(sidebarStart >= 0, 'shared department controls must retain the non-maritime sidebar')
   const sidebarEnd = detail.indexOf('<!-- Single shared checklist:', sidebarStart)
   assert.ok(sidebarEnd > sidebarStart, 'the checklist remains outside the shared controls')
