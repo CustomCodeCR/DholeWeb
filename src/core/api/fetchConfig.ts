@@ -163,7 +163,8 @@ function emitDataChanged(endpoint: string, method: RequestOptions['method']) {
   // The completeness POST is a pure preview, not a mutation. Emitting a change
   // for it makes the opening checklist invalidate its own response indefinitely.
   if (!isMutationMethod(method) || isAuthEndpoint(endpoint) ||
-      (method === 'POST' && (endpoint.split('?')[0] === '/api/operations/apertures/drafts/completeness' || /^\/api\/operations\/cases\/[^/]+\/road-document-ocr$/.test(endpoint.split('?')[0] ?? '')))) return
+      (method === 'POST' && endpoint.split('?')[0] === '/api/operations/apertures/drafts/completeness') ||
+      (method === 'POST' && /^\/api\/operations\/cases\/[^/]+\/road-document-ocr$/.test(endpoint.split('?')[0] ?? ''))) return
 
   window.dispatchEvent(
     new CustomEvent('dhole:data:changed', {
