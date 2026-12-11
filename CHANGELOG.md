@@ -1,8 +1,8 @@
-## [3.42.0] - 2026-12-11 (incomplete candidate; not released)
+## [3.42.0] - 2026-12-11 (scoped staging candidate; staging validation pending)
 
 - Move workflow preparation out of the Transit card; keep the authorized planning action in Summary.
 - Display inherited case-level own/external consolidation references without inventing itinerary-leg associations.
-- Routing, per-leg consolidation, exceptional correction, automated tracking and arrival notices remain outstanding; no integration or deployment.
+- Routing, per-leg consolidation, exceptional correction, automated tracking and arrival notices remain outstanding; excluded from this release; no production deployment.
 
 ## [3.41.0] - 2026-12-11 (staging candidate; ETA/status and Origin review scope)
 
