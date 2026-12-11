@@ -1586,10 +1586,37 @@ const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTit
 watch([caseId, selectedTab], () => { summaryDetail.value = null })
 const transitTracking = ref<OperationsTransitTracking | null>(null)
 const transitTrackingError = ref('')
+const transitReviewOpen = ref(false)
+const transitReviewReason = ref('')
+const transitReviewVersion = ref<number | null>(null)
+const transitReviewBusy = ref(false)
+const transitReviewError = ref('')
 const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
   transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
 const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
+function openTransitReview() {
+  const current = transitTrackingCurrent.value
+  if (!current?.canReviewOrigin || transitReviewBusy.value || transitFormOpen.value) return
+  transitReviewVersion.value = current.caseVersion
+  transitReviewReason.value = ''; transitReviewError.value = ''; transitReviewOpen.value = true
+}
+async function submitTransitReview() {
+  const current = transitTrackingCurrent.value, id = record.value?.id, actor = auth.userId
+  if (!id || !current?.canReviewOrigin || transitReviewBusy.value || transitReviewVersion.value !== current.caseVersion ||
+      (current.originReview?.reviewedAt && !transitReviewReason.value.trim()) || transitReviewReason.value.trim().length > 2000) return
+  transitReviewBusy.value = true; transitReviewError.value = ''
+  try {
+    await operationsApi.reviewTransitOrigin(id, {expectedCaseVersion: current.caseVersion, reason: transitReviewReason.value.trim() || null})
+    if (caseId.value !== id || auth.userId !== actor) return
+    transitReviewOpen.value = false; transitReviewReason.value = ''; transitReviewVersion.value = null
+    await load(true)
+    if (caseId.value === id && auth.userId === actor) message.value = 'Revisión de Origen registrada.'
+  } catch {
+    if (caseId.value === id && auth.userId === actor) transitReviewError.value = 'No se pudo registrar la revisión. Verifica los datos y la versión vigente.'
+  } finally { if (caseId.value === id && auth.userId === actor) transitReviewBusy.value = false }
+}
+
 const transitStatusOptions = computed(() => {
   const mode = transitTrackingCurrent.value?.transport
   return [{value:'IN_TRANSIT',label:'En tránsito'}, {value:'DELAYED',label:'Retrasado'}, {value:'CUSTOMS_HOLD',label:'Retenido en aduana'},
@@ -1681,6 +1708,7 @@ async function submitTransitForm() {
 }
 watch([caseId, () => auth.userId], () => {
   transitTracking.value=null; transitTrackingError.value=''; transitBusy.value=false; closeTransitForm()
+  transitReviewOpen.value=false; transitReviewReason.value=''; transitReviewVersion.value=null; transitReviewBusy.value=false; transitReviewError.value=''
 })
 const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
@@ -3982,6 +4010,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : originBento ? ('grid min-w-0 items-start gap-3 2xl:grid-cols-2') : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' ? 'contents' : 'space-y-4'">
           <DhCard v-if="selectedTab === 'TRANSITO'" title="1. Información del expediente" padding="sm" class="min-w-0 order-[0] 2xl:col-span-2" subtitle="Datos heredados de Aperturas, Origen y Documentación. No se solicitan de nuevo.">
+            <template v-if="transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt" #actions>
+              <DhBadge :variant="transitTrackingCurrent?.originReview?.isCurrent ? 'success' : 'warning'">{{ transitTrackingCurrent?.originReview?.isCurrent ? 'Origen revisado' : transitTrackingCurrent?.originReview?.reviewedAt ? 'Cambios pendientes de revisar' : 'Revisión pendiente' }}</DhBadge>
+              <DhButton v-if="transitTrackingCurrent?.canReviewOrigin && !transitTrackingCurrent?.originReview?.isCurrent && !transitReviewOpen" size="sm" :disabled="transitFormOpen || transitReviewBusy" label="Revisar datos de Origen" @click="openTransitReview" />
+            </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
