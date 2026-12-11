@@ -1,3 +1,7 @@
+## [3.40.7] - 2026-12-11
+
+- PATCH: coordinate road document original template fidelity release with Operations 0.81.5 and System; no UI, API or realtime contract changes in Web.
+
 ## [3.40.6] - 2026-12-11
 
 - PATCH: unify server road document projection, organize CRM and operational fields and highlight weight discrepancies; preserve Transit inline changes from 3.40.5. CI and staging pending.
