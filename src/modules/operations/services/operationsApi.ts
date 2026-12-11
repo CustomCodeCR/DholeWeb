@@ -133,7 +133,7 @@ export interface OperationsDashboard {
 
 export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
 export type OperationsTabLevel = 'EDITABLE' | 'READ_ONLY' | 'LOCKED' | 'NOT_APPLICABLE'
-export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel }
+export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel; ownerDepartment?: OperationsTabCode }
 /** Additive navigation contract; existing workspace keeps using caseTabs until
  * destination, documentation and resource-scoped costs are ready. */
 export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDINACION_ORIGEN' | 'TRANSITO' | 'DESTINO'
