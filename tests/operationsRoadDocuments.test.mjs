@@ -25,10 +25,29 @@ test('generic HTML cannot be used for terrestrial manifest preparation', () => {
 
 test('itinerary reads complete server manifest projection rather than visible page totals', () => {
   assert.match(itineraryApi, /\/road-manifest-preparation/)
-  assert.match(itinerary, /api.roadManifestPreparation\(id\)/)
-  assert.match(itinerary, /manifestPreparation.manifests/)
-  assert.match(itinerary, /manifestPreparation.blockers/)
-  assert.match(itinerary, /!manifestPreparation.issuanceEnabled/)
+  assert.match(detail, /consolidationItineraryApi.roadManifestPreparation\(id\)/)
+  assert.match(detail, /caseManifestRows/)
+  assert.match(detail, /manifestPreparation.blockers/)
+  assert.match(detail, /!manifestPreparation.issuanceEnabled/)
   assert.match(itinerary, /useOperationsDashboardRealtime\(reconcile\)/)
   assert.doesNotMatch(itinerary, /setInterval\(/)
+})
+
+ test('road document visibility requires transport and shipment, and stays within the case', () => {
+  assert.match(detail, /supportsRoadDocuments\(record.value.modalityCode, record.value.openingDataJson\)/)
+  assert.match(detail, /selectedTab.value === 'DOCUMENTACION' && roadDocumentApplicable.value/)
+  assert.doesNotMatch(itinerary, /Preparación de manifiestos terrestres/)
+  assert.match(detail, /Preparación de manifiestos terrestres/)
+})
+
+ test('OCR operates only within the case and requires explicit review', () => {
+  assert.match(api, /\/road-document-ocr/)
+  assert.match(detail, /COMMERCIAL_INVOICE','PACKING_LIST','LOADING_ORDER/)
+  assert.match(detail, /expectedCaseVersion: snapshot.caseVersion/)
+  assert.match(detail, /function applyRoadOcrField/)
+  assert.match(detail, /!form.reviewedFields\[field.key\]/)
+  assert.match(detail, /roadDocumentForm.value.lines.length === 0/)
+  assert.match(detail, /ocrSourceVersionIds/)
+  assert.match(detail, /result.versionId === source.versionId/)
+  assert.doesNotMatch(itinerary, /Analizar documentos \(OCR\)/)
 })

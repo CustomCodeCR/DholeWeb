@@ -1,3 +1,11 @@
+## [3.38.0] - 2026-12-10 (candidate; issuance blocked)
+
+- MINOR: OCR review in IDTRA Documentation for registered commercial invoices, packing lists and loading orders. Source evidence, reviewed print fields, safe explicit line import, no overwrite of existing cargo, and versioned draft save. Existing DH components; no separate screen. Official issuance and coordinated validation remain pending.
+
+## [3.37.1] - 2026-12-10 (candidate; issuance blocked)
+
+- PATCH: scope road-document preparation to persisted transport and shipment; move consolidation manifest preparation into the existing IDTRA Documentation tab and retain itinerary as data source. Official issuance and coordinated validation remain pending.
+
 ## [3.37.0] - 2026-12-10 (draft, not for deployment)
 
 - MINOR: terrestrial documentation preparation, cargo editor, CP/Freight fields, evidence and concurrency checks; complete-consolidation manifest preparation in Itineraries. Official DOCX/PDF issuance, integrations, CI and staging remain pending. Do not merge.
