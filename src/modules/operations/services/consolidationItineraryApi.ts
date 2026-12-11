@@ -22,8 +22,8 @@ export type RoadManifestPreparation = {
   snapshotToken?: string; previewBlockers?: string[]; previewManifests?: RoadManifestPreparationRow[]
 }
 export const consolidationItineraryApi = {
-  downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string) =>
-    fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken })),
+  downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string, format: 'docx' | 'pdf' = 'docx') =>
+    fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format })),
   roadManifestPreparation: (id: string) => fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' }),
   list: (page: number, pageSize: number, search: string, modality?: string) =>
     fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' }),
