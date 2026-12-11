@@ -1,3 +1,7 @@
+## [3.43.1] - 2026-12-11 (candidate)
+
+- PATCH: preserve negotiated air quotation lines when correcting stackability, weight, packages or pallets; cancel stale catalog reconciliation and retain validation for new services or transport changes. Regression coverage for both stackability directions. CI and authenticated staging pending.
+
 ## [3.43.0] - 2026-12-11 (staging candidate)
 
 - Honor backend direct land/air Transit applicability; reuse the existing DH tracking card within the responsible Origin workspace, preserve inherited ETA on status-only edits and show recovered pending Origin responsibility.
