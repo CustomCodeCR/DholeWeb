@@ -4457,7 +4457,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p class="text-sm font-semibold">Conciliación pendiente · Origen y Documentación</p>
                   <p v-for="issue in roadCargoDiscrepancies" :key="issue" class="text-xs text-[var(--dh-text-muted)]">{{ issue }}</p>
                 </div>
-                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Guarda el borrador antes de descargar Word o PDF. Los datos pendientes no impiden la revisión; la descarga requiere las plantillas originales habilitadas en el servidor. La emisión oficial sigue deshabilitada.</p>
+                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Descarga la carta porte y el manifiesto en Word o PDF con el formato original. Los pendientes se muestran como referencia; guarda los cambios antes de descargar el borrador.</p>
                 <p v-if="roadDocumentStale" role="alert" class="text-sm">El expediente cambió en el servidor. No se sobrescribirán los cambios locales.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton :icon="Save" label="Guardar borrador" :loading="roadDocumentBusy" :disabled="roadDocumentDisabled || roadDocumentLoading || !roadDocumentDirty" @click="saveRoadDocument" />
@@ -4496,7 +4496,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <template #cell-country="{ row }">{{ row.country ? countryLabel(row.country, '') : 'Todos los países' }}</template>
               <template #cell-grossWeightKg="{ row }">{{ row.grossWeightKg.toFixed(3) }}</template>
             </DhDataTable>
-            <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Descarga de borradores según jerarquía GCF y acceso completo. Emisión oficial deshabilitada hasta validar las plantillas originales.</p>
+            <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Descarga de borradores Word y PDF con el formato original, según jerarquía GCF y acceso completo.</p>
           </template>
         </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">

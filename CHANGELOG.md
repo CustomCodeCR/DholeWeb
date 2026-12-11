@@ -1,3 +1,7 @@
+## [3.40.4] - 2026-12-11
+
+- PATCH: road Word/PDF download guidance reflects bundled clean original templates; removes obsolete server activation notice without representing drafts as official issuance.
+
 ## [3.40.3] - 2026-12-11 (draft candidate; not for merge)
 
 - PATCH: show specific authorized road preview error codes for Word and PDF, including individual and grouped manifests. Template provisioning and authenticated staging acceptance remain blocked.
