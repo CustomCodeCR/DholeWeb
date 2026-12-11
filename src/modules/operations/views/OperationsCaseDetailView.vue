@@ -1764,6 +1764,44 @@ async function loadSharedRoadReference() {
 }
 watch(sharedRoadReferenceIdentity, () => { void loadSharedRoadReference() }, { flush: 'post' })
 onBeforeUnmount(() => { ++sharedRoadReferenceGeneration; sharedRoadReference.value = null })
+const roadPreviewBusy = ref<'carta-porte' | 'manifest-cargo' | null>(null)
+let roadPreviewGeneration = 0
+watch([caseId, () => auth.userId, roadDocumentVisible], () => { ++roadPreviewGeneration; roadPreviewBusy.value = null })
+onBeforeUnmount(() => { ++roadPreviewGeneration })
+async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo') {
+  const snapshot = roadDocumentSnapshot.value
+  if (!snapshot || snapshot.draftVersion < 1 || roadDocumentDirty.value || roadDocumentStale.value ||
+      roadDocumentBusy.value || roadDocumentLoading.value || roadPreviewBusy.value || !roadDocumentVisible.value) return
+  const id = caseId.value, actor = auth.userId, seq = ++roadPreviewGeneration
+  const current = () => seq === roadPreviewGeneration && id === caseId.value && actor === auth.userId &&
+    roadDocumentVisible.value && snapshot.caseVersion === roadDocumentSnapshot.value?.caseVersion &&
+    snapshot.draftVersion === roadDocumentSnapshot.value?.draftVersion && !roadDocumentDirty.value
+  roadPreviewBusy.value = kind
+  roadDocumentError.value = ''; roadDocumentMessage.value = ''
+  try {
+    const blob = await operationsApi.downloadRoadPreview(id, kind, snapshot.caseVersion, snapshot.draftVersion)
+    if (!current()) return
+    if (blob.size === 0 || !blob.type.startsWith('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      throw new Error('El servidor no devolvió un documento Word válido.')
+    const url = URL.createObjectURL(blob)
+    try {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'BORRADOR-' + kind + '-' + id + '-v' + snapshot.draftVersion + '.docx'
+      document.body.appendChild(link)
+      try { link.click() } finally { link.remove() }
+      roadDocumentMessage.value = 'Borrador Word generado.'
+    } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
+  } catch (error) {
+    if (current()) {
+      const message = error instanceof Error ? error.message : ''
+      roadDocumentError.value = message.includes('HTTP 503') ? 'La plantilla original todavía no está habilitada en el servidor.' :
+        message.includes('HTTP 409') ? 'El borrador cambió o sus datos exceden el formato de la plantilla. Actualiza y revisa los datos.' :
+        message.includes('HTTP 403') ? 'No tienes autorización para descargar este borrador.' :
+        'No se pudo generar el Word. ' + message
+    }
+  } finally { if (seq === roadPreviewGeneration) roadPreviewBusy.value = null }
+}
 const roadDocumentDirty = computed(() => !!roadDocumentForm.value && JSON.stringify(roadDocumentForm.value) !== roadDocumentBase.value)
 const roadDocumentDisabled = computed(() => !roadDocumentSnapshot.value?.canEdit || roadDocumentBusy.value || roadDocumentStale.value)
 const roadDocumentColumns: DhTableColumn<RoadLineEdit>[] = [
@@ -4241,10 +4279,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p class="text-sm font-semibold">Conciliación pendiente · Origen y Documentación</p>
                   <p v-for="issue in roadCargoDiscrepancies" :key="issue" class="text-xs text-[var(--dh-text-muted)]">{{ issue }}</p>
                 </div>
-                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Puedes guardar el borrador sin GCF ni aprobación final. La emisión oficial permanece deshabilitada por validación técnica de las plantillas originales, independientemente de los datos ingresados.</p>
+                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Guarda el borrador antes de descargar Word. Los datos pendientes no impiden la revisión; la descarga requiere las plantillas originales habilitadas en el servidor. La emisión oficial sigue deshabilitada.</p>
                 <p v-if="roadDocumentStale" role="alert" class="text-sm">El expediente cambió en el servidor. No se sobrescribirán los cambios locales.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton :icon="Save" label="Guardar borrador" :loading="roadDocumentBusy" :disabled="roadDocumentDisabled || roadDocumentLoading || !roadDocumentDirty" @click="saveRoadDocument" />
+                  <DhButton v-if="roadDocumentForm.issuer === 'Own'" :icon="FileText" label="Carta porte · Word" variant="secondary" :loading="roadPreviewBusy === 'carta-porte'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('carta-porte')" />
+                  <DhButton :icon="FileText" label="Manifiesto por carga · Word" variant="secondary" :loading="roadPreviewBusy === 'manifest-cargo'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('manifest-cargo')" />
                   <DhButton :icon="RefreshCw" :label="roadDocumentDirty ? 'Descartar cambios y recargar' : 'Actualizar'" variant="secondary" :disabled="roadDocumentBusy || roadDocumentLoading" @click="loadRoadDocument(true)" />
                 </div>
               </template>
