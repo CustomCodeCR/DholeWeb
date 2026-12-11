@@ -2040,7 +2040,7 @@ onBeforeUnmount(resetRoadDocument)
 
 const roadOcrLabels: Record<string, string> = {
   invoiceNumber: 'Número de factura', shipper: 'Embarcador / exportador', consignee: 'Consignatario', notifyParty: 'Notificar a',
-  shipperAddress: 'Dirección del exportador', consigneeAddress: 'Dirección del consignatario',
+  shipperAddress: 'Dirección del exportador', consigneeAddress: 'Dirección del consignatario', notifyAddress: 'Dirección de Notify',
   shipperTaxId: 'Identificación del exportador', consigneeTaxId: 'RUC del consignatario', notifyTaxId: 'RUC de Notify',
   loadingPlace: 'Lugar de carga', unloadingPlace: 'Lugar de descarga', exitCustoms: 'Aduana de salida', entryCustoms: 'Aduana de ingreso',
   driver: 'Conductor', passport: 'Pasaporte', driverLicense: 'Licencia', driverNationality: 'Nacionalidad',
@@ -2051,63 +2051,9 @@ const roadOcrLabels: Record<string, string> = {
 }
 const roadOcrReferenceOnly = ['packages', 'grossWeight', 'netWeight', 'totalAmount', 'containerNumber']
 const roadOcrFieldKeys = Object.keys(roadOcrLabels).filter(key => !roadOcrReferenceOnly.includes(key))
-const roadPartyAddresses = ref<Record<string, string>>({})
-let roadAddressGeneration = 0
-const roadPartyAddressIdentity = computed(() => {
-  const parties = hydrateSharedOriginDetails(openingData.value).parties
-  return JSON.stringify([caseId.value, auth.userId, roadDocumentVisible.value, record.value?.version, parties.shippers, parties.consignee])
-})
-async function loadRoadPartyAddresses() {
-  const generation = ++roadAddressGeneration, identity = roadPartyAddressIdentity.value
-  roadPartyAddresses.value = {}
-  if (!roadDocumentVisible.value || record.value?.id !== caseId.value) return
-  const parties = hydrateSharedOriginDetails(openingData.value).parties
-  // Account-wide addresses only, not contact-specific; reuse exactly one
-  // distinct address, never choose arbitrarily between multiple locations.
-  const ids = [...new Set([...parties.shippers, ...parties.consignee])]
-  const entries = await Promise.all(ids.map(async id => {
-    try {
-      const rows = await crmRequest<Array<{ accountId: string; contactId?: string | null; addressText: string }>>(crmPath('accounts', id, 'addresses'))
-      const values = [...new Set(rows.filter(row => row.accountId === id && !row.contactId && typeof row.addressText === 'string')
-        .map(row => row.addressText.trim()).filter(Boolean))]
-      return [id, values.length === 1 ? values[0]! : ''] as const
-    } catch { return [id, ''] as const }
-  }))
-  if (generation === roadAddressGeneration && identity === roadPartyAddressIdentity.value) roadPartyAddresses.value = Object.fromEntries(entries)
-}
-watch(roadPartyAddressIdentity, () => { void loadRoadPartyAddresses() }, { flush: 'post' })
-onBeforeUnmount(() => { ++roadAddressGeneration; roadPartyAddresses.value = {} })
-const roadInheritedFields = computed(() => {
-  const fields = { ...(roadDocumentSnapshot.value?.inheritedFields || {}) }
-  // Resolve CRM names and fiscal IDs using the already authorized role-specific
-  // account options. IDs are never printed as company names.
-  const parties = hydrateSharedOriginDetails(openingData.value).parties
-  for (const [role, nameKey, taxKey] of [['shippers','shipper','shipperTaxId'], ['consignee','consignee','consigneeTaxId'], ['notify','notifyParty','notifyTaxId']] as const) {
-    const selected = parties[role]
-    if (!selected.length) continue
-    const options = selected.map(id => originPartyOptions.value[role].find(option => option.value === id))
-    const complete = options.every(option => option && !option.label.startsWith('Cuenta vinculada'))
-    const names = complete ? options.map(option => option!.label).join(' · ') : 'Cuenta vinculada · pendiente de resolver en CRM'
-    const taxes = complete && options.every(option => option?.taxId?.trim()) ? options.map(option => option!.taxId).join(' · ') : ''
-    if (fields[nameKey]) fields[nameKey] = { ...fields[nameKey], value: names }
-    if (fields[taxKey]) fields[taxKey] = { ...fields[taxKey], value: taxes }
-  }
-  for (const [role, key] of [['shippers','shipperAddress'], ['consignee','consigneeAddress']] as const) {
-    const selected = parties[role]
-    if (!fields[key] && selected.length === 1 && roadPartyAddresses.value[selected[0]!])
-      fields[key] = { value: roadPartyAddresses.value[selected[0]!]!, source: 'Dirección única de la cuenta CRM' }
-  }
-  for (const key of ['cargoOrigin','destination']) {
-    const field = fields[key]
-    if (field?.value) fields[key] = { ...field, value: countryLabel(field.value, '') || field.value }
-  }
-  const supplier = hydrateSharedOriginDetails(openingData.value).values.roadCarrier
-  if (fields.carrier && supplier && !fields.carrier.value) {
-    const option = originCatalogOptions.value.roadCarrier.find(row => row.value === supplier)
-    fields.carrier = { ...fields.carrier, value: option?.label || 'Transportista vinculado · pendiente de resolver en SRM' }
-  }
-  return fields
-})
+// The API resolves the authorized parties used by Word and PDF. Do not
+// maintain a competing browser-only version of fiscal identities.
+const roadInheritedFields = computed(() => ({ ...(roadDocumentSnapshot.value?.inheritedFields || {}) }))
 const roadOcrEditableKeys = computed(() => roadOcrFieldKeys.filter(key => !Object.hasOwn(roadInheritedFields.value, key)))
 const roadCommercialSuggestion = computed(() => roadDocumentSnapshot.value?.commercialSuggestion || null)
 const canUseRoadCommercial = computed(() => !!roadCommercialSuggestion.value && !!roadDocumentForm.value && !roadDocumentDisabled.value && !roadDocumentForm.value.internationalFreight.trim() && !roadDocumentForm.value.insurance.trim())
@@ -2133,14 +2079,23 @@ const roadCargoDiscrepancies = computed(() => {
     issues.push('Bultos del Packing List (' + totals.packages + ') no coinciden con el trámite (' + source.packages + ').')
   if (source.realWeightKg.trim() && Number.isFinite(Number(source.realWeightKg)) && Math.abs(Number(source.realWeightKg) - totals.weight) > 0.0005)
     issues.push('Peso bruto documental (' + totals.weight.toFixed(3) + ' kg) no coincide con el peso real del trámite (' + source.realWeightKg + ' kg).')
+  if (!source.realWeightKg && source.estimatedWeightKg && Math.abs(Number(source.estimatedWeightKg) - totals.weight) > 0.0005)
+    issues.push('Peso bruto documental (' + totals.weight.toFixed(3) + ' kg) difiere del peso estimado del trámite (' + source.estimatedWeightKg + ' kg). Verificar el peso real.')
   return issues
 })
 const roadInheritedRows = computed(() => roadOcrFieldKeys.filter(key => Object.hasOwn(roadInheritedFields.value, key)).map(key => ({ key, ...roadInheritedFields.value[key]! })))
+const roadInheritedGroups = computed(() => [
+  { title: 'Participantes · CRM', keys: ['shipper','shipperTaxId','shipperAddress','consignee','consigneeTaxId','consigneeAddress','notifyParty','notifyTaxId','notifyAddress'] },
+  { title: 'Ruta y aduanas', keys: ['cargoOrigin','destination','loadingPlace','unloadingPlace','exitCustoms','entryCustoms','loadingDate'] },
+  { title: 'Transportista, conductor y equipo', keys: ['carrier','carrierCode','driver','passport','driverLicense','driverNationality','trailerPlate','tractorPlate','sealNumber'] },
+  { title: 'Referencias documentales', keys: ['invoiceNumber'] },
+].map(group => ({ ...group, rows: group.keys.flatMap(key => roadInheritedRows.value.filter(row => row.key === key)) })).filter(group => group.rows.length))
 const roadInheritedPending = computed(() => roadInheritedRows.value.filter(row => !row.value || row.value.includes('pendiente de resolver') || row.value.includes('pendiente')).length)
 const roadCargoSource = computed(() => {
   const data = openingData.value
   return { packages: readable(data.packageCount), description: readable(data.cargoDescription),
-    realWeightKg: readable(data.actualWeightKg) }
+    realWeightKg: readable(data.actualWeightKg) || (confirmedWeightKg.value != null ? String(confirmedWeightKg.value) : ''),
+    estimatedWeightKg: estimatedWeightKg.value != null ? String(estimatedWeightKg.value) : '' }
 })
 watch([roadDocumentVisible, () => record.value?.id, () => record.value?.version], () => {
   if (roadDocumentVisible.value && record.value && originRoadProfile.value) void loadOriginCatalogs()
@@ -4365,13 +4320,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     <h4 class="text-sm font-semibold">Datos del trámite · reutilizados automáticamente</h4>
                     <DhBadge variant="neutral">{{ roadInheritedRows.length - roadInheritedPending }} / {{ roadInheritedRows.length }} registrados</DhBadge>
                   </div>
-                  <p class="text-xs text-[var(--dh-text-muted)]">No se vuelven a digitar. Si un dato falta o no coincide con el OCR, corrígelo en su fuente. Los datos cambian con el expediente.</p>
-                  <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    <div v-for="row in roadInheritedRows" :key="row.key" class="min-w-0">
-                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[row.key] }} · {{ row.source }}</dt>
-                      <dd class="break-words text-sm font-semibold">{{ row.value || 'Pendiente en su fuente' }}</dd>
-                    </div>
-                  </dl>
+                  <p class="text-xs text-[var(--dh-text-muted)]">Estos son los datos que usa el servidor para generar Word y PDF. Corrige los pendientes en CRM u Origen, sin volver a digitarlos.</p>
+                  <DhCard v-for="group in roadInheritedGroups" :key="group.title" :title="group.title" padding="sm" class="min-w-0">
+                    <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <div v-for="row in group.rows" :key="row.key" class="min-w-0">
+                        <dt class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[row.key] }}</dt>
+                        <dd v-if="row.value" class="break-words text-sm font-semibold">{{ row.value }}</dd>
+                        <dd v-else><DhBadge variant="neutral">Pendiente</DhBadge></dd>
+                      </div>
+                    </dl>
+                  </DhCard>
                 </div>
                 <div v-if="roadHistoricalValues.length" class="space-y-1">
                   <h4 class="text-sm font-semibold">Datos de borradores anteriores pendientes de conciliación</h4>
@@ -4400,8 +4358,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <h4 class="text-sm font-semibold">Mercancías</h4>
                   <DhButton :icon="Plus" label="Agregar línea" size="sm" variant="secondary" :disabled="roadDocumentDisabled || roadDocumentForm.lines.length >= 200" @click="addRoadDocumentLine" />
                 </div>
-                <div v-if="roadCargoSource.packages || roadCargoSource.description || roadCargoSource.realWeightKg" class="text-xs text-[var(--dh-text-muted)]">
-                  Referencia del trámite: {{ roadCargoSource.packages || 'Bultos pendientes' }} bultos · {{ roadCargoSource.realWeightKg ? roadCargoSource.realWeightKg + ' kg reales' : 'Peso real pendiente' }}<span v-if="roadCargoSource.description"> · {{ roadCargoSource.description }}</span>.
+                <div v-if="roadCargoSource.packages || roadCargoSource.description || roadCargoSource.realWeightKg || roadCargoSource.estimatedWeightKg" class="text-xs text-[var(--dh-text-muted)]">
+                  Referencia del trámite: {{ roadCargoSource.packages || 'Bultos pendientes' }} bultos · {{ roadCargoSource.realWeightKg ? roadCargoSource.realWeightKg + ' kg reales' : roadCargoSource.estimatedWeightKg ? roadCargoSource.estimatedWeightKg + ' kg estimados' : 'Peso real pendiente' }}<span v-if="roadCargoSource.description"> · {{ roadCargoSource.description }}</span>.
                   El desglose documental se obtiene del Packing List; no se duplican ni se suman estos totales.
                 </div>
                 <DhDataTable :columns="roadDocumentColumns" :rows="roadDocumentForm.lines" empty-text="Agregue las mercancías de esta carga.">
@@ -4430,9 +4388,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p class="text-sm font-semibold">Requisitos pendientes para emisión · último guardado</p>
                   <p v-for="blocker in roadDocumentSnapshot.inputBlockers" :key="blocker" class="text-xs text-[var(--dh-text-muted)]">{{ roadBlockerOwner[blocker] || 'Documentación' }} · {{ roadDocumentBlockerLabels[blocker] || blocker }}</p>
                 </div>
-                <div v-if="roadCargoDiscrepancies.length" role="status" class="space-y-1">
+                <div v-if="roadCargoDiscrepancies.length" role="alert" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                  <DhBadge variant="warning">Discrepancias por revisar</DhBadge>
                   <p class="text-sm font-semibold">Conciliación pendiente · Origen y Documentación</p>
-                  <p v-for="issue in roadCargoDiscrepancies" :key="issue" class="text-xs text-[var(--dh-text-muted)]">{{ issue }}</p>
+                  <p v-for="issue in roadCargoDiscrepancies" :key="issue" class="text-sm font-medium">{{ issue }}</p>
                 </div>
                 <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Descarga la carta porte y el manifiesto en Word o PDF con el formato original. Los pendientes se muestran como referencia; guarda los cambios antes de descargar el borrador.</p>
                 <p v-if="roadDocumentStale" role="alert" class="text-sm">El expediente cambió en el servidor. No se sobrescribirán los cambios locales.</p>
