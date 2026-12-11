@@ -1,3 +1,9 @@
+## [3.43.0] - 2026-12-11 (staging candidate)
+
+- Honor backend direct land/air Transit applicability; reuse the existing DH tracking card within the responsible Origin workspace, preserve inherited ETA on status-only edits and show recovered pending Origin responsibility.
+- No separate Transit tab for direct non-maritime operations. Maritime connections retain their existing itinerary view.
+- CI and authenticated staging pending; no production authorization.
+
 ## [3.42.0] - 2026-12-11 (scoped staging candidate; staging validation pending)
 
 - Move workflow preparation out of the Transit card; keep the authorized planning action in Summary.
