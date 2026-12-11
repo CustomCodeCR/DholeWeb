@@ -1,10 +1,10 @@
-## [3.41.0] - 2026-12-11 (incomplete candidate; not released)
+## [3.41.0] - 2026-12-11 (staging candidate; ETA/status and Origin review scope)
 
 - Synchronize the Origin review checklist from server evidence; prevent manual completion of the review task.
 
 - Maritime routine tracking permits independent ETA and status updates without mandatory location and observations; incidents retain evidence requirements. Original ETA and ETD are identified separately from Transit revisions.
 - Add a versioned review of inherited Origin facts inside the existing DH card, showing pending/current/re-review states and requiring a reason after changed facts.
-- Full modal routing, exceptional correction workflow, checklist integration, carrier automation and arrival notification workflow remain pending validation and implementation.
+- Full modal routing, exceptional correction workflow, checklist integration, carrier automation and arrival notification workflow are excluded from this release and remain pending.
 
 ## [3.40.9] - 2026-12-11
 
