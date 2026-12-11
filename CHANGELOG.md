@@ -6,6 +6,14 @@
 - Add a versioned review of inherited Origin facts inside the existing DH card, showing pending/current/re-review states and requiring a reason after changed facts.
 - Full modal routing, exceptional correction workflow, checklist integration, carrier automation and arrival notification workflow are excluded from this release and remain pending.
 
+## [3.40.11] - 2026-12-11 (candidate)
+
+- PATCH: coordinate Operations 0.81.8 road-document decimal format; existing UI and realtime contracts unchanged.
+
+## [3.40.10] - 2026-12-11 (candidate)
+
+- PATCH: coordinate road-document typography and alignment fix in Operations 0.81.7. No Web UI or API contract changes.
+
 ## [3.40.9] - 2026-12-11
 
 - PATCH: independent manual road loading, unloading and final delivery places with typed DH inputs; display full country names. Preserve 3.40.8 pricing changes, templates and realtime flow.
