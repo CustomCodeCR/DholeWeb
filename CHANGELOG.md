@@ -1,3 +1,8 @@
+## [3.43.1] - 2026-12-11 (staging candidate)
+
+- Restore independent Transit tab for direct road and air, using the existing Origin assignment and scopes without creating a second team or stage. Before actual departure it is read-only for authorized Origin users; after departure use the existing tracking commands. Maritime ownership remains unchanged.
+- Preserve shared DH components, existing checklist and history; distinguish operational tracking from Origin preparation. No production authorization. CI and authenticated staging pending.
+
 ## [3.43.0] - 2026-12-11 (staging candidate)
 
 - Honor backend direct land/air Transit applicability; reuse the existing DH tracking card within the responsible Origin workspace, preserve inherited ETA on status-only edits and show recovered pending Origin responsibility.
