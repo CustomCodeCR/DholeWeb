@@ -1,3 +1,7 @@
+## [3.40.1] - 2026-12-11
+
+- PATCH: recognize legacy destination agency charges in USD/CRC/other currencies when CRC customs is selected; preserve existing prices and details, reject unrelated services and origin, and prevent redundant empty placeholders. FCL EXW regression in existing prebuild. REST/realtime unchanged. CI and staging pending.
+
 ## [3.40.0] - 2026-12-11
 - MINOR: Transit tracking editor, historical events, conditional status and arrival by transport, and explicit checklist-gated handoff; versioned realtime-safe mutations.
 

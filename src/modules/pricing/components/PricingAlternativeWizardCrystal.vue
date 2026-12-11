@@ -2082,15 +2082,14 @@ function isCrcCustomsLine(line: RateLine, serviceId: string) {
   // even though manual charges use DestinationCharge rather than CustomsCharge.
   // Do not confuse it with the separate "CUSTOMS" origin charge.
   if (line.manual && /(?:tramite|agencia|servicio).*aduan|aduan.*(?:crc|costa rica)|nacionaliz/.test(name)) return true
-  // Historical CRC customs quotes stored this service as a manual
-  // DestinationCharge named "Servicio de agencia", with no CostId/serviceIds.
-  // Treat that same paid row as customs instead of appending a duplicate.
+  // Legacy agency charges can be priced in USD, CRC or another currency.
+  // The caller scopes this to the selected CRC customs service and the
+  // destination section; currency is not evidence of the service's country.
+  // Never override an explicit link to a different service.
   if (['DestinationCharge', 'AgentCharge', 'CustomsCharge'].includes(line.costDetailType)
     && (name === 'servicio agencia' || name === 'servicio de agencia')
-    && (!line.serviceIds?.length || line.serviceIds.includes(serviceId))
-    && (normalizeCatalogValue(line.currencyName) === 'crc'
-      || normalizeCatalogValue(line.currencyCode) === 'crc'
-      || /aduan|costa rica/.test(normalizeCatalogValue(String(line.notes ?? ''))))) return true
+    && !line.serviceIds?.length
+    && !/(?:^| )(?:exterior|extranjero|extranjera|foreign|origen|origin|exportacion|export)(?: |$)/.test(normalizeCatalogValue(String(line.notes ?? '')))) return true
   return line.costDetailType === 'CustomsCharge'
     && /aduan|nacionaliz/.test(name)
     && /crc|costa rica|nacionaliz/.test(name)
