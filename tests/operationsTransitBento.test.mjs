@@ -29,7 +29,7 @@ test('Transit tracking uses versioned persisted observations and independent leg
 
 test('Transit edits inside its DH card, keeps stale drafts visible and never opens an editor modal', () => {
   assert.doesNotMatch(view, /<DhModal :open="transitFormOpen"/)
-  const card = view.slice(view.indexOf('title="Estado operativo de Tránsito"'), view.indexOf('title="2. Itinerario por tramo"'))
+  const card = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf('title="2. Itinerario por tramo"'))
   for (const token of ['#actions', 'label="Modificar datos"', 'data-transit-inline-editor', 'Finalizar edición', 'Descartar pendientes', 'transitFormStale', 'transitArrivalValid', 'submitTransitForm']) assert.ok(card.includes(token), token)
   assert.ok(view.includes('Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'))
   assert.ok(view.includes('if (transitFormOpen.value && !transitBusy.value)'))
@@ -54,4 +54,14 @@ test('Transit review displays the persisted case-level consolidation without inv
   assert.ok(view.includes('Consolidado del expediente · Origen'))
   assert.ok(view.includes('Referencia general, no asignada a un tramo'))
   assert.ok(view.includes('openingData.externalConsolidationReference'))
+})
+
+
+test('Direct land and air use the responsible Origin workspace and remove the inapplicable Transit tab', () => {
+  assert.ok(view.includes("ownerDepartment === 'COORDINACION_ORIGEN'"))
+  assert.ok(view.includes("tab.code !== 'TRANSITO' || level(tab.code) !== 'NOT_APPLICABLE'"))
+  assert.ok(view.includes("selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking"))
+  assert.ok(view.includes('Seguimiento terrestre · equipo responsable'))
+  assert.ok(view.includes("form.eta === form.initialEta"))
+  assert.equal(view.split('data-operations-tracking-card').length, 2)
 })
