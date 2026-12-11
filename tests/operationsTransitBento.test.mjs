@@ -57,11 +57,16 @@ test('Transit review displays the persisted case-level consolidation without inv
 })
 
 
-test('Direct land and air use the responsible Origin workspace and remove the inapplicable Transit tab', () => {
+test('Direct land and air retain Transit tab and use the existing Origin assignment', () => {
   assert.ok(view.includes("ownerDepartment === 'COORDINACION_ORIGEN'"))
-  assert.ok(view.includes("tab.code !== 'TRANSITO' || level(tab.code) !== 'NOT_APPLICABLE'"))
-  assert.ok(view.includes("selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking"))
-  assert.ok(view.includes('Seguimiento terrestre · equipo responsable'))
+  assert.ok(view.includes('const caseTabItems = computed(() => tabs.map'))
+  assert.ok(view.includes("selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN'"))
+  assert.ok(view.includes(`v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card`))
+  assert.ok(view.includes('Gestionado por el mismo equipo y operativo de Origen, sin reasignación.'))
+  assert.ok(view.includes('stage.departmentCode === selectedOwnerDepartment.value'))
+  assert.ok(view.includes('s.departmentCode === selectedOwnerDepartment.value'))
+  assert.ok(view.includes('selectedOwnerDepartment.value, currentResponsibility.value?.teamId'))
+  assert.ok(!view.includes("selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking"))
   assert.ok(view.includes("form.eta === form.initialEta"))
   assert.equal(view.split('data-operations-tracking-card').length, 2)
 })
