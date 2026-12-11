@@ -23,7 +23,7 @@ import {
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
-  type OperationsDestinationSection,
+  type OperationsDestinationSection, type OperationsTransitTracking, type TransitTrackingInput,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
@@ -1584,6 +1584,102 @@ const summaryDetailTitles = { cuenta: 'Cuenta y contactos', validacion: 'Validac
 const summaryDetail = ref<keyof typeof summaryDetailTitles | null>(null)
 const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTitles[summaryDetail.value] : '')
 watch([caseId, selectedTab], () => { summaryDetail.value = null })
+const transitTracking = ref<OperationsTransitTracking | null>(null)
+const transitTrackingError = ref('')
+const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
+  transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
+const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
+const transitLatest = computed(() => transitHistory.value[0])
+const transitStatusOptions = computed(() => {
+  const mode = transitTrackingCurrent.value?.transport
+  return [{value:'IN_TRANSIT',label:'En tránsito'}, {value:'DELAYED',label:'Retrasado'}, {value:'CUSTOMS_HOLD',label:'Retenido en aduana'},
+    ...(mode === 'ROAD' ? [{value:'AT_BORDER',label:'En frontera'}] : []),
+    ...(mode === 'MARITIME' ? [{value:'TRANSSHIPMENT',label:'En transbordo'}] : []),
+    ...(mode === 'AIR' || mode === 'MULTIMODAL' ? [{value:'CONNECTION',label:'En conexión'}] : [])]
+})
+const transitEventOptions = computed(() => {
+  const mode = transitTrackingCurrent.value?.transport
+  return [{value:'TRACKING',label:'Seguimiento / actualización'}, {value:'INCIDENT',label:'Incidencia / revisión de incidencias'}, {value:'DELAY',label:'Retraso'}, {value:'DELAY_NOTICE',label:'Carta de retraso / revisión de aplicabilidad'},
+    ...(mode === 'ROAD' ? [{value:'BORDER',label:'Cruce fronterizo'}, {value:'VEHICLE_CHANGE',label:'Cambio de conductor o equipo'}] : []),
+    ...(mode === 'MARITIME' ? [{value:'TRANSSHIPMENT',label:'Transbordo / roleo'}] : []),
+    ...(['AIR','MARITIME','MULTIMODAL'].includes(mode || '') ? [{value:'CONNECTION',label:'Conexión'}] : [])]
+})
+const transitStateLabel = (code?: string) => transitStatusOptions.value.find(x => x.value === code)?.label || code || 'Sin seguimiento registrado'
+const transitEventLabel = (code: string) => transitEventOptions.value.find(x => x.value === code)?.label || code
+const localTransitDate = (value?: string | null) => {
+  if (!value) return ''
+  const d = new Date(value)
+  if (!Number.isFinite(d.getTime())) return ''
+  return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+const transitIso = (value: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null
+const transitForm = ref<{expectedCaseVersion:number; requestId:string; status:string; location:string; occurred:string; next:string; kind:string; detail:string; reference:string; eta:string} | null>(null)
+const transitArrivalForm = ref<{expectedCaseVersion:number; actualAt:string; evidence:string} | null>(null)
+const transitHandoffForm = ref<{expectedCaseVersion:number} | null>(null)
+const transitBusy = ref(false)
+const transitFormError = ref('')
+const transitFormOpen = computed(() => !!(transitForm.value || transitArrivalForm.value || transitHandoffForm.value))
+const transitFormStale = computed(() => (transitForm.value || transitArrivalForm.value || transitHandoffForm.value)?.expectedCaseVersion !== record.value?.version)
+function openTransitForm() {
+  const current = transitTrackingCurrent.value
+  if (!current?.canEdit || transitBusy.value) return
+  const previous = transitLatest.value
+  transitFormError.value = ''
+  transitForm.value = {expectedCaseVersion:current.caseVersion,requestId:crypto.randomUUID(),status:previous?.status || 'IN_TRANSIT',
+    location:previous?.location || '',occurred:localTransitDate(new Date().toISOString()),next:'',kind:'TRACKING',detail:'',reference:'',eta:localTransitDate(current.legacyEta)}
+}
+function openTransitArrival() {
+  const current = transitTrackingCurrent.value
+  if (!current?.canConfirmArrival || transitBusy.value) return
+  transitFormError.value = ''
+  transitArrivalForm.value = {expectedCaseVersion:current.caseVersion,actualAt:localTransitDate(new Date().toISOString()),evidence:''}
+}
+function openTransitHandoff() {
+  const current = transitTrackingCurrent.value
+  if (!current?.canHandoff || transitBusy.value) return
+  transitFormError.value = ''
+  transitHandoffForm.value = {expectedCaseVersion:current.caseVersion}
+}
+function closeTransitForm() {
+  if (transitBusy.value) return
+  transitForm.value = null; transitArrivalForm.value = null; transitHandoffForm.value = null; transitFormError.value = ''
+}
+const transitPayload = computed<TransitTrackingInput | null>(() => {
+  const form = transitForm.value, current = transitTrackingCurrent.value
+  if (!form || !current?.canEdit || transitFormStale.value || !form.location.trim() || form.location.length > 250 ||
+      !form.detail.trim() || form.detail.length > 4000 || form.reference.length > 250 ||
+      !transitStatusOptions.value.some(x=>x.value===form.status) || !transitEventOptions.value.some(x=>x.value===form.kind)) return null
+  const occurredAt = transitIso(form.occurred), nextUpdateAt = transitIso(form.next), legacyEta = current.hasLegs ? null : transitIso(form.eta)
+  if (!occurredAt || Date.parse(occurredAt)>Date.now() || (form.next && (!nextUpdateAt || Date.parse(nextUpdateAt)<Date.parse(occurredAt))) ||
+    (!current.hasLegs && form.eta && (!legacyEta || (current.departureAt && Date.parse(legacyEta)<Date.parse(current.departureAt))))) return null
+  return {requestId:form.requestId,expectedCaseVersion:form.expectedCaseVersion,status:form.status,location:form.location.trim(),occurredAt,
+    nextUpdateAt,kind:form.kind,detail:form.detail.trim(),reference:form.reference.trim() || null,legacyEta}
+})
+const transitArrivalValid = computed(() => {
+  const form=transitArrivalForm.value, current=transitTrackingCurrent.value
+  const at=form && transitIso(form.actualAt)
+  return !!(form && at && current?.canConfirmArrival && current.departureAt && !transitFormStale.value &&
+    Date.parse(at)>=Date.parse(current.departureAt) && Date.parse(at)<=Date.now() && form.evidence.trim().length>=10 && form.evidence.trim().length<=2000)
+})
+async function submitTransitForm() {
+  const id=record.value?.id, actor=auth.userId, payload=transitPayload.value, arrival=transitArrivalForm.value, handoff=transitHandoffForm.value
+  if (!id || transitBusy.value || transitFormStale.value || (!payload && !transitArrivalValid.value && !(handoff && transitTrackingCurrent.value?.canHandoff))) return
+  transitBusy.value=true; transitFormError.value=''
+  try {
+    if (payload) await operationsApi.saveTransitTracking(id,payload)
+    else if (arrival && transitArrivalValid.value) await operationsApi.confirmTransitArrival(id,{expectedCaseVersion:arrival.expectedCaseVersion,actualAt:transitIso(arrival.actualAt)!,evidence:arrival.evidence.trim()})
+    else if (handoff) await operationsApi.transferTransitDestination(id,handoff)
+    if (caseId.value!==id || auth.userId!==actor) return
+    transitForm.value=null; transitArrivalForm.value=null; transitHandoffForm.value=null
+    await load(true)
+    if (caseId.value===id && auth.userId===actor) message.value=handoff ? 'Transferencia a Destino registrada.' : arrival ? 'Llegada real confirmada.' : 'Seguimiento guardado y auditado.'
+  } catch {
+    if (caseId.value===id && auth.userId===actor) transitFormError.value='No se pudo guardar. Verifica fechas, permisos, checklist y la versión vigente del expediente.'
+  } finally { if (caseId.value===id && auth.userId===actor) transitBusy.value=false }
+}
+watch([caseId, () => auth.userId], () => {
+  transitTracking.value=null; transitTrackingError.value=''; transitBusy.value=false; closeTransitForm()
+})
 const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
@@ -2665,7 +2761,13 @@ async function load(quiet = Boolean(record.value)) {
     optional.push(operationsApi.collaboration(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id && (!retain || JSON.stringify(collaboration.value) !== JSON.stringify(x))) collaboration.value = x })
       .catch(() => { if (current === sequence) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }))
-    if (!retain) { itinerary.value = null; destinationNavigation.value = null }
+    if (!retain) { itinerary.value = null; destinationNavigation.value = null; transitTracking.value = null }
+    transitTrackingError.value = ''
+    if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage')) optional.push(
+      operationsApi.caseTransitTracking(detail.id)
+        .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) transitTracking.value = x })
+        .catch(() => { if (current === sequence) { transitTracking.value = null; transitTrackingError.value = 'No se pudo consultar el seguimiento de Tránsito.' } }))
+    else transitTracking.value = null
     destinationNavigationError.value = false
     optional.push(operationsApi.caseTabsV2(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) destinationNavigation.value = x })
@@ -2971,6 +3073,11 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     return load()
   }
   if (collaborationBusy.value) { collaborationRealtimePending = true; return }
+  if (transitFormOpen.value && !transitBusy.value) {
+    // Preserve the draft; reload the version so a concurrent mutation disables submission.
+    return load(true)
+  }
+  if (transitBusy.value) return
   if (legSaving.value || legDirty.value) { legStale.value = true; return }
   // Invalidation cancels a stale confirmation before the next manual request.
   transitionChecklist.value = null
@@ -3165,6 +3272,32 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
     <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
     <template v-if="record && workspace">
+      <DhModal :open="transitFormOpen" :title="transitArrivalForm ? transitArrivalLabel(transitTrackingCurrent?.transport) : transitHandoffForm ? 'Transferir a Destino' : 'Editar datos de Tránsito'" @close="closeTransitForm">
+        <div class="space-y-3">
+          <template v-if="transitForm">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" />
+              <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" />
+              <DhInput v-model="transitForm.location" label="Última ubicación / punto de control" />
+              <DhInput v-model="transitForm.occurred" type="datetime-local" label="Fecha y hora del seguimiento (local)" />
+              <DhInput v-model="transitForm.next" type="datetime-local" label="Próxima actualización (local)" />
+              <DhInput v-if="!transitTrackingCurrent?.hasLegs" v-model="transitForm.eta" type="datetime-local" label="ETA revisada (local)" />
+              <DhInput v-model="transitForm.reference" label="Referencia, frontera, conexión o documento" />
+            </div>
+            <DhTextarea v-model="transitForm.detail" :label="transitForm.kind === 'VEHICLE_CHANGE' ? 'Datos del nuevo conductor/equipo y motivo' : transitForm.kind === 'BORDER' ? 'Resultado del cruce e incidencias' : 'Observaciones, resultado y evidencia'" :rows="4" />
+            <p class="text-xs text-[var(--dh-text-muted)]">Se conserva cada actualización en el historial. Las fechas utilizan la zona horaria de tu dispositivo.</p>
+          </template>
+          <template v-if="transitArrivalForm">
+            <DhInput v-model="transitArrivalForm.actualAt" type="datetime-local" label="Fecha y hora real (local)" />
+            <DhTextarea v-model="transitArrivalForm.evidence" label="Evidencia y observaciones de llegada" :rows="3" />
+            <p class="text-xs text-[var(--dh-text-muted)]">La llegada se registra como un hecho real; el traslado de responsabilidad exige el checklist correspondiente.</p>
+          </template>
+          <p v-if="transitHandoffForm">Confirma la transferencia del expediente al departamento de Destino. El servidor verifica el checklist y la llegada registrada.</p>
+          <p v-if="transitFormStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cierra y vuelve a abrir el formulario con los datos vigentes.</p>
+          <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
+        </div>
+        <template #footer><DhButton variant="secondary" label="Cancelar" :disabled="transitBusy" @click="closeTransitForm" /><DhButton :icon="Save" :label="transitForm ? 'Guardar modificaciones' : 'Confirmar y guardar'" :loading="transitBusy" :disabled="transitFormStale || (!transitPayload && !transitArrivalValid && !transitHandoffForm)" @click="submitTransitForm" /></template>
+      </DhModal>
       <DhModal :open="!!workflowAction" :title="workflowActionTitle" @close="!workflowBusy && (workflowAction = null)">
         <div v-if="workflowAction" class="space-y-3">
           <template v-if="workflowAction.kind === 'DEPARTURE' || workflowAction.kind === 'ARRIVAL'">
@@ -4379,7 +4512,26 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
               <DhBadge variant="neutral">{{ level('TRANSITO') === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge>
             </div>
-            <p v-if="level('TRANSITO') === 'EDITABLE' && !itineraryCurrent?.workflowEnabled" class="mt-2 text-sm text-[var(--dh-text-muted)]">La confirmación de movimientos requiere un itinerario habilitado y el flujo operativo activo.</p>
+            <template v-if="transitTrackingCurrent">
+              <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Estado específico de Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? (transitTrackingCurrent.transport === 'AIR' ? 'Aterrizaje confirmado' : transitTrackingCurrent.transport === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatest?.location || 'Por confirmar' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Último seguimiento</p><p class="font-semibold">{{ dateLabel(transitLatest?.occurredAt) }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Salida real · Origen</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.departureAt) }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
+                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">ETA revisada · Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : 'Sin revisión · ver ETA de Origen' }}</p></div>
+                <div v-if="transitTrackingCurrent.departureAt && transitTrackingCurrent.arrivalAt"><p class="text-xs text-[var(--dh-text-muted)]">Tiempo de tránsito real</p><p class="font-semibold">{{ new Intl.NumberFormat('es-CR',{maximumFractionDigits:2}).format((Date.parse(transitTrackingCurrent.arrivalAt)-Date.parse(transitTrackingCurrent.departureAt))/86400000) }} días</p></div>
+              </div>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <DhButton v-if="transitTrackingCurrent.canEdit" :icon="Pencil" label="Editar datos de Tránsito" @click="openTransitForm" />
+                <DhButton v-if="transitTrackingCurrent.canConfirmArrival" :icon="Check" :label="transitArrivalLabel(transitTrackingCurrent.transport)" @click="openTransitArrival" />
+                <DhButton v-if="transitTrackingCurrent.canHandoff" label="Transferir a Destino" :disabled="!stageCanAdvance(transitTrackingCurrent.stageId)" @click="openTransitHandoff" />
+              </div>
+              <p v-if="transitTrackingCurrent.canHandoff && !stageCanAdvance(transitTrackingCurrent.stageId)" class="mt-2 text-sm text-[var(--dh-text-muted)]">Llegada registrada. Completa los requisitos pendientes para transferir a Destino.</p>
+              <p v-if="transitTrackingCurrent.canEdit && !transitTrackingCurrent.hasLegs && !transitTrackingCurrent.canConfirmArrival && !transitTrackingCurrent.arrivalAt" class="mt-2 text-sm text-[var(--dh-text-muted)]">Para confirmar la llegada se necesita la salida real de Origen y una ruta directa verificada, o un itinerario por tramos.</p>
+            </template>
+            <p v-if="transitTrackingError" role="alert" class="text-sm">{{ transitTrackingError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO'" title="2. Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
@@ -4413,7 +4565,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </div>
             <template v-if="itineraryCurrent && !itineraryCurrent.transit.length">
-              <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. Se requiere preparar el itinerario antes de editar fechas o confirmar movimientos.</p>
+              <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. En operaciones directas, utiliza el seguimiento de Tránsito y la llegada real; las conexiones requieren un itinerario verificado.</p>
               <div v-if="itineraryCurrent.canPrepare" class="mt-2 flex flex-wrap gap-2">
                 <DhButton label="Preparar etapas" :loading="workflowBusy" @click="prepareWorkflow" />
                 <DhButton v-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
@@ -4425,11 +4577,19 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)"  :title="selectedTab === 'TRANSITO' ? '3. Hitos y seguimiento' : 'Hitos y seguimiento'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[20] 2xl:col-span-2' : originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations.">
+            <template v-if="selectedTab === 'TRANSITO'">
+              <div v-for="observation in transitHistory" :key="observation.requestId" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-bold">{{ transitEventLabel(observation.kind) }} · {{ observation.location }}</p><DhBadge variant="neutral">{{ transitStateLabel(observation.status) }}</DhBadge></div>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ dateLabel(observation.occurredAt) }}</p>
+                <p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ observation.detail }}</p>
+                <p v-if="observation.reference" class="text-xs text-[var(--dh-text-muted)]">Referencia: {{ observation.reference }}</p>
+              </div>
+            </template>
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ milestone.title }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(milestone.status) }} · {{ dateLabel(milestone.actualAtUtc || milestone.plannedAtUtc) }}</p>
             </div>
-            <p v-if="!currentMilestones.length" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
+            <p v-if="!currentMilestones.length && (selectedTab !== 'TRANSITO' || !transitHistory.length)" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO'" title="4. Documentación y comunicaciones" padding="sm" class="min-w-0 order-[30] 2xl:col-span-2" subtitle="Consulta los documentos del expediente y las comunicaciones efectivamente registradas.">
             <div class="flex flex-wrap gap-2">

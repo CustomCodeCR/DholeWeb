@@ -256,6 +256,19 @@ export interface OperationsCarrierSyncStatus {
   lastSuccessfulSyncAt: null
   manualWorkflowUnchanged: true
 }
+export interface TransitObservation {
+  requestId: string; status: string; location: string; occurredAt: string; nextUpdateAt: string | null;
+  kind: string; detail: string; reference: string | null
+}
+export interface OperationsTransitTracking {
+  caseId: string; caseVersion: number; stageId: string; transport: string; canEdit: boolean; hasLegs: boolean;
+  departureAt: string | null; arrivalAt: string | null; legacyEta: string | null;
+  canConfirmArrival: boolean; canHandoff: boolean; observations: TransitObservation[]
+}
+export interface TransitTrackingInput {
+  requestId: string; expectedCaseVersion: number; status: string; location: string; occurredAt: string;
+  nextUpdateAt: string | null; kind: string; detail: string; reference: string | null; legacyEta: string | null
+}
 export interface OperationsItineraryLeg {
   id: string; sequence: number; transportCode: 'MARITIME' | 'ROAD' | 'AIR'
   fromLocationId: string; toLocationId: string; fromLabel: string; toLabel: string
@@ -520,6 +533,10 @@ export const operationsApi = {
       `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
   originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
+  caseTransitTracking: (id: string) => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking`),
+  saveTransitTracking: (id: string, input: TransitTrackingInput) => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking`, 'POST', input),
+  confirmTransitArrival: (id: string, input: {expectedCaseVersion: number; actualAt: string; evidence: string}) => request<unknown>(`/api/operations/cases/${id}/transit/arrival`, 'POST', input),
+  transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
   prepareWorkflow: (id: string, input: { expectedCaseVersion: number; transfers?: { countryCode: string; serviceLineId: string }[] }) =>
     request<{ caseId: string; caseVersion: number; duplicate: boolean }>(`/api/operations/cases/${id}/workflow/prepare`, 'POST', input),
