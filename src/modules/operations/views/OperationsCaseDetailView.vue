@@ -1749,6 +1749,21 @@ function supportsRoadDocuments(modality: string, openingDataJson?: string) {
 }
 const roadDocumentApplicable = computed(() => !!record.value && record.value.id === caseId.value && supportsRoadDocuments(record.value.modalityCode, record.value.openingDataJson))
 const roadDocumentVisible = computed(() => selectedTab.value === 'DOCUMENTACION' && roadDocumentApplicable.value)
+const sharedRoadReference = ref<Awaited<ReturnType<typeof operationsApi.roadDocumentReference>> | null>(null)
+let sharedRoadReferenceGeneration = 0
+const sharedRoadReferenceIdentity = computed(() => [caseId.value, auth.userId, record.value?.id, record.value?.version, selectedTab.value, roadDocumentApplicable.value].join('|'))
+async function loadSharedRoadReference() {
+  const generation = ++sharedRoadReferenceGeneration, identity = sharedRoadReferenceIdentity.value
+  sharedRoadReference.value = null
+  if (!roadDocumentApplicable.value || !['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab.value)) return
+  try {
+    const result = await operationsApi.roadDocumentReference(caseId.value)
+    if (generation === sharedRoadReferenceGeneration && identity === sharedRoadReferenceIdentity.value &&
+        result.caseId === caseId.value && result.caseVersion === record.value?.version) sharedRoadReference.value = result
+  } catch { /* Never replace the current CP with a stale or guessed reference. */ }
+}
+watch(sharedRoadReferenceIdentity, () => { void loadSharedRoadReference() }, { flush: 'post' })
+onBeforeUnmount(() => { ++sharedRoadReferenceGeneration; sharedRoadReference.value = null })
 const roadDocumentDirty = computed(() => !!roadDocumentForm.value && JSON.stringify(roadDocumentForm.value) !== roadDocumentBase.value)
 const roadDocumentDisabled = computed(() => !roadDocumentSnapshot.value?.canEdit || roadDocumentBusy.value || roadDocumentStale.value)
 const roadDocumentColumns: DhTableColumn<RoadLineEdit>[] = [
@@ -3735,11 +3750,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
+              <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
               <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
               <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }}</p><p class="break-words text-sm font-semibold">{{ readable((unit as Record<string,unknown>).containerNumber) || 'Pendiente' }} · {{ readable((unit as Record<string,unknown>).sealNumber) || 'Sin marchamo' }}</p>
               </div>
             </div>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && roadDocumentApplicable" title="Carta de Porte · Documentación" padding="sm" :class="originBento ? 'min-w-0 2xl:col-span-2' : undefined">
+            <p class="text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">La numeración se prepara en Documentación; aquí se consulta sin duplicarla. La emisión oficial continúa deshabilitada.</p>
+            <DhButton variant="secondary" size="sm" label="Ir a Documentación" :disabled="level('DOCUMENTACION') === 'LOCKED' || level('DOCUMENTACION') === 'NOT_APPLICABLE'" @click="selectCaseTab('DOCUMENTACION')" />
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y datos del embarque" :class="originBento ? 'min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3' : undefined" :padding="originBento ? 'compact' : undefined">
             <template v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" #actions>
