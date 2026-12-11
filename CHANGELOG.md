@@ -1,3 +1,7 @@
+## [3.40.11] - 2026-12-11 (candidate)
+
+- PATCH: coordinate Operations 0.81.8 road-document decimal format; existing UI and realtime contracts unchanged.
+
 ## [3.40.10] - 2026-12-11 (candidate)
 
 - PATCH: coordinate road-document typography and alignment fix in Operations 0.81.7. No Web UI or API contract changes.
