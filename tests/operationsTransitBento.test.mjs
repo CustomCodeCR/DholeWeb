@@ -15,7 +15,10 @@ test('Transit reuses the single responsive sticky DH checklist', () => {
 test('Transit exposes stage status, authorized itinerary setup and transport-specific arrival actions', () => {
   for (const label of ['Estado operativo de Tránsito', 'Confirmar aterrizaje', 'Confirmar arribo', 'Confirmar llegada', 'Editar datos del tramo', 'El servicio de itinerarios está deshabilitado']) assert.ok(view.includes(label))
   assert.ok(view.includes('transitArrivalLabel(leg.transportCode)'))
-  assert.ok(view.includes('v-if="itineraryCurrent.canPrepare"'))
+  assert.ok(view.includes('v-if="itineraryCurrent?.canPrepare"'))
+  const itinerary = view.slice(view.indexOf('title="2. Itinerario por tramo"'), view.indexOf("selectedTab === 'TRANSITO' ? '3. Hitos y seguimiento'"))
+  assert.doesNotMatch(itinerary, /@click="prepareWorkflow"/)
+  assert.ok(itinerary.includes('disponible en Resumen'))
 })
 
 test('Transit tracking uses versioned persisted observations and independent legacy arrival actions', () => {
@@ -44,4 +47,11 @@ test('Maritime routine ETA and status updates do not require location or evidenc
 
 test('Origin review reuses the inherited data card and a versioned server command', () => {
   for (const marker of ['operationsApi.reviewTransitOrigin', 'Confirmar revisión', 'Origen revisado', 'Motivo de la nueva revisión', 'transitReviewVersion !== transitTrackingCurrent']) assert.ok(view.includes(marker))
+})
+
+
+test('Transit review displays the persisted case-level consolidation without inventing a leg association', () => {
+  assert.ok(view.includes('Consolidado del expediente · Origen'))
+  assert.ok(view.includes('Referencia general, no asignada a un tramo'))
+  assert.ok(view.includes('openingData.externalConsolidationReference'))
 })
