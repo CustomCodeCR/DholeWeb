@@ -1644,10 +1644,12 @@ function closeTransitForm() {
   if (transitBusy.value) return
   transitForm.value = null; transitArrivalForm.value = null; transitHandoffForm.value = null; transitFormError.value = ''
 }
+const transitRoutineUpdate = computed(() => transitTrackingCurrent.value?.transport === 'MARITIME' && transitForm.value?.kind === 'TRACKING')
 const transitPayload = computed<TransitTrackingInput | null>(() => {
   const form = transitForm.value, current = transitTrackingCurrent.value
-  if (!form || !current?.canEdit || transitFormStale.value || !form.location.trim() || form.location.length > 250 ||
-      !form.detail.trim() || form.detail.length > 4000 || form.reference.length > 250 ||
+  if (!form || !current?.canEdit || transitFormStale.value ||
+      (!transitRoutineUpdate.value && (!form.location.trim() || !form.detail.trim())) || form.location.length > 250 ||
+      form.detail.length > 4000 || form.reference.length > 250 ||
       !transitStatusOptions.value.some(x=>x.value===form.status) || !transitEventOptions.value.some(x=>x.value===form.kind)) return null
   const occurredAt = transitIso(form.occurred), nextUpdateAt = transitIso(form.next), legacyEta = current.hasLegs ? null : transitIso(form.eta)
   if (!occurredAt || Date.parse(occurredAt)>Date.now() || (form.next && (!nextUpdateAt || Date.parse(nextUpdateAt)<Date.parse(occurredAt))) ||
@@ -3986,7 +3988,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
               <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><p class="break-words text-sm font-semibold">{{ record?.idtra || 'Por confirmar' }}</p></div>
-              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
               <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
@@ -4587,7 +4589,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Salida real · Origen</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.departureAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
-                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">ETA revisada · Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : 'Sin revisión · ver ETA de Origen' }}</p></div>
+                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">ETA revisada · Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : openingField('eta', openingData) || 'Por confirmar' }}</p></div>
                 <div v-if="transitTrackingCurrent.departureAt && transitTrackingCurrent.arrivalAt"><p class="text-xs text-[var(--dh-text-muted)]">Tiempo de tránsito real</p><p class="font-semibold">{{ new Intl.NumberFormat('es-CR',{maximumFractionDigits:2}).format((Date.parse(transitTrackingCurrent.arrivalAt)-Date.parse(transitTrackingCurrent.departureAt))/86400000) }} días</p></div>
               </div>
               <div v-if="!transitFormOpen" class="mt-3 flex flex-wrap gap-2">
@@ -4604,15 +4606,15 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
                   <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" :disabled="transitBusy || transitFormStale" />
-                  <DhInput v-model="transitForm.location" label="Última ubicación / punto de control" :maxlength="250" :disabled="transitBusy || transitFormStale" />
+                  <DhInput v-model="transitForm.location"  :label="transitRoutineUpdate ? 'Última ubicación (opcional)' : 'Última ubicación / punto de control'" :maxlength="250" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-model="transitForm.occurred" type="datetime-local" label="Fecha y hora del seguimiento (local)" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-model="transitForm.next" type="datetime-local" label="Próxima actualización (local)" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-if="!transitTrackingCurrent?.hasLegs" v-model="transitForm.eta" type="datetime-local" label="ETA revisada (local)" :disabled="transitBusy || transitFormStale" />
                   <DhInput v-model="transitForm.reference" label="Referencia, frontera, conexión o documento" :maxlength="250" :disabled="transitBusy || transitFormStale" />
                 </div>
-                <DhTextarea v-model="transitForm.detail" :label="transitForm.kind === 'VEHICLE_CHANGE' ? 'Datos del nuevo conductor/equipo y motivo' : transitForm.kind === 'BORDER' ? 'Resultado del cruce e incidencias' : 'Observaciones, resultado y evidencia'" :rows="3" :disabled="transitBusy || transitFormStale" />
+                <DhTextarea v-model="transitForm.detail" :label="transitForm.kind === 'VEHICLE_CHANGE' ? 'Datos del nuevo conductor/equipo y motivo' : transitForm.kind === 'BORDER' ? 'Resultado del cruce e incidencias' : transitRoutineUpdate ? 'Observaciones (opcional)' : 'Observaciones, resultado y evidencia'" :rows="3" :disabled="transitBusy || transitFormStale" />
                 <p class="text-xs text-[var(--dh-text-muted)]">Cada actualización se registra en el historial. Las fechas utilizan la zona horaria de tu dispositivo.</p>
-                <p v-if="!transitPayload && !transitFormStale" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ !transitForm.location.trim() ? 'Indica la última ubicación o punto de control.' : !transitForm.detail.trim() ? 'Indica las observaciones o el resultado del seguimiento.' : 'Revisa los límites de texto, el estado y las fechas antes de guardar.' }}</p>
+                <p v-if="!transitPayload && !transitFormStale" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ !transitRoutineUpdate && !transitForm.location.trim() ? 'Indica la última ubicación o punto de control.' : !transitRoutineUpdate && !transitForm.detail.trim() ? 'Indica las observaciones o el resultado del seguimiento.' : 'Revisa los límites de texto, el estado y las fechas antes de guardar.' }}</p>
               </template>
               <template v-if="transitArrivalForm">
                 <p class="text-sm font-semibold">{{ transitArrivalLabel(transitTrackingCurrent?.transport) }}</p>
