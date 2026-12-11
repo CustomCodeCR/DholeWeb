@@ -83,3 +83,9 @@ test('road download surfaces template and renderer failures without discarding t
   assert.ok(detail.includes('roadDocumentError.value = roadPreviewErrorMessage(error)'))
   assert.ok(detail.includes('manifestError.value = roadPreviewErrorMessage(error, true)'))
 })
+
+
+test('road document downloads no longer require manual template activation', () => {
+  assert.ok(detail.includes('Descarga la carta porte y el manifiesto en Word o PDF con el formato original.'))
+  assert.ok(!detail.includes('la descarga requiere las plantillas originales habilitadas en el servidor'))
+})
