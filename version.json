@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.43.3",
-  "ecosystemVersion": "3.43.3",
-  "releaseId": "DH-20261211-TRANSIT-HISTORY-3433",
+  "version": "3.43.4",
+  "ecosystemVersion": "3.43.4",
+  "releaseId": "DH-20261211-TRANSIT-PROCESS-LAYOUT-3434",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261211-TRANSIT-HISTORY-3433"
+  "businessReleaseId": "DH-20261211-TRANSIT-PROCESS-LAYOUT-3434"
 }
