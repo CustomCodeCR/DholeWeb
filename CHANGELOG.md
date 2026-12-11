@@ -1,3 +1,7 @@
+## [3.40.8] - 2026-12-11 (candidate)
+
+- PATCH: require the existing explicit withdrawal scope in accepted quotation cancellation, explain missing permission, retain DH modal and existing refresh/realtime flow. Coordinate Pricing 1.40.1 and System 3.40.8. CI and staging pending.
+
 ## [3.40.7] - 2026-12-11
 
 - PATCH: coordinate road document original template fidelity release with Operations 0.81.5 and System; no UI, API or realtime contract changes in Web.
