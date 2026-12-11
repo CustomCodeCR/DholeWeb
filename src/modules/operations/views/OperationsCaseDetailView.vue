@@ -258,14 +258,14 @@ const summaryChecklist = computed(() => collaboration.value?.caseId === caseId.v
 const checklistTeamChoice = ref('')
 const checklistTeams = computed(() => assignedChecklistTeams(
   (workspace.value?.stages || []).filter(stage => selectedTab.value !== 'DESTINO' || authorizedDestinationStageIds.value.has(stage.id)), collaboration.value?.caseId === caseId.value ? collaboration.value.teams : [],
-  selectedTab.value, currentResponsibility.value?.teamId || null, currentResponsibility.value?.id))
+  selectedOwnerDepartment.value, currentResponsibility.value?.teamId || null, currentResponsibility.value?.id))
 const checklistTeam = computed(() => checklistTeams.value.find(team => team.id === checklistTeamChoice.value) ||
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
-  (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedTab.value))
+  (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
 const checklistStageIds = computed(() => new Set((workspace.value?.stages || []).filter(stage =>
   stage.teamId === checklistTeam.value?.id && checklistTeam.value?.stageIds.includes(stage.id) && isActiveChecklistStage(stage.status) &&
-  (selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id : selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) : stage.departmentCode === selectedTab.value)).map(stage => stage.id)))
+  (selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id : selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) : stage.departmentCode === selectedOwnerDepartment.value)).map(stage => stage.id)))
 const stageChecklistGate = (stageId?: string | null) => collaboration.value?.caseId === caseId.value ? collaboration.value?.stageChecklistGates?.find(gate => gate.stageId === stageId) : undefined
 const stageCanAdvance = (stageId?: string | null) => stageChecklistGate(stageId)?.canAdvance === true && !collaborationBusy.value
 const departmentCanAdvance = (department: string) => {
@@ -1493,7 +1493,9 @@ const currentResponsibility = computed(() => {
   if (!primary.length && queuedTransit && stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'COMPLETED')) return queuedTransit
   return candidates.find(stage => stage.departmentCode === 'APERTURAS') || candidates.find(stage => stage.status === 'IN_PROGRESS') || candidates.find(stage => stage.status === 'READY') || candidates[0] || stages.find(stage => !['COMPLETED','SKIPPED','WAITING_ARRIVAL'].includes(stage.status))
 })
-const currentDepartmentStatus = computed(() => currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
+const currentDepartmentStatus = computed(() => directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
+  ? (transitTrackingCurrent.value.arrivalAt ? (transitTrackingCurrent.value.transport === 'AIR' ? 'Aterrizaje confirmado' : 'Llegada confirmada') : transitLatest.value ? transitStateLabel(transitLatest.value.status) : 'En tránsito')
+  : currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
   ? 'Tránsito · pendiente de asignación'
   : departmentStatusLabel(
   currentResponsibility.value?.departmentCode, currentResponsibility.value?.status,
@@ -1506,7 +1508,19 @@ function responsibleName(id: string | null | undefined): string {
 }
 const { openingDocuments, downloadDocument, documentError } = useOpeningDocuments(() => openingData.value.supportDocuments)
 const openingServices = computed(() => serviceLabels(openingData.value))
-const summarySteps = computed(() => summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status, record.value?.apertureType))
+const summarySteps = computed(() => {
+  const steps = summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status, record.value?.apertureType)
+  if (!directOriginTracking.value) return steps
+  // Transit is a real workflow section, not a second departmental assignment.
+  // Only actual transport events may advance its visual progress.
+  const tracking = transitTrackingCurrent.value
+  return steps.map(step => {
+    if (step.key !== 'transit') return step
+    if (tracking?.arrivalAt) return { ...step, state: 'completed', hint: 'Llegada confirmada' }
+    if (tracking?.departureAt) return { ...step, state: 'current', hint: 'En tránsito' }
+    return { ...step, state: 'pending', hint: 'Pendiente de salida' }
+  })
+})
 const summaryRoute = computed(() => summaryRoutePoints(
   originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType,
   {pol: openingField('pol',openingData.value), poe: openingField('poe',openingData.value), pod: openingField('pod',openingData.value)}))
@@ -1572,6 +1586,8 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
+const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
 watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
 watch([checklistDepartment, caseId, () => checklistTeam.value?.id], () => {
   departmentChecklistFilter.value = 'ALL'
@@ -1596,7 +1612,6 @@ const transitReviewBusy = ref(false)
 const transitReviewError = ref('')
 const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
   transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
-const directOriginTracking = computed(() => transitTrackingCurrent.value?.ownerDepartment === 'COORDINACION_ORIGEN' && !!transitTrackingCurrent.value?.departureAt)
 const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
 function openTransitReview() {
@@ -2712,7 +2727,7 @@ const authorizedDestinationStageIds = computed(() => new Set([
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
   code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
-const caseTabItems = computed(() => tabs.filter(tab => tab.code !== 'TRANSITO' || level(tab.code) !== 'NOT_APPLICABLE').map(tab => ({
+const caseTabItems = computed(() => tabs.map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -2735,7 +2750,7 @@ function selectCaseTab(key: string) {
 }
 const canEditSummary = computed(() => level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
-  workspace.value?.stages.find(s => s.departmentCode === selectedTab.value))
+  workspace.value?.stages.find(s => s.departmentCode === selectedOwnerDepartment.value))
 const currentTasks = computed(() =>
   workspace.value?.tasks.filter(t => currentStage.value && t.caseStageId === currentStage.value.id) ?? [])
 // Preserve legacy workspace tasks not represented by the authorized collaboration list.
@@ -2835,8 +2850,8 @@ async function load(quiet = Boolean(record.value)) {
       .catch(() => { if (current === sequence) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }))
     if (!retain) { itinerary.value = null; destinationNavigation.value = null; transitTracking.value = null }
     transitTrackingError.value = ''
-    if ((level('TRANSITO') === 'NOT_APPLICABLE' && auth.hasScope('operations.origin.read')) ||
-      (level('TRANSITO') !== 'NOT_APPLICABLE' && (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage')))) optional.push(
+    if ((directOriginTracking.value && auth.hasScope('operations.origin.read')) ||
+      (!directOriginTracking.value && (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage')))) optional.push(
       operationsApi.caseTransitTracking(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) transitTracking.value = x })
         .catch(() => { if (current === sequence) { transitTracking.value = null; transitTrackingError.value = 'No se pudo consultar el seguimiento de Tránsito.' } }))
@@ -4300,7 +4315,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
                   <DhButton :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
                     :disabled="originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
-                  <p class="text-xs text-[var(--dh-text-muted)]">La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.</p>
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
                 </div>
               </div>
             </div>
@@ -4590,10 +4605,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' || (selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking)" data-operations-tracking-card :title="selectedTab === 'TRANSITO' ? 'Estado operativo de Tránsito' : transitTrackingCurrent?.transport === 'AIR' ? 'Seguimiento de vuelo · Origen' : 'Seguimiento terrestre · equipo responsable'" padding="sm" class="min-w-0 order-[-1] 2xl:col-span-2">
+          <DhCard v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card title="Estado operativo de Tránsito" padding="sm" class="min-w-0 order-[-1] 2xl:col-span-2">
             <template v-if="transitTrackingCurrent?.canEdit && !transitFormOpen" #actions>
               <DhButton :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || transitBusy" @click="openTransitForm" />
             </template>
+            <div v-if="directOriginTracking" class="mb-3 space-y-1 text-sm">
+              <p class="text-[var(--dh-text-muted)]">Gestionado por el mismo equipo y operativo de Origen, sin reasignación.</p>
+              <p class="font-semibold">{{ currentStage?.teamName || 'Equipo por asignar' }} · {{ responsibleName(currentStage?.assignedUserId) }}</p>
+            </div>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p>
@@ -4690,7 +4709,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
               </div>
             </div>
-            <template v-if="itineraryCurrent && !itineraryCurrent.transit.length">
+            <template v-if="directOriginTracking">
+              <p class="text-sm text-[var(--dh-text-muted)]">Operación directa. Registra el ETA, estado y llegada real en el seguimiento superior.</p>
+            </template>
+            <template v-else-if="itineraryCurrent && !itineraryCurrent.transit.length">
               <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. En operaciones directas, utiliza el seguimiento de Tránsito y la llegada real; las conexiones requieren un itinerario verificado.</p>
               <p v-if="itineraryCurrent.canPrepare" class="mt-2 text-sm text-[var(--dh-text-muted)]">La preparación de Documentación, Destino e itinerario corresponde a la configuración operativa del expediente, disponible en Resumen.</p>
             </template>
@@ -4763,7 +4785,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Salida confirmada · transferencia pendiente' : 'Pendiente de confirmar salida' }}</DhBadge>
             <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. Al completar el checklist, el sistema transfiere el trámite al pool de Tránsito sin volver a registrar la salida.</p>
           </DhCard>
-           <DhCard v-if="!originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+           <DhCard v-if="!directOriginTracking && !originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
