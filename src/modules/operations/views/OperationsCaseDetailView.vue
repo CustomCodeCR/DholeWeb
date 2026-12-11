@@ -1807,12 +1807,16 @@ async function loadRoadDocument(force = false) {
       return
     }
     installRoadDocument(snapshot)
-  } catch {
+  } catch (cause) {
     if (current()) {
       // No stale protected freight/cargo data after an authorization or network failure.
       roadDocumentSnapshot.value = null; roadDocumentForm.value = null; roadDocumentBase.value = ''
       roadDocumentStale.value = false
-      roadDocumentError.value = 'No se pudo consultar el borrador terrestre autorizado.'
+      const status = cause instanceof ApiError ? cause.status : undefined
+      roadDocumentError.value = status === 403 ? 'No tienes acceso a la preparación documental de este trámite. Se requiere una etapa autorizada o acceso de Documentación.' :
+        status === 404 ? 'El borrador no está disponible para este transporte y embarque o la API aún no está actualizada.' :
+        status && status >= 500 ? 'Operations no pudo consultar el borrador (HTTP ' + status + '). Reintenta o reporta el error.' :
+        'No se pudo conectar con Operations para consultar el borrador terrestre.'
     }
   } finally { if (current()) roadDocumentLoading.value = false }
 }
@@ -3957,6 +3961,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="roadDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ roadDocumentError }}</p>
               <p v-if="roadDocumentMessage" role="status" class="text-sm">{{ roadDocumentMessage }}</p>
               <template v-if="roadDocumentSnapshot && roadDocumentForm">
+                <p v-if="!roadDocumentSnapshot.canEdit" role="status" class="text-sm text-[var(--dh-text-muted)]">Consulta de solo lectura. Para preparar mercancías o analizar adjuntos con OCR se requiere permiso documental y una etapa operativa activa autorizada.</p>
                 <div class="grid gap-2 sm:grid-cols-3">
                   <div v-for="evidence in roadEvidence" :key="evidence.label" class="flex items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3">
                     <span class="text-sm">{{ evidence.label }}</span><DhBadge :variant="evidence.ok ? 'success' : 'neutral'">{{ evidence.ok ? 'Aprobado' : 'Pendiente' }}</DhBadge>

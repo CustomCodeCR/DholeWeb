@@ -1,3 +1,7 @@
+## [3.38.1] - 2026-12-10
+
+- PATCH: distinguish road document permission, availability and server errors; show a clear read-only explanation while retaining the case Documentation tab and existing DH components.
+
 ## [3.38.0] - 2026-12-10 (candidate; issuance blocked)
 
 - MINOR: OCR review in IDTRA Documentation for registered commercial invoices, packing lists and loading orders. Source evidence, reviewed print fields, safe explicit line import, no overwrite of existing cargo, and versioned draft save. Existing DH components; no separate screen. Official issuance and coordinated validation remain pending.
