@@ -105,7 +105,7 @@ function quoteEditAirReviewedAmounts387() {
   if (!props.rateId || !editingRate.value || props.viewOnly || hydratingExistingRate.value
       || String(form.modality) !== 'Air' || !quoteEditOriginalContext387.value) return false
   const changed = quoteEditChangedKeys387()
-  const editable = new Set(['agentId', 'cargoWeightKg', 'cargoPackages', 'cargoPallets'])
+  const editable = new Set(['agentId', 'cargoWeightKg', 'cargoPackages', 'cargoPallets', 'nonStackable'])
   if (!changed.size || [...changed].some(key => !editable.has(key))) return false
   if (changed.has('agentId')) {
     const agentId = quoteEditId387(form.agentId)
@@ -618,7 +618,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
       && Number.isFinite(Number(line.costAmount)) && Number(line.costAmount) > 0
       && Number.isFinite(Number(line.saleAmount)) && Number(line.saleAmount) > 0)
   }
-  if (!recoverMissing && quoteEditCargoOnlyReviewed387()) {
+  if (!recoverMissing && (quoteEditCargoOnlyReviewed387() || quoteEditAirReviewedAmounts387())) {
     // Invalidate an earlier catalog request so it cannot overwrite the edited
     // rows after a quantity-only save has been accepted.
     quoteEditRequest387++
@@ -626,7 +626,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     quoteEditVerifiedSignature387 = ''
     quoteEditCatalogRecoveryBusy387.value = false
     quoteEditCatalogRecoveryFailed387.value = false
-    quoteEditRestorePersistedInland()
+    if (!quoteEditAirReviewedAmounts387()) quoteEditRestorePersistedInland()
     quoteEditRestoreUnchangedRequiredDetails()
     return true
   }
@@ -644,13 +644,6 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
   quoteEditPending387 = null
   const sequence = ++quoteEditRequest387
   if (!recoverMissing && quoteEditFtlAgentOnly387()) {
-    quoteEditRestoreUnchangedRequiredDetails()
-    return true
-  }
-  if (!recoverMissing && quoteEditAirReviewedAmounts387()) {
-    // Keep negotiated unit prices and explicit edits when only air billing
-    // quantities and/or the eligible agent change. The existing quantity and
-    // tax calculation uses the current cargo. Explicit P7 refresh is separate.
     quoteEditRestoreUnchangedRequiredDetails()
     return true
   }
@@ -710,13 +703,13 @@ watch(
   () => [step.value, form.serviceIds.join('|'), form.incotermId,
     form.carrierId, form.agentId, form.originId, form.destinationId, form.podId,
     form.modality, form.shipmentMode, form.merchantHaulage, form.carrierHaulage,
-    form.overweight, form.dangerousCargo, form.equipmentId, form.portHandlingMode,
+    form.overweight, form.dangerousCargo, form.nonStackable, form.equipmentId, form.portHandlingMode,
     form.cargoWeightKg, form.cargoPackages, form.cargoPallets, form.equipmentQuantity, form.cargoValue,
     form.storageDays, operationType.value, JSON.stringify(pickupLocations.value.map(point => point.cargoCondition ?? '')),
     catalogs.services.length, catalogs.currencies.length] as const,
   () => {
     if (step.value !== 7 || !props.rateId || props.viewOnly || hydratingExistingRate.value) return
-    void quoteEditApplyDeltaWithRecovery387(!quoteEditCargoOnlyReviewed387())
+    void quoteEditApplyDeltaWithRecovery387(!quoteEditCargoOnlyReviewed387() && !quoteEditAirReviewedAmounts387())
   },
   { flush: 'post' },
 )
