@@ -496,11 +496,13 @@ const canLinkAnotherQuote = computed(() =>
   && ['Open', 'Sent', 'RequestedByClient', 'Expired', 'RejectedByClient', 'Closed', 'QUOVinculada']
     .includes(currentCommercialStatus.value),
 )
-const canCancelAccepted = computed(() =>
+const canWithdrawAcceptedSale = computed(() => authStore.hasScope(PRICING_SCOPES.sale.withdraw))
+const showAcceptedCancellation = computed(() =>
   canUpdateRateStatus.value
   && !isMasterTariff.value
   && currentCommercialStatus.value === 'AcceptedByClient',
 )
+const canCancelAccepted = computed(() => showAcceptedCancellation.value && canWithdrawAcceptedSale.value)
 
 const modalityOptions: Array<{ value: Modality; label: string; caption: string }> = [
   { value: 'Maritime', label: 'Marítimo', caption: 'FCL y LCL' },
@@ -5526,8 +5528,9 @@ onMounted(async () => {
                 </template>
               </div>
             </div>
-            <div v-if="canCancelAccepted" class="mt-3 flex flex-wrap justify-end">
-              <DhButton size="sm" variant="danger" :disabled="commercialStatusSaving" @click="startAcceptedRateCancellation">Cancelar cotización</DhButton>
+            <div v-if="showAcceptedCancellation" class="mt-3 flex flex-wrap items-center justify-end gap-2">
+              <p v-if="!canWithdrawAcceptedSale" class="text-xs text-[var(--dh-text-muted)]">Requiere el permiso Retirar ventas aceptadas.</p>
+              <DhButton size="sm" variant="danger" :disabled="!canCancelAccepted || commercialStatusSaving" @click="startAcceptedRateCancellation">Cancelar cotización</DhButton>
             </div>
             <p class="mt-3 text-xs font-semibold text-[var(--dh-text-muted)]">
               {{ isMasterTariff

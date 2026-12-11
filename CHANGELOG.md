@@ -1,3 +1,7 @@
+## [3.40.8] - 2026-12-11 (candidate)
+
+- PATCH: require the existing explicit withdrawal scope in accepted quotation cancellation, explain missing permission, retain DH modal and existing refresh/realtime flow. Coordinate Pricing 1.40.1 and System 3.40.8. CI and staging pending.
+
 ## [3.40.2] - 2026-12-11
 
 - PATCH: isolated promotion candidate of the CRC destination agency currency correction; retains existing master functionality without unrelated develop changes. CI and staging validation pending.

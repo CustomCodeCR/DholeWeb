@@ -123,6 +123,10 @@ export const PRICING_SCOPES = {
     manage: 'pricing.seller.assignment.manage',
   },
 
+  sale: {
+    withdraw: 'pricing.sale.withdraw',
+  },
+
   rates: {
     create: 'pricing.rate.create',
     view: 'pricing.rate.view',

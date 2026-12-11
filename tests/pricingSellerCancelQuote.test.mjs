@@ -38,3 +38,14 @@ test('Pricing still owns accepted quote cancellation independently', () => {
   assert.match(pricingWizard, /function startAcceptedRateCancellation\(/)
   assert.match(pricingWizard, /PricingCancelAcceptedRateModal/)
 })
+
+
+test('accepted quotation cancellation requires the explicit sale withdrawal permission', () => {
+  const scopes = source('src/core/auth/scopes.ts')
+  const cancellationModal = source('src/modules/pricing/components/PricingCancelAcceptedRateModal.vue')
+  assert.match(scopes, /withdraw: 'pricing\.sale\.withdraw'/)
+  assert.match(pricingWizard, /authStore\.hasScope\(PRICING_SCOPES\.sale\.withdraw\)/)
+  assert.match(pricingWizard, /showAcceptedCancellation\.value && canWithdrawAcceptedSale\.value/)
+  assert.match(cancellationModal, /authStore\.hasScope\(PRICING_SCOPES\.rates\.update\) && authStore\.hasScope\(PRICING_SCOPES\.sale\.withdraw\)/)
+  assert.match(cancellationModal, /if \(form\.saving \|\| !canWithdraw\.value\) return/)
+})
