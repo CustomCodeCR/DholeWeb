@@ -1,3 +1,7 @@
+## [3.40.5] - 2026-12-11
+
+- PATCH: group terrestrial document data by CRM participants, route, transport and references; consume the server printable projection, show estimated or actual weight discrepancies clearly and avoid duplicate fiscal/address resolution. Reuse DH components. CI and staging pending.
+
 ## [3.40.4] - 2026-12-11
 
 - PATCH: road Word/PDF download guidance reflects bundled clean original templates; removes obsolete server activation notice without representing drafts as official issuance.
