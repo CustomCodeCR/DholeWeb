@@ -1,3 +1,7 @@
+## [3.40.2] - 2026-12-11
+
+- PATCH: isolated promotion candidate of the CRC destination agency currency correction; retains existing master functionality without unrelated develop changes. CI and staging validation pending.
+
 ## [3.36.5] - 2026-12-10 (candidate)
 
 - PATCH: emphasize applicable Incoterm route icons using DH primary color; soften other-party icons and lines, add active route glow and browser regression coverage. No business or realtime changes.
