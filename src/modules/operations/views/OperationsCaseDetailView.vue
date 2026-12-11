@@ -1574,6 +1574,8 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
+const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
 watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
 watch([checklistDepartment, caseId, () => checklistTeam.value?.id], () => {
   departmentChecklistFilter.value = 'ALL'
@@ -1598,8 +1600,6 @@ const transitReviewBusy = ref(false)
 const transitReviewError = ref('')
 const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
   transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
-const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN' || transitTrackingCurrent.value?.ownerDepartment === 'COORDINACION_ORIGEN')
-const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
 const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
 function openTransitReview() {
@@ -4773,7 +4773,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Salida confirmada · transferencia pendiente' : 'Pendiente de confirmar salida' }}</DhBadge>
             <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. Al completar el checklist, el sistema transfiere el trámite al pool de Tránsito sin volver a registrar la salida.</p>
           </DhCard>
-           <DhCard v-if="!originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+           <DhCard v-if="!directOriginTracking && !originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
