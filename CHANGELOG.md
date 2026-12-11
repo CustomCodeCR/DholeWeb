@@ -1,3 +1,7 @@
+## [3.40.9] - 2026-12-11 (candidate)
+
+- PATCH: expose authorized cancellation for active commercial acceptance during quote revisions; exclude terminal and never-accepted quotes, reuse existing DH modal, retain REST/realtime and permission checks. Coordinate Pricing 1.40.2. CI/staging pending.
+
 ## [3.40.8] - 2026-12-11 (candidate)
 
 - PATCH: require the existing explicit withdrawal scope in accepted quotation cancellation, explain missing permission, retain DH modal and existing refresh/realtime flow. Coordinate Pricing 1.40.1 and System 3.40.8. CI and staging pending.

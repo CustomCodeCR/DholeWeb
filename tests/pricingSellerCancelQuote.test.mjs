@@ -49,3 +49,10 @@ test('accepted quotation cancellation requires the explicit sale withdrawal perm
   assert.match(cancellationModal, /authStore\.hasScope\(PRICING_SCOPES\.rates\.update\) && authStore\.hasScope\(PRICING_SCOPES\.sale\.withdraw\)/)
   assert.match(cancellationModal, /if \(form\.saving \|\| !canWithdraw\.value\) return/)
 })
+
+test('Pricing can withdraw a prior acceptance during a revision but not a terminal or never-accepted quote', () => {
+  assert.match(pricingWizard, /const hasActiveCommercialAcceptance = computed/)
+  assert.match(pricingWizard, /!\['Cancelled', 'RejectedByClient', 'Closed', 'QUOVinculada'\]\.includes\(rate\.status\)/)
+  assert.match(pricingWizard, /rate\.status === 'AcceptedByClient' \|\| rate\.pendingReapproval \|\| rate\.acceptedAtUtc/)
+  assert.match(pricingWizard, /&& hasActiveCommercialAcceptance\.value/)
+})

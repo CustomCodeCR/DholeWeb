@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.40.8",
-  "ecosystemVersion": "3.40.8",
-  "releaseId": "DH-20261211-PRICING-SALE-WITHDRAWAL-3408",
+  "version": "3.40.9",
+  "ecosystemVersion": "3.40.9",
+  "releaseId": "DH-20261211-PRICING-WITHDRAWAL-REVISION-3409",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261211-PRICING-SALE-WITHDRAWAL-3408"
+  "businessReleaseId": "DH-20261211-PRICING-WITHDRAWAL-REVISION-3409"
 }
