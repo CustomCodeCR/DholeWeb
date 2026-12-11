@@ -3232,7 +3232,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </template>
       </DhTabs>
 
-      <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'RESUMEN' || originBento ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
@@ -3784,15 +3784,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
        </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : originBento ? ('grid min-w-0 items-start gap-3 2xl:grid-cols-2') : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
-        <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento ? 'contents' : 'space-y-4'">
-          <DhCard v-if="selectedTab === 'TRANSITO'" title="Seguimiento del embarque">
+      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : originBento ? ('grid min-w-0 items-start gap-3 2xl:grid-cols-2') : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+        <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' ? 'contents' : 'space-y-4'">
+          <DhCard v-if="selectedTab === 'TRANSITO'" title="1. Información del expediente" padding="sm" class="min-w-0 order-[0] 2xl:col-span-2" subtitle="Datos heredados de Aperturas, Origen y Documentación. No se solicitan de nuevo.">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in originRouteFields.filter(field => field.label !== 'Modalidad')" :key="field.label" class="min-w-0">
+              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
-              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
+              <div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Modalidad</p><p class="break-words text-sm font-semibold">{{ openingField('modality', openingData) || 'Por confirmar' }}</p></div>
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawbNumber'},{label:'HAWB',key:'hawbNumber'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
               <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
@@ -4077,7 +4078,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </component>
             </div>
           </component>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[40]' : originBento ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
             <div v-if="currentStage" class="space-y-3">
               <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(currentStage.status) }}</DhBadge><DhBadge variant="neutral">{{ level(selectedTab) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -4359,7 +4360,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && (itineraryCurrent || itineraryError)" title="Itinerario por tramo" subtitle="Fechas planificadas, estimadas y reales independientes.">
+          <DhCard v-if="selectedTab === 'TRANSITO'" title="2. Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
@@ -4371,7 +4372,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedArrivalSource">({{ leg.estimatedArrivalSource }})</span></p>
                 <p>Salida real (UTC): {{ leg.actualDepartureAtUtc || 'Por confirmar' }}</p><p>Llegada real (UTC): {{ leg.actualArrivalAtUtc || 'Por confirmar' }}</p>
               </div>
-              <p class="text-sm text-[var(--dh-text-muted)]">Tránsito estimado: {{ leg.estimatedTransit.state === 'CALCULATED' && leg.estimatedTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(leg.estimatedTransit.days) + ' días' : 'Por confirmar' }}</p>
+              <div class="grid gap-2 sm:grid-cols-3">
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Tránsito estimado</p><p class="text-sm font-semibold">{{ leg.estimatedTransit.state === 'CALCULATED' && leg.estimatedTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(leg.estimatedTransit.days) + ' días' : 'Por confirmar' }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Tránsito real</p><p class="text-sm font-semibold">{{ leg.actualTransit?.state === 'CALCULATED' && leg.actualTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(leg.actualTransit.days) + ' días' : 'Por confirmar' }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Desviación vs. llegada planificada</p><p class="text-sm font-semibold">{{ leg.arrivalDeviationDays == null ? 'Sin base de comparación' : new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(leg.arrivalDeviationDays) + ' días' }}</p><DhBadge v-if="leg.arrivalDeviationDays != null" :variant="leg.arrivalDeviationDays > 0 ? 'warning' : 'success'">{{ leg.actualArrivalAtUtc ? 'Real' : 'Estimada' }}</DhBadge></div>
+              </div>
               <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar arribo real' : 'Confirmar salida real'" :disabled="workflowBusy || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
@@ -4385,15 +4390,29 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
               </div>
             </div>
-            <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p>
+            <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p><p v-else-if="!itineraryCurrent && !itineraryError" class="text-sm text-[var(--dh-text-muted)]">Itinerario no disponible para este expediente o perfil.</p>
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)" title="Hitos y seguimiento" :class="originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)"  :title="selectedTab === 'TRANSITO' ? '3. Hitos y seguimiento' : 'Hitos y seguimiento'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[20] 2xl:col-span-2' : originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations.">
             <div v-for="milestone in currentMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ milestone.title }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(milestone.status) }} · {{ dateLabel(milestone.actualAtUtc || milestone.plannedAtUtc) }}</p>
             </div>
             <p v-if="!currentMilestones.length" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
+          </DhCard>
+          <DhCard v-if="selectedTab === 'TRANSITO'" title="4. Documentación y comunicaciones" padding="sm" class="min-w-0 order-[30] 2xl:col-span-2" subtitle="Consulta los documentos del expediente y las comunicaciones efectivamente registradas.">
+            <div class="flex flex-wrap gap-2">
+              <DhButton v-if="['EDITABLE','READ_ONLY'].includes(level('DOCUMENTACION'))" size="sm" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
+              <DhButton v-if="customerHistory?.canSend && level('TRANSITO') === 'EDITABLE'" size="sm" label="Notificar al cliente" @click="openCustomerNotification" />
+            </div>
+            <p v-if="customerError && !customerDialog" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ customerError }}</p>
+            <p v-if="customerSuccess" role="status" class="text-sm">{{ customerSuccess }}</p>
+            <p v-if="!customerHistory" class="text-sm text-[var(--dh-text-muted)]">Historial no disponible para este perfil.</p>
+            <p v-else-if="!customerNotificationRows.length" class="text-sm text-[var(--dh-text-muted)]">No hay notificaciones de estado registradas.</p>
+            <div v-for="item in customerNotificationRows" :key="item.id" class="border-b border-[var(--dh-border)] py-2">
+              <p class="text-sm font-semibold">{{ item.statusLabel }}</p><p class="text-xs text-[var(--dh-text-muted)]">Solicitud: {{ dateLabel(item.createdAtUtc) }}</p>
+              <div v-for="recipient in item.recipients" :key="recipient.id" class="flex flex-wrap items-center gap-2 py-1"><span class="break-all text-xs">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">{{ recipient.date ? dateLabel(recipient.date) : 'Envío no confirmado' }}</span></div>
+            </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente." :class="originBento ? 'min-w-0 order-[93] 2xl:col-span-2 [&>header]:mb-3' : undefined">
             <div v-if="canWriteNote" class="mb-4 space-y-2">
@@ -4407,7 +4426,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
           </DhCard>
         </div>
-        <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento ? 'contents' : 'min-w-0 space-y-4'">
+        <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' ? 'contents' : 'min-w-0 space-y-4'">
           
           <DhCard v-if="originBento && origin" :title="originMaritimeBento ? 'Confirmación de salida y zarpe' : 'Confirmación de salida'" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la fecha real de salida, no la estimada.">
             <div v-if="origin.progress?.actualDepartureAtUtc" class="space-y-2">
@@ -4477,7 +4496,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
-          <DhButton v-if="showDepartmentChecklist" :class="originBento ? 'order-[97] w-full xl:hidden 2xl:col-span-2' : 'w-full'" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
+          <DhButton v-if="showDepartmentChecklist" :class="originBento || selectedTab === 'TRANSITO' ? 'order-[97] w-full xl:hidden 2xl:col-span-2' : 'w-full'" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
           <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="originBento ? 'order-[93] 2xl:col-span-2' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ checklistDisplayTitle(task.title) }}</p>
@@ -4486,7 +4505,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="!otherDepartmentTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad">
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[41]' : undefined">
             <p class="text-sm text-[var(--dh-text-soft)]">
               {{ level(selectedTab) === 'EDITABLE' ? 'El backend ha autorizado acciones de esta etapa para tu equipo. Las modificaciones disponibles dependen del permiso específico de cada operación.' : 'Puedes consultar esta etapa, pero no modificarla con los permisos actuales.' }}
             </p>
@@ -4494,10 +4513,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         </div>
       </div>
       </div>
-      <!-- Single shared checklist: sticky right rail in Summary, Documentation and applicable Origin profiles. -->
+      <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit and applicable Origin profiles. -->
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
-        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : originBento ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
-      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" :class="selectedTab === 'DOCUMENTACION' || selectedTab === 'RESUMEN' || originBento ? 'border border-[var(--dh-primary)]' : ''">
+        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : originBento || selectedTab === 'TRANSITO' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
+      <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" :class="selectedTab === 'DOCUMENTACION' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'border border-[var(--dh-primary)]' : ''">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
             <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />

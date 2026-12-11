@@ -268,6 +268,8 @@ export interface OperationsItineraryLeg {
   canEditEstimates: boolean
   canConfirmActuals?: boolean
   transitStageId?: string; checklistHandoffRequired?: boolean
+  actualTransit?: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
+  arrivalDeviationDays?: number | null
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsDestinationSection {

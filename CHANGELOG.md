@@ -1,3 +1,7 @@
+## [3.39.0] - 2026-12-10 (draft; not for deployment)
+
+- MINOR: responsive Transit bento, shared sticky checklist, transport-specific inherited references, actual duration and signed arrival deviation, and existing customer notification history. Full connection/incidence workflows, evidence checklist and coordinated CI/staging remain pending.
+
 ## [3.38.3] - 2026-12-10
 
 - PATCH: register initial road driver/equipment/customs fields in Origin, show shared values in Documentation and Transit, remove duplicate Origin CP editor, expose historical values and cargo discrepancy warnings, clarify issuance blockers by department. Adds read-only canonical CP reference across Origin/Transit, permission-gated QUO subtotal import, and reviewed OCR handoff into existing Origin editing. Official issuance remains disabled.
