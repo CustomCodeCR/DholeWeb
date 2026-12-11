@@ -18,7 +18,7 @@ test('air LCL agency from coloader counts without manual flag or service IDs', (
   assert.equal(isCrcCustomsLine(agency, service), true)
   assert.equal(isCrcCustomsLine({...agency, section:'origin_charges'}, service), false)
   assert.equal(isCrcCustomsLine({...agency, name:'Manejos'}, service), false)
-  assert.equal(isCrcCustomsLine({...agency, currencyCode:'USD', currencyName:'USD'}, service), false)
+  assert.equal(isCrcCustomsLine({...agency, currencyCode:'USD', currencyName:'USD'}, service), true)
   assert.equal(isCrcCustomsLine({...agency, serviceIds:['OTHER']}, service), false)
 })
 test('only redundant unpriced automatic line is removed', () => {
@@ -41,4 +41,23 @@ test('only redundant unpriced automatic line is removed', () => {
 test('save checks any included priced customs line rather than first match', () => {
   assert.match(source, /const hasPricedCustoms = includedLines\.value\.some\(\(line\) =>\s*isCrcCustomsLine\(line, customsService\.id\) && number\(line\.saleAmount\) > 0\)/)
   assert.match(source, /if \(!hasPricedCustoms\)/)
+})
+
+test('FCL EXW amendment with USD 350 agency charge counts without duplicate or repricing', () => {
+  const historical = {...agency, key:'existing:FCL', detailId:'FCL', currencyCode:'USD', currencyName:'USD', costAmount:350, saleAmount:350, chargeBasis:'PerContainer'}
+  const lines = [{...placeholder}, historical]
+  assert.equal(isCrcCustomsLine(historical, service), true)
+  assert.equal(isCrcCustomsLine({...historical, notes:'Agencia en origen'}, service), false)
+  assert.equal(isCrcCustomsLine({...historical, section:'origin_charges'}, service), false)
+  assert.equal(isCrcCustomsLine({...historical, serviceIds:['CUSTOMS_FOREIGN']}, service), false)
+  assert.equal(isCrcCustomsLine({...historical, name:'Servicio de agencia naviera'}, service), false)
+  assert.equal(isCrcCustomsLine({...historical, currencyCode:'EUR', currencyName:'EUR'}, service), true)
+  assert.equal(lines.some(line => line.included && isCrcCustomsLine(line, service) && line.saleAmount > 0), true)
+  removeEmptyCrcCustomsFallback(lines, service)
+  assert.deepEqual(lines, [historical])
+  assert.equal(historical.costAmount, 350)
+  assert.equal(historical.saleAmount, 350)
+  assert.equal(historical.detailId, 'FCL')
+  assert.equal([{...historical, included:false}].some(line => line.included && isCrcCustomsLine(line, service) && line.saleAmount > 0), false)
+  assert.equal([{...historical, saleAmount:0}].some(line => line.included && isCrcCustomsLine(line, service) && line.saleAmount > 0), false)
 })

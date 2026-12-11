@@ -1,3 +1,7 @@
+## [3.40.2] - 2026-12-11
+
+- PATCH: recognize legacy destination agency charges independently of currency when CRC customs is selected; preserve prices and details, reject unrelated services and origin, prevent duplicate empty placeholders. FCL EXW regression in prebuild; REST/realtime unchanged. CI and staging pending.
+
 ## [3.40.1] - 2026-12-11 (draft candidate; not for merge)
 
 - PATCH: authenticated Word/PDF preview actions for own carta porte, individual manifest, master and country hierarchy; require saved versions or a complete authorized consolidation snapshot and prevent stale downloads. Protected template provisioning, visual review, latest CI and staging still pending.
