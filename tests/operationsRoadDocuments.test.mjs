@@ -74,3 +74,12 @@ test('grouped preview uses complete authorized snapshot and actual DOCX/PDF resp
   assert.ok(detail.includes('Manifiesto por carga · PDF'))
   assert.ok(detail.includes("format === 'pdf' ? 'application/pdf'"))
 })
+
+
+test('road download surfaces template and renderer failures without discarding their codes', () => {
+  const fetcher = read('src/core/api/fetchConfig.ts')
+  assert.ok(fetcher.includes('OPERATIONS_ROAD_[A-Z_]{1,70}'))
+  for (const code of ['OPERATIONS_ROAD_TEMPLATE_REVIEW_REQUIRED', 'OPERATIONS_ROAD_TEMPLATE_UNAVAILABLE', 'OPERATIONS_ROAD_TEMPLATE_INVALID', 'OPERATIONS_ROAD_PDF_LAYOUT_UNAVAILABLE', 'OPERATIONS_ROAD_PDF_BUSY', 'OPERATIONS_ROAD_PDF_CONVERSION_FAILED']) assert.ok(detail.includes(code), code)
+  assert.ok(detail.includes('roadDocumentError.value = roadPreviewErrorMessage(error)'))
+  assert.ok(detail.includes('manifestError.value = roadPreviewErrorMessage(error, true)'))
+})

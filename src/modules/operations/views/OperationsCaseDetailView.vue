@@ -1867,6 +1867,19 @@ async function loadSharedRoadReference() {
 }
 watch(sharedRoadReferenceIdentity, () => { void loadSharedRoadReference() }, { flush: 'post' })
 onBeforeUnmount(() => { ++sharedRoadReferenceGeneration; sharedRoadReference.value = null })
+function roadPreviewErrorMessage(error: unknown, grouped = false): string {
+  const message = error instanceof Error ? error.message : ''
+  if (message.includes('OPERATIONS_ROAD_TEMPLATE_REVIEW_REQUIRED')) return 'La plantilla original todavía no está revisada y habilitada en el servidor. Contacta a TI.'
+  if (message.includes('OPERATIONS_ROAD_TEMPLATE_UNAVAILABLE')) return 'No se encuentra la plantilla original en el servidor. Contacta a TI.'
+  if (message.includes('OPERATIONS_ROAD_TEMPLATE_INVALID')) return 'La plantilla original no pudo verificarse o leerse. Contacta a TI.'
+  if (message.includes('OPERATIONS_ROAD_PDF_LAYOUT_UNAVAILABLE')) return 'El formato PDF aún no está habilitado. Puedes probar la descarga en Word.'
+  if (message.includes('OPERATIONS_ROAD_PDF_BUSY')) return 'El generador PDF está ocupado. Intenta nuevamente.'
+  if (message.includes('OPERATIONS_ROAD_PDF_CONVERSION_FAILED')) return 'No se pudo convertir a PDF. Intenta Word o contacta a TI.'
+  if (message.includes('HTTP 409')) return grouped ? 'El consolidado cambió o no cabe en la plantilla. Actualiza y revisa.' : 'El borrador cambió o sus datos exceden el formato de la plantilla. Actualiza y revisa los datos.'
+  if (message.includes('HTTP 403')) return 'No tienes autorización para descargar este borrador.'
+  if (message.includes('HTTP 503')) return 'El generador documental no está disponible. Contacta a TI.'
+  return (grouped ? 'No se pudo descargar el manifiesto. ' : 'No se pudo generar el documento. ') + message
+}
 const roadPreviewBusy = ref<string | null>(null)
 let roadPreviewGeneration = 0
 watch([caseId, () => auth.userId, roadDocumentVisible], () => { ++roadPreviewGeneration; roadPreviewBusy.value = null })
@@ -1897,11 +1910,7 @@ async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo', forma
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   } catch (error) {
     if (current()) {
-      const message = error instanceof Error ? error.message : ''
-      roadDocumentError.value = message.includes('HTTP 503') ? 'La plantilla original o el formato solicitado todavía no está habilitado en el servidor.' :
-        message.includes('HTTP 409') ? 'El borrador cambió o sus datos exceden el formato de la plantilla. Actualiza y revisa los datos.' :
-        message.includes('HTTP 403') ? 'No tienes autorización para descargar este borrador.' :
-        'No se pudo generar el documento. ' + message
+      roadDocumentError.value = roadPreviewErrorMessage(error)
     }
   } finally { if (seq === roadPreviewGeneration) roadPreviewBusy.value = null }
 }
@@ -2322,10 +2331,7 @@ async function downloadGroupedManifest(row: RoadManifestPreparationRow, format: 
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   } catch (error) {
     if (current()) {
-      const message = error instanceof Error ? error.message : ''
-      manifestError.value = message.includes('HTTP 409') ? 'El consolidado cambió o no cabe en la plantilla. Actualiza y revisa.' :
-        message.includes('HTTP 503') ? 'La plantilla original o el formato del manifiesto no está habilitado en el servidor.' :
-        'No se pudo descargar el manifiesto. ' + message
+      manifestError.value = roadPreviewErrorMessage(error, true)
     }
   } finally { if (current()) manifestPreviewBusy.value = null }
 }

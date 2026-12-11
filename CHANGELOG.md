@@ -1,3 +1,7 @@
+## [3.40.3] - 2026-12-11 (draft candidate; not for merge)
+
+- PATCH: show specific authorized road preview error codes for Word and PDF, including individual and grouped manifests. Template provisioning and authenticated staging acceptance remain blocked.
+
 ## [3.40.2] - 2026-12-11
 
 - PATCH: recognize legacy destination agency charges independently of currency when CRC customs is selected; preserve prices and details, reject unrelated services and origin, prevent duplicate empty placeholders. FCL EXW regression in prebuild; REST/realtime unchanged. CI and staging pending.

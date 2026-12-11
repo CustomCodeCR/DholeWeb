@@ -401,7 +401,14 @@ export async function fetchProtectedBlob(endpoint: string): Promise<Blob> {
   }
 
   if (!response.ok) {
-    throw new Error(`No se pudo descargar el archivo (HTTP ${response.status}).`)
+    // Only expose allowlisted machine codes for road previews; never raw server bodies.
+    let roadCode = ''
+    if (/^\/api\/operations\/(?:cases\/[^/]+\/road-document-preview\/[^/?]+|consolidation-itineraries\/[^/]+\/road-manifest-preparation)(?:\?|$)/.test(endpoint)) {
+      const body: unknown = await response.json().catch(() => null)
+      if (body && typeof body === 'object' && 'code' in body && typeof body.code === 'string' &&
+          /^OPERATIONS_ROAD_[A-Z_]{1,70}$/.test(body.code)) roadCode = ' ' + body.code
+    }
+    throw new Error(`No se pudo descargar el archivo (HTTP ${response.status}).${roadCode}`)
   }
 
   return response.blob()
