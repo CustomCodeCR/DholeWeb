@@ -1508,7 +1508,19 @@ function responsibleName(id: string | null | undefined): string {
 }
 const { openingDocuments, downloadDocument, documentError } = useOpeningDocuments(() => openingData.value.supportDocuments)
 const openingServices = computed(() => serviceLabels(openingData.value))
-const summarySteps = computed(() => summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status, record.value?.apertureType))
+const summarySteps = computed(() => {
+  const steps = summaryLifecycleSteps(workspace.value?.stages ?? [], currentResponsibility.value?.id, record.value?.status, record.value?.apertureType)
+  if (!directOriginTracking.value) return steps
+  // Transit is a real workflow section, not a second departmental assignment.
+  // Only actual transport events may advance its visual progress.
+  const tracking = transitTrackingCurrent.value
+  return steps.map(step => {
+    if (step.key !== 'transit') return step
+    if (tracking?.arrivalAt) return { ...step, state: 'completed', hint: 'Llegada confirmada' }
+    if (tracking?.departureAt) return { ...step, state: 'current', hint: 'En tránsito' }
+    return { ...step, state: 'pending', hint: 'Pendiente de salida' }
+  })
+})
 const summaryRoute = computed(() => summaryRoutePoints(
   originShipmentSeed(openingData.value, record.value?.modalityCode || '').transportType,
   {pol: openingField('pol',openingData.value), poe: openingField('poe',openingData.value), pod: openingField('pod',openingData.value)}))
