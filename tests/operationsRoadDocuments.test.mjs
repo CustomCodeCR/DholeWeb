@@ -39,3 +39,15 @@ test('itinerary reads complete server manifest projection rather than visible pa
   assert.doesNotMatch(itinerary, /Preparación de manifiestos terrestres/)
   assert.match(detail, /Preparación de manifiestos terrestres/)
 })
+
+ test('OCR operates only within the case and requires explicit review', () => {
+  assert.match(api, /\/road-document-ocr/)
+  assert.match(detail, /COMMERCIAL_INVOICE','PACKING_LIST','LOADING_ORDER/)
+  assert.match(detail, /expectedCaseVersion: snapshot.caseVersion/)
+  assert.match(detail, /function applyRoadOcrField/)
+  assert.match(detail, /!form.reviewedFields\[field.key\]/)
+  assert.match(detail, /roadDocumentForm.value.lines.length === 0/)
+  assert.match(detail, /ocrSourceVersionIds/)
+  assert.match(detail, /result.versionId === source.versionId/)
+  assert.doesNotMatch(itinerary, /Analizar documentos \(OCR\)/)
+})
