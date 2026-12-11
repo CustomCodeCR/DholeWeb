@@ -51,3 +51,14 @@ test('itinerary reads complete server manifest projection rather than visible pa
   assert.match(detail, /result.versionId === source.versionId/)
   assert.doesNotMatch(itinerary, /Analizar documentos \(OCR\)/)
 })
+
+test('road Word preview uses authorized binary download and saved versions', () => {
+  assert.ok(api.includes('fetchProtectedBlob'))
+  assert.ok(api.includes('/road-document-preview/'))
+  assert.ok(detail.includes('snapshot.caseVersion, snapshot.draftVersion'))
+  assert.ok(detail.includes('roadDocumentDirty.value || roadDocumentStale.value'))
+  assert.ok(detail.includes('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+  assert.ok(detail.includes('Carta porte · Word'))
+  assert.ok(detail.includes('Manifiesto por carga · Word'))
+  assert.ok(detail.includes('URL.revokeObjectURL(url)'))
+})
