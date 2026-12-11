@@ -89,3 +89,11 @@ test('road document downloads no longer require manual template activation', () 
   assert.ok(detail.includes('Descarga la carta porte y el manifiesto en Word o PDF con el formato original.'))
   assert.ok(!detail.includes('la descarga requiere las plantillas originales habilitadas en el servidor'))
 })
+
+ test('road printable fields use the server projection and are grouped by owner', () => {
+  assert.ok(detail.includes('roadDocumentSnapshot.value?.inheritedFields'))
+  assert.ok(!detail.includes('const roadPartyAddresses ='))
+  assert.ok(detail.includes('roadInheritedGroups'))
+  assert.ok(detail.includes('Discrepancias por revisar'))
+  assert.ok(detail.includes('estimatedWeightKg.value'))
+})

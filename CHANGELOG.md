@@ -4,6 +4,10 @@
 - Add a versioned review of inherited Origin facts inside the existing DH card, showing pending/current/re-review states and requiring a reason after changed facts.
 - Full modal routing, exceptional correction workflow, checklist integration, carrier automation and arrival notification workflow remain pending validation and implementation.
 
+## [3.40.6] - 2026-12-11
+
+- PATCH: unify server road document projection, organize CRM and operational fields and highlight weight discrepancies; preserve Transit inline changes from 3.40.5. CI and staging pending.
+
 ## [3.40.5] - 2026-12-11 (staging candidate)
 
 - PATCH: rebase Transit inline DH card editing and arrival confirmation onto 3.40.4; preserve latest bundled road templates, REST, version guards and realtime. New CI and staging pending.
