@@ -1944,6 +1944,15 @@ const roadInheritedFields = computed(() => {
   return fields
 })
 const roadOcrEditableKeys = computed(() => roadOcrFieldKeys.filter(key => !Object.hasOwn(roadInheritedFields.value, key)))
+const roadCommercialSuggestion = computed(() => roadDocumentSnapshot.value?.commercialSuggestion || null)
+const canUseRoadCommercial = computed(() => !!roadCommercialSuggestion.value && !!roadDocumentForm.value && !roadDocumentDisabled.value && !roadDocumentForm.value.internationalFreight.trim() && !roadDocumentForm.value.insurance.trim())
+function useRoadCommercial() {
+  const suggestion = roadCommercialSuggestion.value, form = roadDocumentForm.value
+  if (!canUseRoadCommercial.value || !suggestion || !form) return
+  form.currency = suggestion.currency
+  form.internationalFreight = String(suggestion.internationalFreight)
+  form.insurance = suggestion.insurance == null ? '' : String(suggestion.insurance)
+}
 const roadOriginFields = ['driver','passport','driverLicense','driverNationality','tractorPlate','trailerPlate','exitCustoms','entryCustoms','carrierCode']
 const roadHistoricalValues = computed(() => roadInheritedRows.value.filter(row => !row.value && roadDocumentForm.value?.reviewedFields[row.key]?.trim()))
 const roadBlockerOwner: Record<string, string> = {
@@ -3723,7 +3732,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
-              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Carta de Porte registrada',key:'cartaPorteReference'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
               <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
@@ -4135,6 +4144,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Peso bruto total (kg)</p><p class="text-xl font-black tabular-nums">{{ roadDocumentTotals.weight.toFixed(3) }}</p></div>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
+                  <div v-if="roadCommercialSuggestion" class="col-span-full space-y-2">
+                    <p class="text-sm font-semibold">Referencia comercial · QUO aceptada (revisión {{ roadCommercialSuggestion.commercialRevision }})</p>
+                    <p class="text-xs text-[var(--dh-text-muted)]">Subtotal de venta sin impuestos: flete {{ roadCommercialSuggestion.currency }} {{ roadCommercialSuggestion.internationalFreight.toFixed(2) }}<span v-if="roadCommercialSuggestion.insurance != null"> · seguro {{ roadCommercialSuggestion.insurance.toFixed(2) }}</span>. No se sobrescriben importes ya registrados.</p>
+                    <DhButton variant="secondary" size="sm" label="Usar importes de la QUO" :disabled="!canUseRoadCommercial" @click="useRoadCommercial" />
+                  </div>
                   <DhSelect v-model="roadDocumentForm.payment" label="Condición de flete" :options="[{value:'Collect',label:'Collect'},{value:'Prepaid',label:'Prepaid'}]" :disabled="roadDocumentDisabled" />
                   <DhSelect v-model="roadDocumentForm.currency" label="Moneda" :options="['USD','CRC','EUR','PAB','GTQ','HNL','NIO','SVC'].map(value=>({value,label:value}))" :disabled="roadDocumentDisabled" />
                   <DhInput v-model="roadDocumentForm.internationalFreight" type="number" :min="0" :step="0.01" label="Flete internacional" :disabled="roadDocumentDisabled" />
