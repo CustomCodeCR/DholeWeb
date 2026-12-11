@@ -1735,7 +1735,7 @@ const roadDocumentStale = ref(false)
 const roadDocumentError = ref('')
 const roadDocumentMessage = ref('')
 let roadDocumentSequence = 0
-function supportsRoadDocuments(modality: string, openingDataJson: string) {
+function supportsRoadDocuments(modality: string, openingDataJson?: string) {
   try {
     const data = JSON.parse(openingDataJson || '{}') as Record<string, unknown>
     if (!data || typeof data !== 'object' || Array.isArray(data)) return false
@@ -4056,7 +4056,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <DhDataTable v-else :columns="manifestColumns" :rows="caseManifestRows" empty-text="No hay manifiestos preparados.">
               <template #cell-level="{ row }">{{ row.level === 'Master' ? 'Master' : row.level === 'Country' ? 'Master por país' : 'Hijo por carga' }}</template>
-              <template #cell-country="{ row }">{{ row.country ? countryLabel(row.country) : 'Todos los países' }}</template>
+              <template #cell-country="{ row }">{{ row.country ? countryLabel(row.country, '') : 'Todos los países' }}</template>
               <template #cell-grossWeightKg="{ row }">{{ row.grossWeightKg.toFixed(3) }}</template>
             </DhDataTable>
             <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Emisión deshabilitada hasta validar el formato de los DOCX originales.</p>
