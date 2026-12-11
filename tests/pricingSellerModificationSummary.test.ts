@@ -65,7 +65,20 @@ test('amendments retain original quote details and required header values', () =
   assert.match(resume, /mandatoryHeaders\.has/)
   const wizard = read('src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')
   assert.match(wizard, /name === 'servicio de agencia'/)
-  assert.match(wizard, /normalizeCatalogValue\(line\.currencyName\) === 'crc'/)
+  // A saved destination agency charge is not restricted to the CRC currency.
+  const fn = (name: string) => {
+    const start = wizard.indexOf('function ' + name + '(')
+    assert.ok(start >= 0)
+    return wizard.slice(start, wizard.indexOf('\n}', start) + 2)
+      .replaceAll(': RateLine', '').replaceAll(': string', '')
+  }
+  const matches = new Function(fn('normalizeCatalogValue') + '\n' + fn('isCrcCustomsLine') + '\nreturn isCrcCustomsLine')()
+  const agency = { name: 'Servicio de agencia', section: 'destination_charges', costDetailType: 'DestinationCharge', serviceIds: [], currencyName: 'USD', currencyCode: 'USD', saleAmount: 350 }
+  assert.equal(matches(agency, 'CUSTOMS_CR'), true)
+  assert.equal(matches({ ...agency, currencyName: 'CRC', currencyCode: 'CRC' }, 'CUSTOMS_CR'), true)
+  assert.equal(matches({ ...agency, section: 'origin_charges' }, 'CUSTOMS_CR'), false)
+  assert.equal(matches({ ...agency, serviceIds: ['CUSTOMS_FOREIGN'] }, 'CUSTOMS_CR'), false)
+  assert.equal(matches({ ...agency, name: 'Manejos' }, 'CUSTOMS_CR'), false)
 })
 
 test('saving a revision keeps seller amendment open until explicit send', () => {
