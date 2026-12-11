@@ -1,6 +1,6 @@
 ## [3.38.3] - 2026-12-10
 
-- PATCH: register initial road driver/equipment/customs fields in Origin, show shared values in Documentation and Transit, remove duplicate Origin CP editor, expose historical values and cargo discrepancy warnings, clarify issuance blockers by department. Official issuance remains disabled.
+- PATCH: register initial road driver/equipment/customs fields in Origin, show shared values in Documentation and Transit, remove duplicate Origin CP editor, expose historical values and cargo discrepancy warnings, clarify issuance blockers by department. Adds read-only canonical CP reference across Origin/Transit, permission-gated QUO subtotal import, and reviewed OCR handoff into existing Origin editing. Official issuance remains disabled.
 
 ## [3.38.2] - 2026-12-10
 
