@@ -3981,6 +3981,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
+              <div v-if="originRouteBase.transportType !== 'AIR' && (openingData.consolidationType || openingData.consolidationId || openingData.sharedItineraryId || openingData.consolidationReference || openingData.externalConsolidationReference)" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">Consolidado del expediente · Origen</p>
+                <p class="break-words text-sm font-semibold">{{ openingData.consolidationType === 'EXTERNAL' ? (readable(openingData.externalConsolidationReference) || 'Por confirmar') : ([openingData.consolidationNumber, readable(openingData.consolidationReference)].filter(Boolean).join(' · ') || 'Por confirmar') }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ openingData.consolidationType === 'EXTERNAL' ? 'Externo' : openingData.consolidationType === 'OWN' || openingData.consolidationId || openingData.sharedItineraryId ? 'Propio' : 'Tipo por confirmar' }} · Referencia general, no asignada a un tramo</p>
+              </div>
               <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
               <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
               <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
@@ -4681,10 +4686,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <template v-if="itineraryCurrent && !itineraryCurrent.transit.length">
               <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. En operaciones directas, utiliza el seguimiento de Tránsito y la llegada real; las conexiones requieren un itinerario verificado.</p>
-              <div v-if="itineraryCurrent.canPrepare" class="mt-2 flex flex-wrap gap-2">
-                <DhButton label="Preparar etapas" :loading="workflowBusy" @click="prepareWorkflow" />
-                <DhButton v-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
-              </div>
+              <p v-if="itineraryCurrent.canPrepare" class="mt-2 text-sm text-[var(--dh-text-muted)]">La preparación de Documentación, Destino e itinerario corresponde a la configuración operativa del expediente, disponible en Resumen.</p>
             </template>
             <p v-else-if="itinerary && !itinerary.enabled" class="text-sm text-[var(--dh-text-muted)]">El servicio de itinerarios está deshabilitado en este entorno.</p>
             <p v-else-if="!itineraryCurrent && !itineraryError" class="text-sm text-[var(--dh-text-muted)]">Itinerario no disponible para este expediente o perfil.</p>
