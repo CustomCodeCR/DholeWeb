@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.40.1",
-  "ecosystemVersion": "3.40.1",
-  "releaseId": "DH-20261211-ROAD-DOCUMENT-PREVIEW-3401",
+  "version": "3.40.2",
+  "ecosystemVersion": "3.40.2",
+  "releaseId": "DH-20261211-TRANSIT-INLINE-3402",
   "releaseStatus": "draft-incomplete-not-for-merge",
-  "businessReleaseId": "DH-20261211-ROAD-DOCUMENT-PREVIEW-3401"
+  "businessReleaseId": "DH-20261211-TRANSIT-INLINE-3402"
 }

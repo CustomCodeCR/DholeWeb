@@ -1,3 +1,7 @@
+## [3.40.2] - 2026-12-11 (draft candidate; not for merge)
+
+- PATCH: align Transit tracking with Origin's inline DH card editing pattern, explicit validation feedback, transport-specific arrival and safe versioned submission. CI, visual review and staging pending.
+
 ## [3.40.1] - 2026-12-11 (draft candidate; not for merge)
 
 - PATCH: authenticated Word/PDF preview actions for own carta porte, individual manifest, master and country hierarchy; require saved versions or a complete authorized consolidation snapshot and prevent stale downloads. Protected template provisioning, visual review, latest CI and staging still pending.
