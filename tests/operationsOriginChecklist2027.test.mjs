@@ -58,7 +58,7 @@ test('department checklist stays beside Summary and maritime Origin without dupl
   const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
   const docs = view.indexOf('title="Documentos vinculados"')
-  const itinerary = view.indexOf('title="Itinerario por tramo"')
+  const itinerary = view.indexOf('title="2. Itinerario por tramo"')
   const side = view.indexOf('title="Acceso y responsabilidad"')
   assert.ok(main >= 0 && docs > main && itinerary > docs && side > itinerary && panel > side)
   assert.match(view, /xl:sticky xl:top-4/)
@@ -103,8 +103,8 @@ test('active checklist only uses exact assigned stage and gates handoff using au
 
 test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
   assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
-  assert.match(view, /selectedTab === 'RESUMEN' \|\| originBento \? 'grid items-start/)
-  assert.match(view, /originBento \? 'xl:sticky xl:top-24 xl:max-h-/)
+  assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \? 'grid items-start/)
+  assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \? 'xl:sticky xl:top-24 xl:max-h-/)
   assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-last/)
   assert.match(view, /title="Ruta y datos del embarque" :class="originBento/)
 })
