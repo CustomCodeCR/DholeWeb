@@ -23,3 +23,11 @@ test('Transit tracking uses versioned persisted observations and independent leg
   for (const call of ['operationsApi.caseTransitTracking','operationsApi.saveTransitTracking','operationsApi.confirmTransitArrival','operationsApi.transferTransitDestination']) assert.ok(view.includes(call))
   assert.ok(view.includes('transitFormStale'))
 })
+
+test('Transit edits inside its DH card, keeps stale drafts visible and never opens an editor modal', () => {
+  assert.doesNotMatch(view, /<DhModal :open="transitFormOpen"/)
+  const card = view.slice(view.indexOf('title="Estado operativo de Tránsito"'), view.indexOf('title="2. Itinerario por tramo"'))
+  for (const token of ['#actions', 'label="Modificar datos"', 'data-transit-inline-editor', 'Finalizar edición', 'Descartar pendientes', 'transitFormStale', 'transitArrivalValid', 'submitTransitForm']) assert.ok(card.includes(token), token)
+  assert.ok(view.includes('Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'))
+  assert.ok(view.includes('if (transitFormOpen.value && !transitBusy.value)'))
+})

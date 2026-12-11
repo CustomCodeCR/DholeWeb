@@ -1,3 +1,7 @@
+## [3.40.5] - 2026-12-11 (staging candidate)
+
+- PATCH: rebase Transit inline DH card editing and arrival confirmation onto 3.40.4; preserve latest bundled road templates, REST, version guards and realtime. New CI and staging pending.
+
 ## [3.40.4] - 2026-12-11
 
 - PATCH: road Word/PDF download guidance reflects bundled clean original templates; removes obsolete server activation notice without representing drafts as official issuance.
