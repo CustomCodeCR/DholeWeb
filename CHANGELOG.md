@@ -1,6 +1,6 @@
 ## [3.39.1] - 2026-12-10 (draft candidate; not for merge)
 
-- PATCH: authenticated Word preview actions for own carta porte and single-cargo manifest; require saved case/draft versions and prevent stale downloads. Original template deployment, PDF, grouped manifests, CI and staging still pending.
+- PATCH: authenticated Word/PDF preview actions for own carta porte, individual manifest, master and country hierarchy; require saved versions or a complete authorized consolidation snapshot and prevent stale downloads. Protected template provisioning, visual review, latest CI and staging still pending.
 
 ## [3.39.0] - 2026-12-10 (staging candidate)
 
