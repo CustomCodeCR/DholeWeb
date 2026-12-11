@@ -1,4 +1,4 @@
-import { fetchClient } from '@/core/api/fetchConfig'
+import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 
 export type ScheduleRow = {
   id: string; name: string; modality: string; origin: string | null; destination: string | null
@@ -19,8 +19,11 @@ export type RoadManifestPreparation = {
   scheduleId: string; scheduleVersion: number; masterGcf: string
   cargos: { caseId: string; idtra: string; country: string; gcf: string; cpNumber: string; packages: number; grossWeightKg: number; blockers: string[] }[]
   manifests: RoadManifestPreparationRow[]; blockers: string[]; issuanceEnabled: boolean
+  snapshotToken?: string; previewBlockers?: string[]; previewManifests?: RoadManifestPreparationRow[]
 }
 export const consolidationItineraryApi = {
+  downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string) =>
+    fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken })),
   roadManifestPreparation: (id: string) => fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' }),
   list: (page: number, pageSize: number, search: string, modality?: string) =>
     fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' }),
