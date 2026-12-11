@@ -1944,6 +1944,23 @@ const roadInheritedFields = computed(() => {
   return fields
 })
 const roadOcrEditableKeys = computed(() => roadOcrFieldKeys.filter(key => !Object.hasOwn(roadInheritedFields.value, key)))
+const roadOriginFields = ['driver','passport','driverLicense','driverNationality','tractorPlate','trailerPlate','exitCustoms','entryCustoms','carrierCode']
+const roadHistoricalValues = computed(() => roadInheritedRows.value.filter(row => !row.value && roadDocumentForm.value?.reviewedFields[row.key]?.trim()))
+const roadBlockerOwner: Record<string, string> = {
+  GCF_REQUIRED: 'Origen · GCF', DESTINATION_COUNTRY_REQUIRED: 'Aperturas / Origen',
+  CP_NUMBER_REQUIRED: 'Documentación', FREIGHT_PAYMENT_REQUIRED: 'Documentación / Pricing', CURRENCY_REQUIRED: 'Pricing',
+  INVALID_FREIGHT_OR_INSURANCE: 'Pricing / Documentación', SUPPORTING_DOCUMENTS_REQUIRED: 'Revisión documental', INVALID_CARGO_LINES: 'Documentación',
+}
+const roadCargoDiscrepancies = computed(() => {
+  const source = roadCargoSource.value, totals = roadDocumentTotals.value
+  if (!roadDocumentForm.value?.lines.length) return []
+  const issues: string[] = []
+  if (source.packages.trim() && Number.isFinite(Number(source.packages)) && Number(source.packages) !== totals.packages)
+    issues.push('Bultos del Packing List (' + totals.packages + ') no coinciden con el trámite (' + source.packages + ').')
+  if (source.realWeightKg.trim() && Number.isFinite(Number(source.realWeightKg)) && Math.abs(Number(source.realWeightKg) - totals.weight) > 0.0005)
+    issues.push('Peso bruto documental (' + totals.weight.toFixed(3) + ' kg) no coincide con el peso real del trámite (' + source.realWeightKg + ' kg).')
+  return issues
+})
 const roadInheritedRows = computed(() => roadOcrFieldKeys.filter(key => Object.hasOwn(roadInheritedFields.value, key)).map(key => ({ key, ...roadInheritedFields.value[key]! })))
 const roadInheritedPending = computed(() => roadInheritedRows.value.filter(row => !row.value || row.value.includes('pendiente de resolver') || row.value.includes('pendiente')).length)
 const roadCargoSource = computed(() => {
@@ -3706,9 +3723,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
               </div>
-              <div v-for="field in [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}]" :key="field.key" class="min-w-0">
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Carta de Porte registrada',key:'cartaPorteReference'}] : [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Barco',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
+              <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
               <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }}</p><p class="break-words text-sm font-semibold">{{ readable((unit as Record<string,unknown>).containerNumber) || 'Pendiente' }} · {{ readable((unit as Record<string,unknown>).sealNumber) || 'Sin marchamo' }}</p>
               </div>
@@ -4052,7 +4070,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <template #cell-evidence="{ row }"><p class="break-words text-xs">{{ row.evidence }}</p><p class="text-xs text-[var(--dh-text-muted)]">Línea {{ row.line }}<span v-if="row.page"> · Página {{ row.page }}</span></p></template>
                       <template #cell-actions="{ row }">
                         <DhButton v-if="canApplyRoadOcrField(row)" size="sm" variant="secondary" label="Usar valor" @click="applyRoadOcrField(row)" />
-                        <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrReferenceOnly.includes(row.key) ? 'Referencia' : Object.hasOwn(roadInheritedFields, row.key) ? 'Revisar en la fuente del trámite' : 'Revisar / editar manualmente' }}</span>
+                        <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrReferenceOnly.includes(row.key) ? 'Referencia' : Object.hasOwn(roadInheritedFields, row.key) ? 'Revisar en ' + roadInheritedFields[row.key]?.source : 'Revisar / editar manualmente' }}</span>
                       </template>
                     </DhDataTable>
                     <template v-if="roadOcrResult.rows.length">
@@ -4075,7 +4093,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     </div>
                   </dl>
                 </div>
-                <div class="space-y-3">
+                <div v-if="roadHistoricalValues.length" class="space-y-1">
+                  <h4 class="text-sm font-semibold">Datos de borradores anteriores pendientes de conciliación</h4>
+                  <p v-for="row in roadHistoricalValues" :key="row.key" class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[row.key] }}: {{ roadDocumentForm.reviewedFields[row.key] }} · confirmar en {{ row.source }}</p>
+                </div>
+                <div v-if="roadOcrEditableKeys.length" class="space-y-3">
                   <h4 class="text-sm font-semibold">Datos adicionales para el documento</h4>
                   <p class="text-xs text-[var(--dh-text-muted)]">Solo información específica de Carta de Porte o manifiesto que no está registrada en el expediente. No modifica los datos de Aperturas, Origen o CRM.</p>
                   <div v-if="roadOcrEditableKeys.length" class="grid gap-3 sm:grid-cols-2">
@@ -4087,7 +4109,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   </div>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
-                  <DhInput :model-value="roadDocumentSnapshot.gcf || 'Por asignar'" label="GCF del trámite" disabled />
+                  <DhInput :model-value="roadDocumentSnapshot.gcf || 'Por asignar en Origen'" label="GCF del trámite" disabled />
+                  <p v-if="!roadDocumentSnapshot.gcf" class="text-xs text-[var(--dh-text-muted)]">Asignar desde Coordinación de Origen, sin crear otro consecutivo aquí.</p>
+                  <p v-if="readable(openingData.cartaPorteReference) && readable(openingData.cartaPorteReference) !== roadDocumentNumber" class="text-xs text-[var(--dh-text-muted)]">Referencia histórica en Origen: {{ readable(openingData.cartaPorteReference) }}. Conciliar antes de emitir.</p>
                   <DhSelect v-model="roadDocumentForm.issuer" label="Emisor de Carta de Porte" :options="[{value:'Own',label:'Grupo Castro Fallas'},{value:'Panama',label:'Panamá'}]" :disabled="roadDocumentDisabled" />
                   <DhInput v-model="roadDocumentForm.externalOrManualCp" :label="roadDocumentForm.issuer === 'Own' ? 'Numeración manual (opcional)' : 'Número externo de CP'" :placeholder="roadDocumentForm.issuer === 'Own' ? 'Usar GCF del trámite' : 'Carta de Porte recibida de Panamá'" :disabled="roadDocumentDisabled" />
                   <DhInput :model-value="roadDocumentNumber || 'Por asignar'" label="Carta de Porte efectiva" disabled />
@@ -4118,10 +4142,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Total flete y seguro</p><p class="text-lg font-black tabular-nums">{{ roadDocumentForm.currency }} {{ roadDocumentTotals.freight.toFixed(2) }}</p></div>
                 <div v-if="roadDocumentSnapshot.inputBlockers.length" class="space-y-1">
-                  <p class="text-sm font-semibold">Pendientes del último borrador guardado</p>
-                  <p v-for="blocker in roadDocumentSnapshot.inputBlockers" :key="blocker" class="text-xs text-[var(--dh-text-muted)]">{{ roadDocumentBlockerLabels[blocker] || blocker }}</p>
+                  <p class="text-sm font-semibold">Requisitos pendientes para emisión · último guardado</p>
+                  <p v-for="blocker in roadDocumentSnapshot.inputBlockers" :key="blocker" class="text-xs text-[var(--dh-text-muted)]">{{ roadBlockerOwner[blocker] || 'Documentación' }} · {{ roadDocumentBlockerLabels[blocker] || blocker }}</p>
                 </div>
-                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Preparación de datos únicamente. Emisión deshabilitada hasta validar las plantillas originales y el proceso de generación.</p>
+                <div v-if="roadCargoDiscrepancies.length" role="status" class="space-y-1">
+                  <p class="text-sm font-semibold">Conciliación pendiente · Origen y Documentación</p>
+                  <p v-for="issue in roadCargoDiscrepancies" :key="issue" class="text-xs text-[var(--dh-text-muted)]">{{ issue }}</p>
+                </div>
+                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Puedes guardar el borrador sin GCF ni aprobación final. La emisión oficial permanece deshabilitada por validación técnica de las plantillas originales, independientemente de los datos ingresados.</p>
                 <p v-if="roadDocumentStale" role="alert" class="text-sm">El expediente cambió en el servidor. No se sobrescribirán los cambios locales.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton :icon="Save" label="Guardar borrador" :loading="roadDocumentBusy" :disabled="roadDocumentDisabled || roadDocumentLoading || !roadDocumentDirty" @click="saveRoadDocument" />
