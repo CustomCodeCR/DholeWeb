@@ -1,0 +1,34 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+const itinerary = read('src/modules/operations/views/OperationsItinerariesView.vue')
+const api = read('src/modules/operations/services/operationsApi.ts')
+const itineraryApi = read('src/modules/operations/services/consolidationItineraryApi.ts')
+
+test('road document editing reuses the existing documentation card and DH components', () => {
+  for (const token of ['roadDocumentVisible', 'roadDocumentColumns', 'DhDataTable', 'DhInput', 'DhSelect', 'DhTextarea',
+    'Factura comercial', 'Packing List', 'Orden de carga', 'Flete internacional', 'Seguro (solo si aplica)'])
+    assert.ok(detail.includes(token), token)
+  assert.match(detail, /expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion/)
+  assert.match(detail, /OPERATIONS_ROAD_DRAFT_VERSION_CONFLICT/)
+  assert.match(detail, /resetRoadDocument\(\); origin.value = null/)
+  assert.match(api, /\/road-document-draft/)
+})
+
+test('generic HTML cannot be used for terrestrial manifest preparation', () => {
+  assert.match(detail, /roadDocumentApplicable.value && type === 'CARGO_MANIFEST'/)
+  assert.match(detail, /plantilla DOCX original/)
+  assert.match(detail, /!roadDocumentSnapshot.issuanceEnabled/)
+})
+
+test('itinerary reads complete server manifest projection rather than visible page totals', () => {
+  assert.match(itineraryApi, /\/road-manifest-preparation/)
+  assert.match(itinerary, /api.roadManifestPreparation\(id\)/)
+  assert.match(itinerary, /manifestPreparation.manifests/)
+  assert.match(itinerary, /manifestPreparation.blockers/)
+  assert.match(itinerary, /!manifestPreparation.issuanceEnabled/)
+  assert.match(itinerary, /useOperationsDashboardRealtime\(reconcile\)/)
+  assert.doesNotMatch(itinerary, /setInterval\(/)
+})

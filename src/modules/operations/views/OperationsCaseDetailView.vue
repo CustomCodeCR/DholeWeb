@@ -21,7 +21,7 @@ import {
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
-  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
+  type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsDestinationSection,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -1723,6 +1723,138 @@ async function saveLegEstimates() {
 }
 const protectedDocuments = ref<OperationsDocumentsV2 | null>(null)
 const protectedDocumentsError = ref(false)
+
+type RoadLineEdit = { id: string; packages: string; description: string; grossWeightKg: string }
+type RoadDraftEdit = { issuer: string; externalOrManualCp: string; payment: string; currency: string; internationalFreight: string; insurance: string; lines: RoadLineEdit[] }
+const roadDocumentSnapshot = ref<RoadDocumentDraftSnapshot | null>(null)
+const roadDocumentForm = ref<RoadDraftEdit | null>(null)
+const roadDocumentBase = ref('')
+const roadDocumentBusy = ref(false)
+const roadDocumentLoading = ref(false)
+const roadDocumentStale = ref(false)
+const roadDocumentError = ref('')
+const roadDocumentMessage = ref('')
+let roadDocumentSequence = 0
+const roadDocumentModalities = ['FCL', 'FTL', 'LTL']
+const roadDocumentApplicable = computed(() => !!record.value && record.value.id === caseId.value && roadDocumentModalities.includes(record.value.modalityCode))
+const roadDocumentVisible = computed(() => selectedTab.value === 'DOCUMENTACION' && roadDocumentApplicable.value)
+const roadDocumentDirty = computed(() => !!roadDocumentForm.value && JSON.stringify(roadDocumentForm.value) !== roadDocumentBase.value)
+const roadDocumentDisabled = computed(() => !roadDocumentSnapshot.value?.canEdit || roadDocumentBusy.value || roadDocumentStale.value)
+const roadDocumentColumns: DhTableColumn<RoadLineEdit>[] = [
+  { key: 'packages', label: 'Bultos', width: '120px' },
+  { key: 'description', label: 'Descripción' },
+  { key: 'grossWeightKg', label: 'Peso bruto (kg)', width: '155px' },
+  { key: 'actions', label: 'Acciones', width: '100px' },
+]
+const roadDocumentNumber = computed(() => roadDocumentForm.value?.externalOrManualCp.trim() ||
+  (roadDocumentForm.value?.issuer === 'Own' ? roadDocumentSnapshot.value?.gcf || '' : ''))
+const roadNumber = (value: string) => value.trim() === '' ? null : Number(value)
+const roadDocumentTotals = computed(() => {
+  const rows = roadDocumentForm.value?.lines ?? []
+  return { packages: rows.reduce((sum, l) => sum + (Number(l.packages) || 0), 0),
+    weight: rows.reduce((sum, l) => sum + (Number(l.grossWeightKg) || 0), 0),
+    freight: Number(roadDocumentForm.value?.internationalFreight || 0) + Number(roadDocumentForm.value?.insurance || 0) }
+})
+const roadEvidence = computed(() => [
+  { label: 'Factura comercial', ok: roadDocumentSnapshot.value?.documents.commercialInvoiceVerified },
+  { label: 'Packing List', ok: roadDocumentSnapshot.value?.documents.packingListVerified },
+  { label: 'Orden de carga', ok: roadDocumentSnapshot.value?.documents.loadingOrderVerified },
+])
+const roadDocumentBlockerLabels: Record<string, string> = {
+  GCF_REQUIRED: 'GCF no asignado al expediente', DESTINATION_COUNTRY_REQUIRED: 'País de destino pendiente',
+  CP_NUMBER_REQUIRED: 'Número de Carta de Porte pendiente', FREIGHT_PAYMENT_REQUIRED: 'Seleccione Collect o Prepaid',
+  CURRENCY_REQUIRED: 'Moneda pendiente', INVALID_FREIGHT_OR_INSURANCE: 'Revise flete internacional y seguro',
+  SUPPORTING_DOCUMENTS_REQUIRED: 'Documentos de respaldo pendientes de aprobación', INVALID_CARGO_LINES: 'Mercancías pendientes o inválidas',
+}
+function resetRoadDocument() {
+  ++roadDocumentSequence
+  roadDocumentSnapshot.value = null; roadDocumentForm.value = null; roadDocumentBase.value = ''
+  roadDocumentLoading.value = false; roadDocumentBusy.value = false; roadDocumentStale.value = false
+  roadDocumentError.value = ''; roadDocumentMessage.value = ''
+}
+function installRoadDocument(snapshot: RoadDocumentDraftSnapshot) {
+  const d = snapshot.draft
+  const form: RoadDraftEdit = { issuer: d.issuer, externalOrManualCp: d.externalOrManualCp ?? '',
+    payment: d.payment ?? '', currency: d.currency, internationalFreight: String(d.internationalFreight ?? ''),
+    insurance: String(d.insurance ?? ''), lines: d.lines.map(l => ({ id: crypto.randomUUID(), packages: String(l.packages),
+      description: l.description, grossWeightKg: String(l.grossWeightKg) })) }
+  roadDocumentSnapshot.value = snapshot; roadDocumentForm.value = form
+  roadDocumentBase.value = JSON.stringify(form); roadDocumentStale.value = false
+}
+async function loadRoadDocument(force = false) {
+  if (!roadDocumentVisible.value || roadDocumentBusy.value) return
+  const id = caseId.value, actor = auth.userId, seq = ++roadDocumentSequence
+  const current = () => seq === roadDocumentSequence && id === caseId.value && actor === auth.userId
+  roadDocumentLoading.value = true; roadDocumentError.value = ''
+  try {
+    const snapshot = await operationsApi.roadDocumentDraft(id)
+    if (!current() || snapshot.caseId !== id) return
+    if (!force && roadDocumentDirty.value && roadDocumentSnapshot.value && snapshot.canEdit) {
+      if (snapshot.caseVersion !== roadDocumentSnapshot.value.caseVersion || snapshot.draftVersion !== roadDocumentSnapshot.value.draftVersion)
+        roadDocumentStale.value = true
+      else roadDocumentSnapshot.value = snapshot
+      return
+    }
+    installRoadDocument(snapshot)
+  } catch {
+    if (current()) {
+      // No stale protected freight/cargo data after an authorization or network failure.
+      roadDocumentSnapshot.value = null; roadDocumentForm.value = null; roadDocumentBase.value = ''
+      roadDocumentStale.value = false
+      roadDocumentError.value = 'No se pudo consultar el borrador terrestre autorizado.'
+    }
+  } finally { if (current()) roadDocumentLoading.value = false }
+}
+function addRoadDocumentLine() {
+  if (!roadDocumentForm.value || roadDocumentDisabled.value || roadDocumentForm.value.lines.length >= 200) return
+  roadDocumentForm.value.lines.push({ id: crypto.randomUUID(), packages: '', description: '', grossWeightKg: '' })
+}
+function removeRoadDocumentLine(id: string) {
+  if (!roadDocumentForm.value || roadDocumentDisabled.value) return
+  roadDocumentForm.value.lines = roadDocumentForm.value.lines.filter(l => l.id !== id)
+}
+async function saveRoadDocument() {
+  const form = roadDocumentForm.value, snapshot = roadDocumentSnapshot.value
+  if (!form || !snapshot || roadDocumentDisabled.value || roadDocumentLoading.value || !roadDocumentDirty.value) return
+  const id = caseId.value, actor = auth.userId, seq = ++roadDocumentSequence
+  const current = () => seq === roadDocumentSequence && id === caseId.value && actor === auth.userId
+  const freight = roadNumber(form.internationalFreight), insurance = roadNumber(form.insurance)
+  const lines = form.lines.map(l => ({ packages: Number(l.packages), description: l.description.trim(), grossWeightKg: Number(l.grossWeightKg) }))
+  const amountValid = (v: number | null) => v === null || (Number.isFinite(v) && v >= 0 && v <= 1e9 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-5)
+  if (!/^[A-Z]{3}$/.test(form.currency) || form.externalOrManualCp.length > 120 || !amountValid(freight) || !amountValid(insurance) ||
+      lines.some(l => !Number.isInteger(l.packages) || l.packages < 1 || l.packages > 1e7 || !l.description || l.description.length > 1000 ||
+        !Number.isFinite(l.grossWeightKg) || l.grossWeightKg <= 0 || l.grossWeightKg > 1e9 || Math.abs(l.grossWeightKg * 1000 - Math.round(l.grossWeightKg * 1000)) > 1e-3)) {
+    roadDocumentError.value = 'Complete las líneas: bultos enteros positivos, descripción y peso bruto positivo con hasta tres decimales. Revise importes y moneda.'
+    return
+  }
+  const draft: RoadDocumentDraftPayload = { issuer: form.issuer === 'Panama' ? 'Panama' : 'Own',
+    externalOrManualCp: form.externalOrManualCp.trim() || null,
+    payment: form.payment === 'Collect' || form.payment === 'Prepaid' ? form.payment : null,
+    currency: form.currency, internationalFreight: freight, insurance, lines }
+  roadDocumentBusy.value = true; roadDocumentError.value = ''; roadDocumentMessage.value = ''
+  try {
+    const saved = await operationsApi.saveRoadDocumentDraft(id, { expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion, draft })
+    if (!current() || saved.caseId !== id) return
+    installRoadDocument(saved); roadDocumentMessage.value = 'Borrador guardado.'
+  } catch (cause) {
+    if (current()) {
+      const code = cause instanceof ApiError ? cause.code : ''
+      if (code === 'OPERATIONS_ROAD_DRAFT_VERSION_CONFLICT') {
+        roadDocumentStale.value = true
+        roadDocumentError.value = 'El expediente cambió. Revise sus cambios antes de descartar y recargar.'
+      } else roadDocumentError.value = 'No se pudo guardar el borrador terrestre. Verifique los permisos y los datos.'
+    }
+  } finally {
+    if (current()) {
+      roadDocumentBusy.value = false
+      if (!roadDocumentDirty.value) void load(true)
+    }
+  }
+}
+watch([caseId, () => auth.userId], resetRoadDocument)
+watch([roadDocumentVisible, () => record.value?.version, protectedDocuments], () => { if (roadDocumentVisible.value) void loadRoadDocument() })
+onBeforeUnmount(resetRoadDocument)
+
 const protectedDownloadError = ref('')
 const protectedDownloadBusy = ref<string | null>(null)
 const documentUploadOwner = ref('')
@@ -1772,7 +1904,7 @@ function documentLabel(code: string) {
   if (code.startsWith('GENERATED_')) return (documentTypeLabels[code.slice(10)] || code.slice(10)) + ' · Generado'
   return code.startsWith('DRAFT_') ? 'Borrador histórico · ' + (documentTypeLabels[code.slice(6)] || code.slice(6)) : documentTypeLabels[code] || code
 }
-const generationOptions = computed(() => draftDocumentTypes.filter(type => protectedDocuments.value?.documentTypes?.includes('GENERATED_' + type)).map(type => ({ value: type, label: documentLabel(type) })))
+const generationOptions = computed(() => draftDocumentTypes.filter(type => !(roadDocumentApplicable.value && type === 'CARGO_MANIFEST') && protectedDocuments.value?.documentTypes?.includes('GENERATED_' + type)).map(type => ({ value: type, label: documentLabel(type) })))
 const canGenerateCaseDocuments = computed(() => canUploadCaseDocuments.value && auth.hasScope('reports.templates.view') && generationOptions.value.length > 0)
 function openDocumentAction(action: 'upload' | 'generate') {
   if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (documentUploadPending.value || documentUploadFiles.value.length))) return
@@ -1793,6 +1925,7 @@ async function generateCaseDocument() {
   documentGenerateBusy.value = true; documentGenerateError.value = ''
   try {
     const fresh = await operationsApi.caseDetail(id)
+    if (type === 'CARGO_MANIFEST' && roadDocumentModalities.includes(fresh.modalityCode)) throw new Error('El manifiesto terrestre debe utilizar exclusivamente la plantilla DOCX original.')
     const work = await operationsApi.caseWorkspace(id)
     if (!stillCurrent() || fresh.id !== id || work.caseId !== id) return
     const raw = JSON.parse(fresh.openingDataJson || '{}') as Record<string, unknown>
@@ -1858,7 +1991,7 @@ const documentTypeLabels: Record<string, string> = {
   RECEIVED_DRAFT_HBL: 'Draft HBL', RECEIVED_DRAFT_MBL: 'Draft MBL', RECEIVED_DRAFT_HAWB: 'Draft HAWB',
   HBL: 'House Bill of Lading', MBL: 'Master Bill of Lading', BOOKING: 'Booking',
   SHIPPING_ORDER: 'Shipping Order', BOOKING_REQUEST: 'Solicitud de booking',
-  SHIPPING_INSTRUCTIONS: 'Instrucciones de embarque', COMMERCIAL_INVOICE: 'Factura comercial',
+  SHIPPING_INSTRUCTIONS: 'Instrucciones de embarque', COMMERCIAL_INVOICE: 'Factura comercial', LOADING_ORDER: 'Orden de carga',
   PACKING_LIST: 'Lista de empaque', CERTIFICATE_OF_ORIGIN: 'Certificado de origen',
   CUSTOMS_DECLARATION: 'Declaración aduanera', DELIVERY_ORDER: 'Orden de entrega',
   ARRIVAL_NOTICE: 'Aviso de llegada', PRE_ALERT: 'Prealerta', PROOF_OF_DELIVERY: 'Comprobante de entrega',
@@ -2519,7 +2652,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
-    protectedDocuments.value = null; origin.value = null; originProfile.value = null
+    protectedDocuments.value = null; resetRoadDocument(); origin.value = null; originProfile.value = null
     itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
     notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false
@@ -3669,6 +3802,59 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton :icon="FilePlus" label="Generar documento" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
             </div>
             <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
+          </DhCard>
+
+          <DhCard v-if="roadDocumentVisible" title="Documentación terrestre" padding="sm" class="min-w-0 2xl:col-span-2" subtitle="Carta de Porte y manifiesto · preparación por carga">
+            <div class="space-y-4">
+              <p v-if="roadDocumentLoading && !roadDocumentForm" class="text-sm text-[var(--dh-text-muted)]">Consultando borrador…</p>
+              <p v-if="roadDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ roadDocumentError }}</p>
+              <p v-if="roadDocumentMessage" role="status" class="text-sm">{{ roadDocumentMessage }}</p>
+              <template v-if="roadDocumentSnapshot && roadDocumentForm">
+                <div class="grid gap-2 sm:grid-cols-3">
+                  <div v-for="evidence in roadEvidence" :key="evidence.label" class="flex items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3">
+                    <span class="text-sm">{{ evidence.label }}</span><DhBadge :variant="evidence.ok ? 'success' : 'neutral'">{{ evidence.ok ? 'Aprobado' : 'Pendiente' }}</DhBadge>
+                  </div>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <DhInput :model-value="roadDocumentSnapshot.gcf || 'Por asignar'" label="GCF del trámite" disabled />
+                  <DhSelect v-model="roadDocumentForm.issuer" label="Emisor de Carta de Porte" :options="[{value:'Own',label:'Grupo Castro Fallas'},{value:'Panama',label:'Panamá'}]" :disabled="roadDocumentDisabled" />
+                  <DhInput v-model="roadDocumentForm.externalOrManualCp" :label="roadDocumentForm.issuer === 'Own' ? 'Numeración manual (opcional)' : 'Número externo de CP'" :placeholder="roadDocumentForm.issuer === 'Own' ? 'Usar GCF del trámite' : 'Carta de Porte recibida de Panamá'" :disabled="roadDocumentDisabled" />
+                  <DhInput :model-value="roadDocumentNumber || 'Por asignar'" label="Carta de Porte efectiva" disabled />
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="text-sm font-semibold">Mercancías</h4>
+                  <DhButton :icon="Plus" label="Agregar línea" size="sm" variant="secondary" :disabled="roadDocumentDisabled || roadDocumentForm.lines.length >= 200" @click="addRoadDocumentLine" />
+                </div>
+                <DhDataTable :columns="roadDocumentColumns" :rows="roadDocumentForm.lines" empty-text="Agregue las mercancías de esta carga.">
+                  <template #cell-packages="{ row }"><DhInput v-model="row.packages" type="number" :min="1" :step="1" :disabled="roadDocumentDisabled" /></template>
+                  <template #cell-description="{ row }"><DhTextarea v-model="row.description" :rows="2" :disabled="roadDocumentDisabled" /></template>
+                  <template #cell-grossWeightKg="{ row }"><DhInput v-model="row.grossWeightKg" type="number" :min="0.001" :step="0.001" :disabled="roadDocumentDisabled" /></template>
+                  <template #cell-actions="{ row }"><DhButton label="Quitar" size="sm" variant="secondary" :disabled="roadDocumentDisabled" @click="removeRoadDocumentLine(row.id)" /></template>
+                </DhDataTable>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Total de bultos</p><p class="text-xl font-black tabular-nums">{{ roadDocumentTotals.packages }}</p></div>
+                  <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Peso bruto total (kg)</p><p class="text-xl font-black tabular-nums">{{ roadDocumentTotals.weight.toFixed(3) }}</p></div>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <DhSelect v-model="roadDocumentForm.payment" label="Condición de flete" :options="[{value:'Collect',label:'Collect'},{value:'Prepaid',label:'Prepaid'}]" :disabled="roadDocumentDisabled" />
+                  <DhSelect v-model="roadDocumentForm.currency" label="Moneda" :options="['USD','CRC','EUR','PAB','GTQ','HNL','NIO','SVC'].map(value=>({value,label:value}))" :disabled="roadDocumentDisabled" />
+                  <DhInput v-model="roadDocumentForm.internationalFreight" type="number" :min="0" :step="0.01" label="Flete internacional" :disabled="roadDocumentDisabled" />
+                  <DhInput v-model="roadDocumentForm.insurance" type="number" :min="0" :step="0.01" label="Seguro (solo si aplica)" placeholder="Dejar vacío si no aplica" :disabled="roadDocumentDisabled" />
+                </div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Total flete y seguro</p><p class="text-lg font-black tabular-nums">{{ roadDocumentForm.currency }} {{ roadDocumentTotals.freight.toFixed(2) }}</p></div>
+                <div v-if="roadDocumentSnapshot.inputBlockers.length" class="space-y-1">
+                  <p class="text-sm font-semibold">Pendientes del último borrador guardado</p>
+                  <p v-for="blocker in roadDocumentSnapshot.inputBlockers" :key="blocker" class="text-xs text-[var(--dh-text-muted)]">{{ roadDocumentBlockerLabels[blocker] || blocker }}</p>
+                </div>
+                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Preparación de datos únicamente. Emisión deshabilitada hasta validar las plantillas originales y el proceso de generación.</p>
+                <p v-if="roadDocumentStale" role="alert" class="text-sm">El expediente cambió en el servidor. No se sobrescribirán los cambios locales.</p>
+                <div class="flex flex-wrap gap-2">
+                  <DhButton :icon="Save" label="Guardar borrador" :loading="roadDocumentBusy" :disabled="roadDocumentDisabled || roadDocumentLoading || !roadDocumentDirty" @click="saveRoadDocument" />
+                  <DhButton :icon="RefreshCw" :label="roadDocumentDirty ? 'Descartar cambios y recargar' : 'Actualizar'" variant="secondary" :disabled="roadDocumentBusy || roadDocumentLoading" @click="loadRoadDocument(true)" />
+                </div>
+              </template>
+              <DhButton v-else-if="!roadDocumentLoading" label="Reintentar consulta" variant="secondary" @click="loadRoadDocument(true)" />
+            </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
             <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">

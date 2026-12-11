@@ -1,3 +1,7 @@
+## [3.37.0] - 2026-12-10 (draft, not for deployment)
+
+- MINOR: terrestrial documentation preparation, cargo editor, CP/Freight fields, evidence and concurrency checks; complete-consolidation manifest preparation in Itineraries. Official DOCX/PDF issuance, integrations, CI and staging remain pending. Do not merge.
+
 ## [3.36.5] - 2026-12-10 (candidate)
 
 - PATCH: emphasize applicable Incoterm route icons using DH primary color; soften other-party icons and lines, add active route glow and browser regression coverage. No business or realtime changes.

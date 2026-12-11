@@ -7,7 +7,7 @@ import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } 
 import { DhDrawer, DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
-import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage } from '../services/consolidationItineraryApi'
+import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import PricingLocationSearchSelect from '@/modules/pricing/components/PricingLocationSearchSelect.vue'
@@ -35,6 +35,46 @@ const detailSize = ref(25)
 const country = ref('')
 const detailLoading = ref(false)
 const detailError = ref('')
+
+const manifestPreparation = ref<RoadManifestPreparation | null>(null)
+const manifestLoading = ref(false)
+const manifestError = ref('')
+let manifestGeneration = 0
+const manifestApplicable = computed(() => selected.value?.source === 'OPERATIONS' && selected.value?.modality === 'LTL')
+const manifestColumns: DhTableColumn<RoadManifestPreparationRow>[] = [
+  { key: 'number', label: 'GCF' }, { key: 'level', label: 'Tipo' },
+  { key: 'country', label: 'País' }, { key: 'cargoCount', label: 'Cargas' },
+  { key: 'packages', label: 'Bultos' }, { key: 'grossWeightKg', label: 'Peso bruto (kg)' },
+]
+const manifestBlockerLabels: Record<string, string> = {
+  NO_LINKED_CARGOS: 'No hay cargas vinculadas', MASTER_GCF_REQUIRED: 'GCF Master pendiente',
+  COUNTRY_GCF_REQUIRED: 'GCF Master por país pendiente', CHILD_GCF_MISMATCH: 'GCF hijo no corresponde al país',
+  CARGO_DRAFT_REQUIRED: 'Borrador documental pendiente', GCF_REQUIRED: 'GCF del trámite pendiente',
+  DESTINATION_COUNTRY_REQUIRED: 'País de destino pendiente', CP_NUMBER_REQUIRED: 'Número de CP pendiente',
+  FREIGHT_PAYMENT_REQUIRED: 'Collect / Prepaid pendiente', CURRENCY_REQUIRED: 'Moneda pendiente',
+  INVALID_FREIGHT_OR_INSURANCE: 'Flete o seguro pendiente / inválido',
+  SUPPORTING_DOCUMENTS_REQUIRED: 'Documentos de respaldo sin aprobar', INVALID_CARGO_LINES: 'Mercancías pendientes / inválidas',
+  DUPLICATE_CP_NUMBER: 'Numeración CP duplicada', INCOMPATIBLE_CARGO: 'Modalidad incompatible',
+  MANIFEST_HIERARCHY_INVALID: 'Jerarquía documental inválida',
+}
+function clearManifestPreparation() {
+  ++manifestGeneration
+  manifestPreparation.value = null; manifestLoading.value = false; manifestError.value = ''
+}
+async function loadManifestPreparation() {
+  if (!manifestApplicable.value || !selected.value) { clearManifestPreparation(); return }
+  const id = selected.value.id, actor = auth.userId, generation = ++manifestGeneration
+  const current = () => !disposed && generation === manifestGeneration && selected.value?.id === id && actor === auth.userId
+  manifestLoading.value = true; manifestError.value = ''; manifestPreparation.value = null
+  try {
+    const result = await api.roadManifestPreparation(id)
+    if (current() && result.scheduleId === id) manifestPreparation.value = result
+  } catch {
+    if (current()) manifestError.value = 'No se pudo consultar la preparación completa. Se requiere acceso documental a todas las cargas del consolidado.'
+  } finally { if (current()) manifestLoading.value = false }
+}
+watch(() => auth.userId, clearManifestPreparation)
+
 const modal = ref(false)
 const saving = ref(false)
 const linking = ref(false)
@@ -157,9 +197,9 @@ async function loadDetails() {
 }
 function openDetail(row: ScheduleRow) {
   selected.value = row; details.value = null; detailPage.value = 1; country.value = ''; linkIdtra.value = ''
-  void loadDetails()
+  clearManifestPreparation(); void loadDetails(); void loadManifestPreparation()
 }
-function closeDetail() { ++detailGeneration; selected.value = null; details.value = null; linkIdtra.value = '' }
+function closeDetail() { clearManifestPreparation(); ++detailGeneration; selected.value = null; details.value = null; linkIdtra.value = '' }
 function openEdit(row: ScheduleRow | null) {
   if (!mayManage.value) return
   editRow.value = row; formError.value = ''
@@ -206,7 +246,7 @@ async function link() {
   try {
     await api.link(id, linkIdtra.value.trim())
     linkIdtra.value = ''
-    await loadDetails()
+    await loadDetails(); await loadManifestPreparation()
     toast.success('Trámite vinculado')
   } catch (error) { toast.backendError(error, 'No fue posible vincular el trámite. Revise el IDTRA y la modalidad.') }
   finally { linking.value = false }
@@ -220,7 +260,7 @@ watch(search, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => { page.value = 1; void loadList() }, 250)
 })
-async function reconcile() { await loadList(); if (selected.value) await loadDetails() }
+async function reconcile() { await loadList(); if (selected.value) await Promise.all([loadDetails(), loadManifestPreparation()]) }
 useOperationsDashboardRealtime(reconcile)
 useRealtimeListRefresh({ prefixes: ['/api/pricing/rates', '/api/pricing', '/api/operations/consolidation-itineraries'],
   refresh: reconcile, isEditing: () => modal.value })
@@ -264,6 +304,27 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
             <div><p class="text-xs text-[var(--dh-text-muted)]">ETD</p><p class="font-bold">{{ formatDate(selected.etd) }}</p></div>
           </div>
           <template #actions><DhButton v-if="mayManage" label="Editar" variant="secondary" :icon="Edit3" @click="openEdit(selected)" /></template>
+        </DhCard>
+        <DhCard v-if="manifestApplicable" title="Preparación de manifiestos terrestres" subtitle="Master, Master por país e hijos · información de todas las cargas vinculadas." padding="sm">
+          <template #actions><DhButton label="Actualizar" :icon="RefreshCw" variant="secondary" :loading="manifestLoading" @click="loadManifestPreparation" /></template>
+          <p v-if="manifestError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ manifestError }}</p>
+          <p v-else-if="manifestLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando datos completos del consolidado…</p>
+          <template v-if="manifestPreparation">
+            <div v-if="manifestPreparation.blockers.length" class="space-y-2">
+              <p class="font-semibold text-sm">Pendientes para completar los manifiestos</p>
+              <p v-for="blocker in manifestPreparation.blockers" :key="blocker" class="text-xs text-[var(--dh-text-muted)]">{{ manifestBlockerLabels[blocker] || blocker }}</p>
+              <div v-for="cargo in manifestPreparation.cargos.filter(c => c.blockers.length)" :key="cargo.caseId" class="rounded-xl border border-[var(--dh-border)] p-3">
+                <RouterLink :to="{name:'operations-case-detail',params:{id:cargo.caseId}}" class="font-semibold text-[var(--dh-primary)]">{{ cargo.idtra }} · {{ cargo.gcf || 'GCF pendiente' }}</RouterLink>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ cargo.blockers.map(b => manifestBlockerLabels[b] || b).join(' · ') }}</p>
+              </div>
+            </div>
+            <DhDataTable v-else :columns="manifestColumns" :rows="manifestPreparation.manifests" empty-text="No hay manifiestos preparados.">
+              <template #cell-level="{ row }">{{ row.level === 'Master' ? 'Master' : row.level === 'Country' ? 'Master por país' : 'Hijo por carga' }}</template>
+              <template #cell-country="{ row }">{{ row.country ? countryLabel(row.country) : 'Todos los países' }}</template>
+              <template #cell-grossWeightKg="{ row }">{{ row.grossWeightKg.toFixed(3) }}</template>
+            </DhDataTable>
+            <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Emisión deshabilitada hasta validar el formato de los DOCX originales.</p>
+          </template>
         </DhCard>
         <DhCard title="Trámites asociados" subtitle="Agrupados por país de destino, según su alcance operativo." padding="sm">
           <div v-if="mayManage && selected.source === 'OPERATIONS'" class="mb-4 flex flex-wrap items-end gap-2">

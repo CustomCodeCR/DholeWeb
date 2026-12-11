@@ -422,7 +422,20 @@ export interface OperationsClosure {
   operationalApproved: boolean; financialApproved: boolean;
   canApproveOperational: boolean; canApproveFinancial: boolean
 }
+export type RoadDocumentCargoLine = { packages: number; description: string; grossWeightKg: number }
+export type RoadDocumentDraftPayload = {
+  issuer: 'Own' | 'Panama'; externalOrManualCp: string | null; payment: 'Collect' | 'Prepaid' | null
+  currency: string; internationalFreight: number | null; insurance: number | null; lines: RoadDocumentCargoLine[]
+}
+export interface RoadDocumentDraftSnapshot {
+  caseId: string; caseVersion: number; draftVersion: number; canEdit: boolean; gcf: string; cpNumber: string
+  draft: RoadDocumentDraftPayload
+  documents: { commercialInvoiceVerified: boolean; packingListVerified: boolean; loadingOrderVerified: boolean; complete: boolean }
+  totalPackages: number; totalGrossWeightKg: number; totalFreightAndInsurance: number; inputBlockers: string[]; issuanceEnabled: boolean
+}
 export const operationsApi = {
+  roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
+  saveRoadDocumentDraft: (id: string, body: { expectedCaseVersion: number; expectedDraftVersion: number; draft: RoadDocumentDraftPayload }) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`, 'PUT', body),
   caseClosure: (id: string) => request<OperationsClosure>(`/api/operations/cases/${id}/closure`),
   approveClosure: (id: string, input: { requestId: string; expectedCaseVersion: number; kind: OperationsClosureKind; checks: string[]; evidence: string }) =>
     request<{ caseId: string; caseVersion: number; closed: boolean; duplicate: boolean }>(`/api/operations/cases/${id}/closure/approvals`, 'POST', input),

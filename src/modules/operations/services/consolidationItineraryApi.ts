@@ -14,7 +14,14 @@ export type LinkedCasesPage = {
 export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number }
 const root = '/api/operations/consolidation-itineraries'
 const pricing = '/api/pricing/own-lcl-consolidations/schedules'
+export type RoadManifestPreparationRow = { number: string; level: 'Master' | 'Country' | 'Cargo'; country: string | null; cargoCount: number; packages: number; grossWeightKg: number }
+export type RoadManifestPreparation = {
+  scheduleId: string; scheduleVersion: number; masterGcf: string
+  cargos: { caseId: string; idtra: string; country: string; gcf: string; cpNumber: string; packages: number; grossWeightKg: number; blockers: string[] }[]
+  manifests: RoadManifestPreparationRow[]; blockers: string[]; issuanceEnabled: boolean
+}
 export const consolidationItineraryApi = {
+  roadManifestPreparation: (id: string) => fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' }),
   list: (page: number, pageSize: number, search: string, modality?: string) =>
     fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' }),
   cases: (id: string, page: number, pageSize: number, countryCode: string) =>
