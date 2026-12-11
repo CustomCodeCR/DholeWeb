@@ -1,3 +1,7 @@
+## [3.39.1] - 2026-12-10 (draft candidate; not for merge)
+
+- PATCH: authenticated Word/PDF preview actions for own carta porte, individual manifest, master and country hierarchy; require saved versions or a complete authorized consolidation snapshot and prevent stale downloads. Protected template provisioning, visual review, latest CI and staging still pending.
+
 ## [3.39.0] - 2026-12-10 (staging candidate)
 
 - MINOR: independent Transit presentation release: responsive bento, shared sticky checklist, transport-specific inherited references, actual duration and signed arrival deviation, and authorized existing customer notification history. Existing workflow, permissions and realtime contracts retained. New connection/incidence workflows, TRA-01–TRA-13 rules, tracking integrations and SLA are outside this delivery.
