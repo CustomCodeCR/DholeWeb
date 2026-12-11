@@ -4340,9 +4340,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <DhCard title="Lugares de carga y entrega" padding="sm">
                   <p class="text-xs text-[var(--dh-text-muted)]">Digite los lugares físicos reales. El país del trámite no sustituye una bodega, terminal o dirección de entrega.</p>
                   <div class="grid gap-3 sm:grid-cols-2">
-                    <DhInput v-model="roadDocumentForm.reviewedFields.loadingPlace" label="Lugar de carga" placeholder="Bodega o lugar donde se carga" :disabled="roadDocumentDisabled" />
-                    <DhInput v-model="roadDocumentForm.reviewedFields.unloadingPlace" label="Lugar de descarga" placeholder="Bodega o terminal de descarga" :disabled="roadDocumentDisabled" />
-                    <DhInput v-model="roadDocumentForm.reviewedFields.finalDeliveryPlace" label="Destino final de la mercadería" placeholder="Lugar donde queda la carga" :disabled="roadDocumentDisabled" class="sm:col-span-2" />
+                    <DhInput :model-value="roadDocumentForm.reviewedFields.loadingPlace ?? ''" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields.loadingPlace = String(value ?? '') }" label="Lugar de carga" placeholder="Bodega o lugar donde se carga" :disabled="roadDocumentDisabled" />
+                    <DhInput :model-value="roadDocumentForm.reviewedFields.unloadingPlace ?? ''" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields.unloadingPlace = String(value ?? '') }" label="Lugar de descarga" placeholder="Bodega o terminal de descarga" :disabled="roadDocumentDisabled" />
+                    <DhInput :model-value="roadDocumentForm.reviewedFields.finalDeliveryPlace ?? ''" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields.finalDeliveryPlace = String(value ?? '') }" label="Destino final de la mercadería" placeholder="Lugar donde queda la carga" :disabled="roadDocumentDisabled" class="sm:col-span-2" />
                   </div>
                 </DhCard>
                 <div v-if="roadOtherEditableKeys.length || roadDocumentForm.ocrSourceVersionIds.length" class="space-y-3">

@@ -100,7 +100,7 @@ test('road document downloads no longer require manual template activation', () 
 
 test('physical cargo places are independent editable fields, not inherited route labels', () => {
   for (const key of ['loadingPlace', 'unloadingPlace', 'finalDeliveryPlace'])
-    assert.ok(detail.includes('v-model="roadDocumentForm.reviewedFields.' + key + '"'))
+    assert.ok(detail.includes(':model-value="roadDocumentForm.reviewedFields.' + key + " ?? ''\""))
   assert.ok(detail.includes("keys: ['cargoOrigin','destination','exitCustoms','entryCustoms','loadingDate']"))
   assert.ok(detail.includes('roadOtherEditableKeys'))
 })
