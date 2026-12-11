@@ -1,3 +1,7 @@
+## [3.43.4] - 2026-12-11 (staging candidate)
+
+- PATCH: order Transit DH cards by operational sequence: inherited origin review, itinerary, tracking, history and communications; align the tracking fields with departure, ETA, updates and arrival. Preserve permissions, existing DH components and realtime contracts. Add layout regression coverage. CI and staging pending.
+
 ## [3.43.3] - 2026-12-11 (staging candidate)
 
 - PATCH: coordinate Operations 0.84.2 authorized historical Transit read after actual arrival/handoff. Existing DH tabs and tracking card use the server permissions; no new component or UI style. CI and authenticated staging pending.
