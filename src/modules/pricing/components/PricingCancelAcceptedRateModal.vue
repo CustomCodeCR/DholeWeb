@@ -68,7 +68,7 @@ async function submit() {
           {{ rateCode || 'Cotización aceptada' }}
         </p>
         <p class="mt-1 text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
-          Indique por qué se cancela una cotización que ya estaba aceptada.
+          Indique por qué se cancela una cotización previamente aceptada, aunque esté en revisión.
           Esta acción retira la venta del reporte comercial. Requiere un permiso específico y un motivo; se conservarán la QUO, el IDTRA y el historial.
         </p>
       </div>

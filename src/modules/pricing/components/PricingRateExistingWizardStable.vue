@@ -475,10 +475,16 @@ const canLinkAnotherQuote = computed(() =>
     .includes(currentCommercialStatus.value),
 )
 const canWithdrawAcceptedSale = computed(() => authStore.hasScope(PRICING_SCOPES.sale.withdraw))
+const hasActiveCommercialAcceptance = computed(() => {
+  const rate = editingRate.value
+  return Boolean(rate
+    && !['Cancelled', 'RejectedByClient', 'Closed', 'QUOVinculada'].includes(rate.status)
+    && (rate.status === 'AcceptedByClient' || rate.pendingReapproval || rate.acceptedAtUtc))
+})
 const showAcceptedCancellation = computed(() =>
   canUpdateRateStatus.value
   && !isMasterTariff.value
-  && currentCommercialStatus.value === 'AcceptedByClient',
+  && hasActiveCommercialAcceptance.value,
 )
 const canCancelAccepted = computed(() => showAcceptedCancellation.value && canWithdrawAcceptedSale.value)
 
@@ -5503,8 +5509,8 @@ onMounted(async () => {
             <p class="mt-3 text-xs font-semibold text-[var(--dh-text-muted)]">
               {{ isMasterTariff
                 ? 'El tarifario maestro permanece reutilizable durante su vigencia. Aplicarlo crea una nueva QUO del cliente; la aceptación o rechazo se registra únicamente sobre esa QUO hija.'
-                : currentCommercialStatus === 'AcceptedByClient'
-                  ? 'La tarifa fue aceptada. Si el cliente cancela o retira su aceptación, use Cancelar cotización e indique el motivo.'
+                : hasActiveCommercialAcceptance
+                  ? 'La QUO conserva una aceptación comercial, incluso durante una revisión. Si el cliente cancela o retira su aceptación, use Cancelar cotización e indique el motivo.'
                   : canApproveLowMargin && currentCommercialStatus === 'Open'
                   ? 'Con el permiso Aprobar margen bajo puede registrar la tarifa como Aceptada o Rechazada directamente desde Abierta, sin marcarla primero como Enviada.'
                   : 'Una tarifa Abierta puede marcarse Enviada. Después de Enviada puede registrarse como Aceptada o Rechazada.' }}
