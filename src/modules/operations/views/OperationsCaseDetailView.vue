@@ -1886,6 +1886,32 @@ const roadOcrLabels: Record<string, string> = {
 }
 const roadOcrReferenceOnly = ['packages', 'grossWeight', 'netWeight', 'totalAmount', 'containerNumber']
 const roadOcrFieldKeys = Object.keys(roadOcrLabels).filter(key => !roadOcrReferenceOnly.includes(key))
+const roadPartyAddresses = ref<Record<string, string>>({})
+let roadAddressGeneration = 0
+const roadPartyAddressIdentity = computed(() => {
+  const parties = hydrateSharedOriginDetails(openingData.value).parties
+  return JSON.stringify([caseId.value, auth.userId, roadDocumentVisible.value, record.value?.version, parties.shippers, parties.consignee])
+})
+async function loadRoadPartyAddresses() {
+  const generation = ++roadAddressGeneration, identity = roadPartyAddressIdentity.value
+  roadPartyAddresses.value = {}
+  if (!roadDocumentVisible.value || record.value?.id !== caseId.value) return
+  const parties = hydrateSharedOriginDetails(openingData.value).parties
+  // Account-wide addresses only, not contact-specific; reuse exactly one
+  // distinct address, never choose arbitrarily between multiple locations.
+  const ids = [...new Set([...parties.shippers, ...parties.consignee])]
+  const entries = await Promise.all(ids.map(async id => {
+    try {
+      const rows = await crmRequest<Array<{ accountId: string; contactId?: string | null; addressText: string }>>(crmPath('accounts', id, 'addresses'))
+      const values = [...new Set(rows.filter(row => row.accountId === id && !row.contactId && typeof row.addressText === 'string')
+        .map(row => row.addressText.trim()).filter(Boolean))]
+      return [id, values.length === 1 ? values[0]! : ''] as const
+    } catch { return [id, ''] as const }
+  }))
+  if (generation === roadAddressGeneration && identity === roadPartyAddressIdentity.value) roadPartyAddresses.value = Object.fromEntries(entries)
+}
+watch(roadPartyAddressIdentity, () => { void loadRoadPartyAddresses() }, { flush: 'post' })
+onBeforeUnmount(() => { ++roadAddressGeneration; roadPartyAddresses.value = {} })
 const roadInheritedFields = computed(() => {
   const fields = { ...(roadDocumentSnapshot.value?.inheritedFields || {}) }
   // Resolve CRM names and fiscal IDs using the already authorized role-specific
@@ -1900,6 +1926,11 @@ const roadInheritedFields = computed(() => {
     const taxes = complete && options.every(option => option?.taxId?.trim()) ? options.map(option => option!.taxId).join(' · ') : ''
     if (fields[nameKey]) fields[nameKey] = { ...fields[nameKey], value: names }
     if (fields[taxKey]) fields[taxKey] = { ...fields[taxKey], value: taxes }
+  }
+  for (const [role, key] of [['shippers','shipperAddress'], ['consignee','consigneeAddress']] as const) {
+    const selected = parties[role]
+    if (!fields[key] && selected.length === 1 && roadPartyAddresses.value[selected[0]!])
+      fields[key] = { value: roadPartyAddresses.value[selected[0]!]!, source: 'Dirección única de la cuenta CRM' }
   }
   for (const key of ['cargoOrigin','destination']) {
     const field = fields[key]
