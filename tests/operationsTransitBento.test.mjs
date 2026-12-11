@@ -11,3 +11,15 @@ test('Transit reuses the single responsive sticky DH checklist', () => {
   assert.ok(view.includes('leg.arrivalDeviationDays == null'))
   assert.doesNotMatch(view, /setInterval\(/)
 })
+
+test('Transit exposes stage status, authorized itinerary setup and transport-specific arrival actions', () => {
+  for (const label of ['Estado operativo de Tránsito', 'Confirmar aterrizaje', 'Confirmar arribo', 'Confirmar llegada', 'Editar datos del tramo', 'El servicio de itinerarios está deshabilitado']) assert.ok(view.includes(label))
+  assert.ok(view.includes('transitArrivalLabel(leg.transportCode)'))
+  assert.ok(view.includes('v-if="itineraryCurrent.canPrepare"'))
+})
+
+test('Transit tracking uses versioned persisted observations and independent legacy arrival actions', () => {
+  for (const label of ['Editar datos de Tránsito','Estado específico de Tránsito','Última ubicación','Cruce fronterizo','Cambio de conductor o equipo','Transferir a Destino']) assert.ok(view.includes(label))
+  for (const call of ['operationsApi.caseTransitTracking','operationsApi.saveTransitTracking','operationsApi.confirmTransitArrival','operationsApi.transferTransitDestination']) assert.ok(view.includes(call))
+  assert.ok(view.includes('transitFormStale'))
+})
