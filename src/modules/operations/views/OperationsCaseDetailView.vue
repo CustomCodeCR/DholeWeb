@@ -1764,11 +1764,11 @@ async function loadSharedRoadReference() {
 }
 watch(sharedRoadReferenceIdentity, () => { void loadSharedRoadReference() }, { flush: 'post' })
 onBeforeUnmount(() => { ++sharedRoadReferenceGeneration; sharedRoadReference.value = null })
-const roadPreviewBusy = ref<'carta-porte' | 'manifest-cargo' | null>(null)
+const roadPreviewBusy = ref<string | null>(null)
 let roadPreviewGeneration = 0
 watch([caseId, () => auth.userId, roadDocumentVisible], () => { ++roadPreviewGeneration; roadPreviewBusy.value = null })
 onBeforeUnmount(() => { ++roadPreviewGeneration })
-async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo') {
+async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo', format: 'docx' | 'pdf' = 'docx') {
   const snapshot = roadDocumentSnapshot.value
   if (!snapshot || snapshot.draftVersion < 1 || roadDocumentDirty.value || roadDocumentStale.value ||
       roadDocumentBusy.value || roadDocumentLoading.value || roadPreviewBusy.value || !roadDocumentVisible.value) return
@@ -1776,29 +1776,29 @@ async function downloadRoadPreview(kind: 'carta-porte' | 'manifest-cargo') {
   const current = () => seq === roadPreviewGeneration && id === caseId.value && actor === auth.userId &&
     roadDocumentVisible.value && snapshot.caseVersion === roadDocumentSnapshot.value?.caseVersion &&
     snapshot.draftVersion === roadDocumentSnapshot.value?.draftVersion && !roadDocumentDirty.value
-  roadPreviewBusy.value = kind
+  roadPreviewBusy.value = kind + ':' + format
   roadDocumentError.value = ''; roadDocumentMessage.value = ''
   try {
-    const blob = await operationsApi.downloadRoadPreview(id, kind, snapshot.caseVersion, snapshot.draftVersion)
+    const blob = await operationsApi.downloadRoadPreview(id, kind, snapshot.caseVersion, snapshot.draftVersion, format)
     if (!current()) return
-    if (blob.size === 0 || !blob.type.startsWith('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
-      throw new Error('El servidor no devolvió un documento Word válido.')
+    if (blob.size === 0 || !blob.type.startsWith(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      throw new Error('El servidor no devolvió un documento válido.')
     const url = URL.createObjectURL(blob)
     try {
       const link = document.createElement('a')
       link.href = url
-      link.download = 'BORRADOR-' + kind + '-' + id + '-v' + snapshot.draftVersion + '.docx'
+      link.download = 'BORRADOR-' + kind + '-' + id + '-v' + snapshot.draftVersion + '.' + format
       document.body.appendChild(link)
       try { link.click() } finally { link.remove() }
-      roadDocumentMessage.value = 'Borrador Word generado.'
+      roadDocumentMessage.value = 'Borrador ' + (format === 'pdf' ? 'PDF' : 'Word') + ' generado.'
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   } catch (error) {
     if (current()) {
       const message = error instanceof Error ? error.message : ''
-      roadDocumentError.value = message.includes('HTTP 503') ? 'La plantilla original todavía no está habilitada en el servidor.' :
+      roadDocumentError.value = message.includes('HTTP 503') ? 'La plantilla original o el formato solicitado todavía no está habilitado en el servidor.' :
         message.includes('HTTP 409') ? 'El borrador cambió o sus datos exceden el formato de la plantilla. Actualiza y revisa los datos.' :
         message.includes('HTTP 403') ? 'No tienes autorización para descargar este borrador.' :
-        'No se pudo generar el Word. ' + message
+        'No se pudo generar el documento. ' + message
     }
   } finally { if (seq === roadPreviewGeneration) roadPreviewBusy.value = null }
 }
@@ -2195,25 +2195,25 @@ async function loadManifestPreparation() {
     if (current()) manifestError.value = 'No se pudo consultar la preparación completa. Se requiere acceso documental a todas las cargas del consolidado.'
   } finally { if (current()) manifestLoading.value = false }
 }
-async function downloadGroupedManifest(row: RoadManifestPreparationRow) {
+async function downloadGroupedManifest(row: RoadManifestPreparationRow, format: 'docx' | 'pdf' = 'docx') {
   const snapshot = manifestPreparation.value
   if (!snapshot?.snapshotToken || snapshot.previewBlockers?.length || manifestLoading.value || manifestPreviewBusy.value ||
       !caseManifestRows.value.some(r => r.number === row.number)) return
   const id = roadManifestScheduleId.value, actor = auth.userId, requestedCase = caseId.value, generation = manifestGeneration
   const current = () => generation === manifestGeneration && roadManifestScheduleId.value === id &&
     caseId.value === requestedCase && auth.userId === actor && manifestPreparation.value === snapshot
-  manifestPreviewBusy.value = row.number
+  manifestPreviewBusy.value = row.number + ':' + format
   manifestError.value = ''
   try {
-    const blob = await consolidationItineraryApi.downloadRoadManifestPreview(id, row.number, snapshot.snapshotToken)
+    const blob = await consolidationItineraryApi.downloadRoadManifestPreview(id, row.number, snapshot.snapshotToken, format)
     if (!current()) return
-    if (!blob.size || !blob.type.startsWith('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
-      throw new Error('El servidor no devolvió un documento Word válido.')
+    if (!blob.size || !blob.type.startsWith(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      throw new Error('El servidor no devolvió un documento válido.')
     const url = URL.createObjectURL(blob)
     try {
       const link = document.createElement('a')
       link.href = url
-      link.download = 'BORRADOR-manifiesto-' + row.number.replace(/[^a-zA-Z0-9-]/g, '_') + '.docx'
+      link.download = 'BORRADOR-manifiesto-' + row.number.replace(/[^a-zA-Z0-9-]/g, '_') + '.' + format
       document.body.appendChild(link)
       try { link.click() } finally { link.remove() }
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
@@ -2221,7 +2221,7 @@ async function downloadGroupedManifest(row: RoadManifestPreparationRow) {
     if (current()) {
       const message = error instanceof Error ? error.message : ''
       manifestError.value = message.includes('HTTP 409') ? 'El consolidado cambió o no cabe en la plantilla. Actualiza y revisa.' :
-        message.includes('HTTP 503') ? 'La plantilla original del manifiesto no está habilitada en el servidor.' :
+        message.includes('HTTP 503') ? 'La plantilla original o el formato del manifiesto no está habilitado en el servidor.' :
         'No se pudo descargar el manifiesto. ' + message
     }
   } finally { if (current()) manifestPreviewBusy.value = null }
@@ -4311,12 +4311,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   <p class="text-sm font-semibold">Conciliación pendiente · Origen y Documentación</p>
                   <p v-for="issue in roadCargoDiscrepancies" :key="issue" class="text-xs text-[var(--dh-text-muted)]">{{ issue }}</p>
                 </div>
-                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Guarda el borrador antes de descargar Word. Los datos pendientes no impiden la revisión; la descarga requiere las plantillas originales habilitadas en el servidor. La emisión oficial sigue deshabilitada.</p>
+                <p v-if="!roadDocumentSnapshot.issuanceEnabled" class="text-xs text-[var(--dh-text-muted)]">Guarda el borrador antes de descargar Word o PDF. Los datos pendientes no impiden la revisión; la descarga requiere las plantillas originales habilitadas en el servidor. La emisión oficial sigue deshabilitada.</p>
                 <p v-if="roadDocumentStale" role="alert" class="text-sm">El expediente cambió en el servidor. No se sobrescribirán los cambios locales.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton :icon="Save" label="Guardar borrador" :loading="roadDocumentBusy" :disabled="roadDocumentDisabled || roadDocumentLoading || !roadDocumentDirty" @click="saveRoadDocument" />
-                  <DhButton v-if="roadDocumentForm.issuer === 'Own'" :icon="FileText" label="Carta porte · Word" variant="secondary" :loading="roadPreviewBusy === 'carta-porte'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('carta-porte')" />
-                  <DhButton :icon="FileText" label="Manifiesto por carga · Word" variant="secondary" :loading="roadPreviewBusy === 'manifest-cargo'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('manifest-cargo')" />
+                  <DhButton v-if="roadDocumentForm.issuer === 'Own'" :icon="FileText" label="Carta porte · Word" variant="secondary" :loading="roadPreviewBusy === 'carta-porte:docx'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('carta-porte')" />
+                  <DhButton v-if="roadDocumentForm.issuer === 'Own'" :icon="FileText" label="Carta porte · PDF" variant="secondary" :loading="roadPreviewBusy === 'carta-porte:pdf'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('carta-porte', 'pdf')" />
+                  <DhButton :icon="FileText" label="Manifiesto por carga · Word" variant="secondary" :loading="roadPreviewBusy === 'manifest-cargo:docx'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('manifest-cargo')" />
+                  <DhButton :icon="FileText" label="Manifiesto por carga · PDF" variant="secondary" :loading="roadPreviewBusy === 'manifest-cargo:pdf'" :disabled="roadDocumentSnapshot.draftVersion < 1 || roadDocumentDirty || roadDocumentStale || roadDocumentLoading || roadDocumentBusy || roadPreviewBusy !== null" @click="downloadRoadPreview('manifest-cargo', 'pdf')" />
                   <DhButton :icon="RefreshCw" :label="roadDocumentDirty ? 'Descartar cambios y recargar' : 'Actualizar'" variant="secondary" :disabled="roadDocumentBusy || roadDocumentLoading" @click="loadRoadDocument(true)" />
                 </div>
               </template>
@@ -4340,7 +4342,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <template #cell-number="{ row }">
                 <div class="flex flex-wrap items-center gap-2">
                   <span>{{ row.number }}</span>
-                  <DhButton size="sm" variant="secondary" label="Word" :icon="FileText" :loading="manifestPreviewBusy === row.number" :disabled="!manifestPreparation.snapshotToken || !!manifestPreparation.previewBlockers?.length || manifestLoading || manifestPreviewBusy !== null" @click="downloadGroupedManifest(row)" />
+                  <DhButton size="sm" variant="secondary" label="Word" :icon="FileText" :loading="manifestPreviewBusy === row.number + ':docx'" :disabled="!manifestPreparation.snapshotToken || !!manifestPreparation.previewBlockers?.length || manifestLoading || manifestPreviewBusy !== null" @click="downloadGroupedManifest(row)" />
+                  <DhButton size="sm" variant="secondary" label="PDF" :icon="FileText" :loading="manifestPreviewBusy === row.number + ':pdf'" :disabled="!manifestPreparation.snapshotToken || !!manifestPreparation.previewBlockers?.length || manifestLoading || manifestPreviewBusy !== null" @click="downloadGroupedManifest(row, 'pdf')" />
                 </div>
               </template>
               <template #cell-level="{ row }">{{ row.level === 'Master' ? 'Master' : row.level === 'Country' ? 'Master por país' : 'Hijo por carga' }}</template>
