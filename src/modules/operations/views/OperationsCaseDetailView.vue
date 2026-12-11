@@ -4597,7 +4597,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <template v-if="transitTrackingCurrent?.canEdit && !transitFormOpen" #actions>
               <DhButton :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || transitBusy" @click="openTransitForm" />
             </template>
-            <p v-if="directOriginTracking" class="mb-3 text-sm text-[var(--dh-text-muted)]">Gestionado por el mismo equipo y operativo de Origen, sin reasignación.</p>
+            <div v-if="directOriginTracking" class="mb-3 space-y-1 text-sm">
+              <p class="text-[var(--dh-text-muted)]">Gestionado por el mismo equipo y operativo de Origen, sin reasignación.</p>
+              <p class="font-semibold">{{ currentStage?.teamName || 'Equipo por asignar' }} · {{ responsibleName(currentStage?.assignedUserId) }}</p>
+            </div>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p>
@@ -4694,7 +4697,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
               </div>
             </div>
-            <template v-if="itineraryCurrent && !itineraryCurrent.transit.length">
+            <template v-if="directOriginTracking">
+              <p class="text-sm text-[var(--dh-text-muted)]">Operación directa. Registra el ETA, estado y llegada real en el seguimiento superior.</p>
+            </template>
+            <template v-else-if="itineraryCurrent && !itineraryCurrent.transit.length">
               <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. En operaciones directas, utiliza el seguimiento de Tránsito y la llegada real; las conexiones requieren un itinerario verificado.</p>
               <p v-if="itineraryCurrent.canPrepare" class="mt-2 text-sm text-[var(--dh-text-muted)]">La preparación de Documentación, Destino e itinerario corresponde a la configuración operativa del expediente, disponible en Resumen.</p>
             </template>
