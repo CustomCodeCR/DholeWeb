@@ -1594,8 +1594,15 @@ type WorkflowAction = { kind: 'DEPARTURE' | 'ARRIVAL'; caseVersion: number; legI
 const workflowAction = ref<WorkflowAction | null>(null)
 const workflowBusy = ref(false)
 const workflowError = ref('')
-const workflowActionTitle = computed(() => workflowAction.value?.kind === 'DEPARTURE' ? 'Confirmar salida real' :
-  workflowAction.value?.kind === 'ARRIVAL' ? 'Confirmar arribo real' : workflowAction.value?.kind === 'DESTINATION' ? 'Completar operación de destino' : 'Completar documentación')
+function transitArrivalLabel(transport?: string) {
+  return transport === 'AIR' ? 'Confirmar aterrizaje' : transport === 'MARITIME' ? 'Confirmar arribo' : 'Confirmar llegada'
+}
+const workflowActionTitle = computed(() => {
+  const action = workflowAction.value
+  if (action?.kind === 'DEPARTURE') return 'Confirmar salida real'
+  if (action?.kind === 'ARRIVAL') return transitArrivalLabel(itineraryCurrent.value?.transit.find(leg => leg.id === action.legId)?.transportCode)
+  return action?.kind === 'DESTINATION' ? 'Completar operación de destino' : 'Completar documentación'
+})
 function openActual(leg: OperationsItineraryLeg) {
   const current = itineraryCurrent.value
   if (!current?.workflowEnabled || !leg.canConfirmActuals || (leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))) return
@@ -4360,6 +4367,20 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
+          <DhCard v-if="selectedTab === 'TRANSITO'" title="Estado operativo de Tránsito" padding="sm" class="min-w-0 order-[-1] 2xl:col-span-2">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p>
+                <p class="font-semibold">{{ statusLabel(currentStage?.status) }}</p>
+              </div>
+              <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id">
+                <p class="text-xs text-[var(--dh-text-muted)]">Tramo {{ leg.sequence }}</p>
+                <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'primary'">{{ leg.actualArrivalAtUtc ? (leg.transportCode === 'AIR' ? 'Aterrizaje confirmado' : leg.transportCode === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : leg.actualDepartureAtUtc ? 'En tránsito' : 'Pendiente de salida real' }}</DhBadge>
+              </div>
+              <DhBadge variant="neutral">{{ level('TRANSITO') === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge>
+            </div>
+            <p v-if="level('TRANSITO') === 'EDITABLE' && !itineraryCurrent?.workflowEnabled" class="mt-2 text-sm text-[var(--dh-text-muted)]">La confirmación de movimientos requiere un itinerario habilitado y el flujo operativo activo.</p>
+          </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO'" title="2. Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4377,8 +4398,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Tránsito real</p><p class="text-sm font-semibold">{{ leg.actualTransit?.state === 'CALCULATED' && leg.actualTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(leg.actualTransit.days) + ' días' : 'Por confirmar' }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Desviación vs. llegada planificada</p><p class="text-sm font-semibold">{{ leg.arrivalDeviationDays == null ? 'Sin base de comparación' : new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(leg.arrivalDeviationDays) + ' días' }}</p><DhBadge v-if="leg.arrivalDeviationDays != null" :variant="leg.arrivalDeviationDays > 0 ? 'warning' : 'success'">{{ leg.actualArrivalAtUtc ? 'Real' : 'Estimada' }}</DhBadge></div>
               </div>
-              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar arribo real' : 'Confirmar salida real'" :disabled="workflowBusy || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
-              <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar estimaciones" @click="editLeg(leg)" />
+              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
+              <p v-if="leg.canConfirmActuals && leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId)" class="text-sm text-[var(--dh-text-muted)]">Completa el checklist de Tránsito para confirmar el movimiento y transferir la etapa.</p>
+              <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
                 <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>
                 <DhInput v-model="legDraft.etd" label="ETD" :disabled="legSaving" />
@@ -4390,7 +4412,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
               </div>
             </div>
-            <p v-if="itineraryCurrent && !itineraryCurrent.transit.length" class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados.</p><p v-else-if="!itineraryCurrent && !itineraryError" class="text-sm text-[var(--dh-text-muted)]">Itinerario no disponible para este expediente o perfil.</p>
+            <template v-if="itineraryCurrent && !itineraryCurrent.transit.length">
+              <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. Se requiere preparar el itinerario antes de editar fechas o confirmar movimientos.</p>
+              <div v-if="itineraryCurrent.canPrepare" class="mt-2 flex flex-wrap gap-2">
+                <DhButton label="Preparar etapas" :loading="workflowBusy" @click="prepareWorkflow" />
+                <DhButton v-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
+              </div>
+            </template>
+            <p v-else-if="itinerary && !itinerary.enabled" class="text-sm text-[var(--dh-text-muted)]">El servicio de itinerarios está deshabilitado en este entorno.</p>
+            <p v-else-if="!itineraryCurrent && !itineraryError" class="text-sm text-[var(--dh-text-muted)]">Itinerario no disponible para este expediente o perfil.</p>
+            <p v-if="workflowError && !workflowAction" role="alert" class="text-sm">{{ workflowError }}</p>
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)"  :title="selectedTab === 'TRANSITO' ? '3. Hitos y seguimiento' : 'Hitos y seguimiento'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[20] 2xl:col-span-2' : originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations.">

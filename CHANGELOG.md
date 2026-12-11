@@ -1,3 +1,7 @@
+## [3.39.1] - 2026-12-10
+- Surface Transit stage and leg status, authorized itinerary preparation and mode-specific arrival confirmation using shared DH controls.
+- Explain blocked arrival and disabled itinerary instead of silently hiding actions.
+
 ## [3.39.0] - 2026-12-10 (staging candidate)
 
 - MINOR: independent Transit presentation release: responsive bento, shared sticky checklist, transport-specific inherited references, actual duration and signed arrival deviation, and authorized existing customer notification history. Existing workflow, permissions and realtime contracts retained. New connection/incidence workflows, TRA-01–TRA-13 rules, tracking integrations and SLA are outside this delivery.

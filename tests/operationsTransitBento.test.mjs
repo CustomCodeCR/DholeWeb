@@ -11,3 +11,9 @@ test('Transit reuses the single responsive sticky DH checklist', () => {
   assert.ok(view.includes('leg.arrivalDeviationDays == null'))
   assert.doesNotMatch(view, /setInterval\(/)
 })
+
+test('Transit exposes stage status, authorized itinerary setup and transport-specific arrival actions', () => {
+  for (const label of ['Estado operativo de Tránsito', 'Confirmar aterrizaje', 'Confirmar arribo', 'Confirmar llegada', 'Editar datos del tramo', 'El servicio de itinerarios está deshabilitado']) assert.ok(view.includes(label))
+  assert.ok(view.includes('transitArrivalLabel(leg.transportCode)'))
+  assert.ok(view.includes('v-if="itineraryCurrent.canPrepare"'))
+})
