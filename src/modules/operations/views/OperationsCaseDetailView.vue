@@ -939,8 +939,8 @@ const originGroups = computed(() => (originMaritimeProfile.value || originRoadPr
   true,
   originProfileCurrent.value?.profile.isUnitedStates === true,
   openingData.value.requiresPickup === true || String(openingData.value.incoterm || openingData.value.incotermName || '').toUpperCase() === 'EXW' || !!openingData.value.pickupAddress) : [])
-type OriginPartyOption = { value: string; label: string }
-type OriginPartyResponse = { originPartyRole?: string; items: { id: string; displayName: string; kind: string }[] }
+type OriginPartyOption = { value: string; label: string; taxId?: string | null }
+type OriginPartyResponse = { originPartyRole?: string; items: { id: string; displayName: string; legalName?: string | null; taxId?: string | null; kind: string }[] }
 const originPartyOptions = ref<Record<OriginPartyKey, OriginPartyOption[]>>({ shippers: [], consignee: [], notify: [] })
 const originPartyErrors = ref<Record<OriginPartyKey, string>>({ shippers: '', consignee: '', notify: '' })
 const originPartyBusy = ref<Record<OriginPartyKey, boolean>>({ shippers: false, consignee: false, notify: false })
@@ -961,7 +961,7 @@ async function loadOriginPartyOptions(key: OriginPartyKey) {
     if (responses.some(result => result.originPartyRole !== role.role || !Array.isArray(result.items))) throw new Error('El filtro CRM de participantes no está disponible.')
     const options = new Map<string, OriginPartyOption>()
     for (const result of responses) for (const account of result.items) if (account.kind === 'account' && account.id && account.displayName)
-      options.set(account.id, { value: account.id, label: account.displayName })
+      options.set(account.id, { value: account.id, label: account.displayName, taxId: account.taxId })
     for (const value of selected) if (!options.has(value))
       options.set(value, { value, label: 'Cuenta vinculada no disponible para este rol' })
     originPartyOptions.value[key] = [...options.values()]
@@ -1846,7 +1846,7 @@ async function saveRoadDocument() {
     externalOrManualCp: form.externalOrManualCp.trim() || null,
     payment: form.payment === 'Collect' || form.payment === 'Prepaid' ? form.payment : null,
     currency: form.currency, internationalFreight: freight, insurance, lines,
-    reviewedFields: { ...form.reviewedFields }, ocrSourceVersionIds: [...form.ocrSourceVersionIds] }
+    reviewedFields: Object.fromEntries(Object.entries(form.reviewedFields).filter(([key]) => !Object.hasOwn(roadInheritedFields.value, key))), ocrSourceVersionIds: [...form.ocrSourceVersionIds] }
   roadDocumentBusy.value = true; roadDocumentError.value = ''; roadDocumentMessage.value = ''
   try {
     const saved = await operationsApi.saveRoadDocumentDraft(id, { expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion, draft })
@@ -1885,7 +1885,44 @@ const roadOcrLabels: Record<string, string> = {
   totalAmount: 'Valor de factura (referencia, no flete)', containerNumber: 'Contenedor (referencia)',
 }
 const roadOcrReferenceOnly = ['packages', 'grossWeight', 'netWeight', 'totalAmount', 'containerNumber']
-const roadOcrEditableKeys = Object.keys(roadOcrLabels).filter(key => !roadOcrReferenceOnly.includes(key))
+const roadOcrFieldKeys = Object.keys(roadOcrLabels).filter(key => !roadOcrReferenceOnly.includes(key))
+const roadInheritedFields = computed(() => {
+  const fields = { ...(roadDocumentSnapshot.value?.inheritedFields || {}) }
+  // Resolve CRM names and fiscal IDs using the already authorized role-specific
+  // account options. IDs are never printed as company names.
+  const parties = hydrateSharedOriginDetails(openingData.value).parties
+  for (const [role, nameKey, taxKey] of [['shippers','shipper','shipperTaxId'], ['consignee','consignee','consigneeTaxId'], ['notify','notifyParty','notifyTaxId']] as const) {
+    const selected = parties[role]
+    if (!selected.length) continue
+    const options = selected.map(id => originPartyOptions.value[role].find(option => option.value === id))
+    const complete = options.every(option => option && !option.label.startsWith('Cuenta vinculada'))
+    const names = complete ? options.map(option => option!.label).join(' · ') : 'Cuenta vinculada · pendiente de resolver en CRM'
+    const taxes = complete && options.every(option => option?.taxId?.trim()) ? options.map(option => option!.taxId).join(' · ') : ''
+    if (fields[nameKey]) fields[nameKey] = { ...fields[nameKey], value: names }
+    if (fields[taxKey]) fields[taxKey] = { ...fields[taxKey], value: taxes }
+  }
+  for (const key of ['cargoOrigin','destination']) {
+    const field = fields[key]
+    if (field?.value) fields[key] = { ...field, value: countryLabel(field.value, '') || field.value }
+  }
+  const supplier = hydrateSharedOriginDetails(openingData.value).values.roadCarrier
+  if (fields.carrier && supplier && !fields.carrier.value) {
+    const option = originCatalogOptions.value.roadCarrier.find(row => row.value === supplier)
+    fields.carrier = { ...fields.carrier, value: option?.label || 'Transportista vinculado · pendiente de resolver en SRM' }
+  }
+  return fields
+})
+const roadOcrEditableKeys = computed(() => roadOcrFieldKeys.filter(key => !Object.hasOwn(roadInheritedFields.value, key)))
+const roadInheritedRows = computed(() => roadOcrFieldKeys.filter(key => Object.hasOwn(roadInheritedFields.value, key)).map(key => ({ key, ...roadInheritedFields.value[key]! })))
+const roadInheritedPending = computed(() => roadInheritedRows.value.filter(row => !row.value || row.value.includes('pendiente de resolver') || row.value.includes('pendiente')).length)
+const roadCargoSource = computed(() => {
+  const data = openingData.value
+  return { packages: readable(data.packageCount), description: readable(data.cargoDescription),
+    realWeightKg: readable(data.actualWeightKg) }
+})
+watch([roadDocumentVisible, () => record.value?.id, () => record.value?.version], () => {
+  if (roadDocumentVisible.value && record.value && originRoadProfile.value) void loadOriginCatalogs()
+}, { flush: 'post' })
 const roadOcrSource = ref('')
 const roadOcrBusy = ref(false)
 const roadOcrError = ref('')
@@ -1938,7 +1975,7 @@ function recordRoadOcrSource() {
 }
 function canApplyRoadOcrField(field: RoadOcrField) {
   const form = roadDocumentForm.value, result = roadOcrResult.value
-  return !!form && !!result && !roadDocumentDisabled.value && roadOcrEditableKeys.includes(field.key) &&
+  return !!form && !!result && !roadDocumentDisabled.value && roadOcrEditableKeys.value.includes(field.key) &&
     !form.reviewedFields[field.key]?.trim() &&
     !result.fields.some(other => other.key === field.key && other.value !== field.value) &&
     (form.ocrSourceVersionIds.includes(result.versionId) || form.ocrSourceVersionIds.length < 30)
@@ -3984,7 +4021,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <template #cell-evidence="{ row }"><p class="break-words text-xs">{{ row.evidence }}</p><p class="text-xs text-[var(--dh-text-muted)]">Línea {{ row.line }}<span v-if="row.page"> · Página {{ row.page }}</span></p></template>
                       <template #cell-actions="{ row }">
                         <DhButton v-if="canApplyRoadOcrField(row)" size="sm" variant="secondary" label="Usar valor" @click="applyRoadOcrField(row)" />
-                        <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrReferenceOnly.includes(row.key) ? 'Referencia' : 'Revisar / editar manualmente' }}</span>
+                        <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrReferenceOnly.includes(row.key) ? 'Referencia' : Object.hasOwn(roadInheritedFields, row.key) ? 'Revisar en la fuente del trámite' : 'Revisar / editar manualmente' }}</span>
                       </template>
                     </DhDataTable>
                     <template v-if="roadOcrResult.rows.length">
@@ -3994,10 +4031,23 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     </template>
                   </template>
                 </div>
+                <div v-if="roadInheritedRows.length" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-sm font-semibold">Datos del trámite · reutilizados automáticamente</h4>
+                    <DhBadge variant="neutral">{{ roadInheritedRows.length - roadInheritedPending }} / {{ roadInheritedRows.length }} registrados</DhBadge>
+                  </div>
+                  <p class="text-xs text-[var(--dh-text-muted)]">No se vuelven a digitar. Si un dato falta o no coincide con el OCR, corrígelo en su fuente. Los datos cambian con el expediente.</p>
+                  <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div v-for="row in roadInheritedRows" :key="row.key" class="min-w-0">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[row.key] }} · {{ row.source }}</dt>
+                      <dd class="break-words text-sm font-semibold">{{ row.value || 'Pendiente en su fuente' }}</dd>
+                    </div>
+                  </dl>
+                </div>
                 <div class="space-y-3">
-                  <h4 class="text-sm font-semibold">Datos para el documento</h4>
-                  <p class="text-xs text-[var(--dh-text-muted)]">Valores revisados para Carta de Porte y manifiesto; no modifican automáticamente los datos confirmados de Aperturas, Origen o CRM.</p>
-                  <div class="grid gap-3 sm:grid-cols-2">
+                  <h4 class="text-sm font-semibold">Datos adicionales para el documento</h4>
+                  <p class="text-xs text-[var(--dh-text-muted)]">Solo información específica de Carta de Porte o manifiesto que no está registrada en el expediente. No modifica los datos de Aperturas, Origen o CRM.</p>
+                  <div v-if="roadOcrEditableKeys.length" class="grid gap-3 sm:grid-cols-2">
                     <DhInput v-for="key in roadOcrEditableKeys" :key="key" :model-value="roadDocumentForm.reviewedFields[key] || ''" :label="roadOcrLabels[key]" :disabled="roadDocumentDisabled" @update:model-value="value => { if (roadDocumentForm) roadDocumentForm.reviewedFields[key] = String(value ?? '') }" />
                   </div>
                   <div v-if="roadDocumentForm.ocrSourceVersionIds.length" class="flex flex-wrap items-center gap-2">
@@ -4014,6 +4064,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h4 class="text-sm font-semibold">Mercancías</h4>
                   <DhButton :icon="Plus" label="Agregar línea" size="sm" variant="secondary" :disabled="roadDocumentDisabled || roadDocumentForm.lines.length >= 200" @click="addRoadDocumentLine" />
+                </div>
+                <div v-if="roadCargoSource.packages || roadCargoSource.description || roadCargoSource.realWeightKg" class="text-xs text-[var(--dh-text-muted)]">
+                  Referencia del trámite: {{ roadCargoSource.packages || 'Bultos pendientes' }} bultos · {{ roadCargoSource.realWeightKg ? roadCargoSource.realWeightKg + ' kg reales' : 'Peso real pendiente' }}<span v-if="roadCargoSource.description"> · {{ roadCargoSource.description }}</span>.
+                  El desglose documental se obtiene del Packing List; no se duplican ni se suman estos totales.
                 </div>
                 <DhDataTable :columns="roadDocumentColumns" :rows="roadDocumentForm.lines" empty-text="Agregue las mercancías de esta carga.">
                   <template #cell-packages="{ row }"><DhInput v-model="row.packages" type="number" :min="1" :step="1" :disabled="roadDocumentDisabled" /></template>
