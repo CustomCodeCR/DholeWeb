@@ -58,7 +58,7 @@ test('department checklist stays beside Summary and maritime Origin without dupl
   const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
   const docs = view.indexOf('title="Documentos vinculados"')
-  const itinerary = view.indexOf('title="2. Itinerario por tramo"')
+  const itinerary = view.indexOf('data-transit-itinerary-card')
   const side = view.indexOf('title="Acceso y responsabilidad"')
   assert.ok(main >= 0 && docs > main && itinerary > docs && side > itinerary && panel > side)
   assert.match(view, /xl:sticky xl:top-4/)
