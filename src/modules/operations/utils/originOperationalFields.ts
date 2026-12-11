@@ -68,6 +68,11 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
     { title: 'Guías aéreas', fields: [f('hawb', 'Número HAWB'), f('mawb', 'Número MAWB'), ...(gcf ? [f('gcf', 'GCF')] : [])] },
   ]
   if (mode === 'FTL') return [
+    { title: 'Conductor, equipo y aduanas previstas', fields: [
+      f('driver', 'Conductor'), f('passport', 'Pasaporte'), f('driverLicense', 'Licencia'), f('driverNationality', 'Nacionalidad'),
+      f('tractorPlate', 'Placa del cabezal'), f('trailerPlate', 'Placa del furgón'),
+      f('exitCustoms', 'Aduana prevista de salida'), f('entryCustoms', 'Aduana prevista de ingreso'), f('carrierCode', 'Código de transportista'),
+    ] },
     { title: 'Preparación y reserva terrestre', fields: [
       f('roadCarrier', 'Transportista SRM', 'catalog'), f('roadRouteConfirmed', 'Ruta, direcciones y conexiones verificadas', 'flag'), f('cargoReadyDate', 'Fecha de carga lista', 'date'), f('roadReservationReference', 'Referencia de reserva'),
       f('roadReservationConfirmedDate', 'Fecha de confirmación', 'date'), f('roadCapacityConfirmed', 'Capacidad confirmada por el proveedor', 'flag'),
@@ -77,16 +82,21 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('estimatedLoadingDate', 'Fecha estimada de cargue', 'date'), f('actualLoadingDate', 'Fecha real de cargue', 'date'),
     ] },
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking')] },
-    { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('cartaPorteReference', 'Referencia carta porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
+    { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de conocimiento terrestre'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
   ]
   if (mode === 'LTL') return [
+    { title: 'Conductor, equipo y aduanas previstas', fields: [
+      f('driver', 'Conductor'), f('passport', 'Pasaporte'), f('driverLicense', 'Licencia'), f('driverNationality', 'Nacionalidad'),
+      f('tractorPlate', 'Placa del cabezal'), f('trailerPlate', 'Placa del furgón'),
+      f('exitCustoms', 'Aduana prevista de salida'), f('entryCustoms', 'Aduana prevista de ingreso'), f('carrierCode', 'Código de transportista'),
+    ] },
     { title: 'Preparación y reserva terrestre', fields: [
       f('roadCarrier', 'Transportista SRM', 'catalog'), f('roadRouteConfirmed', 'Ruta, direcciones y conexiones verificadas', 'flag'),
       f('roadItinerary', 'Ruta terrestre y conexiones'), f('cargoReadyDate', 'Fecha de carga lista', 'date'),
       f('roadReservationReference', 'Referencia de reserva'), f('roadReservationConfirmedDate', 'Fecha de confirmación de reserva', 'date'),
       f('roadCapacityConfirmed', 'Capacidad confirmada por el proveedor', 'flag'),
     ] },
-    { title: 'Recolección LTL', fields: [f('plannedPickupDate', 'Fecha programada de recolección', 'date'), f('actualPickupDate', 'Fecha real de recolección', 'date')] },
+    { title: 'Recolección LTL', fields: [f('plannedPickupDate', 'Fecha programada de recolección', 'date'), f('actualPickupDate', 'Fecha real de recolección', 'date'), f('actualLoadingDate', 'Fecha real de cargue', 'date')] },
     { title: 'Coordinación de bodega', fields: [
       f('whs', 'WHS operativo', 'catalog'), f('estimatedWarehouseEntryDate', 'Fecha tentativa de ingreso WHS', 'date'),
       f('warehouseEntryDate', 'Fecha real de ingreso WHS', 'date'), f('warehouseEntryNumber', 'Número de ingreso WHS'),
@@ -103,7 +113,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
       f('consolidationCutoffDate', 'Fecha de cierre de consolidado', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
     ] },
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking (opcional)'), f('roadBorderNotes', 'Incidencias de gestión fronteriza (opcional)')] },
-    { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('cartaPorteReference', 'Referencia carta de porte (si aplica)'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
+    { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
   ]
   if (mode === 'LCL') return [
     { title: 'Preparación LCL', fields: [f('cargoReadyDate', 'Fecha de carga lista', 'date')] },
@@ -221,7 +231,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId', dangerousGoods: 'isImo' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadDocumentsSentDate','roadExportConfirmedDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted','airPickupProvider','airCargoReceivedDate','proNumber','pickupReference','estimatedLocalDeliveryDate','actualLocalDeliveryDate','localDeliveryReceiptReference','pickupTrackingUpdatedDate','localPickupCarrier']
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadDocumentsSentDate','roadExportConfirmedDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted','airPickupProvider','airCargoReceivedDate','proNumber','pickupReference','estimatedLocalDeliveryDate','actualLocalDeliveryDate','localDeliveryReceiptReference','pickupTrackingUpdatedDate','localPickupCarrier','driver','passport','driverLicense','driverNationality','tractorPlate','trailerPlate','exitCustoms','entryCustoms','carrierCode']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','roadCarrierReference','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','sharedItineraryId','sharedScheduleAppliedId','sharedScheduleAppliedVersion','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
