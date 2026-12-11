@@ -1,3 +1,6 @@
+## [3.40.0] - 2026-12-11
+- MINOR: Transit tracking editor, historical events, conditional status and arrival by transport, and explicit checklist-gated handoff; versioned realtime-safe mutations.
+
 ## [3.39.1] - 2026-12-10
 - Add DH tracking editor, conditional statuses and event types, persisted history, direct arrival confirmation and explicit destination handoff. Protect drafts against concurrent versions.
 - Surface Transit stage and leg status, authorized itinerary preparation and mode-specific arrival confirmation using shared DH controls.
