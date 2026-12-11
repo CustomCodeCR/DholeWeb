@@ -437,6 +437,7 @@ export interface RoadOcrResult {
 export interface RoadDocumentDraftSnapshot {
   caseId: string; caseVersion: number; draftVersion: number; canEdit: boolean; gcf: string; cpNumber: string
   draft: RoadDocumentDraftPayload
+  inheritedFields?: Record<string, { value: string; source: string }>
   documents: { commercialInvoiceVerified: boolean; packingListVerified: boolean; loadingOrderVerified: boolean; complete: boolean }
   totalPackages: number; totalGrossWeightKg: number; totalFreightAndInsurance: number; inputBlockers: string[]; issuanceEnabled: boolean
 }

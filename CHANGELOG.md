@@ -1,3 +1,7 @@
+## [3.38.2] - 2026-12-10
+
+- PATCH: show inherited case, CRM, SRM and equipment data as a compact read-only summary; only print-specific fields remain editable. Protect source-owned values from OCR or draft overrides. Show existing cargo totals for reconciliation.
+
 ## [3.38.1] - 2026-12-10
 
 - PATCH: distinguish road document permission, availability and server errors; show a clear read-only explanation while retaining the case Documentation tab and existing DH components.
