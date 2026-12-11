@@ -1,3 +1,7 @@
+## [3.43.3] - 2026-12-11 (staging candidate)
+
+- PATCH: coordinate Operations 0.84.2 authorized historical Transit read after actual arrival/handoff. Existing DH tabs and tracking card use the server permissions; no new component or UI style. CI and authenticated staging pending.
+
 ## [3.43.2] - 2026-12-11 (staging candidate)
 
 - Restore independent Transit tab for direct road and air, using existing Origin assignment and scopes, not a second team or stage. Read-only before actual departure; existing tracking commands afterward. Maritime ownership unchanged.
