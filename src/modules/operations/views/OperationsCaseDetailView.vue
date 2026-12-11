@@ -2160,12 +2160,13 @@ const manifestPreparation = ref<RoadManifestPreparation | null>(null)
 const manifestLoading = ref(false)
 const manifestError = ref('')
 let manifestGeneration = 0
+const manifestPreviewBusy = ref<string | null>(null)
 const manifestColumns: DhTableColumn<RoadManifestPreparationRow>[] = [
   { key: 'number', label: 'GCF' }, { key: 'level', label: 'Tipo' },
   { key: 'country', label: 'País' }, { key: 'cargoCount', label: 'Cargas' },
   { key: 'packages', label: 'Bultos' }, { key: 'grossWeightKg', label: 'Peso bruto (kg)' },
 ]
-const caseManifestRows = computed(() => (manifestPreparation.value?.manifests ?? []).filter(row =>
+const caseManifestRows = computed(() => (manifestPreparation.value?.previewManifests ?? manifestPreparation.value?.manifests ?? []).filter(row =>
   row.level === 'Master' || (row.level === 'Country' && row.country === record.value?.destinationCountryCode) ||
   (row.level === 'Cargo' && row.number === roadDocumentSnapshot.value?.gcf)))
 const manifestBlockerLabels: Record<string, string> = {
@@ -2177,7 +2178,7 @@ const manifestBlockerLabels: Record<string, string> = {
 }
 function clearManifestPreparation() {
   ++manifestGeneration
-  manifestPreparation.value = null; manifestLoading.value = false; manifestError.value = ''
+  manifestPreparation.value = null; manifestLoading.value = false; manifestError.value = ''; manifestPreviewBusy.value = null
 }
 async function loadManifestPreparation() {
   clearManifestPreparation()
@@ -2193,6 +2194,37 @@ async function loadManifestPreparation() {
   } catch {
     if (current()) manifestError.value = 'No se pudo consultar la preparación completa. Se requiere acceso documental a todas las cargas del consolidado.'
   } finally { if (current()) manifestLoading.value = false }
+}
+async function downloadGroupedManifest(row: RoadManifestPreparationRow) {
+  const snapshot = manifestPreparation.value
+  if (!snapshot?.snapshotToken || snapshot.previewBlockers?.length || manifestLoading.value || manifestPreviewBusy.value ||
+      !caseManifestRows.value.some(r => r.number === row.number)) return
+  const id = roadManifestScheduleId.value, actor = auth.userId, requestedCase = caseId.value, generation = manifestGeneration
+  const current = () => generation === manifestGeneration && roadManifestScheduleId.value === id &&
+    caseId.value === requestedCase && auth.userId === actor && manifestPreparation.value === snapshot
+  manifestPreviewBusy.value = row.number
+  manifestError.value = ''
+  try {
+    const blob = await consolidationItineraryApi.downloadRoadManifestPreview(id, row.number, snapshot.snapshotToken)
+    if (!current()) return
+    if (!blob.size || !blob.type.startsWith('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      throw new Error('El servidor no devolvió un documento Word válido.')
+    const url = URL.createObjectURL(blob)
+    try {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'BORRADOR-manifiesto-' + row.number.replace(/[^a-zA-Z0-9-]/g, '_') + '.docx'
+      document.body.appendChild(link)
+      try { link.click() } finally { link.remove() }
+    } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
+  } catch (error) {
+    if (current()) {
+      const message = error instanceof Error ? error.message : ''
+      manifestError.value = message.includes('HTTP 409') ? 'El consolidado cambió o no cabe en la plantilla. Actualiza y revisa.' :
+        message.includes('HTTP 503') ? 'La plantilla original del manifiesto no está habilitada en el servidor.' :
+        'No se pudo descargar el manifiesto. ' + message
+    }
+  } finally { if (current()) manifestPreviewBusy.value = null }
 }
 watch([roadManifestScheduleId, caseId, () => auth.userId, () => record.value?.version, protectedDocuments], () => { void loadManifestPreparation() })
 useOperationsDashboardRealtime(() => { if (roadManifestScheduleId.value) void loadManifestPreparation() })
@@ -4304,12 +4336,18 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ cargo.blockers.map(b => manifestBlockerLabels[b] || b).join(' · ') }}</p>
               </div>
             </div>
-            <DhDataTable v-else :columns="manifestColumns" :rows="caseManifestRows" empty-text="No hay manifiestos preparados.">
+            <DhDataTable v-if="caseManifestRows.length" :columns="manifestColumns" :rows="caseManifestRows" empty-text="No hay manifiestos preparados.">
+              <template #cell-number="{ row }">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>{{ row.number }}</span>
+                  <DhButton size="sm" variant="secondary" label="Word" :icon="FileText" :loading="manifestPreviewBusy === row.number" :disabled="!manifestPreparation.snapshotToken || !!manifestPreparation.previewBlockers?.length || manifestLoading || manifestPreviewBusy !== null" @click="downloadGroupedManifest(row)" />
+                </div>
+              </template>
               <template #cell-level="{ row }">{{ row.level === 'Master' ? 'Master' : row.level === 'Country' ? 'Master por país' : 'Hijo por carga' }}</template>
               <template #cell-country="{ row }">{{ row.country ? countryLabel(row.country, '') : 'Todos los países' }}</template>
               <template #cell-grossWeightKg="{ row }">{{ row.grossWeightKg.toFixed(3) }}</template>
             </DhDataTable>
-            <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Emisión deshabilitada hasta validar el formato de los DOCX originales.</p>
+            <p v-if="!manifestPreparation.issuanceEnabled" class="mt-3 text-xs text-[var(--dh-text-muted)]">Descarga de borradores según jerarquía GCF y acceso completo. Emisión oficial deshabilitada hasta validar las plantillas originales.</p>
           </template>
         </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2' : originBento ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
