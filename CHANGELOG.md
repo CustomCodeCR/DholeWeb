@@ -1,3 +1,7 @@
+## [3.40.1] - 2026-12-11 (draft candidate; not for merge)
+
+- PATCH: authenticated Word/PDF preview actions for own carta porte, individual manifest, master and country hierarchy; require saved versions or a complete authorized consolidation snapshot and prevent stale downloads. Protected template provisioning, visual review, latest CI and staging still pending.
+
 ## [3.40.0] - 2026-12-11
 - MINOR: Transit tracking editor, historical events, conditional status and arrival by transport, and explicit checklist-gated handoff; versioned realtime-safe mutations.
 

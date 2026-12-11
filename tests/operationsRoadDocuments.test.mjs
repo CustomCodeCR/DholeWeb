@@ -51,3 +51,26 @@ test('itinerary reads complete server manifest projection rather than visible pa
   assert.match(detail, /result.versionId === source.versionId/)
   assert.doesNotMatch(itinerary, /Analizar documentos \(OCR\)/)
 })
+
+test('road Word preview uses authorized binary download and saved versions', () => {
+  assert.ok(api.includes('fetchProtectedBlob'))
+  assert.ok(api.includes('/road-document-preview/'))
+  assert.ok(detail.includes('snapshot.caseVersion, snapshot.draftVersion'))
+  assert.ok(detail.includes('roadDocumentDirty.value || roadDocumentStale.value'))
+  assert.ok(detail.includes('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+  assert.ok(detail.includes('Carta porte · Word'))
+  assert.ok(detail.includes('Manifiesto por carga · Word'))
+  assert.ok(detail.includes('URL.revokeObjectURL(url)'))
+})
+
+test('grouped preview uses complete authorized snapshot and actual DOCX/PDF responses', () => {
+  assert.ok(itineraryApi.includes('downloadRoadManifestPreview'))
+  assert.ok(itineraryApi.includes('previewNumber: number, snapshotToken, format'))
+  assert.ok(detail.includes('snapshot.previewBlockers?.length'))
+  assert.ok(detail.includes('caseManifestRows.value.some'))
+  assert.ok(detail.includes('manifestPreparation.value === snapshot'))
+  assert.ok(detail.includes('downloadGroupedManifest(row, \'pdf\')'))
+  assert.ok(detail.includes('Carta porte · PDF'))
+  assert.ok(detail.includes('Manifiesto por carga · PDF'))
+  assert.ok(detail.includes("format === 'pdf' ? 'application/pdf'"))
+})
