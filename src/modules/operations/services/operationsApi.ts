@@ -140,6 +140,7 @@ export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDIN
 export interface OperationsCaseTabsV2 {
   caseId: string
   contractVersion: 2
+  transitOwnerDepartment?: 'COORDINACION_ORIGEN' | 'TRANSITO'
   tabs: Array<{ code: OperationsTabCodeV2; accessLevel: OperationsTabLevel }>
   destinationStages?: Array<{ stageId: string; countryCode: string; stageStatus: string }>
 }
