@@ -1487,6 +1487,8 @@ const currentResponsibility = computed(() => {
   const primary = active.filter(stage => stage.departmentCode !== 'DOCUMENTACION')
   const candidates = primary.length ? primary : active
   // A transferred case can wait in Transit pool without an assigned operator. Documentation is transversal.
+  const queuedOrigin = stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'PENDING')
+  if (!primary.length && queuedOrigin && stages.some(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'SKIPPED')) return queuedOrigin
   const queuedTransit = stages.find(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'PENDING')
   if (!primary.length && queuedTransit && stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'COMPLETED')) return queuedTransit
   return candidates.find(stage => stage.departmentCode === 'APERTURAS') || candidates.find(stage => stage.status === 'IN_PROGRESS') || candidates.find(stage => stage.status === 'READY') || candidates[0] || stages.find(stage => !['COMPLETED','SKIPPED','WAITING_ARRIVAL'].includes(stage.status))
@@ -1594,6 +1596,7 @@ const transitReviewBusy = ref(false)
 const transitReviewError = ref('')
 const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
   transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
+const directOriginTracking = computed(() => transitTrackingCurrent.value?.ownerDepartment === 'COORDINACION_ORIGEN' && !!transitTrackingCurrent.value?.departureAt)
 const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
 function openTransitReview() {
@@ -1636,12 +1639,13 @@ const transitStateLabel = (code?: string) => transitStatusOptions.value.find(x =
 const transitEventLabel = (code: string) => transitEventOptions.value.find(x => x.value === code)?.label || code
 const localTransitDate = (value?: string | null) => {
   if (!value) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value + 'T00:00'
   const d = new Date(value)
   if (!Number.isFinite(d.getTime())) return ''
   return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16)
 }
 const transitIso = (value: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null
-const transitForm = ref<{expectedCaseVersion:number; requestId:string; status:string; location:string; occurred:string; next:string; kind:string; detail:string; reference:string; eta:string} | null>(null)
+const transitForm = ref<{expectedCaseVersion:number; requestId:string; status:string; location:string; occurred:string; next:string; kind:string; detail:string; reference:string; eta:string; initialEta:string} | null>(null)
 const transitArrivalForm = ref<{expectedCaseVersion:number; actualAt:string; evidence:string} | null>(null)
 const transitHandoffForm = ref<{expectedCaseVersion:number} | null>(null)
 const transitBusy = ref(false)
@@ -1653,8 +1657,9 @@ function openTransitForm() {
   if (!current?.canEdit || transitBusy.value || transitFormOpen.value) return
   const previous = transitLatest.value
   transitFormError.value = ''
+  const initialEta = current.hasLegs ? '' : localTransitDate(current.legacyEta || openingField('eta', openingData.value))
   transitForm.value = {expectedCaseVersion:current.caseVersion,requestId:crypto.randomUUID(),status:previous?.status || 'IN_TRANSIT',
-    location:previous?.location || '',occurred:localTransitDate(new Date().toISOString()),next:localTransitDate(previous?.nextUpdateAt && Date.parse(previous.nextUpdateAt) >= Date.now() ? previous.nextUpdateAt : null),kind:'TRACKING',detail:'',reference:'',eta:localTransitDate(current.legacyEta)}
+    location:previous?.location || '',occurred:localTransitDate(new Date().toISOString()),next:localTransitDate(previous?.nextUpdateAt && Date.parse(previous.nextUpdateAt) >= Date.now() ? previous.nextUpdateAt : null),kind:'TRACKING',detail:'',reference:'',eta:initialEta,initialEta}
 }
 function openTransitArrival() {
   const current = transitTrackingCurrent.value
@@ -1679,9 +1684,9 @@ const transitPayload = computed<TransitTrackingInput | null>(() => {
       (!transitRoutineUpdate.value && (!form.location.trim() || !form.detail.trim())) || form.location.length > 250 ||
       form.detail.length > 4000 || form.reference.length > 250 ||
       !transitStatusOptions.value.some(x=>x.value===form.status) || !transitEventOptions.value.some(x=>x.value===form.kind)) return null
-  const occurredAt = transitIso(form.occurred), nextUpdateAt = transitIso(form.next), legacyEta = current.hasLegs ? null : transitIso(form.eta)
+  const occurredAt = transitIso(form.occurred), nextUpdateAt = transitIso(form.next), legacyEta = current.hasLegs || form.eta === form.initialEta ? null : transitIso(form.eta)
   if (!occurredAt || Date.parse(occurredAt)>Date.now() || (form.next && (!nextUpdateAt || Date.parse(nextUpdateAt)<Date.parse(occurredAt))) ||
-    (!current.hasLegs && form.eta && (!legacyEta || (current.departureAt && Date.parse(legacyEta)<Date.parse(current.departureAt))))) return null
+    (!current.hasLegs && form.eta !== form.initialEta && form.eta && (!legacyEta || (current.departureAt && Date.parse(legacyEta)<Date.parse(current.departureAt))))) return null
   return {requestId:form.requestId,expectedCaseVersion:form.expectedCaseVersion,status:form.status,location:form.location.trim(),occurredAt,
     nextUpdateAt,kind:form.kind,detail:form.detail.trim(),reference:form.reference.trim() || null,legacyEta}
 })
@@ -2707,7 +2712,7 @@ const authorizedDestinationStageIds = computed(() => new Set([
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
   code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
-const caseTabItems = computed(() => tabs.map(tab => ({
+const caseTabItems = computed(() => tabs.filter(tab => tab.code !== 'TRANSITO' || level(tab.code) !== 'NOT_APPLICABLE').map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -2830,7 +2835,8 @@ async function load(quiet = Boolean(record.value)) {
       .catch(() => { if (current === sequence) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }))
     if (!retain) { itinerary.value = null; destinationNavigation.value = null; transitTracking.value = null }
     transitTrackingError.value = ''
-    if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage')) optional.push(
+    if ((level('TRANSITO') === 'NOT_APPLICABLE' && auth.hasScope('operations.origin.read')) ||
+      (level('TRANSITO') !== 'NOT_APPLICABLE' && (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage')))) optional.push(
       operationsApi.caseTransitTracking(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) transitTracking.value = x })
         .catch(() => { if (current === sequence) { transitTracking.value = null; transitTrackingError.value = 'No se pudo consultar el seguimiento de Tránsito.' } }))
@@ -4584,7 +4590,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO'" title="Estado operativo de Tránsito" padding="sm" class="min-w-0 order-[-1] 2xl:col-span-2">
+          <DhCard v-if="selectedTab === 'TRANSITO' || (selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking)" data-operations-tracking-card :title="selectedTab === 'TRANSITO' ? 'Estado operativo de Tránsito' : transitTrackingCurrent?.transport === 'AIR' ? 'Seguimiento de vuelo · Origen' : 'Seguimiento terrestre · equipo responsable'" padding="sm" class="min-w-0 order-[-1] 2xl:col-span-2">
             <template v-if="transitTrackingCurrent?.canEdit && !transitFormOpen" #actions>
               <DhButton :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || transitBusy" @click="openTransitForm" />
             </template>
@@ -4597,17 +4603,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">Tramo {{ leg.sequence }}</p>
                 <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'primary'">{{ leg.actualArrivalAtUtc ? (leg.transportCode === 'AIR' ? 'Aterrizaje confirmado' : leg.transportCode === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : leg.actualDepartureAtUtc ? 'En tránsito' : 'Pendiente de salida real' }}</DhBadge>
               </div>
-              <DhBadge variant="neutral">{{ level('TRANSITO') === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge>
+              <DhBadge variant="neutral">{{ transitTrackingCurrent?.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge>
             </div>
             <template v-if="transitTrackingCurrent">
               <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div><p class="text-xs text-[var(--dh-text-muted)]">Estado específico de Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? (transitTrackingCurrent.transport === 'AIR' ? 'Aterrizaje confirmado' : transitTrackingCurrent.transport === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Estado del transporte' : 'Estado específico de Tránsito' }}</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? (transitTrackingCurrent.transport === 'AIR' ? 'Aterrizaje confirmado' : transitTrackingCurrent.transport === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatest?.location || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Último seguimiento</p><p class="font-semibold">{{ dateLabel(transitLatest?.occurredAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Salida real · Origen</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.departureAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
-                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">ETA revisada · Tránsito</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : openingField('eta', openingData) || 'Por confirmar' }}</p></div>
+                <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'ETA revisada · equipo responsable' : 'ETA revisada · Tránsito' }}</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : openingField('eta', openingData) || 'Por confirmar' }}</p></div>
                 <div v-if="transitTrackingCurrent.departureAt && transitTrackingCurrent.arrivalAt"><p class="text-xs text-[var(--dh-text-muted)]">Tiempo de tránsito real</p><p class="font-semibold">{{ new Intl.NumberFormat('es-CR',{maximumFractionDigits:2}).format((Date.parse(transitTrackingCurrent.arrivalAt)-Date.parse(transitTrackingCurrent.departureAt))/86400000) }} días</p></div>
               </div>
               <div v-if="!transitFormOpen" class="mt-3 flex flex-wrap gap-2">
@@ -4620,7 +4626,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
 
             <div v-if="transitFormOpen" data-transit-inline-editor class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <template v-if="transitForm">
-                <p class="text-sm font-semibold">Editar datos de Tránsito</p>
+                <p class="text-sm font-semibold">{{ directOriginTracking ? 'Actualizar ETA y estado del transporte' : 'Editar datos de Tránsito' }}</p>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
                   <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" :disabled="transitBusy || transitFormStale" />
