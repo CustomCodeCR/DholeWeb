@@ -1,4 +1,4 @@
-import { fetchClient } from '@/core/api/fetchConfig'
+import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
 export interface OperationsMember {
@@ -458,6 +458,8 @@ export interface RoadDocumentDraftSnapshot {
   totalPackages: number; totalGrossWeightKg: number; totalFreightAndInsurance: number; inputBlockers: string[]; issuanceEnabled: boolean
 }
 export const operationsApi = {
+  downloadRoadPreview: (id: string, kind: 'carta-porte' | 'manifest-cargo', caseVersion: number, draftVersion: number, format: 'docx' | 'pdf' = 'docx') =>
+    fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`),
   analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),
   roadDocumentReference: (id: string) => request<{ caseId: string; caseVersion: number; draftVersion: number; gcf: string; cpNumber: string | null; state: 'NOT_PREPARED' | 'DRAFT_ONLY' }>(`/api/operations/cases/${id}/road-document-reference`),
   roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
