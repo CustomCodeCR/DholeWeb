@@ -4618,7 +4618,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
+          <DhCard v-if="selectedTab === 'TRANSITO' && (!directOriginTracking || itineraryCurrent?.transit.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
@@ -4743,7 +4743,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="recipient in item.recipients" :key="recipient.id" class="flex flex-wrap items-center gap-2 py-1"><span class="break-all text-xs">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">{{ recipient.date ? dateLabel(recipient.date) : 'Envío no confirmado' }}</span></div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && transitTrackingCurrent && (!transitTrackingCurrent.hasLegs || transitTrackingCurrent.arrivalAt || transitTrackingCurrent.canConfirmArrival || transitTrackingCurrent.canHandoff || transitArrivalForm || transitHandoffForm)" data-transit-arrival-card :title="transitTrackingCurrent.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[94] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente a Destino cuando corresponda." padding="sm">
+          <DhCard v-if="selectedTab === 'TRANSITO' && (transitArrivalForm || transitHandoffForm || (transitTrackingCurrent && (!transitTrackingCurrent.hasLegs || transitTrackingCurrent.arrivalAt || transitTrackingCurrent.canConfirmArrival || transitTrackingCurrent.canHandoff)))" data-transit-arrival-card :title="transitTrackingCurrent?.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent?.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[94] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente a Destino cuando corresponda." padding="sm">
+            <template v-if="transitTrackingCurrent">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
                 <div v-if="transitTrackingCurrent.departureAt && transitTrackingCurrent.arrivalAt"><p class="text-xs text-[var(--dh-text-muted)]">Tiempo de tránsito real</p><p class="font-semibold">{{ new Intl.NumberFormat('es-CR',{maximumFractionDigits:2}).format((Date.parse(transitTrackingCurrent.arrivalAt)-Date.parse(transitTrackingCurrent.departureAt))/86400000) }} días</p></div>
@@ -4754,6 +4755,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
               <p v-if="transitTrackingCurrent.canHandoff && !stageCanAdvance(transitTrackingCurrent.stageId)" class="mt-2 text-sm text-[var(--dh-text-muted)]">Llegada registrada. Completa los requisitos pendientes para transferir a Destino.</p>
               <p v-if="transitTrackingCurrent.canEdit && !transitTrackingCurrent.hasLegs && !transitTrackingCurrent.canConfirmArrival && !transitTrackingCurrent.arrivalAt" class="mt-2 text-sm text-[var(--dh-text-muted)]">Para confirmar la llegada se necesita la salida real de Origen y una ruta directa verificada, o un itinerario por tramos.</p>
+            </template>
             <div v-if="transitArrivalForm || transitHandoffForm" data-transit-arrival-editor class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <template v-if="transitArrivalForm">
                 <p class="text-sm font-semibold">{{ transitArrivalLabel(transitTrackingCurrent?.transport) }}</p>
