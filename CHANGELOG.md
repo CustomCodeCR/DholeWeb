@@ -1,3 +1,7 @@
+## [3.43.5] - 2026-12-11 (staging candidate)
+
+- PATCH: align Transit and Destination with Origin DH Bento cards, inherited route/reference/equipment review, separate arrival/handoff, responsive sticky checklist and authorized destination profile groups. Preserve REST, realtime and backend capability guards. CI and authenticated staging pending.
+
 ## [3.43.4] - 2026-12-11 (staging candidate)
 
 - PATCH: order Transit DH cards by operational sequence: inherited origin review, itinerary, tracking, history and communications; align the tracking fields with departure, ETA, updates and arrival. Preserve permissions, existing DH components and realtime contracts. Add layout regression coverage. CI and staging pending.
