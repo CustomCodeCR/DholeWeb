@@ -23,6 +23,14 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','CRC-04','DELIVERY','DESTINATION_FTL_TER_12'] },
     { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','CRC-06','CRC-07','CRC-08','DES-12'] },
   ],
+  COSTA_RICA: [
+    { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-01','DES-02','DES-03'] },
+    { key: 'warehouse', title: 'Almacén y desconsolidación', codes: ['CRC-01','CRC-02'] },
+    { key: 'customs', title: 'Aduanas y liberaciones', codes: ['DES-05','DES-06','CRC-03'] },
+    { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','CRC-04','DELIVERY','DESTINATION_FTL_TER_12'] },
+    { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09','CRC-05'] },
+    { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','CRC-06','CRC-07','DES-12'] },
+  ],
   DOCUMENTACION: [
     { key: 'drafts', title: 'Confección y revisión de documentos', codes: ['DOC_2027_SEA_DRAFT','DOC_2027_AIR_DRAFT','DOC_2027_ROAD_DRAFT','DOC_2027_DRAFT_REVIEW','DOC_2027_SEA_ORIGINAL','DOC_2027_AIR_ORIGINAL','DOC_2027_ROAD_ORIGINAL'] },
     { key: 'release', title: 'Liberación y trazabilidad', codes: ['DOC_2027_SEA_RELEASE','DOC_2027_RELEASE','DOC_2027_TRACEABILITY'] },
@@ -30,7 +38,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   ],
 }
 export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
-  const phaseDepartment = department === 'COSTA_RICA' || department === 'PANAMA' || department.startsWith('DESTINO_') ? 'DESTINO' : department
+  const phaseDepartment = department === 'PANAMA' || department.startsWith('DESTINO_') ? 'DESTINO' : department
   const definitions = [...(phases[phaseDepartment] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
   const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
   for (const row of rows) {
