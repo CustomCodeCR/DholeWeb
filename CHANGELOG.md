@@ -1,3 +1,7 @@
+## [3.48.0] - 2026-12-12
+
+- Version synchronization for Analytics internal warehouse ingestion candidate; no UI changes.
+
 ## [3.47.0] - 2026-12-11 (staging candidate)
 
 - Analytics Studio: duplicate private dashboards and widgets with new identities and independent definitions, existing create/edit scopes, workspace limits and DH components. Query results are never copied.
