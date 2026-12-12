@@ -43,3 +43,19 @@ test('typed filters only offer compatible operators',()=>{
  assert.equal(filterNeedsValue('isNull'),false)
  assert.equal(filterNeedsValue(null),true)
 })
+
+import { duplicateDashboard, duplicateWidget } from '../src/modules/analytics/model/dashboardModel.ts'
+test('duplicate dashboard and widget definitions have independent IDs and filters',()=>{
+ let n=0;const id=()=>String(++n)
+ const widget={id:'old-w',metric:'studio',kind:'kpi' as const,group:'none' as const,size:'small' as const,title:null,query:{...initialQuery('pricing.quotes'),filters:[{field:'status',value:'Sent'}]}}
+ const original={id:'old-d',name:'X'.repeat(120),from:'2026-12-01',to:'2026-12-31',widgets:[widget]}
+ const copy=duplicateDashboard(original,id,'(copia)')
+ assert.notEqual(copy.id,original.id)
+ assert.notEqual(copy.widgets[0]?.id,widget.id)
+ assert.equal(copy.name.length,120)
+ assert.ok(copy.name.endsWith('(copia)'))
+ assert.equal(copy.from,original.from)
+ copy.widgets[0]!.query!.filters![0]!.value='AcceptedByClient'
+ assert.equal(widget.query.filters[0]!.value,'Sent')
+ assert.notEqual(duplicateWidget(widget,id).id,copy.widgets[0]?.id)
+})

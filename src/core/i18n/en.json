@@ -2337,6 +2337,9 @@
     "drawerNoNotes": "No remarks"
   },
   "analyticsBuilder": {
+    "copyDashboard": "Duplicate dashboard",
+    "copyWidget": "Duplicate widget",
+    "copySuffix": "(copy)",
     "title": "My dashboards",
     "subtitle": "Build your own indicators with authorized live data.",
     "newDashboard": "New dashboard",

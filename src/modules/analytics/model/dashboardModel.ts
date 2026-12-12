@@ -124,3 +124,12 @@ export function filterOptions(metric:string,group:WidgetGroup,price:PricingRow[]
   const rows:AnalyticRow[]=metric.startsWith('pricing.requests.')?report?.requests??[]:metric.startsWith('pricing.pending.')?report?.pendingSellerRates??[]:pricingBase(price,metric)
   return [...new Set(rows.filter(r=>inRange(r,metric,from,to)).map(r=>dimension(r,metric,group)))].sort((a,b)=>a.localeCompare(b))
 }
+
+/** Copy definitions only; never copy a query result, permissions or workspace revision. */
+export function duplicateWidget(widget:Widget,newId:()=>string):Widget {
+  return {...JSON.parse(JSON.stringify(widget)) as Widget,id:newId()}
+}
+export function duplicateDashboard(dashboard:Dashboard,newId:()=>string,suffix:string):Dashboard {
+  const tail=(' '+suffix).slice(0,119)
+  return {...dashboard,id:newId(),name:dashboard.name.slice(0,120-tail.length)+tail,widgets:dashboard.widgets.map(w=>duplicateWidget(w,newId))}
+}
