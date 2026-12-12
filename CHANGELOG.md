@@ -1,7 +1,7 @@
-## [3.48.0] - 2026-12-12 (incomplete candidate)
+## [3.48.0] - 2026-12-12 (staging candidate)
 
 - Organize Panama destination using shared DH Bento cards and the existing sticky checklist rail. Display a separate authorized connection section and warn that local transfer is not final delivery. Order PAN rules by workflow.
-- Draft only: missing specific TI, DMC, Zona Libre, transfer and operational settlement contracts; CI and authenticated staging pending. Do not merge.
+- Add specific Zona Libre, TI, DMC, traspasos, operational settlement and export Bento phases, typed selectors and existing DhMultiSelect reference controls, shared protected documents and country-scoped applicability. CI and authenticated staging pending.
 
 ## [3.47.0] - 2026-12-11 (staging candidate)
 
