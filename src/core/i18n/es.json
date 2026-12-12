@@ -2338,6 +2338,9 @@
     "drawerNoNotes": "Sin observaciones"
   },
   "analyticsBuilder": {
+    "copyDashboard": "Duplicar dashboard",
+    "copyWidget": "Duplicar widget",
+    "copySuffix": "(copia)",
     "title": "Mis dashboards",
     "subtitle": "Crea tus propios indicadores con datos reales autorizados.",
     "newDashboard": "Nuevo dashboard",

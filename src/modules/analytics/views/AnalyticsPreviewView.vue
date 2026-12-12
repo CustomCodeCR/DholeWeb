@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Chart from 'chart.js/auto'
-import { BarChart3, Plus, Save, RefreshCw, Trash2, ArrowUp, ArrowDown, Database, LayoutDashboard } from 'lucide-vue-next'
+import { BarChart3, Plus, Save, RefreshCw, Trash2, ArrowUp, ArrowDown, Database, LayoutDashboard, Copy } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
 import { DhButton, DhInput, DhSelect, DhMultiSelect, DhEmptyState } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
@@ -10,7 +10,7 @@ import { DhPageHeader, DhBlockPicker, DhSortable, DhModal, type DhBlockPickerIte
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { createUuid } from '@/core/utils/id'
-import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
+import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, duplicateWidget, duplicateDashboard, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery } from '../services/analyticsApi'
 import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, filterOperators, filterNeedsValue, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
 const {t,locale}=useI18n()
@@ -75,6 +75,18 @@ function createDashboard(){
   if(!canCreate.value||workspace.value.document.dashboards.length>=30)return
   const d:Dashboard={id:createUuid(),name:t('analyticsBuilder.newName')+' '+(workspace.value.document.dashboards.length+1),from:null,to:null,widgets:[]}
   workspace.value.document.dashboards.push(d);activeId.value=d.id;editing.value=true;changed()
+}
+function copyDashboard(){
+  if(!canCreate.value||!dashboard.value||workspace.value.document.dashboards.length>=30)return
+  const copy=duplicateDashboard(dashboard.value,createUuid,t('analyticsBuilder.copySuffix'))
+  workspace.value.document.dashboards.push(copy);activeId.value=copy.id;editing.value=canEdit.value;changed()
+}
+function copyWidget(id:string){
+  if(!canEdit.value||!editing.value||!dashboard.value||dashboard.value.widgets.length>=40)return
+  const index=dashboard.value.widgets.findIndex(w=>w.id===id)
+  const original=dashboard.value.widgets[index];if(!original)return
+  const copy=duplicateWidget(original,createUuid);dashboard.value.widgets.splice(index+1,0,copy);inspectorId.value=copy.id;changed()
+  if(copy.query)void queryStudio(copy);else void refreshData()
 }
 function deleteDashboard(){
   if(!canDelete.value||!pendingDeleteId.value||pendingDeleteId.value!==activeId.value)return
@@ -224,6 +236,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
           </div>
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p class="text-xs text-[var(--dh-text-muted)]">{{ invalid?t('analyticsBuilder.invalid'):t('analyticsBuilder.dateHint') }} · {{ dirty?t('analyticsBuilder.unsaved'):t('analyticsBuilder.saved') }}</p>
+            <DhButton v-if="canCreate" :label="t('analyticsBuilder.copyDashboard')" :icon="Copy" variant="secondary" size="sm" :disabled="workspace.document.dashboards.length>=30" @click="copyDashboard"/>
             <DhButton v-if="canDelete" :label="t('analyticsBuilder.delete')" :icon="Trash2" variant="danger" size="sm" @click="pendingDeleteId=activeId"/>
           </div>
         </DhCard>
@@ -242,6 +255,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
                       <DhButton :label="t('analyticsBuilder.configure')" size="sm" variant="ghost" @click="inspectorId=inspectorId===item.id?null:String(item.id)"/>
                       <DhButton :icon="ArrowUp" size="sm" variant="ghost" :disabled="index===0" :aria-label="t('analyticsBuilder.up')" @click="move(index,-1)"/>
                       <DhButton :icon="ArrowDown" size="sm" variant="ghost" :disabled="index===visibleWidgets.length-1" :aria-label="t('analyticsBuilder.down')" @click="move(index,1)"/>
+                      <DhButton :icon="Copy" size="sm" variant="ghost" :disabled="(dashboard?.widgets.length??0)>=40" :aria-label="t('analyticsBuilder.copyWidget')" @click="copyWidget(String(item.id))"/>
                       <DhButton :icon="Trash2" size="sm" variant="ghost" :aria-label="t('analyticsBuilder.remove')" @click="removeWidget(String(item.id))"/>
                     </div>
                   </template>

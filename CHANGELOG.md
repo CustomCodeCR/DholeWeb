@@ -1,3 +1,7 @@
+## [3.47.0] - 2026-12-11 (staging candidate)
+
+- Analytics Studio: duplicate private dashboards and widgets with new identities and independent definitions, existing create/edit scopes, workspace limits and DH components. Query results are never copied.
+
 ## [3.46.0] - 2026-12-11 (staging candidate)
 
 - Analytics Studio: reuse DH selects for typed filters and new business-calendar dimensions. Hide current-only legacy Operations/CRM/SRM counts when a historical date range is active, directing users to Studio rather than showing misleading figures. Preserve source authorization and realtime refresh.
