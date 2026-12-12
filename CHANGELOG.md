@@ -1,3 +1,9 @@
+## [3.45.0] - 2026-12-11 (staging candidate)
+
+- Split Costa Rica destination into logical Bento process cards, typed fields and ordered sticky team checklist. CRC-01–07 use existing evidence-driven server gate.
+
+- CRC-08: local maritime and air export coordination, dates and recorded handoff independent of international arrival; receipt differences calculated against known shipment package counts.
+
 ## [3.44.0] - 2026-12-11 (staging candidate)
 
 - Organize Destination into common DH Bento cards and authorized country/service profile groups, with shared sticky checklist, partial saves, typed date and catalog fields, and inherited transit/document release information.

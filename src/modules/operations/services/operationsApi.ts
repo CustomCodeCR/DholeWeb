@@ -302,11 +302,11 @@ export interface DestinationCommonUnit {
 export interface DestinationDayStatus { days: number | null; expiry: string | null; remaining: number | null; alert: string }
 export interface DestinationCommonField { code: string; label: string; kind: string; phase: number }
 export interface DestinationCommonSection {
-  scope: { key: string; stageId: string; legId: string | null; country: string; kind: 'FINAL' | 'ENTRY_TRANSFER'; transport: string;
+  scope: { key: string; stageId: string; legId: string | null; country: string; kind: 'FINAL' | 'ENTRY_TRANSFER' | 'LOCAL_EXPORT'; transport: string;
     terminalId: string | null; terminalLabel: string | null; eta: string | null; arrival: string | null;
     noticeUnambiguous: boolean; warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
     equipment: boolean; explicitEquipmentAssociation: boolean; equipmentNumbers: string[]; quotedDays: number | null;
-    addresses: string[]; contactIds: string[] }
+    addresses: string[]; contactIds: string[]; expectedPackages?: number | null }
   stageVersion: number; stageStatus: string; canEdit: boolean; fields: DestinationCommonField[]
   progress: { fields: Record<string,string>; units: DestinationCommonUnit[]; savedAt: string; validated: boolean; labels?: Record<string,string> }
   checks: { code: string; title: string; complete: boolean }[]
