@@ -42,7 +42,7 @@ import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
-import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
+import { currentItinerary, destinationSections, destinationFieldGroups, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
@@ -319,7 +319,7 @@ const departmentChecklistGroups = computed(() => {
     const page = Math.min(departmentChecklistPages.value[group.key] ?? 1, Math.max(1, Math.ceil(visible.length / pageSize)))
     return { ...group, progress, plannedCount: group.rows.length - registered.length, visibleCount: visible.length, pageSize, page,
       pageRows: visible.slice((page - 1) * pageSize, page * pageSize),
-      open: departmentChecklistExpanded.value[group.key] ?? (filter !== 'ALL' || index < 2) }
+      open: departmentChecklistExpanded.value[group.key] ?? (selectedTab.value === 'DESTINO' || filter !== 'ALL' || index < 2) }
   }).filter(group => group.visibleCount > 0)
 })
 function setDepartmentChecklistOpen(key: string, event: Event) {
@@ -1735,6 +1735,39 @@ const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+const destinationDraft = ref<{ caseId: string; legId: string; caseVersion: number; legVersion: number; profileId: string; profileVersion: number; fields: Record<string,string> } | null>(null)
+const destinationDraftBusy = ref(false)
+const destinationDraftError = ref('')
+function editDestinationDraft(section: OperationsDestinationSection) {
+  const current = itineraryCurrent.value
+  if (!current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion || destinationDraftBusy.value) return
+  destinationDraft.value = {caseId: current.caseId, legId:section.legId, caseVersion:current.caseVersion, legVersion:section.legVersion,
+    profileId:section.profileId, profileVersion:section.profileVersion, fields:Object.fromEntries(section.fields.map(code => [code,section.draftFields?.[code] ?? '']))}
+  destinationDraftError.value = ''
+}
+const destinationDraftCurrent = computed(() => {
+  const draft = destinationDraft.value, current = itineraryCurrent.value
+  return !!draft && !!current?.workflowEnabled && current.caseId === draft.caseId && current.caseVersion === draft.caseVersion &&
+    current.destinations.some(section => section.legId === draft.legId && section.canComplete &&
+      section.legVersion === draft.legVersion && section.profileId === draft.profileId && section.profileVersion === draft.profileVersion)
+})
+async function saveDestinationDraft() {
+  const draft = destinationDraft.value, actor = auth.userId
+  if (!draft || !destinationDraftCurrent.value || destinationDraftBusy.value || Object.values(draft.fields).some(value=>value.length>2000)) return
+  destinationDraftBusy.value = true
+  destinationDraftError.value = ''
+  try {
+    await operationsApi.saveDestinationDraft(draft.caseId,draft.legId,{expectedCaseVersion:draft.caseVersion,expectedLegVersion:draft.legVersion,
+      profileId:draft.profileId,profileVersion:draft.profileVersion,fields:draft.fields})
+    if (caseId.value!==draft.caseId || auth.userId!==actor) return
+    destinationDraft.value = null
+    await load(true)
+    if (caseId.value===draft.caseId && auth.userId===actor) message.value = 'Avance de destino guardado sin cerrar la etapa.'
+  } catch {
+    if (caseId.value===draft.caseId && auth.userId===actor) destinationDraftError.value = 'No se pudo guardar el avance. Revisa la versión y el perfil autorizado.'
+  } finally { destinationDraftBusy.value = false }
+}
+watch([caseId, () => auth.userId], () => { destinationDraft.value = null; destinationDraftError.value = '' })
 type WorkflowAction = { kind: 'DEPARTURE' | 'ARRIVAL'; caseVersion: number; legId: string; legVersion: number; actualAt: string; evidence: string }
   | { kind: 'DESTINATION'; caseVersion: number; legId: string; legVersion: number; profileId: string; profileVersion: number; fields: Record<string, string>; fieldCodes: string[]; evidence: string }
   | { kind: 'DOCUMENTATION'; caseVersion: number; stageVersion: number; evidence: string }
@@ -1761,7 +1794,7 @@ function openDestination(section: OperationsDestinationSection) {
   const current = itineraryCurrent.value
   if (!current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion || !stageCanAdvance(section.stageId)) return
   workflowAction.value = { kind: 'DESTINATION', caseVersion: current.caseVersion, legId: section.legId, legVersion: section.legVersion,
-    profileId: section.profileId, profileVersion: section.profileVersion, fields: Object.fromEntries(section.fields.map(code => [code, ''])),
+    profileId: section.profileId, profileVersion: section.profileVersion, fields: Object.fromEntries(section.fields.map(code => [code, section.draftFields?.[code] ?? ''])),
     fieldCodes: [...section.fields], evidence: '' }
   workflowError.value = ''
 }
@@ -3956,20 +3989,48 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
-        <DhCard v-for="section in authorizedDestinations" :key="section.legId" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Sección del itinerario autorizada por país y etapa.">
-          <div class="space-y-3">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div><p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p><DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge></div><div><p class="text-xs text-[var(--dh-text-muted)]">Ubicación registrada</p><p class="break-words text-sm font-semibold">{{ section.locationLabel || 'Por confirmar' }}</p></div></div>
-            <template v-if="section.configurationState === 'APPROVED_METADATA'">
-              <DhBadge variant="neutral">Perfil de referencia · revisión {{ section.profileVersion }}</DhBadge>
-              <div v-if="section.fields.length" class="space-y-2"><p class="text-sm font-bold">Requisitos del perfil operativo</p><div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><p v-for="field in section.fields" :key="field" class="break-words text-sm text-[var(--dh-text-muted)]">{{ field }}</p></div></div>
-              <p v-if="section.destinationCompleted" class="text-sm font-semibold">Operación de destino registrada.</p>
-              <DhButton v-else-if="section.canComplete" label="Completar operación de destino" :disabled="workflowBusy || !stageCanAdvance(section.stageId)" @click="openDestination(section)" />
-              <p v-else class="text-xs text-[var(--dh-text-muted)]">La ejecución requiere arribo confirmado, asignación y perfil vigente.</p>
+        <template v-for="section in authorizedDestinations" :key="section.legId">
+          <DhCard padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Tramo autorizado. La etapa se mantiene abierta mientras se registra el avance.">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p><DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Ubicación registrada</p><p class="break-words text-sm font-semibold">{{ section.locationLabel || 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">ETA · heredada de Tránsito</p><p class="text-sm font-semibold">{{ dateLabel(section.estimatedArrivalAtUtc ?? null) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.actualArrivalAtUtc ?? null) }}</p></div>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <DhBadge v-if="section.configurationState === 'APPROVED_METADATA'" variant="neutral">Perfil autorizado · revisión {{ section.profileVersion }}</DhBadge>
+              <DhBadge v-if="section.destinationCompleted" variant="success">Operación registrada</DhBadge>
+              <DhButton v-else-if="section.canComplete && destinationDraft?.legId !== section.legId" label="Editar avance de destino" :disabled="destinationDraftBusy || !!destinationDraft" @click="editDestinationDraft(section)" />
+            </div>
+            <p v-if="section.configurationState !== 'APPROVED_METADATA'" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
+          </DhCard>
+          <DhCard v-for="phase in destinationFieldGroups(section.destinationCompleted ? Object.keys(section.completedFields || {}) : section.fields)" :key="section.legId + ':' + phase.key" padding="sm" class="min-w-0 [&>header]:mb-3" :title="phase.title">
+            <div v-if="phase.fields.length" class="grid gap-3 sm:grid-cols-2">
+              <template v-for="field in phase.fields" :key="field.code">
+                <DhTextarea v-if="destinationDraft && destinationDraft.legId === section.legId" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :rows="2" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event ?? '')" />
+                <div v-else class="min-w-0">
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                  <p class="break-words whitespace-pre-wrap text-sm font-semibold">{{ (section.destinationCompleted ? section.completedFields?.[field.code] : section.draftFields?.[field.code]) || 'Pendiente' }}</p>
+                </div>
+              </template>
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">Sin requisitos configurados en el perfil de este tramo.</p>
+          </DhCard>
+          <DhCard v-if="destinationDraft?.legId === section.legId || (section.canComplete && !section.destinationCompleted)" title="Guardar y validar destino" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+            <template v-if="destinationDraft?.legId === section.legId">
+              <p v-if="!destinationDraftCurrent" role="alert" class="text-sm">El expediente o el perfil cambió. Cancela y vuelve a abrir el avance para revisar la versión vigente.</p>
+              <p v-if="destinationDraftError" role="alert" class="text-sm">{{ destinationDraftError }}</p>
+              <div class="flex flex-wrap gap-2">
+                <DhButton label="Guardar avance" :disabled="!destinationDraftCurrent" :loading="destinationDraftBusy" @click="saveDestinationDraft" />
+                <DhButton label="Cancelar edición" variant="secondary" :disabled="destinationDraftBusy" @click="destinationDraft = null; destinationDraftError = ''" />
+              </div>
             </template>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
-
-          </div>
-        </DhCard>
+            <template v-else>
+              <DhButton label="Completar operación de destino" :disabled="workflowBusy || !!destinationDraft || !stageCanAdvance(section.stageId)" @click="openDestination(section)" />
+              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">La transferencia requiere el checklist completo y la evidencia vigente. Guardar avance no completa la etapa.</p>
+            </template>
+          </DhCard>
+        </template>
         <DhCard v-for="stage in destinationStageSections" :key="stage.stageId" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(stage.countryCode)" subtitle="Etapa de destino autorizada.">
           <DhBadge variant="neutral">{{ statusLabel(stage.stageStatus) }}</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>

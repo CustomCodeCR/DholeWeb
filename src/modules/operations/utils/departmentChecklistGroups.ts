@@ -16,6 +16,13 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'tracking', title: 'Seguimiento e incidencias', codes: ['TRANSIT_TRACKING','TRANSIT_2027_INCIDENTS','TRANSIT_2027_ROLLOVERS','TRANSIT_2027_CONNECTIONS','TRANSIT_2027_CONNECTION_REVIEW','TRANSIT_2027_TER_10','TRANSIT_2027_DELAY_NOTICE'] },
     { key: 'arrival', title: 'Arribo y transferencia', codes: ['TRANSIT_2027_ARRIVAL_NOTICE','TRANSIT_2027_DESTINATION_HANDOVER'] },
   ],
+  DESTINO: [
+    { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-01','DES-02','DES-03'] },
+    { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09'] },
+    { key: 'customs', title: 'Aduanas y liberaciones', codes: ['DES-05','DES-06'] },
+    { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','DELIVERY','DESTINATION_FTL_TER_12'] },
+    { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','DES-12'] },
+  ],
   DOCUMENTACION: [
     { key: 'drafts', title: 'Confección y revisión de documentos', codes: ['DOC_2027_SEA_DRAFT','DOC_2027_AIR_DRAFT','DOC_2027_ROAD_DRAFT','DOC_2027_DRAFT_REVIEW','DOC_2027_SEA_ORIGINAL','DOC_2027_AIR_ORIGINAL','DOC_2027_ROAD_ORIGINAL'] },
     { key: 'release', title: 'Liberación y trazabilidad', codes: ['DOC_2027_SEA_RELEASE','DOC_2027_RELEASE','DOC_2027_TRACEABILITY'] },
@@ -23,7 +30,8 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   ],
 }
 export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
-  const definitions = [...(phases[department] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
+  const phaseDepartment = department === 'COSTA_RICA' || department === 'PANAMA' || department.startsWith('DESTINO_') ? 'DESTINO' : department
+  const definitions = [...(phases[phaseDepartment] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
   const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
   for (const row of rows) {
     const phase = department === 'APERTURAS' && row.code?.startsWith('SERVICE:')

@@ -14,3 +14,16 @@ test('workflow commands are based on returned capabilities and current versions'
   assert.ok(view.includes('leg.canConfirmActuals'))
   assert.ok(view.includes('entry && entry !== to'))
 })
+
+test('destination shows a single sticky checklist and saves progress without requiring stage completion', () => {
+  const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  const groups = read('src/modules/operations/utils/itineraryPresentation.ts')
+  assert.ok(view.includes('operationsApi.saveDestinationDraft'))
+  assert.ok(api.includes('/destination/draft'))
+  assert.ok(view.includes('destinationDraftCurrent'))
+  assert.ok(view.includes('destinationFieldGroups(section.destinationCompleted'))
+  assert.ok(view.includes('ETA · heredada de Tránsito'))
+  assert.ok(view.includes('xl:sticky'))
+  for (const title of ['Arribo y descarga','Días libres y devolución de equipo','Aduanas y liberaciones','Transporte local y entrega']) assert.ok(groups.includes(title))
+})
