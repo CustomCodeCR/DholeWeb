@@ -226,7 +226,7 @@ async function loadRelated() {
     roles.value = canViewUserRoles.value ? userRoles : []
     directScopes.value = canViewUserScopes.value ? userScopes : []
     permissions.value = canViewPermissions.value ? userPermissions : null
-    sessions.value = userSessions
+    sessions.value = canViewSessions.value ? userSessions : []
     availableRoles.value = roleOptions
     availableScopes.value = scopeOptions
   } catch (error) {
@@ -583,10 +583,11 @@ async function refreshCurrentToken() {
   }
 }
 
-watch([canViewUserRoles, canViewUserScopes, canViewPermissions], () => {
+watch([canViewUserRoles, canViewUserScopes, canViewPermissions, canViewSessions], () => {
   if (!canViewUserRoles.value) roles.value = []
   if (!canViewUserScopes.value) directScopes.value = []
   if (!canViewPermissions.value) permissions.value = null
+  if (!canViewSessions.value) sessions.value = []
   if (!tabs.value.some(tab => tab.key === activeTab.value)) activeTab.value = 'summary'
   void loadRelated()
 })

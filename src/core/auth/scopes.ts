@@ -5,14 +5,14 @@ export const AUTH_SCOPES = {
     rolesView: 'dhole.auth.users.roles.view',
     scopesView: 'dhole.auth.users.scopes.view',
     permissionsView: 'dhole.auth.users.permissions.view',
-    profileView: 'auth.users.profile.view',
+    profileView: 'dhole.auth.users.profile.view',
     update: 'dhole.auth.users.edit',
     delete: 'dhole.auth.users.delete',
     setActive: 'dhole.auth.users.set-active',
     setLocked: 'dhole.auth.users.set-locked',
     changePassword: 'dhole.auth.users.change-password',
     sendCredentials: 'dhole.auth.users.send-credentials',
-    impersonate: 'auth.users.impersonate',
+    impersonate: 'dhole.auth.users.impersonate',
     rolesAssign: 'dhole.auth.users.roles.assign',
     rolesRevoke: 'dhole.auth.users.roles.revoke',
     scopesAssign: 'dhole.auth.users.scopes.assign',
@@ -37,9 +37,10 @@ export const AUTH_SCOPES = {
   },
 
   sessions: {
-    view: 'auth.sessions.view',
-    revoke: 'auth.sessions.revoke',
-    revokeAll: 'auth.sessions.revoke-all',
+    view: 'dhole.auth.sessions.view',
+    viewActive: 'dhole.auth.sessions.view-active',
+    revoke: 'dhole.auth.sessions.revoke',
+    revokeAll: 'dhole.auth.sessions.revoke-all',
   },
 } as const
 

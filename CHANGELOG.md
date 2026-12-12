@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Apply separate session list/active filters and revoke permissions, monitoring read checks, impersonation start and administrative profile permissions. Preserve owner exit and dual profile policies; clear stale session data when permissions change.
+
 - Apply granular user and role administrative scopes, separate related-data tabs and role/scope selectors; retain existing profile dual-policy and session/impersonation contracts.
 
 - Separate Storage list, summary, provider filter and deletion permissions in the existing DH view; preserve legacy download and upload consumers pending coordinated service-identity review.
