@@ -14,7 +14,7 @@ test('regional checklist follows process order and does not force inventory', ()
 })
 test('regional destination uses existing shared Bento and sticky checklist', () => {
   const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
-  assert.ok(view.includes('[15,1,3,17,4,18,2,5]'))
+  assert.ok(view.includes('[15,16,1,3,17,4,18,2,5]'))
   assert.ok(view.includes('data-operations-destination-bento'))
   assert.ok(view.includes('Single shared checklist: sticky right rail'))
 })

@@ -25,6 +25,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   ],
   REGIONAL: [
     { key: 'coordination', title: 'Cobertura y coordinación regional', codes: ['REG-01','REG-02','REG-03'] },
+    { key: 'border', title: 'Control fronterizo', codes: ['REG-BORDER'] },
     { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-01','DES-02','DES-03'] },
     { key: 'customs', title: 'Aduanas y liberaciones', codes: ['DES-05','DES-06','REG-05','REG-06'] },
     { key: 'warehouse', title: 'Almacenaje', codes: ['REG-07'] },
