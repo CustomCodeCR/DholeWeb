@@ -29,7 +29,7 @@ import {
   Globe2,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES , DATA_EXTRACTION_SCOPES } from '@/core/auth/scopes'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
 
@@ -324,6 +324,13 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         ],
       },
 
+      {
+        labelKey: 'ai.queueOperations',
+        icon: BrainCircuit,
+        to: '/ai/queue',
+        name: 'ai-queue-control',
+        requiredAnyScopes: [VIEW_SCOPES.aiExecutions, DATA_EXTRACTION_SCOPES.queue.viewJobs, DATA_EXTRACTION_SCOPES.queue.viewOverview],
+      },
       {
         labelKey: 'sidebar.monitoring',
         icon: MonitorCog,

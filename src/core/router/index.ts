@@ -3,7 +3,7 @@ import MainLayout from '@/shared/components/layouts/MainLayout.vue'
 import AuthLayout from '@/shared/components/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES } from '@/core/auth/scopes'
 import { i18n } from '@/core/i18n'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
@@ -676,13 +676,13 @@ export const router = createRouter({
           path: 'monitoring/notifications/templates/new',
           name: 'notifications-template-create',
           component: () => import('@/modules/notifications/views/NotificationTemplateDesignerView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.newTemplate', closable: true, requiredScope: 'notifications.templates.manage' },
+          meta: { tabTitleKey: 'notifications.tabs.newTemplate', closable: true, requiredScope: NOTIFICATIONS_SCOPES.templates.create },
         },
         {
           path: 'monitoring/notifications/templates/:id',
           name: 'notifications-template-designer',
           component: () => import('@/modules/notifications/views/NotificationTemplateDesignerView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.designer', closable: true, requiredScope: VIEW_SCOPES.notificationTemplates },
+          meta: { tabTitleKey: 'notifications.tabs.designer', closable: true, requiredScope: NOTIFICATIONS_SCOPES.templates.viewDetail },
         },
 
         // Backward-compatible redirects for bookmarks created before Notifications moved into Monitoring.
@@ -1063,7 +1063,7 @@ export const router = createRouter({
           path: 'ai/queue',
           name: 'ai-queue-control',
           component: () => import('@/modules/ai/views/QueueControlCenterView.vue'),
-          meta: { tabTitle: 'Centro de colas', closable: true, requiredScope: VIEW_SCOPES.aiExecutions },
+          meta: { tabTitle: 'Centro de colas', closable: true, requiredAnyScopes: [VIEW_SCOPES.aiExecutions, DATA_EXTRACTION_SCOPES.queue.viewJobs, DATA_EXTRACTION_SCOPES.queue.viewOverview] },
         },
         {
           path: 'ai',

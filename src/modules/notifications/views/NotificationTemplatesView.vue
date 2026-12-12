@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Bell, BellRing, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
@@ -27,27 +27,38 @@ const search = ref('')
 const page = ref(1)
 const pageSize = 24
 const total = ref(0)
-const canManage = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.manage))
+const canView = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.view))
+const canDetail = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.viewDetail))
+const canCreate = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.create))
+const canEdit = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.edit))
+const canSetActive = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.setActive))
+const canDelete = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.delete))
+let loadSerial = 0
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 
 async function load() {
+  if (!canView.value) { templates.value = []; total.value = 0; return }
+  const serial = ++loadSerial
   loading.value = true
   try {
     const result = await NotificationsService.browseTemplates({ pageNumber: page.value, pageSize, search: search.value || undefined })
+    if (serial !== loadSerial || !canView.value) return
     templates.value = result.items
     total.value = result.totalCount ?? result.items.length
   } catch (error) { toast.backendError(error, t('notificationTemplates.toasts.loadError')) }
-  finally { loading.value = false }
+  finally { if (serial === loadSerial) loading.value = false }
 }
 function applySearch() { page.value = 1; void load() }
 function clearSearch() { search.value = ''; page.value = 1; void load() }
 function changePage(next: number) { page.value = Math.min(Math.max(1, next), totalPages.value); void load() }
-function open(template?: NotificationTemplateDto) { void router.push(template ? `/monitoring/notifications/templates/${template.id}` : '/monitoring/notifications/templates/new') }
+function open(template?: NotificationTemplateDto) { if (template ? !canDetail.value : !canCreate.value) return; void router.push(template ? `/monitoring/notifications/templates/${template.id}` : '/monitoring/notifications/templates/new') }
 async function toggle(template: NotificationTemplateDto) {
+  if (!canSetActive.value) return
   try { await NotificationsService.setTemplateActive(template.id, !template.isActive); toast.success(t('notificationTemplates.toasts.updatedTitle'), t('notificationTemplates.toasts.updatedMessage')); await load() }
   catch (error) { toast.backendError(error, t('notificationTemplates.toasts.updateError')) }
 }
 function remove(template: NotificationTemplateDto) {
+  if (!canDelete.value) return
   modalStore.open({
     title: t('common.delete'),
     component: DhConfirmDialog,
@@ -59,6 +70,7 @@ function remove(template: NotificationTemplateDto) {
       cancelLabel: t('common.cancel'),
       danger: true,
       onConfirm: async () => {
+        if (!canDelete.value) { modalStore.close(); return }
         try {
           await NotificationsService.deleteTemplate(template.id)
           modalStore.close()
@@ -76,6 +88,7 @@ function formatDate(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale.value === 'es' ? 'es-CR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
+watch(canView, allowed => { if (!allowed) { loadSerial++; templates.value = []; total.value = 0; loading.value = false } else void load() })
 onMounted(load)
 </script>
 
@@ -85,11 +98,11 @@ onMounted(load)
       <template #actions>
         <DhButton :icon="Bell" :label="t('notificationTemplates.notificationsButton')" variant="secondary" @click="router.push('/monitoring/notifications')" />
         <DhButton :icon="RefreshCw" :label="t('common.refresh')" variant="secondary" :loading="loading" @click="load" />
-        <DhButton v-if="canManage" :icon="Plus" :label="t('notificationTemplates.newTemplate')" @click="open()" />
+        <DhButton v-if="canCreate" :icon="Plus" :label="t('notificationTemplates.newTemplate')" @click="open()" />
       </template>
     </DhPageHeader>
     <section class="dh-glass dh-liquid rounded-[30px] p-3 sm:p-4"><DhSearchInput v-model="search" :placeholder="t('notificationTemplates.searchPlaceholder')" @search="applySearch" @clear="clearSearch" /></section>
-    <DhEmptyState v-if="!loading && templates.length === 0" :icon="BellRing" :title="t('notificationTemplates.emptyTitle')" :description="t('notificationTemplates.emptyDescription')" :action-label="canManage ? t('notificationTemplates.newTemplate') : undefined" @action="open()" />
+    <DhEmptyState v-if="!loading && templates.length === 0" :icon="BellRing" :title="t('notificationTemplates.emptyTitle')" :description="t('notificationTemplates.emptyDescription')" :action-label="canCreate ? t('notificationTemplates.newTemplate') : undefined" @action="open()" />
     <div v-else class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
       <article v-for="template in templates" :key="template.id" class="dh-glass dh-liquid flex min-w-0 flex-col rounded-[30px] p-4 sm:p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -100,9 +113,9 @@ onMounted(load)
         <div class="mt-4 grid grid-cols-2 gap-2 text-xs font-bold text-[var(--dh-text-muted)]"><div class="rounded-2xl bg-[var(--dh-input)] p-3"><span class="block">{{ t('notificationTemplates.channel') }}</span><strong class="mt-1 block text-[var(--dh-text)]">{{ t(`notifications.channels.${template.channel}`) }}</strong></div><div class="rounded-2xl bg-[var(--dh-input)] p-3"><span class="block">{{ t('notificationTemplates.type') }}</span><strong class="mt-1 block break-words text-[var(--dh-text)]">{{ template.notificationType }}</strong></div></div>
         <p class="mt-3 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('notificationTemplates.updated', { date: formatDate(template.updatedAtUtc || template.createdAtUtc) }) }}</p>
         <div class="mt-auto grid grid-cols-2 gap-2 border-t border-[var(--dh-border)] pt-4 sm:flex sm:flex-wrap">
-          <DhButton :icon="Pencil" :label="canManage ? t('common.edit') : t('common.view')" variant="secondary" size="sm" @click="open(template)" />
-          <DhButton v-if="canManage" :label="template.isActive ? t('notificationTemplates.deactivate') : t('notificationTemplates.activate')" variant="secondary" size="sm" @click="toggle(template)" />
-          <DhButton v-if="canManage" :icon="Trash2" :label="t('common.delete')" variant="danger" size="sm" class="sm:ml-auto" @click="remove(template)" />
+          <DhButton v-if="canDetail" :icon="Pencil" :label="canEdit ? t('common.edit') : t('common.view')" variant="secondary" size="sm" @click="open(template)" />
+          <DhButton v-if="canSetActive" :label="template.isActive ? t('notificationTemplates.deactivate') : t('notificationTemplates.activate')" variant="secondary" size="sm" @click="toggle(template)" />
+          <DhButton v-if="canDelete" :icon="Trash2" :label="t('common.delete')" variant="danger" size="sm" class="sm:ml-auto" @click="remove(template)" />
         </div>
       </article>
     </div>

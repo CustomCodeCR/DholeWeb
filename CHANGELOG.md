@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
+
+- Breaking authorization candidate: separate notification template list/detail/create/edit/activation/delete actions and DataExtraction overview/jobs/retry access. Retain existing DH components and REST routes; coordinate Auth, Notifications, DataExtraction, Courier and realtime before staging.
+
 ## [3.50.0] - 2026-12-12 (staging candidate)
 
 - Add organization-wide, deduplicated membership and responsibility overview; keep scoped role, availability, permission, audit and mutation controls behind an explicit administrative section. Include regional Costa Rica partial coverage. Existing team IDs, REST and realtime subscriptions remain unchanged.

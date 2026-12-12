@@ -319,10 +319,23 @@ export const NOTIFICATIONS_SCOPES = {
     view: 'notifications.messages.view',
   },
   templates: {
-    manage: 'notifications.templates.manage',
+    view: 'dhole.notifications.templates.view',
+    viewDetail: 'dhole.notifications.templates.view-detail',
+    create: 'dhole.notifications.templates.create',
+    edit: 'dhole.notifications.templates.edit',
+    setActive: 'dhole.notifications.templates.set-active',
+    delete: 'dhole.notifications.templates.delete',
   },
   history: {
     view: 'notifications.history.view',
+  },
+} as const
+
+export const DATA_EXTRACTION_SCOPES = {
+  queue: {
+    viewOverview: 'dhole.data-extraction.queue.view-overview',
+    viewJobs: 'dhole.data-extraction.queue-jobs.view',
+    retryJob: 'dhole.data-extraction.queue-jobs.retry',
   },
 } as const
 
@@ -437,7 +450,7 @@ export const VIEW_SCOPES = {
   monitoring: MONITORING_SCOPES.services.view,
   reportsTemplates: REPORTS_SCOPES.templates.view,
   notifications: NOTIFICATIONS_SCOPES.messages.view,
-  notificationTemplates: NOTIFICATIONS_SCOPES.templates.manage,
+  notificationTemplates: NOTIFICATIONS_SCOPES.templates.view,
   marketing: CONTENT_SCOPES.view,
 } as const
 

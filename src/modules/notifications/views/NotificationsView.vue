@@ -49,7 +49,7 @@ const form = ref({
 })
 
 const canCreate = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.create))
-const canViewTemplates = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.view))
+const canViewTemplates = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.view))
 const canViewHistory = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.history.view))
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const channelOptions = computed(() => [
@@ -85,6 +85,7 @@ async function load() {
 }
 
 async function loadTemplates() {
+  if (!canViewTemplates.value) { templates.value = []; return }
   try { templates.value = (await NotificationsService.browseTemplates({ pageNumber: 1, pageSize: 200, isActive: true })).items }
   catch { templates.value = [] }
 }

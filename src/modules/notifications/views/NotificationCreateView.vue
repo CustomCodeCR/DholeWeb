@@ -6,6 +6,7 @@ import { ArrowLeft, BellPlus, Clock3, Send } from 'lucide-vue-next'
 import { NotificationsService } from '@/core/services/notificationsService'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
+import { NOTIFICATIONS_SCOPES } from '@/core/auth/scopes'
 import type {
   CreateNotificationMessageRequest,
   NotificationChannel,
@@ -91,6 +92,7 @@ function onTemplateChanged() {
 }
 
 async function loadTemplates() {
+  if (!auth.hasScope(NOTIFICATIONS_SCOPES.templates.view)) { templates.value = []; return }
   loadingTemplates.value = true
   try {
     const response = await NotificationsService.browseTemplates({
