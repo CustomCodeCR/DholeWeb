@@ -1819,10 +1819,10 @@ function commonReceiptDifference(section:DestinationCommonSection) {
   const expected = section.scope.expectedPackages
   return expected == null || !raw?.trim() || !Number.isSafeInteger(Number(raw)) ? null : Number(raw) - expected
 }
-const commonPhases = (section:DestinationCommonSection) => (section.scope.country==='PA' ? (section.scope.kind==='LOCAL_EXPORT' ? [1,9,10,11,3,4,12,8,5,14] : [1,9,10,11,3,4,12,13,2,5,14]) : section.scope.kind==='LOCAL_EXPORT' ? [8] : section.scope.country==='CR' ? [1,6,7,3,4,2,5] : isRegionalDestination(section) ? [15,16,1,3,17,4,18,2,5] : [1,2,3,4,5]).filter(n=>section.scope.country==='PA' ? (n===1 && section.scope.kind!=='LOCAL_EXPORT' || n===3 && section.scope.kind!=='LOCAL_EXPORT' || n===2 && section.scope.equipment || commonFields(section,n).length>0) : n===1||n===3||n===5||n===2&&section.scope.equipment||commonFields(section,n).length>0)
+const commonPhases = (section:DestinationCommonSection) => (section.scope.country==='PA' ? (section.scope.kind==='LOCAL_EXPORT' ? [1,9,10,11,3,4,12,8,5,14] : [1,9,10,11,3,4,12,13,2,5,14]) : isRegionalDestination(section) ? (section.scope.kind==='LOCAL_EXPORT' ? [15,3,4,8,5] : [15,16,1,3,19,17,4,18,2,5]) : section.scope.kind==='LOCAL_EXPORT' ? [8] : section.scope.country==='CR' ? [1,6,7,3,4,2,5] : [1,2,3,4,5]).filter(n=>section.scope.country==='PA' ? (n===1 && section.scope.kind!=='LOCAL_EXPORT' || n===3 && section.scope.kind!=='LOCAL_EXPORT' || n===2 && section.scope.equipment || commonFields(section,n).length>0) : isRegionalDestination(section) && section.scope.kind==='LOCAL_EXPORT' ? commonFields(section,n).length>0 : n===1||n===3||n===5||n===2&&section.scope.equipment||commonFields(section,n).length>0)
 const crPhaseTitles: Record<number,string> = {1:'Arribo y descarga',6:'Almacén y recepción',7:'Desconsolidación',3:'Aduanas y liberaciones',4:'Transporte local y entrega',2:'Días libres y devolución de equipo',5:'Incidencias y coordinación',8:'Gestión local de exportación y transferencia'}
 const paPhaseTitles: Record<number,string> = {1:'Arribo, puerto y almacenes',9:'Zona Libre de Colón',10:'Tránsito interno (TI)',11:'DMC de entrada',3:'Aduanas y liberaciones',4:'Transporte local y retiro',12:'Traspasos',13:'Transferencia y conexión multimodal',2:'Días libres y devolución de equipo',5:'Incidencias y sobrecostos',14:'Liquidación operativa',8:'Gestión local de exportación y transferencia'}
-const regionalPhaseTitles: Record<number,string> = {15:'Cobertura y coordinación regional',16:'Control fronterizo',1:'Arribo y descarga',3:'Aduanas y liberaciones',17:'Almacenaje',4:'Transporte local y entrega',18:'Seguimiento y conexión con Tránsito',2:'Días libres y devolución de equipo',5:'Incidencias y cierre'}
+const regionalPhaseTitles: Record<number,string> = {8:'Gestión local de exportación',19:'Pago de impuestos',15:'Cobertura y coordinación regional',16:'Control fronterizo',1:'Arribo y descarga',3:'Aduanas y liberaciones',17:'Almacenaje',4:'Transporte local y entrega',18:'Seguimiento y conexión con Tránsito',2:'Días libres y devolución de equipo',5:'Incidencias y cierre'}
 const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => isRegionalDestination(section) ? (commonPhases(section).indexOf(phase)+1)+'. '+regionalPhaseTitles[phase] : section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : section.scope.country==='PA' ? (commonPhases(section).indexOf(phase)+1)+'. '+paPhaseTitles[phase] : commonPhaseTitles[phase]
 function commonFieldOptions(section:DestinationCommonSection,field:DestinationCommonField):DestinationOption[] {
   const blank={value:'',label:'Por confirmar'}
@@ -1850,7 +1850,7 @@ function commonFieldValue(section:DestinationCommonSection,field:DestinationComm
   if(!value) return 'Pendiente'
   return section.progress.labels?.[field.code] || commonFieldOptions(section,field).find(x=>x.value===value)?.label || value
 }
-function commonCatalogUnavailable(kind:string) { return ['location','warehouse','customs','carrier','agent'].includes(kind) && (commonOptionsBusy.value || !commonOptions.value || commonOptions.value.unavailable.includes(kind)) }
+function commonCatalogUnavailable(kind:string) { return ['location','warehouse','customs','carrier','agent','currency'].includes(kind) && (commonOptionsBusy.value || !commonOptions.value || commonOptions.value.unavailable.includes(kind)) }
 function setCommonField(code:string,value:string|null) { if(commonDraft.value) commonDraft.value.fields[code]=value??'' }
 function commonUnits(section:DestinationCommonSection) { return commonEditing(section) ? commonDraft.value?.units||[] : section.progress.units }
 function addCommonUnit(section:DestinationCommonSection,number:string) {
@@ -4204,12 +4204,20 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-if="isRegionalDestination(section) && phase===15" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">País de operación</p><p class="text-sm font-semibold">{{ destinationCountryName(section.scope.country) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Transporte del tramo</p><p class="text-sm font-semibold">{{ section.scope.transport }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Alcance autorizado</p><p class="text-sm">{{ section.scope.kind==='FINAL'?'Destino final':'Entrada / transferencia' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Alcance autorizado</p><p class="text-sm">{{ section.scope.kind==='FINAL'?'Destino final':section.scope.kind==='LOCAL_EXPORT'?'Exportación local':'Entrada / transferencia' }}</p></div>
             </div>
             <div v-if="isRegionalDestination(section) && phase===16" class="mb-3 grid gap-2 sm:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">País de salida</p><p class="text-sm">{{ section.scope.regionalFromCountry ? destinationCountryName(section.scope.regionalFromCountry) : 'Pendiente' }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">País de entrada</p><p class="text-sm">{{ destinationCountryName(section.scope.country) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Tiempo en frontera</p><p class="text-sm font-semibold">{{ regionalBorderDuration(section) }}</p></div>
+            </div>
+            <div v-if="phase===19" class="mb-3 space-y-2">
+              <DhBadge :variant="section.checks.some(c=>c.code==='REG-06'&&c.complete)?'success':'warning'">{{ section.checks.some(c=>c.code==='REG-06'&&c.complete)?'Pago confirmado':section.progress.tax?'Evidencia pendiente de validación':'Pendiente de Finanzas' }}</DhBadge>
+              <p class="text-sm text-[var(--dh-text-muted)]">La solicitud no acredita el pago. Finanzas confirma la fecha, referencia y comprobante aprobado.</p>
+              <div v-if="section.progress.tax" class="grid gap-2 sm:grid-cols-2 text-sm">
+                <p>Fecha de pago: {{ section.progress.tax.paidAt }}</p><p>Referencia de pago: {{ section.progress.tax.paymentReference }}</p>
+                <p>Comprobante: {{ section.documents.REG_TAX_RECEIPT?.find(d=>d.value===section.progress.tax?.documentId)?.label || 'Consultar documentación' }}</p>
+              </div>
             </div>
             <div v-if="phase===3 && section.scope.kind!=='LOCAL_EXPORT'" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Liberación documental · Documentación</p><DhBadge :variant="section.documentaryRelease.confirmed?'success':'warning'">{{ section.documentaryRelease.confirmed?'Liberada':'Pendiente' }}</DhBadge></div>
@@ -4255,8 +4263,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="section.scope.country==='PA' && [9,10,11,12].includes(phase) && section.scope.panamaRequired?.includes(({9:'ZLC',10:'TI',11:'DMC',12:'TRANSFER'} as Record<number,string>)[phase] || '')" class="mb-3 text-xs text-[var(--dh-text-muted)]">Aplicabilidad derivada de la ruta o servicio contratado.</p>
             <div class="grid gap-3 sm:grid-cols-2">
               <template v-for="field in commonFields(section,phase)" :key="field.code">
-                <template v-if="commonEditing(section)">
-                  <DhMultiSelect v-if="field.kind.endsWith('-list')" :label="field.label" :model-value="(commonDraft?.fields[field.code] || '').split(',').filter(Boolean)" :options="commonFieldOptions(section,field)" :disabled="commonSaveBusy || field.kind==='cost-list' && !auth.hasScope('operations.cost.read')" @update:model-value="setCommonField(field.code,$event.join(','))" />
+                <template v-if="commonEditing(section) && !(phase===19 && section.progress.tax)">
+                  <DhInput v-if="field.kind==='decimal'" type="text" placeholder="0.00" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
+                  <DhMultiSelect v-else-if="field.kind.endsWith('-list')" :label="field.label" :model-value="(commonDraft?.fields[field.code] || '').split(',').filter(Boolean)" :options="commonFieldOptions(section,field)" :disabled="commonSaveBusy || field.kind==='cost-list' && !auth.hasScope('operations.cost.read')" @update:model-value="setCommonField(field.code,$event.join(','))" />
                   <DhInput v-else-if="field.kind==='instant'" type="text" placeholder="2026-12-12T09:30-06:00" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhInput v-else-if="field.kind==='date' || field.kind==='integer' || field.kind==='text' && !['DELIVERY_NOTES','INCIDENT_DETAILS','RECEIPT_DIFFERENCES','LOCAL_COORDINATION_NOTE','CUSTOMS_INCIDENT_REFERENCE','EXPORT_COORDINATION_NOTE','EXPORT_HANDOFF_REFERENCE'].includes(field.code)" :type="field.kind==='date'?'date':field.kind==='integer'?'number':'text'" :min="field.kind==='integer'?0:undefined" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhTextarea v-else-if="field.kind==='text'" :label="field.label" :rows="2" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
