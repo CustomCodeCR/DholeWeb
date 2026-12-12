@@ -160,6 +160,13 @@ export const router = createRouter({
             requiredAnyScopes: ['operations.case.read'] },
         },
         {
+          path: 'operations/inventory',
+          name: 'operations-inventory',
+          component: () => import('@/modules/operations/views/OperationsInventoryView.vue'),
+          meta: { tabTitle: 'Inventario regional', closable: true,
+            requiredScope: 'operations.inventory.read', requiredAnyScopes: ['operations.case.read'] },
+        },
+        {
           path: 'operations/gcf',
           name: 'operations-gcf',
           component: () => import('@/modules/operations/views/OperationsGcfHistoryView.vue'),

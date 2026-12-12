@@ -482,7 +482,19 @@ export interface RoadDocumentDraftSnapshot {
   documents: { commercialInvoiceVerified: boolean; packingListVerified: boolean; loadingOrderVerified: boolean; complete: boolean }
   totalPackages: number; totalGrossWeightKg: number; totalFreightAndInsurance: number; inputBlockers: string[]; issuanceEnabled: boolean
 }
+export interface InventoryItem {id:string;accountId:string;warehouseId:string;country:string;reference:string;warehouseLabel:string;version:number}
+export interface InventoryCount {id:string;countVersion:number;registered:number;physical:number;documentId:string;documentName:string;countedBy:string;countedAtUtc:string;reconciledAtUtc:string|null;reconciledBy:string|null;resolution:string|null}
+export interface InventoryMovement {id:string;kind:'IN'|'OUT'|'ADJUSTMENT';delta:number;occurredAtUtc:string;documentId:string;documentName:string;reason:string;caseId:string|null;idtra:string|null}
+export interface InventoryRow {item:InventoryItem;balance:number;count:InventoryCount|null;accuracy:number|null}
+export interface InventoryDetail {item:InventoryItem;balance:number;movements:InventoryMovement[];counts:InventoryCount[];checklist:{code:string;title:string;complete:boolean}[];total:number;page:number;pageSize:number}
 export const operationsApi = {
+  inventory: (country:string,page=1,pageSize=25) => request<Paged<InventoryRow>>('/api/operations/inventory?'+new URLSearchParams({country,page:String(page),pageSize:String(pageSize)})),
+  inventoryOptions: (country:string) => request<DestinationOption[]>('/api/operations/inventory/options/'+encodeURIComponent(country)),
+  inventoryCreate: (body:{accountId:string;warehouseId:string;country:string;reference:string}) => request<InventoryItem>('/api/operations/inventory','POST',body),
+  inventoryDetail: (id:string,page=1,pageSize=25) => request<InventoryDetail>('/api/operations/inventory/'+id+'?'+new URLSearchParams({page:String(page),pageSize:String(pageSize)})),
+  inventoryMove: (id:string,body:{requestId:string;expectedVersion:number;kind:string;quantity:number;caseId:string|null;documentId:string;occurredAt:string;reason:string}) => request<{version:number;duplicate:boolean}>('/api/operations/inventory/'+id+'/movements','POST',body),
+  inventoryCount: (id:string,body:{requestId:string;expectedVersion:number;physical:number;documentId:string}) => request<{version:number;duplicate:boolean}>('/api/operations/inventory/'+id+'/counts','POST',body),
+  inventoryReconcile: (id:string,countId:string,body:{expectedVersion:number;documentId:string;resolution:string}) => request<{version:number}>('/api/operations/inventory/'+id+'/counts/'+countId+'/reconcile','POST',body),
   downloadRoadPreview: (id: string, kind: 'carta-porte' | 'manifest-cargo', caseVersion: number, draftVersion: number, format: 'docx' | 'pdf' = 'docx') =>
     fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`),
   analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),

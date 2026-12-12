@@ -381,6 +381,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSeq
   <div class="mx-auto w-full max-w-[1680px] space-y-5 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
     <DhPageHeader title="Trámites" subtitle="Crea, busca y administra todos los expedientes operativos IDTRA a los que tienes acceso." :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
+        <RouterLink v-if="auth.hasScope('operations.inventory.read')" :to="{name:'operations-inventory'}"><DhButton variant="secondary" label="Inventario regional" /></RouterLink>
         <DhButton v-if="canConfigureIdtra" variant="secondary" label="Consecutivos" @click="openSequence" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
         <RouterLink v-if="canCreate" :to="{ name: 'operations-case-create' }"><DhButton :icon="Plus" label="Nuevo trámite" /></RouterLink>

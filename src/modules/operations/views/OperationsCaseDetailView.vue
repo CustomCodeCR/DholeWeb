@@ -4160,6 +4160,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
 
       <div v-else-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="grid min-w-0 items-start gap-3 2xl:grid-cols-2">
+        <DhCard v-if="auth.hasScope('operations.inventory.read')" padding="sm" title="Inventario transversal" class="2xl:col-span-2">
+          <p class="mb-2 text-sm text-[var(--dh-text-muted)]">El inventario se administra por mercancía, cliente y bodega, independientemente del cierre de este trámite.</p>
+          <DhButton variant="secondary" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
+        </DhCard>
         <DhCard title="Ruta y datos de destino" padding="compact" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Ruta registrada en el expediente. Los servicios intermedios requieren un tramo operativo autorizado.">
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div v-if="canPreviewDestination || hasAuthorizedDestination" class="min-w-0">
