@@ -163,7 +163,7 @@ export const router = createRouter({
           path: 'operations/regional-tax',
           name: 'operations-regional-tax',
           component: () => import('@/modules/operations/views/OperationsRegionalTaxView.vue'),
-          meta: { tabTitle: 'Impuestos regionales', closable: true, requiredScopes: ['operations.finance.manage','operations.closure.financial.approve'] },
+          meta: { tabTitle: 'Impuestos regionales', closable: true, requiredScope: 'operations.finance.manage', requiredAnyScopes: ['operations.closure.financial.approve'] },
         },
         {
           path: 'operations/inventory',
