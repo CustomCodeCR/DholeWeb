@@ -19,4 +19,4 @@ test('regional destination uses existing shared Bento and sticky checklist', () 
   assert.ok(view.includes('Single shared checklist: sticky right rail'))
 })
 
-test('Costa Rica partial has a separate scope and never substitutes final destination',()=>{ assert.ok(view.includes('section.scope.regionalCrPartial')); assert.ok(view.includes('Regional · cobertura parcial')); });
+test('Costa Rica partial has a separate scope and never substitutes final destination',()=>{ const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8'); assert.ok(view.includes('section.scope.regionalCrPartial')); assert.ok(view.includes('Regional · cobertura parcial')); });
