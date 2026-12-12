@@ -1790,7 +1790,11 @@ watch(selectedTab,()=>{if(selectedTab.value==='DESTINO') void loadDestinationCom
 const commonPhaseTitles = ['','1. Arribo y descarga','2. Días libres y devolución de equipo','3. Aduanas y liberaciones','4. Transporte local y entrega','5. Incidencias, sobrecostos y seguimiento']
 const crWarehouseFields = new Set(['WAREHOUSE','WAREHOUSE_TYPE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','RECEIVED_PACKAGES','RECEIPT_DIFFERENCES'])
 const crDeconsolidationFields = new Set(['ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE','DECONSOLIDATION_PROOF'])
+const regionalCountries = new Set(['GT','SV','HN','NI','CO','CW'])
+const isRegionalDestination = (section:DestinationCommonSection) => regionalCountries.has(section.scope.country)
+const regionalWarehouseFields = new Set(['WAREHOUSE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE'])
 const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>{
+  if(isRegionalDestination(section) && regionalWarehouseFields.has(f.code)) return phase===17
   if(section.scope.country==='PA') {
     if(f.phase!==phase) return false
     const kind=['ZLC','TI','DMC','TRANSFER','PORT_MOVE'].find(k=>f.code.startsWith('PA_'+k+'_'))
@@ -1808,10 +1812,11 @@ function commonReceiptDifference(section:DestinationCommonSection) {
   const expected = section.scope.expectedPackages
   return expected == null || !raw?.trim() || !Number.isSafeInteger(Number(raw)) ? null : Number(raw) - expected
 }
-const commonPhases = (section:DestinationCommonSection) => (section.scope.country==='PA' ? (section.scope.kind==='LOCAL_EXPORT' ? [1,9,10,11,3,4,12,8,5,14] : [1,9,10,11,3,4,12,13,2,5,14]) : section.scope.kind==='LOCAL_EXPORT' ? [8] : section.scope.country==='CR' ? [1,6,7,3,4,2,5] : [1,2,3,4,5]).filter(n=>section.scope.country==='PA' ? (n===1 && section.scope.kind!=='LOCAL_EXPORT' || n===3 && section.scope.kind!=='LOCAL_EXPORT' || n===2 && section.scope.equipment || commonFields(section,n).length>0) : n===1||n===3||n===5||n===2&&section.scope.equipment||commonFields(section,n).length>0)
+const commonPhases = (section:DestinationCommonSection) => (section.scope.country==='PA' ? (section.scope.kind==='LOCAL_EXPORT' ? [1,9,10,11,3,4,12,8,5,14] : [1,9,10,11,3,4,12,13,2,5,14]) : section.scope.kind==='LOCAL_EXPORT' ? [8] : section.scope.country==='CR' ? [1,6,7,3,4,2,5] : isRegionalDestination(section) ? [15,1,3,17,4,18,2,5] : [1,2,3,4,5]).filter(n=>section.scope.country==='PA' ? (n===1 && section.scope.kind!=='LOCAL_EXPORT' || n===3 && section.scope.kind!=='LOCAL_EXPORT' || n===2 && section.scope.equipment || commonFields(section,n).length>0) : n===1||n===3||n===5||n===2&&section.scope.equipment||commonFields(section,n).length>0)
 const crPhaseTitles: Record<number,string> = {1:'Arribo y descarga',6:'Almacén y recepción',7:'Desconsolidación',3:'Aduanas y liberaciones',4:'Transporte local y entrega',2:'Días libres y devolución de equipo',5:'Incidencias y coordinación',8:'Gestión local de exportación y transferencia'}
 const paPhaseTitles: Record<number,string> = {1:'Arribo, puerto y almacenes',9:'Zona Libre de Colón',10:'Tránsito interno (TI)',11:'DMC de entrada',3:'Aduanas y liberaciones',4:'Transporte local y retiro',12:'Traspasos',13:'Transferencia y conexión multimodal',2:'Días libres y devolución de equipo',5:'Incidencias y sobrecostos',14:'Liquidación operativa',8:'Gestión local de exportación y transferencia'}
-const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : section.scope.country==='PA' ? (commonPhases(section).indexOf(phase)+1)+'. '+paPhaseTitles[phase] : commonPhaseTitles[phase]
+const regionalPhaseTitles: Record<number,string> = {15:'Cobertura y coordinación regional',1:'Arribo y descarga',3:'Aduanas y liberaciones',17:'Almacenaje',4:'Transporte local y entrega',18:'Seguimiento y conexión con Tránsito',2:'Días libres y devolución de equipo',5:'Incidencias y cierre'}
+const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => isRegionalDestination(section) ? (commonPhases(section).indexOf(phase)+1)+'. '+regionalPhaseTitles[phase] : section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : section.scope.country==='PA' ? (commonPhases(section).indexOf(phase)+1)+'. '+paPhaseTitles[phase] : commonPhaseTitles[phase]
 function commonFieldOptions(section:DestinationCommonSection,field:DestinationCommonField):DestinationOption[] {
   const blank={value:'',label:'Por confirmar'}
   let rows:DestinationOption[]=[]
@@ -4183,7 +4188,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-if="section.canEdit && !commonEditing(section)" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
             </div>
           </DhCard>
-          <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" :data-destination-country="section.scope.country" :data-destination-phase="phase" padding="sm" :title="commonPhaseTitle(section,phase)" class="min-w-0 [&>header]:mb-3" :class="[2,8,10,11,12,13,14].includes(phase) ? '2xl:col-span-2' : ''">
+          <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" :data-destination-country="section.scope.country" :data-destination-phase="phase" padding="sm" :title="commonPhaseTitle(section,phase)" class="min-w-0 [&>header]:mb-3" :class="[2,8,10,11,12,13,14,15,18].includes(phase) ? '2xl:col-span-2' : ''">
+            <div v-if="isRegionalDestination(section) && phase===15" class="mb-3 grid gap-2 sm:grid-cols-2">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">País de operación</p><p class="text-sm font-semibold">{{ destinationCountryName(section.scope.country) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Transporte del tramo</p><p class="text-sm font-semibold">{{ section.scope.transport }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Alcance autorizado</p><p class="text-sm">{{ section.scope.kind==='FINAL'?'Destino final':'Entrada / transferencia' }}</p></div>
+            </div>
             <div v-if="phase===3 && section.scope.kind!=='LOCAL_EXPORT'" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Liberación documental · Documentación</p><DhBadge :variant="section.documentaryRelease.confirmed?'success':'warning'">{{ section.documentaryRelease.confirmed?'Liberada':'Pendiente' }}</DhBadge></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de liberación documental</p><p class="text-sm font-semibold">{{ dateLabel(section.documentaryRelease.date) }}</p></div>
