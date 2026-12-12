@@ -368,7 +368,11 @@ export const DATA_EXTRACTION_SCOPES = {
 
 export const MONITORING_SCOPES = {
   services: {
-    view: 'monitoring.services.view',
+    view: 'dhole.gateway.monitoring.status.view',
+  },
+  subscriptions: {
+    view: 'dhole.gateway.monitoring.subscriptions.view',
+    edit: 'dhole.gateway.monitoring.subscriptions.edit',
   },
 } as const
 
