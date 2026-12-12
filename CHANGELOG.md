@@ -1,9 +1,9 @@
-## [3.49.0] - 2026-12-12 (draft; not ready for integration)
+## [3.49.0] - 2026-12-12 (staging candidate)
 
 - Separate Regional Costa Rica partial services from the local destination; add inventory and financial payment workspaces using shared DH controls.
 
 - Organize authorized regional destination scopes in shared DH Bento cards and the existing sticky checklist rail. Order regional rules by workflow and retain Panama and Costa Rica layouts.
-- Pending border, financial, pickup/export, partial Costa Rica, inventory and end-to-end verification. No production authorization.
+- Add border, financial, pickup/export, partial Costa Rica and inventory workspaces; current-head CI and authenticated staging verification pending. No production authorization.
 
 ## [3.48.0] - 2026-12-12 (staging candidate)
 
