@@ -305,8 +305,14 @@ async function loadAudit() {
     auditPage.value = Math.min(auditPage.value, auditPages.value)
     const ids = [...new Set(history.value.map(event => event.actorUserId))]
     if (ids.length) {
-      const people = await operationsApi.auditActors(ids)
-      if (sequence === auditSequence && selectedGroup.value?.id === groupId) auditPeople.value = people.items
+      // Keep directory requests bounded even when a team has a large audit history.
+      const people: OperationsUser[] = []
+      for (let i = 0; i < ids.length; i += 50) {
+        if (sequence !== auditSequence || selectedGroup.value?.id !== groupId) return
+        const result = await operationsApi.auditActors(ids.slice(i, i + 50))
+        people.push(...result.items)
+      }
+      if (sequence === auditSequence && selectedGroup.value?.id === groupId) auditPeople.value = people
     }
   } catch { if (sequence === auditSequence) auditIncomplete.value = true }
   finally { if (sequence === auditSequence) auditLoading.value = false }
@@ -439,10 +445,13 @@ watch(() => selectedGroup.value?.id, () => {
   void loadAudit()
 })
 watch(() => auth.userId, () => { teams.value = []; selectedId.value = ''; knownUsers.value = []; users.value = []; history.value = []; auditPeople.value = []; auditContexts.value = {}; auditSequence++; editor.value = null; clearForm(); clearGroupForm(); void reload(); void searchUsers() })
-watch(roleCode, (role, previous) => {
+function changeRole(value: unknown) {
+  const previous = roleCode.value
+  const role = String(value)
+  roleCode.value = role
   if (isLeadership(role)) isAvailable.value = false
   else if (isLeadership(previous)) isAvailable.value = true
-})
+}
 useRealtimeListRefresh({ prefixes: ['/api/operations/teams'], refresh: reload })
 useOperationsDashboardRealtime(() => {
   window.dispatchEvent(new CustomEvent('dhole:data:changed', {
@@ -619,7 +628,7 @@ onMounted(initialize)
             <p class="text-sm font-bold">{{ nameFor(memberId) }}</p>
           </template>
           <DhMultiSelect v-else v-model="memberIds" :label="t('operations.peopleLabel')" :options="options" :placeholder="t('operations.peoplePlaceholder')" :search-placeholder="t('operations.memberSearch')" :empty-text="t('operations.noEligibleUsers')" :disabled="busy || !options.length" />
-          <DhSelect :model-value="roleCode" :label="t('operations.role')" :options="roleOptions" :placeholder="''" :disabled="busy" @update:model-value="roleCode = String($event)" />
+          <DhSelect :model-value="roleCode" :label="t('operations.role')" :options="roleOptions" :placeholder="''" :disabled="busy" @update:model-value="changeRole" />
           <p class="text-xs text-[var(--dh-text-muted)]">{{ t('operations.teamRoleHints.' + roleCode) }}</p>
           <div v-if="!isLeadership(roleCode)" class="grid gap-3 sm:grid-cols-2">
             <DhInput :model-value="capacity" :label="t('operations.capacity')" type="number" :min="0.5" :max="10000" :step="0.5" :disabled="busy" @update:model-value="capacity = Number($event)" />
