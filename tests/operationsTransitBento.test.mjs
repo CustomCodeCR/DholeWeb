@@ -93,6 +93,10 @@ test('Transit matches Origin cards in process order, with separate arrival and s
   const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
   for (const marker of ['Llegada real', 'Tiempo de tránsito real', 'transitTrackingCurrent.canConfirmArrival', 'transitTrackingCurrent.canHandoff', 'stageCanAdvance(transitTrackingCurrent.stageId)', 'data-transit-arrival-editor', 'transitArrivalValid', 'transitFormStale', 'submitTransitForm']) assert.ok(arrival.includes(marker), marker)
 })
+test('Costa Rica destination renders export separately from arrival and keeps warehouse receipt calculation', () => {
+  for (const marker of ['LOCAL_EXPORT','Gestión local de exportación','commonReceiptDifference','Bultos registrados en el expediente','Completar gestión local de exportación']) assert.ok(view.includes(marker), marker)
+})
+
 test('Destination shares the Origin responsive card grid and the existing sticky checklist', () => {
   assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start"))
   assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' ? 'xl:sticky"))
