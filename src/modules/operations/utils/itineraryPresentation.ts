@@ -45,3 +45,68 @@ export function buildLegEstimatePatch(response: OperationsItinerary | null, draf
   if (draft.etd && draft.eta && Date.parse(draft.eta) < Date.parse(draft.etd)) return null
   return patch.etd !== undefined || patch.eta !== undefined ? patch : null
 }
+
+/** Group only approved server-provided fields. Unknown codes are retained rather
+ * than guessed or discarded. Inherited values never become editable profile fields. */
+const destinationPhases = [
+  {key:'arrival',title:'1. Arribo y descarga', fields: {
+    ARRIVAL:'Arribo efectivo', TERMINAL:'Terminal de llegada', ARRIVAL_TERMINAL:'Terminal de llegada',
+    DISCHARGE:'Descarga', DISCHARGE_DATE:'Fecha de descarga', WAREHOUSE:'Almacén fiscal o general',
+    PLANNED_WAREHOUSE_ENTRY:'Fecha programada de ingreso', ACTUAL_WAREHOUSE_ENTRY:'Fecha real de ingreso',
+    WAREHOUSE_ENTRY_REFERENCE:'Referencia de ingreso', ESTIMATED_DECONSOLIDATION:'Fecha estimada de desconsolidación',
+    ACTUAL_DECONSOLIDATION:'Fecha real de desconsolidación', DECONSOLIDATION_REFERENCE:'Referencia de desconsolidación',
+  }},
+  {key:'free-days',title:'2. Días libres y devolución de equipo', fields:{
+    FREE_DAYS:'Días libres negociados', FREE_DAYS_START:'Inicio de días libres', FREE_DAYS_EXPIRY:'Vencimiento de días libres',
+    FREE_DAYS_REMAINING:'Días libres restantes', FREE_DAYS_ALERT:'Alerta de vencimiento',
+    PLANNED_EQUIPMENT_RETURN:'Fecha programada de devolución', ACTUAL_EQUIPMENT_RETURN:'Fecha real de devolución',
+    EQUIPMENT_RETURN_LOCATION:'Lugar de devolución', EQUIPMENT_RETURN_PROOF:'Comprobante de devolución', SURCHARGES:'Sobrecostos',
+  }},
+  {key:'customs',title:'3. Aduanas y liberaciones',fields:{
+    CUSTOMS_AGENCY:'Agencia aduanal', CUSTOMS_DECLARATION:'Número de declaración aduanera',
+    CUSTOMS_STATUS:'Estado de trámite aduanal', CUSTOMS_SUBMISSION_DATE:'Fecha de presentación',
+    CUSTOMS_RELEASE_DATE:'Fecha de liberación aduanal', CUSTOMS_RELEASE_PROOF:'Evidencia de liberación aduanal',
+    RELEASE:'Liberación', DOCUMENTARY_RELEASE:'Liberación documental', DOCUMENTARY_RELEASE_DATE:'Fecha de liberación documental',
+    DOCUMENTARY_EVIDENCE:'Evidencia documental', TRANSIT_DOCUMENTS:'Documentos de tránsito',
+  }},
+  {key:'delivery',title:'4. Transporte local y entrega',fields:{
+    ROAD_TRANSPORT:'Transporte terrestre', LOCAL_CARRIER:'Transportista local', PICKUP_LOCATION:'Lugar de retiro',
+    DELIVERY_ADDRESS:'Dirección de entrega', DELIVERY_CONTACT:'Contacto de entrega',
+    PLANNED_PICKUP:'Fecha programada de retiro', ACTUAL_PICKUP:'Fecha real de retiro',
+    PLANNED_DELIVERY:'Fecha programada de entrega', ACTUAL_DELIVERY:'Fecha real de entrega',
+    DELIVERY_RECIPIENT:'Persona que recibe', DELIVERY_PROOF:'Comprobante de entrega', DELIVERY_NOTES:'Observaciones de entrega',
+    SEAL:'Marchamo', DEPARTURE:'Salida del tramo',
+  }},
+] as const
+
+const destinationDateCodes = new Set(['DISCHARGE_DATE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','FREE_DAYS_START','PLANNED_EQUIPMENT_RETURN','ACTUAL_EQUIPMENT_RETURN','CUSTOMS_SUBMISSION_DATE','CUSTOMS_RELEASE_DATE','PLANNED_PICKUP','ACTUAL_PICKUP','PLANNED_DELIVERY','ACTUAL_DELIVERY'])
+export function destinationFieldType(code: string): 'date' | 'text' {
+  return destinationDateCodes.has(code) ? 'date' : 'text'
+}
+
+export function destinationFieldGroups(codes: readonly string[]) {
+  const remaining = new Set(codes)
+  const groups = destinationPhases.map(phase => ({
+    key:phase.key as string, title:phase.title as string,
+    fields:Object.entries(phase.fields).filter(([code]) => remaining.delete(code)).map(([code,label]) => ({code,label:label as string})),
+  }))
+  if (remaining.size) groups.push({key:'other',title:'5. Requisitos adicionales del perfil',fields:[...remaining].map(code=>({code,label:code}))})
+  return groups
+}
+
+/** Date-only arithmetic: no browser-local timezone conversion or invented counting convention. */
+export function destinationFreeDayStatus(quotedDays: number | null, unit: {start:string|null;counting:string|null;authorizedDays:number|null;conditionDocumentId:string|null;actualReturn:string|null}, today:string, approvedConditionIds: readonly string[]) {
+  const days=unit.authorizedDays!=null ? (unit.conditionDocumentId && approvedConditionIds.includes(unit.conditionDocumentId) ? unit.authorizedDays : null) : quotedDays
+  const date=(raw:string|null) => {
+    if(!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
+    const n=Date.parse(raw+'T00:00:00Z')
+    return Number.isFinite(n) && new Date(n).toISOString().slice(0,10)===raw ? n : null
+  }
+  const start=date(unit.start), end=date(unit.actualReturn || today)
+  if(days==null || !Number.isInteger(days) || days<0 || days>365 || start==null || end==null || !['CALENDAR_INCLUSIVE','CALENDAR_EXCLUSIVE'].includes(unit.counting || ''))
+    return {days,expiry:null,remaining:null,alert:'PENDING'}
+  const due=start+(unit.counting==='CALENDAR_INCLUSIVE'?Math.max(0,days-1):days)*86400000
+  const remaining=(due-end)/86400000
+  return {days,expiry:new Date(due).toISOString().slice(0,10),remaining,
+    alert:unit.actualReturn?(remaining<0?'RETURNED_LATE':'RETURNED'):remaining<0?'EXPIRED':remaining===0?'DUE_TODAY':remaining<=3?'DUE_SOON':'OK'}
+}

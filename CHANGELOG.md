@@ -1,3 +1,9 @@
+## [3.44.0] - 2026-12-11 (staging candidate)
+
+- Organize Destination into common DH Bento cards and authorized country/service profile groups, with shared sticky checklist, partial saves, typed date and catalog fields, and inherited transit/document release information.
+- Add per-equipment free-day calculations, existing document/contact references, direct final-stage completion, validation, and evidence-driven DES-01–12 status. Preserve authorization, case revisions, and realtime refresh.
+- Authenticated staging and production promotion require separate validation.
+
 ## [3.43.5] - 2026-12-11 (staging candidate)
 
 - PATCH: align Transit and Destination with Origin DH Bento cards, inherited route/reference/equipment review, separate arrival/handoff, responsive sticky checklist and authorized destination profile groups. Preserve REST, realtime and backend capability guards. CI and authenticated staging pending.

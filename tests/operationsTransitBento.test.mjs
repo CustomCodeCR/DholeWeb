@@ -97,7 +97,7 @@ test('Destination shares the Origin responsive card grid and the existing sticky
   assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start"))
   assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' ? 'xl:sticky"))
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
-  for (const marker of ['grid min-w-0 items-start gap-3 2xl:grid-cols-2', 'Ruta y datos de destino', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'stageCanAdvance(section.stageId)']) assert.ok(destination.includes(marker), marker)
+  for (const marker of ['grid min-w-0 items-start gap-3 2xl:grid-cols-2', 'Ruta y datos de destino', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
   assert.ok(view.includes('v-if="selectedTab === \'DESTINO\' && showDepartmentChecklist"'))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
 })

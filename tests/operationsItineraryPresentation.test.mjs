@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch } from '../src/modules/operations/utils/itineraryPresentation.ts'
+import { destinationFreeDayStatus, currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch } from '../src/modules/operations/utils/itineraryPresentation.ts'
 
 const leg = {
   id: 'leg-a', version: 3, canEditEstimates: true,
@@ -55,4 +55,13 @@ test('stale leg revision or missing edit grant cannot construct a patch', () => 
   assert.equal(buildLegEstimatePatch({ ...itinerary, caseVersion: 8 }, draft), null)
   assert.equal(buildLegEstimatePatch({ ...itinerary, transit: [{ ...leg, version: 4 }] }, draft), null)
   assert.equal(buildLegEstimatePatch({ ...itinerary, transit: [{ ...leg, canEditEstimates: false }] }, draft), null)
+})
+
+test('destination free days use explicit calendar convention and approved condition evidence',()=>{
+  const unit={start:'2026-12-10',counting:'CALENDAR_INCLUSIVE',authorizedDays:null,conditionDocumentId:null,actualReturn:null}
+  assert.deepEqual(destinationFreeDayStatus(5,unit,'2026-12-12',[]),{days:5,expiry:'2026-12-14',remaining:2,alert:'DUE_SOON'})
+  assert.equal(destinationFreeDayStatus(5,{...unit,counting:'CALENDAR_EXCLUSIVE'},'2026-12-12',[]).expiry,'2026-12-15')
+  assert.equal(destinationFreeDayStatus(5,{...unit,authorizedDays:10,conditionDocumentId:'approved'},'2026-12-12',[]).expiry,null)
+  assert.equal(destinationFreeDayStatus(5,{...unit,authorizedDays:10,conditionDocumentId:'approved'},'2026-12-12',['approved']).expiry,'2026-12-19')
+  assert.equal(destinationFreeDayStatus(5,{...unit,actualReturn:'2026-12-16'},'2026-12-18',[]).alert,'RETURNED_LATE')
 })

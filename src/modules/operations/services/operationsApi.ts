@@ -290,9 +290,32 @@ export interface OperationsItineraryLeg {
 export interface OperationsDestinationSection {
   legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
   kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
-  profileId: string | null; profileVersion: number | null; fields: string[]; completedFields?: Record<string,string>
-  legStatus?: string; legVersion?: number; actualArrivalAtUtc?: string | null; destinationCompleted?: boolean; canComplete?: boolean
+  profileId: string | null; profileVersion: number | null; fields: string[]; completedFields?: Record<string,string>; draftFields?: Record<string,string>
+  legStatus?: string; legVersion?: number; estimatedArrivalAtUtc?: string | null; actualArrivalAtUtc?: string | null; transportCode?: 'MARITIME' | 'ROAD' | 'AIR'; destinationCompleted?: boolean; canComplete?: boolean
 }
+export interface DestinationOption { value: string; label: string }
+export interface DestinationCommonUnit {
+  number: string; start: string | null; counting: 'CALENDAR_INCLUSIVE' | 'CALENDAR_EXCLUSIVE' | null
+  authorizedDays: number | null; conditionDocumentId: string | null; plannedReturn: string | null; actualReturn: string | null
+  returnLocationId: string | null; proofId: string | null
+}
+export interface DestinationDayStatus { days: number | null; expiry: string | null; remaining: number | null; alert: string }
+export interface DestinationCommonField { code: string; label: string; kind: string; phase: number }
+export interface DestinationCommonSection {
+  scope: { key: string; stageId: string; legId: string | null; country: string; kind: 'FINAL' | 'ENTRY_TRANSFER'; transport: string;
+    terminalId: string | null; terminalLabel: string | null; eta: string | null; arrival: string | null;
+    noticeUnambiguous: boolean; warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
+    equipment: boolean; explicitEquipmentAssociation: boolean; equipmentNumbers: string[]; quotedDays: number | null;
+    addresses: string[]; contactIds: string[] }
+  stageVersion: number; stageStatus: string; canEdit: boolean; fields: DestinationCommonField[]
+  progress: { fields: Record<string,string>; units: DestinationCommonUnit[]; savedAt: string; validated: boolean; labels?: Record<string,string> }
+  checks: { code: string; title: string; complete: boolean }[]
+  documents: Record<string,DestinationOption[]>; freeDays: { number: string; details: DestinationDayStatus }[]
+  documentaryRelease: { confirmed: boolean; date: string | null; evidence: {id:string; label:string}[] }
+  today: string
+}
+export interface DestinationCommonWorkspace {caseId:string; caseVersion:number; sections:DestinationCommonSection[]; costs:DestinationOption[]}
+export interface DestinationCommonOptions {caseId:string; stageId:string; scopeKey:string; options:Record<string,DestinationOption[]>; unavailable:string[]}
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean
   workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null
@@ -542,6 +565,12 @@ export const operationsApi = {
   reviewTransitOrigin: (id: string, input: {expectedCaseVersion: number; reason: string | null}) => request<unknown>(`/api/operations/cases/${id}/transit/origin-review`, 'POST', input),
   confirmTransitArrival: (id: string, input: {expectedCaseVersion: number; actualAt: string; evidence: string}) => request<unknown>(`/api/operations/cases/${id}/transit/arrival`, 'POST', input),
   transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
+  caseDestinationCommon: (id:string) => request<DestinationCommonWorkspace>(`/api/operations/cases/${id}/destination/common`),
+  destinationCommonOptions: (id:string,stageId:string,scopeKey:string) => request<DestinationCommonOptions>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}/options`),
+  saveDestinationCommon: (id:string,stageId:string,scopeKey:string,input:{expectedCaseVersion:number;expectedStageVersion:number;fields:Record<string,string>;units:DestinationCommonUnit[];validate:boolean}) =>
+    request<{caseId:string;caseVersion:number;stageVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}`,'POST',input),
+  completeLegacyDestination: (id:string,stageId:string,input:{expectedCaseVersion:number;expectedStageVersion:number}) =>
+    request<{caseId:string;caseVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/legacy/complete`,'POST',input),
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
   prepareWorkflow: (id: string, input: { expectedCaseVersion: number; transfers?: { countryCode: string; serviceLineId: string }[] }) =>
     request<{ caseId: string; caseVersion: number; duplicate: boolean }>(`/api/operations/cases/${id}/workflow/prepare`, 'POST', input),
@@ -551,6 +580,8 @@ export const operationsApi = {
   }[] }) => request<unknown>(`/api/operations/cases/${id}/itinerary/draft`, 'POST', input),
   confirmLegActual: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; kind: 'DEPARTURE' | 'ARRIVAL'; actualAt: string; evidence: string }) =>
     request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/actuals`, 'POST', input),
+  saveDestinationDraft: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; profileId: string; profileVersion: number; fields: Record<string, string> }) =>
+    request<{caseId: string; caseVersion: number; legVersion: number; changed: boolean}>(`/api/operations/cases/${id}/itinerary/${legId}/destination/draft`, 'POST', input),
   completeDestination: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; profileId: string; profileVersion: number; fields: Record<string, string>; evidence: string }) =>
     request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/destination/complete`, 'POST', input),
   completeDocumentation: (id: string, input: { expectedCaseVersion: number; expectedStageVersion: number; evidence: string }) =>
