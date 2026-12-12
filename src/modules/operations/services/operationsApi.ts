@@ -19,6 +19,7 @@ export interface OperationsTeam {
   id: string
   companyId: string
   departmentCode: string
+  organizationKey?: string | null
   name: string
   isActive: boolean
   members: OperationsMember[]
@@ -653,6 +654,8 @@ export const operationsApi = {
     } while (items.length < total && page <= 50)
     return { page: 1, pageSize: items.length, total, items }
   },
+  addOrganizationMembers: (body: { teamIds: string[]; userIds: string[]; capacityPoints: number; isAvailable: boolean }) =>
+    request<{ assigned: number; skippedExisting: number; total: number }>('/api/operations/teams/organization/members/bulk', 'POST', body),
   addMembers: (teamId: string, body: {
     userIds: string[]; capacityPoints: number; isSupervisor: boolean; isAvailable: boolean; roleCode?: string
   }) => request<{ assigned: number; skippedExisting: number; total: number }>(
