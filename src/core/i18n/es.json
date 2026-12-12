@@ -2485,7 +2485,10 @@
       "queryError": "Consulta no disponible. No se muestran resultados parciales.",
       "coverage": "{matched} registros coincidentes de {total} consultados",
       "limited": "Se aplicó el límite de grupos",
-      "formulaHint": "Fórmulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Usa los identificadores de campo del selector. Los filtros son coincidencias exactas.",
+      "formulaHint": "Fórmulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Usa los identificadores de campo del selector. Los filtros admiten operadores por tipo; las comparaciones numéricas utilizan punto decimal y las fechas AAAA-MM-DD.",
+      "filterOperator": "Operador",
+      "snapshotPeriod": "Indicador de estado actual sin historial. Usa una consulta de Studio para filtrar registros por fecha.",
+      "filterOperators": {"eq":"Igual","ne":"Distinto","contains":"Contiene","gt":"Mayor que","gte":"Mayor o igual","lt":"Menor que","lte":"Menor o igual","isNull":"Sin valor","notNull":"Con valor"},
       "operations": {
         "COUNT": "Conteo",
         "COUNT_DISTINCT": "Conteo único",

@@ -1,3 +1,7 @@
+## [3.46.0] - 2026-12-11 (staging candidate)
+
+- Analytics Studio: reuse DH selects for typed filters and new business-calendar dimensions. Hide current-only legacy Operations/CRM/SRM counts when a historical date range is active, directing users to Studio rather than showing misleading figures. Preserve source authorization and realtime refresh.
+
 ## [3.45.0] - 2026-12-11 (staging candidate)
 
 - Split Costa Rica destination into logical Bento process cards, typed fields and ordered sticky team checklist. CRC-01–07 use existing evidence-driven server gate.

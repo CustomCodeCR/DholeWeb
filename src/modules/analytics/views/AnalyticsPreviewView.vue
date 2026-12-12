@@ -12,7 +12,7 @@ import { useOperationsDashboardRealtime } from '@/modules/operations/composables
 import { createUuid } from '@/core/utils/id'
 import { metrics, allowedMetric, pricingValues, operationalValues, groupsFor, filterOptions, type WidgetGroup, type OperationalReport, type Dashboard, type Widget, type Workspace, type ResultRow, type PricingRow } from '../model/dashboardModel'
 import { loadWorkspace, saveWorkspace, loadPricing, loadOperations, loadCount, loadOperationalReport, loadStudioCatalog, runStudioQuery } from '../services/analyticsApi'
-import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
+import { aggregationOptions, expressionFor, initialQuery, fieldVisible, formatStudioValue, filterOperators, filterNeedsValue, type Aggregation, type StudioDataset, type StudioQuery, type StudioResult, type StudioMeasure } from '../model/studioModel'
 const {t,locale}=useI18n()
 const auth=useAuthStore()
 const has=(scope:string)=>auth.hasScope(scope)
@@ -119,7 +119,14 @@ function addMeasure(w:Widget){if(!canEdit.value||!w.query||w.query.measures.leng
 function removeMeasure(w:Widget,index:number){if(!canEdit.value||!w.query||w.query.measures.length<2)return;w.query.measures.splice(index,1);for(const key of Object.keys(measureDraft.value))if(key.startsWith(w.id+':'))delete measureDraft.value[key];studioChanged(w)}
 function setDimensions(w:Widget,values:string[]){if(!canEdit.value||!w.query||values.length>3)return;w.query.dimensions=values;if(!values.length)w.kind='kpi';else if(w.kind==='kpi')w.kind='table';studioChanged(w)}
 function addStudioFilter(w:Widget){if(!canEdit.value||!w.query||(w.query.filters??[]).length>=10)return;const field=datasetFor(w)?.fields[0];if(!field)return;w.query.filters=[...(w.query.filters??[]),{field:field.key,value:''}];studioChanged(w,false)}
-function editStudioFilter(w:Widget,index:number,key:'field'|'value',value:string){const f=w.query?.filters?.[index];if(!canEdit.value||!f)return;f[key]=value;studioChanged(w,false)}
+const studioFilterOptions=(w:Widget,field:string)=>filterOperators(datasetFor(w)?.fields.find(f=>f.key===field)).map(value=>({value,label:t('analyticsBuilder.studio.filterOperators.'+value)}))
+function editStudioFilter(w:Widget,index:number,key:'field'|'value'|'operator',value:string){
+  const f=w.query?.filters?.[index];if(!canEdit.value||!f)return
+  if(key==='field'){f.field=value;f.operator=null;f.value=''}
+  else if(key==='operator'){if(!studioFilterOptions(w,f.field).some(o=>o.value===value))return;f.operator=value;if(!filterNeedsValue(value))f.value=''}
+  else f.value=value
+  studioChanged(w,false)
+}
 function removeStudioFilter(w:Widget,index:number){if(!canEdit.value||!w.query?.filters)return;w.query.filters.splice(index,1);studioChanged(w)}
 function studioChanged(w:Widget,run=true){changed();delete studioResults.value[w.id];delete studioErrors.value[w.id];studioGeneration.set(w.id,(studioGeneration.get(w.id)??0)+1);studioLoading.value[w.id]=false;if(run)void queryStudio(w)}
 function studioError(e:unknown){const err=e as {status?:number;statusCode?:number;data?:{code?:string};message?:string};return err?.data?.code||((err?.status??err?.statusCode)===403?'studio.field.forbidden':'studio.source.unavailable')}
@@ -268,7 +275,8 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
                         <DhButton v-if="w.query.measures.length<6&&w.kind!=='doughnut'" variant="secondary" :label="t('analyticsBuilder.studio.addMeasure')" @click="addMeasure(w)"/>
                         <div v-for="(f,i) in w.query.filters||[]" :key="i" class="grid gap-2 sm:grid-cols-2">
                           <DhSelect searchable :model-value="f.field" :options="fieldOptions(w)" :label="t('analyticsBuilder.filterBy')" @update:model-value="editStudioFilter(w,i,'field',String($event))"/>
-                          <DhInput :model-value="f.value" :label="t('analyticsBuilder.filterValue')" @update:model-value="editStudioFilter(w,i,'value',$event)"/>
+                          <DhSelect :model-value="f.operator||'eq'" :options="studioFilterOptions(w,f.field)" :label="t('analyticsBuilder.studio.filterOperator')" @update:model-value="editStudioFilter(w,i,'operator',String($event))"/>
+                          <DhInput v-if="filterNeedsValue(f.operator)" :model-value="f.value" :label="t('analyticsBuilder.filterValue')" @update:model-value="editStudioFilter(w,i,'value',$event)"/>
                           <DhButton variant="ghost" size="sm" :label="t('analyticsBuilder.remove')" @click="removeStudioFilter(w,i)"/>
                         </div>
                         <DhButton v-if="(w.query.filters||[]).length<10" variant="secondary" :label="t('analyticsBuilder.studio.addFilter')" @click="addStudioFilter(w)"/>
@@ -279,6 +287,7 @@ onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();wind
                     </template>
                     <template v-else>
                     <p v-if="!allowed.some(m=>m.id===w.metric)" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.denied')}}</p>
+                    <p v-else-if="(dashboard?.from||dashboard?.to)&&/^(operations|crm|srm)\./.test(w.metric)" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.studio.snapshotPeriod')}}</p>
                     <p v-else-if="widgetError(w)" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.sourceError')}}</p>
                     <p v-else-if="dataBusy&&!resultFor(w).length" class="text-sm text-[var(--dh-text-muted)]">{{t('analyticsBuilder.loading')}}</p>
                     <p v-else-if="w.kind==='kpi'" class="break-words text-3xl font-black text-[var(--dh-text)]">{{display(resultFor(w)[0]?.value,w)}}</p>
