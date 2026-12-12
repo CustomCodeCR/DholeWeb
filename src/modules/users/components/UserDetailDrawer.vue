@@ -44,7 +44,7 @@ const profileLoading = ref(false)
 const profileError = ref(false)
 const canViewProfile = computed(() =>
   !authStore.isImpersonating &&
-  authStore.hasScope(AUTH_SCOPES.users.view) &&
+  authStore.hasScope('auth.users.view') &&
   authStore.hasScope(AUTH_SCOPES.users.profileView),
 )
 let profileGeneration = 0
@@ -153,12 +153,15 @@ const canSetLocked = computed(() => authStore.hasScope(AUTH_SCOPES.users.setLock
 const canChangePassword = computed(() => authStore.hasScope(AUTH_SCOPES.users.changePassword))
 const canSendCredentials = computed(() => authStore.hasScope(AUTH_SCOPES.users.sendCredentials))
 const canImpersonate = computed(() => authStore.hasScope(AUTH_SCOPES.users.impersonate))
-const canViewRoles = computed(() => authStore.hasScope(AUTH_SCOPES.roles.view))
+const canViewUserRoles = computed(() => authStore.hasScope(AUTH_SCOPES.users.rolesView))
+const canViewUserScopes = computed(() => authStore.hasScope(AUTH_SCOPES.users.scopesView))
+const canViewPermissions = computed(() => authStore.hasScope(AUTH_SCOPES.users.permissionsView))
+const canViewRoles = computed(() => authStore.hasScope(AUTH_SCOPES.roles.select))
 const canViewScopes = computed(() => authStore.hasScope(AUTH_SCOPES.scopes.view))
-const canAssignRoles = computed(() => authStore.hasScope(AUTH_SCOPES.users.rolesAssign) && canViewRoles.value)
-const canRevokeRoles = computed(() => authStore.hasScope(AUTH_SCOPES.users.rolesRevoke))
-const canAssignScopes = computed(() => authStore.hasScope(AUTH_SCOPES.users.scopesAssign) && canViewScopes.value)
-const canRevokeScopes = computed(() => authStore.hasScope(AUTH_SCOPES.users.scopesRevoke))
+const canAssignRoles = computed(() => authStore.hasScope(AUTH_SCOPES.users.rolesAssign) && canViewRoles.value && canViewUserRoles.value)
+const canRevokeRoles = computed(() => authStore.hasScope(AUTH_SCOPES.users.rolesRevoke) && canViewUserRoles.value)
+const canAssignScopes = computed(() => authStore.hasScope(AUTH_SCOPES.users.scopesAssign) && canViewScopes.value && canViewUserScopes.value)
+const canRevokeScopes = computed(() => authStore.hasScope(AUTH_SCOPES.users.scopesRevoke) && canViewUserScopes.value)
 const canViewSessions = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.view))
 const canRevokeSessions = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.revoke))
 const canRevokeAllSessions = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.revokeAll))
@@ -189,11 +192,11 @@ const showSessionActions = computed(() => canRefreshCurrentToken.value || canRev
 const tabs = computed<DhTabItem[]>(() => {
   const items: DhTabItem[] = [
     { key: 'summary', label: 'Resumen' },
-    { key: 'roles', label: `${t('users.roles')} (${roles.value.length})` },
-    { key: 'scopes', label: `${t('users.scopes')} (${directScopes.value.length})` },
-    { key: 'permissions', label: t('users.permissions') },
   ]
 
+  if (canViewUserRoles.value) items.push({ key: 'roles', label: `${t('users.roles')} (${roles.value.length})` })
+  if (canViewUserScopes.value) items.push({ key: 'scopes', label: `${t('users.scopes')} (${directScopes.value.length})` })
+  if (canViewPermissions.value) items.push({ key: 'permissions', label: t('users.permissions') })
   if (canViewProfile.value) items.push({ key: 'profile', label: 'Preferencias' })
 
   if (canViewSessions.value) {
@@ -212,17 +215,17 @@ async function loadRelated() {
   loading.value = true
   try {
     const [userRoles, userScopes, userPermissions, userSessions, roleOptions, scopeOptions] = await Promise.all([
-      UsersService.getRoles(localUser.value.id),
-      UsersService.getScopes(localUser.value.id),
-      UsersService.getPermissions(localUser.value.id),
+      canViewUserRoles.value ? UsersService.getRoles(localUser.value.id) : Promise.resolve([]),
+      canViewUserScopes.value ? UsersService.getScopes(localUser.value.id) : Promise.resolve([]),
+      canViewPermissions.value ? UsersService.getPermissions(localUser.value.id) : Promise.resolve(null),
       canViewSessions.value ? SessionsService.getByUser(localUser.value.id, { pageNumber: 1, pageSize: 50 }) : Promise.resolve([]),
       canAssignRoles.value ? RolesService.select() : Promise.resolve([]),
       canAssignScopes.value ? ScopesService.select() : Promise.resolve([]),
     ])
 
-    roles.value = userRoles
-    directScopes.value = userScopes
-    permissions.value = userPermissions
+    roles.value = canViewUserRoles.value ? userRoles : []
+    directScopes.value = canViewUserScopes.value ? userScopes : []
+    permissions.value = canViewPermissions.value ? userPermissions : null
     sessions.value = userSessions
     availableRoles.value = roleOptions
     availableScopes.value = scopeOptions
@@ -580,6 +583,13 @@ async function refreshCurrentToken() {
   }
 }
 
+watch([canViewUserRoles, canViewUserScopes, canViewPermissions], () => {
+  if (!canViewUserRoles.value) roles.value = []
+  if (!canViewUserScopes.value) directScopes.value = []
+  if (!canViewPermissions.value) permissions.value = null
+  if (!tabs.value.some(tab => tab.key === activeTab.value)) activeTab.value = 'summary'
+  void loadRelated()
+})
 onMounted(loadRelated)
 </script>
 
@@ -657,7 +667,7 @@ onMounted(loadRelated)
       </template>
     </section>
 
-    <section v-else-if="activeTab === 'roles'" class="space-y-3">
+    <section v-else-if="activeTab === 'roles' && canViewUserRoles" class="space-y-3">
       <div v-if="showRoleActions" class="flex justify-end gap-2">
         <DhButton v-if="canAssignRoles" :icon="ShieldPlus" :label="t('users.assignRoles')" @click="openAssignRoles" />
         <DhButton v-if="canRevokeRoles && roles.length > 0" :icon="ShieldMinus" :label="t('users.revokeRoles')" variant="secondary" @click="openRevokeRoles" />
@@ -669,7 +679,7 @@ onMounted(loadRelated)
       </div>
     </section>
 
-    <section v-else-if="activeTab === 'scopes'" class="space-y-3">
+    <section v-else-if="activeTab === 'scopes' && canViewUserScopes" class="space-y-3">
       <div v-if="showScopeActions" class="flex flex-wrap justify-end gap-2">
         <DhButton v-if="canAssignScopes" :icon="KeyRound" :label="t('users.assignScopes')" @click="openAssignScopes" />
         <DhButton v-if="canRevokeScopes && directScopes.length > 0" :icon="Ban" :label="t('users.revokeScopes')" variant="secondary" @click="openRevokeScopes" />
@@ -694,7 +704,7 @@ onMounted(loadRelated)
       </section>
     </section>
 
-    <section v-else-if="activeTab === 'permissions'" class="space-y-4">
+    <section v-else-if="activeTab === 'permissions' && canViewPermissions" class="space-y-4">
       <h4 class="font-black text-[var(--dh-text)]">{{ t('users.effectiveScopes') }}</h4>
       <p class="text-xs font-semibold text-[var(--dh-text-muted)]">
         {{ permissions?.effectiveScopes?.length ?? 0 }} scopes efectivos en {{ effectiveScopeGroups.length }} módulos, incluyendo los heredados por roles.

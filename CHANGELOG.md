@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Apply granular user and role administrative scopes, separate related-data tabs and role/scope selectors; retain existing profile dual-policy and session/impersonation contracts.
+
 - Separate Storage list, summary, provider filter and deletion permissions in the existing DH view; preserve legacy download and upload consumers pending coordinated service-identity review.
 
 - Use granular Config catalog permissions for list, detail, group item queries and mutations in the existing DH catalog UI. Keep shared lookup and realtime contracts unchanged pending migration.
