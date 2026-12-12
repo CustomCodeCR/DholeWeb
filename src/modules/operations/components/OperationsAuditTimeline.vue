@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
   emptyTitle?: string
   emptyDescription?: string
   compact?: boolean
+  eventContexts?: Record<string, string>
 }>(), { users: () => [] })
 
 const { t, locale } = useI18n()
@@ -113,6 +114,7 @@ function rowValue(value: unknown, field: string): string {
                   </span>
                   <span aria-hidden="true">·</span>
                   <time :datetime="event.occurredAtUtc">{{ when(event.occurredAtUtc) }}</time>
+                  <span v-if="eventContexts?.[event.eventId]" class="break-words font-semibold">· {{ eventContexts[event.eventId] }}</span>
                 </div>
                 <p class="mt-2 break-words text-xs leading-relaxed text-[var(--dh-text-soft)]">
                   {{ preview(event) }}

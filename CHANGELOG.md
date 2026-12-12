@@ -1,3 +1,9 @@
+## [3.50.1] - 2026-12-12 (staging candidate)
+
+- Simplify the Operations team workspace: one organizational selection, visible leadership, deduplicated members with role, availability and capacity, full coverage and grouped role permissions, and consolidated paginated audit history with responsibility context.
+- Use existing DH cards and modals for direct add/edit/remove and coverage management. Remove nested responsibility selectors and duplicate forms. Preserve existing scoped REST mutations, Auth grants and SignalR refresh; no backend changes.
+- Add regression checks for visible information and scope boundaries. Authenticated visual and realtime staging verification pending; no production authorization.
+
 ## [3.50.0] - 2026-12-12 (staging candidate)
 
 - Add organization-wide, deduplicated membership and responsibility overview; keep scoped role, availability, permission, audit and mutation controls behind an explicit administrative section. Include regional Costa Rica partial coverage. Existing team IDs, REST and realtime subscriptions remain unchanged.
