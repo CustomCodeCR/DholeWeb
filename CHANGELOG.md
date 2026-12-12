@@ -1,3 +1,8 @@
+## [3.50.0] - 2026-12-12 (partial staging candidate)
+
+- Add organization-wide, deduplicated membership and responsibility overview; keep scoped role, availability, permission, audit and mutation controls behind an explicit administrative section. Include regional Costa Rica partial coverage. Existing team IDs, REST and realtime subscriptions remain unchanged.
+- Add regression coverage. Assignment-engine reconciliation, supervisor alerts, full team-level management, coordinated CI and authenticated staging remain pending. Not authorized for production.
+
 ## [3.49.0] - 2026-12-12 (staging candidate)
 
 - Separate Regional Costa Rica partial services from the local destination; add inventory and financial payment workspaces using shared DH controls.
