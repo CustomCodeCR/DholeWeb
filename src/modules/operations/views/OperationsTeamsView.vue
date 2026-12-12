@@ -33,6 +33,10 @@ const history = ref<OperationsAudit[]>([])
 const auditPeople = ref<OperationsUser[]>([])
 const auditDisplayUsers = computed(() => [...users.value, ...auditPeople.value])
 const memberIds = ref<string[]>([])
+const groupPeopleIds = ref<string[]>([])
+const groupResponsibilityIds = ref<string[]>([])
+const groupCapacity = ref(10)
+const groupAvailable = ref(true)
 const memberId = ref('')
 const capacity = ref(10)
 const roleCode = ref('OPERATOR')
@@ -73,6 +77,9 @@ const organizationOrder = ['documentation', 'usa', 'fcl', 'lclAir', 'regional', 
 type OrganizationKey = typeof organizationOrder[number]
 type OrganizationGroup = { id: string; key: OrganizationKey; companyId: string; pools: OperationsTeam[] }
 function organizationKey(team: OperationsTeam): OrganizationKey {
+  // Prefer the server's authoritative classification; fallback keeps mixed-version staging readable.
+  if (team.organizationKey !== undefined)
+    return organizationOrder.includes(team.organizationKey as OrganizationKey) ? team.organizationKey as OrganizationKey : 'legacy'
   if (team.departmentCode === 'COORDINACION_ORIGEN') {
     switch (team.name) {
       case 'Origen · Estados Unidos': return 'usa'
@@ -170,6 +177,19 @@ const poolOptions = computed(() => (selectedGroup.value?.pools ?? []).map(pool =
   value: pool.id,
   label: teamName(pool) + ' · ' + departmentName(pool.departmentCode),
 })))
+const organizationResponsibilityOptions = computed(() => (selectedGroup.value?.pools ?? [])
+  .filter(pool => pool.isActive)
+  .map(pool => ({ value: pool.id, label: teamName(pool) + ' · ' + departmentName(pool.departmentCode) })))
+const organizationPeopleOptions = computed(() => users.value.map(user => ({
+  value: user.id, label: user.displayName + ' (' + user.userName + ')',
+})).sort((a, b) => a.label.localeCompare(b.label)))
+const groupBatchValid = computed(() => Boolean(selectedGroup.value && selectedGroup.value.key !== 'legacy' &&
+  groupPeopleIds.value.length > 0 && groupPeopleIds.value.length <= 100 &&
+  groupPeopleIds.value.every(id => organizationPeopleOptions.value.some(option => option.value === id)) &&
+  groupResponsibilityIds.value.length > 0 && groupResponsibilityIds.value.length <= 20 &&
+  groupResponsibilityIds.value.every(id => organizationResponsibilityOptions.value.some(option => option.value === id)) &&
+  groupPeopleIds.value.length * groupResponsibilityIds.value.length <= 1000 &&
+  Number.isFinite(groupCapacity.value) && groupCapacity.value >= 0.5 && groupCapacity.value <= 10000))
 const poolSelection = computed({
   get: () => selectedId.value,
   set: (value: string) => chooseTeam(value),
@@ -304,6 +324,30 @@ async function saveMember() {
   } catch (value) { fail(value) }
   finally { busy.value = false }
 }
+function clearGroupForm() {
+  groupPeopleIds.value = []
+  groupResponsibilityIds.value = []
+  groupCapacity.value = 10
+  groupAvailable.value = true
+}
+async function saveOrganizationMembers() {
+  if (!canAssign.value || busy.value || !groupBatchValid.value) return
+  const groupId = selectedGroup.value?.id
+  busy.value = true
+  error.value = ''
+  success.value = ''
+  try {
+    const result = await operationsApi.addOrganizationMembers({
+      userIds: [...new Set(groupPeopleIds.value)],
+      teamIds: [...new Set(groupResponsibilityIds.value)],
+      capacityPoints: groupCapacity.value, isAvailable: groupAvailable.value,
+    })
+    if (selectedGroup.value?.id === groupId) clearGroupForm()
+    success.value = t('operations.organizationAssigned', { count: result.assigned, skipped: result.skippedExisting })
+    await Promise.all([reload(), searchUsers()])
+  } catch (value) { fail(value) }
+  finally { busy.value = false }
+}
 async function removeMember(userId: string) {
   if (!selected.value || !canRemove.value || busy.value) return
   const member = members.value.find(item => item.userId === userId)
@@ -341,10 +385,11 @@ async function initialize() {
   }
   await Promise.all([reload(), searchUsers()])
 }
+watch(() => selectedGroup.value?.id, clearGroupForm)
 watch(departmentFilter, () => {
   if (!filteredTeams.value.some(team => team.id === selectedId.value)) chooseTeam(filteredTeams.value[0]?.id ?? '')
 })
-watch(() => auth.userId, () => { teams.value = []; selectedId.value = ''; knownUsers.value = []; users.value = []; history.value = []; auditPeople.value = []; clearForm(); void reload(); void searchUsers() })
+watch(() => auth.userId, () => { teams.value = []; selectedId.value = ''; knownUsers.value = []; users.value = []; history.value = []; auditPeople.value = []; clearForm(); clearGroupForm(); void reload(); void searchUsers() })
 watch(roleCode, (role, previous) => {
   if (isLeadership(role)) isAvailable.value = false
   else if (isLeadership(previous)) isAvailable.value = true
@@ -434,6 +479,18 @@ onMounted(initialize)
               </div>
             </div>
           </div>
+        </DhCard>
+        <DhCard v-if="canAssign && selectedGroup?.key !== 'legacy' && organizationResponsibilityOptions.length" :title="t('operations.organizationAddPeople')" :subtitle="t('operations.organizationAddPeopleHint')" :icon="UserRoundPlus">
+          <form class="space-y-3" @submit.prevent="saveOrganizationMembers">
+            <DhMultiSelect v-model="groupPeopleIds" :label="t('operations.peopleLabel')" :options="organizationPeopleOptions" :disabled="busy" />
+            <DhMultiSelect v-model="groupResponsibilityIds" :label="t('operations.organizationResponsibilities')" :options="organizationResponsibilityOptions" :disabled="busy" />
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ t('operations.organizationExplicitGrants') }}</p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <DhInput :model-value="groupCapacity" :label="t('operations.capacity')" type="number" :min="0.5" :max="10000" :step="0.5" :disabled="busy" @update:model-value="groupCapacity = Number($event)" />
+              <DhCheckbox v-model="groupAvailable" :label="t('operations.availableForWork')" />
+            </div>
+            <DhButton type="submit" :label="t('operations.organizationAssign')" :disabled="!groupBatchValid || busy" :loading="busy" :icon="UserCheck" />
+          </form>
         </DhCard>
         <details :key="selectedGroup?.id" class="group overflow-hidden rounded-3xl border border-[var(--dh-border)] bg-[var(--dh-input)]">
           <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
