@@ -352,7 +352,7 @@ const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','O
 const airAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
 const fclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
 const lclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_WAREHOUSE','CONSOLIDATION','ORIGIN_2027_CONSOLIDATION_CLOSE','ORIGIN_2027_STACKABILITY','ORIGIN_2027_LCL_CHARGEABLE_WEIGHT']
-const isAutomaticOriginTask = (task: CollaborationTask) => (record.value?.modalityCode === 'LCL' && originMaritimeProfile.value && lclAutomaticRules.includes(task.ruleCode || '')) || (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
+const isAutomaticOriginTask = (task: CollaborationTask) => task.ruleCode === 'DES-02' || (record.value?.modalityCode === 'LCL' && originMaritimeProfile.value && lclAutomaticRules.includes(task.ruleCode || '')) || (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
 const ftlChecklistEvidenceTarget = ref<CollaborationTask | null>(null)
 const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
@@ -4007,7 +4007,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.actualArrivalAtUtc ?? null) }}</p></div>
             </div>
             <div class="mt-3 flex flex-wrap items-center gap-2">
-              <DhBadge v-if="section.configurationState === 'APPROVED_METADATA'" variant="neutral">Perfil autorizado · revisión {{ section.profileVersion }}</DhBadge>
+              <DhBadge v-if="section.configurationState === 'APPROVED_METADATA'" variant="neutral">Requisitos del perfil operativo · revisión {{ section.profileVersion }}</DhBadge>
               <DhBadge v-if="section.destinationCompleted" variant="success">Operación registrada</DhBadge>
               <DhButton v-else-if="section.canComplete && destinationDraft?.legId !== section.legId" label="Editar avance de destino" :disabled="destinationDraftBusy || !!destinationDraft" @click="editDestinationDraft(section)" />
             </div>
