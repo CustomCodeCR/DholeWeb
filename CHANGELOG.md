@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Use granular Config catalog permissions for list, detail, group item queries and mutations in the existing DH catalog UI. Keep shared lookup and realtime contracts unchanged pending migration.
+
 - Separate audit list, summary, detail and Pricing history UI checks; clear revoked snapshots without changing navigation telemetry or visual components.
 - Segregate corporate signature list/detail/CRUD and realtime permissions; load details through owner REST, reconcile subscriptions on permission changes and retain DH controls and browser PNG rendering.
 - Add dedicated report-template list/detail/PDF and mutation/generation permissions in the existing designer and list; separate API-only by-code contracts.

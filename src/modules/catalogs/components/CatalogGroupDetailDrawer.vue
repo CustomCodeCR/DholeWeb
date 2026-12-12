@@ -49,11 +49,13 @@ const draggingIndex = ref<number | null>(null)
 
 const localGroup = computed<CatalogGroupDto>(() => detail.value ?? props.group)
 
+const canViewGroupDetail = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.viewDetail))
+const canViewItemsByGroup = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.viewByGroup))
 const canUpdateGroup = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.update))
 const canDeleteGroup = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.delete))
 const canSetGroupActive = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.setActive))
 
-const canCreateItem = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.create))
+const canCreateItem = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.createForGroup))
 const canUpdateItem = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.update))
 const canDeleteItem = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.delete))
 const canSetItemActive = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.setActive))
@@ -117,6 +119,7 @@ function sortItems(values: CatalogItemDto[]): CatalogItemDto[] {
 }
 
 async function loadDetail() {
+  if (!canViewGroupDetail.value) { detail.value = null; items.value = []; return }
   try {
     loading.value = true
 
@@ -125,7 +128,7 @@ async function loadDetail() {
 
     const groupSlug = groupResult.slug || props.group.slug
 
-    if (!groupSlug) {
+    if (!groupSlug || !canViewItemsByGroup.value) {
       items.value = []
       return
     }

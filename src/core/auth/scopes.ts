@@ -40,25 +40,29 @@ export const AUTH_SCOPES = {
 
 export const CONFIG_SCOPES = {
   catalogGroups: {
-    create: 'config.catalog-groups.create',
-    view: 'config.catalog-groups.view',
-    update: 'config.catalog-groups.update',
-    delete: 'config.catalog-groups.delete',
-    setActive: 'config.catalog-groups.set-active',
+    create: 'dhole.config.catalog-groups.create',
+    view: 'dhole.config.catalog-groups.view',
+    viewDetail: 'dhole.config.catalog-groups.view-detail',
+    update: 'dhole.config.catalog-groups.edit',
+    delete: 'dhole.config.catalog-groups.delete',
+    setActive: 'dhole.config.catalog-groups.set-active',
   },
 
   catalogItems: {
-    create: 'config.catalog-items.create',
-    view: 'config.catalog-items.view',
-    update: 'config.catalog-items.update',
-    delete: 'config.catalog-items.delete',
-    setActive: 'config.catalog-items.set-active',
-    changeSortOrder: 'config.catalog-items.change-sort-order',
-    validate: 'config.catalog-items.validate',
+    create: 'dhole.config.catalog-items.create',
+    view: 'dhole.config.catalog-items.view',
+    viewDetail: 'dhole.config.catalog-items.view-detail',
+    viewByGroup: 'dhole.config.catalog-items.view-by-group',
+    createForGroup: 'dhole.config.catalog-items.create-for-group',
+    update: 'dhole.config.catalog-items.edit',
+    delete: 'dhole.config.catalog-items.delete',
+    setActive: 'dhole.config.catalog-items.set-active',
+    changeSortOrder: 'dhole.config.catalog-items.change-sort-order',
+    validate: 'dhole.config.catalog-items.validate',
   },
 
   catalogSelects: {
-    view: 'config.catalog-selects.view',
+    view: 'dhole.config.catalog-groups.select',
     select: 'config.select',
   },
 } as const
