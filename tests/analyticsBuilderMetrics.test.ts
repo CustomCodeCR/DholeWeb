@@ -32,3 +32,14 @@ test('dynamic fields generate expressions without predefined metrics',()=>{
  assert.equal(q.measures[0]?.expression,'COUNT()')
  assert.equal(fieldVisible({key:q.dataset,label:'x',labelEn:'x',dateField:'date',fields:[field]},{...q,dimensions:['secret']}),false)
 })
+
+import { filterOperators, filterNeedsValue } from '../src/modules/analytics/model/studioModel.ts'
+test('typed filters only offer compatible operators',()=>{
+ const field={key:'amount',label:'Monto',labelEn:'Amount',type:'number' as const}
+ assert.ok(filterOperators(field).includes('gte'))
+ assert.ok(!filterOperators(field).includes('contains'))
+ assert.ok(filterOperators({...field,type:'text'}).includes('contains'))
+ assert.ok(!filterOperators({...field,type:'text'}).includes('gte'))
+ assert.equal(filterNeedsValue('isNull'),false)
+ assert.equal(filterNeedsValue(null),true)
+})

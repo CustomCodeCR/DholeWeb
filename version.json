@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.45.0",
-  "ecosystemVersion": "3.45.0",
-  "releaseId": "DH-20261211-DESTINATION-CR-3450",
+  "version": "3.46.0",
+  "ecosystemVersion": "3.46.0",
+  "releaseId": "DH-20261211-ANALYTICS-BI-3460",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261211-DESTINATION-CR-3450"
+  "businessReleaseId": "DH-20261211-ANALYTICS-BI-3460"
 }

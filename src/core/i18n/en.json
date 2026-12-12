@@ -2484,7 +2484,10 @@
       "queryError": "Query unavailable. Partial results are not displayed.",
       "coverage": "{matched} matching records out of {total} queried",
       "limited": "Group limit applied",
-      "formulaHint": "Formulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Use field identifiers from the selector. Filters are exact matches.",
+      "formulaHint": "Formulas: SUM, AVG, COUNT, COUNT_DISTINCT, COUNT_IF, MIN, MAX, MEDIAN, PERCENTILE, IF, SAFE_DIVIDE, DATEDIFF. Use field identifiers from the selector. Filters support type-specific operators; numeric comparisons use a decimal point and dates YYYY-MM-DD.",
+      "filterOperator": "Operator",
+      "snapshotPeriod": "Current-state indicator without history. Use a Studio query to filter records by date.",
+      "filterOperators": {"eq":"Equals","ne":"Not equal","contains":"Contains","gt":"Greater than","gte":"Greater or equal","lt":"Less than","lte":"Less or equal","isNull":"Is null","notNull":"Is not null"},
       "operations": {
         "COUNT": "Count",
         "COUNT_DISTINCT": "Distinct count",

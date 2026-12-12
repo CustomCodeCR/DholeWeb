@@ -1,7 +1,11 @@
 export interface StudioField { key:string;label:string;labelEn:string;type:'text'|'number'|'boolean'|'date';unit?:string|null }
 export interface StudioDataset {key:string;label:string;labelEn:string;dateField:string;fields:StudioField[]}
 export interface StudioMeasure {label:string;expression:string}
-export interface StudioFilter {field:string;value:string}
+export interface StudioFilter {field:string;value:string;operator?:string|null}
+export function filterOperators(field?:StudioField):string[]{
+  return ['eq','ne',...(field?.type==='text'?['contains']:field?.type==='number'||field?.type==='date'?['gt','gte','lt','lte']:[]),'isNull','notNull']
+}
+export const filterNeedsValue=(operator?:string|null)=>operator!=='isNull'&&operator!=='notNull'
 export interface StudioQuery {dataset:string;dimensions:string[];measures:StudioMeasure[];filters?:StudioFilter[];limit:number;sort?:'label'|'asc'|'desc';from?:string|null;to?:string|null}
 export interface StudioResult {labels:string[];units:(string|null)[];rows:{label:string;values:(number|null)[]}[];sourceRows:number;matchedRows:number;groupsLimited:boolean}
 export type Aggregation='COUNT'|'COUNT_DISTINCT'|'SUM'|'AVG'|'MIN'|'MAX'|'MEDIAN'
