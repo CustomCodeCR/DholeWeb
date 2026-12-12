@@ -56,7 +56,7 @@ export const operationsMessages = {
     departments: {
       APERTURAS: 'Aperturas', COORDINACION_ORIGEN: 'Coordinación Origen',
       DOCUMENTACION: 'Documentación', TRANSITO: 'Tránsito', PANAMA: 'Panamá',
-      COSTA_RICA: 'Costa Rica', DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador', DESTINO_GT: 'Guatemala', DESTINO_CO: 'Colombia', DESTINO_CW: 'Curazao', FINANZAS: 'Finanzas', INVENTARIOS: 'Inventarios', CUENTAS_CORPORATIVAS: 'Cuentas corporativas', PRICING: 'Pricing',
+      COSTA_RICA: 'Costa Rica', DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador', DESTINO_GT: 'Guatemala', DESTINO_CO: 'Colombia', DESTINO_CW: 'Curazao', DESTINO_CR: 'Costa Rica (parcial)', FINANZAS: 'Finanzas', INVENTARIOS: 'Inventarios', CUENTAS_CORPORATIVAS: 'Cuentas corporativas', PRICING: 'Pricing',
     },
     catalog: {
       aperture: 'Aperturas', usa: 'Estados Unidos',
@@ -250,7 +250,7 @@ export const operationsMessages = {
     departments: {
       APERTURAS: 'Openings', COORDINACION_ORIGEN: 'Origin coordination',
       DOCUMENTACION: 'Documentation', TRANSITO: 'Transit', PANAMA: 'Panama',
-      COSTA_RICA: 'Costa Rica', DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador', DESTINO_GT: 'Guatemala', DESTINO_CO: 'Colombia', DESTINO_CW: 'Curaçao', FINANZAS: 'Finance', INVENTARIOS: 'Inventory', CUENTAS_CORPORATIVAS: 'Corporate accounts', PRICING: 'Pricing',
+      COSTA_RICA: 'Costa Rica', DESTINO_NI: 'Nicaragua', DESTINO_HN: 'Honduras', DESTINO_SV: 'El Salvador', DESTINO_GT: 'Guatemala', DESTINO_CO: 'Colombia', DESTINO_CW: 'Curaçao', DESTINO_CR: 'Costa Rica (partial)', FINANZAS: 'Finance', INVENTARIOS: 'Inventory', CUENTAS_CORPORATIVAS: 'Corporate accounts', PRICING: 'Pricing',
     },
     catalog: {
       aperture: 'Opening team', usa: 'Origin · United States',
