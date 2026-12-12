@@ -1788,8 +1788,17 @@ function cancelDestinationCommon() { ++commonEditSequence; commonDraft.value=nul
 watch([caseId,()=>auth.userId],()=>{++commonLoadSequence;destinationCommon.value=null;destinationCommonLoading.value=false;destinationCommonError.value='';cancelDestinationCommon()})
 watch(selectedTab,()=>{if(selectedTab.value==='DESTINO') void loadDestinationCommon()})
 const commonPhaseTitles = ['','1. Arribo y descarga','2. Días libres y devolución de equipo','3. Aduanas y liberaciones','4. Transporte local y entrega','5. Incidencias, sobrecostos y seguimiento']
-const commonPhases = (section:DestinationCommonSection) => [1,2,3,4,5].filter(n=>n===1||n===3||n===5||n===2&&section.scope.equipment||section.fields.some(f=>f.phase===n))
-const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>f.phase===phase)
+const crWarehouseFields = new Set(['WAREHOUSE','WAREHOUSE_TYPE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','RECEIVED_PACKAGES','RECEIPT_DIFFERENCES'])
+const crDeconsolidationFields = new Set(['ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE','DECONSOLIDATION_PROOF'])
+const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>{
+  if(section.scope.country!=='CR') return f.phase===phase
+  if(crWarehouseFields.has(f.code)) return phase===6
+  if(crDeconsolidationFields.has(f.code)) return phase===7
+  return f.phase===phase
+})
+const commonPhases = (section:DestinationCommonSection) => (section.scope.country==='CR' ? [1,6,7,3,4,2,5] : [1,2,3,4,5]).filter(n=>n===1||n===3||n===5||n===2&&section.scope.equipment||commonFields(section,n).length>0)
+const crPhaseTitles: Record<number,string> = {1:'Arribo y descarga',6:'Almacén y recepción',7:'Desconsolidación',3:'Aduanas y liberaciones',4:'Transporte local y entrega',2:'Días libres y devolución de equipo',5:'Incidencias y coordinación'}
+const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : commonPhaseTitles[phase]
 function commonFieldOptions(section:DestinationCommonSection,field:DestinationCommonField):DestinationOption[] {
   const blank={value:'',label:'Por confirmar'}
   let rows:DestinationOption[]=[]
@@ -1797,6 +1806,8 @@ function commonFieldOptions(section:DestinationCommonSection,field:DestinationCo
   else if(field.kind==='address') rows=section.scope.addresses.map(value=>({value,label:value}))
   else if(field.kind==='contact') rows=section.scope.contactIds.map(value=>({value,label:contacts.value.find(c=>c.id===value)?.name||'Contacto registrado · '+value}))
   else if(field.kind==='cost') rows=destinationCommon.value?.costs||[]
+  else if(field.kind==='warehouse-type') rows=[{value:'FISCAL',label:'Fiscal'},{value:'GENERAL',label:'General'}]
+  else if(field.kind==='coordination-status') rows=[{value:'NONE',label:'Sin pendientes'},{value:'RECORDED',label:'Comunicación registrada'}]
   else if(field.kind==='customs-status') rows=[{value:'PENDING',label:'Pendiente'},{value:'SUBMITTED',label:'Presentada'},{value:'HOLD',label:'Retenida'},{value:'RELEASED',label:'Liberada'}]
   else if(field.kind==='incident-status') rows=[{value:'NONE',label:'Sin incidencias ni sobrecostos'},{value:'OPEN',label:'Pendiente de resolución'},{value:'RESOLVED',label:'Resuelta'},{value:'ESCALATED',label:'Escalada a Pricing / Finanzas'}]
   else rows=commonOptions.value?.options[field.kind]||[]
@@ -4151,7 +4162,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhButton v-if="section.canEdit && !commonEditing(section)" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
             </div>
           </DhCard>
-          <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" padding="sm" :title="commonPhaseTitles[phase]" class="min-w-0 [&>header]:mb-3" :class="phase === 2 ? '2xl:col-span-2' : ''">
+          <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" :data-destination-country="section.scope.country" :data-destination-phase="phase" padding="sm" :title="commonPhaseTitle(section,phase)" class="min-w-0 [&>header]:mb-3" :class="phase === 2 ? '2xl:col-span-2' : ''">
             <div v-if="phase===3" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Liberación documental · Documentación</p><DhBadge :variant="section.documentaryRelease.confirmed?'success':'warning'">{{ section.documentaryRelease.confirmed?'Liberada':'Pendiente' }}</DhBadge></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de liberación documental</p><p class="text-sm font-semibold">{{ dateLabel(section.documentaryRelease.date) }}</p></div>
@@ -4194,7 +4205,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div class="grid gap-3 sm:grid-cols-2">
               <template v-for="field in commonFields(section,phase)" :key="field.code">
                 <template v-if="commonEditing(section)">
-                  <DhInput v-if="field.kind==='date' || field.kind==='text' && !['DELIVERY_NOTES','INCIDENT_DETAILS'].includes(field.code)" :type="field.kind==='date'?'date':'text'" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
+                  <DhInput v-if="field.kind==='date' || field.kind==='integer' || field.kind==='text' && !['DELIVERY_NOTES','INCIDENT_DETAILS','RECEIPT_DIFFERENCES','LOCAL_COORDINATION_NOTE','CUSTOMS_INCIDENT_REFERENCE'].includes(field.code)" :type="field.kind==='date'?'date':field.kind==='integer'?'number':'text'" :min="field.kind==='integer'?0:undefined" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhTextarea v-else-if="field.kind==='text'" :label="field.label" :rows="2" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhSelect v-else :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :options="commonFieldOptions(section,field)" searchable :disabled="commonSaveBusy || commonCatalogUnavailable(field.kind)" @update:model-value="setCommonField(field.code,String($event || ''))" />
                 </template>
