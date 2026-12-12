@@ -1,9 +1,8 @@
-## [3.44.0] - 2026-12-11 (draft; not for integration)
+## [3.44.0] - 2026-12-11 (staging candidate)
 
-- Organize authorized Destination profile fields into arrival/unloading, free days/equipment, customs/release, and local transport/delivery DH Bento cards. Reuse shared sticky checklist and expand Destination groups by default. Display inherited ETA and actual arrival; edit and save partial approved-profile data independently of stage completion.
-- Use DH date inputs for known date fields; update access regression for guarded editing and completion.
-- Add shared common destination form, per-unit free-day calculation, verified catalog/document selections, inherited documentary release, direct final stage completion and evidence-driven checklist display. Preserve independent approved profile requirements.
-- Pending validation: remaining common typed fields, approved country/service applicability, catalog and evidence links, per-equipment free-days calculations, backend DES-01–12 rules, centralized manifest, CI and staging. Do not merge until complete.
+- Organize Destination into common DH Bento cards and authorized country/service profile groups, with shared sticky checklist, partial saves, typed date and catalog fields, and inherited transit/document release information.
+- Add per-equipment free-day calculations, existing document/contact references, direct final-stage completion, validation, and evidence-driven DES-01–12 status. Preserve authorization, case revisions, and realtime refresh.
+- Authenticated staging and production promotion require separate validation.
 
 ## [3.43.5] - 2026-12-11 (staging candidate)
 
