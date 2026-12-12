@@ -1791,7 +1791,7 @@ const commonPhaseTitles = ['','1. Arribo y descarga','2. Días libres y devoluci
 const crWarehouseFields = new Set(['WAREHOUSE','WAREHOUSE_TYPE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','RECEIVED_PACKAGES','RECEIPT_DIFFERENCES'])
 const crDeconsolidationFields = new Set(['ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE','DECONSOLIDATION_PROOF'])
 const regionalCountries = new Set(['GT','SV','HN','NI','CO','CW'])
-const isRegionalDestination = (section:DestinationCommonSection) => regionalCountries.has(section.scope.country)
+const isRegionalDestination = (section:DestinationCommonSection) => !!section.scope.regionalCrPartial || regionalCountries.has(section.scope.country)
 const regionalWarehouseFields = new Set(['WAREHOUSE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE'])
 const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>{
   if(isRegionalDestination(section) && regionalWarehouseFields.has(f.code)) return phase===17
@@ -4187,13 +4187,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <p v-if="destinationCommonLoading" class="2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
-          <DhCard padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(section.scope.country) + ' · ' + (section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')">
+          <DhCard padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(section.scope.country) + ' · ' + (section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado</p><DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">ETA · heredada de Tránsito</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.eta) }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.arrival) }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Terminal registrada</p><p class="break-words text-sm font-semibold">{{ section.scope.terminalLabel || 'Por confirmar' }}</p></div><div v-else><p class="text-xs text-[var(--dh-text-muted)]">Transporte de exportación</p><p class="text-sm font-semibold">{{ section.scope.transport === 'AIR' ? 'Aéreo' : section.scope.transport === 'ROAD' ? 'Terrestre' : 'Marítimo' }}</p></div>
             </div>
+            <p v-if="section.scope.regionalCrPartial" class="mt-3 text-sm text-[var(--dh-text-muted)]">Únicamente servicios contratados de recolección y aduanas terrestres de exportación hacia Regional. Importación, entregas, almacenaje e impuestos no pertenecen a esta etapa.</p>
             <p v-if="section.scope.country === 'PA' && section.scope.kind === 'ENTRY_TRANSFER'" class="mt-3 text-sm text-[var(--dh-text-muted)]">Panamá es un punto de conexión. Las gestiones de este tramo no acreditan la entrega en el destino final.</p>
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <DhBadge :variant="section.checks.every(c=>c.complete) ? 'success' : 'neutral'">{{ section.checks.filter(c=>c.complete).length }} de {{ section.checks.length }} verificaciones</DhBadge>

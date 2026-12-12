@@ -308,7 +308,7 @@ export interface DestinationCommonSection {
     terminalId: string | null; terminalLabel: string | null; eta: string | null; arrival: string | null;
     noticeUnambiguous: boolean; warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
     equipment: boolean; explicitEquipmentAssociation: boolean; equipmentNumbers: string[]; quotedDays: number | null;
-    addresses: string[]; contactIds: string[]; expectedPackages?: number | null; panamaRequired?: string[] | null; localServices?: DestinationOption[] | null; regionalFromCountry?: string | null; regionalPickup?: boolean; regionalPickupAddresses?: string[] | null; regionalMultimodal?: boolean; regionalTax?: boolean }
+    addresses: string[]; contactIds: string[]; expectedPackages?: number | null; panamaRequired?: string[] | null; localServices?: DestinationOption[] | null; regionalFromCountry?: string | null; regionalPickup?: boolean; regionalPickupAddresses?: string[] | null; regionalMultimodal?: boolean; regionalTax?: boolean; regionalCrPartial?: boolean }
   stageVersion: number; stageStatus: string; canEdit: boolean; fields: DestinationCommonField[]
   progress: { fields: Record<string,string>; units: DestinationCommonUnit[]; savedAt: string; validated: boolean; labels?: Record<string,string>; tax?: RegionalTaxPayment|null }
   checks: { code: string; title: string; complete: boolean }[]
