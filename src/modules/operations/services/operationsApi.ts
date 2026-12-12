@@ -301,14 +301,16 @@ export interface DestinationCommonUnit {
 }
 export interface DestinationDayStatus { days: number | null; expiry: string | null; remaining: number | null; alert: string }
 export interface DestinationCommonField { code: string; label: string; kind: string; phase: number }
+export interface RegionalTaxPayment {reference:string;amount:number;currency:string;requestedAt:string;paidAt:string;paymentReference:string;documentId:string;confirmedBy:string;confirmedAtUtc:string}
+export interface RegionalTaxRow {caseId:string;idtra:string;caseVersion:number;stageId:string;stageVersion:number;scopeKey:string;country:string;reference:string;amount:number;currency:string;requestedAt:string;tax:RegionalTaxPayment|null;canConfirm:boolean;documents:(DestinationOption&{fileId:string|null})[]}
 export interface DestinationCommonSection {
   scope: { key: string; stageId: string; legId: string | null; country: string; kind: 'FINAL' | 'ENTRY_TRANSFER' | 'LOCAL_EXPORT'; transport: string;
     terminalId: string | null; terminalLabel: string | null; eta: string | null; arrival: string | null;
     noticeUnambiguous: boolean; warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
     equipment: boolean; explicitEquipmentAssociation: boolean; equipmentNumbers: string[]; quotedDays: number | null;
-    addresses: string[]; contactIds: string[]; expectedPackages?: number | null; panamaRequired?: string[] | null; localServices?: DestinationOption[] | null }
+    addresses: string[]; contactIds: string[]; expectedPackages?: number | null; panamaRequired?: string[] | null; localServices?: DestinationOption[] | null; regionalFromCountry?: string | null; regionalPickup?: boolean; regionalPickupAddresses?: string[] | null; regionalMultimodal?: boolean; regionalTax?: boolean; regionalCrPartial?: boolean }
   stageVersion: number; stageStatus: string; canEdit: boolean; fields: DestinationCommonField[]
-  progress: { fields: Record<string,string>; units: DestinationCommonUnit[]; savedAt: string; validated: boolean; labels?: Record<string,string> }
+  progress: { fields: Record<string,string>; units: DestinationCommonUnit[]; savedAt: string; validated: boolean; labels?: Record<string,string>; tax?: RegionalTaxPayment|null }
   checks: { code: string; title: string; complete: boolean }[]
   documents: Record<string,DestinationOption[]>; freeDays: { number: string; details: DestinationDayStatus }[]
   documentaryRelease: { confirmed: boolean; date: string | null; evidence: {id:string; label:string}[] }
@@ -482,7 +484,21 @@ export interface RoadDocumentDraftSnapshot {
   documents: { commercialInvoiceVerified: boolean; packingListVerified: boolean; loadingOrderVerified: boolean; complete: boolean }
   totalPackages: number; totalGrossWeightKg: number; totalFreightAndInsurance: number; inputBlockers: string[]; issuanceEnabled: boolean
 }
+export interface InventoryItem {id:string;accountId:string;warehouseId:string;country:string;reference:string;warehouseLabel:string;version:number}
+export interface InventoryCount {id:string;countVersion:number;registered:number;physical:number;documentId:string;documentName:string;countedBy:string;countedAtUtc:string;reconciledAtUtc:string|null;reconciledBy:string|null;resolution:string|null}
+export interface InventoryMovement {id:string;kind:'IN'|'OUT'|'ADJUSTMENT';delta:number;occurredAtUtc:string;documentId:string;documentName:string;reason:string;caseId:string|null;idtra:string|null}
+export interface InventoryRow {item:InventoryItem;balance:number;count:InventoryCount|null;accuracy:number|null}
+export interface InventoryDetail {item:InventoryItem;balance:number;movements:InventoryMovement[];counts:InventoryCount[];checklist:{code:string;title:string;complete:boolean}[];total:number;page:number;pageSize:number}
 export const operationsApi = {
+  regionalTaxes: (idtra:string,page=1) => request<Paged<RegionalTaxRow>>('/api/operations/regional-tax?'+new URLSearchParams({idtra,page:String(page)})),
+  regionalTaxConfirm: (row:RegionalTaxRow,body:{paidAt:string;paymentReference:string;documentId:string}) => request<{caseId:string;caseVersion:number;stageVersion:number}>('/api/operations/regional-tax/'+row.caseId+'/'+row.stageId+'/'+encodeURIComponent(row.scopeKey),'POST',{...body,expectedCaseVersion:row.caseVersion,expectedStageVersion:row.stageVersion}),
+  inventory: (country:string,page=1,pageSize=25) => request<Paged<InventoryRow>>('/api/operations/inventory?'+new URLSearchParams({country,page:String(page),pageSize:String(pageSize)})),
+  inventoryOptions: (country:string) => request<DestinationOption[]>('/api/operations/inventory/options/'+encodeURIComponent(country)),
+  inventoryCreate: (body:{accountId:string;warehouseId:string;country:string;reference:string}) => request<InventoryItem>('/api/operations/inventory','POST',body),
+  inventoryDetail: (id:string,page=1,pageSize=25) => request<InventoryDetail>('/api/operations/inventory/'+id+'?'+new URLSearchParams({page:String(page),pageSize:String(pageSize)})),
+  inventoryMove: (id:string,body:{requestId:string;expectedVersion:number;kind:string;quantity:number;caseId:string|null;documentId:string;occurredAt:string;reason:string}) => request<{version:number;duplicate:boolean}>('/api/operations/inventory/'+id+'/movements','POST',body),
+  inventoryCount: (id:string,body:{requestId:string;expectedVersion:number;physical:number;documentId:string}) => request<{version:number;duplicate:boolean}>('/api/operations/inventory/'+id+'/counts','POST',body),
+  inventoryReconcile: (id:string,countId:string,body:{expectedVersion:number;documentId:string;resolution:string}) => request<{version:number}>('/api/operations/inventory/'+id+'/counts/'+countId+'/reconcile','POST',body),
   downloadRoadPreview: (id: string, kind: 'carta-porte' | 'manifest-cargo', caseVersion: number, draftVersion: number, format: 'docx' | 'pdf' = 'docx') =>
     fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`),
   analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),

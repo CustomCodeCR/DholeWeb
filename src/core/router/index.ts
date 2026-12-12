@@ -160,6 +160,19 @@ export const router = createRouter({
             requiredAnyScopes: ['operations.case.read'] },
         },
         {
+          path: 'operations/regional-tax',
+          name: 'operations-regional-tax',
+          component: () => import('@/modules/operations/views/OperationsRegionalTaxView.vue'),
+          meta: { tabTitle: 'Impuestos regionales', closable: true, requiredScope: 'operations.finance.manage', requiredAnyScopes: ['operations.closure.financial.approve'] },
+        },
+        {
+          path: 'operations/inventory',
+          name: 'operations-inventory',
+          component: () => import('@/modules/operations/views/OperationsInventoryView.vue'),
+          meta: { tabTitle: 'Inventario regional', closable: true,
+            requiredScope: 'operations.inventory.read', requiredAnyScopes: ['operations.case.read'] },
+        },
+        {
           path: 'operations/gcf',
           name: 'operations-gcf',
           component: () => import('@/modules/operations/views/OperationsGcfHistoryView.vue'),

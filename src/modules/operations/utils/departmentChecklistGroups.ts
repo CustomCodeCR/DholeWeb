@@ -23,6 +23,17 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','CRC-04','DELIVERY','DESTINATION_FTL_TER_12'] },
     { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','CRC-06','CRC-07','CRC-08','DES-12'] },
   ],
+  REGIONAL: [
+    { key: 'coordination', title: 'Cobertura y coordinación regional', codes: ['REG-01','REG-02','REG-03'] },
+    { key: 'border', title: 'Control fronterizo', codes: ['REG-BORDER'] },
+    { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-01','DES-02','DES-03'] },
+    { key: 'customs', title: 'Aduanas y liberaciones', codes: ['DES-05','DES-06','REG-05','REG-06'] },
+    { key: 'warehouse', title: 'Almacenaje', codes: ['REG-07'] },
+    { key: 'delivery', title: 'Recolección, transporte y entrega', codes: ['REG-04','DES-07','DES-08','REG-08','DELIVERY','DESTINATION_FTL_TER_12'] },
+    { key: 'connection', title: 'Seguimiento y conexión regional', codes: ['REG-09','REG-10'] },
+    { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09'] },
+    { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','REG-11','DES-12'] },
+  ],
   PANAMA: [
     { key: 'arrival', title: 'Arribo, puerto y almacenes', codes: ['DES-01','DES-02','DES-03','PAN-02'] },
     { key: 'customs', title: 'Aduanas, TI y DMC', codes: ['DES-05','DES-06','PAN-03','PAN-04','PAN-06'] },
@@ -46,7 +57,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   ],
 }
 export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
-  const phaseDepartment = department.startsWith('DESTINO_') ? 'DESTINO' : department
+  const phaseDepartment = /^DESTINO_(GT|SV|HN|NI|CO|CW)$/.test(department) ? 'REGIONAL' : department.startsWith('DESTINO_') ? 'DESTINO' : department
   const definitions = [...(phases[phaseDepartment] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
   const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
   for (const row of rows) {
