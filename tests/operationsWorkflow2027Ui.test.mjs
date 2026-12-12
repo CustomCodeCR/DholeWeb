@@ -33,3 +33,14 @@ test('destination date fields use DH date inputs in draft and completion', () =>
   assert.ok(view.includes("destinationFieldType(field.code) === 'date'"))
   assert.ok(view.includes(':type="destinationFieldType(field.code)"'))
 })
+
+test('destination common workflow has versioned API, evidence-backed fields and fixed shared checklist',()=>{
+  const view=read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const api=read('src/modules/operations/services/operationsApi.ts')
+  for(const method of ['caseDestinationCommon','destinationCommonOptions','saveDestinationCommon','completeLegacyDestination']) {
+    assert.ok(view.includes('operationsApi.'+method))
+    assert.ok(api.includes(method+':'))
+  }
+  for(const marker of ['commonDraftCurrent','commonPhases(section)','commonDayStatus(section,unit)','section.documentaryRelease.confirmed','destinationCanAdvance(section)','Validar gestiones','xl:sticky']) assert.ok(view.includes(marker),marker)
+  assert.ok(view.includes('!stageCanAdvance(section.scope.stageId)'))
+})

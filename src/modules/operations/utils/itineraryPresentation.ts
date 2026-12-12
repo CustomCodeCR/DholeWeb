@@ -93,3 +93,20 @@ export function destinationFieldGroups(codes: readonly string[]) {
   if (remaining.size) groups.push({key:'other',title:'5. Requisitos adicionales del perfil',fields:[...remaining].map(code=>({code,label:code}))})
   return groups
 }
+
+/** Date-only arithmetic: no browser-local timezone conversion or invented counting convention. */
+export function destinationFreeDayStatus(quotedDays: number | null, unit: {start:string|null;counting:string|null;authorizedDays:number|null;conditionDocumentId:string|null;actualReturn:string|null}, today:string, approvedConditionIds: readonly string[]) {
+  const days=unit.authorizedDays!=null ? (unit.conditionDocumentId && approvedConditionIds.includes(unit.conditionDocumentId) ? unit.authorizedDays : null) : quotedDays
+  const date=(raw:string|null) => {
+    if(!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
+    const n=Date.parse(raw+'T00:00:00Z')
+    return Number.isFinite(n) && new Date(n).toISOString().slice(0,10)===raw ? n : null
+  }
+  const start=date(unit.start), end=date(unit.actualReturn || today)
+  if(days==null || !Number.isInteger(days) || days<0 || days>365 || start==null || end==null || !['CALENDAR_INCLUSIVE','CALENDAR_EXCLUSIVE'].includes(unit.counting || ''))
+    return {days,expiry:null,remaining:null,alert:'PENDING'}
+  const due=start+(unit.counting==='CALENDAR_INCLUSIVE'?Math.max(0,days-1):days)*86400000
+  const remaining=(due-end)/86400000
+  return {days,expiry:new Date(due).toISOString().slice(0,10),remaining,
+    alert:unit.actualReturn?(remaining<0?'RETURNED_LATE':'RETURNED'):remaining<0?'EXPIRED':remaining===0?'DUE_TODAY':remaining<=3?'DUE_SOON':'OK'}
+}
