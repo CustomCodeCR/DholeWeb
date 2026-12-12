@@ -1793,7 +1793,7 @@ const crDeconsolidationFields = new Set(['ESTIMATED_DECONSOLIDATION','ACTUAL_DEC
 const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>{
   if(section.scope.country==='PA') {
     if(f.phase!==phase) return false
-    const kind=['ZLC','TI','DMC','TRANSFER'].find(k=>f.code.startsWith('PA_'+k+'_'))
+    const kind=['ZLC','TI','DMC','TRANSFER','PORT_MOVE'].find(k=>f.code.startsWith('PA_'+k+'_'))
     if(!kind || f.kind==='pa-applicability') return true
     const values=commonEditing(section) ? commonDraft.value?.fields : section.progress.fields
     return !!section.scope.panamaRequired?.includes(kind) || values?.['PA_'+kind+'_APPLIES']==='YES' || !!values?.[f.code]
@@ -2673,7 +2673,7 @@ onBeforeUnmount(() => { resetGeneratedFile(); closeDocumentPreview() })
 const documentTypeLabels: Record<string, string> = {
   HAWB: 'Guía aérea HAWB', MAWB: 'Guía aérea MAWB', MSDS: 'Ficha de seguridad MSDS', DG_ACCEPTANCE: 'Aceptación de mercancía peligrosa',
   PA_ZONE_EXIT: 'Zona Libre · documento de salida', PA_INTERNAL_TRANSIT: 'Panamá · documento TI', PA_DMC_ENTRY: 'Panamá · DMC de entrada',
-  PA_TRANSFER_PROOF: 'Panamá · comprobante de traspaso', PA_SUPPLIER_INVOICE: 'Panamá · factura de proveedor', PA_SETTLEMENT_SUPPORT: 'Panamá · soporte de liquidación',
+  PA_TRANSFER_PROOF: 'Panamá · comprobante de traspaso', PA_SUPPLIER_INVOICE: 'Panamá · factura de proveedor', PA_SETTLEMENT_SUPPORT: 'Panamá · soporte de liquidación', PA_EXTRA_COST_AUTHORIZATION: 'Panamá · soporte de autorización de cargos extraordinarios',
   VGM: 'VGM', SEA_WAYBILL: 'Sea Waybill', TELEX_RELEASE: 'Telex Release', ORIGINAL_BL: 'Original BL',
   AIR_BOOKING_CONFIRMATION: 'Confirmación de reserva aérea', AIR_SHIPPING_INSTRUCTIONS: 'Instrucciones de embarque aéreo',
   ROAD_BOL: 'BOL terrestre', CUSTOMS_TRANSIT_DOCUMENT: 'Documento de tránsito aduanero', BORDER_CROSSING_DOCUMENT: 'Documento de cruce fronterizo',
