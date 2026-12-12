@@ -123,7 +123,6 @@ const MODULE_TOPICS = [
   { domain: 'dynamics', id: '00000000-0000-4000-8000-000000000060', path: '/api/dynamics-connector' },
   { domain: 'ai', id: '00000000-0000-4000-8000-000000000061', path: '/api/ai' },
   { domain: 'agent', id: '00000000-0000-4000-8000-000000000062', path: '/api/agents' },
-  { domain: 'content', id: '00000000-0000-4000-8000-000000000063', path: '/api/content' },
 ] as const
 
 let stopModuleObservers: Array<() => void> = []
