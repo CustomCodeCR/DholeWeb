@@ -1,3 +1,7 @@
+## [3.47.0] - 2026-12-11
+
+- Synchronize ecosystem version for internal Analytics historical query candidate; no new UI or public dataset exposure.
+
 ## [3.46.0] - 2026-12-11 (staging candidate)
 
 - Analytics Studio: reuse DH selects for typed filters and new business-calendar dimensions. Hide current-only legacy Operations/CRM/SRM counts when a historical date range is active, directing users to Studio rather than showing misleading figures. Preserve source authorization and realtime refresh.
