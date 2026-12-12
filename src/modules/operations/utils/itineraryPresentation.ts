@@ -79,6 +79,11 @@ const destinationPhases = [
   }},
 ] as const
 
+const destinationDateCodes = new Set(['DISCHARGE_DATE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','FREE_DAYS_START','PLANNED_EQUIPMENT_RETURN','ACTUAL_EQUIPMENT_RETURN','CUSTOMS_SUBMISSION_DATE','CUSTOMS_RELEASE_DATE','PLANNED_PICKUP','ACTUAL_PICKUP','PLANNED_DELIVERY','ACTUAL_DELIVERY'])
+export function destinationFieldType(code: string): 'date' | 'text' {
+  return destinationDateCodes.has(code) ? 'date' : 'text'
+}
+
 export function destinationFieldGroups(codes: readonly string[]) {
   const remaining = new Set(codes)
   const groups = destinationPhases.map(phase => ({

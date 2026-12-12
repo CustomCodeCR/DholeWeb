@@ -73,10 +73,14 @@ test('destination preview is read-only unless a server-authorized stage action i
   assert.match(destination, /v-if="hasAuthorizedDestination"/)
   assert.match(destination, /v-for="section in authorizedDestinations"/)
   assert.match(destination, /Solo lectura/)
-  // The only destination action must be tied to the authorized section capability.
-  const button = /<DhButton v-else-if="section\.canComplete"[^>]*@click="openDestination\(section\)"[^>]*\/>/
-  assert.match(destination, button)
-  assert.doesNotMatch(destination.replace(button, ''), /@click=|v-model=|<DhInput|<DhSelect/)
+  // The preview has no mutations; both edit and completion use server capabilities.
+  const preview = destination.slice(destination.indexOf('v-if="!hasAuthorizedDestination"'), destination.indexOf('v-for="section in authorizedDestinations"'))
+  assert.doesNotMatch(preview, /@click=|v-model=|<DhInput|<DhSelect/)
+  assert.match(destination, /<DhButton v-else-if="section\.canComplete[^"]*"[^>]*@click="editDestinationDraft\(section\)"[^>]*\/>/)
+  assert.match(destination, /<DhCard v-if="destinationDraft\?\.legId === section\.legId \|\| \(section\.canComplete && !section\.destinationCompleted\)"/)
+  assert.match(destination, /<DhButton label="Completar operación de destino"[^>]*!stageCanAdvance\(section\.stageId\)[^>]*@click="openDestination\(section\)"/)
+  assert.match(detail, /if \(!draft \|\| !destinationDraftCurrent\.value/)
+  assert.match(detail, /current\.destinations\.some\(section => section\.legId === draft\.legId && section\.canComplete/)
   assert.match(detail, /if \(!current\?\.workflowEnabled \|\| !section\.canComplete/)
   assert.match(detail, /current\.destinations\.some\(x => x\.legId === action\.legId && x\.canComplete && x\.legVersion === action\.legVersion/)
   assert.match(detail, /action\.caseVersion !== current\.caseVersion/)

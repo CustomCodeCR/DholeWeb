@@ -27,3 +27,9 @@ test('destination shows a single sticky checklist and saves progress without req
   assert.ok(view.includes('xl:sticky'))
   for (const title of ['Arribo y descarga','Días libres y devolución de equipo','Aduanas y liberaciones','Transporte local y entrega']) assert.ok(groups.includes(title))
 })
+
+test('destination date fields use DH date inputs in draft and completion', () => {
+  const view=read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.ok(view.includes("destinationFieldType(field.code) === 'date'"))
+  assert.ok(view.includes(':type="destinationFieldType(field.code)"'))
+})

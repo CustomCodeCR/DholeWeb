@@ -42,7 +42,7 @@ import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
-import { currentItinerary, destinationSections, destinationFieldGroups, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
+import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
@@ -3399,7 +3399,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <DhInput v-model="workflowAction.actualAt" label="Fecha y hora real con zona horaria" placeholder="2026-12-07T09:00:00-06:00" />
           </template>
           <template v-if="workflowAction.kind === 'DESTINATION'">
-            <DhTextarea v-for="code in workflowAction.fieldCodes" :key="code" :model-value="workflowAction.fields[code] ?? ''" :label="code" :rows="2" @update:model-value="workflowAction.fields[code] = $event ?? ''" />
+            <template v-for="phase in destinationFieldGroups(workflowAction.fieldCodes)" :key="phase.key">
+              <DhCard v-if="phase.fields.length" padding="sm" :title="phase.title">
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <template v-for="field in phase.fields" :key="field.code">
+                    <DhInput v-if="destinationFieldType(field.code) === 'date'" :type="destinationFieldType(field.code)" :model-value="workflowAction.fields[field.code] ?? ''" :label="field.label" @update:model-value="workflowAction.fields[field.code] = $event" />
+                    <DhTextarea v-else :model-value="workflowAction.fields[field.code] ?? ''" :label="field.label" :rows="2" @update:model-value="workflowAction.fields[field.code] = $event ?? ''" />
+                  </template>
+                </div>
+              </DhCard>
+            </template>
           </template>
           <DhTextarea v-model="workflowAction.evidence" label="Referencia de evidencia y observaciones" :rows="3" />
           <p v-if="workflowError" role="alert" class="text-sm">{{ workflowError }}</p>
@@ -4007,7 +4016,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard v-for="phase in destinationFieldGroups(section.destinationCompleted ? Object.keys(section.completedFields || {}) : section.fields)" :key="section.legId + ':' + phase.key" padding="sm" class="min-w-0 [&>header]:mb-3" :title="phase.title">
             <div v-if="phase.fields.length" class="grid gap-3 sm:grid-cols-2">
               <template v-for="field in phase.fields" :key="field.code">
-                <DhTextarea v-if="destinationDraft && destinationDraft.legId === section.legId" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :rows="2" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event ?? '')" />
+                <DhInput v-if="destinationDraft && destinationDraft.legId === section.legId && destinationFieldType(field.code) === 'date'" :type="destinationFieldType(field.code)" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event)" />
+                <DhTextarea v-else-if="destinationDraft && destinationDraft.legId === section.legId" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :rows="2" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event ?? '')" />
                 <div v-else class="min-w-0">
                   <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                   <p class="break-words whitespace-pre-wrap text-sm font-semibold">{{ (section.destinationCompleted ? section.completedFields?.[field.code] : section.draftFields?.[field.code]) || 'Pendiente' }}</p>

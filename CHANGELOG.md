@@ -1,7 +1,8 @@
 ## [3.44.0] - 2026-12-11 (draft; not for integration)
 
 - Organize authorized Destination profile fields into arrival/unloading, free days/equipment, customs/release, and local transport/delivery DH Bento cards. Reuse shared sticky checklist and expand Destination groups by default. Display inherited ETA and actual arrival; edit and save partial approved-profile data independently of stage completion.
-- Pending: common typed fields, approved country/service applicability, catalog and evidence links, per-equipment free-days calculations, backend DES-01–12 rules, centralized manifest, CI and staging. Do not merge until complete.
+- Use DH date inputs for known date fields; update access regression for guarded editing and completion.
+- Pending: remaining common typed fields, approved country/service applicability, catalog and evidence links, per-equipment free-days calculations, backend DES-01–12 rules, centralized manifest, CI and staging. Do not merge until complete.
 
 ## [3.43.5] - 2026-12-11 (staging candidate)
 
