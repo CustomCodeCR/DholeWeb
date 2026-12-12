@@ -22,6 +22,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       # Develop has no SEO/marketing scripts or public origin test files.
       # Existing agent, Pricing, CRM, locale and build validations run below.
+      - name: Panama destination checklist regression
+        run: node --experimental-strip-types --test tests/operationsDestinationPanama.test.mjs
       - name: Profile device appearance and logout persistence regression
         run: node --experimental-strip-types --test tests/local-profile-preferences.test.mjs
       - name: Auth durable session and refresh regression

@@ -23,6 +23,14 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','CRC-04','DELIVERY','DESTINATION_FTL_TER_12'] },
     { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','CRC-06','CRC-07','CRC-08','DES-12'] },
   ],
+  PANAMA: [
+    { key: 'arrival', title: 'Arribo, puerto y almacenes', codes: ['DES-01','DES-02','DES-03','PAN-02'] },
+    { key: 'customs', title: 'Aduanas, TI y DMC', codes: ['DES-05','DES-06','PAN-03','PAN-04','PAN-06'] },
+    { key: 'delivery', title: 'Transporte local y traspasos', codes: ['DES-07','PAN-01','PAN-05','DELIVERY','DESTINATION_FTL_TER_12'] },
+    { key: 'connection', title: 'Entrega o conexión multimodal', codes: ['DES-08','PAN-07','PAN-10'] },
+    { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09','PAN-09'] },
+    { key: 'closure', title: 'Incidencias y liquidación operativa', codes: ['DES-10','DES-11','PAN-11','PAN-08','DES-12'] },
+  ],
   COSTA_RICA: [
     { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-01','DES-02','DES-03'] },
     { key: 'warehouse', title: 'Almacén y desconsolidación', codes: ['CRC-01','CRC-02'] },
@@ -38,7 +46,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   ],
 }
 export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
-  const phaseDepartment = department === 'PANAMA' || department.startsWith('DESTINO_') ? 'DESTINO' : department
+  const phaseDepartment = department.startsWith('DESTINO_') ? 'DESTINO' : department
   const definitions = [...(phases[phaseDepartment] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
   const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
   for (const row of rows) {

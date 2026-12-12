@@ -1,3 +1,8 @@
+## [3.48.0] - 2026-12-12 (incomplete candidate)
+
+- Organize Panama destination using shared DH Bento cards and the existing sticky checklist rail. Display a separate authorized connection section and warn that local transfer is not final delivery. Order PAN rules by workflow.
+- Draft only: missing specific TI, DMC, Zona Libre, transfer and operational settlement contracts; CI and authenticated staging pending. Do not merge.
+
 ## [3.47.0] - 2026-12-11 (staging candidate)
 
 - Analytics Studio: duplicate private dashboards and widgets with new identities and independent definitions, existing create/edit scopes, workspace limits and DH components. Query results are never copied.
