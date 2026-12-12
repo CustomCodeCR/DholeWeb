@@ -72,6 +72,7 @@ export type OperationsCaseRow = {
   teamName?: string | null
   assignedUserId?: string | null
   pendingValidatorIds?: string[]
+  unassignedDepartments?: string[]
   status: string
   priority: number
   createdAtUtc: string
@@ -405,13 +406,14 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string }
-export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string }
+export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
   if (filters.status) params.set('status', filters.status)
   if (filters.apertureType) params.set('apertureType', filters.apertureType)
   if (filters.accountId) params.set('accountId', filters.accountId)
+  if (filters.unassigned) params.set('unassigned', 'true')
   return params.toString()
 }
 export interface Paged<T> { page: number; pageSize: number; total: number; items: T[] }
