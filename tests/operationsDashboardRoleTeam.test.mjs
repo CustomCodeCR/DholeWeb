@@ -132,3 +132,15 @@ test('Unstaffed workflow stages are filtered by the server, not just the current
   assert.match(detail, /const queuedDestination = stages\.find/)
   assert.match(detail, /Destino previsto\. El checklist se habilita/)
 })
+
+
+test('Organizational assignment explicitly selects coverage and uses one atomic server request', () => {
+  const view = read('src/modules/operations/views/OperationsTeamsView.vue')
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  assert.match(view, /<DhMultiSelect v-model="groupPeopleIds"/)
+  assert.match(view, /<DhMultiSelect v-model="groupResponsibilityIds"/)
+  assert.match(view, /operationsApi\.addOrganizationMembers\(/)
+  assert.match(view, /teamIds: \[\.\.\.new Set\(groupResponsibilityIds\.value\)\]/)
+  assert.match(view, /if \(team\.organizationKey !== undefined\)/)
+  assert.match(api, /\/api\/operations\/teams\/organization\/members\/bulk/)
+})
