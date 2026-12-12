@@ -173,6 +173,7 @@ const openingServices = computed(() => serviceLabels(opening.value))
 const search = ref('')
 const status = ref('')
 const apertureType = ref('')
+const assignmentFilter = ref('')
 const accountId = ref('')
 const clientSearch = ref('')
 const crmOptions = ref<CrmAccountOption[]>([])
@@ -236,7 +237,7 @@ async function load() {
   error.value = ''
   try {
     const result = await operationsApi.cases(page.value, {
-      q: search.value, status: status.value, apertureType: apertureType.value, accountId: accountId.value,
+      q: search.value, status: status.value, apertureType: apertureType.value, accountId: accountId.value, unassigned: assignmentFilter.value === 'PENDING',
     }, pageSize.value)
     if (current !== listSequence) return
     rows.value = result.items
@@ -362,7 +363,7 @@ async function changePageSize(next: number) {
   await load()
 }
 let filterTimer: ReturnType<typeof setTimeout> | undefined
-watch([search, status, apertureType, accountId], () => {
+watch([search, status, apertureType, accountId, assignmentFilter], () => {
   clearTimeout(filterTimer)
   filterTimer = setTimeout(() => { page.value = 1; void load() }, 250)
 })
@@ -419,15 +420,16 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSeq
 
     <DhCard v-if="route.query.openingApproved === 'assigned' || route.query.openingApproved === 'pending'" padding="sm" role="status">{{ route.query.openingApproved === 'assigned' ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.' }}</DhCard>
     <DhCard v-if="route.query.manualSubmitted === '1'" padding="sm">Trámite manual registrado para Coordinación Origen. El pool realizará o recuperará la asignación sin doble aprobación.</DhCard>
-    <DhCard padding="sm" title="Mis trámites asignados" subtitle="Selecciona un expediente autorizado para consultar su resumen.">
+    <DhCard padding="sm" title="Trámites operativos" subtitle="Selecciona un expediente autorizado o filtra las etapas pendientes de asignación.">
       <div class="mb-3 grid gap-3 sm:grid-cols-2">
         <DhSearchInput v-model="search" placeholder="Buscar IDTRA, QUO o modalidad…" />
         <DhSearchInput v-model="clientSearch" placeholder="Buscar cliente en CRM…" />
       </div>
-      <div class="mb-4 grid gap-3 sm:grid-cols-3">
+      <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <DhSelect v-model="accountId" label="Cliente" :options="clientChoices" :disabled="fetchingClients" />
         <DhSelect v-model="apertureType" label="Procedencia" :options="typeOptions" />
         <DhSelect v-model="status" label="Estado" :options="statusOptions" />
+        <DhSelect v-model="assignmentFilter" label="Asignación" :options="[{label:'Todas las asignaciones',value:''},{label:'Etapas sin operativo',value:'PENDING'}]" />
       </div>
       <DhDataTable :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @row-click="openCase($event.id)">
         <template #cell-idtra="{ row }">
@@ -448,6 +450,9 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSeq
             <p v-for="id in row.pendingValidatorIds" :key="id" class="break-words">{{ personName(id) }}</p>
           </div>
           <span v-else>{{ personName(row.assignedUserId) }}</span>
+          <div v-if="row.unassignedDepartments?.length" class="mt-1 flex flex-wrap gap-1">
+            <DhBadge v-for="department in [...new Set(row.unassignedDepartments)]" :key="department" variant="warning">{{ operationsLabel(department) }} · sin operativo</DhBadge>
+          </div>
         </template>
         <template #cell-departmentStatus="{ row }">
           <DhBadge :variant="row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>

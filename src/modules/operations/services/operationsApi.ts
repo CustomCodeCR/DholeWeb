@@ -19,6 +19,7 @@ export interface OperationsTeam {
   id: string
   companyId: string
   departmentCode: string
+  organizationKey?: string | null
   name: string
   isActive: boolean
   members: OperationsMember[]
@@ -72,6 +73,7 @@ export type OperationsCaseRow = {
   teamName?: string | null
   assignedUserId?: string | null
   pendingValidatorIds?: string[]
+  unassignedDepartments?: string[]
   status: string
   priority: number
   createdAtUtc: string
@@ -405,13 +407,14 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string }
-export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string }
+export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
   if (filters.status) params.set('status', filters.status)
   if (filters.apertureType) params.set('apertureType', filters.apertureType)
   if (filters.accountId) params.set('accountId', filters.accountId)
+  if (filters.unassigned) params.set('unassigned', 'true')
   return params.toString()
 }
 export interface Paged<T> { page: number; pageSize: number; total: number; items: T[] }
@@ -651,6 +654,8 @@ export const operationsApi = {
     } while (items.length < total && page <= 50)
     return { page: 1, pageSize: items.length, total, items }
   },
+  addOrganizationMembers: (body: { teamIds: string[]; userIds: string[]; capacityPoints: number; isAvailable: boolean }) =>
+    request<{ assigned: number; skippedExisting: number; total: number }>('/api/operations/teams/organization/members/bulk', 'POST', body),
   addMembers: (teamId: string, body: {
     userIds: string[]; capacityPoints: number; isSupervisor: boolean; isAvailable: boolean; roleCode?: string
   }) => request<{ assigned: number; skippedExisting: number; total: number }>(

@@ -33,6 +33,10 @@ const history = ref<OperationsAudit[]>([])
 const auditPeople = ref<OperationsUser[]>([])
 const auditDisplayUsers = computed(() => [...users.value, ...auditPeople.value])
 const memberIds = ref<string[]>([])
+const groupPeopleIds = ref<string[]>([])
+const groupResponsibilityIds = ref<string[]>([])
+const groupCapacity = ref(10)
+const groupAvailable = ref(true)
 const memberId = ref('')
 const capacity = ref(10)
 const roleCode = ref('OPERATOR')
@@ -45,7 +49,7 @@ const isAvailable = ref(true)
 const showAdvanced = ref(false)
 const removingMemberId = ref('')
 
-const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'DESTINO_CO', 'DESTINO_CW', 'FINANZAS', 'INVENTARIOS', 'CUENTAS_CORPORATIVAS', 'PRICING']
+const departmentCodes = ['APERTURAS', 'COORDINACION_ORIGEN', 'DOCUMENTACION', 'TRANSITO', 'PANAMA', 'COSTA_RICA', 'DESTINO_NI', 'DESTINO_HN', 'DESTINO_SV', 'DESTINO_GT', 'DESTINO_CO', 'DESTINO_CW', 'DESTINO_CR', 'FINANZAS', 'INVENTARIOS', 'CUENTAS_CORPORATIVAS', 'PRICING']
 const catalogKeys: Record<string, string> = {
   'Aperturas': 'aperture',
   'Origen · Estados Unidos': 'usa',
@@ -73,6 +77,9 @@ const organizationOrder = ['documentation', 'usa', 'fcl', 'lclAir', 'regional', 
 type OrganizationKey = typeof organizationOrder[number]
 type OrganizationGroup = { id: string; key: OrganizationKey; companyId: string; pools: OperationsTeam[] }
 function organizationKey(team: OperationsTeam): OrganizationKey {
+  // Prefer the server's authoritative classification; fallback keeps mixed-version staging readable.
+  if (team.organizationKey !== undefined)
+    return organizationOrder.includes(team.organizationKey as OrganizationKey) ? team.organizationKey as OrganizationKey : 'legacy'
   if (team.departmentCode === 'COORDINACION_ORIGEN') {
     switch (team.name) {
       case 'Origen · Estados Unidos': return 'usa'
@@ -90,7 +97,7 @@ function organizationKey(team: OperationsTeam): OrganizationKey {
     case 'COSTA_RICA': return 'costaRica'
     case 'PANAMA': return 'panama'
     case 'DESTINO_GT': case 'DESTINO_SV': case 'DESTINO_HN': case 'DESTINO_NI':
-    case 'DESTINO_CO': case 'DESTINO_CW': case 'INVENTARIOS': return 'regional'
+    case 'DESTINO_CO': case 'DESTINO_CW': case 'DESTINO_CR': case 'INVENTARIOS': return 'regional'
     case 'TRANSITO': return 'transit'
     case 'FINANZAS': return 'finance'
     case 'PRICING': return 'pricing'
@@ -113,6 +120,18 @@ const groupName = (key: OrganizationKey) => t('operations.organizationTeams.' + 
 const groupMemberCount = (group: OrganizationGroup) => new Set(group.pools.flatMap(pool => pool.members.map(member => member.userId))).size
 const groupActive = (group: OrganizationGroup) => group.pools.some(pool => pool.isActive)
 const selectedGroup = computed(() => teamGroups.value.find(group => group.pools.some(pool => pool.id === selectedId.value)))
+// A person may have different roles and availability in different responsibilities.
+const organizationMembers = computed(() => {
+  const people = new Map<string, { userId: string; responsibilities: { pool: OperationsTeam; member: OperationsMember }[] }>()
+  for (const pool of selectedGroup.value?.pools ?? []) {
+    for (const member of pool.members) {
+      const person = people.get(member.userId) ?? { userId: member.userId, responsibilities: [] }
+      person.responsibilities.push({ pool, member })
+      people.set(member.userId, person)
+    }
+  }
+  return [...people.values()].sort((a, b) => nameFor(a.userId).localeCompare(nameFor(b.userId)))
+})
 const officialTeamCount = computed(() => teamGroups.value.filter(group => group.key !== 'legacy').length)
 const legacyPoolCount = computed(() => teamGroups.value.filter(group => group.key === 'legacy').reduce((count, group) => count + group.pools.length, 0))
 function teamName(team: OperationsTeam): string {
@@ -158,6 +177,19 @@ const poolOptions = computed(() => (selectedGroup.value?.pools ?? []).map(pool =
   value: pool.id,
   label: teamName(pool) + ' · ' + departmentName(pool.departmentCode),
 })))
+const organizationResponsibilityOptions = computed(() => (selectedGroup.value?.pools ?? [])
+  .filter(pool => pool.isActive)
+  .map(pool => ({ value: pool.id, label: teamName(pool) + ' · ' + departmentName(pool.departmentCode) })))
+const organizationPeopleOptions = computed(() => users.value.map(user => ({
+  value: user.id, label: user.displayName + ' (' + user.userName + ')',
+})).sort((a, b) => a.label.localeCompare(b.label)))
+const groupBatchValid = computed(() => Boolean(selectedGroup.value && selectedGroup.value.key !== 'legacy' &&
+  groupPeopleIds.value.length > 0 && groupPeopleIds.value.length <= 100 &&
+  groupPeopleIds.value.every(id => organizationPeopleOptions.value.some(option => option.value === id)) &&
+  groupResponsibilityIds.value.length > 0 && groupResponsibilityIds.value.length <= 20 &&
+  groupResponsibilityIds.value.every(id => organizationResponsibilityOptions.value.some(option => option.value === id)) &&
+  groupPeopleIds.value.length * groupResponsibilityIds.value.length <= 1000 &&
+  Number.isFinite(groupCapacity.value) && groupCapacity.value >= 0.5 && groupCapacity.value <= 10000))
 const poolSelection = computed({
   get: () => selectedId.value,
   set: (value: string) => chooseTeam(value),
@@ -292,6 +324,30 @@ async function saveMember() {
   } catch (value) { fail(value) }
   finally { busy.value = false }
 }
+function clearGroupForm() {
+  groupPeopleIds.value = []
+  groupResponsibilityIds.value = []
+  groupCapacity.value = 10
+  groupAvailable.value = true
+}
+async function saveOrganizationMembers() {
+  if (!canAssign.value || busy.value || !groupBatchValid.value) return
+  const groupId = selectedGroup.value?.id
+  busy.value = true
+  error.value = ''
+  success.value = ''
+  try {
+    const result = await operationsApi.addOrganizationMembers({
+      userIds: [...new Set(groupPeopleIds.value)],
+      teamIds: [...new Set(groupResponsibilityIds.value)],
+      capacityPoints: groupCapacity.value, isAvailable: groupAvailable.value,
+    })
+    if (selectedGroup.value?.id === groupId) clearGroupForm()
+    success.value = t('operations.organizationAssigned', { count: result.assigned, skipped: result.skippedExisting })
+    await Promise.all([reload(), searchUsers()])
+  } catch (value) { fail(value) }
+  finally { busy.value = false }
+}
 async function removeMember(userId: string) {
   if (!selected.value || !canRemove.value || busy.value) return
   const member = members.value.find(item => item.userId === userId)
@@ -329,10 +385,11 @@ async function initialize() {
   }
   await Promise.all([reload(), searchUsers()])
 }
+watch(() => selectedGroup.value?.id, clearGroupForm)
 watch(departmentFilter, () => {
   if (!filteredTeams.value.some(team => team.id === selectedId.value)) chooseTeam(filteredTeams.value[0]?.id ?? '')
 })
-watch(() => auth.userId, () => { teams.value = []; selectedId.value = ''; knownUsers.value = []; users.value = []; history.value = []; auditPeople.value = []; clearForm(); void reload(); void searchUsers() })
+watch(() => auth.userId, () => { teams.value = []; selectedId.value = ''; knownUsers.value = []; users.value = []; history.value = []; auditPeople.value = []; clearForm(); clearGroupForm(); void reload(); void searchUsers() })
 watch(roleCode, (role, previous) => {
   if (isLeadership(role)) isAvailable.value = false
   else if (isLeadership(previous)) isAvailable.value = true
@@ -396,6 +453,55 @@ onMounted(initialize)
       </DhCard>
 
       <div v-if="selected" class="space-y-4">
+        <DhCard v-if="selectedGroup" :title="groupLabel(selectedGroup)" :subtitle="t('operations.organizationOverviewHint')" :icon="UsersRound">
+          <div class="flex flex-wrap gap-2">
+            <DhBadge :variant="groupActive(selectedGroup) ? 'success' : 'neutral'">{{ groupActive(selectedGroup) ? t('operations.active') : t('operations.inactive') }}</DhBadge>
+            <DhBadge variant="primary">{{ memberLabel(organizationMembers.length) }}</DhBadge>
+          </div>
+          <div class="mt-4 space-y-2">
+            <h3 class="text-sm font-black text-[var(--dh-text)]">{{ t('operations.organizationResponsibilities') }}</h3>
+            <div class="flex flex-wrap gap-2">
+              <DhBadge v-for="pool in selectedGroup.pools" :key="pool.id" :variant="pool.isActive ? 'neutral' : 'warning'">{{ teamName(pool) }}<template v-if="!pool.isActive"> · {{ t('operations.inactive') }}</template></DhBadge>
+            </div>
+          </div>
+          <div class="mt-5 space-y-3 border-t border-[var(--dh-border)] pt-4">
+            <h3 class="text-sm font-black text-[var(--dh-text)]">{{ t('operations.teamMembers') }}</h3>
+            <p v-if="!organizationMembers.length" class="py-7 text-center text-sm text-[var(--dh-text-muted)]">{{ t('operations.memberEmpty') }}</p>
+            <div v-for="person in organizationMembers" :key="person.userId" class="flex items-start gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-4 py-3">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dh-primary)]/15 text-xs font-black text-[var(--dh-primary)]">{{ initials(person.userId) }}</span>
+              <div class="min-w-0 flex-1">
+                <p class="break-words text-sm font-bold text-[var(--dh-text)]">{{ nameFor(person.userId) }}</p>
+                <div v-for="responsibility in person.responsibilities" :key="responsibility.pool.id" class="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--dh-text-muted)]">
+                  <span class="font-semibold">{{ teamName(responsibility.pool) }}</span>
+                  <DhBadge variant="neutral">{{ roleLabel(memberRole(responsibility.member)) }}</DhBadge>
+                  <span>{{ !responsibility.pool.isActive ? t('operations.inactive') : isLeadership(memberRole(responsibility.member)) ? t('operations.leadershipAccess') : responsibility.member.isAvailable ? t('operations.available') : t('operations.unavailable') }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </DhCard>
+        <DhCard v-if="canAssign && selectedGroup?.key !== 'legacy' && organizationResponsibilityOptions.length" :title="t('operations.organizationAddPeople')" :subtitle="t('operations.organizationAddPeopleHint')" :icon="UserRoundPlus">
+          <form class="space-y-3" @submit.prevent="saveOrganizationMembers">
+            <DhMultiSelect v-model="groupPeopleIds" :label="t('operations.peopleLabel')" :options="organizationPeopleOptions" :disabled="busy" />
+            <DhMultiSelect v-model="groupResponsibilityIds" :label="t('operations.organizationResponsibilities')" :options="organizationResponsibilityOptions" :disabled="busy" />
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ t('operations.organizationExplicitGrants') }}</p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <DhInput :model-value="groupCapacity" :label="t('operations.capacity')" type="number" :min="0.5" :max="10000" :step="0.5" :disabled="busy" @update:model-value="groupCapacity = Number($event)" />
+              <DhCheckbox v-model="groupAvailable" :label="t('operations.availableForWork')" />
+            </div>
+            <DhButton type="submit" :label="t('operations.organizationAssign')" :disabled="!groupBatchValid || busy" :loading="busy" :icon="UserCheck" />
+          </form>
+        </DhCard>
+        <details :key="selectedGroup?.id" class="group overflow-hidden rounded-3xl border border-[var(--dh-border)] bg-[var(--dh-input)]">
+          <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
+            <SlidersHorizontal class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />
+            <span class="min-w-0 flex-1">
+              <strong class="block text-sm font-black text-[var(--dh-text)]">{{ t('operations.organizationResponsibilitySettings') }}</strong>
+              <span class="block text-xs text-[var(--dh-text-muted)]">{{ t('operations.organizationResponsibilitySettingsHint') }}</span>
+            </span>
+            <ChevronDown class="h-4 w-4 text-[var(--dh-text-muted)] transition-transform group-open:rotate-180" />
+          </summary>
+          <div class="space-y-4 border-t border-[var(--dh-border)] p-3 sm:p-4">
         <DhCard v-if="selectedGroup" :title="groupLabel(selectedGroup)" :subtitle="teamName(selected)" :icon="ShieldCheck">
           <template #actions>
             <DhButton v-if="canManage && selectedGroup.key !== 'legacy'" :label="selected.isActive ? t('operations.deactivate') : t('operations.activate')" variant="secondary" size="sm" :loading="busy" @click="toggleTeam" />
@@ -500,6 +606,8 @@ onMounted(initialize)
           </summary>
           <div class="border-t border-[var(--dh-border)] px-4 py-5">
             <OperationsAuditTimeline :events="history" :users="auditDisplayUsers" :empty-title="t('operations.noAudit')" />
+          </div>
+        </details>
           </div>
         </details>
       </div>

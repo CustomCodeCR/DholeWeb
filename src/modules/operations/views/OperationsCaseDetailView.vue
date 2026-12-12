@@ -335,6 +335,8 @@ function selectDepartmentChecklistFilter(value: string | null) {
 const departmentChecklistPlanMessage = computed(() => {
   if (selectedTab.value === 'DOCUMENTACION' && !checklistTeam.value && departmentChecklistPlanned.value.length)
     return 'Plan documental transversal · actividades previstas. La ejecución requiere asignación y permisos del equipo de Documentación.'
+  if (!checklistTeam.value && selectedTab.value === 'DESTINO' && (workspace.value?.stages || []).some(stage => authorizedDestinationStageIds.value.has(stage.id) && stage.status === 'WAITING_ARRIVAL'))
+    return 'Destino previsto. El checklist se habilita al confirmar el arribo y asignar el equipo autorizado.'
   if (!checklistTeam.value) return 'No hay un equipo asignado y autorizado para consultar este checklist.'
   if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
   return 'No hay actividades configuradas o registradas para este equipo.'
@@ -1491,6 +1493,12 @@ const currentResponsibility = computed(() => {
   if (!primary.length && queuedOrigin && stages.some(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'SKIPPED')) return queuedOrigin
   const queuedTransit = stages.find(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'PENDING')
   if (!primary.length && queuedTransit && stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'COMPLETED')) return queuedTransit
+  // A queued final destination is real work even before the staffing pool responds.
+  // WAITING_ARRIVAL stages are deliberately excluded; do not report future work as active.
+  const queuedDestination = stages.find(stage => stage.status === 'PENDING' &&
+    (stage.departmentCode.startsWith('DESTINO_') || ['PANAMA','COSTA_RICA'].includes(stage.departmentCode)))
+  if (!primary.length && queuedDestination && stages.some(stage =>
+    ['COORDINACION_ORIGEN','TRANSITO'].includes(stage.departmentCode) && stage.status === 'COMPLETED')) return queuedDestination
   return candidates.find(stage => stage.departmentCode === 'APERTURAS') || candidates.find(stage => stage.status === 'IN_PROGRESS') || candidates.find(stage => stage.status === 'READY') || candidates[0] || stages.find(stage => !['COMPLETED','SKIPPED','WAITING_ARRIVAL'].includes(stage.status))
 })
 const currentDepartmentStatus = computed(() => directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt

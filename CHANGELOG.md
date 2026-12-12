@@ -1,3 +1,10 @@
+## [3.50.0] - 2026-12-12 (staging candidate)
+
+- Add organization-wide, deduplicated membership and responsibility overview; keep scoped role, availability, permission, audit and mutation controls behind an explicit administrative section. Include regional Costa Rica partial coverage. Existing team IDs, REST and realtime subscriptions remain unchanged.
+- Assign collaborators to explicitly selected responsibilities directly from the organizational team via one atomic request, preserving existing memberships; role-specific advanced editing remains scoped.
+- Add server-paginated filter and department badges for unstaffed active/queued stages, distinguish planned Destination from missing assignment, and prefer queued destination over transversal Documentation after verified operational handoff.
+- Scope-specific membership changes remain explicit; backend recovery and alerts coordinated with Operations 0.89.0. Add regressions. CI and authenticated staging pending. Not authorized for production.
+
 ## [3.49.0] - 2026-12-12 (staging candidate)
 
 - Separate Regional Costa Rica partial services from the local destination; add inventory and financial payment workspaces using shared DH controls.
