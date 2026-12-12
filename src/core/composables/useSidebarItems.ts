@@ -136,7 +136,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Mail,
             to: '/email-signatures',
             name: 'email-signatures',
-            requiredScope: 'content.signatures.view',
+            requiredScope: 'dhole.content.signatures.view',
           },
         ],
       },

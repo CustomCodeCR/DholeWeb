@@ -351,10 +351,12 @@ export const MONITORING_SCOPES = {
 } as const
 
 export const SIGNATURE_SCOPES = {
-  view: 'content.signatures.view',
-  create: 'content.signatures.create',
-  edit: 'content.signatures.edit',
-  delete: 'content.signatures.delete',
+  view: 'dhole.content.signatures.view',
+  viewDetail: 'dhole.content.signatures.view-detail',
+  subscribe: 'dhole.content.signatures.subscribe',
+  create: 'dhole.content.signatures.create',
+  edit: 'dhole.content.signatures.edit',
+  delete: 'dhole.content.signatures.delete',
 } as const
 
 // Retired CMS components are kept for recovery, never mounted by the router.

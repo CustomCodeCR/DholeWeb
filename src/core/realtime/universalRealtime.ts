@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { useAuthStore } from '@/core/stores/authStore'
+import { SIGNATURE_SCOPES } from '@/core/auth/scopes'
 import {
   RealtimeManager,
   type RealtimeObserver,
@@ -60,7 +61,6 @@ const LIST_SUBSCRIPTIONS = [
   { kind: 'pricing.rate-list', id: '00000000-0000-4000-8000-000000000044', endpoint: '/api/pricing/rates' },
   { kind: 'crm.accountlist', id: '00000000-0000-4000-8000-000000000045', endpoint: '/api/crm/accounts' },
   { kind: 'crm.leadlist', id: '00000000-0000-4000-8000-000000000046', endpoint: '/api/crm/leads' },
-  { kind: 'content.signature-list', id: '00000000-0000-4000-8000-000000000066', endpoint: '/api/content/email-signatures' },
 ] as const
 
 let stopCollectionObservers: Array<() => void> = []
@@ -83,6 +83,31 @@ function startCollectionInvalidations() {
       },
     }),
   )
+}
+
+let stopSignatureObserver: (() => void) | null = null
+function syncSignatureInvalidations() {
+  const auth = useAuthStore()
+  if (!auth.hasScope(SIGNATURE_SCOPES.view) || !auth.hasScope(SIGNATURE_SCOPES.subscribe)) {
+    stopSignatureObserver?.()
+    stopSignatureObserver = null
+    return
+  }
+  if (stopSignatureObserver) return
+  const endpoint = '/api/content/email-signatures'
+  stopSignatureObserver = universalRealtimeManager.subscribe({
+    kind: 'content.signature-list', id: '00000000-0000-4000-8000-000000000066',
+    fetchSnapshot: async () => {
+      await callEndpoint<unknown>({ method: 'GET', path: endpoint + '/realtime-access' })
+      return { value: true, version: null }
+    },
+    applySnapshot: (_snapshot, reason) => {
+      if (!auth.hasScope(SIGNATURE_SCOPES.view) || !auth.hasScope(SIGNATURE_SCOPES.subscribe)) return
+      window.dispatchEvent(new CustomEvent('dhole:data:changed', {
+        detail: { endpoint, method: 'SIGNALR', reason, occurredAt: new Date().toISOString() },
+      }))
+    },
+  })
 }
 
 const MODULE_TOPICS = [
@@ -225,6 +250,7 @@ export async function startUniversalRealtime() {
   )
   startCatalogInvalidations()
   startCollectionInvalidations()
+  syncSignatureInvalidations()
   startModuleInvalidations()
   if (auth.userId && !auth.isImpersonating) startProfileInvalidations(auth.userId)
 }
@@ -240,10 +266,13 @@ export function refreshUniversalRealtimeCredentials() {
     void startUniversalRealtime()
     return
   }
+  syncSignatureInvalidations()
   universalRealtimeManager.refreshAuthentication()
 }
 
 export function stopUniversalRealtime() {
+  stopSignatureObserver?.()
+  stopSignatureObserver = null
   stopProfileObserver?.()
   stopProfileObserver = null
   profileObserverOwner = null
