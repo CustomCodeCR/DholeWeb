@@ -19,3 +19,12 @@ test('extraction queue never uses AI cancellation permission for extraction retr
   assert.ok(queue.includes("source === 'extraction' ? operation !== 'retry' || !canRetryExtraction.value"))
   assert.ok(queue.includes('v-if="canRetryExtraction &&'))
 })
+
+test('report UI separates list, detail, PDF, generation and mutations', () => {
+  const list = read('src/modules/reports/views/ReportTemplatesView.vue')
+  const designer = read('src/modules/reports/views/ReportTemplateDesignerView.vue')
+  for (const action of ['view','viewDetail','downloadPreview','create','update','delete'])
+    assert.ok(list.includes('REPORTS_SCOPES.templates.' + action), action)
+  assert.ok(list.includes('REPORTS_SCOPES.reports.generate'))
+  assert.ok(designer.includes('REPORTS_SCOPES.templates.downloadPreview'))
+})

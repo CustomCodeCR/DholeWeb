@@ -303,13 +303,18 @@ export const STORAGE_SCOPES = {
 
 export const REPORTS_SCOPES = {
   templates: {
-    create: 'reports.templates.create',
-    view: 'reports.templates.view',
-    update: 'reports.templates.update',
-    delete: 'reports.templates.delete',
+    create: 'dhole.reports.templates.create',
+    view: 'dhole.reports.templates.view',
+    viewDetail: 'dhole.reports.templates.view-detail',
+    viewByCode: 'dhole.reports.templates.view-by-code',
+    update: 'dhole.reports.templates.edit',
+    delete: 'dhole.reports.templates.delete',
+    downloadPreview: 'dhole.reports.templates.download-preview',
+    renderPreview: 'dhole.reports.templates.render-preview',
   },
   reports: {
-    generate: 'reports.reports.generate',
+    generate: 'dhole.reports.reports.generate',
+    generateByCode: 'dhole.reports.reports.generate-by-code',
   },
 } as const
 

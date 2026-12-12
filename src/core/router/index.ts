@@ -3,7 +3,7 @@ import MainLayout from '@/shared/components/layouts/MainLayout.vue'
 import AuthLayout from '@/shared/components/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES, REPORTS_SCOPES } from '@/core/auth/scopes'
 import { i18n } from '@/core/i18n'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
@@ -709,7 +709,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.reportTemplateNew',
             closable: true,
-            requiredScope: 'reports.templates.create',
+            requiredScope: REPORTS_SCOPES.templates.create,
           },
         },
         {
@@ -719,7 +719,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.reportDesigner',
             closable: true,
-            requiredScope: VIEW_SCOPES.reportsTemplates,
+            requiredScope: REPORTS_SCOPES.templates.viewDetail,
           },
         },
 

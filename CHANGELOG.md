@@ -1,5 +1,6 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Add dedicated report-template list/detail/PDF and mutation/generation permissions in the existing designer and list; separate API-only by-code contracts.
 - Breaking authorization candidate: separate notification template list/detail/create/edit/activation/delete actions and DataExtraction overview/jobs/retry access. Retain existing DH components and REST routes; coordinate Auth, Notifications, DataExtraction, Courier and realtime before staging.
 
 ## [3.50.0] - 2026-12-12 (staging candidate)
