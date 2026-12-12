@@ -1,7 +1,8 @@
-## [3.50.0] - 2026-12-12 (partial staging candidate)
+## [3.50.0] - 2026-12-12 (staging candidate)
 
 - Add organization-wide, deduplicated membership and responsibility overview; keep scoped role, availability, permission, audit and mutation controls behind an explicit administrative section. Include regional Costa Rica partial coverage. Existing team IDs, REST and realtime subscriptions remain unchanged.
-- Add regression coverage. Assignment-engine reconciliation, supervisor alerts, full team-level management, coordinated CI and authenticated staging remain pending. Not authorized for production.
+- Add server-paginated filter and department badges for unstaffed active/queued stages, distinguish planned Destination from missing assignment, and prefer queued destination over transversal Documentation after verified operational handoff.
+- Scope-specific membership changes remain explicit; backend recovery and alerts coordinated with Operations 0.89.0. Add regressions. CI and authenticated staging pending. Not authorized for production.
 
 ## [3.49.0] - 2026-12-12 (staging candidate)
 
