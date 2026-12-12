@@ -212,7 +212,7 @@ const organizationLeaders = computed(() => organizationMembers.value.flatMap(per
 const organizationAvailable = computed(() => organizationMembers.value.filter(person =>
   person.responsibilities.some(r => r.pool.isActive && r.member.isAvailable && !isLeadership(memberRole(r.member)))).length)
 const permissionProfiles = computed(() => roleOrder.flatMap(role => {
-  const pools = (selectedGroup.value?.pools ?? []).filter(pool => pool.isActive)
+  const pools = selectedGroup.value?.pools ?? []
   const roles = pools.flatMap(pool => {
     const scopes = pool.roleProfiles?.[role] ?? (!pool.roleProfiles && role === 'OPERATOR' ? pool.operatorScopes : !pool.roleProfiles && role === 'TEAM_SUPERVISOR' ? pool.supervisorScopes : undefined)
     if (!scopes?.length || (role === 'TEAM_SUPERVISOR' && !pool.members.some(member => memberRole(member) === role))) return []
@@ -235,6 +235,9 @@ const auditPage = ref(1)
 const auditPageSize = 10
 const auditPages = computed(() => Math.max(1, Math.ceil(history.value.length / auditPageSize)))
 const visibleAudit = computed(() => history.value.slice((auditPage.value - 1) * auditPageSize, auditPage.value * auditPageSize))
+function coverageLabel(pool: OperationsTeam) {
+  return teamName(pool) + (pool.isActive ? '' : ' · ' + t('operations.inactive'))
+}
 function memberAvailability(pool: OperationsTeam, member: OperationsMember) {
   return !pool.isActive ? t('operations.inactive') : isLeadership(memberRole(member)) ? t('operations.leadershipAccess') : member.isAvailable ? t('operations.available') : t('operations.unavailable')
 }
@@ -553,12 +556,12 @@ onMounted(initialize)
           <div v-else class="grid gap-3 xl:grid-cols-2">
             <section v-for="profile in permissionProfiles" :key="profile.role" class="min-w-0 rounded-xl border border-[var(--dh-border)] p-3">
               <h3 class="text-sm font-bold">{{ roleLabel(profile.role) }}</h3>
-              <p class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ profile.pools.map(teamName).join(' · ') }}</p>
+              <p class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ profile.pools.map(coverageLabel).join(' · ') }}</p>
               <div v-if="profile.common.length" class="mt-2 flex flex-wrap gap-1">
                 <DhBadge v-for="scope in profile.common" :key="scope" variant="neutral" class="max-w-full break-all whitespace-normal">{{ scope }}</DhBadge>
               </div>
               <div v-for="difference in profile.differences" :key="difference.pools.map(pool => pool.id).join(':')" class="mt-3 border-t border-[var(--dh-border)] pt-2">
-                <p class="mb-1 break-words text-xs font-semibold">{{ difference.pools.map(teamName).join(' · ') }}</p>
+                <p class="mb-1 break-words text-xs font-semibold">{{ difference.pools.map(coverageLabel).join(' · ') }}</p>
                 <div class="flex flex-wrap gap-1">
                   <DhBadge v-for="scope in difference.scopes" :key="scope" variant="neutral" class="max-w-full break-all whitespace-normal">{{ scope }}</DhBadge>
                 </div>
