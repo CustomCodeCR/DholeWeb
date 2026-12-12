@@ -1796,6 +1796,11 @@ const commonFields = (section:DestinationCommonSection,phase:number) => section.
   if(crDeconsolidationFields.has(f.code)) return phase===7
   return f.phase===phase
 })
+function commonReceiptDifference(section:DestinationCommonSection) {
+  const raw = (commonEditing(section) ? commonDraft.value?.fields : section.progress.fields)?.RECEIVED_PACKAGES
+  const expected = section.scope.expectedPackages
+  return expected == null || !raw?.trim() || !Number.isSafeInteger(Number(raw)) ? null : Number(raw) - expected
+}
 const commonPhases = (section:DestinationCommonSection) => (section.scope.kind==='LOCAL_EXPORT' ? [8] : section.scope.country==='CR' ? [1,6,7,3,4,2,5] : [1,2,3,4,5]).filter(n=>n===1||n===3||n===5||n===2&&section.scope.equipment||commonFields(section,n).length>0)
 const crPhaseTitles: Record<number,string> = {1:'Arribo y descarga',6:'Almacén y recepción',7:'Desconsolidación',3:'Aduanas y liberaciones',4:'Transporte local y entrega',2:'Días libres y devolución de equipo',5:'Incidencias y coordinación',8:'Gestión local de exportación y transferencia'}
 const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : commonPhaseTitles[phase]
@@ -4168,6 +4173,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de liberación documental</p><p class="text-sm font-semibold">{{ dateLabel(section.documentaryRelease.date) }}</p></div>
               <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Evidencia documental existente</p><p v-for="evidence in section.documentaryRelease.evidence" :key="evidence.id" class="break-words text-sm">{{ evidence.label }}</p><p v-if="!section.documentaryRelease.evidence.length" class="text-sm">Pendiente</p></div>
             </div>
+            <div v-if="phase===6 && section.scope.expectedPackages != null" class="mb-3 grid gap-2 sm:grid-cols-2"><div><p class="text-xs text-[var(--dh-text-muted)]">Bultos registrados en el expediente</p><p class="text-sm font-semibold">{{ section.scope.expectedPackages }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia de recepción</p><p class="text-sm font-semibold">{{ commonReceiptDifference(section) ?? 'Pendiente' }}</p></div></div>
             <template v-if="phase===2">
               <p class="mb-2 text-sm">Días libres negociados en QUO: <strong>{{ section.scope.quotedDays ?? 'Por confirmar' }}</strong></p>
               <p v-if="!section.scope.equipmentNumbers.length" class="text-sm text-[var(--dh-text-muted)]">No hay unidades identificadas en Origen. Registra los equipos existentes antes de validar su devolución.</p>
