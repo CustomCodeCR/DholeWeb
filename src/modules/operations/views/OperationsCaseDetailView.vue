@@ -1786,7 +1786,7 @@ async function editDestinationCommon(section:DestinationCommonSection) {
 }
 function cancelDestinationCommon() { ++commonEditSequence; commonDraft.value=null; commonOptions.value=null;commonOptionsBusy.value=false;commonSaveError.value='' }
 watch([caseId,()=>auth.userId],()=>{++commonLoadSequence;destinationCommon.value=null;destinationCommonLoading.value=false;destinationCommonError.value='';cancelDestinationCommon()})
-watch([selectedTab,()=>record.value?.version,caseId,()=>auth.userId],()=>{if(selectedTab.value==='DESTINO') void loadDestinationCommon()})
+watch(selectedTab,()=>{if(selectedTab.value==='DESTINO') void loadDestinationCommon()})
 const commonPhaseTitles = ['','1. Arribo y descarga','2. Días libres y devolución de equipo','3. Aduanas y liberaciones','4. Transporte local y entrega','5. Incidencias, sobrecostos y seguimiento']
 const commonPhases = (section:DestinationCommonSection) => [1,2,3,4,5].filter(n=>n===1||n===3||n===5||n===2&&section.scope.equipment||section.fields.some(f=>f.phase===n))
 const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>f.phase===phase)
@@ -1804,6 +1804,7 @@ function commonFieldOptions(section:DestinationCommonSection,field:DestinationCo
 }
 function commonFieldValue(section:DestinationCommonSection,field:DestinationCommonField) {
   const value=section.progress.fields[field.code]
+  if(!value && field.code==='ARRIVAL_NOTICE' && section.scope.noticeUnambiguous && section.documents.ARRIVAL_NOTICE?.length===1) return section.documents.ARRIVAL_NOTICE[0]!.label
   if(!value) return 'Pendiente'
   return section.progress.labels?.[field.code] || commonFieldOptions(section,field).find(x=>x.value===value)?.label || value
 }
@@ -1859,9 +1860,13 @@ function destinationCanAdvance(section:OperationsDestinationSection) {
   if(!common||destinationCommon.value?.caseVersion!==record.value?.version||!common.checks.every(c=>c.complete)) return false
   return authorizedDestinations.value.some(x=>x.stageId===section.stageId&&x.legId!==section.legId&&!x.destinationCompleted) || stageCanAdvance(section.stageId)
 }
+function destinationProfileShared(legId:string,code:string) {
+  const common=destinationCommonForLeg(legId)
+  return !!common && common.fields.some(field=>field.code===code)
+}
 function destinationProfileValues(section:OperationsDestinationSection) {
   const common=destinationCommonForLeg(section.legId)
-  return Object.fromEntries(section.fields.map(code=>[code,common?.progress.fields[code]??section.draftFields?.[code]??'']))
+  return Object.fromEntries(section.fields.map(code=>[code,destinationProfileShared(section.legId,code)?common?.progress.fields[code]??'':section.draftFields?.[code]??'']))
 }
 const destinationDraft = ref<{ caseId: string; legId: string; caseVersion: number; legVersion: number; profileId: string; profileVersion: number; fields: Record<string,string> } | null>(null)
 const destinationDraftBusy = ref(false)
@@ -3007,6 +3012,7 @@ async function load(quiet = Boolean(record.value)) {
     // Optional reads are scoped individually; an unauthorized panel must not
     // prevent opening the whole expediente.
     const optional: Promise<unknown>[] = []
+    if(selectedTab.value==='DESTINO') optional.push(loadDestinationCommon())
     if (!retain) collaboration.value = null
     collaborationError.value = ''
     optional.push(operationsApi.collaboration(detail.id)
@@ -3534,7 +3540,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhCard v-if="phase.fields.length" padding="sm" :title="phase.title">
                 <div class="grid gap-3 sm:grid-cols-2">
                   <template v-for="field in phase.fields" :key="field.code">
-                    <DhInput v-if="destinationFieldType(field.code) === 'date'" :type="destinationFieldType(field.code)" :model-value="workflowAction.fields[field.code] ?? ''" :label="field.label" @update:model-value="workflowAction.fields[field.code] = $event" />
+                    <div v-if="destinationProfileShared(workflowAction.legId,field.code)" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Destino común</p><p class="break-words text-sm">{{ workflowAction.fields[field.code] || 'Pendiente en Destino' }}</p></div>
+                    <DhInput v-else-if="destinationFieldType(field.code) === 'date'" :type="destinationFieldType(field.code)" :model-value="workflowAction.fields[field.code] ?? ''" :label="field.label" @update:model-value="workflowAction.fields[field.code] = $event" />
                     <DhTextarea v-else :model-value="workflowAction.fields[field.code] ?? ''" :label="field.label" :rows="2" @update:model-value="workflowAction.fields[field.code] = $event ?? ''" />
                   </template>
                 </div>
@@ -4162,12 +4169,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 </div>
                 <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <template v-if="commonEditing(section)">
-                    <DhInput v-model="unit.start" type="date" label="Inicio de días libres" />
+                    <DhInput :model-value="unit.start" type="date" @update:model-value="unit.start=$event || null" label="Inicio de días libres" />
                     <DhSelect :model-value="unit.counting || ''" label="Condición de conteo" :options="commonCountingOptions" @update:model-value="unit.counting=($event || null) as DestinationCommonUnit['counting']" />
                     <DhInput :model-value="unit.authorizedDays" type="number" :min="0" :max="365" label="Días autorizados (opcional)" @update:model-value="unit.authorizedDays=$event===''?null:Number($event)" />
                     <DhSelect :model-value="unit.conditionDocumentId || ''" label="Condición autorizada · evidencia" :options="[{value:'',label:'Por confirmar'},...(section.documents.FREE_DAYS_CONDITION||[])]" @update:model-value="unit.conditionDocumentId=String($event || '')||null" />
-                    <DhInput v-model="unit.plannedReturn" type="date" label="Fecha programada de devolución" />
-                    <DhInput v-model="unit.actualReturn" type="date" label="Fecha real de devolución" />
+                    <DhInput :model-value="unit.plannedReturn" type="date" @update:model-value="unit.plannedReturn=$event || null" label="Fecha programada de devolución" />
+                    <DhInput :model-value="unit.actualReturn" type="date" @update:model-value="unit.actualReturn=$event || null" label="Fecha real de devolución" />
                     <DhSelect :model-value="unit.returnLocationId || ''" label="Lugar de devolución" searchable :disabled="commonCatalogUnavailable('location')" :options="[{value:'',label:'Por confirmar'},...(commonOptions?.options.location||[])]" @update:model-value="unit.returnLocationId=String($event || '')||null" />
                     <DhSelect :model-value="unit.proofId || ''" label="Comprobante de devolución" :options="[{value:'',label:'Por confirmar'},...(section.documents.RETURN_PROOF||[])]" @update:model-value="unit.proofId=String($event || '')||null" />
                   </template>
@@ -4233,7 +4240,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard v-for="phase in destinationFieldGroups(section.destinationCompleted ? Object.keys(section.completedFields || {}) : section.fields)" :key="section.legId + ':' + phase.key" padding="sm" class="min-w-0 [&>header]:mb-3" :title="phase.title">
             <div v-if="phase.fields.length" class="grid gap-3 sm:grid-cols-2">
               <template v-for="field in phase.fields" :key="field.code">
-                <DhInput v-if="destinationDraft && destinationDraft.legId === section.legId && destinationFieldType(field.code) === 'date'" :type="destinationFieldType(field.code)" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event)" />
+                <div v-if="destinationProfileShared(section.legId,field.code)" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Destino común</p><p class="break-words text-sm">{{ destinationCommonForLeg(section.legId)?.progress.labels?.[field.code] || destinationCommonForLeg(section.legId)?.progress.fields[field.code] || 'Pendiente' }}</p></div>
+                <DhInput v-else-if="destinationDraft && destinationDraft.legId === section.legId && destinationFieldType(field.code) === 'date'" :type="destinationFieldType(field.code)" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event)" />
                 <DhTextarea v-else-if="destinationDraft && destinationDraft.legId === section.legId" :model-value="destinationDraft.fields[field.code] ?? ''" :label="field.label" :rows="2" :disabled="destinationDraftBusy || !destinationDraftCurrent" @update:model-value="destinationDraft && (destinationDraft.fields[field.code] = $event ?? '')" />
                 <div v-else class="min-w-0">
                   <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>

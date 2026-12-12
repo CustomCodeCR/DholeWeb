@@ -304,7 +304,7 @@ export interface DestinationCommonField { code: string; label: string; kind: str
 export interface DestinationCommonSection {
   scope: { key: string; stageId: string; legId: string | null; country: string; kind: 'FINAL' | 'ENTRY_TRANSFER'; transport: string;
     terminalId: string | null; terminalLabel: string | null; eta: string | null; arrival: string | null;
-    warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
+    noticeUnambiguous: boolean; warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
     equipment: boolean; explicitEquipmentAssociation: boolean; equipmentNumbers: string[]; quotedDays: number | null;
     addresses: string[]; contactIds: string[] }
   stageVersion: number; stageStatus: string; canEdit: boolean; fields: DestinationCommonField[]
