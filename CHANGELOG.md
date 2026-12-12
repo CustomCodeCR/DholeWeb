@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Separate Storage list, summary, provider filter and deletion permissions in the existing DH view; preserve legacy download and upload consumers pending coordinated service-identity review.
+
 - Use granular Config catalog permissions for list, detail, group item queries and mutations in the existing DH catalog UI. Keep shared lookup and realtime contracts unchanged pending migration.
 
 - Separate audit list, summary, detail and Pricing history UI checks; clear revoked snapshots without changing navigation telemetry or visual components.

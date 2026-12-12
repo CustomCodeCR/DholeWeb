@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   Database,
   Download,
@@ -43,7 +43,7 @@ const { t, locale } = useI18n()
 const loading = ref(false)
 const rows = ref<StorageFileListItemDto[]>([])
 const providers = ref<StorageProviderDto[]>([])
-const summary = ref<StorageSummaryDto>({
+const emptySummary = (): StorageSummaryDto => ({
   totalFiles: 0,
   totalSizeInBytes: 0,
   imageFiles: 0,
@@ -52,6 +52,7 @@ const summary = ref<StorageSummaryDto>({
   providerCount: 0,
   activeProviderCount: 0,
 })
+const summary = ref<StorageSummaryDto>(emptySummary())
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(25)
@@ -59,6 +60,10 @@ const search = ref('')
 const contentType = ref('')
 const providerId = ref('')
 
+const canView = computed(() => authStore.hasScope(STORAGE_SCOPES.files.view))
+const canViewSummary = computed(() => authStore.hasScope(STORAGE_SCOPES.files.viewSummary))
+const canViewProviders = computed(() => authStore.hasScope(STORAGE_SCOPES.providers.view))
+let loadRevision = 0
 const canDownload = computed(() => authStore.hasScope(STORAGE_SCOPES.files.download))
 const canDelete = computed(() => authStore.hasScope(STORAGE_SCOPES.files.delete))
 
@@ -132,6 +137,10 @@ function typeIcon(row: StorageFileListItemDto) {
 }
 
 async function load() {
+  const revision = ++loadRevision
+  if (!canView.value) { rows.value = []; total.value = 0; summary.value = emptySummary(); providers.value = []; loading.value = false; return }
+  if (!canViewSummary.value) summary.value = emptySummary()
+  if (!canViewProviders.value) { providers.value = []; providerId.value = '' }
   loading.value = true
   try {
     const [pageResult, summaryResult, providerResult] = await Promise.all([
@@ -142,18 +151,19 @@ async function load() {
         contentType: contentType.value,
         providerId: providerId.value,
       }),
-      StorageService.getSummary(),
-      StorageService.getProviders(),
+      canViewSummary.value ? StorageService.getSummary() : Promise.resolve(emptySummary()),
+      canViewProviders.value ? StorageService.getProviders() : Promise.resolve([]),
     ])
 
+    if (revision !== loadRevision || !canView.value) return
     rows.value = pageResult.items
     total.value = pageResult.totalCount ?? pageResult.items.length
-    summary.value = summaryResult
-    providers.value = providerResult
+    summary.value = canViewSummary.value ? summaryResult : emptySummary()
+    providers.value = canViewProviders.value ? providerResult : []
   } catch (error) {
-    toastStore.backendError(error, t('storage.loadError'))
+    if (revision === loadRevision) toastStore.backendError(error, t('storage.loadError'))
   } finally {
-    loading.value = false
+    if (revision === loadRevision) loading.value = false
   }
 }
 
@@ -189,6 +199,7 @@ async function openFile(row: StorageFileListItemDto) {
 }
 
 async function performDelete(row: StorageFileListItemDto) {
+  if (!canDelete.value) return
   try {
     await StorageService.deleteFile(row.id)
     toastStore.success(t('storage.deletedTitle'), row.originalFileName)
@@ -234,6 +245,7 @@ function updatePageSize(value: number) {
   void load()
 }
 
+watch([canView, canViewSummary, canViewProviders], () => { void load() })
 onMounted(load)
 </script>
 
@@ -255,7 +267,7 @@ onMounted(load)
       </template>
     </DhPageHeader>
 
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div v-if="canViewSummary" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <DhCard padding="sm">
         <div class="flex items-center justify-between">
           <p class="text-xs font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">{{ t('storage.files') }}</p>
@@ -301,7 +313,7 @@ onMounted(load)
       <form class="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_260px_auto]" @submit.prevent="applyFilters">
         <DhInput v-model="search" type="search" :placeholder="t('storage.searchPlaceholder')" :icon="Search" />
         <DhSelect v-model="contentType" :options="contentOptions" placeholder="" />
-        <DhSelect v-model="providerId" :options="providerOptions" placeholder="" />
+        <DhSelect v-if="canViewProviders" v-model="providerId" :options="providerOptions" placeholder="" />
         <DhButton :label="t('common.search')" :icon="Search" type="submit" />
       </form>
     </DhCard>

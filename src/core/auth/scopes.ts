@@ -296,16 +296,24 @@ export const AGENT_SCOPES = {
 export const STORAGE_SCOPES = {
   files: {
     create: 'storage.files.create',
-    view: 'storage.files.view',
+    view: 'dhole.storage.files.view',
+    viewSummary: 'dhole.storage.files.view-summary',
+    viewDetail: 'dhole.storage.files.view-detail',
+    viewByEntity: 'dhole.storage.files.view-by-entity',
     download: 'storage.files.download',
-    delete: 'storage.files.delete',
+    delete: 'dhole.storage.files.delete',
     version: 'storage.files.version',
   },
+  versions: {
+    create: 'dhole.storage.versions.create',
+    setCurrent: 'dhole.storage.versions.set-current',
+  },
   providers: {
-    view: 'storage.providers.view',
-    create: 'storage.providers.create',
-    update: 'storage.providers.update',
-    setActive: 'storage.providers.set-active',
+    view: 'dhole.storage.providers.view',
+    viewDetail: 'dhole.storage.providers.view-detail',
+    create: 'dhole.storage.providers.create',
+    update: 'dhole.storage.providers.edit',
+    setActive: 'dhole.storage.providers.set-active',
   },
 } as const
 
