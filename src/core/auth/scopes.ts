@@ -65,15 +65,19 @@ export const CONFIG_SCOPES = {
 
 export const AUDITLOGS_SCOPES = {
   events: {
-    view: 'auditlogs.events.view',
+    view: 'dhole.auditlogs.events.view',
+    viewSummary: 'dhole.auditlogs.events.view-summary',
+    viewDetail: 'dhole.auditlogs.events.view-detail',
     export: 'auditlogs.events.export',
   },
   entityHistory: {
-    view: 'auditlogs.entity-history.view',
+    view: 'dhole.auditlogs.entity-history.view',
   },
   userHistory: {
-    view: 'auditlogs.user-history.view',
+    view: 'dhole.auditlogs.user-history.view',
   },
+  correlationHistory: { view: 'dhole.auditlogs.correlation-history.view' },
+  pricingRateHistory: { view: 'dhole.auditlogs.pricing-rate-history.view' },
 } as const
 
 export const PRICING_SCOPES = {

@@ -28,3 +28,12 @@ test('report UI separates list, detail, PDF, generation and mutations', () => {
   assert.ok(list.includes('REPORTS_SCOPES.reports.generate'))
   assert.ok(designer.includes('REPORTS_SCOPES.templates.downloadPreview'))
 })
+
+test('audit summary, detail and Pricing history require independent grants', () => {
+  const view = read('src/modules/auditlogs/views/AuditLogsView.vue')
+  const pricing = read('src/modules/pricing/components/PricingRateHistory.vue')
+  for (const action of ['view','viewSummary','viewDetail']) assert.ok(view.includes('AUDITLOGS_SCOPES.events.' + action), action)
+  assert.ok(view.includes('serial === detailSerial && canDetail.value'))
+  assert.ok(pricing.includes('AUDITLOGS_SCOPES.pricingRateHistory.view'))
+  assert.ok(pricing.includes("auth.hasScope('pricing.rate.view')"))
+})

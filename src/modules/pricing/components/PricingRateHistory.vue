@@ -8,6 +8,8 @@ import { PricingService } from '@/core/services/pricingService'
 import type { RateRevisionDto } from '@/core/interfaces/pricing'
 import PricingRateRevisionViewer from './PricingRateRevisionViewer.vue'
 import { AuditLogsService } from '@/core/services/auditLogsService'
+import { useAuthStore } from '@/core/stores/authStore'
+import { AUDITLOGS_SCOPES } from '@/core/auth/scopes'
 import type { AuditEventDto } from '@/core/interfaces/auditLogs'
 
 type JsonRecord = Record<string, unknown>
@@ -28,6 +30,9 @@ interface FieldChange {
 
 const props = defineProps<{ rateId: string }>()
 const modal = useModalStore()
+const auth = useAuthStore()
+const canHistory = computed(() => auth.hasScope(AUDITLOGS_SCOPES.pricingRateHistory.view) && auth.hasScope('pricing.rate.view'))
+let historySerial = 0
 function openExpiryHistory() {
   modal.open({
     title: 'Historial de vencimientos y autorizaciones',
@@ -327,7 +332,8 @@ function revisionBeforeEdit(event: AuditEventDto): RateRevisionDto | null {
 }
 
 async function loadHistory() {
-  if (!props.rateId) return
+  const serial = ++historySerial
+  if (!props.rateId || !canHistory.value) { events.value = []; revisions.value = []; loading.value = false; return }
   try {
     loading.value = true
     error.value = ''
@@ -341,21 +347,23 @@ async function loadHistory() {
         return null
       }),
     ])
-    if (props.rateId !== rateId) return
+    if (serial !== historySerial || props.rateId !== rateId || !canHistory.value) return
     events.value = auditEvents
     revisions.value = revisionItems ?? []
     revisionsUnavailable.value = revisionItems === null
   } catch (cause) {
+    if (serial !== historySerial) return
     console.error('[PricingRateHistory] Could not load quotation history.', cause)
     error.value = 'No se pudo cargar el historial de esta cotización.'
     events.value = []
     revisions.value = []
   } finally {
-    loading.value = false
+    if (serial === historySerial) loading.value = false
   }
 }
 
 watch(() => props.rateId, loadHistory)
+watch(canHistory, allowed => { if (!allowed) { ++historySerial; events.value = []; revisions.value = []; expandedEventIds.value = new Set(); loading.value = false; error.value = '' } else void loadHistory() })
 onMounted(loadHistory)
 </script>
 
@@ -393,7 +401,8 @@ onMounted(loadHistory)
     <div class="mt-4">
       <DhButton variant="secondary" size="sm" label="Historial de vencimientos y autorizaciones" @click="openExpiryHistory" />
     </div>
-    <p v-if="loading" class="mt-4 text-xs font-bold text-[var(--dh-text-muted)]">Cargando historial…</p>
+    <p v-if="!canHistory" class="mt-4 text-xs font-semibold text-[var(--dh-text-muted)]">No tienes permiso para consultar el historial de auditoría de esta cotización.</p>
+    <p v-else-if="loading" class="mt-4 text-xs font-bold text-[var(--dh-text-muted)]">Cargando historial…</p>
     <p v-else-if="error" class="mt-4 rounded-xl border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-300">{{ error }}</p>
     <p v-else-if="history.length === 0" class="mt-4 text-xs font-bold text-[var(--dh-text-muted)]">Todavía no hay aprobaciones o modificaciones auditadas para esta cotización.</p>
 
