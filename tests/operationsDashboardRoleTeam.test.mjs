@@ -119,3 +119,16 @@ test('Organizational team overview deduplicates members and preserves role and a
   assert.equal(messages.split('DESTINO_CR:').length - 1, 2)
   assert.equal(messages.split('organizationResponsibilitySettings:').length - 1, 2)
 })
+
+
+test('Unstaffed workflow stages are filtered by the server, not just the current page', () => {
+  const cases = read('src/modules/operations/views/OperationsCasesView.vue')
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  assert.match(cases, /unassigned: assignmentFilter\.value === 'PENDING'/)
+  assert.match(cases, /v-model="assignmentFilter"/)
+  assert.match(cases, /row\.unassignedDepartments/)
+  assert.match(api, /params\.set\('unassigned', 'true'\)/)
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(detail, /const queuedDestination = stages\.find/)
+  assert.match(detail, /Destino previsto\. El checklist se habilita/)
+})
