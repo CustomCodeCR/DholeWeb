@@ -1,3 +1,7 @@
+## [6.4.1] - 2026-12-13 (candidate batch 96)
+
+- Synchronize Web/System version for endpoint inventory audit evidence; no frontend behavior, scope, DH component or API contract changes. Integration remains blocked pending reconciliation.
+
 ## [6.4.0] - 2026-12-13 (candidate batch 94)
 
 - Guard authenticated tabular report generation in shared fetch client; retain existing analytics mappings and DH components. CI pending.
