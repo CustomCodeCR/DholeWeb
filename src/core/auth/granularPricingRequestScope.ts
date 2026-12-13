@@ -2,6 +2,23 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/import-rates\/?$/, PRICING_SCOPES.granularImportRates.view],
+  ['GET', /^\/api\/pricing\/import-rates\/select\/?$/, PRICING_SCOPES.granularImportRates.select],
+  ['GET', /^\/api\/pricing\/import-rates\/decision-dashboard\/?$/, PRICING_SCOPES.granularImportRates.viewDecisionDashboard],
+  ['GET', /^\/api\/pricing\/import-rates\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularImportRates.viewDetail],
+  ['POST', /^\/api\/pricing\/import-rates\/?$/, PRICING_SCOPES.granularImportRates.create],
+  ['GET', /^\/api\/pricing\/import-rates\/extract\/jobs\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularImportRates.viewExtractionJob],
+  ['POST', /^\/api\/pricing\/import-rates\/extract\/?$/, PRICING_SCOPES.granularImportRates.extract],
+  ['POST', /^\/api\/pricing\/import-rates\/approve\/?$/, PRICING_SCOPES.granularImportRates.approveBatch],
+  ['POST', /^\/api\/pricing\/import-rates\/[0-9a-fA-F-]{36}\/approve\/?$/, PRICING_SCOPES.granularImportRates.approve],
+  ['PUT', /^\/api\/pricing\/import-rates\/[0-9a-fA-F-]{36}\/poe\/?$/, PRICING_SCOPES.granularImportRates.editPoe],
+  ['PUT', /^\/api\/pricing\/import-rates\/[0-9a-fA-F-]{36}\/review\/?$/, PRICING_SCOPES.granularImportRates.review],
+  ['POST', /^\/api\/pricing\/import-rates\/reject\/?$/, PRICING_SCOPES.granularImportRates.rejectBatch],
+  ['POST', /^\/api\/pricing\/import-rates\/[0-9a-fA-F-]{36}\/reject\/?$/, PRICING_SCOPES.granularImportRates.reject],
+  ['DELETE', /^\/api\/pricing\/import-rates\/?$/, PRICING_SCOPES.granularImportRates.deleteBatch],
+  ['POST', /^\/api\/pricing\/import-rates\/inactivate\/?$/, PRICING_SCOPES.granularImportRates.inactivateBatch],
+  ['GET', /^\/api\/pricing\/import-rates\/review-queue\/?$/, PRICING_SCOPES.granularImportRates.viewReviewQueue],
+  ['POST', /^\/api\/pricing\/import-rates\/[0-9a-fA-F-]{36}\/inactivate\/?$/, PRICING_SCOPES.granularImportRates.inactivate],
   ['GET', /^\/api\/pricing\/costs\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsView],
   ['GET', /^\/api\/pricing\/costs\/realtime-access\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsRealtimeAccess],
   ['GET', /^\/api\/pricing\/costs\/select\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsSelect],
