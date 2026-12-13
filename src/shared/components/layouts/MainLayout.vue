@@ -446,7 +446,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
 
   // Keep API discovery aligned with the router; the Webhooks view still enforces explicit data scopes.
   const apiChildren: SidebarItem[] = []
-  if (canView('integrations.thirdparty.manage')) {
+  if (['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'].some(canView)) {
     apiChildren.push({
       label: 'APIs para terceros',
       path: '/integrations/third-party',

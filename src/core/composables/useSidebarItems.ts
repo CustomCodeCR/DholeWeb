@@ -93,7 +93,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Globe2,
             to: '/integrations/third-party',
             name: 'third-party-apis',
-            requiredScope: 'integrations.thirdparty.manage',
+            requiredAnyScopes: ['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'],
           },
           {
             labelKey: 'sidebar.dynamics',

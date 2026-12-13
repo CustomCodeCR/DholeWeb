@@ -525,3 +525,21 @@ export const OPERATIONS_SCOPES = {
   },
   realtime: { read: 'operations.realtime.read' },
 } as const
+
+export const THIRD_PARTY_SCOPES = {
+  status: 'dhole.gateway.third-party.status.view',
+  catalog: 'dhole.gateway.third-party.catalog.view',
+  services: 'dhole.gateway.third-party.services.view',
+  discover: 'dhole.gateway.third-party.routes.discover',
+  resolve: 'dhole.gateway.third-party.routes.resolve',
+  view: 'dhole.gateway.third-party.endpoints.view',
+  create: 'dhole.gateway.third-party.endpoints.create',
+  edit: 'dhole.gateway.third-party.endpoints.edit',
+  endpointKeys: 'dhole.gateway.third-party.endpoint-keys.view',
+  endpointKeyCreate: 'dhole.gateway.third-party.endpoint-keys.create',
+  keys: 'dhole.gateway.third-party.keys.view',
+  keyCreate: 'dhole.gateway.third-party.keys.create',
+  assign: 'dhole.gateway.third-party.keys.assign-endpoints',
+  revoke: 'dhole.gateway.third-party.keys.revoke',
+  preview: 'dhole.gateway.third-party.preview.execute',
+} as const

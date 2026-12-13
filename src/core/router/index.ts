@@ -93,7 +93,7 @@ export const router = createRouter({
           path: 'integrations/third-party',
           name: 'third-party-apis',
           component: () => import('@/modules/integrations/views/ThirdPartyApisView.vue'),
-          meta: { tabTitle: 'APIs para terceros', closable: true, requiredScope: 'integrations.thirdparty.manage' },
+          meta: { tabTitle: 'APIs para terceros', closable: true, requiredAnyScopes: ['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'] },
         },
         {
           path: 'dynamics',

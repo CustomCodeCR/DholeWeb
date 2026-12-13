@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Apply individual Gateway third-party API administration scopes to navigation, catalog requests and existing DH controls. Preserve external API-key test contract and webhook legacy navigation pending separate audit.
+
 - Apply distinct Gateway monitor and self-subscription scopes in existing DH views, invalidate revoked snapshots, and stop REST fallback on authorization denial.
 
 - Apply separate session list/active filters and revoke permissions, monitoring read checks, impersonation start and administrative profile permissions. Preserve owner exit and dual profile policies; clear stale session data when permissions change.

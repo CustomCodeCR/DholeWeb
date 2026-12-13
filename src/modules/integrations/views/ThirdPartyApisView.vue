@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useAuthStore } from '@/core/stores/authStore'
+import { THIRD_PARTY_SCOPES } from '@/core/auth/scopes'
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, Database,
   Globe2, KeyRound, Pencil, Plus, Power, RefreshCw, Search, ChevronDown, ShieldCheck, Trash2,
@@ -34,6 +36,9 @@ type KeyInfo = {
   maxRequestsPerMinute: number; createdAt: string; lastUsedAt: string | null; endpointIds?: string[]
 }
 
+const auth = useAuthStore()
+const S = THIRD_PARTY_SCOPES
+const can = (scope: string) => auth.hasScope(scope)
 const root = '/api/integrations/third-party'
 const base = (import.meta.env.VITE_API_URL || 'https://api.logisticacastrofallas.com').replace(/\/+$/, '')
 const endpoints = ref<PublishedEndpoint[]>([])
@@ -397,6 +402,7 @@ function fillTestExample() {
     ])), null, 2)
 }
 async function runApiTest() {
+  if (!can(S.edit)) return
   testError.value = ''
   testResult.value = null
   testResponse.value = ''
@@ -467,6 +473,7 @@ async function runApiTest() {
       try { formatted = JSON.stringify(JSON.parse(content), null, 2) }
       catch { /* A non-JSON upstream response is displayed as text. */ }
     }
+    if (!can(S.edit)) return
     testResult.value = { status: response.status, durationMs: Math.round(performance.now() - started), ok: response.ok }
     testResponse.value = formatted
   } catch (e) {
@@ -486,23 +493,29 @@ function requestFailure(label: string, endpoint: string, reason: unknown): strin
   return label + ' (GET ' + endpoint + (status ? ', HTTP ' + status : '') + '): ' + detail
 }
 async function loadRegistryKeys() {
+  if (!can(S.keys)) return
   keyRegistryLoaded.value = false
   try {
-    keyRegistry.value = await fetchClient<KeyInfo[]>(root + '/keys', { method: 'GET' })
+    const result = await fetchClient<KeyInfo[]>(root + '/keys', { method: 'GET' })
+    if (!can(S.keys)) return
+    keyRegistry.value = result
     keyRegistryLoaded.value = true
   } catch (e) { error.value = requestFailure('API Keys', root + '/keys', e) }
 }
 function showKeysPanel() {
+  if (!can(S.keys)) return
   closeDrawer()
   activePanel.value = 'keys'
   error.value = ''
   void loadRegistryKeys()
 }
 function startKeyLinks(key: KeyInfo) {
+  if (!can(S.assign)) return
   editingKeyId.value = key.id
   keyEndpointIds.value = [...(key.endpointIds ?? [])]
 }
 async function saveKeyLinks() {
+  if (!can(S.assign)) return
   if (!editingKeyId.value) return
   error.value = ''
   keyBusy.value = true
@@ -518,6 +531,7 @@ async function saveKeyLinks() {
   finally { keyBusy.value = false }
 }
 async function createStandaloneKey() {
+  if (!can(S.keyCreate)) return
   error.value = ''
   const label = keyLabel.value.trim()
   const days = Number(expiresDays.value)
@@ -532,6 +546,7 @@ async function createStandaloneKey() {
     const created = await fetchClient<{ id: string; apiKey: string }>(root + '/keys', {
       method: 'POST', body: { label, expiresInDays: days, maxRequestsPerMinute: limit },
     })
+    if (!can(S.keyCreate)) return
     issuedSecret.value = created.apiKey
     issuedLabel.value = label
     keyLabel.value = ''
@@ -542,6 +557,7 @@ async function createStandaloneKey() {
   finally { keyBusy.value = false }
 }
 async function previewApi() {
+  if (!can(S.preview)) return
   testError.value = ''
   testResult.value = null
   testResponse.value = ''
@@ -568,6 +584,7 @@ async function previewApi() {
         parameters, id: testId.value.trim() || null,
       },
     })
+    if (!can(S.preview)) return
     testResult.value = { status: result.status, durationMs: Math.round(performance.now() - started),
       ok: result.status >= 200 && result.status < 300 }
     testResponse.value = JSON.stringify(result.data ?? { message: result.message ?? 'Respuesta vacía' }, null, 2)
@@ -575,6 +592,7 @@ async function previewApi() {
   finally { testRunning.value = false }
 }
 function create() {
+  if (!can(S.create)) return
   activePanel.value = 'apis'
   resetApiTest()
   crmSelection.value = ''
@@ -594,6 +612,7 @@ function create() {
   drawer.value = true
 }
 function edit(row: PublishedEndpoint) {
+  if (!can(S.edit)) return
   resetApiTest()
   draft.value = cloneEndpoint(row)
   draft.value.defaults ??= {}
@@ -653,12 +672,14 @@ function chooseTarget(target: ApprovedTarget) {
 }
 
 async function discoverService(serviceName: string) {
+  if (!can(S.discover)) return
   if (!serviceInventory.value.some(x => x.service === serviceName)) return
   discoveryLoading.value = true
   discoveryMessage.value = ''
   try {
     const found = await fetchClient<DiscoveryResult>(
       root + '/discover/' + encodeURIComponent(serviceName), { method: 'GET' })
+    if (!can(S.discover)) return
     catalog.value = [...catalog.value.filter(t => !(
       t.service === serviceName && t.code.startsWith('route.') &&
       !endpoints.value.some(x => x.target === t.code) &&
@@ -675,6 +696,7 @@ async function discoverService(serviceName: string) {
   } finally { discoveryLoading.value = false }
 }
 async function registerManualRoute() {
+  if (!can(S.resolve)) return
   error.value = ''
   const path = manualRoute.value.trim()
   if (!path.startsWith('/api/' + service.value + '/')) {
@@ -684,6 +706,7 @@ async function registerManualRoute() {
     const target = await fetchClient<ApprovedTarget>(root + '/resolve', {
       method: 'POST', body: { service: service.value, method: method.value, path },
     })
+    if (!can(S.resolve)) return
     if (!catalog.value.some(t => t.code === target.code)) catalog.value.push(target)
     chooseTarget(target)
   } catch (e) { error.value = e instanceof Error ? e.message : 'No se pudo validar la ruta.' }
@@ -757,7 +780,9 @@ function next() {
     step.value = 3
   }
 }
+let loadRevision = 0
 async function load() {
+  const revision = ++loadRevision
   loading.value = true
   error.value = ''
   endpointsLoaded.value = false
@@ -769,15 +794,16 @@ async function load() {
   try {
     // Preserve successful catalogs when a single request fails.
     const [saved, targets, inventory, status] = await Promise.allSettled([
-      fetchClient<PublishedEndpoint[]>(paths.endpoints, { method: 'GET' }),
-      fetchClient<ApprovedTarget[]>(paths.catalog, { method: 'GET' }),
-      fetchClient<ServiceEntry[]>(paths.services, { method: 'GET' }),
-      fetchClient<ManagerStatus>(paths.status, { method: 'GET' }),
+      can(S.view) ? fetchClient<PublishedEndpoint[]>(paths.endpoints, { method: 'GET' }) : Promise.resolve([] as PublishedEndpoint[]),
+      can(S.catalog) ? fetchClient<ApprovedTarget[]>(paths.catalog, { method: 'GET' }) : Promise.resolve([] as ApprovedTarget[]),
+      can(S.services) ? fetchClient<ServiceEntry[]>(paths.services, { method: 'GET' }) : Promise.resolve([] as ServiceEntry[]),
+      can(S.status) ? fetchClient<ManagerStatus>(paths.status, { method: 'GET' }) : Promise.resolve(null as ManagerStatus | null),
     ])
+    if (revision !== loadRevision) return
     const problems: string[] = []
     if (saved.status === 'fulfilled') {
       endpoints.value = saved.value
-      endpointsLoaded.value = true
+      endpointsLoaded.value = can(S.view)
     } else {
       endpoints.value = []
       problems.push(requestFailure('Mis APIs', paths.endpoints, saved.reason))
@@ -795,9 +821,10 @@ async function load() {
       }
     }
     error.value = problems.join(' | ')
-  } finally { loading.value = false }
+  } finally { if (revision === loadRevision) loading.value = false }
 }
 async function save() {
+  if (!can(draft.value.id ? S.edit : S.create)) return
   error.value = ''
   const d = draft.value
   const persisted = endpoints.value.find(endpoint => endpoint.id === d.id)
@@ -824,6 +851,7 @@ async function save() {
         method: d.id ? 'PUT' : 'POST',
         body: { ...d, id: d.id || '00000000-0000-0000-0000-000000000000', responseRoot: d.responseRoot || null },
       })
+    if (!can(d.id ? S.edit : S.create)) return
     draft.value = created
     await load()
     step.value = 3
@@ -832,6 +860,7 @@ async function save() {
   finally { saving.value = false }
 }
 async function toggle(row: PublishedEndpoint) {
+  if (!can(S.edit)) return
   error.value = ''
   if (!row.enabled && !catalog.value.find(t => t.code === row.target)?.ready) {
     error.value = 'Esta operación todavía no tiene una identidad técnica configurada en Gateway. Podés guardar borradores, pero no publicarlos.'
@@ -851,6 +880,7 @@ async function toggle(row: PublishedEndpoint) {
   finally { saving.value = false }
 }
 async function revoke() {
+  if (!can(S.revoke)) return
   const key = confirmRevoke.value
   if (!key) return
   confirmRevoke.value = null
@@ -865,7 +895,25 @@ async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); notice.value = 'Copiado al portapapeles.' }
   catch { notice.value = 'No se pudo copiar. Seleccioná el texto manualmente.' }
 }
-onMounted(() => { void load() })
+function refreshPermissions() {
+  closeDrawer()
+  endpoints.value = []
+  catalog.value = []
+  serviceInventory.value = []
+  keyRegistry.value = []
+  keyRegistryLoaded.value = false
+  editingKeyId.value = ''
+  keyEndpointIds.value = []
+  confirmRevoke.value = null
+  draft.value = blank()
+  crmAccounts.value = []
+  if (!can(S.view) && can(S.keys)) activePanel.value = 'keys'
+  else if (!can(S.keys)) activePanel.value = 'apis'
+  void load()
+  if (activePanel.value === 'keys' && can(S.keys)) void loadRegistryKeys()
+}
+watch(() => Object.values(S).map(scope => can(scope)).join(','), refreshPermissions)
+onMounted(refreshPermissions)
 </script>
 
 <template>
@@ -878,7 +926,7 @@ onMounted(() => { void load() })
       </div>
       <div class="flex flex-wrap gap-2">
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
-        <DhButton :icon="Plus" label="Crear API" @click="create" />
+        <DhButton v-if="can(S.create)" :icon="Plus" label="Crear API" @click="create" />
       </div>
     </header>
 
@@ -886,11 +934,11 @@ onMounted(() => { void load() })
       <button type="button" :aria-current="activePanel === 'apis' ? 'page' : undefined"
         class="rounded-xl px-5 py-3 text-sm font-bold transition-colors"
         :class="activePanel === 'apis' ? 'bg-[var(--dh-primary)] text-white' : 'bg-[var(--dh-card)] text-[var(--dh-text-muted)] hover:text-[var(--dh-text)]'"
-        @click="activePanel = 'apis'"><Globe2 class="mr-2 inline h-4 w-4" /> APIs <span class="ml-1 opacity-75">{{ endpoints.length }}</span></button>
+        v-if="can(S.view) || can(S.create)" @click="activePanel = 'apis'"><Globe2 class="mr-2 inline h-4 w-4" /> APIs <span class="ml-1 opacity-75">{{ endpoints.length }}</span></button>
       <button type="button" :aria-current="activePanel === 'keys' ? 'page' : undefined"
         class="rounded-xl px-5 py-3 text-sm font-bold transition-colors"
         :class="activePanel === 'keys' ? 'bg-[var(--dh-primary)] text-white' : 'bg-[var(--dh-card)] text-[var(--dh-text-muted)] hover:text-[var(--dh-text)]'"
-        @click="showKeysPanel"><KeyRound class="mr-2 inline h-4 w-4" /> API Keys</button>
+        v-if="can(S.keys)" @click="showKeysPanel"><KeyRound class="mr-2 inline h-4 w-4" /> API Keys</button>
     </nav>
 
     <div v-if="error && !drawer" role="alert" class="rounded-xl border border-red-400/40 p-3 text-sm text-red-500">{{ error }}</div>
@@ -922,8 +970,8 @@ onMounted(() => { void load() })
               <td class="p-3"><span class="rounded-lg border border-[var(--dh-border)] px-2 py-1 font-mono text-xs font-bold">{{ catalog.find(t => t.code === row.target)?.method || '—' }}</span></td>
               <td class="p-3"><span class="text-xs font-semibold">{{ row.enabled ? 'Publicada' : 'Borrador' }}</span></td>
               <td class="p-3"><div class="flex justify-end gap-2">
-                <DhButton variant="secondary" :icon="Pencil" size="sm" label="Administrar" @click="edit(row)" />
-                <DhButton variant="ghost" :icon="Power" size="sm" :label="row.enabled ? 'Desactivar' : 'Publicar'" :disabled="saving" @click="toggle(row)" />
+                <DhButton variant="secondary" :icon="Pencil" size="sm" v-if="can(S.edit)" label="Administrar" @click="edit(row)" />
+                <DhButton variant="ghost" v-if="can(S.edit)" :icon="Power" size="sm" :label="row.enabled ? 'Desactivar' : 'Publicar'" :disabled="saving" @click="toggle(row)" />
               </div></td>
             </tr>
             <tr v-if="!filtered.length"><td colspan="5" class="p-10 text-center">
@@ -933,7 +981,7 @@ onMounted(() => { void load() })
                 <span v-if="!loading && !endpointsLoaded" class="text-xs">Revisá el error de Gateway arriba y volvé a cargar el listado.</span>
                 <span v-else-if="!loading && !search" class="text-xs">Creá una ruta para compartir funciones de Dhole con otro sistema.</span>
                 <DhButton v-if="!loading && !endpointsLoaded" variant="secondary" :icon="RefreshCw" label="Reintentar carga" @click="load" />
-                <DhButton v-if="!loading && endpointsLoaded && !search" :icon="Plus" label="Crear mi primera API" @click="create" />
+                <DhButton v-if="can(S.create) && !loading && endpointsLoaded && !search" :icon="Plus" label="Crear mi primera API" @click="create" />
               </div>
             </td></tr>
           </tbody>
@@ -968,7 +1016,7 @@ onMounted(() => { void load() })
               @click="maxPerMinute = quota">{{ quota }}</button>
           </div>
         </div>
-        <DhButton :icon="KeyRound" label="Generar API Key" :disabled="keyBusy || !keyLabel.trim() || managerStatus?.storageReady === false" :loading="keyBusy" @click="createStandaloneKey" />
+        <DhButton :icon="KeyRound" v-if="can(S.keyCreate)" label="Generar API Key" :disabled="keyBusy || !keyLabel.trim() || managerStatus?.storageReady === false" :loading="keyBusy" @click="createStandaloneKey" />
         <p class="text-xs text-[var(--dh-text-muted)]">El secreto se muestra una sola vez. Las claves no vinculadas a ninguna API no tienen acceso.</p>
       </div>
       <div class="min-w-0 overflow-hidden rounded-3xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
@@ -990,8 +1038,8 @@ onMounted(() => { void load() })
               <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ key.endpointIds?.length || 0 }} APIs vinculadas · {{ key.maxRequestsPerMinute }}/min · {{ key.active ? 'Activa' : 'Revocada' }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <DhButton v-if="key.active" variant="secondary" size="sm" label="Vincular APIs" @click="startKeyLinks(key)" />
-              <DhButton v-if="key.active" variant="danger" size="sm" :icon="Trash2" label="Revocar" @click="confirmRevoke = key" />
+              <DhButton v-if="key.active && can(S.assign)" variant="secondary" size="sm" label="Vincular APIs" @click="startKeyLinks(key)" />
+              <DhButton v-if="key.active && can(S.revoke)" variant="danger" size="sm" :icon="Trash2" label="Revocar" @click="confirmRevoke = key" />
             </div>
           </div>
           <div v-if="editingKeyId === key.id" class="space-y-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-shell)] p-4">
@@ -999,7 +1047,7 @@ onMounted(() => { void load() })
               :options="linkableEndpoints" placeholder="Elegir APIs" search-placeholder="Buscar API..." />
             <p class="text-xs text-[var(--dh-text-muted)]">Podés seleccionar varias. Solo se podrán consumir cuando estén publicadas y tengan identidad técnica configurada.</p>
             <div class="flex flex-wrap gap-2">
-              <DhButton label="Guardar vínculos" :disabled="keyBusy" :loading="keyBusy" @click="saveKeyLinks" />
+              <DhButton v-if="can(S.assign)" label="Guardar vínculos" :disabled="keyBusy" :loading="keyBusy" @click="saveKeyLinks" />
               <DhButton variant="secondary" label="Cancelar" @click="editingKeyId = ''; keyEndpointIds = []" />
             </div>
           </div>
@@ -1101,7 +1149,7 @@ onMounted(() => { void load() })
                   <h3 class="mt-1 text-lg font-bold">Elegí el endpoint que vas a compartir</h3>
                   <p class="mt-1 text-xs leading-relaxed text-[var(--dh-text-muted)]">Solo se publicará la operación seleccionada, nunca el microservicio completo.</p>
                 </div>
-                <DhButton variant="secondary" size="sm" :icon="RefreshCw" label="Examinar rutas" :loading="discoveryLoading" @click="discoverService(service)" />
+                <DhButton variant="secondary" size="sm" :icon="RefreshCw" v-if="can(S.discover)" label="Examinar rutas" :loading="discoveryLoading" @click="discoverService(service)" />
               </div>
 
               <div class="mt-4 flex flex-col gap-3 border-b border-[var(--dh-border)] pb-4 sm:flex-row sm:items-center">
@@ -1144,7 +1192,7 @@ onMounted(() => { void load() })
                   <p class="text-xs leading-relaxed text-[var(--dh-text-muted)]">{{ discoveryMessage || 'Si el microservicio no expone OpenAPI, podés registrar una ruta interna conocida como borrador. No se activa sin identidad técnica.' }}</p>
                   <div class="flex flex-col gap-2 sm:flex-row">
                     <div class="min-w-0 flex-1"><DhInput v-model="manualRoute" placeholder="/api/crm/accounts/{id:guid}" /></div>
-                    <DhButton variant="secondary" size="sm" label="Usar ruta interna" @click="registerManualRoute" />
+                    <DhButton variant="secondary" size="sm" v-if="can(S.resolve)" label="Usar ruta interna" @click="registerManualRoute" />
                   </div>
                 </div>
               </details>
@@ -1375,7 +1423,7 @@ onMounted(() => { void load() })
                   </div>
                   <DhButton :icon="draft.enabled ? Power : CheckCircle2"
                     :label="draft.enabled ? 'Desactivar' : 'Publicar API'"
-                    :disabled="saving || (!draft.enabled && !ready)" @click="toggle(draft)" />
+                    :disabled="!can(S.edit) || saving || (!draft.enabled && !ready)" @click="toggle(draft)" />
                 </div>
                 <p v-if="!ready" class="rounded-xl border border-amber-500/40 p-3 text-xs">
                   Esta API aún no se puede publicar ni consumir externamente porque le falta una identidad técnica en Gateway. Podés probar su GET con los permisos de tu sesión.
@@ -1387,7 +1435,7 @@ onMounted(() => { void load() })
                   <div class="min-w-0 space-y-2">
                     <strong class="block text-sm">API Keys independientes</strong>
                     <p class="text-xs leading-relaxed text-[var(--dh-text-muted)]">Generá una clave por aplicación, vinculala a una o más APIs y revocala desde el panel de credenciales. No se crea una clave por cada ruta.</p>
-                    <DhButton variant="secondary" size="sm" :icon="KeyRound" label="Administrar API Keys" @click="showKeysPanel" />
+                    <DhButton variant="secondary" size="sm" :icon="KeyRound" v-if="can(S.keys)" label="Administrar API Keys" @click="showKeysPanel" />
                   </div>
                 </div>
               </div>
@@ -1417,7 +1465,7 @@ onMounted(() => { void load() })
                 <p class="text-xs text-[var(--dh-text-muted)]">Utilizá los campos públicos seleccionados en el paso anterior.</p>
               </div>
               <div v-if="method === 'GET'" class="flex flex-wrap items-center gap-3">
-                <DhButton :icon="ArrowRight" label="Previsualizar GET" :disabled="testRunning" :loading="testRunning" @click="previewApi" />
+                <DhButton :icon="ArrowRight" v-if="can(S.preview)" label="Previsualizar GET" :disabled="testRunning" :loading="testRunning" @click="previewApi" />
                 <span class="text-xs text-[var(--dh-text-muted)]">Lectura real con tu sesión · no modifica datos</span>
               </div>
               <div v-if="draft.enabled" class="space-y-3 border-t border-[var(--dh-border)] pt-4">
@@ -1428,7 +1476,7 @@ onMounted(() => { void load() })
                   <span>Autorizo ejecutar {{ method }} sobre datos reales. Puede crear, modificar o eliminar registros.</span>
                 </label>
                 <DhButton variant="secondary" :icon="ArrowRight" label="Probar API pública con clave"
-                  :disabled="testRunning || !testApiKey.trim()" :loading="testRunning" @click="runApiTest" />
+                  :disabled="!can(S.edit) || testRunning || !testApiKey.trim()" :loading="testRunning" @click="runApiTest" />
               </div>
               <div v-if="testError" role="alert" class="rounded-xl border border-red-500/40 p-3 text-sm text-red-500">{{ testError }}</div>
               <div v-if="testResult" class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-shell)] p-4" role="status">
@@ -1452,7 +1500,7 @@ onMounted(() => { void load() })
           <div class="flex flex-wrap items-center gap-2">
             <DhButton variant="secondary" :icon="ArrowLeft" :label="step === 1 ? 'Cerrar' : 'Atrás'" @click="step === 1 ? closeDrawer() : step--" />
             <DhButton v-if="step === 1 || step === 2" :icon="ArrowRight" label="Continuar" :disabled="saving || (step === 1 && !selectedTarget)" @click="next" />
-            <DhButton v-else :icon="Check" :label="isNew ? 'Guardar borrador' : 'Guardar cambios'" :loading="saving" :disabled="saving" @click="save" />
+            <DhButton v-else :icon="Check" :label="isNew ? 'Guardar borrador' : 'Guardar cambios'" :loading="saving" :disabled="saving || !can(isNew ? S.create : S.edit)" @click="save" />
             <DhButton v-if="step === 3 && draft.id" variant="secondary" label="Cerrar" @click="closeDrawer" />
           </div>
         </div>
@@ -1475,7 +1523,7 @@ onMounted(() => { void load() })
         <p class="text-sm">¿Revocar la clave de <strong>{{ confirmRevoke?.label }}</strong>? El tercero perderá acceso inmediatamente.</p>
         <div class="flex justify-end gap-2">
           <DhButton variant="secondary" label="Cancelar" @click="confirmRevoke = null" />
-          <DhButton variant="danger" :icon="Trash2" label="Revocar clave" @click="revoke" />
+          <DhButton variant="danger" :icon="Trash2" v-if="can(S.revoke)" label="Revocar clave" @click="revoke" />
         </div>
       </div>
     </DhModal>

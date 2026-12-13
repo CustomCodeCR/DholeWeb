@@ -44,14 +44,14 @@ test('the actual DhSidebar in MainLayout renders carrier Webhooks for every disc
   const block = source.slice(start, end).replace('const apiChildren: SidebarItem[]', 'const apiChildren')
   const render = new Function('canView', 't', 'Globe2', 'Database', 'Ship', 'items', block)
   const scopes = ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin']
-  for (const scope of [...scopes, 'pricing.rate.read', 'integrations.webhooks.manage']) {
+  for (const scope of [...scopes, ...['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'], 'pricing.rate.read', 'integrations.webhooks.manage']) {
     const items = []
     render(value => value === scope, key => key, 'globe', 'database', 'ship', items)
     const api = items.find(item => item.label === 'APIs')
     const webhook = api?.children.find(item => item.path === '/integrations/webhooks')
     assert.equal(Boolean(webhook), scopes.includes(scope), scope)
     if (webhook) assert.equal(webhook.label, 'Webhooks e integraciones de navieras')
-    assert.equal(Boolean(api?.children.some(item => item.path === '/integrations/third-party')), scope === 'integrations.thirdparty.manage')
+    assert.equal(Boolean(api?.children.some(item => item.path === '/integrations/third-party')), ['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'].includes(scope))
     assert.equal(Boolean(api?.children.some(item => item.path === '/dynamics')), scope === 'dynamics.admin' || scope === 'dynamics.security.admin')
   }
 })
