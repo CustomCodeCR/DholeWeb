@@ -319,6 +319,30 @@ export const AI_SCOPES = {
 } as const
 
 export const AGENT_SCOPES = {
+  runtime: {
+    circuitView: 'dhole.agent.maersk-circuit.view',
+    circuitViewer: 'dhole.agent.maersk-circuit.viewer-access',
+    circuitVerify: 'dhole.agent.maersk-circuit.verify-session',
+    circuitReset: 'dhole.agent.maersk-circuit.reset',
+    operationsView: 'dhole.agent.maersk-operations.view',
+    alertAcknowledge: 'dhole.agent.maersk-alerts.acknowledge',
+    profileHealth: 'dhole.agent.maersk-profiles.view-health',
+    waitingView: 'dhole.agent.maersk-executions.view-waiting',
+    resume: 'dhole.agent.maersk-executions.resume',
+    generationsView: 'dhole.agent.runtime-generations.view',
+    register: 'dhole.agent.runtime-generations.register',
+    requestChange: 'dhole.agent.runtime-generations.request-change',
+    editRule: 'dhole.agent.runtime-generations.edit-rule',
+    actionsView: 'dhole.agent.runtime-actions.view',
+    actionsExecute: 'dhole.agent.runtime-actions.execute',
+    standbyView: 'dhole.agent.standby-authentication.view',
+    standbyViewer: 'dhole.agent.standby-authentication.viewer-access',
+    standbyCredentials: 'dhole.agent.standby-authentication.view-credentials',
+    standbyPrepare: 'dhole.agent.standby-authentication.prepare',
+    standbyInspect: 'dhole.agent.standby-authentication.inspect',
+    standbyRestart: 'dhole.agent.standby-authentication.restart',
+    standbyComplete: 'dhole.agent.standby-authentication.complete',
+  },
   providers: {
     view: 'dhole.agent.providers.view',
     viewDetail: 'dhole.agent.providers.view-detail',

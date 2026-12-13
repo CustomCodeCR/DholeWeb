@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-12 (candidate batch 53)
+
+- Add granular Agent runtime, circuit, standby and recovery UI action guards; retain required secondary legacy permissions and existing DH components.
+
 ## [4.0.0] - 2026-12-12 (candidate batch 52)
 
 - Segregate browser profile, schedule and execution actions in Agent UI, detail routes and realtime subscriptions. Preserve legacy circuit and generation authorization pending batch 53; clear cached lists on access changes.

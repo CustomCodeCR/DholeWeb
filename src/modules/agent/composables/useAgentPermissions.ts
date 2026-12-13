@@ -6,6 +6,7 @@ export function useAgentPermissions() {
   const authStore = useAuthStore()
 
   return {
+    canRuntime: (key: keyof typeof AGENT_SCOPES.runtime) => authStore.hasScope(AGENT_SCOPES.runtime[key]) && ((key !== 'operationsView' || authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView)) && (key !== 'profileHealth' || authStore.hasScope(AGENT_SCOPES.executions.legacyView)) && (key !== 'waitingView' || authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView)) && (key !== 'resume' || authStore.hasScope(AGENT_SCOPES.executions.legacyCreate)) && (key !== 'generationsView' || authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView)) && (key !== 'actionsView' || authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView))),
     canViewBrowserProfileDetail: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.viewDetail)),
     canCreateBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.create)),
     canRepairBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.repairSession)),
@@ -68,10 +69,10 @@ export function useAgentPermissions() {
     canManagePrompts: computed(() => authStore.hasScope(AGENT_SCOPES.prompts.manage)),
     canViewMaerskOperations: computed(() =>
       authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView) &&
-      authStore.hasScope(AGENT_SCOPES.executions.legacyView),
+      authStore.hasScope(AGENT_SCOPES.runtime.operationsView),
     ),
     canResetMaerskCircuit: computed(() =>
-      authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyAuthenticate),
+      authStore.hasScope(AGENT_SCOPES.runtime.circuitReset),
     ),
     canViewBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.view)),
     canAuthenticateBrowserProfiles: computed(() =>

@@ -824,7 +824,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentGenerations',
             closable: true,
-            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
+            requiredAllScopes: [AGENT_SCOPES.runtime.generationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -834,7 +834,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'maerskOperations.title',
             closable: true,
-            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
+            requiredAllScopes: [AGENT_SCOPES.runtime.operationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -973,7 +973,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentGenerations',
             closable: true,
-            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
+            requiredAllScopes: [AGENT_SCOPES.runtime.generationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -983,7 +983,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'maerskOperations.title',
             closable: true,
-            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
+            requiredAllScopes: [AGENT_SCOPES.runtime.operationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {

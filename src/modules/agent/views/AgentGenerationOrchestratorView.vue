@@ -4,6 +4,7 @@ import {
   Activity, ArrowRightLeft, CalendarClock, CheckCircle2, History, Plus,
   RefreshCw, Settings2, ShieldCheck, Workflow, ExternalLink, ListChecks,
 } from 'lucide-vue-next'
+import { AGENT_SCOPES } from '@/core/auth/scopes'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { AgentService } from '@/core/services/agentService'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -91,9 +92,10 @@ const newGeneration = ref('')
 const target = ref('')
 const reason = ref('')
 const reviewed = ref(false)
-const canView = computed(() => auth.hasScope('agent.executions.view') &&
-  auth.hasScope('agent.browser-profiles.view'))
-const canManage = computed(() => auth.hasScope('agent.browser-profiles.authenticate'))
+const canRuntime = (key: keyof typeof AGENT_SCOPES.runtime) => auth.hasScope(AGENT_SCOPES.runtime[key]) &&
+  (!['generationsView', 'actionsView', 'operationsView'].includes(key) || auth.hasScope(AGENT_SCOPES.browserProfiles.legacyView))
+const canView = computed(() => canRuntime('generationsView'))
+const canManage = computed(() => (['register', 'requestChange', 'editRule', 'actionsExecute', 'standbyPrepare', 'standbyInspect', 'standbyRestart', 'standbyComplete', 'standbyViewer', 'circuitVerify'] as const).some(canRuntime))
 // Generation succession is strictly increasing; retired environments are
 // still visible for audit but never become selectable standby destinations.
 const generationOrdinal = (value: string): bigint | null => {
@@ -121,7 +123,7 @@ const unavailableGenerations = computed(() => (state.value?.generations ?? [])
 const manualEnabled = computed(() => state.value?.rules.some(rule => rule.code === 'manual' && rule.enabled) ?? false)
 const validGeneration = computed(() => isFutureGeneration(newGeneration.value) &&
   !(state.value?.generations ?? []).some(item => item.name === newGeneration.value))
-const validRequest = computed(() => canManage.value && manualEnabled.value &&
+const validRequest = computed(() => canRuntime('requestChange') && manualEnabled.value &&
   destinations.value.some(item => item.name === target.value) &&
   reason.value.trim().length >= 12 && reason.value.trim().length <= 500 && reviewed.value)
 type WebActionOperation = 'inspect' | 'reconcile' | 'provision-check' | 'provision' | 'attest' | 'preflight' | 'switch'
@@ -217,7 +219,7 @@ const guideCanAdvance = computed(() => {
   }
 })
 const guideCanSubmit = computed(() =>
-  canManage.value && guideGenerationValid.value && guideProvisioned.value &&
+  canRuntime('actionsExecute') && guideGenerationValid.value && guideProvisioned.value &&
   guideAuthorized.value && manualEnabled.value && !!state.value?.githubDispatcherConfigured &&
   guidePreflightReady.value && !actionPending('switch') &&
   guideReviewed.value && guideReason.value.trim().length >= 12 &&
@@ -316,6 +318,7 @@ function standbyInspectionMessage(name: string): string {
 }
 
 async function refreshStandbyAuthentication() {
+  if (!canRuntime('standbyView')) { standbyAuthentications.value = []; return }
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET', path: '/api/agents/runtime-generations/authentication/',
@@ -325,7 +328,7 @@ async function refreshStandbyAuthentication() {
     // Poll only API-authorized, active Ready sessions. No browser credentials
     // or identity fields are read; the trusted runner verifies the real Hub.
     // Throttle dispatch to avoid queueing multiple GitHub jobs.
-    if (canManage.value && !document.hidden && !standbyBusy.value && !activeStandbyViewer.value) {
+    if (canRuntime('standbyInspect') && !document.hidden && !standbyBusy.value && !activeStandbyViewer.value) {
       const now = Date.now()
       const candidate = standbyAuthentications.value.find(session =>
         session.status === 'Ready' && !session.accountVerifiedAtUtc &&
@@ -342,7 +345,7 @@ async function refreshStandbyAuthentication() {
   }
 }
 async function prepareStandby(name: string) {
-  if (!canManage.value || !selectedCredential.value || standbyBusy.value) return
+  if (!canRuntime('standbyPrepare') || !selectedCredential.value || standbyBusy.value) return
   standbyBusy.value = name
   try {
     await callEndpoint<unknown, { credentialId: string }>({
@@ -359,7 +362,7 @@ async function prepareStandby(name: string) {
   }
 }
 async function openStandbyViewer(name: string) {
-  if (!canManage.value || standbyBusy.value) return
+  if (!canRuntime('standbyViewer') || standbyBusy.value) return
   standbyBusy.value = name
   try {
     const result = await callEndpoint<{ url: string; expiresAtUtc: string }>({
@@ -388,7 +391,7 @@ async function openStandbyViewer(name: string) {
 }
 
 async function inspectStandby(name: string, silent = false) {
-  if (!canManage.value || standbyBusy.value) return
+  if (!canRuntime('standbyInspect') || standbyBusy.value) return
   standbyBusy.value = name
   try {
     await callEndpoint<unknown>({
@@ -409,7 +412,7 @@ async function inspectStandby(name: string, silent = false) {
   }
 }
 async function restartStandby(name: string) {
-  if (!canManage.value || standbyBusy.value) return
+  if (!canRuntime('standbyRestart') || standbyBusy.value) return
   standbyBusy.value = name
   try {
     await callEndpoint<unknown>({
@@ -428,7 +431,7 @@ async function restartStandby(name: string) {
   }
 }
 async function completeStandby(name: string) {
-  if (!canManage.value || !independentlyVerified.value[name] || standbyBusy.value) return
+  if (!canRuntime('standbyComplete') || !independentlyVerified.value[name] || standbyBusy.value) return
   standbyBusy.value = name
   try {
     const response = await callEndpoint<{ status?: string; alreadyProcessing?: boolean },
@@ -501,7 +504,7 @@ async function refresh(silent = false) {
     await refreshStandbyAuthentication()
     await refreshWebActions()
     try {
-      maerskCircuit.value = (await AgentService.maerskOperations.get()).circuit
+      maerskCircuit.value = canRuntime('operationsView') ? (await AgentService.maerskOperations.get()).circuit : null
     } catch {
       // Unknown circuit state is not approval; Agent API still validates the operation.
       maerskCircuit.value = null
@@ -526,7 +529,7 @@ async function refresh(silent = false) {
 }
 
 async function registerGeneration() {
-  if (!canManage.value || !validGeneration.value || registering.value) return
+  if (!canRuntime('register') || !validGeneration.value || registering.value) return
   registering.value = true
   try {
     const name = newGeneration.value.trim()
@@ -565,7 +568,7 @@ async function requestChange() {
 }
 
 async function saveRule(rule: Rule) {
-  if (!canManage.value || savingRule.value) return
+  if (!canRuntime('editRule') || savingRule.value) return
   if (!Number.isInteger(rule.threshold) || rule.threshold < 1 || rule.threshold > 50 ||
     !Number.isInteger(rule.scheduleMinutes) || rule.scheduleMinutes < 15 ||
     rule.scheduleMinutes > 10080) {
@@ -589,6 +592,7 @@ async function saveRule(rule: Rule) {
 
 
 async function refreshWebActions() {
+  if (!canRuntime('actionsView')) return
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET', path: '/api/agents/runtime-generations/actions/',
@@ -603,7 +607,7 @@ async function refreshWebActions() {
 
 async function runWebAction(operation: WebActionOperation) {
   const validName = generationOrdinal(guideTarget.value) !== null
-  if (!canManage.value || !validName || webActionBusy.value ||
+  if (!canRuntime('actionsExecute') || !validName || webActionBusy.value ||
       (!['inspect', 'reconcile'].includes(operation) && !guideGenerationValid.value) ||
       actionPending(operation) || !state.value?.githubDispatcherConfigured) return null
   if (operation === 'attest' && !guideHubProofFresh.value) return null
@@ -634,7 +638,7 @@ async function runWebAction(operation: WebActionOperation) {
 }
 
 async function requestOriginalSessionVerification() {
-  if (!canManage.value || originalVerificationBusy.value || !selectedCredential.value) return
+  if (!canRuntime('circuitVerify') || originalVerificationBusy.value || !selectedCredential.value) return
   originalVerificationBusy.value = true
   try {
     const operations = await AgentService.maerskOperations.get()
@@ -655,7 +659,7 @@ async function requestOriginalSessionVerification() {
 }
 
 async function registerGuidedTarget() {
-  if (!canManage.value || !guideGenerationValid.value || guideGeneration.value) return
+  if (!canRuntime('register') || !guideGenerationValid.value || guideGeneration.value) return
   newGeneration.value = guideTarget.value
   await registerGeneration()
 }
@@ -677,7 +681,7 @@ async function requestGuidedChange() {
 
 onMounted(() => {
   void refresh()
-  if (canManage.value) {
+  if (canRuntime('standbyCredentials')) {
     void callEndpoint<unknown>({
       method: 'GET', path: '/api/agents/runtime-generations/authentication/credentials',
       headers: { Accept: 'application/json' },
@@ -833,7 +837,7 @@ onUnmounted(() => {
             <div v-else class="mt-4 space-y-2">
               <p class="text-sm text-[var(--dh-text-muted)]">Este nombre todavía no está registrado en Dhole.</p>
               <DhButton label="Registrar entorno en Dhole" :icon="Plus" variant="secondary"
-                :disabled="!canManage || !guideGenerationValid || registering"
+                :disabled="!canRuntime('register') || !canManage || !guideGenerationValid || registering"
                 :loading="registering" @click="registerGuidedTarget" />
             </div>
             <div class="mt-4 grid gap-2 rounded-xl border border-[var(--dh-border)] p-4">
@@ -844,12 +848,12 @@ onUnmounted(() => {
               </p>
               <p class="text-xs" role="status">{{ actionStatusLabel('inspect') }}</p>
               <DhButton label="Comprobar estado en Argos" :icon="RefreshCw" variant="secondary"
-                :disabled="!canManage || !state.githubDispatcherConfigured ||
+                :disabled="!canRuntime('actionsExecute') || !canManage || !state.githubDispatcherConfigured ||
                   !!webActionBusy || actionPending('inspect')"
                 :loading="webActionBusy === 'inspect'" @click="runWebAction('inspect')" />
             </div>
             <p class="mt-3 text-xs text-[var(--dh-text-muted)]">
-              La cuenta debe tener el scope agent.browser-profiles.authenticate para registrar y ejecutar cambios.
+              La cuenta debe tener el permiso específico de cada acción para registrar y ejecutar cambios.
             </p>
           </template>
 
@@ -874,7 +878,7 @@ onUnmounted(() => {
                 <span class="text-xs" role="status">{{ actionStatusLabel('provision-check') }}</span>
               </div>
               <DhButton label="Comprobar infraestructura con Actions" variant="secondary" :icon="ShieldCheck"
-                :disabled="!canManage || !guideGeneration || !guideGenerationValid ||
+                :disabled="!canRuntime('actionsExecute') || !canManage || !guideGeneration || !guideGenerationValid ||
                   !state.githubDispatcherConfigured || !!webActionBusy || actionPending('provision-check')"
                 :loading="webActionBusy === 'provision-check'" @click="runWebAction('provision-check')" />
               <p v-if="actionDiagnostic('provision-check')" class="text-xs text-[var(--dh-text-muted)]">
@@ -888,7 +892,7 @@ onUnmounted(() => {
                 <DhButton
                   :label="(guideInfrastructureRepairNeeded ? 'Reparar ' : 'Preparar ') + guideTarget + ' con Actions'"
                   variant="secondary" :icon="Plus"
-                  :disabled="!canManage || !guideGeneration ||
+                  :disabled="!canRuntime('actionsExecute') || !canManage || !guideGeneration ||
                     (guideProvisioned && !guideInfrastructureRepairNeeded) ||
                     (!recentActionSuccess('provision-check', 30) && !guideInfrastructureRepairNeeded) ||
                     !state.githubDispatcherConfigured || !!webActionBusy || actionPending('provision')"
@@ -916,10 +920,10 @@ onUnmounted(() => {
             <div v-if="canManage && guideProvisioned && validStandbyName(guideTarget)" class="mt-4 grid gap-3">
               <template v-if="guideSession?.status === 'Ready'">
                 <DhButton :label="'Abrir noVNC de ' + guideTarget" variant="secondary" :icon="ShieldCheck"
-                  :disabled="standbyBusy !== null" :loading="standbyBusy === guideTarget"
+                  :disabled="!canRuntime('standbyViewer') || standbyBusy !== null" :loading="standbyBusy === guideTarget"
                   @click="openStandbyViewer(guideTarget)" />
                 <DhButton label="Comprobar ahora" variant="secondary" :icon="RefreshCw"
-                  :disabled="standbyBusy !== null" :loading="standbyBusy === guideTarget"
+                  :disabled="!canRuntime('standbyInspect') || standbyBusy !== null" :loading="standbyBusy === guideTarget"
                   @click="inspectStandby(guideTarget)" />
                 <p v-if="guideSession.accountVerifiedAtUtc" class="text-xs text-emerald-500">
                   Hub comprobado: {{ dateLabel(guideSession.accountVerifiedAtUtc) }}
@@ -933,7 +937,7 @@ onUnmounted(() => {
                   y no existe CAPTCHA ni acceso denegado.
                 </label>
                 <DhButton label="Finalizar verificación" variant="secondary" :icon="CheckCircle2"
-                  :disabled="!independentlyVerified[guideTarget] || !guideSession.accountVerifiedAtUtc || standbyBusy !== null"
+                  :disabled="!canRuntime('standbyComplete') || !independentlyVerified[guideTarget] || !guideSession.accountVerifiedAtUtc || standbyBusy !== null"
                   :loading="standbyBusy === guideTarget" @click="completeStandby(guideTarget)" />
               </template>
               <template v-else-if="guideSession?.status === 'Verified'">
@@ -944,7 +948,7 @@ onUnmounted(() => {
                     desde este botón conservando los volúmenes y las demás generaciones.
                   </p>
                   <DhButton label="Renovar sesión de verificación" variant="secondary" :icon="RefreshCw"
-                    :disabled="!selectedCredential || standbyBusy !== null"
+                    :disabled="!canRuntime('standbyPrepare') || !selectedCredential || standbyBusy !== null"
                     :loading="standbyBusy === guideTarget" @click="prepareStandby(guideTarget)" />
                 </div>
               </template>
@@ -964,7 +968,7 @@ onUnmounted(() => {
                   </select>
                 </label>
                 <DhButton label="Preparar navegador independiente" variant="secondary" :icon="ShieldCheck"
-                  :disabled="!selectedCredential || standbyBusy !== null"
+                  :disabled="!canRuntime('standbyPrepare') || !selectedCredential || standbyBusy !== null"
                   :loading="standbyBusy === guideTarget" @click="prepareStandby(guideTarget)" />
               </template>
               <p v-if="guideSession?.diagnosticCode" class="text-xs text-[var(--dh-text-muted)]">
@@ -1006,7 +1010,7 @@ onUnmounted(() => {
                 </select>
               </label>
               <DhButton label="Verificar sesión activa" variant="secondary" :icon="ShieldCheck"
-                :disabled="!selectedCredential || !canManage || originalVerificationBusy"
+                :disabled="!canRuntime('circuitVerify') || !selectedCredential || !canManage || originalVerificationBusy"
                 :loading="originalVerificationBusy" @click="requestOriginalSessionVerification" />
               <p v-if="originalVerificationExecutionId" class="text-xs text-[var(--dh-text-muted)]">
                 noVNC utiliza el puerto interno 6080 en la generación activa; abrí el visor protegido desde Operación Maersk.
@@ -1037,7 +1041,7 @@ onUnmounted(() => {
                 de {{ guideTarget }} y no hay CAPTCHA ni denegación de acceso.
               </label>
               <DhButton label="Registrar autorización con Actions" variant="secondary" :icon="ShieldCheck"
-                :disabled="!canManage || guideAuthorized || !guideProvisioned ||
+                :disabled="!canRuntime('actionsExecute') || !canManage || guideAuthorized || !guideProvisioned ||
                   providerAccessRestricted || !guideHubProofFresh || !guideAttestConsent ||
                   !state.githubDispatcherConfigured ||
                   !!webActionBusy || actionPending('attest')"
@@ -1064,7 +1068,7 @@ onUnmounted(() => {
                 <span class="text-xs" role="status">{{ actionStatusLabel('preflight') }}</span>
               </div>
               <DhButton label="Ejecutar preflight con Actions" variant="secondary" :icon="ShieldCheck"
-                :disabled="!canManage || !guideAuthorized || !guideProvisioned ||
+                :disabled="!canRuntime('actionsExecute') || !canManage || !guideAuthorized || !guideProvisioned ||
                   !state.githubDispatcherConfigured || !!webActionBusy || actionPending('preflight')"
                 :loading="webActionBusy === 'preflight'" @click="runWebAction('preflight')" />
               <p v-if="actionDiagnostic('preflight')" class="text-xs text-[var(--dh-text-muted)]">
@@ -1096,7 +1100,7 @@ onUnmounted(() => {
                 La regla de cambios manuales está deshabilitada.
               </p>
               <DhButton label="Cambiar Worker a destino con Actions" :icon="ArrowRightLeft"
-                :disabled="!guideCanSubmit || submitting || !!webActionBusy"
+                :disabled="!canRuntime('actionsExecute') || !guideCanSubmit || submitting || !!webActionBusy"
                 :loading="submitting || webActionBusy === 'switch'" @click="requestGuidedChange" />
               <p v-if="actionDiagnostic('switch')" class="text-xs text-[var(--dh-text-muted)]">
                 Diagnóstico del relevo: {{ actionDiagnostic('switch') }}
@@ -1134,7 +1138,7 @@ onUnmounted(() => {
               </p>
               <p class="text-xs" role="status">{{ actionStatusLabel('reconcile') }}</p>
               <DhButton label="Sincronizar estado con Docker" :icon="RefreshCw" variant="secondary"
-                :disabled="!canManage || !state.githubDispatcherConfigured ||
+                :disabled="!canRuntime('actionsExecute') || !canManage || !state.githubDispatcherConfigured ||
                   !!webActionBusy || actionPending('reconcile')"
                 :loading="webActionBusy === 'reconcile'" @click="runWebAction('reconcile')" />
             </div>
@@ -1202,7 +1206,7 @@ onUnmounted(() => {
                 </p>
                 <template v-if="standbySession(item.name)?.status === 'Ready'">
                   <DhButton :label="'Abrir noVNC de ' + item.name" :icon="ShieldCheck"
-                    variant="secondary" :disabled="standbyBusy !== null"
+                    variant="secondary" :disabled="!canRuntime('standbyViewer') || standbyBusy !== null"
                     :loading="standbyBusy === item.name" @click="openStandbyViewer(item.name)" />
                   <p class="text-[var(--dh-text-muted)]">
                     El navegador se abre aquí dentro de Dhole de forma protegida.
@@ -1221,10 +1225,10 @@ onUnmounted(() => {
                   </p>
                   <div class="flex flex-wrap gap-2">
                     <DhButton label="Comprobar ahora" :icon="ShieldCheck" variant="secondary"
-                      :disabled="standbyBusy !== null" :loading="standbyBusy === item.name"
+                      :disabled="!canRuntime('standbyInspect') || standbyBusy !== null" :loading="standbyBusy === item.name"
                       @click="inspectStandby(item.name)" />
                     <DhButton label="Reabrir visor conservando sesión" :icon="RefreshCw"
-                      variant="secondary" :disabled="standbyBusy !== null"
+                      variant="secondary" :disabled="!canRuntime('standbyRestart') || standbyBusy !== null"
                       @click="restartStandby(item.name)" />
                   </div>
                   <label class="flex items-start gap-2">
@@ -1232,7 +1236,7 @@ onUnmounted(() => {
                     Confirmo que ingresé legítimamente al Hub de Maersk en este navegador aislado. No hay CAPTCHA ni acceso denegado.
                   </label>
                   <DhButton label="Finalizar y verificar acceso" :icon="ShieldCheck"
-                     :disabled="!independentlyVerified[item.name] || !standbySession(item.name)?.accountVerifiedAtUtc || standbyBusy !== null"
+                     :disabled="!canRuntime('standbyComplete') || !independentlyVerified[item.name] || !standbySession(item.name)?.accountVerifiedAtUtc || standbyBusy !== null"
                     :loading="standbyBusy === item.name" variant="secondary"
                     @click="completeStandby(item.name)" />
                 </template>
@@ -1254,7 +1258,7 @@ onUnmounted(() => {
                     </select>
                   </label>
                   <DhButton label="Preparar sesión independiente" :icon="ShieldCheck" variant="secondary"
-                    :disabled="!selectedCredential || standbyBusy !== null"
+                    :disabled="!canRuntime('standbyPrepare') || !selectedCredential || standbyBusy !== null"
                     :loading="standbyBusy === item.name" @click="prepareStandby(item.name)" />
                 </template>
                 <p role="status" aria-live="polite" class="text-[var(--dh-text-muted)]">
@@ -1266,7 +1270,7 @@ onUnmounted(() => {
                 </p>
               </div>
               <template v-if="canManage && item.name !== state.activeGeneration">
-                <DhButton v-if="item.provisioningStatus === 'Provisioned'" variant="secondary"
+                <DhButton :disabled="!canRuntime('requestChange')" v-if="item.provisioningStatus === 'Provisioned'" variant="secondary"
                   label="Solicitar cambio" :icon="ArrowRightLeft" @click="selectTarget(item.name)" />
                 <p v-else class="rounded-lg border border-[var(--dh-border)] p-2 text-xs text-[var(--dh-text-muted)]">
                   No disponible para cambios: debe completarse y validarse la provisión.
@@ -1313,7 +1317,7 @@ onUnmounted(() => {
                   class="mt-1 block w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3" />
               </label>
               <DhButton label="Registrar entorno" :icon="Plus" variant="secondary"
-                :disabled="!validGeneration || registering" :loading="registering" @click="registerGeneration" />
+                :disabled="!canRuntime('register') || !validGeneration || registering" :loading="registering" @click="registerGeneration" />
             </div>
             <p class="mt-3 text-xs text-[var(--dh-text-muted)]">
               El registro genera una solicitud de provisión en PostgreSQL. GitHub crea la infraestructura si está conectado;
@@ -1379,7 +1383,7 @@ onUnmounted(() => {
           </label>
           <div>
             <DhButton label="Registrar solicitud de cambio" :icon="ArrowRightLeft"
-              :disabled="!validRequest || submitting" :loading="submitting" @click="requestChange" />
+              :disabled="!canRuntime('requestChange') || !validRequest || submitting" :loading="submitting" @click="requestChange" />
           </div>
         </form>
       </section>
@@ -1419,7 +1423,7 @@ onUnmounted(() => {
             </label>
           </div>
           <DhButton v-if="canManage" class="mt-4" label="Guardar preferencia"
-            variant="secondary" :icon="ShieldCheck" :disabled="Boolean(savingRule)"
+            variant="secondary" :icon="ShieldCheck" :disabled="!canRuntime('editRule') || Boolean(savingRule)"
             :loading="savingRule === rule.code" @click="saveRule(rule)" />
         </div>
       </section>
@@ -1442,7 +1446,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap gap-2">
             <DhButton label="Comprobar ahora" :icon="ShieldCheck"
               variant="secondary" :loading="standbyBusy === activeStandbyViewer.generation"
-              :disabled="standbyBusy !== null"
+              :disabled="!canRuntime('standbyInspect') || standbyBusy !== null"
               @click="inspectStandby(activeStandbyViewer.generation)" />
             <a :href="activeStandbyViewer.url" target="_blank" rel="noopener noreferrer"
               class="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-primary)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90">

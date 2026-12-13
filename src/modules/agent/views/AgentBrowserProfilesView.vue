@@ -57,6 +57,7 @@ const historicGenerationSessions = computed(() => {
     Number(entry.generation.replace(/^prod/, '') || '0') > current)
 })
 async function loadActiveGeneration() {
+  if (!permissions.canRuntime('generationsView')) { activeGeneration.value = null; return }
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET',
@@ -81,7 +82,7 @@ const standbyAuthLabels: Record<GenerationBrowserAuth['status'], string> = {
 }
 
 async function loadGenerationSessions() {
-  if (!permissions.canViewLegacyBrowserProfiles.value) return
+  if (!permissions.canRuntime('standbyView')) return
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET',
@@ -93,7 +94,7 @@ async function loadGenerationSessions() {
     generationSessionsAvailable.value = true
     // The browser sessions page must work without having to visit the
     // Orchestrator. Only an API-approved Ready standby session is eligible.
-    if (permissions.canAuthenticateLegacyBrowserProfiles.value && !document.hidden) {
+    if (permissions.canRuntime('standbyInspect') && !document.hidden) {
       const now = Date.now()
       const candidate = generationSessions.value.find(entry =>
         entry.status === 'Ready' && !entry.accountVerifiedAtUtc &&
@@ -235,7 +236,7 @@ async function createProfile() {
 }
 
 async function authenticate(row: BrowserProfileDto) {
-  if (authenticatingId.value || !(isMaerskProfile(row) ? permissions.canAuthenticateLegacyBrowserProfiles.value : permissions.canAuthenticateBrowserProfiles.value)) return
+  if (authenticatingId.value || !(isMaerskProfile(row) ? permissions.canRuntime('circuitVerify') : permissions.canAuthenticateBrowserProfiles.value)) return
 
   try {
     authenticatingId.value = row.id
@@ -269,7 +270,7 @@ async function authenticate(row: BrowserProfileDto) {
 }
 
 async function openVerificationViewer() {
-  if (!permissions.canAuthenticateLegacyBrowserProfiles.value) return
+  if (!permissions.canRuntime('circuitViewer')) return
   if (!verificationProviderId.value || !verificationExecutionId.value ||
       !verificationGeneration.value || viewerLoading.value) return
   viewerLoading.value = true
@@ -358,7 +359,7 @@ onMounted(() => {
 onUnmounted(() => {
   if (standbyPollTimer) clearInterval(standbyPollTimer)
 })
-watch([permissions.canCreateBrowserProfiles, permissions.canRepairBrowserProfiles, permissions.canViewBrowserProfileDetail, permissions.canAuthenticateLegacyBrowserProfiles], ([create, repair, view, legacy]) => {
+watch([permissions.canCreateBrowserProfiles, permissions.canRepairBrowserProfiles, permissions.canViewBrowserProfileDetail, () => permissions.canRuntime('circuitViewer')], ([create, repair, view, legacy]) => {
   if (!create) createOpen.value = false
   if (!repair) repairProfile.value = null
   if (!view) { detailOpen.value = false; selectedProfile.value = null }
@@ -409,7 +410,7 @@ watch([permissions.canCreateBrowserProfiles, permissions.canRepairBrowserProfile
       <div class="mt-2 flex flex-wrap items-center gap-3">
         <DhButton
           :label="'Abrir noVNC de ' + (verificationGeneration ?? 'la generación activa')"
-          variant="secondary" :loading="viewerLoading" :disabled="viewerLoading"
+          variant="secondary" :loading="viewerLoading" :disabled="viewerLoading || !permissions.canRuntime('circuitViewer')"
           @click="openVerificationViewer"
         />
         <RouterLink
@@ -419,7 +420,7 @@ watch([permissions.canCreateBrowserProfiles, permissions.canRepairBrowserProfile
       </div>
     </section>
 
-    <section v-if="permissions.canViewLegacyBrowserProfiles.value"
+    <section v-if="permissions.canRuntime('standbyView')"
       class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-surface)] p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -539,7 +540,7 @@ watch([permissions.canCreateBrowserProfiles, permissions.canRepairBrowserProfile
             @click="viewDetail(row)"
           />
           <DhButton
-            v-if="isMaerskProfile(row) ? permissions.canAuthenticateLegacyBrowserProfiles.value : permissions.canAuthenticateBrowserProfiles.value"
+            v-if="isMaerskProfile(row) ? permissions.canRuntime('circuitVerify') : permissions.canAuthenticateBrowserProfiles.value"
             :label="isMaerskProfile(row) ? t('agent.browserProfiles.verifyStart') : t('agent.actions.authenticate')"
             :icon="LogIn"
             variant="secondary"
