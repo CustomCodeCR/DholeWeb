@@ -543,3 +543,8 @@ export const THIRD_PARTY_SCOPES = {
   revoke: 'dhole.gateway.third-party.keys.revoke',
   preview: 'dhole.gateway.third-party.preview.execute',
 } as const
+
+export const GATEWAY_OPERATIONS_REALTIME_SCOPES = {
+  ticketCreate: 'dhole.gateway.operations.realtime-ticket.create',
+  eventsView: 'dhole.gateway.operations.realtime-events.view',
+} as const

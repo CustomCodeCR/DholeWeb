@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Require the independent Gateway Operations realtime ticket permission before opening or reconnecting the existing dashboard/case socket. Preserve owner resource authorization and REST recovery.
+
 - Apply individual Gateway third-party API administration scopes to navigation, catalog requests and existing DH controls. Preserve external API-key test contract and webhook legacy navigation pending separate audit.
 
 - Apply distinct Gateway monitor and self-subscription scopes in existing DH views, invalidate revoked snapshots, and stop REST fallback on authorization denial.
