@@ -1,3 +1,7 @@
+## [6.3.0] - 2026-12-13 (candidate batch 93)
+
+- Guard nine AI catalog reads and five content analytics reports through shared HTTP authorization. Existing DH components unchanged; explicit report grants required. CI/staging pending.
+
 ## [6.2.0] - 2026-12-13 (candidate batch 92)
 
 - Enforce 17 independent AI execution, queue, maintenance and logistics permissions through the shared HTTP guard. No DH component or REST payload changes; existing UI navigation retained. Full CI/staging pending.

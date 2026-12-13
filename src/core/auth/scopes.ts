@@ -536,6 +536,17 @@ export const PRICING_SCOPES = {
 } as const
 
 export const AI_SCOPES = {
+  granularCatalogReads: {
+    connectionsView: 'dhole.ai.connections.view',
+    connectionsViewDetail: 'dhole.ai.connections.view-detail',
+    modelsView: 'dhole.ai.models.view',
+    modelsViewDetail: 'dhole.ai.models.view-detail',
+    profilesView: 'dhole.ai.profiles.view',
+    profilesViewDetail: 'dhole.ai.profiles.view-detail',
+    profilesViewByKey: 'dhole.ai.profiles.view-by-key',
+    promptTemplatesView: 'dhole.ai.prompt-templates.view',
+    promptTemplatesViewDetail: 'dhole.ai.prompt-templates.view-detail',
+  },
   granularExecutions: {
     executionsView: 'dhole.ai.executions.view',
     executionsViewDetail: 'dhole.ai.executions.view-detail',
@@ -746,6 +757,13 @@ export const STORAGE_SCOPES = {
 } as const
 
 export const REPORTS_SCOPES = {
+  contentAnalytics: {
+    summary: 'dhole.reports.content-analytics.summary.view',
+    pages: 'dhole.reports.content-analytics.pages.view',
+    campaigns: 'dhole.reports.content-analytics.campaigns.view',
+    forms: 'dhole.reports.content-analytics.forms.view',
+    interactions: 'dhole.reports.content-analytics.interactions.view',
+  },
   templates: {
     create: 'dhole.reports.templates.create',
     view: 'dhole.reports.templates.view',

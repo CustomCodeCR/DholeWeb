@@ -2,6 +2,15 @@ import { AI_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const routes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/ai\/connections\/?$/i, AI_SCOPES.granularCatalogReads.connectionsView],
+  ['GET', /^\/api\/ai\/connections\/[0-9a-fA-F-]{36}\/?$/i, AI_SCOPES.granularCatalogReads.connectionsViewDetail],
+  ['GET', /^\/api\/ai\/models\/?$/i, AI_SCOPES.granularCatalogReads.modelsView],
+  ['GET', /^\/api\/ai\/models\/[0-9a-fA-F-]{36}\/?$/i, AI_SCOPES.granularCatalogReads.modelsViewDetail],
+  ['GET', /^\/api\/ai\/profiles\/?$/i, AI_SCOPES.granularCatalogReads.profilesView],
+  ['GET', /^\/api\/ai\/profiles\/[0-9a-fA-F-]{36}\/?$/i, AI_SCOPES.granularCatalogReads.profilesViewDetail],
+  ['GET', /^\/api\/ai\/profiles\/by-key\/[^/?]+\/?$/i, AI_SCOPES.granularCatalogReads.profilesViewByKey],
+  ['GET', /^\/api\/ai\/prompt-templates\/?$/i, AI_SCOPES.granularCatalogReads.promptTemplatesView],
+  ['GET', /^\/api\/ai\/prompt-templates\/[0-9a-fA-F-]{36}\/?$/i, AI_SCOPES.granularCatalogReads.promptTemplatesViewDetail],
   ['GET', /^\/api\/ai\/executions\/?$/i, AI_SCOPES.granularExecutions.executionsView],
   ['GET', /^\/api\/ai\/executions\/[0-9a-fA-F-]{36}\/?$/i, AI_SCOPES.granularExecutions.executionsViewDetail],
   ['POST', /^\/api\/ai\/executions\/chat\/?$/i, AI_SCOPES.granularExecutions.executionsChat],
