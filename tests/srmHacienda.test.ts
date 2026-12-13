@@ -39,10 +39,11 @@ test('countries and missing activities are handled explicitly without fabricated
 
 test('SRM Hacienda interaction follows CRM: resolves automatically without a second Apply action', () => {
   const view = readFileSync('src/modules/srm/views/SrmWorkspaceView.vue', 'utf8')
-  assert.match(view, /watch\(\[taxId, costaRicaCountryId, formVisible\]/)
+  assert.match(view, /watch\(\[taxId, costaRicaCountryId, formVisible, hasHaciendaScope\]/)
+  assert.match(view, /if \(formVisible\.value && canLookupHacienda\.value\)/)
   assert.match(view, /setTimeout\(\(\) => \{/)
   assert.match(view, /applyHaciendaResult\(response, identification, countryId\)/)
-  assert.match(view, /if \(version !== haciendaLookupVersion\) return false/)
+  assert.match(view, /if \(version !== haciendaLookupVersion \|\| !hasHaciendaScope\.value\) return false/)
   assert.match(view, /await pendingHaciendaRequest\.promise/)
   assert.match(view, /haciendaVerifiedAt: haciendaApplied\.value/)
   assert.match(view, /data-srm-accordion="identity"/)

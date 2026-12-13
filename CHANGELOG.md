@@ -1,3 +1,7 @@
+## [7.0.4] - 2026-12-13 (candidate CI correction)
+
+- Update SRM Hacienda regression assertions to require permission-aware watcher, automatic lookup gate and stale or revoked-permission response rejection. No application behavior or grants changed. CI and staging pending.
+
 ## [7.0.3] - 2026-12-13 (candidate CI correction)
 
 - Preserve supplier option hydration in the compiled cost multi-port drawer and verify the exact independent SRM delete capability in the navigation regression. CI/staging pending.
