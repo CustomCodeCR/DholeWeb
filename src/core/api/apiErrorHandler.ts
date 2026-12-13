@@ -114,7 +114,9 @@ function clean(value: unknown): string | null {
   if (typeof value !== 'string') return null
 
   const text = value.trim()
-  return text.length > 0 ? text : null
+  // Proxy/CDN error documents are not user-facing API messages.
+  if (/^\s*<(?:!doctype\s+html|html\b|head\b|body\b|script\b)/i.test(text)) return null
+  return text.length > 0 ? text.slice(0, 2000) : null
 }
 
 function firstMessageFromArray(values: unknown[]): string | null {
@@ -247,11 +249,11 @@ export function extractBackendMessage(data: unknown): string | null {
 
 export function getApiErrorMessage(error: unknown, fallback = 'No se pudo completar la acción.'): string {
   if (error instanceof ApiError) {
-    return extractBackendMessage(error.data) ?? error.message ?? fallback
+    return extractBackendMessage(error.data) ?? clean(error.message) ?? fallback
   }
 
   if (error instanceof Error) {
-    return error.message || fallback
+    return clean(error.message) ?? fallback
   }
 
   return extractBackendMessage(error) ?? fallback
@@ -271,6 +273,8 @@ function fallbackMessageByStatus(status: number): string {
       return 'La acción genera conflicto con el estado actual del registro.'
     case 422:
       return 'La validación falló.'
+    case 431:
+      return 'La cabecera de la sesión supera el límite del servidor. Contacte a soporte.'
     case 429:
       return 'Demasiados intentos. Intente de nuevo más tarde.'
     default:
@@ -293,6 +297,7 @@ async function readErrorBody(response: Response): Promise<unknown> {
       return await response.json()
     }
 
+    if (contentType?.toLowerCase().includes('text/html')) return null
     const text = await response.text()
     return clean(text)
   } catch (e) {

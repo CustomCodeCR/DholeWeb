@@ -1,13 +1,10 @@
 import type { ServiceMonitorDefinition, ServiceMonitorResult, MonitoringSnapshot } from '@/core/interfaces/monitoring'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { callEndpoint } from '@/core/api/callEndpoint'
+import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 import { normalizeServiceVersion, readHealthVersion, readReleaseVersions } from './monitoringVersions'
 
-const gatewayUrl = normalizeBaseUrl((import.meta.env.VITE_API_URL as string | undefined) ?? '')
-
-function normalizeBaseUrl(value: string) {
-  return value.endsWith('/') ? value.slice(0, -1) : value
-}
+const gatewayUrl = resolveGatewayBaseUrl(import.meta.env.VITE_API_URL as string | undefined)
 
 function buildGatewayHealthUrl(service: string) {
   const path = `/api/health/${encodeURIComponent(service)}`
@@ -235,10 +232,15 @@ export const MonitoringService = {
         cache: 'no-store',
       })
 
+      const unverified = [400, 401, 403, 429, 431].includes(response.status) || response.headers.get('content-type')?.includes('text/html') === true
+      const notConfigured = monitorKind(service.key) === 'web' && [404, 424].includes(response.status)
       let reportedVersion: string | null = null
+      let unhealthy = false
       if (response.ok) {
         try {
-          reportedVersion = readHealthVersion(await response.clone().json(), response.headers)
+          const payload = await response.clone().json()
+          reportedVersion = readHealthVersion(payload, response.headers)
+          unhealthy = ['unhealthy', 'unavailable', 'notready'].includes(String(payload?.status ?? '').toLowerCase())
         } catch {
           reportedVersion = readHealthVersion(null, response.headers)
         }
@@ -248,8 +250,8 @@ export const MonitoringService = {
         ...service,
         version: reportedVersion ?? registeredVersion,
         versionSource: reportedVersion ? 'runtime' : registeredVersion ? 'registered' : 'unavailable',
-        status: response.ok ? 'online' : monitorKind(service.key) === 'web' && [404, 424].includes(response.status) ? 'unknown' : 'offline',
-        reason: monitorKind(service.key) === 'web' && [404, 424].includes(response.status) ? 'not_configured' : undefined,
+        status: unverified || notConfigured ? 'unknown' : response.ok && !unhealthy ? 'online' : 'offline',
+        reason: notConfigured ? 'not_configured' : unverified ? 'probe_unavailable' : unhealthy ? 'unhealthy' : undefined,
         verification: service.key === 'courier-workers' ? 'health' : 'http',
         statusCode: response.status,
         latencyMs: Math.round(performance.now() - startedAt),
@@ -261,7 +263,8 @@ export const MonitoringService = {
         ...service,
         version: registeredVersion,
         versionSource: registeredVersion ? 'registered' : 'unavailable',
-        status: 'offline',
+        status: 'unknown',
+        reason: 'probe_unavailable',
         statusCode: null,
         latencyMs: Math.round(performance.now() - startedAt),
         checkedAt: new Date().toISOString(),

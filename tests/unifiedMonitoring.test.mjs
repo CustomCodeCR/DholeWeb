@@ -31,3 +31,11 @@ test('Integrations API and worker are included in the shared Dhole monitor',()=>
   assert.match(service,/'content', 'integrations'\] as const/)
   assert.match(service,/monitorKind\(key\) === 'worker' && key !== 'courier-workers'/)
 })
+
+test('monitor uses trusted same-origin Gateway and distinguishes rejected probes',()=>{
+  assert.match(service,/resolveGatewayBaseUrl\(import\.meta\.env\.VITE_API_URL/)
+  assert.match(service,/\[400, 401, 403, 429, 431\]/)
+  assert.match(service,/status: unverified \|\| notConfigured \? 'unknown'/)
+  const nginx=readFileSync(new URL('../nginx.conf',import.meta.url),'utf8')
+  assert.match(nginx,/large_client_header_buffers 4 128k;/)
+})

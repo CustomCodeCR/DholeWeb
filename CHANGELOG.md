@@ -1,3 +1,19 @@
+## [7.0.26] - 2026-12-13
+
+- Accommodate larger granular-scope authorization headers with bounded nginx buffers, sanitize proxy HTML errors, use the trusted same-origin monitoring route, and distinguish unverified probes from actual service failures. Preserve authorization and realtime. Staging verification pending.
+
+## [7.0.25] - 2026-12-13
+
+- Synchronize Reports 5.0.3 staging infrastructure and credential correction. No Web runtime change; CI and staging pending.
+
+## [7.0.24] - 2026-12-13
+
+- Synchronize the coordinated Pricing 4.0.3 staging concurrency correction. No Web runtime change; validation pending.
+
+## [7.0.23] - 2026-12-13
+
+- Synchronize coordinated Pricing 4.0.2 Reports deployment diagnostics candidate. No Web runtime change; CI and staging pending.
+
 ## [7.0.22] - 2026-12-13
 
 - Synchronize coordinated CRM 2.3.3 integration-test isolation candidate. No Web runtime change; CI and staging pending.
