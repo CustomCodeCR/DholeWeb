@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Scope Pricing supplier discovery and coverage and Operations road supplier lookup independently; keep existing payee untouched when discovery is denied, discard stale lookup responses and reconcile allowed realtime invalidations.
+
 - Switch SRM directory navigation, supplier CRUD and contract/evaluation clients to canonical action scopes. Retain the bank editor's read+replace safety requirement; clear bank snapshots, discard stale permission/identity responses and reconcile directory events without overwriting open forms.
 
 - Gate supplier followup and route actions individually in existing DH panels. Reconcile realtime hints through authorized REST, discard stale reads on permission/identity changes and preserve dirty route forms.

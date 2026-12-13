@@ -65,6 +65,9 @@ export const SRM_CONFIG_SCOPES = {
   evaluationsCreate: 'dhole.config.srm.evaluations.create',
   contractsView: 'dhole.config.srm.contracts.view',
   contractsCreate: 'dhole.config.srm.contracts.create',
+  pricingSuppliersView: 'dhole.config.srm.pricing-suppliers.view',
+  pricingSupplierCoverageView: 'dhole.config.srm.pricing-supplier-coverage.view',
+  operationsRoadSupplierCoverageView: 'dhole.config.srm.operations-road-supplier-coverage.view',
 } as const
 
 export const CONFIG_SCOPES = {

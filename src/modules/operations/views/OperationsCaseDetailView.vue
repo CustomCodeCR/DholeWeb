@@ -37,6 +37,7 @@ import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
@@ -990,10 +991,11 @@ const originCatalogOptions = ref<Record<OriginCatalogKey, OriginPartyOption[]>>(
 const originCatalogError = ref<Record<OriginCatalogKey, string>>({ whs: '', carrier: '', roadCarrier: '', airlineId: '', airConnectionAirport: '' })
 const originCatalogBusy = ref<Record<OriginCatalogKey, boolean>>({ whs: false, carrier: false, roadCarrier: false, airlineId: false, airConnectionAirport: false })
 let originCatalogSequence = 0
+const canReadRoadSupplierCoverage = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.operationsRoadSupplierCoverageView))
 const originConsolidationTypeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Propio', value: 'OWN' }, { label: 'Coloader / de terceros', value: 'EXTERNAL' }]
 async function loadOriginCatalogs() {
-  const seq = ++originCatalogSequence, id = caseId.value, actor = auth.userId
-  const current = () => seq === originCatalogSequence && id === caseId.value && actor === auth.userId
+  const seq = ++originCatalogSequence, id = caseId.value, actor = auth.userId, session = auth.sessionId
+  const current = () => seq === originCatalogSequence && id === caseId.value && actor === auth.userId && session === auth.sessionId
   const groups: Record<OriginCatalogKey, string[]> = {
     whs: ['pricing-warehouses', 'warehouses', 'whs', 'fca-warehouses'],
     carrier: ['carriers'],
@@ -1010,10 +1012,11 @@ async function loadOriginCatalogs() {
     originCatalogError.value[key] = ''
     try {
       if (key === 'roadCarrier') {
+        if (!canReadRoadSupplierCoverage.value) { originCatalogOptions.value.roadCarrier = []; originCatalogError.value.roadCarrier = 'No tenés permiso para consultar transportistas SRM.'; return }
         const from = originRouteDraft.value.pol, to = originRouteDraft.value.poe
         const hasCatalogRoute = !!from && !!to && !from.startsWith('saved:') && !to.startsWith('saved:')
         const rows = await SrmApi.operationsRoadSupplierCoverage(hasCatalogRoute ? from : undefined, hasCatalogRoute ? to : undefined)
-        if (!current()) return
+        if (!current() || !canReadRoadSupplierCoverage.value) return
         const options = new Map(rows.map(row => [row.supplierId, { value: row.supplierId, label: row.supplierName }]))
         const selected = originDetailsDraft.value.values[key]
         if (selected && !options.has(selected)) options.set(selected, { value: selected, label: 'Transportista registrado no disponible en SRM' })
@@ -1034,15 +1037,23 @@ async function loadOriginCatalogs() {
   }))
 }
 useRealtimeListRefresh({
-  prefixes: ['/api/config/srm/suppliers', '/api/config/catalog-items'],
+  prefixes: ['/api/config/srm', '/api/config/catalog-items'],
   refresh: () => {
     if (selectedTab.value === 'COORDINACION_ORIGEN' && originRoadProfile.value && record.value) return loadOriginCatalogs()
   },
 })
+watch([canReadRoadSupplierCoverage, () => auth.userId, () => auth.sessionId], () => {
+  ++originCatalogSequence
+  originCatalogOptions.value.roadCarrier = []
+  originCatalogBusy.value.roadCarrier = false
+  originCatalogError.value.roadCarrier = ''
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && originRoadProfile.value && record.value) void loadOriginCatalogs()
+}, { flush: 'sync' })
 function originSelectOptions(field: OriginField): OriginPartyOption[] {
   if (field.type === 'flag') return originFlagOptions
   if (field.type === 'unit') return originVolumeOptions
   if (field.type === 'consolidationType') return originConsolidationTypeOptions
+  if (field.key === 'roadCarrier' && !canReadRoadSupplierCoverage.value) return []
   return originCatalogOptions.value[field.key as OriginCatalogKey] || []
 }
 function originCatalogFieldBusy(field: OriginField) {
