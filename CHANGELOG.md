@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 57)
+
+- Guard 28 CRM REST routes and separate opportunity stage, negotiation and contact-role controls; full UI and cross-module consumer validation pending.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 56)
 
 - Guard 20 Operations REST actions and separate origin planning/progress and opening context UI capabilities. Reuse existing DH components; full UI parity pending.

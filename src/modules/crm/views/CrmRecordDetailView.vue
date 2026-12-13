@@ -34,6 +34,7 @@ import { StorageService } from '@/core/services/storageService'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useAuthStore } from '@/core/stores/authStore'
+import { CRM_GRANULAR_SCOPES } from '@/core/auth/scopes'
 import { hasCrmCalendarAdministratorRole } from '../model/crmCalendarAdministrator'
 import { useI18n } from 'vue-i18n'
 import { crmEnabled, crmError, crmGet, crmPath, crmRequest, crmHaciendaRequest,
@@ -125,7 +126,7 @@ const createRelationPermissions: Record<string, string> = {
   'activities:notes': 'crm.activity.update',
   'analyses:services': 'crm.analysis.manage',
   'analyses:routes': 'crm.analysis.manage',
-  'opportunities:negotiations': 'crm.opportunity.update',
+  'opportunities:negotiations': CRM_GRANULAR_SCOPES.opportunitiesCreateNegotiation,
   'opportunities:quotes': 'crm.quote.link',
   'opportunities:rate-requests': 'crm.quote.link',
   'settings:stages': 'crm.settings.manage',
@@ -158,7 +159,7 @@ const accountRelationInfo = computed(() =>
 
 const canAddRelation = computed(() => {
   const scope = createRelationPermissions[`${section.value}:${relation.value}`]
-  return !!scope && auth.hasScope(scope)
+  return !!scope && auth.hasScope(scope) && (scope !== CRM_GRANULAR_SCOPES.opportunitiesCreateNegotiation || auth.hasScope('crm.opportunity.update'))
 })
 const drafts = reactive({
   note: '', reason: '', outcome: 'COMPLETED', date: '', endDate: '',
@@ -668,9 +669,13 @@ const tabs = computed(() => {
 function permitted(tab: string) {
   if (tab === 'credit-profiles') return can('crm.credit.read')
   if (tab === 'credit-contracts') return can('crm.contract.read')
+  if (tab === 'contacts' && section.value === 'accounts') return can('crm.contact.read') && can(CRM_GRANULAR_SCOPES.contactsViewByAccount)
+  if (tab === 'contacts' && section.value === 'opportunities') return can('crm.contact.read') && can(CRM_GRANULAR_SCOPES.opportunitiesViewContacts)
+  if (tab === 'stage-history' && section.value === 'opportunities') return can(CRM_GRANULAR_SCOPES.opportunitiesViewStageHistory)
+  if (tab === 'negotiations' && section.value === 'opportunities') return can(CRM_GRANULAR_SCOPES.opportunitiesViewNegotiations)
   if (tab === 'contacts' || tab === 'participants') return can('crm.contact.read') || section.value !== 'accounts'
   if (tab === 'followup-policy') return can('crm.followup.manage') || calendarAdmin.value
-  if (tab === 'business-activities') return can('crm.account.read') || can('crm.account.read-all')
+  if (tab === 'business-activities') return (can('crm.account.read') || can('crm.account.read-all')) && can(CRM_GRANULAR_SCOPES.accountsViewBusinessActivities)
   if (tab === 'trade-profiles') return can('crm.analysis.read')
   if (tab === 'quotes' || tab === 'rate-requests') return can('crm.quote.read')
   return true
@@ -1013,7 +1018,7 @@ async function convertLead() {
   }
 }
 async function stageMove() {
-  if (!drafts.stageId) return
+  if (!drafts.stageId || !can(CRM_GRANULAR_SCOPES.opportunitiesMoveStage)) return
   await perform('move-stage', { expectedVersion: version(), stageId: drafts.stageId,
     reason: drafts.reason || null }, 'crm.opportunity.update')
 }
@@ -1736,7 +1741,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', syncActivityOnFocus))
             <option v-for="s in stages" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
           <input v-model="drafts.reason" class="crm-input" :placeholder="t('crm.reason')" />
-          <button v-if="can('crm.opportunity.update')" class="crm-action" :disabled="saving" @click="stageMove">{{ t('crm.moveStage') }}</button>
+          <button v-if="can('crm.opportunity.update') && can(CRM_GRANULAR_SCOPES.opportunitiesMoveStage)" class="crm-action" :disabled="saving" @click="stageMove">{{ t('crm.moveStage') }}</button>
         </div>
         <button v-if="can('crm.opportunity.close')" class="crm-action" :disabled="saving" @click="closeOpportunity">{{ t('crm.closeOpportunity') }}</button>
       </section>
@@ -2079,7 +2084,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', syncActivityOnFocus))
           <input v-model="drafts.volume" type="number" min="0" step=".01" required class="crm-input" />
           <button type="submit" class="crm-action" :disabled="saving">{{ t('crm.addService') }}</button>
         </form>
-        <form v-if="section==='opportunities' && relation==='negotiations' && can('crm.opportunity.update')"
+        <form v-if="section==='opportunities' && relation==='negotiations' && can('crm.opportunity.update') && can(CRM_GRANULAR_SCOPES.opportunitiesCreateNegotiation)"
           class="grid gap-3 sm:grid-cols-[1fr,auto]" @submit.prevent="addNegotiation">
           <input v-model.trim="drafts.summary" required class="crm-input" :placeholder="t('crm.negotiationSummary')" />
           <button type="submit" class="crm-action" :disabled="saving">{{ t('crm.addNegotiation') }}</button>
