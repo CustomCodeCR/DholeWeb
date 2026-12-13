@@ -1,3 +1,7 @@
+## [7.0.5] - 2026-12-13 (candidate CI correction)
+
+- Synchronize package lock version; require the destination-profile resolution permission in Operations stage mutation regression assertions, retaining server capability checks. No permission or application behavior weakened. CI and staging pending.
+
 ## [7.0.4] - 2026-12-13 (candidate CI correction)
 
 - Update SRM Hacienda regression assertions to require permission-aware watcher, automatic lookup gate and stale or revoked-permission response rejection. No application behavior or grants changed. CI and staging pending.
