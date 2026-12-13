@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { MapPinned, Pencil, Plus, Save, Trash2, X } from 'lucide-vue-next'
 import { DhMultiSelect, DhSelect } from '@/shared/components/atoms'
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { SrmApi, type SrmSupplierRoute, type SrmSupplierRouteInput, type SrmTransportMode } from '../services/srmApi'
@@ -9,9 +12,15 @@ import { SrmApi, type SrmSupplierRoute, type SrmSupplierRouteInput, type SrmTran
 const props = defineProps<{
   supplierId: string
   language: string
-  canManage: boolean
 }>()
 
+const auth = useAuthStore()
+const canView = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesView))
+const canCreate = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesCreate))
+const canEdit = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesEdit))
+const canDelete = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.routesDelete))
+let loadToken = 0
+let catalogToken = 0
 const en = computed(() => props.language === 'en')
 type RouteLocation = CatalogItemSelectDto & { role: 'pol' | 'poe' | 'pod' }
 const locations = ref<RouteLocation[]>([])
@@ -23,6 +32,7 @@ const error = ref('')
 const editingId = ref('')
 const deletingId = ref('')
 const showingForm = ref(false)
+const canSave = computed(() => editingId.value ? canView.value && canEdit.value : canCreate.value)
 const mode = ref<SrmTransportMode>('maritime')
 const originIds = ref<string[]>([])
 const destinationIds = ref<string[]>([])
@@ -73,10 +83,12 @@ function reset() {
   error.value = ''
 }
 function startCreate() {
+  if (!canCreate.value || !props.supplierId) return
   reset()
   showingForm.value = true
 }
 function startEdit(route: SrmSupplierRoute) {
+  if (!canView.value || !canEdit.value) return
   showingForm.value = true
   editingId.value = route.id
   mode.value = route.transportMode
@@ -85,32 +97,43 @@ function startEdit(route: SrmSupplierRoute) {
   error.value = ''
 }
 async function reload() {
-  if (!props.supplierId) { routes.value = []; return }
+  const token = ++loadToken
+  routes.value = []
+  loading.value = false
+  if (!props.supplierId || !canView.value) return
   loading.value = true
   try {
-    routes.value = await SrmApi.listSupplierRoutes(props.supplierId)
+    const result = await SrmApi.listSupplierRoutes(props.supplierId)
+    if (token !== loadToken || !canView.value) return
+    routes.value = result
     error.value = ''
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No fue posible cargar las rutas.'
+    if (token === loadToken) error.value = cause instanceof Error ? cause.message : 'No fue posible cargar las rutas.'
   } finally {
-    loading.value = false
+    if (token === loadToken) loading.value = false
   }
 }
 async function loadCatalogs() {
+  const token = ++catalogToken
+  locations.value = []
+  catalogLoading.value = false
+  if (!canView.value && !canCreate.value) return
   catalogLoading.value = true
   try {
     const groups = await Promise.all((['pol', 'poe', 'pod'] as const).map(async role =>
       (await CatalogItemsService.select({ catalogGroupSlug: role }))
         .map(item => ({ ...item, role }))))
-    locations.value = groups.flat()
+    if (token === catalogToken && (canView.value || canCreate.value)) locations.value = groups.flat()
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No fue posible cargar los puntos logísticos.'
+    if (token === catalogToken) error.value = cause instanceof Error ? cause.message : 'No fue posible cargar los puntos logísticos.'
   } finally {
-    catalogLoading.value = false
+    if (token === catalogToken) catalogLoading.value = false
   }
 }
 async function save() {
-  if (!props.canManage || !props.supplierId || !valid.value || saving.value) return
+  if (!canSave.value || !props.supplierId || !valid.value || saving.value) return
+  const currentId = props.supplierId
+  const currentIdentity = auth.userId
   saving.value = true
   error.value = ''
   const payload: SrmSupplierRouteInput = {
@@ -121,6 +144,7 @@ async function save() {
   try {
     if (editingId.value) await SrmApi.updateSupplierRoute(props.supplierId, editingId.value, payload)
     else await SrmApi.createSupplierRoute(props.supplierId, payload)
+    if (currentId !== props.supplierId || currentIdentity !== auth.userId) return
     reset()
     await reload()
   } catch (cause) {
@@ -128,12 +152,15 @@ async function save() {
   } finally { saving.value = false }
 }
 async function remove(route: SrmSupplierRoute) {
-  if (!props.canManage || saving.value) return
+  if (!canView.value || !canDelete.value || saving.value) return
+  const currentId = props.supplierId
+  const currentIdentity = auth.userId
   if (deletingId.value !== route.id) { deletingId.value = route.id; return }
   saving.value = true
   error.value = ''
   try {
     await SrmApi.deleteSupplierRoute(props.supplierId, route.id)
+    if (currentId !== props.supplierId || currentIdentity !== auth.userId) return
     deletingId.value = ''
     if (editingId.value === route.id) reset()
     await reload()
@@ -142,8 +169,12 @@ async function remove(route: SrmSupplierRoute) {
   } finally { saving.value = false }
 }
 
-watch(() => props.supplierId, () => { reset(); void reload() }, { immediate: true })
-onMounted(() => { void loadCatalogs() })
+watch([() => props.supplierId, () => auth.userId, canView], () => { reset(); deletingId.value = ''; void reload() }, { immediate: true, flush: 'sync' })
+watch([() => auth.userId, canView, canCreate], () => { void loadCatalogs() }, { immediate: true, flush: 'sync' })
+watch(canSave, allowed => { if (!allowed) reset() }, { flush: 'sync' })
+watch(canDelete, allowed => { if (!allowed) deletingId.value = '' }, { flush: 'sync' })
+onBeforeUnmount(() => { loadToken++; catalogToken++ })
+useRealtimeListRefresh({ prefixes: ['/api/config/srm'], refresh: () => canView.value ? reload() : undefined, isEditing: () => showingForm.value || saving.value })
 </script>
 
 <template>
@@ -157,13 +188,13 @@ onMounted(() => { void loadCatalogs() })
             'Registrá los orígenes y destinos por tipo de transporte. Cada origen seleccionado se combina con todos los destinos seleccionados.' }}
         </p>
       </div>
-      <button v-if="canManage && !showingForm" type="button"
+      <button v-if="canCreate && !showingForm" type="button"
         class="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--dh-primary)] px-4 text-sm font-bold text-white"
         @click="startCreate"><Plus class="h-4 w-4" />{{ en ? 'Add route' : 'Agregar ruta' }}</button>
     </div>
 
     <p v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{{ error }}</p>
-    <div v-if="showingForm" class="space-y-4 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
+    <div v-if="showingForm && canSave" class="space-y-4 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
       <div class="flex items-center justify-between">
         <h4 class="font-bold">{{ editingId ? (en ? 'Edit coverage' : 'Modificar cobertura') : (en ? 'New coverage' : 'Nueva cobertura') }}</h4>
         <button type="button" class="rounded-lg p-2 hover:bg-[var(--dh-input)]" :aria-label="en ? 'Cancel' : 'Cancelar'" @click="reset"><X class="h-4 w-4" /></button>
@@ -187,26 +218,26 @@ onMounted(() => { void loadCatalogs() })
         {{ en ? 'Select both sides (max 30 locations each, 400 combinations).' :
           'Seleccioná ambos extremos (máximo 30 puntos por extremo y 400 combinaciones).' }}
       </p>
-      <button type="button" :disabled="!valid || saving || catalogLoading"
+      <button type="button" :disabled="!canSave || !valid || saving || catalogLoading"
         class="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--dh-primary)] px-4 text-sm font-bold text-white disabled:opacity-50"
         @click="save"><Save class="h-4 w-4" />{{ saving ? 'Guardando…' : (en ? 'Save route' : 'Guardar ruta') }}</button>
     </div>
 
     <p v-if="loading || catalogLoading" class="text-sm text-[var(--dh-text-muted)]">{{ en ? 'Loading coverage…' : 'Cargando cobertura…' }}</p>
-    <p v-else-if="!routes.length" class="rounded-2xl border border-dashed border-[var(--dh-border)] p-6 text-sm text-[var(--dh-text-muted)]">
+    <p v-else-if="canView && !routes.length" class="rounded-2xl border border-dashed border-[var(--dh-border)] p-6 text-sm text-[var(--dh-text-muted)]">
       {{ en ? 'No routes registered yet.' : 'Este proveedor todavía no tiene rutas registradas.' }}
     </p>
-    <div v-else class="grid gap-3">
+    <div v-else-if="canView" class="grid gap-3">
       <article v-for="route in routes" :key="route.id"
         class="rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span class="rounded-full bg-[rgb(var(--dh-primary-rgb)/0.12)] px-3 py-1 text-xs font-extrabold text-[var(--dh-primary)]">
             {{ modeLabel(route.transportMode) }}
           </span>
-          <div v-if="canManage" class="flex flex-wrap gap-2">
-            <button type="button" :disabled="saving" class="inline-flex items-center gap-1 rounded-lg border border-[var(--dh-border)] px-3 py-2 text-xs font-bold"
+          <div v-if="canEdit || canDelete" class="flex flex-wrap gap-2">
+            <button v-if="canEdit" type="button" :disabled="saving" class="inline-flex items-center gap-1 rounded-lg border border-[var(--dh-border)] px-3 py-2 text-xs font-bold"
               @click="startEdit(route)"><Pencil class="h-3.5 w-3.5" />{{ en ? 'Edit' : 'Modificar' }}</button>
-            <button type="button" :disabled="saving" class="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-3 py-2 text-xs font-bold text-red-500"
+            <button v-if="canDelete" type="button" :disabled="saving" class="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-3 py-2 text-xs font-bold text-red-500"
               @click="remove(route)"><Trash2 class="h-3.5 w-3.5" />
               {{ deletingId === route.id ? (en ? 'Confirm delete' : 'Confirmar eliminación') : (en ? 'Delete' : 'Eliminar') }}
             </button>

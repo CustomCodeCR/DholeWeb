@@ -29,6 +29,8 @@ const toastStore = useToastStore()
 const { t, locale } = useI18n()
 const en = computed(() => locale.value === 'en')
 const canReadSection = computed(() => auth.hasScope('srm.supplier.read'))
+const canAccessFollowups = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.followupsView) || auth.hasScope(SRM_CONFIG_SCOPES.followupsCreate))
+const canAccessRoutes = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.routesView) || auth.hasScope(SRM_CONFIG_SCOPES.routesCreate))
 const canReadLegacy = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.legacyPartnersView))
 const canImportLegacy = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.legacyPartnersImport))
 const hasHaciendaScope = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.haciendaLookup))
@@ -56,9 +58,9 @@ const formTabs = computed(() => {
     { id: 'contacts', label: en.value ? 'Contacts' : 'Contactos' },
     { id: 'banks', label: en.value ? 'Bank accounts' : 'Cuentas bancarias', visible: canReadBanks.value },
     { id: 'credit', label: en.value ? 'Credit' : 'Crédito' },
-    { id: 'followups', label: en.value ? 'Activity log' : 'Bitácora', visible: Boolean(editing.value) },
+    { id: 'followups', label: en.value ? 'Activity log' : 'Bitácora', visible: Boolean(editing.value) && canAccessFollowups.value },
     { id: 'tariffs', label: en.value ? 'Tariffs' : 'Tarifas' },
-    { id: 'routes', label: en.value ? 'Routes' : 'RUTAS', visible: Boolean(editing.value) },
+    { id: 'routes', label: en.value ? 'Routes' : 'RUTAS', visible: Boolean(editing.value) && canAccessRoutes.value },
   ]
   return tabs.filter(tab => tab.visible !== false)
 })
@@ -976,6 +978,8 @@ async function importLegacy(item: SrmLegacyPartner) {
   } finally {importBusy.value = ''}
 }
 
+watch(canAccessRoutes, allowed => { if (!allowed) { if (detailsTab.value === 'routes') detailsTab.value = 'profile'; if (formTab.value === 'routes') formTab.value = 'identity' } })
+watch(canAccessFollowups, allowed => { if (!allowed && formTab.value === 'followups') formTab.value = 'identity' })
 watch(canReadLegacy, allowed => { if (!allowed) legacyPartners.value = []; else void load() })
 watch(canReadSection, () => { closeForm(); closeDetails(); selected.value = null; void load() })
 onMounted(() => {
@@ -1180,7 +1184,7 @@ onMounted(() => {
               class="rounded-xl px-4 py-2 text-sm font-bold"
               :class="detailsTab === 'profile' ? 'bg-[var(--dh-primary)] text-white' : 'hover:bg-[var(--dh-input)]'"
               @click="detailsTab = 'profile'">{{ en ? 'Supplier profile' : 'Ficha del proveedor' }}</button>
-            <button type="button" role="tab" :aria-selected="detailsTab === 'routes'"
+            <button v-if="canAccessRoutes" type="button" role="tab" :aria-selected="detailsTab === 'routes'"
               class="rounded-xl px-4 py-2 text-sm font-bold"
               :class="detailsTab === 'routes' ? 'bg-[var(--dh-primary)] text-white' : 'hover:bg-[var(--dh-input)]'"
               @click="detailsTab = 'routes'">{{ en ? 'Routes' : 'RUTAS' }}</button>
@@ -1230,7 +1234,7 @@ onMounted(() => {
               <ChevronRight class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
             </summary>
             <div class="border-t border-[var(--dh-border)] p-3">
-              <SrmSupplierFollowupsPanel :supplier-id="selected.id" :language="locale" />
+              <SrmSupplierFollowupsPanel v-if="canAccessFollowups" :supplier-id="selected.id" :language="locale" />
             </div>
           </details>
           <section v-if="canReadBanks" class="space-y-3 border-t border-[var(--dh-border)] pt-4" data-srm-private-bank-accounts>
@@ -1374,8 +1378,8 @@ onMounted(() => {
             </div>
           </details>
           </div>
-          <SrmSupplierRoutesPanel v-if="detailsTab === 'routes'"
-            :supplier-id="selected.id" :language="locale" :can-manage="canEditSuppliers" />
+          <SrmSupplierRoutesPanel v-if="detailsTab === 'routes' && canAccessRoutes"
+            :supplier-id="selected.id" :language="locale" />
         </div>
       </DhDrawer>
       <DhDrawer :open="formVisible" :title="editing ? (en ? 'Edit supplier' : 'Editar proveedor') : (en ? 'New supplier' : 'Nuevo proveedor')"
@@ -1543,7 +1547,7 @@ onMounted(() => {
           </label>
           </section>
           </details>
-          <div v-if="editing" v-show="formTab === 'followups'" class="md:col-span-2">
+          <div v-if="editing && canAccessFollowups" v-show="formTab === 'followups'" class="md:col-span-2">
             <details open data-srm-accordion="followups" class="group md:col-span-2 overflow-hidden rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-sm">
             <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 hover:bg-[var(--dh-shell)] sm:px-5">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgb(var(--dh-primary-rgb)/0.12)] text-[var(--dh-primary)]"><FileCheck2 class="h-5 w-5" /></span>
@@ -1775,8 +1779,8 @@ onMounted(() => {
             </div>
           </details>
         </form>
-        <SrmSupplierRoutesPanel v-if="editing && formTab === 'routes'"
-          :supplier-id="editing.id" :language="locale" :can-manage="canEditSuppliers" />
+        <SrmSupplierRoutesPanel v-if="editing && formTab === 'routes' && canAccessRoutes"
+          :supplier-id="editing.id" :language="locale" />
         <template #footer>
           <div v-if="formTab !== 'routes'" class="space-y-3" data-srm-form-footer>
             <div class="flex flex-wrap items-center justify-between gap-3">

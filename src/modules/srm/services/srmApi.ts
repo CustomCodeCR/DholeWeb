@@ -131,28 +131,34 @@ export const SrmApi = {
     })
   },
   async listFollowups(supplierId: string): Promise<SrmSupplierFollowup[]> {
+    requireSrmScope(SRM_CONFIG_SCOPES.followupsView)
     return fetchClient<SrmSupplierFollowup[]>(
       base + '/suppliers/' + encodeURIComponent(supplierId) + '/followups', { method: 'GET' })
   },
   async createFollowup(supplierId: string, input: SrmFollowupInput): Promise<SrmSupplierFollowup> {
+    requireSrmScope(SRM_CONFIG_SCOPES.followupsCreate)
     return fetchClient<SrmSupplierFollowup>(
       base + '/suppliers/' + encodeURIComponent(supplierId) + '/followups',
       { method: 'POST', body: input })
   },
   async listSupplierRoutes(supplierId: string): Promise<SrmSupplierRoute[]> {
+    requireSrmScope(SRM_CONFIG_SCOPES.routesView)
     return fetchClient<SrmSupplierRoute[]>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/routes', { method: 'GET' })
   },
   async createSupplierRoute(supplierId: string, input: SrmSupplierRouteInput): Promise<SrmSupplierRoute> {
+    requireSrmScope(SRM_CONFIG_SCOPES.routesCreate)
     return fetchClient<SrmSupplierRoute>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/routes', { method: 'POST', body: input })
   },
   async updateSupplierRoute(supplierId: string, routeId: string, input: SrmSupplierRouteInput): Promise<SrmSupplierRoute> {
+    requireSrmScope(SRM_CONFIG_SCOPES.routesEdit)
     return fetchClient<SrmSupplierRoute>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/routes/' + encodeURIComponent(routeId),
       { method: 'PUT', body: input })
   },
   async deleteSupplierRoute(supplierId: string, routeId: string): Promise<void> {
+    requireSrmScope(SRM_CONFIG_SCOPES.routesDelete)
     await fetchClient<unknown>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/routes/' + encodeURIComponent(routeId), { method: 'DELETE' })
   },

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { History, Plus, RefreshCw } from 'lucide-vue-next'
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useAuthStore } from '@/core/stores/authStore'
 import { SrmApi, type SrmSupplierFollowup, type SrmFollowupInput } from '../services/srmApi'
 
@@ -17,7 +19,8 @@ const error = ref('')
 const notice = ref('')
 let loadToken = 0
 const validId = computed(() => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(props.supplierId))
-const canCreate = computed(() => auth.hasScope('srm.supplier.update') && validId.value)
+const canView = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.followupsView) && validId.value)
+const canCreate = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.followupsCreate) && validId.value)
 const en = computed(() => props.language === 'en')
 const typeOptions = [
   { value: 'note', es: 'Nota', en: 'Note' },
@@ -40,11 +43,12 @@ async function refresh() {
   rows.value = []
   error.value = ''
   notice.value = ''
-  if (!validId.value) return
+  loading.value = false
+  if (!canView.value) return
   loading.value = true
   try {
     const response = await SrmApi.listFollowups(props.supplierId)
-    if (token === loadToken) rows.value = response
+    if (token === loadToken && canView.value) rows.value = response
   } catch (cause) {
     if (token === loadToken) error.value = cause instanceof Error ? cause.message : 'Error al cargar la bitácora.'
   } finally {
@@ -54,6 +58,7 @@ async function refresh() {
 async function save() {
   if (!canCreate.value || saving.value || !title.value.trim()) return
   const currentId = props.supplierId
+  const currentIdentity = auth.userId
   saving.value = true
   error.value = ''
   notice.value = ''
@@ -62,6 +67,7 @@ async function save() {
       kind: kind.value, title: title.value.trim(), details: details.value.trim(),
       nextActionAt: nextActionAt.value ? new Date(nextActionAt.value).toISOString() : null,
     })
+    if (currentId !== props.supplierId || currentIdentity !== auth.userId || !canCreate.value) return
     title.value = ''
     details.value = ''
     nextActionAt.value = ''
@@ -71,7 +77,12 @@ async function save() {
     error.value = cause instanceof Error ? cause.message : 'No se pudo registrar el seguimiento.'
   } finally { saving.value = false }
 }
-watch(() => props.supplierId, () => { void refresh() }, { immediate: true })
+watch([() => props.supplierId, () => auth.userId, canView], () => { void refresh() }, { immediate: true, flush: 'sync' })
+watch([() => props.supplierId, () => auth.userId, canCreate], () => {
+  title.value = ''; details.value = ''; nextActionAt.value = ''; notice.value = ''
+}, { flush: 'sync' })
+onBeforeUnmount(() => { loadToken++ })
+useRealtimeListRefresh({ prefixes: ['/api/config/srm'], refresh: () => canView.value ? refresh() : undefined, isEditing: () => saving.value })
 </script>
 
 <template>
@@ -85,7 +96,7 @@ watch(() => props.supplierId, () => { void refresh() }, { immediate: true })
           {{ en ? 'Permanent record of contact, commitments and next actions.' : 'Historial de contactos, acuerdos y próximas gestiones, con fecha y responsable.' }}
         </p>
       </div>
-      <button v-if="validId" type="button" :disabled="loading || saving"
+      <button v-if="canView" type="button" :disabled="loading || saving"
         class="rounded-xl border border-[var(--dh-border)] px-3 py-2 text-xs font-semibold" @click="refresh">
         <RefreshCw class="mr-1 inline h-3.5 w-3.5" />{{ en ? 'Refresh' : 'Actualizar' }}
       </button>
@@ -120,7 +131,7 @@ watch(() => props.supplierId, () => { void refresh() }, { immediate: true })
         @click="save"><Plus class="h-4 w-4" />{{ saving ? (en ? 'Saving...' : 'Guardando...') : (en ? 'Log follow-up' : 'Registrar seguimiento') }}</button>
     </div>
     <p v-if="loading" class="text-xs text-[var(--dh-text-muted)]">{{ en ? 'Loading history...' : 'Cargando bitácora...' }}</p>
-    <ul v-else-if="rows.length" class="space-y-3">
+    <ul v-else-if="canView && rows.length" class="space-y-3">
       <li v-for="entry in rows" :key="entry.id" class="rounded-xl border border-[var(--dh-border)] p-3">
         <div class="flex flex-wrap justify-between gap-2 text-xs">
           <strong class="break-words">{{ entry.title }}</strong>
@@ -133,7 +144,7 @@ watch(() => props.supplierId, () => { void refresh() }, { immediate: true })
         </p>
       </li>
     </ul>
-    <p v-else-if="validId && !error" class="text-xs text-[var(--dh-text-muted)]">
+    <p v-else-if="canView && !error" class="text-xs text-[var(--dh-text-muted)]">
       {{ en ? 'No follow-ups yet.' : 'Aún no hay gestiones registradas.' }}
     </p>
   </section>

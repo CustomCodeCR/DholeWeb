@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Gate supplier followup and route actions individually in existing DH panels. Reconcile realtime hints through authorized REST, discard stale reads on permission/identity changes and preserve dirty route forms.
+
 - Gate specialized SRM supplier type, legacy partner discovery/import and Hacienda requests independently; reuse existing controls and discard lookup results after scope loss.
 
 - Gate shared Config selectors and invalidation subscriptions independently; clear cached lookups on permission changes and reject stale select results after identity or authorization changes. No new DH components.

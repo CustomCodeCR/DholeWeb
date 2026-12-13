@@ -49,6 +49,12 @@ export const SRM_CONFIG_SCOPES = {
   legacyPartnersView: 'dhole.config.srm.legacy-partners.view',
   legacyPartnersImport: 'dhole.config.srm.legacy-partners.import',
   haciendaLookup: 'dhole.config.srm.hacienda.lookup',
+  followupsView: 'dhole.config.srm.supplier-followups.view',
+  followupsCreate: 'dhole.config.srm.supplier-followups.create',
+  routesView: 'dhole.config.srm.supplier-routes.view',
+  routesCreate: 'dhole.config.srm.supplier-routes.create',
+  routesEdit: 'dhole.config.srm.supplier-routes.edit',
+  routesDelete: 'dhole.config.srm.supplier-routes.delete',
 } as const
 
 export const CONFIG_SCOPES = {
