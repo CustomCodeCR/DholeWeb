@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Download, FileText, RefreshCw, Upload } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
+import { SRM_CONFIG_SCOPES, STORAGE_SCOPES } from '@/core/auth/scopes'
 import { useModalStore } from '@/core/stores/modalStore'
 import { StorageService, storagePreviewKind } from '@/core/services/storageService'
 import type { StorageFileDto } from '@/core/interfaces/storage'
@@ -24,18 +25,29 @@ const notice = ref('')
 let requestSequence = 0
 const en = computed(() => props.language === 'en')
 const validId = computed(() => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(props.supplierId))
-const canRead = computed(() => auth.hasScope('srm.supplier.read') && auth.hasScope('storage.files.view'))
-const canDownload = computed(() => canRead.value && auth.hasScope('storage.files.download'))
-const canUpload = computed(() => validId.value && auth.hasScope('srm.supplier.update') && auth.hasScope('storage.files.create'))
+const canRead = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.suppliersView) && auth.hasScope(STORAGE_SCOPES.files.viewByEntity))
+const canDownload = computed(() => canRead.value && auth.hasScope(STORAGE_SCOPES.files.download))
+const canUpload = computed(() => validId.value && auth.hasScope(SRM_CONFIG_SCOPES.suppliersEdit) && auth.hasScope(STORAGE_SCOPES.files.create))
 const entityType = computed(() => props.kind === 'credit' ? 'srm.supplier.credit' : 'srm.supplier.tariff')
 const isTariff = computed(() => props.kind === 'tariff')
 function detail(file: StorageFileDto) {
-  if (!file.metadataJson) return ''
+  // Older Storage responses use "metadatJson"; accept both during rollout.
+  const raw = file.metadataJson ?? file.metadatJson
+  if (!raw) return null
   try {
-    const data = JSON.parse(file.metadataJson) as { description?: string; validFrom?: string; validTo?: string }
-    return [data.description, data.validFrom && ('Desde ' + data.validFrom), data.validTo && ('Hasta ' + data.validTo)]
-      .filter(Boolean).join(' · ')
-  } catch { return '' }
+    const data = JSON.parse(raw) as Record<string, unknown>
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+    return {
+      description: typeof data.description === 'string' ? data.description.trim() : '',
+      validFrom: typeof data.validFrom === 'string' ? data.validFrom : '',
+      validTo: typeof data.validTo === 'string' ? data.validTo : '',
+    }
+  } catch { return null }
+}
+function formatMetadataDate(value?: string) {
+  if (!value) return en.value ? 'Not provided' : 'No indicada'
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  return isoDate ? `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}` : value
 }
 function filePreviewable(file: StorageFileDto) {
   return ['image', 'pdf', 'text'].includes(storagePreviewKind({
@@ -62,11 +74,11 @@ async function refresh() {
   const sequence = ++requestSequence
   files.value = []
   error.value = ''
-  if (!validId.value || !canRead.value) return
+  if (!validId.value || !canRead.value) { loading.value = false; return }
   loading.value = true
   try {
     const response = await StorageService.getFilesByEntity('DholeConfigService', entityType.value, props.supplierId)
-    if (sequence === requestSequence) files.value = response
+    if (sequence === requestSequence && canRead.value) files.value = response
   } catch (cause) {
     if (sequence === requestSequence) error.value = cause instanceof Error ? cause.message : 'Error al consultar documentos.'
   } finally { if (sequence === requestSequence) loading.value = false }
@@ -139,7 +151,7 @@ watch(() => [props.supplierId, props.kind, canRead.value], () => {
       {{ en ? 'Save the supplier before attaching files.' : 'Guardá primero el proveedor para adjuntar archivos.' }}
     </p>
     <p v-else-if="!canRead" class="text-xs text-[var(--dh-text-muted)]">
-      {{ en ? 'Storage read permission is required.' : 'Se requiere el permiso storage.files.view para consultar archivos.' }}
+      {{ en ? 'Storage read permission is required.' : 'Se requiere permiso para consultar los archivos del proveedor.' }}
     </p>
     <p v-if="error" role="alert" class="text-xs text-red-400">{{ error }}</p>
     <p v-if="notice" role="status" class="text-xs text-emerald-500">{{ notice }}</p>
@@ -150,7 +162,20 @@ watch(() => [props.supplierId, props.kind, canRead.value], () => {
         <div class="min-w-0 flex-1">
           <p class="break-all text-xs font-bold">{{ file.originalFileName }}</p>
           <p class="text-[11px] text-[var(--dh-text-muted)]">{{ new Date(file.createdAt).toLocaleDateString(en ? 'en-US' : 'es-CR') }} · {{ Math.ceil(file.sizeInBytes / 1024) }} KB</p>
-          <p v-if="detail(file)" class="mt-1 break-words text-[11px]">{{ detail(file) }}</p>
+          <div v-if="detail(file)" class="mt-2 grid gap-1.5 rounded-lg border border-[var(--dh-border)] p-2 text-[11px] sm:grid-cols-2">
+            <p class="break-words sm:col-span-2">
+              <span class="font-bold">{{ en ? 'Description:' : 'Descripción:' }}</span>
+              {{ detail(file)?.description || (en ? 'Not provided' : 'Sin descripción') }}
+            </p>
+            <p v-if="isTariff">
+              <span class="font-bold">{{ en ? 'Valid from:' : 'Válida desde:' }}</span>
+              {{ formatMetadataDate(detail(file)?.validFrom) }}
+            </p>
+            <p v-if="isTariff">
+              <span class="font-bold">{{ en ? 'Valid until:' : 'Válida hasta:' }}</span>
+              {{ formatMetadataDate(detail(file)?.validTo) }}
+            </p>
+          </div>
         </div>
         <button v-if="canDownload && filePreviewable(file)" type="button"
           class="rounded-lg border border-[var(--dh-border)] px-3 py-2 text-xs font-semibold" @click="preview(file)">

@@ -1,3 +1,9 @@
+## [7.0.20] - 2026-12-13
+
+- Reconcile Web master history with granular scopes and current DH component/business workflows. Preserve exact hosted production build, artifact checksum/retry, host lease, production bundle checks and SLO; remove branch deletion from deployment.
+- Restore SRM attachment metadata rendering with current granular permissions and production regression tests; restore bundled compact logo mask and public origin CI tests.
+- Retain current Incoterm and saved quotation rules in place of temporary historical workarounds; archive divergent historical release records and superseded regression snapshots. Coordinated CI, authenticated staging and formal release validation pending.
+
 ## [7.0.19] - 2026-12-13
 
 - Synchronize Pricing 4.0.1 production reconciliation, dedicated Reports credential and exact-image deployment safeguards. CI and authenticated staging remain pending.

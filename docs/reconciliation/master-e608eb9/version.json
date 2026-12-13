@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "ecosystem": "Dhole",
+  "component": "DholeWeb",
+  "version": "3.43.1",
+  "ecosystemVersion": "3.43.1",
+  "releaseId": "DH-20261211-PRICING-AIR-STACKABILITY-3431",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261211-PRICING-AIR-STACKABILITY-3431"
+}

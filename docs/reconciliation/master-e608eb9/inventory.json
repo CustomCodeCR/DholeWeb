@@ -1,0 +1,1409 @@
+{
+  "masterParent": "e608eb9ffb1aeb0e7a916a938c1fb4407d1d5e9c",
+  "candidateParent": "4202f5623ca3ecd027f244175ced38aeb00989cd",
+  "mergeBase": "5b2490f319fa15f4b648ced797bd967687c4a35a",
+  "sharedDivergences": 243,
+  "masterOnly": 24,
+  "decisions": [
+    {
+      "path": "tests/pricingInlandServiceLocations.test.ts",
+      "decision": "historical test archived; candidate later explicit Incoterm and saved quote policy retained"
+    },
+    {
+      "path": "docs/releases/DH-20261109-CRM-DHPAGINATION-050-master.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-ACTIVITY-FULL-DETAIL-068.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-CONTACTS-ROLE-MULTISELECT-079.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261113-CRM-AGENDA-RETURN-132-master-backport.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261113-CRM-COMMERCIAL-LOG-FILTER-132.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261118-MULTIQUO-SINGLE-223.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261119-CRM-FOLLOWUP-EDIT-PROMOTION-286.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261119-CRM-MANUAL-BENEFITS-285.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261119-GCF-CIF-268-MASTER.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261119-OPS-ROLE-NAME-248.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-CRM-INVITEE-SYNC-309.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-INCOTERM-TEMP-UNBLOCK-353.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-COSTS-355.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-COSTS-BUILD-356.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-COUNTRY-OPTIONS-310-master.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-EXPIRED-MASTER-361.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-INLAND-RESTORE-363.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261121-INCOTERMS-MODIFICATIONS-MASTER-378.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-TIERS-381.json",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "tests/pricingCostRecoveryAllIncoterms20261120.test.ts",
+      "decision": "historical test archived; candidate later explicit Incoterm and saved quote policy retained"
+    },
+    {
+      "path": "tests/pricingP7MasterSnapshot382.test.ts",
+      "decision": "historical test archived; candidate later explicit Incoterm and saved quote policy retained"
+    },
+    {
+      "path": "tests/pricingTemporaryIncotermUnblock.test.mjs",
+      "decision": "historical test archived; candidate later explicit Incoterm and saved quote policy retained"
+    },
+    {
+      "path": "tests/srmSupplierAttachmentMetadata.test.mjs",
+      "decision": "master-only restored"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-ACCOUNT-CATEGORY-SCOPE-082.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-ACCOUNT-SEARCH-064.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-AGENDA-CLIENT-EXECUTIVE-065.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-AGENDA-UNIFIED-077.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-GLOBAL-AGENDAS-076.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-HISTORICAL-ACTIVITIES-075.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-LEAD-DUPLICATE-083.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-LEAD-QUO-PARITY-082.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-CRM-QUO-STATUS-061.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261110-SELLER-EXPIRED-081.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-ACTIVITY-COMPLETE-EDIT-088.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-DOCUMENTS-084.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-GEOAPIFY-CSP-108.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-GEOAPIFY-DIRECT-KEY-095.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-GEOAPIFY-VISIT-089.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-PROCEDURE-ATTACHMENTS-085.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-QUOTE-MULTI-CONTACTS-102.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-QUOTE-SEND-VISIBLE-092.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-RESPONSIBLES-SCOPES-086.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-CRM-VISIT-LOCATIONS-096.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-SRM-CREDIT-NUMERIC-104.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-SRM-CREDIT-PERSIST-103.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-SRM-SUPPLIER-CREDIT-SAVE-101.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261111-SRM-SUPPLIER-SAVE-PHONE-096.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-CRM-ACCOUNT-GROUPS-112.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-CRM-DRAFT-DHMODAL-111.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-PRICING-CLIENT-QUO-PICKER-112.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-PRICING-LINKED-QUO-NUMBER-113.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-PRICING-LTL-CURRENCY-VALUE-118.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-PRICING-OUTBOX-CORRELATION-115.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261112-PRICING-RESEND-CHOICE-114.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261113-CRM-COMMERCIAL-LOG-FILTER-133.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261113-CRM-SELLER-ACTIVITY-REPORTS-137.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261114-CRM-CALENDAR-SPANS-142.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261117-MULTIQUO-APPROVAL-PDF-194.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261117-SELLER-CANCEL-ACCEPTED-203.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-CRM-PROSPECT-235.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-DDP-EXPORT-FREIGHT-225.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-INLAND-MULTIPOINT-219.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-PRICING-LEASE-214.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-PRICING-LEASE-220.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-SELLER-ACCEPTED-213.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261118-SRM-ROUTES-225.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-CRM-INVITATIONS-SAVE-290.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-CRM-TIERED-CHECK-293.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-DASHBOARD-GLOBAL-FILTER-291.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-DASHBOARD-PERFORMANCE-292.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-DH-MULTISELECT-OVERLAY-253.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-OPS-SIDEBAR-255.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-PRICING-COUNTRY-LTL-276.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-PRICING-LTL-DDP-FREIGHT-284.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-PRICING-LTL-MANUAL-ENDTOEND-278.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-PRICING-LTL-STEP6-277.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261119-SELLER-DASHBOARD-PARITY-295.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-CRM-INVITEE-VISIBILITY-323.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-CRM-MANUAL-AMOUNT-297.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-CRM-PRICING-PREFERRED-ALIAS-343.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-INCOTERM-QUOTED-FREIGHT-344.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-CLIENT-COUNTRY-298.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-IMPORT-COSTS-345.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-MERCHANT-HAULAGE-346.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261120-PRICING-UNIVERSAL-COUNTRY-365.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-BLOBATAR-ACCESSORIES-388.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-EDIT-TIERS-LAND-385.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-LAST-THREE-FIXES-394.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-P7-EDIT-380.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-P7-SNAPSHOT-TIERS-382.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-TRANCHE-MIAMI-PANAMA-393.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261121-PRICING-VGM-FCL-FINAL-397.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261122-PRICING-OPERATIONS-STEPPER-402.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261123-PRICING-RETURN-MODAL-415.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261124-EXPIRED-APPROVAL-ACCESS.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261124-EXPIRED-APPROVAL-TRANSACTION.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261124-GLOBAL-COMMERCIAL-ACTIONS.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261124-INLAND-PERSISTED-EDIT.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261124-PERSISTED-DETAIL-IDENTITY.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": "docs/releases/DH-20261124-PRICING-LCL-EDIT-NAV.json",
+      "decision": "candidate record retained and master record archived"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "masterSha": "437f35d9e4b70b7dd4c32b4ba3f460c6ddcfc173",
+      "candidateSha": "1bdd980281e01eeffe974ded101cf2d5c6aae1a9",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": ".github/workflows/deploy-production.yml",
+      "masterSha": "4e418864d87aad8e4404365160f8aecd70c6bd4e",
+      "candidateSha": "bb65ba8ca1f3fac15134bb6400616517f1ea62d9",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "masterSha": "2569ef0f1ef37b5ebe63c6086e4551b63b8222cc",
+      "candidateSha": "47b11bb432fb6223a7b296cb37a931d16a9bd8fb",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "Dockerfile",
+      "masterSha": "c1eb13248f81770df59cb99f42a0b40e6b143f8c",
+      "candidateSha": "366f4998af83e1b6f4e9fdeb4ccfeb9223e5515d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingExwFcaVariableCosts.ts",
+      "masterSha": "2d3e247cadf988db870264a424e76bec95c43cb4",
+      "candidateSha": "c0e8347f7d47e9482feda3a5f4e37157fa09e71f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingFclMultiCarrierCosts20261015.ts",
+      "masterSha": "72996d1ce137fbe9fdbfe28b14f10804cea7c0c8",
+      "candidateSha": "2d8096bc636d966bca324955017cf93471c45044",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingFclUnitWeights20261015.ts",
+      "masterSha": "1db637dc747dfd4d58c2023fbd02efeef5eb581e",
+      "candidateSha": "cedd9d7529b517f7d91cf9bded5e73f84b8cd74f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingFtlLandCostsFix.ts",
+      "masterSha": "ce5ef84fb596df0c3a44f83dbab5fae65ca988c1",
+      "candidateSha": "018f9e4bd0cb3013a7323d6771b4d0ff8959e848",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingLtlOptionalEditable.ts",
+      "masterSha": "4aa1cb65e1e7bde1f7eb0b2286f73b87c6ce6b51",
+      "candidateSha": "7044bb9b330f95c452217c1956674ebb5986c739",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingOptionalChargesFinalGuard.ts",
+      "masterSha": "5b0fd84d2e38b980690aebd0ec50ac0fe6a9cced",
+      "candidateSha": "1493f9ddf61a8c105c32fbd0ebec2e8fd48d256e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingRateEditCreateParity.ts",
+      "masterSha": "64e882393fafd6df27e43409697d55e171d41f77",
+      "candidateSha": "0f6fb7abdb7b9944513c072906f464a352c1bf39",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingSellerDelegatedRequests.ts",
+      "masterSha": "62c65a7ff2f1b6ac4978547623bd9c442fd77bc8",
+      "candidateSha": "5e00b8ff4a2cbf1308fef85f8204beeea0f0e923",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingSellerModificationWizard.ts",
+      "masterSha": "3181e1efb7e72112b1cdae4ea858c5258bfbcc3d",
+      "candidateSha": "06902cb4d6bdee2211921a0d418ddda1e34b7eeb",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingSellerMultimodalStep3Fix.ts",
+      "masterSha": "14b4bab11cc18944dfc683fd2e5e22f53d7de8be",
+      "candidateSha": "8ab8568ceba606c3ed49484979c0156bb76b3f20",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingWizardEnhancements.ts",
+      "masterSha": "676eadea3e9017e0291e3288038f5711d9074bd8",
+      "candidateSha": "37ba912f387e63232f955b0393c01e62aaab3052",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingWizardHaulageComparison20261008.ts",
+      "masterSha": "a82f540f1746b312d6ed7737aeca75af564f6c5f",
+      "candidateSha": "3398faec38307b08a6cb1bd761603b526934c578",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingWizardOwnLclLinePersistence.ts",
+      "masterSha": "92e4f070a3d7f2ef821c09d9ac9eb3cf5c11935f",
+      "candidateSha": "9ce19531c347b2462d23279fba8c9e11542e1e3b",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingWizardRuntimeReferenceGuard.ts",
+      "masterSha": "ea2eacd13f4a80b64c9b7f38050efb6f171b525b",
+      "candidateSha": "787e2e4aa4fd0172fe762294e3714090ed94b535",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingWizardStep4NavigationHardFix.ts",
+      "masterSha": "87ef82d543215a0c93cb464b36909f96c36fc5d4",
+      "candidateSha": "a5cf35cae26e4de80721c40541b04615bafadc2e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "nginx.conf",
+      "masterSha": "566f02b20c55ee6ea64748d74d773d297da0242b",
+      "candidateSha": "15d949462649cf9d7081accd16a23428653f0385",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "package-lock.json",
+      "masterSha": "2e635dcbb607ab8cdcb0593a745abf55d3740d53",
+      "candidateSha": "3b26e2063a4bca57cdfdb129cd84e8300a930b37",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "package.json",
+      "masterSha": "4b52fd5a7901660ab3300aaaab37d5de87b2aa8f",
+      "candidateSha": "2cadb2169bebae6117e563006d691e807f5dd22b",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "scripts/diagnose-pricing-bundle.mjs",
+      "masterSha": "7f875de2cb8c8c953ff9c714e03b78b0840dcf2a",
+      "candidateSha": "fc7ecfafbe8d89a314e8b690b9e4beeba9b05182",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/App.vue",
+      "masterSha": "508cfabe02d4ee4ae9ea7775e13f2e87dbb6b7fb",
+      "candidateSha": "87de84499a7dba3b071248fef45655032ed8b34e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/assets/theme.css",
+      "masterSha": "48f4b957461217b4d4631e41f04dd32cc5e36dd4",
+      "candidateSha": "a19c24caee3593f8704c6fe674dd481cb3291c6d",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "src/core/api/fetchBlobClient.ts",
+      "masterSha": "88dbe7926c407fb22130dbd16c427fb700f3e497",
+      "candidateSha": "cb57b26b12be2851a4667ad2a69893c2c2d01500",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/api/fetchConfig.ts",
+      "masterSha": "e04b99daf0a24a619493c62efec5c465100eae32",
+      "candidateSha": "05fb370319d9d8c50794689b76e07606c7d373c9",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/auth/scopes.ts",
+      "masterSha": "e600050b7808d079a845324dd69df92d894841ad",
+      "candidateSha": "2a710e0abe98d48ecd7e1e0aff68d63e5edbf247",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/composables/useSidebarItems.ts",
+      "masterSha": "f5da5402ef75aab4461354a256c61423f5d0c3b4",
+      "candidateSha": "9908ad0f2834378f57576d54eb8813168fd13ad7",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/i18n/en.json",
+      "masterSha": "8797d5c34207686ab603b69bc4e486bf9a8a9b52",
+      "candidateSha": "846f855dc4d2d02e4c4a86e3331241dca8ea246a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/i18n/es.json",
+      "masterSha": "abf5b64456f4ca0aa9d8c0d16075e7d30e8c0b5a",
+      "candidateSha": "94bdb170e0f179db4010d9e61fcb27df1001967f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/interfaces/pricing.ts",
+      "masterSha": "ec93d57d57f408b2a940f0ddc34391917d666651",
+      "candidateSha": "f4fc09a6081bec255574f14844d59274e2392e87",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/realtime/notificationRealtime.ts",
+      "masterSha": "dd685617cb20124b6bb9c71e785943a69f0546a1",
+      "candidateSha": "37f47762a155b8bfd09b1f4870fb0b8631491f9c",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/router/index.ts",
+      "masterSha": "b72508a4c0539b4a15d5d6519c85840e9670ec30",
+      "candidateSha": "f642e1e84c783423056d80cebb4901555aba9ec7",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/authService.ts",
+      "masterSha": "e3b8171d5b14a82f59c7432e3034ba31bf8eeec3",
+      "candidateSha": "1d35d4544a44618870825c2ac26df2f7007cc977",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/catalogItemsService.ts",
+      "masterSha": "a642302a6c9e3977180a4575b2915ecb59b6df5f",
+      "candidateSha": "a0beb2e58d7b978dc30e8c60a9539abfc02ce289",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/globalSearchService.ts",
+      "masterSha": "06d18948e638fa96a72b792ebde1c1766f834988",
+      "candidateSha": "b52875644a6f780270bab3874c1c53bc612157d4",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/monitoringService.ts",
+      "masterSha": "c2ca60c62b58a8974d64086285d2f28ac23bee67",
+      "candidateSha": "349450cc26569001481f98943b3e3f2f227d3909",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/ownLclConsolidationService.ts",
+      "masterSha": "561835187ca40a97438b302721db9bff96eec860",
+      "candidateSha": "560aa4ffa293fc3c43478272ea2333c2c0753568",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/pricingService.ts",
+      "masterSha": "b589274ce4c23615cada3eda4c0301c52a58d99f",
+      "candidateSha": "926bdcc887224f334f3c55e71ad922f064cc815c",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/storageService.ts",
+      "masterSha": "d63da850a0cce8bcfc104ed6fc926448053750d0",
+      "candidateSha": "1260637b8dfd908332a8357f7725afdc1a5c4d42",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/stores/authStore.ts",
+      "masterSha": "458b24821adde9684c033a93028c52d6df5ece3e",
+      "candidateSha": "4460d926d2950afc4ba94935559c89e019ad4c31",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/stores/workspaceTabPolicy.ts",
+      "masterSha": "e64dd07aff41a746e9941281d921bef693db463a",
+      "candidateSha": "276acd035c142dbcb3fa229b5eec206a6abe1504",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/catalogs/components/CatalogItemFormDrawer.vue",
+      "masterSha": "56502bf2641f6be864998e4ce74040ee6881f077",
+      "candidateSha": "559039039ebdd950b01d186099f983e16936d2ce",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/crm/components/CrmAccountEditor.vue",
+      "masterSha": "d322d3b2d08455de4ccfb1aaf757a037ea2a7139",
+      "candidateSha": "b935487ea624924b597670130214f0b3e436cc18",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/crm/components/CrmAccountHub.vue",
+      "masterSha": "645bbf08343f4554a0bbb000c7715f51fae82f44",
+      "candidateSha": "85dfe7f94951f38e2b0765d7ba4776f8f4e5a61a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/crm/services/crmApi.ts",
+      "masterSha": "cc30781ca2374741aaaf1ab02c1bdbd9ff0e6f02",
+      "candidateSha": "87862bf04e409906c3dc5ca7bf53deced70a5455",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/crm/views/CrmContactDetailView.vue",
+      "masterSha": "78cd0caa062a5eae5d517918259ab836e98acbec",
+      "candidateSha": "20c38572847458d1b13242df07382745d86e4fa1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/crm/views/CrmRecordDetailView.vue",
+      "masterSha": "006f72d7afd056129634008da897baa21206133a",
+      "candidateSha": "a563f65dcce74f7229c044e9dbd81229f04c92f1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/crm/views/CrmWorkspaceView.vue",
+      "masterSha": "521d5e6733b9c09ad8611a758cdfcba5e5b34304",
+      "candidateSha": "d3ffdef531b8d4808a0181ebd091565743c52b59",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/dashboard/components/PricingRoleDashboard.vue",
+      "masterSha": "b90da785c8f2b4d5c626ffb52dd6717096a583a2",
+      "candidateSha": "1e73b1b7a2facf5319a4e3a9e00d6bf1e57399b9",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/dashboard/components/SellerRateDecisionModal.vue",
+      "masterSha": "0fda01eb46c2285a155910ce5a6373f7d0e13abc",
+      "candidateSha": "7f2e9a7bcf6a07f3adf0fc87a35c030039acf5a9",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/dashboard/components/SellerRoleDashboard.vue",
+      "masterSha": "376c7e4ab4ecaba0781fde28759214a6d5b219cc",
+      "candidateSha": "8db4e156888baa8b4c8e5a1b09b03abd68db61e8",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/dashboard/views/DashboardView.vue",
+      "masterSha": "47c56a5d86577f0f0cf8dce25e25237cd3224567",
+      "candidateSha": "e85fed0148c0cc90025f9eeb30552c67953f9ea1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/integrations/views/ThirdPartyApisView.vue",
+      "masterSha": "4142268e8058321ed31a310b1490fda6b3b634cf",
+      "candidateSha": "bd5a33ce376ea3e8e137bbef573d398182d180a0",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/monitoring/views/ServicesMonitoringView.vue",
+      "masterSha": "e004a5e6296a0e7ce6061ede05aa28a8c83f28f0",
+      "candidateSha": "be41bda86abe207a7992d17c92f2e34d087b184a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingAlternativeWizardCrystal.vue",
+      "masterSha": "273e574182f5ad19c05f85544d4342dc187af54f",
+      "candidateSha": "d2dcd4adc323f8fa8cd469658a7735ce80c49970",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingCostFormDrawer.vue",
+      "masterSha": "857243a9b621463e6611c2bd7f0cf9b12f51aaed",
+      "candidateSha": "b242ff58cffc37680e5e923fea7137341647c25a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingInlandServiceLocation.vue",
+      "masterSha": "aa8ee0ba4fa0ec687f9de9bda9b3e83094ef0460",
+      "candidateSha": "552c4b9ce720026c575b3894a46cefd0302259c7",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingLinkedSellerRequest.vue",
+      "masterSha": "53a73d733b40d6022ee11b2b1cf8dc642b8a82e7",
+      "candidateSha": "728750580da9cd146ea8b37890872af6542f45cf",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingMarketBenchmarkPanel.vue",
+      "masterSha": "871b99fdc6fb96910d71b645d4931658b1f0d7d5",
+      "candidateSha": "de368806d7680e0503456be1c475e4632a9d3ab5",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingRateDetailDrawer.vue",
+      "masterSha": "7c2b5a7b888b5c4dc0cc7ff0e34695f578442ec0",
+      "candidateSha": "432c96c0bd846e395704311137d976150d6a350b",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingRateExistingWizardStable.vue",
+      "masterSha": "5d5f3abf7ac75c6c56da47ff43319f58f2013b6c",
+      "candidateSha": "5d4ead9b287d769736ff1f0bf002258b0345e365",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingRateHistory.vue",
+      "masterSha": "dc91e93d56615dc820abb4a98c68b2bd6f2f4649",
+      "candidateSha": "62e0ab0e971f0fcd734a4cd98bf9798fdbbbd58f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingRateRequestsPanel.vue",
+      "masterSha": "3d0bef0c105f6e47ecf8ce3e77d7f3fe54d92116",
+      "candidateSha": "78de2fa44dcf3e2bfa5a8b5f5ca23c373638ddf2",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingSellerHandoffPreview.vue",
+      "masterSha": "ca14cf2db9a561a7c703a1b66b6fbf1b33f26f0d",
+      "candidateSha": "fea8881ba6937ad855eecaf4d88e2136f19ba8a6",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/composables/usePricingCatalogs.ts",
+      "masterSha": "914cef10589c24d539b7ae219f4f3721111ccde9",
+      "candidateSha": "7d9d00c278adc0a2b4aba34bbd79bafa95afcc0f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/views/PricingOwnLclView.vue",
+      "masterSha": "2f666504971aabab6db887804af0918339918256",
+      "candidateSha": "56acdd4fc67e48dfb1c888b263acb57355bd1b93",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/views/PricingRateRequestResumeView.vue",
+      "masterSha": "e89bc97e28dbad39a7f99f686224fb24f8f15984",
+      "candidateSha": "f9d73ab8eb5be1dcd9b5796c8295a0580b3933f1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/views/PricingRatesView.vue",
+      "masterSha": "4d8427b10a68a90b5d4ab3f290befdfa259f5a53",
+      "candidateSha": "0a5e97d6a5b0ffa08f104bfb031d6162a91648ba",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/views/PricingSellerRateDetailView.vue",
+      "masterSha": "83e5ed279711ed7ddb4149bd094c5506cb044228",
+      "candidateSha": "1fa61b01e079ac7719352cf3c50956a566e25d4a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/views/PricingSellerRateRequestView.vue",
+      "masterSha": "e7ceebf077a6fea703c01ef6e84a72c55c05b1b0",
+      "candidateSha": "e2cc1128fd2ef252dd4d5ac25e577183a68d4fc9",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/settings/views/SettingsView.vue",
+      "masterSha": "808b0b0c66490f6e780cf8c6f9536ae0402bebc2",
+      "candidateSha": "39cde9caf1f2434727b52757617abe33fcf51434",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/srm/services/srmApi.ts",
+      "masterSha": "20d61c3cef04264b2d05a9290cd2cefe2076a04b",
+      "candidateSha": "65ab7a2282ab21b54b8276b1311f7ef4f641934b",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/srm/views/SrmWorkspaceView.vue",
+      "masterSha": "ce8e7da022bcb031c1d57c5f791b23c07d2d8e22",
+      "candidateSha": "f04bb5547a1af4456f2ec41c2f5a7fc4f3a55129",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/users/components/UserDetailDrawer.vue",
+      "masterSha": "928604c85921c807a84c235227a34c4b689724f1",
+      "candidateSha": "62d5b9abbb5c7fb7b4b4ac3006c1763e4b086af1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/users/components/UserFormDrawer.vue",
+      "masterSha": "6e78d447712eca6231b09ca25655073de3ae6666",
+      "candidateSha": "56fe39d7dd70e82f51309d7996f6158eb2d87268",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/shared/components/atoms/DhMultiSelect.vue",
+      "masterSha": "6891d6f6dc59f7ce9f8c506aa248a6493a27016b",
+      "candidateSha": "320e2c8f0cccf4cf2c0ff195653e4dab597b1750",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/shared/components/layouts/AuthLayout.vue",
+      "masterSha": "a4e438683e03dcc9504ce04021c3eb4bd6233f49",
+      "candidateSha": "c85348360ae14bdd946ee14a64d984fb79d12c49",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/shared/components/layouts/MainLayout.vue",
+      "masterSha": "fd9a792223c240bbb841b699174587f7e0c664d8",
+      "candidateSha": "473dc5093900704e57eef10be66b4e00f5c6d917",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/shared/components/organisms/DhDrawer.vue",
+      "masterSha": "9af141393454ba7a853167d0aeba106a7b086507",
+      "candidateSha": "a9a9c0db71ddce2b22766374a13d27d6a1efd771",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/shared/components/organisms/DhSidebar.vue",
+      "masterSha": "b8ef1d9bd021087d0766327c301d41731ee87f1d",
+      "candidateSha": "2dbf93d0160cb5e882cd57f46fdb9a06cf13bba1",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "src/shared/components/organisms/DhTopbar.vue",
+      "masterSha": "24111c5e25cdb9ba352e4a87e2581e0983ae0ac4",
+      "candidateSha": "a501f6963d5416e8a5c023f94453063027026c4c",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmFrontend.test.ts",
+      "masterSha": "f33837d02a4f537d2f02c9c50b5cb66bb9ff12ac",
+      "candidateSha": "be8e15678bf06705097714761beec1c1cd9194be",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/emailInboxMobileI18n.test.mjs",
+      "masterSha": "75f3e91370e22c844174ee52254a0e423990de6f",
+      "candidateSha": "84837cd4c497344882968177fa1d1da09c54737c",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingCostConditions.test.ts",
+      "masterSha": "5ab4e745249ff7c9ddb854de09ab3873ccd363f9",
+      "candidateSha": "b0e744c638732be2f3291a3ea0daf54418e4646d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingExwFcaVariableCosts.test.ts",
+      "masterSha": "b5e537bada97bf7d38c1c6df410a07e34325ac35",
+      "candidateSha": "c43aa6e43b3d9ab77c2a9ebcfd7a91117fe0d0f8",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingLclColoaderAgentCosts.test.ts",
+      "masterSha": "926e8f8ce0be8d670de94b9c5afea117013adfd9",
+      "candidateSha": "487bedd2800106c06b57aa255a2652c764307868",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingMultiCarrierOptions.test.ts",
+      "masterSha": "2da00bb88830b290040f2846746cbe9747b339a8",
+      "candidateSha": "f282cff1ca9fe6ec0b60daef8a94b53a41619063",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingRateUpdateDetails.test.ts",
+      "masterSha": "0ce8944cfcb10d41d32d6bd1ac8079ddbec9612c",
+      "candidateSha": "e8f45433f1772b0e76df7c4a08f3c4a05cf68c7e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingSellerModificationFlowGuard.test.ts",
+      "masterSha": "60e4de8e813bfb340e51934f88653b15409324f3",
+      "candidateSha": "68462ac443e89a8d022094852289977fa114a4cb",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingSellerModificationSummary.test.ts",
+      "masterSha": "252e0371541e3fe396d864af8619b6beb675d8a9",
+      "candidateSha": "6f3b3d5092f42a18b57d011667879c7e440c56d4",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/srmNavigation.test.ts",
+      "masterSha": "068537101172ba891045204351b63707df7bcbb0",
+      "candidateSha": "981eeb41784d5510bf2e93fcc190b185e12a924d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/versioning.test.mjs",
+      "masterSha": "fa01c2d32165de2408d5cfa0f66aeacd842eee77",
+      "candidateSha": "774efc58d80dcfa38b13a8237412ac25757cc2f0",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "version.json",
+      "masterSha": "002c6917fe391441a5e34ad9e760e0bf305e59b0",
+      "candidateSha": "670b0f630a43de29cd864decfbc61f3cec2ff722",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "build/pricingPanamaFclOverweight.ts",
+      "masterSha": "f57ec2cfa7f97ca42e6d4f7c88be4e72fd1c5e87",
+      "candidateSha": "1d6143917d22bdcf54f7b31992e9cea314c68134",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "build/pricingWizardBundleOnlyFinal.ts",
+      "masterSha": "0d1ffb3e58d0640cf81887bb84352cff4b34efda",
+      "candidateSha": "e59fd300753c090eb2542e340f140f5f969cc4db",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "scripts/verify_system_version.py",
+      "masterSha": "d77051b1a4421d9753d9394ede75ccd898820fa7",
+      "candidateSha": "79b2e2ca953802ab4d3b84aded13ad8a1756d164",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/composables/useUserProfileSync.ts",
+      "masterSha": "77f4315d6a8ea25b396f31c989f0019dccbe81e3",
+      "candidateSha": "d04c1c205cd94b20134ab15187c8ccb437fd50c1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/realtime/realtimeManager.ts",
+      "masterSha": "dd5c7e6fb30d03016d22fdf8287d6b104cba0696",
+      "candidateSha": "b9ffa3aee6f4dbc4eb03e82861d5c2a350c34033",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/realtime/universalRealtime.ts",
+      "masterSha": "99de9e5e17575d27d63d1ce065894e150943248a",
+      "candidateSha": "60136632bd66d79dcee98396e19d191b80e3a6e1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/services/userProfileService.ts",
+      "masterSha": "9805edfa9095fff501a2cf2128615ae9215a872f",
+      "candidateSha": "f21969e0536c543aaa75dc0d2617edca3bb5884b",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/core/stores/versionUpdateNotificationStore.ts",
+      "masterSha": "c4872cb84afd66eb49af26577421c9048578cfb1",
+      "candidateSha": "6e45d8b29427c29937a8504c7cb10f079708d5c9",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/ai/views/QueueControlCenterView.vue",
+      "masterSha": "1ddcb5bedeab3ce17e87816738a4b902c99094bf",
+      "candidateSha": "ae1e578c286b1484a4b97cbfcf56036344b4e8ab",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/dashboard/components/OperationsRoleDashboard.vue",
+      "masterSha": "32a51aba37b157efa5fbb2639890e9014f71d453",
+      "candidateSha": "a0427f9a76f48123a4f60c21a4da1016b6e964c1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/integrations/views/WebhooksView.vue",
+      "masterSha": "1f2fb82d26b5998186ac7d2b15966afef2fe28b9",
+      "candidateSha": "14dec5d7a2a5d2b90c465fc9fa81893f04ea1849",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue",
+      "masterSha": "29f113450e58687aa802d32040f89cb569528456",
+      "candidateSha": "3fd581e4abf9a5c17e3dee06d023d7c179465f98",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/components/OperationsApertureValidationPanel.vue",
+      "masterSha": "1d0d8ad3a15d41d10638ba83ab310c85ab53395d",
+      "candidateSha": "c02fb27c42ddc12dd57afd5b7ee85248ca69f223",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/components/OperationsAuditTimeline.vue",
+      "masterSha": "c5ecc39500679ac9dcaacb8b9f49c01394a2fadf",
+      "candidateSha": "4eb009a9dc875b42d23b7e0613d8efc171cde0b3",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/components/OperationsManualCreateModal.vue",
+      "masterSha": "7b2317193b4e944f1cd1186bb9dbd79c630e1a9d",
+      "candidateSha": "b5f09e51df5cc5affea1bd202f50b9019276a517",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/composables/useOperationsCaseRealtime.ts",
+      "masterSha": "43728c2c61347385f5564e34e24ea8d76f6f64d1",
+      "candidateSha": "52673e7614dbe122443a56756d4402852568ef0b",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/i18n.ts",
+      "masterSha": "5086ea95bd1646394cb2632328dc56456410c2d4",
+      "candidateSha": "4cf6be474b51d615d6b784779e66899bceb3aae2",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/services/operationsApi.ts",
+      "masterSha": "b638a460ae5386d67be010137d1496d397d29176",
+      "candidateSha": "c3fa626cce1f2da22117e11d212a41fe5782876e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/utils/caseOverview.ts",
+      "masterSha": "9f7163d8e067fa9676ea663d3481f5b4e97a3663",
+      "candidateSha": "498878f71687198d5f4fc1bc1e4f0b16626196ff",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/utils/operationsAudit.ts",
+      "masterSha": "e9a01d654568769e44e2a178723be21bbc3f8887",
+      "candidateSha": "b9af20dfc7042a6c427a6f525afd684274fd9e8f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/views/OperationsAperturesView.vue",
+      "masterSha": "505107928991bd06e71913b6f2358d24e8bbebfb",
+      "candidateSha": "bfdcc5c569c1e4481f8a1a7a26301d7ec2cc6d96",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/views/OperationsCaseDetailView.vue",
+      "masterSha": "3f8091bd7f4808109ffd6a97f7599c25cf2c4824",
+      "candidateSha": "e97142eda01c866383d8f1e408bc3f35c33d1fa2",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/views/OperationsCasesView.vue",
+      "masterSha": "8265f94eeb25e063c5315b013bf2a1f0fd0061bd",
+      "candidateSha": "2de3a545ca6caae788270d57b100df1bcbc2f2da",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/views/OperationsManualCreateView.vue",
+      "masterSha": "1687eac3ad5f658727fd644a199f3e25db31cb05",
+      "candidateSha": "40383d073f9b2d66811e3573d1b9a6b3acf45d13",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/operations/views/OperationsTeamsView.vue",
+      "masterSha": "9d994fe2e13a3af83dd628b8f0d7bfc8b4586205",
+      "candidateSha": "c1124a85043cfb399e0d73e25b976603665e40e0",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/components/PricingCrmClientSelect.vue",
+      "masterSha": "bae5fb5b2fcd3c16225caa65a0110c1f2873deb2",
+      "candidateSha": "aae63dd11b36db09e37c0cbc5705eb14df955041",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/utils/ltlPanamaOwnCosts.ts",
+      "masterSha": "d04dcfa4d43fe312429ec6c13cc2c6435b03a6a1",
+      "candidateSha": "ad1ab56b371d345c7452f24699f35cd0833d4d3c",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/pricing/utils/pricingScreenSevenCostRecovery.ts",
+      "masterSha": "da02346de5b63f66545f18ed5f8da54d7c7e22d1",
+      "candidateSha": "6a7b01fd1674aa546c3cd39800416d4bae6fb2df",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/settings/views/VersionUpdateNotificationSettingsView.vue",
+      "masterSha": "1df0b010ac74481725f9ceb56275d8086aa46039",
+      "candidateSha": "14054ff32d40b3afa2ed7623d957a9d086c4939d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/srm/components/SrmSupplierFilesPanel.vue",
+      "masterSha": "7e10b439c8093295b546548e9246b77aea138b65",
+      "candidateSha": "ae3649753d308c1d284123f41200e0c54576618b",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "src/modules/srm/components/SrmSupplierFollowupsPanel.vue",
+      "masterSha": "4b042ac9f38e77a67dd7707192bf719a6ae5c30f",
+      "candidateSha": "8ed9e40a892ed844ecac9397a9ffb3273f96c0d3",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "src/modules/srm/components/SrmSupplierRoutesPanel.vue",
+      "masterSha": "e6dc531f584614662ac84d794205fdab627b9e9e",
+      "candidateSha": "a7849babcd24005900f9371c84ddb749cc92ee1f",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmAccountCategoryScope.test.mjs",
+      "masterSha": "6003cd4291c77f31e0baf8a0fd92df05fb87182c",
+      "candidateSha": "a68b5bb058bef1f19f98eb8acfb236875d4a6821",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmGlobalAgendaScopes.test.mjs",
+      "masterSha": "9dcd8b13393eddf69f5c69c1b316b656ab9b0435",
+      "candidateSha": "d66f8fa0c38f714dc3c8933230682cf7ddb09d67",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmHistoricalActivity.test.mjs",
+      "masterSha": "2222bd309e4723bceb4bc679f77eebc55ab39994",
+      "candidateSha": "e82ea925b3c4fbee9b23fb58bc826528c20e829a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmProspectSellerAssignment.test.mjs",
+      "masterSha": "fa339fec082dc6092cbe4870bc02c1ef1c9dccbc",
+      "candidateSha": "9fe584312de287b0f15cf6815602fc22ec02c6cd",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmRecordFollowups.test.mjs",
+      "masterSha": "3e59bc8a5dbb4d0b2670bd72998613c58a93f3b3",
+      "candidateSha": "05424bc3669b25b88936edf570adb303026297a4",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/crmSellerOnlyCommitments.test.mjs",
+      "masterSha": "c6c7d446a40e4bf69ae358cfc505fd15d45e6fe9",
+      "candidateSha": "1de41684f41708f3fb64fdae46a11127dbe6a6cc",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/dhAvatarBlobatar.test.mjs",
+      "masterSha": "5d72e51ee3113cc2dacdd8444424310e2be10132",
+      "candidateSha": "b233ffa39811d3788abc4e96a2e95b02f2d66570",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/dhMultiSelectOverlay.test.mjs",
+      "masterSha": "834b44968e67abdf7adfbb08d3aaf69048229214",
+      "candidateSha": "4a15164d10d5f45fd599823525caf090e1313911",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/emailSignatures.test.mjs",
+      "masterSha": "00847794aa8cfe412cad1ff199c26dfbaac90f21",
+      "candidateSha": "4531e99083bc88c466a6d0591201d2a6b44a3e0e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/erpBranding.test.mjs",
+      "masterSha": "dcebbd716612d7262b90467597fc1efcb6ebf19b",
+      "candidateSha": "c1fe62313a1807cb989be42a112af01bc80213eb",
+      "decision": "explicit reconciliation or synchronized version"
+    },
+    {
+      "path": "tests/ltlPanamaOwnCosts.test.ts",
+      "masterSha": "99530010a345927d30d0ca766ce0bedd81e1fd88",
+      "candidateSha": "838d617c1420dc6ae2cf78ba80b40986635c76aa",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsAperturesTramites.test.mjs",
+      "masterSha": "74d37d5a329beeec04177de5d29aca24e6fd27c5",
+      "candidateSha": "14ba82c0df1f840ac08be7551441dc47c8a6594d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsAuditTimeline.test.mjs",
+      "masterSha": "c35b02306fdded4a498767a1677f4f6aee918686",
+      "candidateSha": "ca9ab4d6d25186ff5539fd5a6739dad252be698d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsCaseOverview414.test.mjs",
+      "masterSha": "65a9c69ef3d32828cfabf228e0ef07727ffb2c84",
+      "candidateSha": "38232d180e78023100eb0cc357b56075de7a5b51",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsCaseWorkspace.test.mjs",
+      "masterSha": "17f7f9f938b6b8a15ad659c6f1f14705b4485ec3",
+      "candidateSha": "465919c3a85c2b623768841bf294ad1c531cc90d",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsCatalogI18nUi.test.mjs",
+      "masterSha": "f2123590c007865dcc2762316cae0b815f7fe5ab",
+      "candidateSha": "a486f19bf26df99cc1f21fcb78847c537009dec5",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsDashboardRoleTeam.test.mjs",
+      "masterSha": "304a4c8737eac3327f9463c76646f09aee88cbe2",
+      "candidateSha": "bf08c71145c4e35c63ae6cb354f92a9d5ad36698",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsDualValidationUi.test.mjs",
+      "masterSha": "f3d2524b72c153b555476d7ad523a95dc0810197",
+      "candidateSha": "5a69552fb7163edcffc4b011de9fdd2421ff0ea1",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsManualOpening.test.mjs",
+      "masterSha": "60555e8d9ddd5b0acec1885bacd430876e378577",
+      "candidateSha": "9867ffe618c77075309c2dfd271c6a711442c113",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsNoServices404.test.mjs",
+      "masterSha": "96d19fff44964ac25dd7a8abc00ef047d335369e",
+      "candidateSha": "71de33af325b7ee86e7f9808a80b493935af59c5",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsOpeningAssignment408.test.mjs",
+      "masterSha": "c8b937053920167d4bb3b86cf63ec20f38dc6a9e",
+      "candidateSha": "edd049ca937cabd7abfacfcc9db8303dac4ba67b",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsOpeningPolish406.test.mjs",
+      "masterSha": "3b5308b5fd53147fc59c461773c76b6d97637a0a",
+      "candidateSha": "875dfb8bfa512518698404ca03e503d35c93417e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsOpeningPricingParity401.test.mjs",
+      "masterSha": "79ec8d0bbe999d371f8599080d900022f14b5659",
+      "candidateSha": "39ee35ac683fe05091ba4abcdbaa007329f3b3c8",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsOpeningUx403.test.mjs",
+      "masterSha": "a1a796c0ecaa5851a5e52ac27fd6b0bb65e4ee3f",
+      "candidateSha": "21781c7fe8384e82af222552e4aa1a958168448a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsOpeningUx405.test.mjs",
+      "masterSha": "a0d6c2936da0a38b9f00b9dc5816c2581b309c46",
+      "candidateSha": "d850ee1a0a2da8c266119921dfadb4aa15bbd183",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/operationsPricingWizardReuse.test.mjs",
+      "masterSha": "1c38027ca9123d6db4339efe1d7d110ea84e2e41",
+      "candidateSha": "1a7aff41d2cfdc6800509a949047c64b34614664",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingCifNoOceanFreightWizard.test.mjs",
+      "masterSha": "b1b2cd7be7284f268e1d9a5c39aa3cdcec6621e7",
+      "candidateSha": "c4180fd51a46704f3aeb9920a551077dbc2bd62e",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingCrmRequestCommercialOwner.test.mjs",
+      "masterSha": "a73f547407ce7d59ea6bff6447ee4529bd4e7353",
+      "candidateSha": "d1b5ba3d5d0b4a747d04bd9148f9030e37fb4cfa",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingExpiredRateApproval.test.mjs",
+      "masterSha": "ca9f065f341cde7910f666744a3bc4f154dc46b9",
+      "candidateSha": "a52101c3b20c994c0960f0b7ac81d4077ce45f94",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingImportContextCosts.test.ts",
+      "masterSha": "b836ff200e3cf834936488d7a7d5827acfd0cb86",
+      "candidateSha": "52fb6803464b9804fe67896d0c41678d2a54c604",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingLinkedSellerRequestHistory.test.mjs",
+      "masterSha": "673f4a85b5e0114b917b0dc7b292796227c3207e",
+      "candidateSha": "18a211ae56117ed10b3ec7ef9092bcd39a9fec25",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingOwnLclExwPickupPersistence.test.mjs",
+      "masterSha": "4d6831e0cf6125abaf84a56fdd35818906ddc469",
+      "candidateSha": "b6dfbf03f293980334bba1dc249f360b6042d58a",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingPanamaMultimodalOverweight.test.ts",
+      "masterSha": "7cb008466cf12d56eddc07d6edbdf478e8ec8c2b",
+      "candidateSha": "a4e4b68b8e2efddcde0e58e67553a4866f13f48c",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingSellerRevisionStatus.test.mjs",
+      "masterSha": "0ca6810b2d5204981d08b53dd687692bd5db91b1",
+      "candidateSha": "9f11cda87d3631891e5e559dc22ee2cc6a8e00a5",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingTariffApplyCrmClient.test.mjs",
+      "masterSha": "65df1d41eb829009cb8c4fb3b5111628fea8eaaf",
+      "candidateSha": "f323439cc9922a45cbb30a75c1664214d8e7adbe",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/pricingWizardBundleOnly386.test.ts",
+      "masterSha": "9a5944bd7b3e9a957d9426f791b98348cd71abd3",
+      "candidateSha": "d399cb0825fce127f342b418d317637d6bc868f7",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/srmHacienda.test.ts",
+      "masterSha": "efcb388457590d1e76969beef8cee9c4b3ce92ce",
+      "candidateSha": "787e3275c543443c0236dd4a4957a05907ae4757",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/srmSupplierRoutes.test.mjs",
+      "masterSha": "f54b041543d8d33ef53619405ee6a244d7c6229f",
+      "candidateSha": "dcd9e006f84de8ca1ef7d193666a567f18c313ea",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    },
+    {
+      "path": "tests/webhooksConsole.test.mjs",
+      "masterSha": "fe176daebe42a466d05df195b878489158671fdf",
+      "candidateSha": "d565791707ae1e3fadc645f39b04569b079b56b8",
+      "decision": "retain current candidate implementation; master history preserved, full regression validation pending"
+    }
+  ]
+}
