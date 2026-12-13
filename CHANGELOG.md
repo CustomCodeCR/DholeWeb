@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 66)
+
+- Register and gate 19 Operations transit, itinerary, consolidation and workflow scopes in the existing service clients. Preserve DH components; individual controls and end-to-end realtime validation pending.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 65)
 
 - Register and gate 19 CRM followup, reminder and outbox endpoint scopes in crmApi; preserve DH components and existing realtime contracts. Individual action visibility and direct callers require separate validation.

@@ -448,6 +448,20 @@ export interface OpeningCompleteness {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]> = [
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/transit\/tracking\/?$/, OPERATIONS_SCOPES.granular.transitViewTracking],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/tracking\/?$/, OPERATIONS_SCOPES.granular.transitCreateObservation],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/origin-review\/?$/, OPERATIONS_SCOPES.granular.transitReviewOrigin],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/arrival\/?$/, OPERATIONS_SCOPES.granular.transitConfirmArrival],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/handoff\/?$/, OPERATIONS_SCOPES.granular.transitHandoff],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/?$/, OPERATIONS_SCOPES.granular.itineraryView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/draft\/?$/, OPERATIONS_SCOPES.granular.itinerarySaveDraft],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/estimates\/?$/, OPERATIONS_SCOPES.granular.itineraryEditEstimates],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/origin\/transfers\/?$/, OPERATIONS_SCOPES.granular.originTransfer],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/workflow\/prepare\/?$/, OPERATIONS_SCOPES.granular.workflowPrepare],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/actuals\/?$/, OPERATIONS_SCOPES.granular.itineraryConfirmActuals],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/destination\/draft\/?$/, OPERATIONS_SCOPES.granular.itinerarySaveDestinationDraft],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/destination\/complete\/?$/, OPERATIONS_SCOPES.granular.itineraryCompleteDestination],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/workflow\/documentation\/complete\/?$/, OPERATIONS_SCOPES.granular.workflowCompleteDocumentation],
   ['GET', /^\/api\/operations\/apertures\/create-context\/?$/, OPERATIONS_SCOPES.granular.aperturesViewCreateContext],
   ['GET', /^\/api\/operations\/cases\/[^/]+\/operations-contacts\/?$/, OPERATIONS_SCOPES.granular.casesViewContacts],
   ['GET', /^\/api\/operations\/cases\/[^/]+\/?$/, OPERATIONS_SCOPES.granular.casesViewDetail],
