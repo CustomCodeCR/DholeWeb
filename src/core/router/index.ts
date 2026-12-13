@@ -761,13 +761,13 @@ export const router = createRouter({
           path: 'agents',
           redirect: () => {
             const auth = useAuthStore()
-            if (auth.hasScope('agent.providers.view')) return '/agents/profiles'
+            if (auth.hasScope('dhole.agent.extraction-profiles.view')) return '/agents/profiles'
             if ([VIEW_SCOPES.agentProviders, VIEW_SCOPES.agentDefinitions, VIEW_SCOPES.agentCredentials, VIEW_SCOPES.agentBrowserProfiles, VIEW_SCOPES.agentSchedules].some(scope => auth.hasScope(scope))) return '/agents/advanced'
             return '/agents/executions'
           },
           meta: {
             requiredAnyScopes: [
-              'agent.providers.view',
+              'dhole.agent.extraction-profiles.view',
               VIEW_SCOPES.agentProviders,
               VIEW_SCOPES.agentDefinitions,
               VIEW_SCOPES.agentCredentials,
@@ -784,7 +784,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentProfiles',
             closable: true,
-            requiredScope: 'agent.providers.view',
+            requiredScope: 'dhole.agent.extraction-profiles.view',
           },
         },
         {
@@ -794,7 +794,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileNew',
             closable: true,
-            requiredScope: 'agent.providers.manage',
+            requiredScope: 'dhole.agent.extraction-profiles.create',
           },
         },
         {
@@ -804,7 +804,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileDetail',
             closable: true,
-            requiredScope: 'agent.providers.view',
+            requiredScope: 'dhole.agent.extraction-profiles.view-detail',
           },
         },
         {
@@ -814,7 +814,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileEdit',
             closable: true,
-            requiredScope: 'agent.providers.manage',
+            requiredAllScopes: ['dhole.agent.extraction-profiles.view-detail', 'dhole.agent.extraction-profiles.edit'],
           },
         },
         {
@@ -910,13 +910,13 @@ export const router = createRouter({
           path: 'agents',
           redirect: () => {
             const auth = useAuthStore()
-            if (auth.hasScope('agent.providers.view')) return '/agents/profiles'
+            if (auth.hasScope('dhole.agent.extraction-profiles.view')) return '/agents/profiles'
             if ([VIEW_SCOPES.agentProviders, VIEW_SCOPES.agentDefinitions, VIEW_SCOPES.agentCredentials, VIEW_SCOPES.agentBrowserProfiles, VIEW_SCOPES.agentSchedules].some(scope => auth.hasScope(scope))) return '/agents/advanced'
             return '/agents/executions'
           },
           meta: {
             requiredAnyScopes: [
-              'agent.providers.view',
+              'dhole.agent.extraction-profiles.view',
               VIEW_SCOPES.agentProviders,
               VIEW_SCOPES.agentDefinitions,
               VIEW_SCOPES.agentCredentials,
@@ -933,7 +933,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentProfiles',
             closable: true,
-            requiredScope: 'agent.providers.view',
+            requiredScope: 'dhole.agent.extraction-profiles.view',
           },
         },
         {
@@ -943,7 +943,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileNew',
             closable: true,
-            requiredScope: 'agent.providers.manage',
+            requiredScope: 'dhole.agent.extraction-profiles.create',
           },
         },
         {
@@ -953,7 +953,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileDetail',
             closable: true,
-            requiredScope: 'agent.providers.view',
+            requiredScope: 'dhole.agent.extraction-profiles.view-detail',
           },
         },
         {
@@ -963,7 +963,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileEdit',
             closable: true,
-            requiredScope: 'agent.providers.manage',
+            requiredAllScopes: ['dhole.agent.extraction-profiles.view-detail', 'dhole.agent.extraction-profiles.edit'],
           },
         },
         {

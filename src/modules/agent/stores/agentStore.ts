@@ -45,6 +45,10 @@ export const useAgentStore = defineStore('agent', () => {
   const lastRefreshAt = ref<Date | null>(null)
   let pendingLoads = 0
   let catalogEpoch = 0
+  let profileEpoch = 0
+  let profileDetailSequence = 0
+  watch(() => [authStore.userId, authStore.hasScope(AGENT_SCOPES.extractionProfiles.view), authStore.hasScope(AGENT_SCOPES.extractionProfiles.viewDetail), authStore.hasScope(AGENT_SCOPES.routes.view), authStore.hasScope(AGENT_SCOPES.equipment.view), authStore.hasScope(AGENT_SCOPES.captureRules.view), authStore.hasScope(AGENT_SCOPES.extractionFields.view)] as const,
+    () => { profileEpoch++; profileDetailSequence++; extractionProfiles.value = []; selectedProfile.value = null; clearProfileConfiguration() }, { flush: 'sync' })
   watch(() => [authStore.userId, authStore.hasScope(AGENT_SCOPES.providers.view), authStore.hasScope(AGENT_SCOPES.definitions.view), authStore.hasScope(AGENT_SCOPES.credentials.view)] as const,
     ([owner, providersAllowed, definitionsAllowed, credentialsAllowed], [previousOwner]) => {
       catalogEpoch++
@@ -139,12 +143,23 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function loadProfiles() {
-    extractionProfiles.value = await withLoading(() => AgentService.profiles.browse())
+    if (!authStore.hasScope(AGENT_SCOPES.extractionProfiles.view)) { extractionProfiles.value = []; return extractionProfiles.value }
+    const epoch = profileEpoch
+    const next = await withLoading(() => AgentService.profiles.browse())
+    if (epoch === profileEpoch && authStore.hasScope(AGENT_SCOPES.extractionProfiles.view)) extractionProfiles.value = next
     return extractionProfiles.value
   }
 
   async function loadProfile(profileId: string) {
-    selectedProfile.value = await withLoading(() => AgentService.profiles.get(profileId))
+    if (!authStore.hasScope(AGENT_SCOPES.extractionProfiles.viewDetail)) throw new Error('Profile detail permission required')
+    const epoch = profileEpoch
+    const request = ++profileDetailSequence
+    selectedProfile.value = null
+    clearProfileConfiguration()
+    const next = await withLoading(() => AgentService.profiles.get(profileId))
+    if (epoch !== profileEpoch || request !== profileDetailSequence || !authStore.hasScope(AGENT_SCOPES.extractionProfiles.viewDetail)) throw new Error('Profile access changed')
+    selectedProfile.value = next
+    if (!authStore.hasScope(AGENT_SCOPES.extractionProfiles.view)) return selectedProfile.value
     const index = extractionProfiles.value.findIndex((item) => item.id === selectedProfile.value?.id)
     if (selectedProfile.value && index >= 0) extractionProfiles.value[index] = selectedProfile.value
     else if (selectedProfile.value) extractionProfiles.value.unshift(selectedProfile.value)
@@ -157,39 +172,48 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function loadRoutes(profileId: string) {
-    routes.value = await withLoading(() => AgentService.routes.browse(profileId))
-    profileConfigurationId.value = profileId
+    if (!authStore.hasScope(AGENT_SCOPES.routes.view)) { routes.value = []; return routes.value }
+    const epoch = profileEpoch
+    const next = await withLoading(() => AgentService.routes.browse(profileId))
+    if (epoch === profileEpoch && selectedProfile.value?.id === profileId && authStore.hasScope(AGENT_SCOPES.routes.view)) { routes.value = next; profileConfigurationId.value = profileId }
     return routes.value
   }
 
   async function loadEquipment(profileId: string) {
-    equipment.value = await withLoading(() => AgentService.equipment.browse(profileId))
-    profileConfigurationId.value = profileId
+    if (!authStore.hasScope(AGENT_SCOPES.equipment.view)) { equipment.value = []; return equipment.value }
+    const epoch = profileEpoch
+    const next = await withLoading(() => AgentService.equipment.browse(profileId))
+    if (epoch === profileEpoch && selectedProfile.value?.id === profileId && authStore.hasScope(AGENT_SCOPES.equipment.view)) { equipment.value = next; profileConfigurationId.value = profileId }
     return equipment.value
   }
 
   async function loadCaptures(profileId: string) {
-    captures.value = await withLoading(() => AgentService.captures.browse(profileId))
-    profileConfigurationId.value = profileId
+    if (!authStore.hasScope(AGENT_SCOPES.captureRules.view)) { captures.value = []; return captures.value }
+    const epoch = profileEpoch
+    const next = await withLoading(() => AgentService.captures.browse(profileId))
+    if (epoch === profileEpoch && selectedProfile.value?.id === profileId && authStore.hasScope(AGENT_SCOPES.captureRules.view)) { captures.value = next; profileConfigurationId.value = profileId }
     return captures.value
   }
 
   async function loadFields(profileId: string) {
-    fields.value = await withLoading(() => AgentService.fields.browse(profileId))
-    profileConfigurationId.value = profileId
+    if (!authStore.hasScope(AGENT_SCOPES.extractionFields.view)) { fields.value = []; return fields.value }
+    const epoch = profileEpoch
+    const next = await withLoading(() => AgentService.fields.browse(profileId))
+    if (epoch === profileEpoch && selectedProfile.value?.id === profileId && authStore.hasScope(AGENT_SCOPES.extractionFields.view)) { fields.value = next; profileConfigurationId.value = profileId }
     return fields.value
   }
 
   async function loadProfileConfiguration(profileId: string) {
     const tasks: Promise<unknown>[] = []
 
-    if (authStore.hasScope(AGENT_SCOPES.routes.manage)) tasks.push(loadRoutes(profileId))
-    if (authStore.hasScope(AGENT_SCOPES.equipment.manage)) tasks.push(loadEquipment(profileId))
-    if (authStore.hasScope(AGENT_SCOPES.captureRules.manage)) tasks.push(loadCaptures(profileId))
-    if (authStore.hasScope(AGENT_SCOPES.extractionFields.manage)) tasks.push(loadFields(profileId))
+    if (authStore.hasScope(AGENT_SCOPES.routes.view)) tasks.push(loadRoutes(profileId))
+    if (authStore.hasScope(AGENT_SCOPES.equipment.view)) tasks.push(loadEquipment(profileId))
+    if (authStore.hasScope(AGENT_SCOPES.captureRules.view)) tasks.push(loadCaptures(profileId))
+    if (authStore.hasScope(AGENT_SCOPES.extractionFields.view)) tasks.push(loadFields(profileId))
 
+    const epoch = profileEpoch
     const results = await Promise.allSettled(tasks)
-    profileConfigurationId.value = profileId
+    if (epoch === profileEpoch && selectedProfile.value?.id === profileId) profileConfigurationId.value = profileId
     return results
   }
 
@@ -223,8 +247,8 @@ export const useAgentStore = defineStore('agent', () => {
 
     if (authStore.hasScope(AGENT_SCOPES.providers.view)) {
       tasks.push(loadProviders())
-      tasks.push(loadProfiles())
     }
+    if (authStore.hasScope(AGENT_SCOPES.extractionProfiles.view)) tasks.push(loadProfiles())
     if (authStore.hasScope(AGENT_SCOPES.definitions.view)) tasks.push(loadDefinitions())
     if (authStore.hasScope(AGENT_SCOPES.credentials.view)) tasks.push(loadCredentials())
     if (authStore.hasScope(AGENT_SCOPES.browserProfiles.view)) tasks.push(loadBrowserProfiles())

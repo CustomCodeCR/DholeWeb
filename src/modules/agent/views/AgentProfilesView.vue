@@ -61,7 +61,7 @@ async function refresh() {
 }
 
 async function toggleActive(profileId: string, isActive: boolean) {
-  if (togglingId.value) return
+  if (togglingId.value || !permissions.canSetActiveExtractionProfiles.value) return
   try {
     togglingId.value = profileId
     await AgentService.profiles.setActive(profileId, !isActive)
@@ -93,7 +93,7 @@ onMounted(refresh)
           @click="refresh"
         />
         <DhButton
-          v-if="permissions.canManageProviders.value"
+          v-if="permissions.canCreateExtractionProfiles.value"
           label="Nuevo perfil"
           :icon="Plus"
           @click="router.push('/agents/profiles/new')"
@@ -136,14 +136,14 @@ onMounted(refresh)
 
         <template #actions>
           <DhButton
-            label="Abrir"
+            v-if="permissions.canViewDetailExtractionProfiles.value" label="Abrir"
             :icon="Eye"
             variant="secondary"
             size="sm"
             @click="router.push(`/agents/profiles/${profile.id}`)"
           />
           <DhButton
-            v-if="permissions.canManageProviders.value"
+            v-if="permissions.canEditExtractionProfiles.value && permissions.canViewDetailExtractionProfiles.value"
             label="Editar"
             :icon="Pencil"
             variant="secondary"
@@ -151,7 +151,7 @@ onMounted(refresh)
             @click="router.push(`/agents/profiles/${profile.id}/edit`)"
           />
           <DhButton
-            v-if="permissions.canManageProviders.value"
+            v-if="permissions.canSetActiveExtractionProfiles.value"
             :label="profile.isActive ? 'Desactivar' : 'Activar'"
             :icon="Power"
             :variant="profile.isActive ? 'danger' : 'secondary'"
@@ -168,7 +168,7 @@ onMounted(refresh)
       title="No hay perfiles de extracción"
       description="Cree el primer perfil para definir naviera, accesos, rutas, equipos, endpoints y campos de extracción."
       :icon="Bot"
-      :action-label="permissions.canManageProviders.value ? 'Crear perfil' : undefined"
+      :action-label="permissions.canCreateExtractionProfiles.value ? 'Crear perfil' : undefined"
       @action="router.push('/agents/profiles/new')"
     />
   </section>

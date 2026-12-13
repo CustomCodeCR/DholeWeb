@@ -8,11 +8,13 @@ import { DhPageHeader } from '@/shared/components/organisms'
 import type { AgentExtractionProfileDto } from '@/core/interfaces/agent'
 import { useToastStore } from '@/core/stores/toastStore'
 import AgentExtractionProfileForm from '@/modules/agent/components/profiles/AgentExtractionProfileForm.vue'
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { useAgentStore } from '@/modules/agent/stores/agentStore'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAgentStore()
+const permissions = useAgentPermissions()
 const toastStore = useToastStore()
 
 const editing = computed(() => Boolean(route.params.id))
@@ -34,7 +36,7 @@ async function load() {
 }
 
 function saved(id: string) {
-  router.push(`/agents/profiles/${id}`)
+  router.push(permissions.canViewDetailExtractionProfiles.value ? `/agents/profiles/${id}` : '/agents/profiles')
 }
 
 onMounted(load)
@@ -69,7 +71,7 @@ onMounted(load)
       </p>
 
       <AgentExtractionProfileForm
-        v-else-if="!editing || profile"
+        v-else-if="editing ? profile && permissions.canEditExtractionProfiles.value && permissions.canViewDetailExtractionProfiles.value : permissions.canCreateExtractionProfiles.value"
         :profile="profile"
         @saved="saved"
         @cancel="router.push(editing ? `/agents/profiles/${profileId}` : '/agents/profiles')"

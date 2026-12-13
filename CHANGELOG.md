@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Batch 51: granular extraction profile navigation, CRUD and scoped configuration loading; invalidate stale profile data on permission changes.
+
 - Batch 50 follow-up: separate legacy profile navigation from granular provider list visibility, clear revoked catalog state and dialogs.
 
 - Batch 50: separate Agent provider, definition and credential actions, retain legacy extraction profile permissions, gate list requests and existing DH forms. Unpublished 4.0.0 candidate.

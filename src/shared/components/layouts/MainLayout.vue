@@ -478,7 +478,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
 
   const agentChildren: SidebarItem[] = []
   const canManageAgent =
-    canView('agent.providers.view') ||
+    canView('dhole.agent.extraction-profiles.view') ||
     canView(VIEW_SCOPES.agentProviders) ||
     canView(VIEW_SCOPES.agentDefinitions) ||
     canView(VIEW_SCOPES.agentCredentials) ||
@@ -487,7 +487,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     canView(VIEW_SCOPES.agentExecutions)
 
   if (canManageAgent) {
-    if (canView('agent.providers.view')) agentChildren.push({
+    if (canView('dhole.agent.extraction-profiles.view')) agentChildren.push({
       label: t('sidebar.agentProfiles'),
       path: '/agents/profiles',
       icon: Bot,

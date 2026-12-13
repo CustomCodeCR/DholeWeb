@@ -113,7 +113,7 @@ watch(
 )
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(props.profile ? permissions.canEditExtractionProfiles.value : permissions.canCreateExtractionProfiles.value)) return
 
   if (!form.providerId) {
     toastStore.warning('Revise el perfil', 'Seleccione una naviera o provider.')
