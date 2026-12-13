@@ -1,3 +1,7 @@
+## [7.0.25] - 2026-12-13
+
+- Synchronize Reports 5.0.3 staging infrastructure and credential correction. No Web runtime change; CI and staging pending.
+
 ## [7.0.24] - 2026-12-13
 
 - Synchronize the coordinated Pricing 4.0.3 staging concurrency correction. No Web runtime change; validation pending.
