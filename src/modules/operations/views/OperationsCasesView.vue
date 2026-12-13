@@ -7,6 +7,7 @@ import { DhBadge, DhButton, DhSelect, DhInput, DhTextarea } from '@/shared/compo
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
+import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type CrmAccountOption } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -20,7 +21,7 @@ const route = useRoute()
 const { openingField, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
-const canCreate = computed(() => auth.hasScope('operations.case.create'))
+const canCreate = computed(() => auth.hasScope('operations.case.create') && (auth.hasScope(OPERATIONS_SCOPES.granular.aperturesViewCreateContext) || auth.hasRole('SuperAdmin')))
 const canConfigureIdtra = computed(() => ['SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role)))
 const sequenceOpen = ref(false)
 const sequenceKind = ref<'IDTRA' | 'GCF'>('IDTRA')

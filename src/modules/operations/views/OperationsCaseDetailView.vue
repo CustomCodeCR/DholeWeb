@@ -37,7 +37,7 @@ import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
-import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
+import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
@@ -63,6 +63,9 @@ const workspaceTabs = useWorkspaceTabsStore()
 const { openingField, currency, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
+const hasGranularOperationsScope = (scope: string) => auth.hasScope(scope) || auth.hasRole('SuperAdmin')
+const canEditOriginPlanning = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
+const canEditOriginProgress = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
 const canResolveDestinationProfiles = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.destinationProfilesResolve))
 const canResolveRouteLocations = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve))
 const canReadTransitionRules = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.transitionRulesView))
@@ -1149,6 +1152,7 @@ function hydrateOriginPlanning() {
   originPlanningStale.value = false
 }
 async function startOriginEditing() {
+  if (!canEditOriginPlanning.value) return
   if (loading.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningSaving.value) return
   hydrateOriginPlanning()
   hydrateOriginWeight()
@@ -1255,6 +1259,7 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
   }
 }
 async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
+  if (!canEditOriginPlanning.value) return
   const detail = record.value
   if (!detail || !originEditing.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
@@ -3246,6 +3251,7 @@ async function saveEdit() {
   } finally { saving.value = false }
 }
 async function saveOriginStatus() {
+  if (!canEditOriginProgress.value) return
   if (originPlanningDirty.value || weightDirty.value || originPlanningSaving.value) return
   if (!record.value || !origin.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || savingOrigin.value) return
   savingOrigin.value = true
@@ -4422,8 +4428,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y datos del embarque" :class="originBento ? 'min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3' : undefined" :padding="originBento ? 'compact' : undefined">
             <template v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" #actions>
-              <DhButton v-if="!originEditing" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading" @click="startOriginEditing" />
-              <DhButton v-else variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
+              <DhButton v-if="!originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading" @click="startOriginEditing" />
+              <DhButton v-else-if="originEditing" variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
             </template>
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteDraft.transportType === 'ROAD' ? (key === 'pol' ? 'Origen' : originLegacyRoadDestination ? 'Punto de entrada registrado' : 'Destino') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
@@ -4694,7 +4700,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div v-if="!originMaritimeBento && originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc" class="mt-4 space-y-2">
                   <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
                   <DhButton :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
-                    :disabled="originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
+                    :disabled="!canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
                   <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
                 </div>
               </div>

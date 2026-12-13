@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 56)
+
+- Guard 20 Operations REST actions and separate origin planning/progress and opening context UI capabilities. Reuse existing DH components; full UI parity pending.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 55)
 
 - Register 14 granular Pricing rate permissions in Web; split duplicate/apply tariff and margin rejection UI actions. Other consumers pending audit.

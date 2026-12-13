@@ -674,6 +674,28 @@ export const CRM_WORKSPACE_SCOPES = [
 ] as const
 
 export const OPERATIONS_SCOPES = {
+  granular: {
+    aperturesViewCreateContext: 'dhole.operations.apertures.view-create-context',
+    casesViewContacts: 'dhole.operations.cases.view-contacts',
+    casesViewDetail: 'dhole.operations.cases.view-detail',
+    casesViewExtractionJobs: 'dhole.operations.cases.view-extraction-jobs',
+    dashboardView: 'dhole.operations.dashboard.view',
+    casesViewTabs: 'dhole.operations.cases.view-tabs',
+    casesViewTabsV2: 'dhole.operations.cases.view-tabs-v2',
+    casesViewWorkspace: 'dhole.operations.cases.view-workspace',
+    costsView: 'dhole.operations.costs.view',
+    costsViewOrigin: 'dhole.operations.costs.view-origin',
+    originConfirmWeight: 'dhole.operations.origin.confirm-weight',
+    originViewProfile: 'dhole.operations.origin.view-profile',
+    originEditPlanning: 'dhole.operations.origin.edit-planning',
+    originEditProgress: 'dhole.operations.origin.edit-progress',
+    apertureDraftsView: 'dhole.operations.aperture-drafts.view',
+    apertureDraftsSave: 'dhole.operations.aperture-drafts.save',
+    apertureDraftsDelete: 'dhole.operations.aperture-drafts.delete',
+    originViewTransitionChecklist: 'dhole.operations.origin.view-transition-checklist',
+    aperturesViewCompleteness: 'dhole.operations.apertures.view-completeness',
+    aperturesViewDraft: 'dhole.operations.apertures.view-draft',
+  },
   cases: { create: 'operations.case.create', read: 'operations.case.read', readAll: 'operations.case.read-all', update: 'operations.case.update', delete: 'operations.case.delete' },
   consolidationItineraries: { read: 'operations.consolidation-itinerary.read', manage: 'operations.consolidation-itinerary.manage' },
   teams: { manage: 'operations.team.manage', read: 'operations.team.read', assign: 'operations.team.member.assign', remove: 'operations.team.member.remove' },

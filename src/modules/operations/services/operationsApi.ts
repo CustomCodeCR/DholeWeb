@@ -1,4 +1,5 @@
-import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { AUTH_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 
@@ -446,7 +447,36 @@ export interface OpeningCompleteness {
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]> = [
+  ['GET', /^\/api\/operations\/apertures\/create-context\/?$/, OPERATIONS_SCOPES.granular.aperturesViewCreateContext],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/operations-contacts\/?$/, OPERATIONS_SCOPES.granular.casesViewContacts],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/?$/, OPERATIONS_SCOPES.granular.casesViewDetail],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/extraction-jobs\/?$/, OPERATIONS_SCOPES.granular.casesViewExtractionJobs],
+  ['GET', /^\/api\/operations\/dashboard\/?$/, OPERATIONS_SCOPES.granular.dashboardView],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/tabs\/?$/, OPERATIONS_SCOPES.granular.casesViewTabs],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/tabs\/v2\/?$/, OPERATIONS_SCOPES.granular.casesViewTabsV2],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/workspace\/?$/, OPERATIONS_SCOPES.granular.casesViewWorkspace],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/commercial\/costs\/?$/, OPERATIONS_SCOPES.granular.costsView],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/commercial\/costs\/v2\/?$/, OPERATIONS_SCOPES.granular.costsViewOrigin],
+  ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/actual-weight\/?$/, OPERATIONS_SCOPES.granular.originConfirmWeight],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/origin\/profile\/?$/, OPERATIONS_SCOPES.granular.originViewProfile],
+  ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/planning\/?$/, OPERATIONS_SCOPES.granular.originEditPlanning],
+  ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/progress\/?$/, OPERATIONS_SCOPES.granular.originEditProgress],
+  ['GET', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsView],
+  ['PUT', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsSave],
+  ['DELETE', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsDelete],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/origin\/transition-checklist\/?$/, OPERATIONS_SCOPES.granular.originViewTransitionChecklist],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/aperture\/completeness\/?$/, OPERATIONS_SCOPES.granular.aperturesViewCompleteness],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/aperture\/draft\/?$/, OPERATIONS_SCOPES.granular.aperturesViewDraft],
+]
+
 function request<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
+  const scope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
+  if (scope) {
+    const auth = useAuthStore()
+    if (!auth.hasScope(scope) && !auth.hasRole('SuperAdmin'))
+      return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
+  }
   return fetchClient<T>(path, { method, ...(body === undefined ? {} : { body }) })
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
