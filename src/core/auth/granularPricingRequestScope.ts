@@ -2,6 +2,9 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/operations-quotes\/?$/, PRICING_SCOPES.granularOperationsQuotes.search],
+  ['GET', /^\/api\/pricing\/operations-quotes\/consolidations\/?$/, PRICING_SCOPES.granularOperationsQuotes.viewConsolidations],
+  ['GET', /^\/api\/pricing\/operations-quotes\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularOperationsQuotes.viewDetail],
   ['GET', /^\/api\/pricing\/competitor-analyses\/?$/, PRICING_SCOPES.granularCompetitors.analysisView],
   ['POST', /^\/api\/pricing\/competitor-analyses\/?$/, PRICING_SCOPES.granularCompetitors.analysisCreate],
   ['PATCH', /^\/api\/pricing\/competitor-analyses\/[0-9a-fA-F-]{36}\/validity\/?$/, PRICING_SCOPES.granularCompetitors.analysisEditValidity],

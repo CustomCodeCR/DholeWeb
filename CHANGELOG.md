@@ -1,3 +1,7 @@
+## [5.10.0] - 2026-12-13 (candidate batch 87)
+
+- Guard three operational quotation REST read endpoints independently without changing shared DH components. CI and staging pending.
+
 ## [5.9.0] - 2026-12-13 (candidate batch 86)
 
 - Guard 15 competitor tariff and analysis routes through the existing REST client, with prebuild checks. No DH components changed. CI and coordinated staging pending.

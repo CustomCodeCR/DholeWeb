@@ -219,6 +219,11 @@ export const PRICING_SCOPES = {
     retryAcceptanceEmail: 'dhole.pricing.rates.retry-acceptance-email',
     resendAcceptanceEmail: 'dhole.pricing.rates.resend-acceptance-email',
   },
+  granularOperationsQuotes: {
+    search: 'dhole.pricing.operations-quotes.search',
+    viewConsolidations: 'dhole.pricing.operations-quotes.view-consolidations',
+    viewDetail: 'dhole.pricing.operations-quotes.view-detail',
+  },
   granularCompetitors: {
     analysisView: 'dhole.pricing.competitor-analyses.view',
     analysisCreate: 'dhole.pricing.competitor-analyses.create',
