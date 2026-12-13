@@ -759,9 +759,15 @@ export const router = createRouter({
 
         {
           path: 'agents',
-          redirect: '/agents/advanced',
+          redirect: () => {
+            const auth = useAuthStore()
+            if (auth.hasScope('agent.providers.view')) return '/agents/profiles'
+            if ([VIEW_SCOPES.agentProviders, VIEW_SCOPES.agentDefinitions, VIEW_SCOPES.agentCredentials, VIEW_SCOPES.agentBrowserProfiles, VIEW_SCOPES.agentSchedules].some(scope => auth.hasScope(scope))) return '/agents/advanced'
+            return '/agents/executions'
+          },
           meta: {
             requiredAnyScopes: [
+              'agent.providers.view',
               VIEW_SCOPES.agentProviders,
               VIEW_SCOPES.agentDefinitions,
               VIEW_SCOPES.agentCredentials,
@@ -902,9 +908,15 @@ export const router = createRouter({
 
         {
           path: 'agents',
-          redirect: '/agents/advanced',
+          redirect: () => {
+            const auth = useAuthStore()
+            if (auth.hasScope('agent.providers.view')) return '/agents/profiles'
+            if ([VIEW_SCOPES.agentProviders, VIEW_SCOPES.agentDefinitions, VIEW_SCOPES.agentCredentials, VIEW_SCOPES.agentBrowserProfiles, VIEW_SCOPES.agentSchedules].some(scope => auth.hasScope(scope))) return '/agents/advanced'
+            return '/agents/executions'
+          },
           meta: {
             requiredAnyScopes: [
+              'agent.providers.view',
               VIEW_SCOPES.agentProviders,
               VIEW_SCOPES.agentDefinitions,
               VIEW_SCOPES.agentCredentials,
