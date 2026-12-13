@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 68)
+
+- Register twelve commercial Pricing scopes in the existing shared endpoint guard; apply the same guard to blob exports. Keep existing role/visibility checks, DH components and report contracts. CI/staging and component version reconciliation pending.
+
 ## [4.0.0] - 2026-12-13 (unpublished candidate batch 67)
 
 - Register protected document scopes and independently gate Operations uploads and downloads in the shared StorageService, retaining delegated resource authorization and upload request identity. CI and staging pending; no new UI components.

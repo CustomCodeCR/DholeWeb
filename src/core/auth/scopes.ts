@@ -157,6 +157,20 @@ export const AUDITLOGS_SCOPES = {
 } as const
 
 export const PRICING_SCOPES = {
+  granularCommercial: {
+    viewMine: 'dhole.pricing.seller-visibility.view-mine',
+    viewMineOptions: 'dhole.pricing.seller-visibility.view-mine-options',
+    viewAssignmentOptions: 'dhole.pricing.seller-visibility.view-assignment-options',
+    viewAssignments: 'dhole.pricing.seller-visibility.view-assignments',
+    editAssignments: 'dhole.pricing.seller-visibility.edit-assignments',
+    viewRequestReport: 'dhole.pricing.rate-requests.view-report',
+    exportRequestReport: 'dhole.pricing.rate-requests.export-report',
+    viewOperationalReport: 'dhole.pricing.rate-requests.view-operational-report',
+    viewBasicReport: 'dhole.pricing.quotation-reports.view-basic',
+    exportBasicReport: 'dhole.pricing.quotation-reports.export-basic',
+    viewCommercialReport: 'dhole.pricing.quotation-reports.view-commercial',
+    exportCommercialReport: 'dhole.pricing.quotation-reports.export-commercial',
+  },
   granularRequests: {
     requestViewLinked: 'dhole.pricing.rate-requests.view-linked',
     requestViewDetail: 'dhole.pricing.rate-requests.view-detail',

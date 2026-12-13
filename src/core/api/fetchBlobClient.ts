@@ -1,4 +1,5 @@
 import type { RequestOptions } from '@/core/api/interfaces/requestOptions'
+import { assertGranularPricingRequestScope } from '@/core/auth/granularPricingRequestScope'
 import { ApiError, NetworkError, handleApiResponse } from '@/core/api/apiErrorHandler'
 
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
@@ -84,6 +85,7 @@ export async function fetchBlobClient(
   options: RequestOptions,
   baseUrl: string = BASE_URL,
 ): Promise<Blob> {
+  await assertGranularPricingRequestScope(String(options.method), endpoint)
   const token = localStorage.getItem('auth.accessToken')
 
   const defaultHeaders: HeadersInit = {

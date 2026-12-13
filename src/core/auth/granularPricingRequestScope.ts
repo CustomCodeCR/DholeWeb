@@ -2,6 +2,18 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/seller-visibility\/me\/?$/, PRICING_SCOPES.granularCommercial.viewMine],
+  ['GET', /^\/api\/pricing\/seller-visibility\/me\/options\/?$/, PRICING_SCOPES.granularCommercial.viewMineOptions],
+  ['GET', /^\/api\/pricing\/seller-visibility\/options\/?$/, PRICING_SCOPES.granularCommercial.viewAssignmentOptions],
+  ['GET', /^\/api\/pricing\/seller-visibility\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCommercial.viewAssignments],
+  ['PUT', /^\/api\/pricing\/seller-visibility\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCommercial.editAssignments],
+  ['GET', /^\/api\/pricing\/rate-requests\/all\/?$/, PRICING_SCOPES.granularCommercial.viewRequestReport],
+  ['GET', /^\/api\/pricing\/rate-requests\/export\.xlsx\/?$/, PRICING_SCOPES.granularCommercial.exportRequestReport],
+  ['GET', /^\/api\/pricing\/rate-requests\/operational-report\/?$/, PRICING_SCOPES.granularCommercial.viewOperationalReport],
+  ['GET', /^\/api\/pricing\/rates\/basic-report\/?$/, PRICING_SCOPES.granularCommercial.viewBasicReport],
+  ['GET', /^\/api\/pricing\/rates\/basic-report\.xlsx\/?$/, PRICING_SCOPES.granularCommercial.exportBasicReport],
+  ['GET', /^\/api\/pricing\/rates\/commercial-report\/?$/, PRICING_SCOPES.granularCommercial.viewCommercialReport],
+  ['GET', /^\/api\/pricing\/rates\/commercial-report\.xlsx\/?$/, PRICING_SCOPES.granularCommercial.exportCommercialReport],
   ['GET', /^\/api\/pricing\/rate-requests\/linked\/?$/, PRICING_SCOPES.granularRequests.requestViewLinked],
   ['GET', /^\/api\/pricing\/rate-requests\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularRequests.requestViewDetail],
   ['POST', /^\/api\/pricing\/rate-requests\/[0-9a-fA-F-]{36}\/attach-rate\/?$/, PRICING_SCOPES.granularRequests.requestAttachRate],
