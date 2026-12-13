@@ -1,3 +1,7 @@
+## [5.8.0] - 2026-12-13 (candidate batch 85)
+
+- Guard 16 core Pricing quotation, CRM and realtime access routes through the existing REST client; add prebuild regression checks. No DH components changed. CI and coordinated staging pending.
+
 ## [5.7.0] - 2026-12-13 (candidate batch 84)
 
 - Add 17 Pricing–Dynamics endpoint scopes and guard the existing REST client, with prebuild regression coverage. No DH components changed. CI and coordinated staging pending.

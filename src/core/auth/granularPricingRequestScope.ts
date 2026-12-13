@@ -2,6 +2,22 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/rates\/?$/, PRICING_SCOPES.granularCoreRates.viewList],
+  ['GET', /^\/api\/pricing\/rates\/realtime-access\/?$/, PRICING_SCOPES.granularCoreRates.realtimeAccess],
+  ['GET', /^\/api\/pricing\/rates\/crm-account\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmAccount],
+  ['GET', /^\/api\/pricing\/rates\/crm-account\/[0-9a-fA-F-]{36}\/dashboard\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmAccountDashboard],
+  ['POST', /^\/api\/pricing\/rates\/crm-account\/[0-9a-fA-F-]{36}\/sync-client\/?$/, PRICING_SCOPES.granularCoreRates.syncCrmAccount],
+  ['GET', /^\/api\/pricing\/rates\/crm-lead\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmLead],
+  ['GET', /^\/api\/pricing\/rates\/crm-lead\/[0-9a-fA-F-]{36}\/dashboard\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmLeadDashboard],
+  ['POST', /^\/api\/pricing\/rates\/crm-legacy-lead-reconcile\/?$/, PRICING_SCOPES.granularCoreRates.reconcileCrmLegacyLead],
+  ['GET', /^\/api\/pricing\/rates\/crm-legacy-catalog\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmLegacyCatalog],
+  ['GET', /^\/api\/pricing\/rates\/crm-legacy-candidates\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmLegacyCandidates],
+  ['POST', /^\/api\/pricing\/rates\/crm-legacy-reconcile\/?$/, PRICING_SCOPES.granularCoreRates.reconcileCrmLegacy],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/documents\/?$/, PRICING_SCOPES.granularCoreRates.generateDocument],
+  ['POST', /^\/api\/pricing\/rates\/?$/, PRICING_SCOPES.granularCoreRates.create],
+  ['PUT', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCoreRates.edit],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/margin\/approve\/?$/, PRICING_SCOPES.granularCoreRates.approveMargin],
+  ['DELETE', /^\/api\/pricing\/rates\/?$/, PRICING_SCOPES.granularCoreRates.delete],
   ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/?$/, PRICING_SCOPES.granularDynamicsSync.viewDetail],
   ['GET', /^\/api\/pricing\/rates\/dynamics-sync\/issues\/?$/, PRICING_SCOPES.granularDynamicsSync.viewIssues],
   ['GET', /^\/api\/pricing\/rates\/dynamics-sync\/queue\/?$/, PRICING_SCOPES.granularDynamicsSync.viewQueue],
