@@ -536,6 +536,25 @@ export const PRICING_SCOPES = {
 } as const
 
 export const AI_SCOPES = {
+  granularExecutions: {
+    executionsView: 'dhole.ai.executions.view',
+    executionsViewDetail: 'dhole.ai.executions.view-detail',
+    executionsChat: 'dhole.ai.executions.chat',
+    executionsStructured: 'dhole.ai.executions.structured',
+    executionsEmbeddings: 'dhole.ai.executions.embeddings',
+    executionsCancel: 'dhole.ai.executions.cancel',
+    executionsChatFile: 'dhole.ai.executions.chat-file',
+    operationsViewState: 'dhole.ai.operations.view-state',
+    jobsCancel: 'dhole.ai.jobs.cancel',
+    jobsRetry: 'dhole.ai.jobs.retry',
+    redisClearPending: 'dhole.ai.redis.clear-pending',
+    redisTrim: 'dhole.ai.redis.trim',
+    mongoPurgeExecutionSnapshots: 'dhole.ai.mongo.purge-execution-snapshots',
+    ollamaUnloadModel: 'dhole.ai.ollama.unload-model',
+    jobsSearch: 'dhole.ai.jobs.search',
+    logisticsNearestPorts: 'dhole.ai.logistics.nearest-ports',
+    logisticsAnalyzeNews: 'dhole.ai.logistics.analyze-news',
+  },
   connections: {
     create: 'ai.connection.create',
     view: 'ai.connection.view',

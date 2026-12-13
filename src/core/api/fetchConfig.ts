@@ -340,6 +340,10 @@ export async function fetchClient<T>(
   const startedWithTransientToken = hasTransientAccessToken()
   try {
     await assertDynamicsAdminScope(endpoint, options.method)
+    if (/^\/api\/ai\//i.test(endpoint)) {
+      const { assertGranularAiScope } = await import('@/core/auth/granularAiScope')
+      await assertGranularAiScope(String(options.method), endpoint)
+    }
     if (/^\/api\/data-extraction\//i.test(endpoint)) {
       const { assertGranularDataExtractionScope } = await import('@/core/auth/granularDataExtractionScope')
       await assertGranularDataExtractionScope(String(options.method), endpoint)

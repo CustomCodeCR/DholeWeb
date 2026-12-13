@@ -1,3 +1,7 @@
+## [6.2.0] - 2026-12-13 (candidate batch 92)
+
+- Enforce 17 independent AI execution, queue, maintenance and logistics permissions through the shared HTTP guard. No DH component or REST payload changes; existing UI navigation retained. Full CI/staging pending.
+
 ## [6.1.0] - 2026-12-13 (candidate batch 91)
 
 - Separate three DataExtraction realtime recovery REST capabilities using the existing HTTP guard. Preserve DH components and existing subscription/recovery contracts. CI and staging pending.
