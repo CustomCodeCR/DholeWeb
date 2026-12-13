@@ -1,4 +1,10 @@
 export const AUTH_SCOPES = {
+  databaseMaintenance: {
+    catalogView: 'dhole.auth.database-maintenance.catalog.view',
+    truncate: 'dhole.auth.database-maintenance.truncate',
+    reseedEnvironment: 'dhole.auth.database-maintenance.reseed-environment',
+  },
+
   operationsDirectory: {
     view: 'dhole.auth.operations-directory.view',
     auditActorsView: 'dhole.auth.operations-audit-actors.view',

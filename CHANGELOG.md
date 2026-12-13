@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Separate database maintenance catalog, truncate and environment reseed UI authorization while retaining system role checks, confirmation safeguards and existing DH components.
+
 - Apply granular Auth directory and audit actor permissions to Operations API consumers and team controls; retain existing DH components and audit timeline fallback.
 
 - Guard version-update preference reads and edits with five independent Auth permissions, preserving the existing SuperUsuario boundary and DH UI components.
