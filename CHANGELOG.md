@@ -1,3 +1,7 @@
+## [7.0.6] - 2026-12-13 (candidate CI correction)
+
+- Preserve exact 39 Dynamics metadata and operations route assertions while allowing later independent authorization rules in the shared table. Check uniqueness of every registered rule, including DELETE. No grants or runtime policies changed. CI/staging pending.
+
 ## [7.0.5] - 2026-12-13 (candidate CI correction)
 
 - Synchronize package lock version; require the destination-profile resolution permission in Operations stage mutation regression assertions, retaining server capability checks. No permission or application behavior weakened. CI and staging pending.

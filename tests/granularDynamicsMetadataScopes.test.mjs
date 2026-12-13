@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('../src/modules/dynamics/utils/dynamicsAdminScopes.ts', import.meta.url), 'utf8')
 const client = readFileSync(new URL('../src/core/api/fetchConfig.ts', import.meta.url), 'utf8')
-const rows = [...source.matchAll(/\['(GET|POST|PUT)', \/(.+?)\/, '(dhole\.dynamics\.[^']+)'\]/g)].map(([,verb,pattern,scope]) => [verb,new RegExp(pattern),scope])
+const rows = [...source.matchAll(/\['(GET|POST|PUT|DELETE|PATCH)', \/(.+?)\/, '(dhole\.dynamics\.[^']+)'\]/g)].map(([,verb,pattern,scope]) => [verb,new RegExp(pattern),scope])
 const expected = [
   [
     "GET",
@@ -202,11 +202,16 @@ const expected = [
   ]
 ]
 test('all 39 administrative routes require their own scope', () => {
-  assert.equal(rows.length,39)
+  assert.equal(expected.length, 39)
+  const expectedScopes = new Set(expected.map(row => row[2]))
+  assert.equal(expectedScopes.size, 39)
+  const metadataRows = rows.filter(row => expectedScopes.has(row[2]))
+  assert.equal(metadataRows.length, 39)
+  assert.equal(new Set(metadataRows.map(row => row[2])).size, 39)
   for (const [method,path,scope] of expected) {
     assert.equal(rows.find(([verb,pattern])=>verb===method && pattern.test(path))?.[2],scope)
   }
-  assert.equal(new Set(rows.map(row=>row[2])).size,39)
+  assert.equal(new Set(rows.map(row=>row[2])).size, rows.length)
   assert.ok(client.includes('await assertDynamicsAdminScope(endpoint, options.method)'))
   assert.ok(client.includes("await assertDynamicsAdminScope(endpoint, 'GET')"))
 })
