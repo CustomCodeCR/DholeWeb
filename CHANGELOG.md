@@ -1,3 +1,7 @@
+## [6.4.2] - 2026-12-13 (candidate reconciliation)
+
+- Reconcile develop Operations workspace changes with granular directory and audit actor authorization. Preserve DH components and existing permission boundaries. CI/staging pending.
+
 ## [6.4.1] - 2026-12-13 (candidate batch 96)
 
 - Synchronize Web/System version for endpoint inventory audit evidence; no frontend behavior, scope, DH component or API contract changes. Integration remains blocked pending reconciliation.
@@ -212,6 +216,12 @@
 - Segregate corporate signature list/detail/CRUD and realtime permissions; load details through owner REST, reconcile subscriptions on permission changes and retain DH controls and browser PNG rendering.
 - Add dedicated report-template list/detail/PDF and mutation/generation permissions in the existing designer and list; separate API-only by-code contracts.
 - Breaking authorization candidate: separate notification template list/detail/create/edit/activation/delete actions and DataExtraction overview/jobs/retry access. Retain existing DH components and REST routes; coordinate Auth, Notifications, DataExtraction, Courier and realtime before staging.
+
+## [3.50.1] - 2026-12-12 (staging candidate)
+
+- Simplify the Operations team workspace: one organizational selection, visible leadership, deduplicated members with role, availability and capacity, full coverage and grouped role permissions, and consolidated paginated audit history with responsibility context.
+- Use existing DH cards and modals for direct add/edit/remove and coverage management. Remove nested responsibility selectors and duplicate forms. Preserve existing scoped REST mutations, Auth grants and SignalR refresh; no backend changes.
+- Add regression checks for visible information and scope boundaries. Authenticated visual and realtime staging verification pending; no production authorization.
 
 ## [3.50.0] - 2026-12-12 (staging candidate)
 

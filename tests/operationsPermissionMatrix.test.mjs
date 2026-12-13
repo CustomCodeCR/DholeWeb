@@ -5,9 +5,9 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 test('Team displays the automatically synchronized backend scope profiles', () => {
   const view = read('src/modules/operations/views/OperationsTeamsView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
-  assert.ok(view.includes('selected.operatorScopes'))
-  assert.ok(view.includes('selected.supervisorScopes'))
-  assert.ok(view.includes('operations.teamScopeProfileHint'))
+  assert.ok(view.includes('pool.operatorScopes'))
+  assert.ok(view.includes('pool.supervisorScopes'))
+  assert.ok(view.includes('operations.organizationPermissionsHint'))
   assert.ok(api.includes('operatorScopes?: string[]'))
   assert.ok(api.includes('supervisorScopes?: string[]'))
   const translations = read('src/modules/operations/i18n.ts')
@@ -30,7 +30,7 @@ test('Team responsibility selector uses DH and retains legacy clients', () => {
   const api = read('src/modules/operations/services/operationsApi.ts')
   assert.ok(view.includes('<DhSelect :model-value="roleCode"'))
   assert.ok(view.includes('canManageLeadership'))
-  assert.ok(view.includes('memberGroups'))
+  assert.ok(view.includes('organizationMembers'))
   assert.ok(view.includes('!isLeadership(roleCode.value) && isAvailable.value'))
   assert.ok(api.includes('roleProfiles?: Record<string, string[]>'))
   assert.ok(api.includes('roleCode?: string | null'))
@@ -42,12 +42,12 @@ test('Granular team permissions are independent in the DH view', () => {
   assert.ok(view.includes("auth.hasScope('operations.team.read')"))
   assert.ok(view.includes("auth.hasScope('operations.team.member.assign')"))
   assert.ok(view.includes("auth.hasScope('operations.team.member.remove')"))
-  assert.ok(view.includes('v-if="canRemoveMember(member)"'))
-  assert.ok(view.includes('v-if="canAssign"'))
+  assert.ok(view.includes('v-if="selectedMember && canRemoveMember(selectedMember)"'))
+  assert.ok(view.includes('v-if="canAssign && (!memberId || (selectedMember && canEditMember(selectedMember)))"'))
   assert.ok(router.includes("requiredAnyScopes: ['operations.team.read', 'operations.team.manage']"))
 })
 
- test('Auth directory and audit actor lookups require independent scopes', () => {
+test('Auth directory and audit actor lookups require independent scopes', () => {
   const view = read('src/modules/operations/views/OperationsTeamsView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
   assert.ok(view.includes('auth.hasScope(AUTH_SCOPES.operationsDirectory.view)'))

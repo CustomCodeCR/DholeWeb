@@ -10,7 +10,7 @@ const en = JSON.parse(source('src/core/i18n/en.json'))
 test('DHOLE ERP is the visible bilingual internal product brand', () => {
   for (const locale of [es, en]) {
     assert.equal(locale.app.name, 'DHOLE ERP')
-    assert.equal(locale.app.meaning, 'Digital Hub for Operations, Logistics & Ecosystem')
+    assert.equal(locale.app.meaning, 'Digital Hub for Operations, Logistics & Enterprise')
     assert.equal(locale.app.pronunciation, undefined)
     assert.ok(locale.app.subtitle)
   }
