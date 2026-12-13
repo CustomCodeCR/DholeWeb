@@ -341,6 +341,12 @@ export const REPORTS_SCOPES = {
 } as const
 
 export const NOTIFICATIONS_SCOPES = {
+  inbox: {
+    view: 'dhole.notifications.inbox.view',
+    unreadCountView: 'dhole.notifications.inbox.unread-count.view',
+    markRead: 'dhole.notifications.inbox.mark-read',
+    markAllRead: 'dhole.notifications.inbox.mark-all-read',
+  },
   messages: {
     create: 'dhole.notifications.messages.create',
     view: 'dhole.notifications.messages.view',
