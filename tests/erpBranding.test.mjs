@@ -8,7 +8,7 @@ const en = JSON.parse(source('src/core/i18n/en.json'))
 test('ERP branding remains bilingual without a prescribed pronunciation', () => {
   for(const lang of [es, en]) {
     assert.equal(lang.app.name, 'DHOLE ERP')
-    assert.equal(lang.app.meaning, 'Digital Hub for Operations, Logistics & Ecosystem')
+    assert.equal(lang.app.meaning, 'Digital Hub for Operations, Logistics & Enterprise')
     assert.equal(lang.app.pronunciation, undefined)
   }
   assert.equal(es.app.subtitle, 'Sistema de gestión interna')
