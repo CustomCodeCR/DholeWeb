@@ -1,3 +1,7 @@
+## [5.4.0] - 2026-12-13 (candidate batch 81)
+
+- Add 20 LCL consolidation, schedule, automation and matrix endpoint guards and prebuild regression tests. Existing DH components retained; visual, cross-service and realtime verification pending.
+
 ## [5.3.0] - 2026-12-13 (candidate batch 80)
 
 - Register 17 imported-rate endpoint scopes and shared direct client guards with prebuild regression tests. Existing DH components retained; UI controls and realtime validation pending.

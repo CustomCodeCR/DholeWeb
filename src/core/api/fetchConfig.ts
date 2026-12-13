@@ -340,7 +340,7 @@ export async function fetchClient<T>(
   const startedWithTransientToken = hasTransientAccessToken()
   try {
     await assertDynamicsAdminScope(endpoint, options.method)
-    if (/^\/api\/pricing\/(costs|logistics-news|carrier-free-day-rules|rate-term-blocks|commercial-terms|ftl-tariffs)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/import-rates(?:\/|\?|$)/i.test(endpoint)) {
+    if (/^\/api\/pricing\/(costs|logistics-news|carrier-free-day-rules|rate-term-blocks|commercial-terms|ftl-tariffs)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/import-rates(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/(own-lcl-consolidations|own-lcl-route-matrix|own-lcl-automation)(?:\/|\?|$)/i.test(endpoint)) {
       const { assertGranularPricingRequestScope } = await import('@/core/auth/granularPricingRequestScope')
       await assertGranularPricingRequestScope(String(options.method), endpoint)
     }
