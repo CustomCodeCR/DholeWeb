@@ -1,3 +1,7 @@
+## [5.12.0] - 2026-12-13 (candidate batch 89)
+
+- Guard eight status, LCL and expired approval REST endpoints independently. No changes to shared DH components. CI and staging pending.
+
 ## [5.11.0] - 2026-12-13 (candidate batch 88)
 
 - Add seven independent commercial dashboard and read/calculation REST guards without changing shared DH components. CI and staging pending.

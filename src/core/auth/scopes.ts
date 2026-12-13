@@ -219,6 +219,16 @@ export const PRICING_SCOPES = {
     retryAcceptanceEmail: 'dhole.pricing.rates.retry-acceptance-email',
     resendAcceptanceEmail: 'dhole.pricing.rates.resend-acceptance-email',
   },
+  granularConditionalLcl: {
+    rateStatus: 'dhole.pricing.rates.edit-status',
+    lclSources: 'dhole.pricing.lcl.view-rate-sources',
+    lclOwnCreate: 'dhole.pricing.lcl.create-own-consolidation',
+    lclColoaderCreate: 'dhole.pricing.lcl.create-coloader-rate',
+    lclColoaderApprove: 'dhole.pricing.lcl.approve-coloader-rate',
+    expiredApprovalView: 'dhole.pricing.rates.view-expired-update-approval',
+    expiredPending: 'dhole.pricing.expired-rate-updates.view-pending',
+    expiredDecide: 'dhole.pricing.expired-rate-updates.decide',
+  },
   granularDashboardLookups: {
     sellerRatesDashboard: 'dhole.pricing.seller-rates.view-dashboard',
     rateRequestsDashboard: 'dhole.pricing.rate-requests.view-dashboard',

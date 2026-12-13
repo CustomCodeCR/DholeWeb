@@ -2,6 +2,14 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['PATCH', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/status\/?$/, PRICING_SCOPES.granularConditionalLcl.rateStatus],
+  ['GET', /^\/api\/pricing\/lcl\/rate-sources\/?$/, PRICING_SCOPES.granularConditionalLcl.lclSources],
+  ['POST', /^\/api\/pricing\/lcl\/own-consolidations\/?$/, PRICING_SCOPES.granularConditionalLcl.lclOwnCreate],
+  ['POST', /^\/api\/pricing\/lcl\/coloader-rates\/?$/, PRICING_SCOPES.granularConditionalLcl.lclColoaderCreate],
+  ['POST', /^\/api\/pricing\/lcl\/coloader-rates\/[0-9a-fA-F-]{36}\/approve\/?$/, PRICING_SCOPES.granularConditionalLcl.lclColoaderApprove],
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/expired-update-approval\/?$/, PRICING_SCOPES.granularConditionalLcl.expiredApprovalView],
+  ['GET', /^\/api\/pricing\/expired-rate-updates\/pending\/?$/, PRICING_SCOPES.granularConditionalLcl.expiredPending],
+  ['POST', /^\/api\/pricing\/expired-rate-updates\/[0-9a-fA-F-]{36}\/decision\/?$/, PRICING_SCOPES.granularConditionalLcl.expiredDecide],
   ['GET', /^\/api\/pricing\/seller-rates\/dashboard\/?$/, PRICING_SCOPES.granularDashboardLookups.sellerRatesDashboard],
   ['GET', /^\/api\/pricing\/rate-requests\/dashboard\/?$/, PRICING_SCOPES.granularDashboardLookups.rateRequestsDashboard],
   ['GET', /^\/api\/pricing\/lcl\/route-rules\/?$/, PRICING_SCOPES.granularDashboardLookups.lclRouteRules],
