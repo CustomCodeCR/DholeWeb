@@ -1,3 +1,7 @@
+## [7.0.14] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.14, Auth 3.50.1 and GalagoWeb 1.1.3 reconciliations. Metadata only; CI and staging remain pending.
+
 ## [7.0.13] - 2026-12-13 (reconciliation candidate)
 
 - Synchronize ecosystem 7.0.13 and Config, Notifications, Gateway and Galago production reconciliations. Metadata only; CI and coordinated staging remain pending.
