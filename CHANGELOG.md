@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-12 (candidate batch 54)
+
+- Add Dynamics granular endpoint checks, connection UI actions, console reads and client/grant/record/automation request guards. Legacy metadata prerequisites remain until subsequent batches.
+
 ## [4.0.0] - 2026-12-12 (candidate batch 53)
 
 - Add granular Agent runtime, circuit, standby and recovery UI action guards; retain required secondary legacy permissions and existing DH components.

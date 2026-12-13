@@ -99,7 +99,7 @@ export const router = createRouter({
           path: 'dynamics',
           name: 'dynamics-connections',
           component: () => import('@/modules/dynamics/views/DynamicsView.vue'),
-          meta: { tabTitle: 'Dynamics 365', closable: true, requiredAnyScopes: ['dynamics.admin', 'dynamics.security.admin'] },
+          meta: { tabTitle: 'Dynamics 365', closable: true, requiredAnyScopes: ["dynamics.admin","dynamics.security.admin","dhole.dynamics.connections.view","dhole.dynamics.connections.upsert","dhole.dynamics.connections.rotate-secret","dhole.dynamics.connections.test","dhole.dynamics.console.view-overview","dhole.dynamics.console.view-jobs","dhole.dynamics.console.view-audit","dhole.dynamics.console.view-observations","dhole.dynamics.console.view-schedules","dhole.dynamics.console.view-diagnostics","dhole.dynamics.clients.view","dhole.dynamics.clients.register","dhole.dynamics.grants.view","dhole.dynamics.grants.upsert","dhole.dynamics.records.search","dhole.dynamics.records.view-detail","dhole.dynamics.records.create","dhole.dynamics.records.edit","dhole.dynamics.records.delete","dhole.dynamics.event-automations.view","dhole.dynamics.event-automations.upsert","dhole.dynamics.event-automations.view-pricing-fields"] },
         },
         {
           path: 'lab/animaciones',
