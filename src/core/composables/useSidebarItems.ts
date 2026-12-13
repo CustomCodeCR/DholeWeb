@@ -74,7 +74,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         icon: BarChart3,
         to: '/analytics',
         name: 'analytics',
-        requiredScope: 'analytics.dashboard.view',
+        requiredScope: 'dhole.analytics.workspace.view',
       },
       {
         labelKey: 'sidebar.apis',

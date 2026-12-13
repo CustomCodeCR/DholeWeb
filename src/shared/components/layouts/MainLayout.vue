@@ -359,7 +359,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     },
   ]
 
-  if (canView('analytics.dashboard.view')) {
+  if (canView('dhole.analytics.workspace.view')) {
     items.push({ label: t('analyticsPreview.title'), path: '/analytics', icon: BarChart3 })
   }
 

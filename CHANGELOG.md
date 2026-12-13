@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Batch 49: independent Analytics workspace read/save and Studio catalog/query gates, preserved dashboard CRUD and source permissions, clear stale state on permission changes. Same unpublished coordinated 4.0.0 release.
+
 - Batch 48: segregate Integrations console reads, draft create/edit, OAuth issue/enable and carrier credentials/probe actions. Reuse existing DH components; clear revoked permission state and preserve realtime refresh. Same unpublished coordinated 4.0.0 candidate.
 
 - Register independent account security scopes and guard ordinary own-password changes while retaining the mandatory password recovery flow and session exit. No changes to login, refresh or visual components.
