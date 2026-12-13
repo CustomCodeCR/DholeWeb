@@ -1,3 +1,7 @@
+## [4.1.0] - 2026-12-13 (candidate batch 76)
+
+- Guard eight Dynamics write administration routes in the shared API client and add a prebuild regression test. Existing views and components retained; per-action visual permissions and staging still require validation.
+
 ## [4.0.0] - 2026-12-13 (unpublished candidate batch 72)
 
 - Gate four rate comparison endpoints, the comparison detail route and existing action buttons with independent scopes. Preserve FCL import conversion prerequisite. CI and staging pending.
