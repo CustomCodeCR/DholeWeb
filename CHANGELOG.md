@@ -1,3 +1,7 @@
+## [5.7.0] - 2026-12-13 (candidate batch 84)
+
+- Add 17 Pricing–Dynamics endpoint scopes and guard the existing REST client, with prebuild regression coverage. No DH components changed. CI and coordinated staging pending.
+
 ## [5.6.0] - 2026-12-13 (candidate batch 83)
 
 - Guard eight additional Pricing actions in the existing REST client and add prebuild regression tests. No DH UI components changed. CI and coordinated staging pending.

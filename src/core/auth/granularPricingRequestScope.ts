@@ -2,6 +2,23 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/?$/, PRICING_SCOPES.granularDynamicsSync.viewDetail],
+  ['GET', /^\/api\/pricing\/rates\/dynamics-sync\/issues\/?$/, PRICING_SCOPES.granularDynamicsSync.viewIssues],
+  ['GET', /^\/api\/pricing\/rates\/dynamics-sync\/queue\/?$/, PRICING_SCOPES.granularDynamicsSync.viewQueue],
+  ['GET', /^\/api\/pricing\/rates\/dynamics-sync\/eligible-rates\/?$/, PRICING_SCOPES.granularDynamicsSync.viewEligibleRates],
+  ['GET', /^\/api\/pricing\/rates\/dynamics-sync\/write-readiness\/?$/, PRICING_SCOPES.granularDynamicsSync.viewWriteReadiness],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/retry\/?$/, PRICING_SCOPES.granularDynamicsSync.retry],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/recover-rejected\/?$/, PRICING_SCOPES.granularDynamicsSync.recoverRejected],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/reconcile-confirmed\/?$/, PRICING_SCOPES.granularDynamicsSync.reconcileConfirmed],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/reconcile-existing\/?$/, PRICING_SCOPES.granularDynamicsSync.reconcileExisting],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/reconcile-confirmed-revision\/?$/, PRICING_SCOPES.granularDynamicsSync.reconcileConfirmedRevision],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/reconcile-existing-revision\/?$/, PRICING_SCOPES.granularDynamicsSync.reconcileExistingRevision],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/close-superseded-revision\/?$/, PRICING_SCOPES.granularDynamicsSync.closeSupersededRevision],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/resume-partial\/?$/, PRICING_SCOPES.granularDynamicsSync.resumePartial],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/adopt-single-line\/?$/, PRICING_SCOPES.granularDynamicsSync.adoptSingleLine],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/resume-linked-legacy\/?$/, PRICING_SCOPES.granularDynamicsSync.resumeLinkedLegacy],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/enqueue\/?$/, PRICING_SCOPES.granularDynamicsSync.enqueue],
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/dynamics-sync\/validate\/?$/, PRICING_SCOPES.granularDynamicsSync.validate],
   ['PUT', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/comments\/?$/, PRICING_SCOPES.granularSpecializedActions.editComments],
   ['PATCH', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/idtra\/?$/, PRICING_SCOPES.granularSpecializedActions.assignIdtra],
   ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/expired-update-approval\/?$/, PRICING_SCOPES.granularSpecializedActions.requestExpiredApproval],
