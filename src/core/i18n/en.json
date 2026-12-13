@@ -27,7 +27,7 @@
   },
   "app": {
     "name": "DHOLE ERP",
-    "meaning": "Digital Hub for Operations, Logistics & Ecosystem",
+    "meaning": "Digital Hub for Operations, Logistics & Enterprise",
     "subtitle": "Internal Management System",
     "updateRequiredTitle": "DHOLE ERP update required",
     "updateRequiredDescription": "A new DHOLE ERP version (v{version}) is available. Refresh to use the latest improvements.",
