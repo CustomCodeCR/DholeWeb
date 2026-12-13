@@ -1,3 +1,7 @@
+## [5.2.0] - 2026-12-13 (candidate batch 79)
+
+- Register 28 exact Pricing catalog and tariff route guards, extend shared direct client validation and add prebuild regression tests. No new DH components; visual and realtime end-to-end checks pending.
+
 ## [5.1.0] - 2026-12-13 (candidate batch 78)
 
 - Register ten Pricing endpoint scopes in shared client guards (including direct cost/news requests and existing binary client) and prebuild regression test. Existing DH components retained; visual action restrictions and end-to-end staging pending.
