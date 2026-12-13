@@ -369,7 +369,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Bell,
             to: '/monitoring/notifications',
             name: 'notifications',
-            requiredScope: VIEW_SCOPES.notifications,
+            requiredAnyScopes: ['dhole.notifications.messages.view', 'dhole.notifications.messages.create', 'dhole.notifications.history.entity.view', 'dhole.notifications.history.recipient.view'],
           },
           {
             labelKey: 'sidebar.notificationTemplates',

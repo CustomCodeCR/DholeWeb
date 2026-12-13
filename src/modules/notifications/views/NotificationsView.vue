@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Bell, BellRing, Clock3, Eye, Plus, RefreshCw, Send, XCircle } from 'lucide-vue-next'
@@ -50,7 +50,16 @@ const form = ref({
 
 const canCreate = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.create))
 const canViewTemplates = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.view))
-const canViewHistory = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.history.view))
+const canView = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.view))
+const canDetail = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.viewDetail))
+const canCancel = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.cancel))
+const canViewEntityHistory = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.history.entityView))
+const canViewRecipientHistory = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.history.recipientView))
+const canViewHistory = computed(() => canViewEntityHistory.value || canViewRecipientHistory.value)
+let listRevision = 0
+let detailRevision = 0
+let templateRevision = 0
+let disposed = false
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const channelOptions = computed(() => [
   { value: '', label: t('notifications.filters.allChannels') },
@@ -71,27 +80,55 @@ const templateOptions = computed(() => [
 ])
 
 async function load() {
+  if (disposed) return
+  const revision = ++listRevision
+  const recipient = historyRecipient.value.trim()
+  const entityType = historyEntityType.value.trim()
+  const entityId = historyEntityId.value.trim()
+  const read = recipient && canViewRecipientHistory.value
+    ? () => NotificationsService.historyByRecipient(recipient, page.value, pageSize)
+    : entityType && entityId && canViewEntityHistory.value
+      ? () => NotificationsService.historyByEntity(entityType, entityId, page.value, pageSize)
+      : canView.value
+        ? () => NotificationsService.browseMessages({ pageNumber: page.value, pageSize, search: search.value || undefined, status: status.value || undefined, channel: channel.value || undefined })
+        : null
+  if (!read) { messages.value = []; total.value = 0; loading.value = false; return }
   loading.value = true
   try {
-    const response = canViewHistory.value && historyRecipient.value.trim()
-      ? await NotificationsService.historyByRecipient(historyRecipient.value.trim(), page.value, pageSize)
-      : canViewHistory.value && historyEntityType.value.trim() && historyEntityId.value.trim()
-        ? await NotificationsService.historyByEntity(historyEntityType.value.trim(), historyEntityId.value.trim(), page.value, pageSize)
-        : await NotificationsService.browseMessages({ pageNumber: page.value, pageSize, search: search.value || undefined, status: status.value || undefined, channel: channel.value || undefined })
+    const response = await read()
+    if (disposed || revision !== listRevision) return
     messages.value = response.items
     total.value = response.totalCount ?? response.items.length
-  } catch (error) { toast.backendError(error, t('notifications.toasts.loadError')) }
-  finally { loading.value = false }
+  } catch (error) {
+    if (!disposed && revision === listRevision) {
+      messages.value = []; total.value = 0
+      toast.backendError(error, t('notifications.toasts.loadError'))
+    }
+  } finally { if (revision === listRevision) loading.value = false }
+}
+
+function closeDetail() { ++detailRevision; detail.value = null }
+async function openDetail(message: NotificationMessageDto) {
+  if (!canDetail.value || disposed) return
+  const revision = ++detailRevision
+  detail.value = null
+  try {
+    const result = await NotificationsService.getMessage(message.id)
+    if (!disposed && revision === detailRevision && canDetail.value) detail.value = result
+  } catch (error) { if (!disposed && revision === detailRevision) toast.backendError(error, t('notifications.toasts.loadError')) }
 }
 
 async function loadTemplates() {
+  const revision = ++templateRevision
   if (!canViewTemplates.value) { templates.value = []; return }
-  try { templates.value = (await NotificationsService.browseTemplates({ pageNumber: 1, pageSize: 200, isActive: true })).items }
-  catch { templates.value = [] }
+  try {
+    const result = await NotificationsService.browseTemplates({ pageNumber: 1, pageSize: 200, isActive: true })
+    if (!disposed && revision === templateRevision && canViewTemplates.value) templates.value = result.items
+  } catch { if (revision === templateRevision) templates.value = [] }
 }
 
 function openCreate() {
-  void router.push('/monitoring/notifications/new')
+  if (canCreate.value) void router.push('/monitoring/notifications/new')
 }
 
 function onTemplateChanged() {
@@ -102,6 +139,7 @@ function onTemplateChanged() {
 }
 
 async function createNotification() {
+  if (!canCreate.value || creating.value) return
   try { JSON.parse(form.value.payloadJson || '{}') }
   catch { toast.warning(t('notifications.toasts.invalidJsonTitle'), t('notifications.toasts.invalidJsonMessage')); return }
   if (!form.value.recipientAddress.trim()) { toast.warning(t('notifications.toasts.recipientRequiredTitle'), t('notifications.toasts.recipientRequiredMessage')); return }
@@ -126,6 +164,7 @@ async function createNotification() {
 }
 
 function cancelMessage(message: NotificationMessageDto) {
+  if (!canCancel.value) return
   modalStore.open({
     title: t('notifications.cancel'),
     component: DhConfirmDialog,
@@ -137,6 +176,7 @@ function cancelMessage(message: NotificationMessageDto) {
       cancelLabel: t('common.cancel'),
       danger: true,
       onConfirm: async () => {
+        if (!canCancel.value || disposed) { modalStore.close(); return }
         try {
           await NotificationsService.cancelMessage(message.id)
           modalStore.close()
@@ -173,6 +213,18 @@ useRealtimeListRefresh({
   refresh: load,
   isEditing: () => createOpen.value || creating.value,
 })
+watch([canView, canDetail, canCancel, canCreate, canViewEntityHistory, canViewRecipientHistory, canViewTemplates, () => auth.userId], () => {
+  ++listRevision
+  messages.value = []; total.value = 0; page.value = 1
+  closeDetail()
+  if (!canCreate.value) createOpen.value = false
+  if (!canViewEntityHistory.value) { historyEntityType.value = ''; historyEntityId.value = '' }
+  if (!canViewRecipientHistory.value) historyRecipient.value = ''
+  if (!canViewTemplates.value) { templates.value = []; form.value.templateCode = '' }
+  void load()
+  void loadTemplates()
+})
+onBeforeUnmount(() => { disposed = true; ++listRevision; ++detailRevision; ++templateRevision })
 onMounted(async () => { await Promise.all([load(), loadTemplates()]) })
 </script>
 
@@ -187,16 +239,16 @@ onMounted(async () => { await Promise.all([load(), loadTemplates()]) })
     </DhPageHeader>
 
     <section class="dh-glass dh-liquid rounded-[30px] p-3 sm:p-4">
-      <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px_220px_auto]">
+      <div v-if="canView" class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px_220px_auto]">
         <DhSearchInput v-model="search" :placeholder="t('notifications.filters.searchPlaceholder')" @search="applyFilters" @clear="clearSearch" />
         <DhSelect v-model="status" :options="statusOptions" :label="t('notifications.filters.status')" placeholder="" />
         <DhSelect v-model="channel" :options="channelOptions" :label="t('notifications.filters.channel')" placeholder="" />
         <DhButton class="w-full lg:self-end" :label="t('common.search')" variant="secondary" @click="applyFilters" />
       </div>
       <div v-if="canViewHistory" class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-        <DhInput v-model="historyRecipient" :label="t('notifications.filters.historyRecipient')" :placeholder="t('notifications.filters.historyRecipientPlaceholder')" />
-        <DhInput v-model="historyEntityType" :label="t('notifications.filters.historyEntityType')" :placeholder="t('notifications.filters.historyEntityTypePlaceholder')" />
-        <DhInput v-model="historyEntityId" :label="t('notifications.filters.historyEntityId')" :placeholder="t('notifications.filters.historyEntityIdPlaceholder')" />
+        <DhInput v-if="canViewRecipientHistory" v-model="historyRecipient" :label="t('notifications.filters.historyRecipient')" :placeholder="t('notifications.filters.historyRecipientPlaceholder')" />
+        <DhInput v-if="canViewEntityHistory" v-model="historyEntityType" :label="t('notifications.filters.historyEntityType')" :placeholder="t('notifications.filters.historyEntityTypePlaceholder')" />
+        <DhInput v-if="canViewEntityHistory" v-model="historyEntityId" :label="t('notifications.filters.historyEntityId')" :placeholder="t('notifications.filters.historyEntityIdPlaceholder')" />
         <div class="grid grid-cols-2 gap-2 xl:self-end"><DhButton :label="t('notifications.filters.historySearch')" variant="secondary" @click="applyFilters" /><DhButton :label="t('common.clear')" variant="ghost" @click="clearHistoryFilters" /></div>
       </div>
       <p v-if="canViewHistory" class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">{{ t('notifications.filters.historyHelp') }}</p>
@@ -220,8 +272,8 @@ onMounted(async () => { await Promise.all([load(), loadTemplates()]) })
             <p v-if="message.lastErrorMessage" class="rounded-2xl border border-red-300/30 bg-red-500/10 px-3 py-2 text-sm font-bold text-red-600 dark:text-red-300">{{ message.lastErrorMessage }}</p>
           </div>
           <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:justify-end">
-            <DhButton :icon="Eye" :label="t('common.view')" variant="secondary" size="sm" @click="detail = message" />
-            <DhButton v-if="canCreate && !['Sent', 'Cancelled', 'DeadLetter'].includes(message.status)" :icon="XCircle" :label="t('notifications.cancel')" variant="danger" size="sm" @click="cancelMessage(message)" />
+            <DhButton v-if="canDetail" :icon="Eye" :label="t('common.view')" variant="secondary" size="sm" @click="openDetail(message)" />
+            <DhButton v-if="canCancel && !['Sent', 'Cancelled', 'DeadLetter'].includes(message.status)" :icon="XCircle" :label="t('notifications.cancel')" variant="danger" size="sm" @click="cancelMessage(message)" />
           </div>
         </div>
       </article>
@@ -232,7 +284,7 @@ onMounted(async () => { await Promise.all([load(), loadTemplates()]) })
       <div class="grid grid-cols-2 gap-2 sm:flex"><DhButton variant="secondary" :label="t('common.previous')" :disabled="page <= 1" @click="changePage(page - 1)" /><DhButton variant="secondary" :label="t('common.next')" :disabled="page >= totalPages" @click="changePage(page + 1)" /></div>
     </section>
 
-    <DhModal :open="createOpen" :title="t('notifications.create.title')" size="xl" @close="createOpen = false">
+    <DhModal :open="canCreate && createOpen" :title="t('notifications.create.title')" size="xl" @close="createOpen = false">
       <div class="space-y-4">
         <div class="grid gap-4 md:grid-cols-2">
           <DhInput v-model="form.notificationType" :label="t('notifications.create.notificationType')" />
@@ -254,7 +306,7 @@ onMounted(async () => { await Promise.all([load(), loadTemplates()]) })
       </div>
     </DhModal>
 
-    <DhModal :open="Boolean(detail)" :title="t('notifications.detail.title')" size="xl" @close="detail = null">
+    <DhModal :open="canDetail && Boolean(detail)" :title="t('notifications.detail.title')" size="xl" @close="closeDetail">
       <div v-if="detail" class="space-y-4">
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div class="rounded-2xl bg-[var(--dh-input)] p-3"><p class="text-xs font-black text-[var(--dh-text-muted)]">{{ t('notifications.detail.status') }}</p><p class="mt-1 font-black">{{ t(`notifications.statuses.${detail.status}`) }}</p></div>

@@ -323,7 +323,7 @@ const monitoringChildren = computed<SidebarItem[]>(() => {
     })
   }
 
-  if (canView(VIEW_SCOPES.notifications)) {
+  if (['dhole.notifications.messages.view', 'dhole.notifications.messages.create', 'dhole.notifications.history.entity.view', 'dhole.notifications.history.recipient.view'].some(canView)) {
     children.push({
       label: t('sidebar.notificationAdministration'),
       path: '/monitoring/notifications',

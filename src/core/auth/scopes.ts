@@ -342,8 +342,10 @@ export const REPORTS_SCOPES = {
 
 export const NOTIFICATIONS_SCOPES = {
   messages: {
-    create: 'notifications.messages.create',
-    view: 'notifications.messages.view',
+    create: 'dhole.notifications.messages.create',
+    view: 'dhole.notifications.messages.view',
+    viewDetail: 'dhole.notifications.messages.view-detail',
+    cancel: 'dhole.notifications.messages.cancel',
   },
   templates: {
     view: 'dhole.notifications.templates.view',
@@ -354,7 +356,8 @@ export const NOTIFICATIONS_SCOPES = {
     delete: 'dhole.notifications.templates.delete',
   },
   history: {
-    view: 'notifications.history.view',
+    entityView: 'dhole.notifications.history.entity.view',
+    recipientView: 'dhole.notifications.history.recipient.view',
   },
 } as const
 

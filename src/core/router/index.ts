@@ -658,13 +658,13 @@ export const router = createRouter({
           path: 'monitoring/notifications',
           name: 'notifications',
           component: () => import('@/modules/notifications/views/NotificationsView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.messages', closable: true, requiredScope: VIEW_SCOPES.notifications },
+          meta: { tabTitleKey: 'notifications.tabs.messages', closable: true, requiredAnyScopes: ['dhole.notifications.messages.view', 'dhole.notifications.messages.create', 'dhole.notifications.history.entity.view', 'dhole.notifications.history.recipient.view'] },
         },
         {
           path: 'monitoring/notifications/new',
           name: 'notifications-create',
           component: () => import('@/modules/notifications/views/NotificationCreateView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.newMessage', closable: true, requiredScope: 'notifications.messages.create' },
+          meta: { tabTitleKey: 'notifications.tabs.newMessage', closable: true, requiredScope: NOTIFICATIONS_SCOPES.messages.create },
         },
         {
           path: 'monitoring/notifications/templates',
