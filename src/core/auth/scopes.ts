@@ -1,4 +1,8 @@
 export const AUTH_SCOPES = {
+  account: {
+    systemAccessView: 'dhole.auth.system-access.view',
+    passwordEdit: 'dhole.auth.account.password.edit',
+  },
   profile: {
     view: 'dhole.auth.profile.view',
     preferencesEdit: 'dhole.auth.profile.preferences.edit',

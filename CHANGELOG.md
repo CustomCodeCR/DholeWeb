@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Register independent account security scopes and guard ordinary own-password changes while retaining the mandatory password recovery flow and session exit. No changes to login, refresh or visual components.
+
 - Separate owner profile read, preferences edit, image read, upload and delete permissions in the existing profile client. Stop unauthorized requests and retries; reconcile scope changes without new visual components.
 
 - Gate personal Auth profile invalidations with the independent realtime-access permission and owner REST check; detach on revocation or impersonation, resubscribe when restored, and leave targeted security events independent.

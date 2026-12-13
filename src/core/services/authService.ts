@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/core/stores/authStore'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { Endpoints } from '@/core/composables/endpoints'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapApiResponse } from '@/core/api/apiResponse'
@@ -33,6 +35,10 @@ export const AuthService = {
   },
 
   async changeOwnPassword(payload: ChangeOwnPasswordRequest): Promise<void> {
+    const auth = useAuthStore()
+    // Mandatory password recovery stays reachable; the API verifies it against the account.
+    if (auth.isImpersonating || (!auth.mustChangePassword && !auth.hasScope(AUTH_SCOPES.account.passwordEdit)))
+      throw new Error('Own password change not authorized')
     await callEndpoint<void, ChangeOwnPasswordRequest>(Endpoints.changeOwnPassword, {
       body: payload,
     })
