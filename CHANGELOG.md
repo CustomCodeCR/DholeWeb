@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 64)
+
+- Register 39 Dynamics metadata, template, references, actions and job scopes. Check mapped admin REST requests and protected downloads; preserve existing DH components. Detailed visual controls and realtime validation pending.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 63)
 
 - Register 30 request/lease/seller scopes and check matching REST calls through callEndpoint; retain existing DH components and idempotency. Direct fetchClient callers, individual UI controls, typecheck and staging remain pending. Global candidate remains unpublished.

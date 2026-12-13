@@ -321,6 +321,17 @@ function buildRequestConfig(options: RequestOptions, token: string | null): Requ
   }
 }
 
+async function assertDynamicsAdminScope(endpoint: string, method: RequestOptions['method']): Promise<void> {
+  if (!endpoint.startsWith('/api/dynamics-admin/')) return
+  const { dynamicsAdminEndpointScope } = await import('@/modules/dynamics/utils/dynamicsAdminScopes')
+  const scope = dynamicsAdminEndpointScope(endpoint, method)
+  if (!scope) return
+  const { useAuthStore } = await import('@/core/stores/authStore')
+  if (!useAuthStore().hasScope(scope)) {
+    throw new ApiError('No tenés el permiso específico de esta acción de Dynamics.', endpoint, method, 403, 'DYNAMICS_SCOPE_REQUIRED')
+  }
+}
+
 export async function fetchClient<T>(
   endpoint: string,
   options: RequestOptions,
@@ -328,6 +339,7 @@ export async function fetchClient<T>(
 ): Promise<T> {
   const startedWithTransientToken = hasTransientAccessToken()
   try {
+    await assertDynamicsAdminScope(endpoint, options.method)
     let token = await getUsableAccessToken(endpoint)
     const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)
     let config = buildRequestConfig(options, token)
@@ -383,6 +395,7 @@ export async function downloadFile(endpoint: string, _fileName: string): Promise
 }
 
 export async function fetchProtectedBlob(endpoint: string): Promise<Blob> {
+  await assertDynamicsAdminScope(endpoint, 'GET')
   const startedWithTransientToken = hasTransientAccessToken()
   let token = await getUsableAccessToken(endpoint)
   const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)

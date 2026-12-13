@@ -1,8 +1,52 @@
-export const DYNAMICS_ADMIN_ENDPOINT_SCOPES = ["dhole.dynamics.connections.view","dhole.dynamics.connections.upsert","dhole.dynamics.connections.rotate-secret","dhole.dynamics.connections.test","dhole.dynamics.console.view-overview","dhole.dynamics.console.view-jobs","dhole.dynamics.console.view-audit","dhole.dynamics.console.view-observations","dhole.dynamics.console.view-schedules","dhole.dynamics.console.view-diagnostics","dhole.dynamics.clients.view","dhole.dynamics.clients.register","dhole.dynamics.grants.view","dhole.dynamics.grants.upsert","dhole.dynamics.records.search","dhole.dynamics.records.view-detail","dhole.dynamics.records.create","dhole.dynamics.records.edit","dhole.dynamics.records.delete","dhole.dynamics.event-automations.view","dhole.dynamics.event-automations.upsert","dhole.dynamics.event-automations.view-pricing-fields"] as const
+export const DYNAMICS_ADMIN_ENDPOINT_SCOPES = ["dhole.dynamics.connections.view","dhole.dynamics.connections.upsert","dhole.dynamics.connections.rotate-secret","dhole.dynamics.connections.test","dhole.dynamics.console.view-overview","dhole.dynamics.console.view-jobs","dhole.dynamics.console.view-audit","dhole.dynamics.console.view-observations","dhole.dynamics.console.view-schedules","dhole.dynamics.console.view-diagnostics","dhole.dynamics.clients.view","dhole.dynamics.clients.register","dhole.dynamics.grants.view","dhole.dynamics.grants.upsert","dhole.dynamics.records.search","dhole.dynamics.records.view-detail","dhole.dynamics.records.create","dhole.dynamics.records.edit","dhole.dynamics.records.delete","dhole.dynamics.event-automations.view","dhole.dynamics.event-automations.upsert","dhole.dynamics.event-automations.view-pricing-fields","dhole.dynamics.metadata.view","dhole.dynamics.metadata.view-diff","dhole.dynamics.metadata.view-policies","dhole.dynamics.metadata.refresh","dhole.dynamics.metadata.view-choices","dhole.dynamics.metadata.refresh-alternate-keys","dhole.dynamics.metadata.create-alternate-key","dhole.dynamics.metadata.set-entity-enabled","dhole.dynamics.metadata.edit-field-policy","dhole.dynamics.metadata.bulk-enable-fields","dhole.dynamics.metadata.prepare-quote-integration","dhole.dynamics.metadata.view-schedule","dhole.dynamics.metadata.edit-schedule","dhole.dynamics.templates.view","dhole.dynamics.templates.view-detail","dhole.dynamics.templates.create-version","dhole.dynamics.templates.preview-version","dhole.dynamics.templates.activate","dhole.dynamics.templates.export","dhole.dynamics.templates.import","dhole.dynamics.references.view","dhole.dynamics.references.upsert","dhole.dynamics.allowed-actions.view","dhole.dynamics.allowed-actions.upsert","dhole.dynamics.allowed-actions.set-enabled","dhole.dynamics.jobs.view","dhole.dynamics.jobs.view-detail","dhole.dynamics.jobs.view-realtime","dhole.dynamics.sync.view","dhole.dynamics.sync.view-checkpoints","dhole.dynamics.jobs.view-stats","dhole.dynamics.job-alerts.view","dhole.dynamics.jobs.enqueue","dhole.dynamics.jobs.replay","dhole.dynamics.sync.edit","dhole.dynamics.job-retention.edit","dhole.dynamics.job-alerts.acknowledge","dhole.dynamics.job-retention.view","dhole.dynamics.job-audit.export"] as const
 
-// Return a scope only for the endpoints migrated in batch 54. Other paths keep their own legacy policies.
+const granularDynamicsRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^connections\/[^\/]+\/metadata\/?$/, 'dhole.dynamics.metadata.view'],
+  ['GET', /^connections\/[^\/]+\/metadata\/diff\/?$/, 'dhole.dynamics.metadata.view-diff'],
+  ['GET', /^connections\/[^\/]+\/metadata\/policies\/?$/, 'dhole.dynamics.metadata.view-policies'],
+  ['POST', /^connections\/[^\/]+\/metadata\/refresh\/?$/, 'dhole.dynamics.metadata.refresh'],
+  ['POST', /^connections\/[^\/]+\/metadata\/entities\/[^\/]+\/choices\/?$/, 'dhole.dynamics.metadata.view-choices'],
+  ['POST', /^connections\/[^\/]+\/metadata\/entities\/[^\/]+\/alternate-keys\/refresh\/?$/, 'dhole.dynamics.metadata.refresh-alternate-keys'],
+  ['POST', /^connections\/[^\/]+\/metadata\/entities\/[^\/]+\/alternate-keys\/?$/, 'dhole.dynamics.metadata.create-alternate-key'],
+  ['PUT', /^connections\/[^\/]+\/metadata\/entities\/[^\/]+\/enabled\/?$/, 'dhole.dynamics.metadata.set-entity-enabled'],
+  ['PUT', /^connections\/[^\/]+\/metadata\/entities\/[^\/]+\/fields\/[^\/]+\/policy\/?$/, 'dhole.dynamics.metadata.edit-field-policy'],
+  ['PUT', /^connections\/[^\/]+\/metadata\/entities\/[^\/]+\/fields\/bulk-enable\/?$/, 'dhole.dynamics.metadata.bulk-enable-fields'],
+  ['POST', /^connections\/[^\/]+\/metadata\/quote-integration\/prepare\/?$/, 'dhole.dynamics.metadata.prepare-quote-integration'],
+  ['GET', /^connections\/[^\/]+\/metadata\/schedule\/?$/, 'dhole.dynamics.metadata.view-schedule'],
+  ['PUT', /^connections\/[^\/]+\/metadata\/schedule\/?$/, 'dhole.dynamics.metadata.edit-schedule'],
+  ['GET', /^connections\/[^\/]+\/templates\/?$/, 'dhole.dynamics.templates.view'],
+  ['GET', /^connections\/[^\/]+\/templates\/[^\/]+\/?$/, 'dhole.dynamics.templates.view-detail'],
+  ['POST', /^connections\/[^\/]+\/templates\/[^\/]+\/versions\/?$/, 'dhole.dynamics.templates.create-version'],
+  ['POST', /^connections\/[^\/]+\/templates\/[^\/]+\/versions\/[^\/]+\/preview\/?$/, 'dhole.dynamics.templates.preview-version'],
+  ['PUT', /^connections\/[^\/]+\/templates\/[^\/]+\/active\/?$/, 'dhole.dynamics.templates.activate'],
+  ['GET', /^connections\/[^\/]+\/templates\/[^\/]+\/export\/?$/, 'dhole.dynamics.templates.export'],
+  ['POST', /^connections\/[^\/]+\/templates\/import\/?$/, 'dhole.dynamics.templates.import'],
+  ['GET', /^connections\/[^\/]+\/references\/[^\/]+\/[^\/]+\/[^\/]+\/?$/, 'dhole.dynamics.references.view'],
+  ['PUT', /^connections\/[^\/]+\/references\/?$/, 'dhole.dynamics.references.upsert'],
+  ['GET', /^connections\/[^\/]+\/allowed-actions\/?$/, 'dhole.dynamics.allowed-actions.view'],
+  ['POST', /^connections\/[^\/]+\/allowed-actions\/?$/, 'dhole.dynamics.allowed-actions.upsert'],
+  ['PUT', /^connections\/[^\/]+\/allowed-actions\/[^\/]+\/[^\/]+\/enabled\/?$/, 'dhole.dynamics.allowed-actions.set-enabled'],
+  ['GET', /^operations\/jobs\/?$/, 'dhole.dynamics.jobs.view'],
+  ['GET', /^operations\/jobs\/[^\/]+\/?$/, 'dhole.dynamics.jobs.view-detail'],
+  ['GET', /^operations\/realtime\/jobs\/[^\/]+\/?$/, 'dhole.dynamics.jobs.view-realtime'],
+  ['GET', /^operations\/sync\/[^\/]+\/?$/, 'dhole.dynamics.sync.view'],
+  ['GET', /^operations\/sync\/[^\/]+\/checkpoints\/?$/, 'dhole.dynamics.sync.view-checkpoints'],
+  ['GET', /^operations\/stats\/?$/, 'dhole.dynamics.jobs.view-stats'],
+  ['GET', /^operations\/alerts\/?$/, 'dhole.dynamics.job-alerts.view'],
+  ['POST', /^operations\/jobs\/[^\/]+\/?$/, 'dhole.dynamics.jobs.enqueue'],
+  ['POST', /^operations\/jobs\/[^\/]+\/[^\/]+\/replay\/?$/, 'dhole.dynamics.jobs.replay'],
+  ['PUT', /^operations\/sync\/[^\/]+\/?$/, 'dhole.dynamics.sync.edit'],
+  ['PUT', /^operations\/retention\/?$/, 'dhole.dynamics.job-retention.edit'],
+  ['POST', /^operations\/alerts\/[^\/]+\/ack\/?$/, 'dhole.dynamics.job-alerts.acknowledge'],
+  ['GET', /^operations\/retention\/?$/, 'dhole.dynamics.job-retention.view'],
+  ['GET', /^operations\/audit\/export\/?$/, 'dhole.dynamics.job-audit.export'],
+]
+
+// Routes not migrated yet keep their existing policies.
 export function dynamicsAdminEndpointScope(path: string, method = 'GET'): string | undefined {
   const route = path.replace(/^\/api\/dynamics-admin\//, '').split('?')[0] ?? ''
+  const granular = granularDynamicsRoutes.find(([verb, pattern]) => verb === method.toUpperCase() && pattern.test(route))
+  if (granular) return granular[2]
   let action: string | undefined
   if (route === 'connections') action = method === 'GET' ? 'connections.view' : method === 'POST' ? 'connections.upsert' : undefined
   else if (/^connections\/[^/]+\/secret$/.test(route) && method === 'PUT') action = 'connections.rotate-secret'
