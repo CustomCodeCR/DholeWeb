@@ -1,3 +1,7 @@
+## [6.4.0] - 2026-12-13 (candidate batch 94)
+
+- Guard authenticated tabular report generation in shared fetch client; retain existing analytics mappings and DH components. CI pending.
+
 ## [6.3.0] - 2026-12-13 (candidate batch 93)
 
 - Guard nine AI catalog reads and five content analytics reports through shared HTTP authorization. Existing DH components unchanged; explicit report grants required. CI/staging pending.

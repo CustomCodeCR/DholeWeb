@@ -757,6 +757,7 @@ export const STORAGE_SCOPES = {
 } as const
 
 export const REPORTS_SCOPES = {
+  tabular: { generate: 'dhole.reports.tabular.generate' },
   contentAnalytics: {
     summary: 'dhole.reports.content-analytics.summary.view',
     pages: 'dhole.reports.content-analytics.pages.view',

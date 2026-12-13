@@ -340,6 +340,14 @@ export async function fetchClient<T>(
   const startedWithTransientToken = hasTransientAccessToken()
   try {
     await assertDynamicsAdminScope(endpoint, options.method)
+    if (String(options.method).toUpperCase() === 'POST' && /^\/api\/reports\/tabular\/generate\/?$/i.test(endpoint.split('?', 1)[0] ?? endpoint)) {
+      const { REPORTS_SCOPES } = await import('@/core/auth/scopes')
+      const { useAuthStore } = await import('@/core/stores/authStore')
+      const auth = useAuthStore()
+      if (!auth.hasScope(REPORTS_SCOPES.tabular.generate) && !auth.hasRole('SuperAdmin')) {
+        throw new ApiError('No tiene permiso para generar este reporte.', endpoint, options.method, 403, 'TABULAR_REPORT_SCOPE_REQUIRED')
+      }
+    }
     if (/^\/api\/reports\/content-analytics\//i.test(endpoint)) {
       const { assertContentAnalyticsScope } = await import('@/core/auth/contentAnalyticsScope')
       await assertContentAnalyticsScope(String(options.method), endpoint)

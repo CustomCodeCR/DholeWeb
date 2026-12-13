@@ -22,3 +22,10 @@ test('14 catalog and report reads map to separate scopes', () => {
     }
   }
 })
+
+test('tabular generation uses its own client scope', () => {
+  assert.ok(catalog.includes("generate: 'dhole.reports.tabular.generate'"))
+  const client = read('src/core/api/fetchConfig.ts')
+  assert.ok(client.includes('REPORTS_SCOPES.tabular.generate'))
+  assert.ok(client.includes('TABULAR_REPORT_SCOPE_REQUIRED'))
+})
