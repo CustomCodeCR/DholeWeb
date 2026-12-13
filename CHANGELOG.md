@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 62)
+
+- Add 22 exact REST client permission mappings and guard direct road preview download. Existing UI components retained; complete per-action button and cross-module client checks pending.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 61)
 
 - Add exact CRM REST client checks for 32 lead, activity, calendar and report actions. Existing UI components and record rules preserved; action-level UI and shared realtime tests remain pending.

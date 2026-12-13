@@ -468,8 +468,33 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['GET', /^\/api\/operations\/cases\/[^/]+\/origin\/transition-checklist\/?$/, OPERATIONS_SCOPES.granular.originViewTransitionChecklist],
   ['GET', /^\/api\/operations\/cases\/[^/]+\/aperture\/completeness\/?$/, OPERATIONS_SCOPES.granular.aperturesViewCompleteness],
   ['GET', /^\/api\/operations\/cases\/[^/]+\/aperture\/draft\/?$/, OPERATIONS_SCOPES.granular.aperturesViewDraft],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/?$/, OPERATIONS_SCOPES.granular.collaborationView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/notes\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateNote],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/notes\/[^\/]+\/attachments\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateAttachment],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/instructions\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateInstruction],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/instructions\/[^\/]+\/followups\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateFollowup],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateTask],
+  ['PUT', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationEditTask],
+  ['DELETE', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationDeleteTask],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/completion\/?$/, OPERATIONS_SCOPES.granular.collaborationCompleteTask],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/review\/?$/, OPERATIONS_SCOPES.granular.documentsReview],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-reference\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewReference],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-draft\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewDraft],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-preview\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewPreview],
+  ['PUT', /^\/api\/operations\/cases\/[^\/]+\/road-document-draft\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsEditDraft],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/road-document-ocr\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsAnalyze],
+  ['GET', /^\/api\/operations\/consolidation-itineraries\/[^\/]+\/road-manifest-preparation\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewManifest],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/?$/, OPERATIONS_SCOPES.granular.documentsCreateLegacy],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/document-versions\/[^\/]+\/extractions\/?$/, OPERATIONS_SCOPES.granular.documentsCreateExtraction],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/customer-notifications\/?$/, OPERATIONS_SCOPES.granular.customerNotificationsView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/customer-notifications\/?$/, OPERATIONS_SCOPES.granular.customerNotificationsSend],
 ]
 
+function assertOperationsScope(scope: string, path: string) {
+  if (!useAuthStore().hasScope(scope)) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
+}
 function request<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
   const scope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
   if (scope) {
@@ -535,7 +560,7 @@ export const operationsApi = {
   inventoryCount: (id:string,body:{requestId:string;expectedVersion:number;physical:number;documentId:string}) => request<{version:number;duplicate:boolean}>('/api/operations/inventory/'+id+'/counts','POST',body),
   inventoryReconcile: (id:string,countId:string,body:{expectedVersion:number;documentId:string;resolution:string}) => request<{version:number}>('/api/operations/inventory/'+id+'/counts/'+countId+'/reconcile','POST',body),
   downloadRoadPreview: (id: string, kind: 'carta-porte' | 'manifest-cargo', caseVersion: number, draftVersion: number, format: 'docx' | 'pdf' = 'docx') =>
-    fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewPreview, '/api/operations/cases/' + id + '/road-document-preview/' + kind), fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`)),
   analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),
   roadDocumentReference: (id: string) => request<{ caseId: string; caseVersion: number; draftVersion: number; gcf: string; cpNumber: string | null; state: 'NOT_PREPARED' | 'DRAFT_ONLY' }>(`/api/operations/cases/${id}/road-document-reference`),
   roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
