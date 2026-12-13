@@ -1,3 +1,7 @@
+## [5.5.0] - 2026-12-13 (candidate batch 82)
+
+- Add 13 specialized Pricing route guards and prebuild regression tests. Existing DH components retained; individual UI action and realtime validation pending.
+
 ## [5.4.0] - 2026-12-13 (candidate batch 81)
 
 - Add 20 LCL consolidation, schedule, automation and matrix endpoint guards and prebuild regression tests. Existing DH components retained; visual, cross-service and realtime verification pending.

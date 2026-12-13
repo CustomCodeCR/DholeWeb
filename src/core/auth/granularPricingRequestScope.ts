@@ -2,6 +2,19 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/rate-term-items\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsView],
+  ['GET', /^\/api\/pricing\/rate-term-items\/select\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsSelect],
+  ['POST', /^\/api\/pricing\/rate-term-items\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsCreate],
+  ['PUT', /^\/api\/pricing\/rate-term-items\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsEdit],
+  ['PATCH', /^\/api\/pricing\/rate-term-items\/[0-9a-fA-F-]{36}\/set-active\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsSetActive],
+  ['DELETE', /^\/api\/pricing\/rate-term-items\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsDelete],
+  ['GET', /^\/api\/pricing\/lcl-rate-sources\/coloaders\/?$/, PRICING_SCOPES.granularSpecializedCatalog.lclRateSourcesViewColoaders],
+  ['GET', /^\/api\/pricing\/import-rates\/panama-continuation\/?$/, PRICING_SCOPES.granularSpecializedCatalog.importRatesViewPanamaContinuation],
+  ['POST', /^\/api\/pricing\/import-rates\/manual-ocean-freight\/?$/, PRICING_SCOPES.granularSpecializedCatalog.importRatesCreateManualOceanFreight],
+  ['GET', /^\/api\/pricing\/panama-continuation\/land\/?$/, PRICING_SCOPES.granularSpecializedCatalog.panamaContinuationViewLand],
+  ['GET', /^\/api\/pricing\/cabys\/?$/, PRICING_SCOPES.granularSpecializedCatalog.cabysSearch],
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/comments\/?$/, PRICING_SCOPES.granularSpecializedCatalog.ratesViewComments],
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/update-eligibility\/?$/, PRICING_SCOPES.granularSpecializedCatalog.ratesViewUpdateEligibility],
   ['GET', /^\/api\/pricing\/own-lcl-consolidations\/?$/, PRICING_SCOPES.granularOwnLcl.ownLclConsolidationsView],
   ['GET', /^\/api\/pricing\/own-lcl-consolidations\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularOwnLcl.ownLclConsolidationsViewDetail],
   ['GET', /^\/api\/pricing\/own-lcl-consolidations\/[0-9a-fA-F-]{36}\/quotes\/?$/, PRICING_SCOPES.granularOwnLcl.ownLclConsolidationsViewQuotes],
