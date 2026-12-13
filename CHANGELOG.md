@@ -1,3 +1,7 @@
+## [7.0.21] - 2026-12-13
+
+- Update SRM attachment regression to verify centralized granular scopes and their exact permission values without changing runtime authorization. Coordinate retirement of legacy System phase gates; CI and staging remain pending.
+
 ## [7.0.20] - 2026-12-13
 
 - Reconcile Web master history with granular scopes and current DH component/business workflows. Preserve exact hosted production build, artifact checksum/retry, host lease, production bundle checks and SLO; remove branch deletion from deployment.
