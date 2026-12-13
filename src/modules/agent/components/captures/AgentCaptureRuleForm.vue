@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhCheckbox, DhInput, DhSelect } from '@/shared/components/atoms'
@@ -25,6 +26,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toastStore = useToastStore()
 const saving = ref(false)
+const permissions = useAgentPermissions()
 const testing = ref(false)
 const testResult = ref<TestAgentEndpointCaptureResponse | null>(null)
 
@@ -51,7 +53,7 @@ const testForm = reactive({
   contentType: '',
 })
 
-const canTest = computed(() => Boolean(props.capture?.id && testForm.url.trim()))
+const canTest = computed(() => permissions.canTestCaptureRules.value && Boolean(props.capture?.id && testForm.url.trim()))
 
 function reset() {
   form.name = props.capture?.name ?? ''
@@ -73,7 +75,7 @@ function reset() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(props.capture ? permissions.canEditCaptureRules.value : permissions.canCreateCaptureRules.value)) return
 
   if (!form.name.trim()) {
     toastStore.warning(t('agent.review.capture'), t('agent.validation.required', { field: 'Nombre' }))
@@ -194,7 +196,7 @@ watch(() => props.capture?.id, reset, { immediate: true })
     </div>
 
     <section
-      v-if="capture"
+      v-if="capture && permissions.canTestCaptureRules.value"
       class="grid gap-4 rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 sm:p-5"
     >
       <div>
@@ -234,7 +236,7 @@ watch(() => props.capture?.id, reset, { immediate: true })
     <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <DhButton label="Cancelar" variant="secondary" :disabled="saving" @click.prevent="emit('cancel')" />
       <DhButton
-        type="submit"
+        v-if="capture ? permissions.canEditCaptureRules.value : permissions.canCreateCaptureRules.value" type="submit"
         :label="capture ? 'Guardar cambios' : 'Agregar regla'"
         :loading="saving"
       />

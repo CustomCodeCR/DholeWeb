@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhCheckbox, DhInput, DhSelect } from '@/shared/components/atoms'
@@ -26,6 +27,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toastStore = useToastStore()
 const saving = ref(false)
+const permissions = useAgentPermissions()
 
 const dataTypeOptions = AGENT_EXTRACTION_DATA_TYPES.map((value) => ({ label: value, value }))
 const sourceTypeOptions = AGENT_EXTRACTION_SOURCE_TYPES.map((value) => ({ label: value, value }))
@@ -57,7 +59,7 @@ function reset() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(props.field ? permissions.canEditExtractionFields.value : permissions.canCreateExtractionFields.value)) return
 
   if (!form.key.trim()) {
     toastStore.warning(t('agent.review.field'), t('agent.validation.required', { field: 'Key' }))
@@ -163,7 +165,7 @@ watch(() => props.field?.id, reset, { immediate: true })
     <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <DhButton label="Cancelar" variant="secondary" :disabled="saving" @click.prevent="emit('cancel')" />
       <DhButton
-        type="submit"
+        v-if="field ? permissions.canEditExtractionFields.value : permissions.canCreateExtractionFields.value" type="submit"
         :label="field ? 'Guardar cambios' : 'Agregar campo'"
         :loading="saving"
       />

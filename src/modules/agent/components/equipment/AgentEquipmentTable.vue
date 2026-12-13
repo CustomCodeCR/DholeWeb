@@ -10,6 +10,9 @@ const props = defineProps<{
   rows: AgentExtractionEquipmentDto[]
   loading?: boolean
   canManage?: boolean
+  canCreate?: boolean
+  canEdit?: boolean
+  canDelete?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -40,7 +43,7 @@ const columns: DhTableColumn<EquipmentRow>[] = [
       </p>
 
       <DhButton
-        v-if="canManage"
+        v-if="canCreate ?? canManage"
         label="Agregar equipo"
         :icon="Plus"
         @click="emit('create')"
@@ -63,8 +66,9 @@ const columns: DhTableColumn<EquipmentRow>[] = [
         </template>
 
         <template #cell-actions="{ row }">
-          <div v-if="canManage" class="flex flex-wrap justify-end gap-2" @click.stop>
+          <div v-if="(canEdit ?? canManage) || (canDelete ?? canManage)" class="flex flex-wrap justify-end gap-2" @click.stop>
             <DhButton
+              v-if="canEdit ?? canManage"
               label="Editar"
               :icon="Pencil"
               variant="secondary"
@@ -72,6 +76,7 @@ const columns: DhTableColumn<EquipmentRow>[] = [
               @click="emit('edit', row)"
             />
             <DhButton
+              v-if="canDelete ?? canManage"
               label="Eliminar"
               :icon="Trash2"
               variant="danger"
