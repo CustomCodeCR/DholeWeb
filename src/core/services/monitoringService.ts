@@ -235,9 +235,12 @@ export const MonitoringService = {
       const unverified = [400, 401, 403, 429, 431].includes(response.status) || response.headers.get('content-type')?.includes('text/html') === true
       const notConfigured = monitorKind(service.key) === 'web' && [404, 424].includes(response.status)
       let reportedVersion: string | null = null
+      let unhealthy = false
       if (response.ok) {
         try {
-          reportedVersion = readHealthVersion(await response.clone().json(), response.headers)
+          const payload = await response.clone().json()
+          reportedVersion = readHealthVersion(payload, response.headers)
+          unhealthy = ['unhealthy', 'unavailable', 'notready'].includes(String(payload?.status ?? '').toLowerCase())
         } catch {
           reportedVersion = readHealthVersion(null, response.headers)
         }
@@ -247,8 +250,8 @@ export const MonitoringService = {
         ...service,
         version: reportedVersion ?? registeredVersion,
         versionSource: reportedVersion ? 'runtime' : registeredVersion ? 'registered' : 'unavailable',
-        status: unverified || notConfigured ? 'unknown' : response.ok ? 'online' : 'offline',
-        reason: notConfigured ? 'not_configured' : unverified ? 'probe_unverified' : undefined,
+        status: unverified || notConfigured ? 'unknown' : response.ok && !unhealthy ? 'online' : 'offline',
+        reason: notConfigured ? 'not_configured' : unverified ? 'probe_unavailable' : unhealthy ? 'unhealthy' : undefined,
         verification: service.key === 'courier-workers' ? 'health' : 'http',
         statusCode: response.status,
         latencyMs: Math.round(performance.now() - startedAt),
@@ -261,7 +264,7 @@ export const MonitoringService = {
         version: registeredVersion,
         versionSource: registeredVersion ? 'registered' : 'unavailable',
         status: 'unknown',
-        reason: 'probe_unverified',
+        reason: 'probe_unavailable',
         statusCode: null,
         latencyMs: Math.round(performance.now() - startedAt),
         checkedAt: new Date().toISOString(),
