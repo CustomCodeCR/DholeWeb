@@ -8,7 +8,7 @@ import { useShortcutStore } from '@/core/stores/shortcutStore'
 import { useAvatarAppearanceStore } from '@/core/stores/avatarAppearanceStore'
 import { useAvatarMascotStore } from '@/core/stores/avatarMascotStore'
 import { useBrandingStore } from '@/core/stores/brandingStore'
-import { blobDataUrl, currentProfileIdentity, flushProfileQueue, profileEpoch, profileHasPending,
+import { PROFILE_SCOPES, canUseProfile, blobDataUrl, currentProfileIdentity, flushProfileQueue, profileEpoch, profileHasPending,
   profileWorkspace, queueProfileSection, readProfileImage, readUserProfile, resetProfileQueue, type UserProfileSnapshot, type ProfileImageKind } from '@/core/services/userProfileService'
 
 /** REST is authoritative; realtime sends only an invalidation. Never apply a response across sessions. */
@@ -27,8 +27,9 @@ export function useUserProfileSync(enabled: () => boolean) {
   let refreshRequested = false
   let running = false
   let connectedOnce = false
+  let imageAccess = false
   async function image(identity: string, kind: ProfileImageKind, version: number, exists: boolean, cacheOnly: boolean) {
-    if (!exists) return null
+    if (!canUseProfile(PROFILE_SCOPES.imagesView) || !exists) return null
     const cached = await readCachedProfileImage(identity, kind, version)
     if (cached) return cached
     if (cacheOnly) return undefined
@@ -40,7 +41,7 @@ export function useUserProfileSync(enabled: () => boolean) {
     if (running) return
     const requested = refreshRequested
     const identity = currentProfileIdentity()
-    if (!enabled() || !identity || current !== identity || (profileHasPending() && (requested || !cachedProfileWithPending(identity)))) return
+    if (!enabled() || !canUseProfile(PROFILE_SCOPES.view) || !identity || current !== identity || (profileHasPending() && (requested || !cachedProfileWithPending(identity)))) return
     refreshRequested = false
     running = true
     const generation = ++loadGeneration
@@ -50,9 +51,9 @@ export function useUserProfileSync(enabled: () => boolean) {
       const cacheOnly = !requested && !!cached
       if (cacheOnly && cached.dirty) refreshRequested = true
       const snapshot: UserProfileSnapshot = cacheOnly ? cached.snapshot : await readUserProfile()
-      if (currentProfileIdentity() !== identity || generation !== loadGeneration || epoch !== profileEpoch() || (!cacheOnly && profileHasPending())) return
+      if (currentProfileIdentity() !== identity || !canUseProfile(PROFILE_SCOPES.view) || generation !== loadGeneration || epoch !== profileEpoch() || (!cacheOnly && profileHasPending())) return
       if (snapshot.revision === revision && !cacheOnly && !cached?.dirty) { writeCachedProfile(identity, snapshot); return }
-      if (!cacheOnly && snapshot.revision === 0 && revision === -1) {
+      if (!cacheOnly && snapshot.revision === 0 && revision === -1 && canUseProfile(PROFILE_SCOPES.preferencesEdit)) {
         // Only account-keyed avatar and mascot data migrate automatically.
         // Shared browser/tenant backgrounds and colors require an explicit user action.
         const id = auth.userId
@@ -67,8 +68,8 @@ export function useUserProfileSync(enabled: () => boolean) {
           if (hasAvatar) queueProfileSection('avatar', { automatic: avatar.automatic, expression: avatar.expression })
           if (hasMascot) queueProfileSection('mascot', { name: mascot.name, movement: mascot.movement,
             accessories: mascot.accessories, visible: mascot.visible, position: mascot.position })
-          if (legacyPhoto) await mascot.setPhoto(legacyPhoto)
-          if (hasAvatar || hasMascot || legacyPhoto) { await flushProfileQueue(); return }
+          if (legacyPhoto && canUseProfile(PROFILE_SCOPES.imagesEdit)) await mascot.setPhoto(legacyPhoto)
+          if (hasAvatar || hasMascot || (legacyPhoto && canUseProfile(PROFILE_SCOPES.imagesEdit))) { await flushProfileQueue(); return }
         }
       }
       const [avatarBlob, mascotBlob, background] = await Promise.all([
@@ -78,10 +79,10 @@ export function useUserProfileSync(enabled: () => boolean) {
       ])
       const photo = avatarBlob ? await blobDataUrl(avatarBlob) : avatarBlob
       const petPhoto = mascotBlob ? await blobDataUrl(mascotBlob) : mascotBlob
-      if (currentProfileIdentity() !== identity || generation !== loadGeneration || epoch !== profileEpoch() || (!cacheOnly && profileHasPending())) return
-      const missing = (snapshot.hasAvatar && avatarBlob === undefined && avatarVersion !== snapshot.avatarVersion)
+      if (currentProfileIdentity() !== identity || !canUseProfile(PROFILE_SCOPES.view) || generation !== loadGeneration || epoch !== profileEpoch() || (!cacheOnly && profileHasPending())) return
+      const missing = canUseProfile(PROFILE_SCOPES.imagesView) && ((snapshot.hasAvatar && avatarBlob === undefined && avatarVersion !== snapshot.avatarVersion)
         || (snapshot.hasMascot && mascotBlob === undefined && mascotVersion !== snapshot.mascotVersion)
-        || (snapshot.hasBackground && background === undefined && backgroundVersion !== snapshot.backgroundVersion)
+        || (snapshot.hasBackground && background === undefined && backgroundVersion !== snapshot.backgroundVersion))
       const prefs = snapshot.preferences
       rememberDeviceAppearance(prefs, true)
       theme.applyProfile(prefs.theme)
@@ -99,7 +100,7 @@ export function useUserProfileSync(enabled: () => boolean) {
         if (avatarBlob !== undefined) await writeCachedProfileImage(identity, 'avatar', snapshot.avatarVersion, avatarBlob)
         if (mascotBlob !== undefined) await writeCachedProfileImage(identity, 'mascot', snapshot.mascotVersion, mascotBlob)
         if (background !== undefined) await writeCachedProfileImage(identity, 'background', snapshot.backgroundVersion, background)
-        if (currentProfileIdentity() !== identity || generation !== loadGeneration || epoch !== profileEpoch() || profileHasPending()) return
+        if (currentProfileIdentity() !== identity || !canUseProfile(PROFILE_SCOPES.view) || generation !== loadGeneration || epoch !== profileEpoch() || profileHasPending()) return
         writeCachedProfile(identity, snapshot)
       }
       if (missing) refreshRequested = true
@@ -117,13 +118,16 @@ export function useUserProfileSync(enabled: () => boolean) {
     }
   }
   function changeIdentity() {
-    const identity = enabled() ? currentProfileIdentity() : null
-    if (identity === current) return
+    const session = enabled() ? currentProfileIdentity() : null
+    const identity = session && canUseProfile(PROFILE_SCOPES.view) ? session : null
+    const nextImageAccess = !!identity && canUseProfile(PROFILE_SCOPES.imagesView)
+    resetProfileQueue(session)
+    if (identity === current && nextImageAccess === imageAccess) return
+    imageAccess = nextImageAccess
     current = identity
     connectedOnce = false
     refreshRequested = false
     loadGeneration++
-    resetProfileQueue(identity)
     revision = -1
     avatarVersion = mascotVersion = backgroundVersion = -2
     warned = false
@@ -144,9 +148,15 @@ export function useUserProfileSync(enabled: () => boolean) {
     profileWorkspace.value = {}
     avatar.selectUser(identity ? auth.userId : null)
     mascot.selectUser(identity ? auth.userId : null)
+    if (!imageAccess) mascot.applyProfile({}, null, null)
     if (identity) void reload()
   }
-  const stop = watch(() => [enabled(), auth.userId, auth.sessionId, auth.isAuthenticated, auth.isImpersonating], changeIdentity, { immediate: true })
+  const stop = watch(() => [enabled(), auth.userId, auth.sessionId, auth.isAuthenticated, auth.isImpersonating,
+    canUseProfile(PROFILE_SCOPES.view), canUseProfile(PROFILE_SCOPES.imagesView),
+    canUseProfile(PROFILE_SCOPES.preferencesEdit)], () => {
+    changeIdentity()
+    if (canUseProfile(PROFILE_SCOPES.preferencesEdit)) void flushProfileQueue().then(() => reload(true))
+  }, { immediate: true })
   const onReload = () => {
     if (current) invalidateCachedProfile(current)
     void reload(true)

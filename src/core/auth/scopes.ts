@@ -1,4 +1,11 @@
 export const AUTH_SCOPES = {
+  profile: {
+    view: 'dhole.auth.profile.view',
+    preferencesEdit: 'dhole.auth.profile.preferences.edit',
+    imagesView: 'dhole.auth.profile.images.view',
+    imagesEdit: 'dhole.auth.profile.images.edit',
+    imagesDelete: 'dhole.auth.profile.images.delete',
+  },
   databaseMaintenance: {
     catalogView: 'dhole.auth.database-maintenance.catalog.view',
     truncate: 'dhole.auth.database-maintenance.truncate',
