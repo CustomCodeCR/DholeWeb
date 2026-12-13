@@ -87,17 +87,16 @@ const loading = ref(true)
 const processing = ref(false)
 const comparisonId = computed(() => String(route.params.comparisonId ?? ''))
 
-const isAdmin = computed(() =>
-  authStore.hasRole('Administrador') || authStore.hasRole('Admin') || authStore.hasRole('Administrator'),
-)
+const isSuperAdmin = computed(() => authStore.hasRole('SuperAdmin'))
+const canViewDetail = computed(() => isSuperAdmin.value || authStore.hasScope(PRICING_SCOPES.rateComparisons.viewDetail))
 const canCreate = computed(() =>
   comparison.value?.status === 'Pending'
-  && (isAdmin.value || authStore.hasScope(PRICING_SCOPES.rates.create))
-  && (isAdmin.value || authStore.hasScope(PRICING_SCOPES.importFclRates.createAsRate)),
+  && (isSuperAdmin.value || authStore.hasScope(PRICING_SCOPES.rateComparisons.createRate))
+  && (isSuperAdmin.value || authStore.hasScope(PRICING_SCOPES.importFclRates.createAsRate)),
 )
 const canDismiss = computed(() =>
   comparison.value?.status === 'Pending'
-  && (isAdmin.value || authStore.hasScope(PRICING_SCOPES.rates.update)),
+  && (isSuperAdmin.value || authStore.hasScope(PRICING_SCOPES.rateComparisons.dismiss)),
 )
 const isSentComparison = computed(() => comparison.value?.comparisonType === 'Sent')
 const metricLabel = computed(() => isSentComparison.value ? 'Venta completa' : 'Costo completo')
@@ -129,7 +128,11 @@ function detailTypeLabel(value: string) {
 }
 
 async function load() {
-  if (!comparisonId.value) return
+  if (!comparisonId.value || !canViewDetail.value) {
+    comparison.value = null
+    loading.value = false
+    return
+  }
   try {
     loading.value = true
     const response = await callEndpoint<RateComparisonDto>({

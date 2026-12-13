@@ -579,7 +579,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.rateComparison',
             closable: true,
-            requiredScope: VIEW_SCOPES.pricingRates,
+            requiredScope: PRICING_SCOPES.rateComparisons.viewDetail,
           },
         },
         {

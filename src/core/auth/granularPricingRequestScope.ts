@@ -2,6 +2,10 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/rate-comparisons\/?$/, PRICING_SCOPES.rateComparisons.view],
+  ['GET', /^\/api\/pricing\/rate-comparisons\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.rateComparisons.viewDetail],
+  ['POST', /^\/api\/pricing\/rate-comparisons\/[0-9a-fA-F-]{36}\/create-rate\/?$/, PRICING_SCOPES.rateComparisons.createRate],
+  ['POST', /^\/api\/pricing\/rate-comparisons\/[0-9a-fA-F-]{36}\/dismiss\/?$/, PRICING_SCOPES.rateComparisons.dismiss],
   ['POST', /^\/api\/pricing\/market-benchmark\/calculate\/?$/, PRICING_SCOPES.marketBenchmark.calculate],
   ['POST', /^\/api\/pricing\/market-benchmark\/coverage\/?$/, PRICING_SCOPES.marketBenchmark.coverage],
   ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/market-benchmark\/?$/, PRICING_SCOPES.marketBenchmark.view],

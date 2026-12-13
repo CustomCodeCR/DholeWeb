@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 72)
+
+- Gate four rate comparison endpoints, the comparison detail route and existing action buttons with independent scopes. Preserve FCL import conversion prerequisite. CI and staging pending.
+
 ## [4.0.0] - 2026-12-13 (unpublished candidate batch 71)
 
 - Register nine market pricing scopes, gate shared requests and separate coverage and recalculation controls. Reuse existing DH controls; CI and staging pending.
