@@ -2,6 +2,21 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/competitor-analyses\/?$/, PRICING_SCOPES.granularCompetitors.analysisView],
+  ['POST', /^\/api\/pricing\/competitor-analyses\/?$/, PRICING_SCOPES.granularCompetitors.analysisCreate],
+  ['PATCH', /^\/api\/pricing\/competitor-analyses\/[0-9a-fA-F-]{36}\/validity\/?$/, PRICING_SCOPES.granularCompetitors.analysisEditValidity],
+  ['DELETE', /^\/api\/pricing\/competitor-analyses\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCompetitors.analysisDelete],
+  ['GET', /^\/api\/pricing\/competitor-tariffs\/?$/, PRICING_SCOPES.granularCompetitors.tariffView],
+  ['GET', /^\/api\/pricing\/competitor-tariffs\/matching\/?$/, PRICING_SCOPES.granularCompetitors.tariffViewMatching],
+  ['POST', /^\/api\/pricing\/competitor-tariffs\/import\/?$/, PRICING_SCOPES.granularCompetitors.tariffImport],
+  ['POST', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/retry\/?$/, PRICING_SCOPES.granularCompetitors.tariffRetryImport],
+  ['PUT', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/routes\/?$/, PRICING_SCOPES.granularCompetitors.tariffEditRoutes],
+  ['GET', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/observations\/?$/, PRICING_SCOPES.granularCompetitors.tariffViewObservations],
+  ['PUT', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/observations\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCompetitors.tariffReviewObservation],
+  ['GET', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCompetitors.tariffViewDetail],
+  ['POST', /^\/api\/pricing\/competitor-tariffs\/?$/, PRICING_SCOPES.granularCompetitors.tariffCreate],
+  ['PUT', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCompetitors.tariffEdit],
+  ['DELETE', /^\/api\/pricing\/competitor-tariffs\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCompetitors.tariffDelete],
   ['GET', /^\/api\/pricing\/rates\/?$/, PRICING_SCOPES.granularCoreRates.viewList],
   ['GET', /^\/api\/pricing\/rates\/realtime-access\/?$/, PRICING_SCOPES.granularCoreRates.realtimeAccess],
   ['GET', /^\/api\/pricing\/rates\/crm-account\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCoreRates.viewCrmAccount],

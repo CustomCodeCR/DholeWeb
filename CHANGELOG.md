@@ -1,3 +1,7 @@
+## [5.9.0] - 2026-12-13 (candidate batch 86)
+
+- Guard 15 competitor tariff and analysis routes through the existing REST client, with prebuild checks. No DH components changed. CI and coordinated staging pending.
+
 ## [5.8.0] - 2026-12-13 (candidate batch 85)
 
 - Guard 16 core Pricing quotation, CRM and realtime access routes through the existing REST client; add prebuild regression checks. No DH components changed. CI and coordinated staging pending.
