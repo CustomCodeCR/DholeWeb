@@ -44,11 +44,13 @@ function providerName(id: string) {
 }
 
 function openCreate() {
+  if (!permissions.canCreateCredentials.value) return
   editingCredential.value = null
   modalOpen.value = true
 }
 
 function openEdit(row: AgentCredentialDto) {
+  if (!permissions.canEditCredentials.value) return
   editingCredential.value = row
   modalOpen.value = true
 }
@@ -60,13 +62,14 @@ async function handleSaved() {
 }
 
 function askToggle(row: AgentCredentialDto) {
+  if (!permissions.canSetActiveCredentials.value) return
   pendingToggle.value = row
   confirmOpen.value = true
 }
 
 async function confirmToggle() {
   const row = pendingToggle.value
-  if (!row) return
+  if (!row || !permissions.canSetActiveCredentials.value) return
 
   try {
     await AgentService.credentials.setActive(row.id, !row.isActive)
@@ -80,7 +83,7 @@ async function confirmToggle() {
 }
 
 async function verifyCredential(row: AgentCredentialDto) {
-  if (verifyingId.value) return
+  if (verifyingId.value || !permissions.canVerifyCredentials.value) return
 
   try {
     verifyingId.value = row.id
@@ -120,7 +123,7 @@ onMounted(refresh)
           @click="refresh"
         />
         <DhButton
-          v-if="permissions.canManageCredentials.value"
+          v-if="permissions.canCreateCredentials.value"
           :label="t('agent.actions.create')"
           :icon="Plus"
           @click="openCreate"
@@ -154,7 +157,7 @@ onMounted(refresh)
             @click="verifyCredential(row)"
           />
           <DhButton
-            v-if="permissions.canManageCredentials.value"
+            v-if="permissions.canEditCredentials.value"
             :label="t('agent.actions.edit')"
             :icon="Pencil"
             variant="secondary"
@@ -162,7 +165,7 @@ onMounted(refresh)
             @click="openEdit(row)"
           />
           <DhButton
-            v-if="permissions.canManageCredentials.value"
+            v-if="permissions.canSetActiveCredentials.value"
             :label="row.isActive ? t('agent.actions.deactivate') : t('agent.actions.activate')"
             :icon="Power"
             :variant="row.isActive ? 'danger' : 'secondary'"
@@ -174,12 +177,13 @@ onMounted(refresh)
     </DhDataTable>
 
     <DhModal
-      :open="modalOpen"
+      :open="modalOpen && (editingCredential ? permissions.canEditCredentials.value : permissions.canCreateCredentials.value)"
       :title="editingCredential ? t('agent.credentials.editTitle') : t('agent.credentials.createTitle')"
       size="lg"
       @close="modalOpen = false"
     >
       <AgentCredentialForm
+        v-if="modalOpen && (editingCredential ? permissions.canEditCredentials.value : permissions.canCreateCredentials.value)"
         :providers="providersForForm"
         :credential="editingCredential"
         @saved="handleSaved"
@@ -188,7 +192,7 @@ onMounted(refresh)
     </DhModal>
 
     <DhModal
-      :open="confirmOpen"
+      :open="confirmOpen && permissions.canSetActiveCredentials.value"
       :title="t('agent.providers.confirmState')"
       size="sm"
       @close="confirmOpen = false"

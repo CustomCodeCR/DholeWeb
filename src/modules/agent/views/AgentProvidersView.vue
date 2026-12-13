@@ -99,11 +99,13 @@ function validateJson(value: string, label: string): string | null {
 }
 
 function openCreate() {
+  if (!permissions.canCreateProviders.value) return
   resetForm()
   modalOpen.value = true
 }
 
 async function openEdit(row: AgentProviderDto) {
+  if (!permissions.canEditProviders.value || !permissions.canViewProvidersDetail.value) return
   try {
     const provider = await AgentService.getProvider(row.id)
     editingId.value = provider.id
@@ -121,7 +123,7 @@ async function openEdit(row: AgentProviderDto) {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(editingId.value ? permissions.canEditProviders.value : permissions.canCreateProviders.value)) return
 
   try {
     if (!form.code.trim()) throw new Error(t('agent.validation.required', { field: t('agent.fields.code') }))
@@ -168,13 +170,14 @@ async function save() {
 }
 
 function askToggle(row: AgentProviderDto) {
+  if (!permissions.canSetActiveProviders.value) return
   pendingToggle.value = row
   confirmOpen.value = true
 }
 
 async function confirmToggle() {
   const row = pendingToggle.value
-  if (!row) return
+  if (!row || !permissions.canSetActiveProviders.value) return
 
   await AgentService.setProviderActive(row.id, !row.isActive)
   toastStore.success(t('agent.messages.stateUpdated'))
@@ -197,7 +200,7 @@ onMounted(async () => {
     <DhPageHeader :title="t('agent.providers.title')" :subtitle="t('agent.providers.subtitle')" :icon="Ship">
       <template #actions>
         <DhButton :label="t('agent.actions.refresh')" :icon="RefreshCw" variant="secondary" :loading="store.loading" @click="store.loadProviders()" />
-        <DhButton v-if="permissions.canManageProviders.value" :label="t('agent.actions.create')" :icon="Plus" @click="openCreate" />
+        <DhButton v-if="permissions.canCreateProviders.value" :label="t('agent.actions.create')" :icon="Plus" @click="openCreate" />
       </template>
     </DhPageHeader>
 
@@ -209,10 +212,10 @@ onMounted(async () => {
       <template #cell-updatedAtUtc="{ row }">{{ formatDate(row.updatedAtUtc ?? row.createdAtUtc) }}</template>
       <template #cell-actions="{ row }">
         <div class="flex flex-wrap justify-end gap-2" @click.stop>
-          <DhButton :label="t('agent.providers.definitions')" variant="ghost" size="sm" @click="router.push({ path: '/agents/definitions', query: { providerId: row.id } })" />
-          <DhButton v-if="permissions.canManageProviders.value" :label="t('agent.actions.edit')" :icon="Pencil" variant="secondary" size="sm" @click="openEdit(row)" />
+          <DhButton v-if="permissions.canViewDefinitions.value" :label="t('agent.providers.definitions')" variant="ghost" size="sm" @click="router.push({ path: '/agents/definitions', query: { providerId: row.id } })" />
+          <DhButton v-if="permissions.canEditProviders.value && permissions.canViewProvidersDetail.value" :label="t('agent.actions.edit')" :icon="Pencil" variant="secondary" size="sm" @click="openEdit(row)" />
           <DhButton
-            v-if="permissions.canManageProviders.value"
+            v-if="permissions.canSetActiveProviders.value"
             :label="row.isActive ? t('agent.actions.deactivate') : t('agent.actions.activate')"
             :icon="Power"
             :variant="row.isActive ? 'danger' : 'secondary'"
@@ -223,7 +226,7 @@ onMounted(async () => {
       </template>
     </DhDataTable>
 
-    <DhModal :open="modalOpen" :title="title" size="lg" @close="modalOpen = false">
+    <DhModal :open="modalOpen && (editingId ? permissions.canEditProviders.value && permissions.canViewProvidersDetail.value : permissions.canCreateProviders.value)" :title="title" size="lg" @close="modalOpen = false">
       <form class="grid gap-4" @submit.prevent="save">
         <div class="grid gap-4 md:grid-cols-2">
           <DhInput v-model="form.code" :label="t('agent.fields.code')" :disabled="saving || Boolean(editingId)" />
@@ -243,7 +246,7 @@ onMounted(async () => {
       </form>
     </DhModal>
 
-    <DhModal :open="confirmOpen" :title="t('agent.providers.confirmState')" size="sm" @close="confirmOpen = false">
+    <DhModal :open="confirmOpen && permissions.canSetActiveProviders.value" :title="t('agent.providers.confirmState')" size="sm" @close="confirmOpen = false">
       <DhConfirmDialog
         v-if="pendingToggle"
         :title="pendingToggle.isActive ? t('agent.confirm.deactivateTitle', { entity: t('agent.entities.provider') }) : t('agent.confirm.activateTitle', { entity: t('agent.entities.provider') })"

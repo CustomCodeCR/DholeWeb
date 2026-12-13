@@ -94,11 +94,13 @@ function validateConfiguration() {
 }
 
 function openCreate() {
+  if (!permissions.canCreateDefinitions.value) return
   resetForm()
   modalOpen.value = true
 }
 
 async function openEdit(row: AgentDefinitionDto) {
+  if (!permissions.canEditDefinitions.value || !permissions.canViewDefinitionsDetail.value) return
   try {
     const definition = await AgentService.getDefinition(row.id)
     editingId.value = definition.id
@@ -116,7 +118,7 @@ async function openEdit(row: AgentDefinitionDto) {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(editingId.value ? permissions.canEditDefinitions.value : permissions.canCreateDefinitions.value)) return
   try {
     if (!form.providerId) throw new Error(t('agent.validation.required', { field: t('agent.fields.provider') }))
     if (!form.code.trim()) throw new Error(t('agent.validation.required', { field: t('agent.fields.code') }))
@@ -160,13 +162,14 @@ async function save() {
 }
 
 function askToggle(row: AgentDefinitionDto) {
+  if (!permissions.canSetActiveDefinitions.value) return
   pendingToggle.value = row
   confirmOpen.value = true
 }
 
 async function confirmToggle() {
   const row = pendingToggle.value
-  if (!row) return
+  if (!row || !permissions.canSetActiveDefinitions.value) return
   await AgentService.setDefinitionActive(row.id, !row.isActive)
   toastStore.success(t('agent.messages.stateUpdated'))
   confirmOpen.value = false
@@ -190,7 +193,7 @@ onMounted(refresh)
     <DhPageHeader :title="t('agent.definitions.title')" :subtitle="t('agent.definitions.subtitle')" :icon="FileCode2">
       <template #actions>
         <DhButton :label="t('agent.actions.refresh')" :icon="RefreshCw" variant="secondary" :loading="store.loading" @click="refresh" />
-        <DhButton v-if="permissions.canManageDefinitions.value" :label="t('agent.actions.create')" :icon="Plus" @click="openCreate" />
+        <DhButton v-if="permissions.canCreateDefinitions.value" :label="t('agent.actions.create')" :icon="Plus" @click="openCreate" />
       </template>
     </DhPageHeader>
 
@@ -203,9 +206,9 @@ onMounted(refresh)
       <template #cell-isActive="{ row }"><AgentStatusBadge :active="row.isActive" /></template>
       <template #cell-actions="{ row }">
         <div class="flex flex-wrap justify-end gap-2" @click.stop>
-          <DhButton v-if="permissions.canManageDefinitions.value" :label="t('agent.actions.edit')" :icon="Pencil" variant="secondary" size="sm" @click="openEdit(row)" />
+          <DhButton v-if="permissions.canEditDefinitions.value && permissions.canViewDefinitionsDetail.value" :label="t('agent.actions.edit')" :icon="Pencil" variant="secondary" size="sm" @click="openEdit(row)" />
           <DhButton
-            v-if="permissions.canManageDefinitions.value"
+            v-if="permissions.canSetActiveDefinitions.value"
             :label="row.isActive ? t('agent.actions.deactivate') : t('agent.actions.activate')"
             :icon="Power"
             :variant="row.isActive ? 'danger' : 'secondary'"
@@ -216,7 +219,7 @@ onMounted(refresh)
       </template>
     </DhDataTable>
 
-    <DhModal :open="modalOpen" :title="editingId ? t('agent.definitions.editTitle') : t('agent.definitions.createTitle')" size="lg" @close="modalOpen = false">
+    <DhModal :open="modalOpen && (editingId ? permissions.canEditDefinitions.value && permissions.canViewDefinitionsDetail.value : permissions.canCreateDefinitions.value)" :title="editingId ? t('agent.definitions.editTitle') : t('agent.definitions.createTitle')" size="lg" @close="modalOpen = false">
       <form class="grid gap-4" @submit.prevent="save">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="form.providerId" :label="t('agent.fields.provider')" :options="providerOptions" :disabled="saving || Boolean(editingId)" />
@@ -234,7 +237,7 @@ onMounted(refresh)
       </form>
     </DhModal>
 
-    <DhModal :open="confirmOpen" :title="t('agent.providers.confirmState')" size="sm" @close="confirmOpen = false">
+    <DhModal :open="confirmOpen && permissions.canSetActiveDefinitions.value" :title="t('agent.providers.confirmState')" size="sm" @close="confirmOpen = false">
       <DhConfirmDialog
         v-if="pendingToggle"
         :title="pendingToggle.isActive ? t('agent.confirm.deactivateTitle', { entity: t('agent.entities.definition') }) : t('agent.confirm.activateTitle', { entity: t('agent.entities.definition') })"

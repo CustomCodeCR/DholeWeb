@@ -320,17 +320,29 @@ export const AI_SCOPES = {
 
 export const AGENT_SCOPES = {
   providers: {
-    view: 'agent.providers.view',
+    view: 'dhole.agent.providers.view',
+    viewDetail: 'dhole.agent.providers.view-detail',
+    create: 'dhole.agent.providers.create',
+    edit: 'dhole.agent.providers.edit',
+    setActive: 'dhole.agent.providers.set-active',
     manage: 'agent.providers.manage',
   },
   definitions: {
-    view: 'agent.definitions.view',
+    view: 'dhole.agent.definitions.view',
+    viewDetail: 'dhole.agent.definitions.view-detail',
+    create: 'dhole.agent.definitions.create',
+    edit: 'dhole.agent.definitions.edit',
+    setActive: 'dhole.agent.definitions.set-active',
     manage: 'agent.definitions.manage',
   },
   credentials: {
-    view: 'agent.credentials.view',
+    view: 'dhole.agent.credentials.view',
+    viewDetail: 'dhole.agent.credentials.view-detail',
+    create: 'dhole.agent.credentials.create',
+    edit: 'dhole.agent.credentials.edit',
+    setActive: 'dhole.agent.credentials.set-active',
     manage: 'agent.credentials.manage',
-    verify: 'agent.credentials.verify',
+    verify: 'dhole.agent.credentials.verify',
   },
   routes: {
     manage: 'agent.routes.manage',

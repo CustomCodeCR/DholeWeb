@@ -99,17 +99,26 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function loadProviders() {
-    providers.value = await withLoading(() => AgentService.providers.browse())
+    if (!authStore.hasScope(AGENT_SCOPES.providers.view)) { providers.value = []; return providers.value }
+    const owner = authStore.userId
+    const next = await withLoading(() => AgentService.providers.browse())
+    if (owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.providers.view)) providers.value = next
     return providers.value
   }
 
   async function loadDefinitions(providerId?: string) {
-    definitions.value = await withLoading(() => AgentService.definitions.browse(providerId))
+    if (!authStore.hasScope(AGENT_SCOPES.definitions.view)) { definitions.value = []; return definitions.value }
+    const owner = authStore.userId
+    const next = await withLoading(() => AgentService.definitions.browse(providerId))
+    if (owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.definitions.view)) definitions.value = next
     return definitions.value
   }
 
   async function loadCredentials(providerId?: string) {
-    credentials.value = await withLoading(() => AgentService.credentials.browse(providerId))
+    if (!authStore.hasScope(AGENT_SCOPES.credentials.view)) { credentials.value = []; return credentials.value }
+    const owner = authStore.userId
+    const next = await withLoading(() => AgentService.credentials.browse(providerId))
+    if (owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.credentials.view)) credentials.value = next
     return credentials.value
   }
 
