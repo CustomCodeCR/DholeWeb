@@ -1,4 +1,10 @@
 export const AUTH_SCOPES = {
+  operationsDirectory: {
+    view: 'dhole.auth.operations-directory.view',
+    auditActorsView: 'dhole.auth.operations-audit-actors.view',
+    eligibilityView: 'dhole.auth.operations-eligibility.view',
+  },
+
   versionUpdateNotifications: {
     meView: 'dhole.auth.version-update-notifications.me.view',
     meEdit: 'dhole.auth.version-update-notifications.me.edit',

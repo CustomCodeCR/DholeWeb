@@ -46,3 +46,11 @@ test('Granular team permissions are independent in the DH view', () => {
   assert.ok(view.includes('v-if="canAssign"'))
   assert.ok(router.includes("requiredAnyScopes: ['operations.team.read', 'operations.team.manage']"))
 })
+
+ test('Auth directory and audit actor lookups require independent scopes', () => {
+  const view = read('src/modules/operations/views/OperationsTeamsView.vue')
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  assert.ok(view.includes('auth.hasScope(AUTH_SCOPES.operationsDirectory.view)'))
+  assert.ok(api.includes('useAuthStore().hasScope(AUTH_SCOPES.operationsDirectory.auditActorsView)'))
+  assert.ok(view.includes('if (!canResolveAuditActors.value) return'))
+})

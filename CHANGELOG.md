@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Apply granular Auth directory and audit actor permissions to Operations API consumers and team controls; retain existing DH components and audit timeline fallback.
+
 - Guard version-update preference reads and edits with five independent Auth permissions, preserving the existing SuperUsuario boundary and DH UI components.
 
 - Gate Operations configuration-dependent destination actions, direct itinerary preparation and origin transition rules with independent Config scopes. Preserve the existing itinerary read path for Transit/Documentation and server-side case and geographic controls.

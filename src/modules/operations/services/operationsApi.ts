@@ -1,3 +1,5 @@
+import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
@@ -637,6 +639,8 @@ export const operationsApi = {
   createTeam: (body: { companyId: string; name: string; departmentCode: string }) =>
     request<{ id: string }>('/api/operations/teams', 'POST', body),
   users: async (search = ''): Promise<Paged<OperationsUser>> => {
+    if (!useAuthStore().hasScope(AUTH_SCOPES.operationsDirectory.view))
+      return { page: 1, pageSize: 0, total: 0, items: [] }
     // The Auth directory is paginated. Loading only its first page silently
     // hides operators while showing supervisors on larger installations.
     const size = 100
@@ -668,7 +672,7 @@ export const operationsApi = {
     request<unknown>(`/api/operations/teams/${teamId}/active`, 'PATCH', { isActive }),
   teamAudit: (teamId: string) =>
     request<OperationsAudit[]>(`/api/operations/teams/${teamId}/audit`),
-  auditActors: (ids: string[]) => ids.length
+  auditActors: (ids: string[]) => ids.length && useAuthStore().hasScope(AUTH_SCOPES.operationsDirectory.auditActorsView)
     ? request<{ items: OperationsUser[] }>('/api/auth/users/operations-audit-actors?ids=' +
         encodeURIComponent([...new Set(ids)].join(',')))
     : Promise.resolve({ items: [] as OperationsUser[] }),
