@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 70)
+
+- Use independent general Storage upload and download scopes in the shared client; register the separate marketing upload capability. Protected Operations document access unchanged. CI, staging and candidate version reconciliation pending.
+
 ## [4.0.0] - 2026-12-13 (unpublished candidate batch 69)
 
 - Extend the existing centralized Dynamics API scope guard with fifteen saved-query, integration-key, CRUD-key and migration routes. Preserve shared DH UI and runtime API-key/M2M execution. UI button-level and legacy tab permission reconciliation, CI and staging pending.

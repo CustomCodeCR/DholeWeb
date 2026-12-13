@@ -503,18 +503,19 @@ export const AGENT_SCOPES = {
 } as const
 
 export const STORAGE_SCOPES = {
+  marketingFiles: { create: 'dhole.storage.marketing-files.create' },
   operationsDocuments: {
     create: 'dhole.storage.operations-documents.create',
     viewRegistration: 'dhole.storage.operations-documents.view-registration',
     download: 'dhole.storage.operations-documents.download',
   },
   files: {
-    create: 'storage.files.create',
+    create: 'dhole.storage.files.create',
     view: 'dhole.storage.files.view',
     viewSummary: 'dhole.storage.files.view-summary',
     viewDetail: 'dhole.storage.files.view-detail',
     viewByEntity: 'dhole.storage.files.view-by-entity',
-    download: 'storage.files.download',
+    download: 'dhole.storage.files.download',
     delete: 'dhole.storage.files.delete',
     version: 'storage.files.version',
   },

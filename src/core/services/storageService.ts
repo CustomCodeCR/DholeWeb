@@ -112,6 +112,13 @@ function assertProtectedDocumentScopes(scope: string, delegatedScope: string, me
   }
 }
 
+function assertGeneralStorageScope(scope: string, method: 'GET' | 'POST', path: string): void {
+  const auth = useAuthStore()
+  if (!auth.hasRole('SuperAdmin') && !auth.hasScope(scope)) {
+    throw new ApiError('No tiene permiso para esta acción de Storage.', path, method, 403, 'STORAGE_SCOPE_REQUIRED')
+  }
+}
+
 export const StorageService = {
   async getFilesByEntity(sourceService: string, entityType: string, entityId: string): Promise<StorageFileDto[]> {
     const params = new URLSearchParams({ sourceService, entityType, entityId })
@@ -131,6 +138,7 @@ export const StorageService = {
   },
 
   async uploadFile(input: UploadStorageFileInput): Promise<StorageFileDto> {
+    assertGeneralStorageScope(STORAGE_SCOPES.files.create, 'POST', endpoints.upload.path)
     const body = new FormData()
     body.append('file', input.file)
     body.append('sourceService', input.sourceService)
@@ -163,6 +171,7 @@ export const StorageService = {
   },
 
   async getContent(fileId: string): Promise<Blob> {
+    assertGeneralStorageScope(STORAGE_SCOPES.files.download, 'GET', `/api/v1/storage/files/${encodeURIComponent(fileId)}/content`)
     return fetchBlobClient(
       `/api/v1/storage/files/${encodeURIComponent(fileId)}/content`,
       { method: 'GET' },
