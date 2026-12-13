@@ -2,6 +2,16 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/costs\/export\.xlsx\/?$/, PRICING_SCOPES.granularCostNews.exportCosts],
+  ['GET', /^\/api\/pricing\/costs\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCostNews.viewCostDetail],
+  ['GET', /^\/api\/pricing\/costs\/[0-9a-fA-F-]{36}\/route-ports\/?$/, PRICING_SCOPES.granularCostNews.viewRoutePorts],
+  ['PUT', /^\/api\/pricing\/costs\/[0-9a-fA-F-]{36}\/route-ports\/?$/, PRICING_SCOPES.granularCostNews.editRoutePorts],
+  ['GET', /^\/api\/pricing\/costs\/payees\/?$/, PRICING_SCOPES.granularCostNews.viewPayees],
+  ['GET', /^\/api\/pricing\/costs\/[0-9a-fA-F-]{36}\/payee\/?$/, PRICING_SCOPES.granularCostNews.viewPayee],
+  ['PUT', /^\/api\/pricing\/costs\/[0-9a-fA-F-]{36}\/payee\/?$/, PRICING_SCOPES.granularCostNews.editPayee],
+  ['POST', /^\/api\/pricing\/logistics-news\/?$/, PRICING_SCOPES.granularCostNews.createNews],
+  ['POST', /^\/api\/pricing\/logistics-news\/[0-9a-fA-F-]{36}\/reprocess\/?$/, PRICING_SCOPES.granularCostNews.reprocessNews],
+  ['PUT', /^\/api\/pricing\/logistics-news\/[0-9a-fA-F-]{36}\/active\/?$/, PRICING_SCOPES.granularCostNews.setNewsActive],
   ['GET', /^\/api\/pricing\/rate-comparisons\/?$/, PRICING_SCOPES.rateComparisons.view],
   ['GET', /^\/api\/pricing\/rate-comparisons\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.rateComparisons.viewDetail],
   ['POST', /^\/api\/pricing\/rate-comparisons\/[0-9a-fA-F-]{36}\/create-rate\/?$/, PRICING_SCOPES.rateComparisons.createRate],

@@ -219,6 +219,18 @@ export const PRICING_SCOPES = {
     retryAcceptanceEmail: 'dhole.pricing.rates.retry-acceptance-email',
     resendAcceptanceEmail: 'dhole.pricing.rates.resend-acceptance-email',
   },
+  granularCostNews: {
+    exportCosts: 'dhole.pricing.costs.export',
+    viewCostDetail: 'dhole.pricing.costs.view-detail',
+    viewRoutePorts: 'dhole.pricing.costs.view-route-ports',
+    editRoutePorts: 'dhole.pricing.costs.edit-route-ports',
+    viewPayees: 'dhole.pricing.costs.view-payees',
+    viewPayee: 'dhole.pricing.costs.view-payee',
+    editPayee: 'dhole.pricing.costs.edit-payee',
+    createNews: 'dhole.pricing.logistics-news.create',
+    reprocessNews: 'dhole.pricing.logistics-news.reprocess',
+    setNewsActive: 'dhole.pricing.logistics-news.set-active',
+  },
   rateComparisons: {
     view: 'dhole.pricing.rate-comparisons.view',
     viewDetail: 'dhole.pricing.rate-comparisons.view-detail',

@@ -1,3 +1,7 @@
+## [5.1.0] - 2026-12-13 (candidate batch 78)
+
+- Register ten Pricing endpoint scopes in shared client guards (including direct cost/news requests and existing binary client) and prebuild regression test. Existing DH components retained; visual action restrictions and end-to-end staging pending.
+
 ## [5.0.0] - 2026-12-13 (candidate batch 77)
 
 - Synchronize the shared DholeWeb/System ecosystem candidate with the breaking Dynamics machine-authorization contract. No UI or dependency changes in this batch; coordinated staging pending.

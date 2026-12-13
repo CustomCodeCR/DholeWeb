@@ -1,0 +1,11 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+const catalog = readFileSync(new URL('../src/core/auth/scopes.ts', import.meta.url), 'utf8')
+const guards = readFileSync(new URL('../src/core/auth/granularPricingRequestScope.ts', import.meta.url), 'utf8')
+const client = readFileSync(new URL('../src/core/api/fetchConfig.ts', import.meta.url), 'utf8')
+test('ten independent cost and logistics-news endpoint guards', () => {
+  for (const scope of ["dhole.pricing.costs.export","dhole.pricing.costs.view-detail","dhole.pricing.costs.view-route-ports","dhole.pricing.costs.edit-route-ports","dhole.pricing.costs.view-payees","dhole.pricing.costs.view-payee","dhole.pricing.costs.edit-payee","dhole.pricing.logistics-news.create","dhole.pricing.logistics-news.reprocess","dhole.pricing.logistics-news.set-active"]) assert.equal(catalog.split("'" + scope + "'").length - 1, 1, scope)
+  for (const gate of ["  ['GET', /^\\/api\\/pricing\\/costs\\/export\\.xlsx\\/?$/, PRICING_SCOPES.granularCostNews.exportCosts],","  ['GET', /^\\/api\\/pricing\\/costs\\/[0-9a-fA-F-]{36}\\/?$/, PRICING_SCOPES.granularCostNews.viewCostDetail],","  ['GET', /^\\/api\\/pricing\\/costs\\/[0-9a-fA-F-]{36}\\/route-ports\\/?$/, PRICING_SCOPES.granularCostNews.viewRoutePorts],","  ['PUT', /^\\/api\\/pricing\\/costs\\/[0-9a-fA-F-]{36}\\/route-ports\\/?$/, PRICING_SCOPES.granularCostNews.editRoutePorts],","  ['GET', /^\\/api\\/pricing\\/costs\\/payees\\/?$/, PRICING_SCOPES.granularCostNews.viewPayees],","  ['GET', /^\\/api\\/pricing\\/costs\\/[0-9a-fA-F-]{36}\\/payee\\/?$/, PRICING_SCOPES.granularCostNews.viewPayee],","  ['PUT', /^\\/api\\/pricing\\/costs\\/[0-9a-fA-F-]{36}\\/payee\\/?$/, PRICING_SCOPES.granularCostNews.editPayee],","  ['POST', /^\\/api\\/pricing\\/logistics-news\\/?$/, PRICING_SCOPES.granularCostNews.createNews],","  ['POST', /^\\/api\\/pricing\\/logistics-news\\/[0-9a-fA-F-]{36}\\/reprocess\\/?$/, PRICING_SCOPES.granularCostNews.reprocessNews],","  ['PUT', /^\\/api\\/pricing\\/logistics-news\\/[0-9a-fA-F-]{36}\\/active\\/?$/, PRICING_SCOPES.granularCostNews.setNewsActive],"]) assert.ok(guards.includes(gate), gate)
+  assert.ok(client.includes('await assertGranularPricingRequestScope(String(options.method), endpoint)'))
+})

@@ -340,6 +340,10 @@ export async function fetchClient<T>(
   const startedWithTransientToken = hasTransientAccessToken()
   try {
     await assertDynamicsAdminScope(endpoint, options.method)
+    if (/^\/api\/pricing\/(costs|logistics-news)(?:\/|\?|$)/i.test(endpoint)) {
+      const { assertGranularPricingRequestScope } = await import('@/core/auth/granularPricingRequestScope')
+      await assertGranularPricingRequestScope(String(options.method), endpoint)
+    }
     let token = await getUsableAccessToken(endpoint)
     const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)
     let config = buildRequestConfig(options, token)
