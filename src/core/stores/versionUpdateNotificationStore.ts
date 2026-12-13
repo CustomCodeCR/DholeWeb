@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import {
   versionUpdateNotificationService,
@@ -13,7 +14,8 @@ export const useVersionUpdateNotificationStore = defineStore('version-update-not
   const loadedForUser = ref<string | null>(null)
   let pending: Promise<void> | null = null
 
-  const loaded = computed(() => auth.userId !== null && loadedForUser.value === auth.userId)
+  const canView = computed(() => auth.hasScope(AUTH_SCOPES.versionUpdateNotifications.meView))
+  const loaded = computed(() => canView.value && auth.userId !== null && loadedForUser.value === auth.userId)
   const effectiveEnabled = computed(() => loaded.value
     && shouldShowVersionUpdateNotice(
       preferences.value?.globalEnabled ?? true,
@@ -22,7 +24,7 @@ export const useVersionUpdateNotificationStore = defineStore('version-update-not
 
   async function refresh() {
     const userId = auth.userId
-    if (!userId || !auth.isAuthenticated) {
+    if (!userId || !auth.isAuthenticated || !canView.value) {
       preferences.value = null
       loadedForUser.value = null
       return
@@ -30,7 +32,7 @@ export const useVersionUpdateNotificationStore = defineStore('version-update-not
     if (pending) return pending
     pending = (async () => {
       const response = await versionUpdateNotificationService.getCurrent()
-      if (auth.userId !== userId) return // Never show another user's cached preference.
+      if (auth.userId !== userId || !canView.value) return // Never show another user's cached preference.
       preferences.value = response
       loadedForUser.value = userId
     })().finally(() => { pending = null })
@@ -38,7 +40,7 @@ export const useVersionUpdateNotificationStore = defineStore('version-update-not
   }
 
   function applyCurrent(response: VersionUpdateNotificationPreferences) {
-    if (!auth.userId) return
+    if (!auth.userId || !canView.value) return
     preferences.value = response
     loadedForUser.value = auth.userId
   }

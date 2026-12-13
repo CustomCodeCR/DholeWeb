@@ -1,4 +1,12 @@
 export const AUTH_SCOPES = {
+  versionUpdateNotifications: {
+    meView: 'dhole.auth.version-update-notifications.me.view',
+    meEdit: 'dhole.auth.version-update-notifications.me.edit',
+    usersView: 'dhole.auth.version-update-notifications.users.view',
+    usersEdit: 'dhole.auth.version-update-notifications.users.edit',
+    globalEdit: 'dhole.auth.version-update-notifications.global.edit',
+  },
+
   users: {
     create: 'dhole.auth.users.create',
     view: 'dhole.auth.users.view',

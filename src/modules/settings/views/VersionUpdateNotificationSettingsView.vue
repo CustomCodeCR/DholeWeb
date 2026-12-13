@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { UsersService } from '@/core/services/usersService'
 import { versionUpdateNotificationService } from '@/core/services/versionUpdateNotificationService'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useVersionUpdateNotificationStore } from '@/core/stores/versionUpdateNotificationStore'
@@ -19,6 +20,12 @@ const auth = useAuthStore()
 const toast = useToastStore()
 const settings = useVersionUpdateNotificationStore()
 const isAdmin = computed(() => auth.hasRole('SuperUsuario'))
+const scopes = AUTH_SCOPES.versionUpdateNotifications
+const canViewMine = computed(() => auth.hasScope(scopes.meView))
+const canEditMine = computed(() => auth.hasScope(scopes.meEdit))
+const canEditGlobal = computed(() => isAdmin.value && auth.hasScope(scopes.globalEdit))
+const canViewUsers = computed(() => isAdmin.value && auth.hasScope(scopes.usersView) && auth.hasScope(AUTH_SCOPES.users.view))
+const canEditUsers = computed(() => canViewUsers.value && auth.hasScope(scopes.usersEdit))
 const loading = ref(false)
 const saving = ref(false)
 const globalDraft = ref(true)
@@ -59,7 +66,7 @@ async function reload() {
 }
 
 async function saveMine() {
-  if (saving.value) return
+  if (!canEditMine.value || !canViewMine.value || saving.value) return
   saving.value = true
   try {
     settings.applyCurrent(await versionUpdateNotificationService.saveMine(fromChoice(personalDraft.value)))
@@ -72,7 +79,7 @@ async function saveMine() {
 }
 
 async function saveGlobal() {
-  if (!isAdmin.value || saving.value) return
+  if (!canEditGlobal.value || saving.value) return
   saving.value = true
   try {
     settings.applyCurrent(await versionUpdateNotificationService.saveGlobal(globalDraft.value))
@@ -85,7 +92,7 @@ async function saveGlobal() {
 }
 
 async function searchUsers() {
-  if (!isAdmin.value) return
+  if (!canViewUsers.value) return
   usersLoading.value = true
   try {
     const response = await UsersService.browsePaged({
@@ -106,7 +113,7 @@ async function searchUsers() {
 
 async function loadSelected() {
   const id = selectedUserId.value
-  if (!id || !isAdmin.value) return
+  if (!id || !canViewUsers.value) return
   selectedLoading.value = true
   try {
     const response = await versionUpdateNotificationService.getUser(id)
@@ -122,7 +129,7 @@ async function loadSelected() {
 
 async function saveSelected() {
   const id = selectedUserId.value
-  if (!isAdmin.value || !id || saving.value) return
+  if (!canEditUsers.value || !id || saving.value) return
   saving.value = true
   try {
     const response = await versionUpdateNotificationService.saveUser(id, fromChoice(selectedDraft.value))
@@ -138,7 +145,7 @@ async function saveSelected() {
 
 onMounted(() => {
   void reload()
-  if (isAdmin.value) void searchUsers()
+  if (canViewUsers.value) void searchUsers()
 })
 </script>
 
@@ -146,30 +153,30 @@ onMounted(() => {
   <section class="min-w-0 space-y-5">
     <div class="flex flex-wrap items-center gap-2">
       <DhButton :label="t('settings.backToSettings')" variant="secondary" :icon="ArrowLeft" @click="router.push('/settings')" />
-      <DhButton :label="t('common.refresh')" variant="secondary" :icon="RefreshCw" :loading="loading" @click="reload" />
+      <DhButton v-if="canViewMine" :label="t('common.refresh')" variant="secondary" :icon="RefreshCw" :loading="loading" @click="reload" />
     </div>
     <DhPageHeader :title="t('settings.versionNotificationsTitle')" :subtitle="t('settings.versionNotificationsDescription')" :icon="Bell" />
 
-    <article class="dh-glass dh-liquid rounded-[24px] border border-[var(--dh-border)] p-4 sm:p-6 space-y-4">
+    <article v-if="canViewMine" class="dh-glass dh-liquid rounded-[24px] border border-[var(--dh-border)] p-4 sm:p-6 space-y-4">
       <div>
         <h2 class="text-lg font-bold">{{ t('settings.versionNotificationsMySettings') }}</h2>
         <p class="mt-1 text-sm text-[var(--dh-text-muted)]">{{ t('settings.versionNotificationsMyHelp') }}</p>
       </div>
-      <select v-model="personalDraft" class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-3 text-sm sm:max-w-md" :disabled="loading || !settings.loaded">
+      <select v-model="personalDraft" class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-3 text-sm sm:max-w-md" :disabled="!canEditMine || loading || !settings.loaded">
         <option value="inherit">{{ t('settings.versionNotificationsInherit') }}</option>
         <option value="enabled">{{ t('settings.versionNotificationsShow') }}</option>
         <option value="disabled">{{ t('settings.versionNotificationsHide') }}</option>
       </select>
       <div class="flex flex-wrap items-center gap-3">
-        <DhButton :label="t('common.save')" :icon="Save" :loading="saving" :disabled="!settings.loaded || personalDraft === savedPersonal || saving" @click="saveMine" />
+        <DhButton :label="t('common.save')" :icon="Save" :loading="saving" :disabled="!canEditMine || !settings.loaded || personalDraft === savedPersonal || saving" @click="saveMine" />
         <span v-if="settings.loaded && !settings.preferences?.globalEnabled" class="text-xs font-semibold text-[var(--dh-text-muted)]">
           {{ t('settings.versionNotificationsGlobalOff') }}
         </span>
       </div>
     </article>
 
-    <template v-if="isAdmin">
-      <article class="dh-glass dh-liquid rounded-[24px] border border-[var(--dh-border)] p-4 sm:p-6 space-y-4">
+    <template v-if="canEditGlobal || canViewUsers">
+      <article v-if="canEditGlobal" class="dh-glass dh-liquid rounded-[24px] border border-[var(--dh-border)] p-4 sm:p-6 space-y-4">
         <div>
           <h2 class="text-lg font-bold">{{ t('settings.versionNotificationsGlobalTitle') }}</h2>
           <p class="mt-1 text-sm text-[var(--dh-text-muted)]">{{ t('settings.versionNotificationsGlobalHelp') }}</p>
@@ -181,7 +188,7 @@ onMounted(() => {
         <DhButton :label="t('common.save')" :icon="Save" :loading="saving" :disabled="!settings.loaded || globalDraft === savedGlobal || saving" @click="saveGlobal" />
       </article>
 
-      <article class="dh-glass dh-liquid rounded-[24px] border border-[var(--dh-border)] p-4 sm:p-6 space-y-4">
+      <article v-if="canViewUsers" class="dh-glass dh-liquid rounded-[24px] border border-[var(--dh-border)] p-4 sm:p-6 space-y-4">
         <div>
           <h2 class="text-lg font-bold">{{ t('settings.versionNotificationsUserTitle') }}</h2>
           <p class="mt-1 text-sm text-[var(--dh-text-muted)]">{{ t('settings.versionNotificationsUserHelp') }}</p>
@@ -198,12 +205,12 @@ onMounted(() => {
           </select>
         </label>
         <template v-if="selectedUserId">
-          <select v-model="selectedDraft" class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-3 text-sm sm:max-w-md" :disabled="selectedLoading">
+          <select v-model="selectedDraft" class="w-full rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-3 text-sm sm:max-w-md" :disabled="!canEditUsers || selectedLoading">
             <option value="inherit">{{ t('settings.versionNotificationsInherit') }}</option>
             <option value="enabled">{{ t('settings.versionNotificationsShow') }}</option>
             <option value="disabled">{{ t('settings.versionNotificationsHide') }}</option>
           </select>
-          <DhButton :label="t('common.save')" :icon="Save" :loading="saving" :disabled="selectedLoading || saving || selectedDraft === selectedSavedChoice" @click="saveSelected" />
+          <DhButton :label="t('common.save')" :icon="Save" :loading="saving" :disabled="!canEditUsers || selectedLoading || saving || selectedDraft === selectedSavedChoice" @click="saveSelected" />
         </template>
       </article>
     </template>

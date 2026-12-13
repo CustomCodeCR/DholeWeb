@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Guard version-update preference reads and edits with five independent Auth permissions, preserving the existing SuperUsuario boundary and DH UI components.
+
 - Gate Operations configuration-dependent destination actions, direct itinerary preparation and origin transition rules with independent Config scopes. Preserve the existing itinerary read path for Transit/Documentation and server-side case and geographic controls.
 
 - Scope Pricing supplier discovery and coverage and Operations road supplier lookup independently; keep existing payee untouched when discovery is denied, discard stale lookup responses and reconcile allowed realtime invalidations.
