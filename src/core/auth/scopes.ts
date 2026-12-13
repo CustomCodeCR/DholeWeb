@@ -219,6 +219,15 @@ export const PRICING_SCOPES = {
     retryAcceptanceEmail: 'dhole.pricing.rates.retry-acceptance-email',
     resendAcceptanceEmail: 'dhole.pricing.rates.resend-acceptance-email',
   },
+  granularDashboardLookups: {
+    sellerRatesDashboard: 'dhole.pricing.seller-rates.view-dashboard',
+    rateRequestsDashboard: 'dhole.pricing.rate-requests.view-dashboard',
+    lclRouteRules: 'dhole.pricing.lcl.view-route-rules',
+    lclCalculateCargo: 'dhole.pricing.lcl.calculate-cargo',
+    configCatalog: 'dhole.pricing.config.view-catalog',
+    configHealth: 'dhole.pricing.config.view-health',
+    sellerRateOptions: 'dhole.pricing.seller-visibility.view-rate-options',
+  },
   granularOperationsQuotes: {
     search: 'dhole.pricing.operations-quotes.search',
     viewConsolidations: 'dhole.pricing.operations-quotes.view-consolidations',

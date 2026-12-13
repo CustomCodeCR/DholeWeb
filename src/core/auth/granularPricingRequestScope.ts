@@ -2,6 +2,13 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/pricing\/seller-rates\/dashboard\/?$/, PRICING_SCOPES.granularDashboardLookups.sellerRatesDashboard],
+  ['GET', /^\/api\/pricing\/rate-requests\/dashboard\/?$/, PRICING_SCOPES.granularDashboardLookups.rateRequestsDashboard],
+  ['GET', /^\/api\/pricing\/lcl\/route-rules\/?$/, PRICING_SCOPES.granularDashboardLookups.lclRouteRules],
+  ['POST', /^\/api\/pricing\/lcl\/calculate-cargo\/?$/, PRICING_SCOPES.granularDashboardLookups.lclCalculateCargo],
+  ['GET', /^\/api\/pricing\/config\/catalogs\/[^/?]+\/?$/, PRICING_SCOPES.granularDashboardLookups.configCatalog],
+  ['GET', /^\/api\/pricing\/config\/health\/?$/, PRICING_SCOPES.granularDashboardLookups.configHealth],
+  ['GET', /^\/api\/pricing\/seller-visibility\/rate-options\/?$/, PRICING_SCOPES.granularDashboardLookups.sellerRateOptions],
   ['GET', /^\/api\/pricing\/operations-quotes\/?$/, PRICING_SCOPES.granularOperationsQuotes.search],
   ['GET', /^\/api\/pricing\/operations-quotes\/consolidations\/?$/, PRICING_SCOPES.granularOperationsQuotes.viewConsolidations],
   ['GET', /^\/api\/pricing\/operations-quotes\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularOperationsQuotes.viewDetail],

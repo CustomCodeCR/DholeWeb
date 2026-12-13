@@ -1,3 +1,7 @@
+## [5.11.0] - 2026-12-13 (candidate batch 88)
+
+- Add seven independent commercial dashboard and read/calculation REST guards without changing shared DH components. CI and staging pending.
+
 ## [5.10.0] - 2026-12-13 (candidate batch 87)
 
 - Guard three operational quotation REST read endpoints independently without changing shared DH components. CI and staging pending.
