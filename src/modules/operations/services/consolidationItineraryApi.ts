@@ -1,4 +1,6 @@
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
+import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
+import { assertOperationsScope } from './operationsApi'
 
 export type ScheduleRow = {
   id: string; name: string; modality: string; origin: string | null; destination: string | null
@@ -23,8 +25,8 @@ export type RoadManifestPreparation = {
 }
 export const consolidationItineraryApi = {
   downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string, format: 'docx' | 'pdf' = 'docx') =>
-    fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format })),
-  roadManifestPreparation: (id: string) => fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' }),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format }))),
+  roadManifestPreparation: (id: string) => (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' })),
   list: (page: number, pageSize: number, search: string, modality?: string) =>
     fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' }),
   cases: (id: string, page: number, pageSize: number, countryCode: string) =>

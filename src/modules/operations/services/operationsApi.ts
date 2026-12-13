@@ -492,8 +492,8 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/customer-notifications\/?$/, OPERATIONS_SCOPES.granular.customerNotificationsSend],
 ]
 
-function assertOperationsScope(scope: string, path: string) {
-  if (!useAuthStore().hasScope(scope)) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
+export function assertOperationsScope(scope: string, path: string) {
+  if (!useAuthStore().hasScope(scope) && !useAuthStore().hasRole('SuperAdmin')) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
 }
 function request<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
   const scope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
