@@ -400,7 +400,7 @@ test('Agent navigation centers the UX on extraction profiles', async () => {
     assert.equal(layout.includes(technicalRoute), false, `Technical route leaked into primary sidebar: ${technicalRoute}`)
   }
 
-  assert.match(router, /path: 'agents'[\s\S]*redirect: '\/agents\/profiles'/)
+  assert.match(router, /path: 'agents'[\s\S]*redirect: \(\) => \{[\s\S]*auth\.hasScope\('dhole\.agent\.extraction-profiles\.view'\)\) return '\/agents\/profiles'/)
   assert.match(router, /path: 'agents\/profiles'/)
   assert.match(router, /AgentProfilesView\.vue/)
   assert.match(router, /path: 'agents\/profiles\/new'/)

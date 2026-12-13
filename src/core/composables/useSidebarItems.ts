@@ -29,7 +29,7 @@ import {
   Globe2,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES , DATA_EXTRACTION_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES, DATA_EXTRACTION_SCOPES, AGENT_SCOPES } from '@/core/auth/scopes'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
 
@@ -348,14 +348,14 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: MonitorCog,
             to: '/agents/generations',
             name: 'agent-generation-orchestrator',
-            requiredAllScopes: ['agent.executions.view', 'agent.browser-profiles.view'],
+            requiredAllScopes: [AGENT_SCOPES.runtime.generationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
           {
             labelKey: 'maerskOperations.title',
             icon: MonitorCog,
             to: '/agents/maersk',
             name: 'agent-maersk-operations',
-            requiredAllScopes: ['agent.executions.view', 'agent.browser-profiles.view'],
+            requiredAllScopes: [AGENT_SCOPES.runtime.operationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
           {
             labelKey: 'sidebar.serviceMonitoring',

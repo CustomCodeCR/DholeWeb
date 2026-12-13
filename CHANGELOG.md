@@ -1,3 +1,7 @@
+## [7.0.2] - 2026-12-13 (candidate CI correction)
+
+- Align Web with global ecosystem version, synchronize Agent sidebar authorization with route policies, and extend regression tests to reflect exact permissions and session identity. Preserve scope checks and business flows; CI/staging pending.
+
 ## [6.4.2] - 2026-12-13 (candidate reconciliation)
 
 - Reconcile develop Operations workspace changes with granular directory and audit actor authorization. Preserve DH components and existing permission boundaries. CI/staging pending.
