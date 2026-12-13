@@ -1,3 +1,7 @@
+## [7.0.3] - 2026-12-13 (candidate CI correction)
+
+- Preserve supplier option hydration in the compiled cost multi-port drawer and verify the exact independent SRM delete capability in the navigation regression. CI/staging pending.
+
 ## [7.0.2] - 2026-12-13 (candidate CI correction)
 
 - Align Web with global ecosystem version, synchronize Agent sidebar authorization with route policies, and extend regression tests to reflect exact permissions and session identity. Preserve scope checks and business flows; CI/staging pending.

@@ -193,7 +193,8 @@ test('SRM save button triggers validation and create/update even with invalid HT
 })
 
 test('SRM supplier removal uses scoped soft delete with confirmation and handles linked records', () => {
-  assert.match(view, /srm\.supplier\.archive/)
+  assert.match(view, /auth\.hasScope\(SRM_CONFIG_SCOPES\.suppliersDelete\)/)
+  assert.match(client, /requireSrmScope\(SRM_CONFIG_SCOPES\.suppliersDelete\)/)
   assert.match(view, /canArchiveSuppliers && !item\.isSystem/)
   assert.match(view, /canArchiveSuppliers && !selected\.isSystem/)
   assert.match(view, /data-srm-delete-confirmation/)
