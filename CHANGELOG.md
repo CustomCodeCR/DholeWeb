@@ -1,3 +1,7 @@
+## [7.0.8] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.8 and Agent 2.4.1 production safeguard reconciliation. Metadata only; coordinated CI, scope reconciliation and staging remain pending.
+
 ## [7.0.7] - 2026-12-13 (candidate CI correction)
 
 - Require profile observer synchronization in the realtime credential refresh regression alongside catalog and signature observers, preserving all authorization checks. Coordinate ecosystem version with Dynamics security patch. Full CI/staging pending.
