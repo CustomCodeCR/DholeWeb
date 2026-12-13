@@ -47,7 +47,7 @@ const activeTab = ref<ExecutionTab>('summary')
 
 const executionId = computed(() => String(route.params.id ?? ''))
 let permissionEpoch = 0
-const tabs: DhTabItem[] = [
+const allTabs: DhTabItem[] = [
   { key: 'summary', label: 'Resumen' },
   { key: 'tasks', label: 'Tareas' },
   { key: 'result', label: 'Resultado' },
@@ -56,6 +56,10 @@ const tabs: DhTabItem[] = [
   { key: 'captures', label: 'Capturas de red' },
   { key: 'errors', label: 'Errores' },
 ]
+const tabs = computed(() => allTabs.filter(tab =>
+  (tab.key === 'prompt' || tab.key === 'tasks') ? permissions.canViewExecutionPrompt.value :
+  tab.key === 'result' ? permissions.canViewExecutionResult.value : true))
+const realtimeExecutionId = computed(() => permissions.canViewExecutionDetail.value ? executionId.value : '')
 
 const polling = useAgentPolling({
   getStatus: () => execution.value?.status,
@@ -69,12 +73,13 @@ const polling = useAgentPolling({
  */
 useResourceRealtime<AgentExecutionDto>({
   kind: 'agent.execution',
-  id: executionId,
+  id: realtimeExecutionId,
   fetchSnapshot: async (id) => ({
     value: await AgentService.executions.get(id),
     version: null, // Agent DTO does not expose a global aggregate revision.
   }),
   applySnapshot: (snapshot) => {
+    if (!permissions.canViewExecutionDetail.value) return
     execution.value = snapshot.value
     store.upsertExecution(snapshot.value)
     polling.sync()
@@ -137,7 +142,7 @@ async function loadReferenceData() {
 }
 
 async function loadPromptSnapshot(force = false) {
-  if (!executionId.value || promptLoading.value || (promptLoaded.value && !force)) return
+  if (!permissions.canViewExecutionPrompt.value || !executionId.value || promptLoading.value || (promptLoaded.value && !force)) return
 
   try {
     promptLoading.value = true
@@ -159,7 +164,7 @@ async function loadPromptSnapshot(force = false) {
 }
 
 async function loadStoredResult() {
-  if (!executionId.value || resultLoading.value) return
+  if (!permissions.canViewExecutionResult.value || !executionId.value || resultLoading.value) return
 
   try {
     resultLoading.value = true
@@ -176,7 +181,7 @@ async function loadStoredResult() {
 }
 
 async function refresh(showToast = false) {
-  if (!executionId.value || loading.value) return
+  if (!permissions.canViewExecutionDetail.value || !executionId.value || loading.value) return
 
   try {
     loading.value = true
@@ -208,7 +213,7 @@ async function refresh(showToast = false) {
 }
 
 async function cancelExecution() {
-  if (!execution.value || cancelling.value) return
+  if (!execution.value || cancelling.value || !permissions.canCancelExecutions.value) return
 
   try {
     cancelling.value = true
@@ -244,7 +249,7 @@ const executionPlan = computed(() => {
   }
 })
 
-const resultValue = computed(() => storedResult.value?.dataJson ?? execution.value?.outputJson ?? null)
+const resultValue = computed(() => permissions.canViewExecutionResult.value ? storedResult.value?.dataJson ?? execution.value?.outputJson ?? null : null)
 
 const metadata = computed(() => {
   const row = execution.value
@@ -267,6 +272,14 @@ const metadata = computed(() => {
   ]
 })
 
+watch([permissions.canViewExecutionDetail, permissions.canViewExecutionPrompt, permissions.canViewExecutionResult, permissions.canCancelExecutions], ([view, prompt, result, cancel]) => {
+  permissionEpoch++
+  if (!view) { store.forgetExecution(executionId.value); execution.value = null; polling.stop() }
+  if (!view || !prompt) { promptSnapshot.value = null; promptLoaded.value = false; promptUnavailable.value = false }
+  if (!view || !result) storedResult.value = null
+  if (!cancel || !view) cancelOpen.value = false
+  if (!tabs.value.some(tab => tab.key === activeTab.value)) activeTab.value = 'summary'
+}, { flush: 'sync' })
 watch(activeTab, (tab) => {
   if (tab === 'prompt' || tab === 'tasks') void loadPromptSnapshot()
   if (tab === 'result' && execution.value && ['Completed', 'PartiallyCompleted'].includes(execution.value.status)) {

@@ -226,7 +226,7 @@ async function refresh(showToast = false) {
 }
 
 async function createManualExecution() {
-  if (submitting.value) return
+  if (submitting.value || !permissions.canCreateExecutions.value) return
 
   try {
     if (!manualForm.providerId) throw new Error(t('agent.validation.required', { field: t('agent.fields.provider') }))
@@ -255,7 +255,7 @@ async function createManualExecution() {
 
     manualOpen.value = false
     toastStore.success(t('agent.messages.executionCreated'), t('agent.messages.executionCreatedDescription'))
-    await router.push(`/agents/executions/${id}`)
+    if (permissions.canViewExecutionDetail.value) await router.push(`/agents/executions/${id}`)
   } catch (error) {
     if (error instanceof Error && !('status' in error)) {
       toastStore.warning(t('agent.review.extraction'), error.message)
@@ -268,6 +268,7 @@ async function createManualExecution() {
 }
 
 function openManual() {
+  if (!permissions.canCreateExecutions.value) return
   resetManualDefaults()
   manualOpen.value = true
 }

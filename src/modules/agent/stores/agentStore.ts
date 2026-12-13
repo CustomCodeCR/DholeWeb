@@ -44,6 +44,9 @@ export const useAgentStore = defineStore('agent', () => {
   const loading = ref(false)
   const lastRefreshAt = ref<Date | null>(null)
   let pendingLoads = 0
+  let operationalEpoch = 0
+  watch(() => [authStore.userId, authStore.hasScope(AGENT_SCOPES.browserProfiles.view), authStore.hasScope(AGENT_SCOPES.schedules.view), authStore.hasScope(AGENT_SCOPES.executions.view), authStore.hasScope(AGENT_SCOPES.executions.viewDetail)] as const,
+    () => { operationalEpoch++; browserProfiles.value = []; schedules.value = []; executions.value = []; selectedExecution.value = null }, { flush: 'sync' })
   let catalogEpoch = 0
   let profileEpoch = 0
   let profileDetailSequence = 0
@@ -138,7 +141,10 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function loadBrowserProfiles(providerId?: string) {
-    browserProfiles.value = await withLoading(() => AgentService.browserProfiles.browse(providerId))
+    if (!authStore.hasScope(AGENT_SCOPES.browserProfiles.view)) { browserProfiles.value = []; return browserProfiles.value }
+    const epoch = operationalEpoch
+    const next = await withLoading(() => AgentService.browserProfiles.browse(providerId))
+    if (epoch === operationalEpoch && authStore.hasScope(AGENT_SCOPES.browserProfiles.view)) browserProfiles.value = next
     return browserProfiles.value
   }
 
@@ -167,7 +173,10 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function loadSchedules() {
-    schedules.value = await withLoading(() => AgentService.schedules.browse())
+    if (!authStore.hasScope(AGENT_SCOPES.schedules.view)) { schedules.value = []; return schedules.value }
+    const epoch = operationalEpoch
+    const next = await withLoading(() => AgentService.schedules.browse())
+    if (epoch === operationalEpoch && authStore.hasScope(AGENT_SCOPES.schedules.view)) schedules.value = next
     return schedules.value
   }
 
@@ -226,13 +235,20 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function loadExecutions(take = 100, status?: AgentExecutionStatus) {
-    executions.value = await withLoading(() => AgentService.executions.browse(take, status))
+    if (!authStore.hasScope(AGENT_SCOPES.executions.view)) { executions.value = []; return executions.value }
+    const epoch = operationalEpoch
+    const next = await withLoading(() => AgentService.executions.browse(take, status))
+    if (epoch === operationalEpoch && authStore.hasScope(AGENT_SCOPES.executions.view)) executions.value = next
     return executions.value
   }
 
   async function loadExecution(executionId: string) {
-    selectedExecution.value = await withLoading(() => AgentService.executions.get(executionId))
-    upsertExecution(selectedExecution.value)
+    if (!authStore.hasScope(AGENT_SCOPES.executions.viewDetail)) throw new Error('Execution detail permission required')
+    const epoch = operationalEpoch
+    const next = await withLoading(() => AgentService.executions.get(executionId))
+    if (epoch !== operationalEpoch || !authStore.hasScope(AGENT_SCOPES.executions.viewDetail)) throw new Error('Execution access changed')
+    selectedExecution.value = next
+    upsertExecution(next)
     return selectedExecution.value
   }
 
@@ -265,6 +281,7 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   function upsertExecution(execution: AgentExecutionDto) {
+    if (!authStore.hasScope(AGENT_SCOPES.executions.view)) return
     const index = executions.value.findIndex((item) => item.id === execution.id)
     if (index >= 0) {
       executions.value[index] = execution

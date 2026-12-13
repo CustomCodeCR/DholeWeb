@@ -3,7 +3,7 @@ import MainLayout from '@/shared/components/layouts/MainLayout.vue'
 import AuthLayout from '@/shared/components/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES, REPORTS_SCOPES } from '@/core/auth/scopes'
+import { AGENT_SCOPES, CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES, REPORTS_SCOPES } from '@/core/auth/scopes'
 import { i18n } from '@/core/i18n'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
@@ -824,7 +824,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentGenerations',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -834,7 +834,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'maerskOperations.title',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -854,7 +854,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentExecutionDetail',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentExecutions,
+            requiredScope: AGENT_SCOPES.executions.viewDetail,
           },
         },
         {
@@ -973,7 +973,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentGenerations',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -983,7 +983,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'maerskOperations.title',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.executions.legacyView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -1003,7 +1003,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentExecutionDetail',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentExecutions,
+            requiredScope: AGENT_SCOPES.executions.viewDetail,
           },
         },
         {

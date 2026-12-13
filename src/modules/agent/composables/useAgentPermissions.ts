@@ -6,6 +6,18 @@ export function useAgentPermissions() {
   const authStore = useAuthStore()
 
   return {
+    canViewBrowserProfileDetail: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.viewDetail)),
+    canCreateBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.create)),
+    canRepairBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.repairSession)),
+    canViewLegacyBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView)),
+    canAuthenticateLegacyBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyAuthenticate)),
+    canViewScheduleDetail: computed(() => authStore.hasScope(AGENT_SCOPES.schedules.viewDetail)),
+    canSetActiveSchedules: computed(() => authStore.hasScope(AGENT_SCOPES.schedules.setActive)),
+    canViewExecutionDetail: computed(() => authStore.hasScope(AGENT_SCOPES.executions.viewDetail)),
+    canViewExecutionPrompt: computed(() => authStore.hasScope(AGENT_SCOPES.executions.viewPrompt)),
+    canViewExecutionResult: computed(() => authStore.hasScope(AGENT_SCOPES.executions.viewResult)),
+    canCancelQueuedExecutions: computed(() => authStore.hasScope(AGENT_SCOPES.executions.cancelQueued)),
+    canCreateLegacyExecutions: computed(() => authStore.hasScope(AGENT_SCOPES.executions.legacyCreate)),
     canViewExtractionFields: computed(() => authStore.hasScope(AGENT_SCOPES.extractionFields.view)),
     canCreateExtractionFields: computed(() => authStore.hasScope(AGENT_SCOPES.extractionFields.create)),
     canEditExtractionFields: computed(() => authStore.hasScope(AGENT_SCOPES.extractionFields.edit)),
@@ -55,11 +67,11 @@ export function useAgentPermissions() {
     canManageExtractionFields: computed(() => authStore.hasScope(AGENT_SCOPES.extractionFields.manage)),
     canManagePrompts: computed(() => authStore.hasScope(AGENT_SCOPES.prompts.manage)),
     canViewMaerskOperations: computed(() =>
-      authStore.hasScope(AGENT_SCOPES.browserProfiles.view) &&
-      authStore.hasScope(AGENT_SCOPES.executions.view),
+      authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyView) &&
+      authStore.hasScope(AGENT_SCOPES.executions.legacyView),
     ),
     canResetMaerskCircuit: computed(() =>
-      authStore.hasScope(AGENT_SCOPES.browserProfiles.authenticate),
+      authStore.hasScope(AGENT_SCOPES.browserProfiles.legacyAuthenticate),
     ),
     canViewBrowserProfiles: computed(() => authStore.hasScope(AGENT_SCOPES.browserProfiles.view)),
     canAuthenticateBrowserProfiles: computed(() =>

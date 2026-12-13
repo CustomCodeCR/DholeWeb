@@ -103,10 +103,10 @@ test('Agent scopes and route visibility use the granular backend permissions', a
   assert.equal(AGENT_SCOPES.captureRules.manage, 'agent.capture-rules.manage')
   assert.equal(AGENT_SCOPES.extractionFields.manage, 'agent.extraction-fields.manage')
   assert.equal(AGENT_SCOPES.prompts.manage, 'agent.prompts.manage')
-  assert.equal(AGENT_SCOPES.browserProfiles.authenticate, 'agent.browser-profiles.authenticate')
-  assert.equal(AGENT_SCOPES.schedules.execute, 'agent.schedules.execute')
+  assert.equal(AGENT_SCOPES.browserProfiles.authenticate, 'dhole.agent.browser-profiles.authenticate')
+  assert.equal(AGENT_SCOPES.schedules.execute, 'dhole.agent.schedules.execute')
   assert.equal(AGENT_SCOPES.schedules.delete, 'agent.schedules.delete')
-  assert.equal(AGENT_SCOPES.executions.cancel, 'agent.executions.cancel')
+  assert.equal(AGENT_SCOPES.executions.cancel, 'dhole.agent.executions.cancel')
   assert.equal(VIEW_SCOPES.agentProviders, AGENT_SCOPES.providers.view)
   assert.equal(VIEW_SCOPES.agentExecutions, AGENT_SCOPES.executions.view)
 

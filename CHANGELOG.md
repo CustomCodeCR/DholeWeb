@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-12 (candidate batch 52)
+
+- Segregate browser profile, schedule and execution actions in Agent UI, detail routes and realtime subscriptions. Preserve legacy circuit and generation authorization pending batch 53; clear cached lists on access changes.
+
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
 - Batch 51 follow-up: independent capture testing and prompt preview, guarded profile actions and regression checks; same unpublished coordinated version.
