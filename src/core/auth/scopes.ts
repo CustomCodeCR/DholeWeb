@@ -219,6 +219,16 @@ export const PRICING_SCOPES = {
     retryAcceptanceEmail: 'dhole.pricing.rates.retry-acceptance-email',
     resendAcceptanceEmail: 'dhole.pricing.rates.resend-acceptance-email',
   },
+  granularSpecializedActions: {
+    editComments: 'dhole.pricing.rates.edit-comments',
+    assignIdtra: 'dhole.pricing.rates.assign-idtra',
+    requestExpiredApproval: 'dhole.pricing.rates.request-expired-update-approval',
+    claimReview: 'dhole.pricing.operations-reviews.claim',
+    heartbeatReview: 'dhole.pricing.operations-reviews.heartbeat',
+    releaseReview: 'dhole.pricing.operations-reviews.release',
+    editReviewWorkStatus: 'dhole.pricing.operations-reviews.edit-work-status',
+    publishSavedRevision: 'dhole.pricing.operations-reviews.publish-saved-revision',
+  },
   granularSpecializedCatalog: {
     rateTermItemsView: 'dhole.pricing.rate-term-items.view',
     rateTermItemsSelect: 'dhole.pricing.rate-term-items.select',

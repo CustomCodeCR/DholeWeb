@@ -2,6 +2,14 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['PUT', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/comments\/?$/, PRICING_SCOPES.granularSpecializedActions.editComments],
+  ['PATCH', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/idtra\/?$/, PRICING_SCOPES.granularSpecializedActions.assignIdtra],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/expired-update-approval\/?$/, PRICING_SCOPES.granularSpecializedActions.requestExpiredApproval],
+  ['POST', /^\/api\/pricing\/operations-reviews\/[0-9a-fA-F-]{36}\/claim\/?$/, PRICING_SCOPES.granularSpecializedActions.claimReview],
+  ['POST', /^\/api\/pricing\/operations-reviews\/[0-9a-fA-F-]{36}\/heartbeat\/?$/, PRICING_SCOPES.granularSpecializedActions.heartbeatReview],
+  ['POST', /^\/api\/pricing\/operations-reviews\/[0-9a-fA-F-]{36}\/release\/?$/, PRICING_SCOPES.granularSpecializedActions.releaseReview],
+  ['PATCH', /^\/api\/pricing\/operations-reviews\/[0-9a-fA-F-]{36}\/work-status\/?$/, PRICING_SCOPES.granularSpecializedActions.editReviewWorkStatus],
+  ['POST', /^\/api\/pricing\/operations-reviews\/[0-9a-fA-F-]{36}\/revision-saved\/?$/, PRICING_SCOPES.granularSpecializedActions.publishSavedRevision],
   ['GET', /^\/api\/pricing\/rate-term-items\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsView],
   ['GET', /^\/api\/pricing\/rate-term-items\/select\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsSelect],
   ['POST', /^\/api\/pricing\/rate-term-items\/?$/, PRICING_SCOPES.granularSpecializedCatalog.rateTermItemsCreate],

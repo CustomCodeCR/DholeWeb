@@ -1,3 +1,7 @@
+## [5.6.0] - 2026-12-13 (candidate batch 83)
+
+- Guard eight additional Pricing actions in the existing REST client and add prebuild regression tests. No DH UI components changed. CI and coordinated staging pending.
+
 ## [5.5.0] - 2026-12-13 (candidate batch 82)
 
 - Add 13 specialized Pricing route guards and prebuild regression tests. Existing DH components retained; individual UI action and realtime validation pending.
