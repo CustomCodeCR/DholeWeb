@@ -37,7 +37,7 @@ import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
-import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
+import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
@@ -63,6 +63,9 @@ const workspaceTabs = useWorkspaceTabsStore()
 const { openingField, currency, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
+const canResolveDestinationProfiles = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.destinationProfilesResolve))
+const canResolveRouteLocations = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve))
+const canReadTransitionRules = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.transitionRulesView))
 const caseId = computed(() => String(route.params.id ?? ''))
 const loading = ref(false)
 const saving = ref(false)
@@ -758,7 +761,7 @@ const transitionChecklist = ref<OperationsOriginTransitionChecklist | null>(null
 const transitionError = ref('')
 const transferRequest = ref<OperationsOriginTransferRequest | null>(null)
 const transferBusy = ref(false)
-const currentTransition = computed(() => currentTransitionChecklist(transitionChecklist.value,
+const currentTransition = computed(() => currentTransitionChecklist(canReadTransitionRules.value ? transitionChecklist.value : null,
   record.value?.id, record.value?.version, record.value?.stages.find(s => s.departmentCode === 'COORDINACION_ORIGEN')?.version))
 const canStartTransfer = computed(() => departmentCanAdvance('COORDINACION_ORIGEN') && Boolean(buildOriginTransferRequest(currentTransition.value, 'preview')) &&
   level('COORDINACION_ORIGEN') === 'EDITABLE' && !originPlanningDirty.value && !weightDirty.value &&
@@ -1230,7 +1233,7 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
       operationsApi.caseOriginProfile(id).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
-      operationsApi.originTransitionChecklist(id).then(x => { if (versionCurrent() && x.caseId === id) { transitionChecklist.value = x; transitionError.value = '' } }).catch(() => { if (versionCurrent()) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } }),
+      ...(canReadTransitionRules.value ? [operationsApi.originTransitionChecklist(id).then(x => { if (versionCurrent() && canReadTransitionRules.value && x.caseId === id) { transitionChecklist.value = x; transitionError.value = '' } }).catch(() => { if (versionCurrent() && canReadTransitionRules.value) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } })] : []),
       operationsApi.caseOriginProgress(id).then(x => { if (versionCurrent()) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
@@ -1934,14 +1937,14 @@ const destinationDraftBusy = ref(false)
 const destinationDraftError = ref('')
 function editDestinationDraft(section: OperationsDestinationSection) {
   const current = itineraryCurrent.value
-  if (!current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion || destinationDraftBusy.value || commonDraft.value) return
+  if (!canResolveDestinationProfiles.value || !current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion || destinationDraftBusy.value || commonDraft.value) return
   destinationDraft.value = {caseId: current.caseId, legId:section.legId, caseVersion:current.caseVersion, legVersion:section.legVersion,
     profileId:section.profileId, profileVersion:section.profileVersion, fields:destinationProfileValues(section)}
   destinationDraftError.value = ''
 }
 const destinationDraftCurrent = computed(() => {
   const draft = destinationDraft.value, current = itineraryCurrent.value
-  return !!draft && !!current?.workflowEnabled && current.caseId === draft.caseId && current.caseVersion === draft.caseVersion &&
+  return canResolveDestinationProfiles.value && !!draft && !!current?.workflowEnabled && current.caseId === draft.caseId && current.caseVersion === draft.caseVersion &&
     current.destinations.some(section => section.legId === draft.legId && section.canComplete &&
       section.legVersion === draft.legVersion && section.profileId === draft.profileId && section.profileVersion === draft.profileVersion)
 })
@@ -2002,7 +2005,7 @@ const workflowCanSubmit = computed(() => {
   const action = workflowAction.value, current = itineraryCurrent.value
   if (!action || !current?.workflowEnabled || action.caseVersion !== current.caseVersion || action.evidence.trim().length < 10 || action.evidence.length > 2000) return false
   if (action.kind === 'DOCUMENTATION') return !!current.canCompleteDocumentation && departmentCanAdvance('DOCUMENTACION') && current.documentationStageVersion === action.stageVersion
-  if (action.kind === 'DESTINATION') return current.destinations.some(x => x.legId === action.legId && x.canComplete && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion && destinationCanAdvance(x))
+  if (action.kind === 'DESTINATION') return canResolveDestinationProfiles.value && current.destinations.some(x => x.legId === action.legId && x.canComplete && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion && destinationCanAdvance(x))
     && action.fieldCodes.length > 0 && action.fieldCodes.every(code => !!action.fields[code]?.trim() && action.fields[code]!.trim().length <= 2000)
   return current.transit.some(x => x.id === action.legId && x.canConfirmActuals && (action.kind !== 'ARRIVAL' || !x.checklistHandoffRequired || stageCanAdvance(x.transitStageId)) && x.version === action.legVersion) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(action.actualAt) && Number.isFinite(Date.parse(action.actualAt)) && Date.parse(action.actualAt) <= Date.now()
@@ -2039,7 +2042,7 @@ async function prepareWorkflow() {
 }
 const directItineraryInput = computed(() => {
   const current = itineraryCurrent.value, detail = record.value
-  if (!current?.canPrepare || !detail || current.transit.length || current.destinations.length || !detail.destinationCountryCode) return null
+  if (!canResolveRouteLocations.value || !current?.canPrepare || !detail || current.transit.length || current.destinations.length || !detail.destinationCountryCode) return null
   const from = String(openingData.value.polCatalogId ?? '')
   const to = String(openingData.value.podCatalogId ?? '')
   const entry = String(openingData.value.poeCatalogId ?? '')
@@ -2064,6 +2067,22 @@ async function prepareDirectItinerary() {
   finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
 watch([caseId, () => auth.userId], () => { workflowAction.value = null; workflowBusy.value = false; workflowError.value = '' })
+watch(canReadTransitionRules, allowed => {
+  transitionChecklist.value = null
+  transferRequest.value = null
+  transitionError.value = allowed ? '' : 'No tenés permiso para consultar las reglas de transición.'
+  if (allowed && record.value && selectedTab.value === 'COORDINACION_ORIGEN') void load(true)
+}, { flush: 'sync' })
+watch(canResolveDestinationProfiles, allowed => {
+  // The itinerary itself remains readable under Operations case/department policies.
+  // Reconcile the server projection rather than hiding transit or documentation.
+  itinerary.value = null
+  if (!allowed) {
+    destinationDraft.value = null
+    if (workflowAction.value?.kind === 'DESTINATION') workflowAction.value = null
+  }
+  if (record.value) void load(true)
+}, { flush: 'sync' })
 const destinationNavigation = ref<OperationsCaseTabsV2 | null>(null)
 const destinationNavigationError = ref(false)
 const destinationStageSections = computed(() => (destinationNavigation.value?.caseId === caseId.value
@@ -3166,10 +3185,10 @@ async function load(quiet = Boolean(record.value)) {
       operationsApi.caseOriginProfile(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
         .catch(() => { if (current === sequence) { originProfile.value = null; originProfileError.value = true } }))
-    if (auth.hasScope('operations.origin.read') &&
+    if (auth.hasScope('operations.origin.read') && canReadTransitionRules.value &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
       operationsApi.originTransitionChecklist(detail.id)
-        .then(x => { if (current === sequence && x.caseId === detail.id) transitionChecklist.value = x })
+        .then(x => { if (current === sequence && canReadTransitionRules.value && x.caseId === detail.id) transitionChecklist.value = x })
         .catch(() => { if (current === sequence) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } }))
     if (auth.hasScope('operations.origin.read') &&
         work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
@@ -4327,7 +4346,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <DhBadge v-if="section.configurationState === 'APPROVED_METADATA'" variant="neutral">Requisitos del perfil operativo · revisión {{ section.profileVersion }}</DhBadge>
               <DhBadge v-if="section.destinationCompleted" variant="success">Operación registrada</DhBadge>
-              <DhButton v-else-if="section.canComplete && destinationDraft?.legId !== section.legId" label="Editar avance de destino" :disabled="destinationDraftBusy || !!destinationDraft || !!commonDraft" @click="editDestinationDraft(section)" />
+              <DhButton v-else-if="canResolveDestinationProfiles && section.canComplete && destinationDraft?.legId !== section.legId" label="Editar avance de destino" :disabled="destinationDraftBusy || !!destinationDraft || !!commonDraft" @click="editDestinationDraft(section)" />
             </div>
             <p v-if="section.configurationState !== 'APPROVED_METADATA'" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
           </DhCard>
@@ -4345,7 +4364,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">Sin requisitos configurados en el perfil de este tramo.</p>
           </DhCard>
-          <DhCard v-if="destinationDraft?.legId === section.legId || (section.canComplete && !section.destinationCompleted)" title="Guardar y validar destino" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard v-if="canResolveDestinationProfiles && (destinationDraft?.legId === section.legId || (section.canComplete && !section.destinationCompleted))" title="Guardar y validar destino" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
             <template v-if="destinationDraft?.legId === section.legId">
               <p v-if="!destinationDraftCurrent" role="alert" class="text-sm">El expediente o el perfil cambió. Cancela y vuelve a abrir el avance para revisar la versión vigente.</p>
               <p v-if="destinationDraftError" role="alert" class="text-sm">{{ destinationDraftError }}</p>

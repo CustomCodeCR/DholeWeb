@@ -44,6 +44,12 @@ export const AUTH_SCOPES = {
   },
 } as const
 
+export const OPERATIONS_CONFIG_SCOPES = {
+  destinationProfilesResolve: 'dhole.config.operations.destination-profiles.resolve',
+  routeLocationsResolve: 'dhole.config.operations.route-locations.resolve',
+  transitionRulesView: 'dhole.config.operations.transition-rules.view',
+} as const
+
 export const SRM_CONFIG_SCOPES = {
   supplierTypesView: 'dhole.config.srm.supplier-types.view',
   legacyPartnersView: 'dhole.config.srm.legacy-partners.view',

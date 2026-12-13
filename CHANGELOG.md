@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Gate Operations configuration-dependent destination actions, direct itinerary preparation and origin transition rules with independent Config scopes. Preserve the existing itinerary read path for Transit/Documentation and server-side case and geographic controls.
+
 - Scope Pricing supplier discovery and coverage and Operations road supplier lookup independently; keep existing payee untouched when discovery is denied, discard stale lookup responses and reconcile allowed realtime invalidations.
 
 - Switch SRM directory navigation, supplier CRUD and contract/evaluation clients to canonical action scopes. Retain the bank editor's read+replace safety requirement; clear bank snapshots, discard stale permission/identity responses and reconcile directory events without overwriting open forms.
