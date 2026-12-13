@@ -69,7 +69,8 @@ export const CONFIG_SCOPES = {
 
   catalogSelects: {
     view: 'dhole.config.catalog-groups.select',
-    select: 'config.select',
+    select: 'dhole.config.catalog-items.select',
+    realtimeAccess: 'dhole.config.catalog-items.realtime-access',
   },
 } as const
 

@@ -2,7 +2,7 @@ import { canConnectNotificationsHub, canInvokeNotificationsHub } from './notific
 import { ref } from 'vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { useAuthStore } from '@/core/stores/authStore'
-import { SIGNATURE_SCOPES } from '@/core/auth/scopes'
+import { CONFIG_SCOPES, SIGNATURE_SCOPES } from '@/core/auth/scopes'
 import {
   RealtimeManager,
   type RealtimeObserver,
@@ -34,17 +34,25 @@ function startProfileInvalidations(userId: string) {
   })
 }
 
-function startCatalogInvalidations() {
+function syncCatalogInvalidations() {
+  const auth = useAuthStore()
+  const canRefresh = () => auth.hasScope(CONFIG_SCOPES.catalogSelects.select) && auth.hasScope(CONFIG_SCOPES.catalogSelects.realtimeAccess)
+  if (!canRefresh()) {
+    stopCatalogObserver?.()
+    stopCatalogObserver = null
+    return
+  }
   if (stopCatalogObserver) return
   stopCatalogObserver = universalRealtimeManager.subscribe({
     kind: 'config.catalog-list',
     id: CATALOG_LIST_ID,
-    // Authenticated owner REST check remains mandatory for every invalidation.
+    // Independently scoped owner REST check remains mandatory for every invalidation.
     fetchSnapshot: async () => {
       await callEndpoint<unknown>({ method: 'GET', path: '/api/config/catalog-items/realtime-access' })
       return { value: true, version: null }
     },
     applySnapshot: (_snapshot, reason) => {
+      if (!canRefresh()) return
       window.dispatchEvent(new CustomEvent('dhole:catalog:changed', { detail: { reason } }))
       window.dispatchEvent(new CustomEvent('dhole:data:changed', {
         detail: {
@@ -250,7 +258,7 @@ export async function startUniversalRealtime() {
       return auth.accessToken
     },
   )
-  startCatalogInvalidations()
+  syncCatalogInvalidations()
   startCollectionInvalidations()
   syncSignatureInvalidations()
   startModuleInvalidations()
@@ -268,6 +276,7 @@ export function refreshUniversalRealtimeCredentials() {
     void startUniversalRealtime()
     return
   }
+  syncCatalogInvalidations()
   syncSignatureInvalidations()
   universalRealtimeManager.refreshAuthentication()
 }

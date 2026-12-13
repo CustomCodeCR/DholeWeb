@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Gate shared Config selectors and invalidation subscriptions independently; clear cached lookups on permission changes and reject stale select results after identity or authorization changes. No new DH components.
+
 - Enforce independent Notifications Hub connection and invocation grants in existing clients; retain REST reconciliation when realtime transport is not allowed.
 
 - Gate personal inbox listing, unread count and read actions independently in the existing DH topbar; discard stale responses on identity or permission changes.

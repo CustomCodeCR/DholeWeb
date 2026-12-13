@@ -20,6 +20,8 @@ import type {
 
 type NoContent = Record<string, never>
 
+import { CONFIG_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 import { getTransientAccessToken } from '@/core/auth/transientSession'
 import { mergeMaritimeCatalogRows } from '@/modules/pricing/utils/maritimeContainerCatalog'
 
@@ -37,7 +39,7 @@ function invalidateCatalogLookups(): void {
 }
 
 if (typeof window !== 'undefined') {
-  for (const eventName of ['dhole:auth:expired', 'dhole:auth:impersonation-expired', 'dhole:auth:refreshed']) {
+  for (const eventName of ['dhole:auth:expired', 'dhole:auth:impersonation-expired', 'dhole:auth:refreshed', 'dhole:auth:permissions-changed']) {
     window.addEventListener(eventName, invalidateCatalogLookups)
   }
   window.addEventListener('dhole:data:changed', (event: Event) => {
@@ -119,6 +121,10 @@ export const CatalogItemsService = {
   },
 
   async select(query?: SelectCatalogItemsQuery): Promise<CatalogItemSelectDto[]> {
+    const auth = useAuthStore()
+    const canSelect = () => auth.isAuthenticated && auth.hasScope(CONFIG_SCOPES.catalogSelects.select)
+    if (!canSelect()) throw new Error('Catalog select permission required')
+    const identity = catalogLookupKey('select')
     const endpointWithQuery =
       Endpoints.selectCatalogItems.path +
       (query ? toQueryString(query as Record<string, unknown>) : '')
@@ -135,7 +141,9 @@ export const CatalogItemsService = {
     // The carrier catalog must reflect newly created or reactivated shipping lines.
     const isCarrierCatalog = query?.catalogGroupSlug?.trim().toLowerCase() === 'carriers'
     const cacheable = Boolean((query?.catalogGroupSlug || query?.catalogGroupId) && !query?.search && !isCarrierCatalog)
-    return cacheable ? loadCatalogLookup(endpointWithQuery, load) : load()
+    const result = await (cacheable ? loadCatalogLookup(endpointWithQuery, load) : load())
+    if (!canSelect() || identity !== catalogLookupKey('select')) throw new Error('Catalog select authorization changed')
+    return result
   },
 
   async selectMaritimeEquipment(): Promise<CatalogItemSelectDto[]> {
