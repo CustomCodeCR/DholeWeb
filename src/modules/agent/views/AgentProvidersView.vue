@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Pencil, Plus, Power, RefreshCw, Ship } from 'lucide-vue-next'
@@ -33,6 +33,10 @@ const confirmOpen = ref(false)
 const saving = ref(false)
 const editingId = ref<string | null>(null)
 const pendingToggle = ref<AgentProviderDto | null>(null)
+watch([permissions.canViewProviders, permissions.canCreateProviders, permissions.canEditProviders, permissions.canSetActiveProviders, permissions.canViewProvidersDetail], () => {
+  modalOpen.value = false; confirmOpen.value = false; pendingToggle.value = null
+
+})
 
 const form = reactive({
   code: '',

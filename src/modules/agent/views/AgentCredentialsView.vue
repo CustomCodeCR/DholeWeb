@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { KeyRound, Pencil, Plus, Power, RefreshCw, ShieldCheck } from 'lucide-vue-next'
 import { DhButton } from '@/shared/components/atoms'
@@ -25,6 +25,10 @@ const confirmOpen = ref(false)
 const editingCredential = ref<AgentCredentialDto | null>(null)
 const pendingToggle = ref<AgentCredentialDto | null>(null)
 const verifyingId = ref<string | null>(null)
+watch([permissions.canViewCredentials, permissions.canCreateCredentials, permissions.canEditCredentials, permissions.canSetActiveCredentials], () => {
+  modalOpen.value = false; confirmOpen.value = false; pendingToggle.value = null
+  editingCredential.value = null
+})
 
 const columns: DhTableColumn<AgentCredentialDto>[] = [
   { key: 'name', label: t('agent.fields.name') },

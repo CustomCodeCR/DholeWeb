@@ -264,7 +264,7 @@ onMounted(refresh)
 
           <div class="mt-4 flex flex-wrap gap-2">
             <DhButton
-              v-if="permissions.canManageCredentials.value"
+              v-if="permissions.canViewCredentials.value"
               label="Administrar credenciales"
               :icon="KeyRound"
               variant="secondary"

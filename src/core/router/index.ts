@@ -759,7 +759,7 @@ export const router = createRouter({
 
         {
           path: 'agents',
-          redirect: '/agents/profiles',
+          redirect: '/agents/advanced',
           meta: {
             requiredAnyScopes: [
               VIEW_SCOPES.agentProviders,
@@ -778,7 +778,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentProfiles',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentProviders,
+            requiredScope: 'agent.providers.view',
           },
         },
         {
@@ -798,7 +798,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileDetail',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentProviders,
+            requiredScope: 'agent.providers.view',
           },
         },
         {
@@ -902,7 +902,7 @@ export const router = createRouter({
 
         {
           path: 'agents',
-          redirect: '/agents/profiles',
+          redirect: '/agents/advanced',
           meta: {
             requiredAnyScopes: [
               VIEW_SCOPES.agentProviders,
@@ -921,12 +921,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentProfiles',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-              VIEW_SCOPES.agentSchedules,
-              VIEW_SCOPES.agentExecutions,
-            ],
+            requiredScope: 'agent.providers.view',
           },
         },
         {
@@ -936,10 +931,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileNew',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-            ],
+            requiredScope: 'agent.providers.manage',
           },
         },
         {
@@ -949,12 +941,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileDetail',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-              VIEW_SCOPES.agentSchedules,
-              VIEW_SCOPES.agentExecutions,
-            ],
+            requiredScope: 'agent.providers.view',
           },
         },
         {
@@ -964,10 +951,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileEdit',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-            ],
+            requiredScope: 'agent.providers.manage',
           },
         },
         {

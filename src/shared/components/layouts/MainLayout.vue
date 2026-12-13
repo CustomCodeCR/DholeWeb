@@ -478,6 +478,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
 
   const agentChildren: SidebarItem[] = []
   const canManageAgent =
+    canView('agent.providers.view') ||
     canView(VIEW_SCOPES.agentProviders) ||
     canView(VIEW_SCOPES.agentDefinitions) ||
     canView(VIEW_SCOPES.agentCredentials) ||
@@ -486,7 +487,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     canView(VIEW_SCOPES.agentExecutions)
 
   if (canManageAgent) {
-    agentChildren.push({
+    if (canView('agent.providers.view')) agentChildren.push({
       label: t('sidebar.agentProfiles'),
       path: '/agents/profiles',
       icon: Bot,

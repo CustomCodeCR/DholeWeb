@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { AGENT_SCOPES } from '@/core/auth/scopes'
 import type {
@@ -44,6 +44,14 @@ export const useAgentStore = defineStore('agent', () => {
   const loading = ref(false)
   const lastRefreshAt = ref<Date | null>(null)
   let pendingLoads = 0
+  let catalogEpoch = 0
+  watch(() => [authStore.userId, authStore.hasScope(AGENT_SCOPES.providers.view), authStore.hasScope(AGENT_SCOPES.definitions.view), authStore.hasScope(AGENT_SCOPES.credentials.view)] as const,
+    ([owner, providersAllowed, definitionsAllowed, credentialsAllowed], [previousOwner]) => {
+      catalogEpoch++
+      if (owner !== previousOwner || !providersAllowed) providers.value = []
+      if (owner !== previousOwner || !definitionsAllowed) definitions.value = []
+      if (owner !== previousOwner || !credentialsAllowed) credentials.value = []
+    }, { flush: 'sync' })
 
   const profileCrudAvailable = computed(() => AgentService.profiles.contractAvailable)
   const activeProviders = computed(() => providers.value.filter((item) => item.isActive))
@@ -101,24 +109,27 @@ export const useAgentStore = defineStore('agent', () => {
   async function loadProviders() {
     if (!authStore.hasScope(AGENT_SCOPES.providers.view)) { providers.value = []; return providers.value }
     const owner = authStore.userId
+    const epoch = catalogEpoch
     const next = await withLoading(() => AgentService.providers.browse())
-    if (owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.providers.view)) providers.value = next
+    if (epoch === catalogEpoch && owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.providers.view)) providers.value = next
     return providers.value
   }
 
   async function loadDefinitions(providerId?: string) {
     if (!authStore.hasScope(AGENT_SCOPES.definitions.view)) { definitions.value = []; return definitions.value }
     const owner = authStore.userId
+    const epoch = catalogEpoch
     const next = await withLoading(() => AgentService.definitions.browse(providerId))
-    if (owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.definitions.view)) definitions.value = next
+    if (epoch === catalogEpoch && owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.definitions.view)) definitions.value = next
     return definitions.value
   }
 
   async function loadCredentials(providerId?: string) {
     if (!authStore.hasScope(AGENT_SCOPES.credentials.view)) { credentials.value = []; return credentials.value }
     const owner = authStore.userId
+    const epoch = catalogEpoch
     const next = await withLoading(() => AgentService.credentials.browse(providerId))
-    if (owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.credentials.view)) credentials.value = next
+    if (epoch === catalogEpoch && owner === authStore.userId && authStore.hasScope(AGENT_SCOPES.credentials.view)) credentials.value = next
     return credentials.value
   }
 
