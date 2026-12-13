@@ -342,7 +342,7 @@ onMounted(refresh)
 
       <DhCard v-else-if="activeTab === 'hermes'" title="Hermes" subtitle="Revise el prompt guardado y genere la vista previa real con rutas, equipos, campos y endpoints.">
         <pre class="dh-scrollbar mb-5 max-h-[360px] overflow-auto whitespace-pre-wrap rounded-[18px] border border-[var(--dh-border)] bg-[var(--dh-shell)] p-4 text-xs leading-6 text-[var(--dh-text)]">{{ profile.promptTemplate }}</pre>
-        <AgentPromptPreview v-if="permissions.canPromptPreviewExtractionProfiles.value" :profile-id="profile.id" />
+        <AgentPromptPreview v-if="permissions.canPromptPreviewExtractionProfiles.value" :key="profile.id" :profile-id="profile.id" />
         <p v-else class="text-sm font-semibold text-[var(--dh-text-muted)]">
           Necesita el permiso de prompts de Agent para generar la vista previa.
         </p>

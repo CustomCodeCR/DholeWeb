@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Settings2 } from 'lucide-vue-next'
 import { DhButton } from '@/shared/components/atoms'
@@ -39,6 +39,7 @@ function saved(id: string) {
   router.push(permissions.canViewDetailExtractionProfiles.value ? `/agents/profiles/${id}` : '/agents/profiles')
 }
 
+watch(() => [profileId.value, permissions.canViewDetailExtractionProfiles.value], () => { profile.value = null; if (permissions.canViewDetailExtractionProfiles.value) void load() })
 onMounted(load)
 </script>
 

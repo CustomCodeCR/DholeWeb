@@ -564,3 +564,17 @@ test('Agent provider, definition and credential endpoint action scopes are indep
     for(const action of ['Create','Edit','SetActive'])assert.ok(view.includes('permissions.can'+action+name+'.value'))
   }
 })
+
+test('Agent extraction configuration uses one scope per endpoint and independent action guards',async()=>{
+  for(const [group,resource] of [['routes','routes'],['equipment','equipment'],['captureRules','capture-rules'],['extractionFields','extraction-fields']] as const){
+    for(const action of ['view','create','edit','delete'] as const)assert.equal(AGENT_SCOPES[group][action], 'dhole.agent.'+resource+'.'+action)
+  }
+  assert.equal(AGENT_SCOPES.captureRules.test,'dhole.agent.capture-rules.test')
+  assert.equal(AGENT_SCOPES.extractionProfiles.promptPreview,'dhole.agent.extraction-profiles.prompt-preview')
+  const detail=await source('../src/modules/agent/views/AgentProfileDetailView.vue')
+  for(const group of ['Routes','Equipment','CaptureRules','ExtractionFields'])for(const action of ['View','Create','Edit','Delete'])assert.ok(detail.includes('permissions.can'+action+group+'.value'))
+  for(const path of ['routes/AgentRoutesTable.vue','equipment/AgentEquipmentTable.vue','captures/AgentCaptureRulesTable.vue','fields/AgentExtractionFieldsTable.vue']){
+    const table=await source('../src/modules/agent/components/'+path)
+    for(const action of ['Create','Edit','Delete'])assert.ok(table.includes('can'+action+' ?? canManage'))
+  }
+})
