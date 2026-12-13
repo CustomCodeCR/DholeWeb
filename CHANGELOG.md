@@ -1,3 +1,7 @@
+## [6.1.0] - 2026-12-13 (candidate batch 91)
+
+- Separate three DataExtraction realtime recovery REST capabilities using the existing HTTP guard. Preserve DH components and existing subscription/recovery contracts. CI and staging pending.
+
 ## [6.0.0] - 2026-12-13 (breaking candidate batch 90)
 
 - Guard fourteen DataExtraction email and document operations in the shared REST client. No shared DH components changed. Explicit grants, complete UI action coverage, CI and staging pending.

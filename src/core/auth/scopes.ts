@@ -779,6 +779,9 @@ export const NOTIFICATIONS_SCOPES = {
 
 export const DATA_EXTRACTION_SCOPES = {
   granularEmailDocuments: {
+    executionRecoveryView: 'dhole.data-extraction.realtime-access.execution.view',
+    emailjobRecoveryView: 'dhole.data-extraction.realtime-access.emailjob.view',
+    airequestRecoveryView: 'dhole.data-extraction.realtime-access.airequest.view',
     emailAccountsView: 'dhole.data-extraction.email-accounts.view',
     emailAccountsCreate: 'dhole.data-extraction.email-accounts.create',
     emailAccountsEdit: 'dhole.data-extraction.email-accounts.edit',

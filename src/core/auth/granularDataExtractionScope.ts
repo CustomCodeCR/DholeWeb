@@ -2,6 +2,9 @@ import { DATA_EXTRACTION_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const routes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['GET', /^\/api\/data-extraction\/realtime-access\/execution\/[0-9a-fA-F-]{36}\/?$/, DATA_EXTRACTION_SCOPES.granularEmailDocuments.executionRecoveryView],
+  ['GET', /^\/api\/data-extraction\/realtime-access\/emailjob\/[0-9a-fA-F-]{36}\/?$/, DATA_EXTRACTION_SCOPES.granularEmailDocuments.emailjobRecoveryView],
+  ['GET', /^\/api\/data-extraction\/realtime-access\/airequest\/[0-9a-fA-F-]{36}\/?$/, DATA_EXTRACTION_SCOPES.granularEmailDocuments.airequestRecoveryView],
   ['GET', /^\/api\/data-extraction\/email\/accounts\/?$/, DATA_EXTRACTION_SCOPES.granularEmailDocuments.emailAccountsView],
   ['POST', /^\/api\/data-extraction\/email\/accounts\/?$/, DATA_EXTRACTION_SCOPES.granularEmailDocuments.emailAccountsCreate],
   ['PUT', /^\/api\/data-extraction\/email\/accounts\/[0-9a-fA-F-]{36}\/?$/, DATA_EXTRACTION_SCOPES.granularEmailDocuments.emailAccountsEdit],
