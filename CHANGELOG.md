@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Gate personal Auth profile invalidations with the independent realtime-access permission and owner REST check; detach on revocation or impersonation, resubscribe when restored, and leave targeted security events independent.
+
 - Separate database maintenance catalog, truncate and environment reseed UI authorization while retaining system role checks, confirmation safeguards and existing DH components.
 
 - Apply granular Auth directory and audit actor permissions to Operations API consumers and team controls; retain existing DH components and audit timeline fallback.

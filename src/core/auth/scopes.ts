@@ -26,6 +26,8 @@ export const AUTH_SCOPES = {
     scopesView: 'dhole.auth.users.scopes.view',
     permissionsView: 'dhole.auth.users.permissions.view',
     profileView: 'dhole.auth.users.profile.view',
+    realtimeAccess: 'dhole.auth.users.realtime-access',
+    realtimeAccessOthers: 'dhole.auth.users.realtime-access.others',
     update: 'dhole.auth.users.edit',
     delete: 'dhole.auth.users.delete',
     setActive: 'dhole.auth.users.set-active',

@@ -2,7 +2,7 @@ import { canConnectNotificationsHub, canInvokeNotificationsHub } from './notific
 import { ref } from 'vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { useAuthStore } from '@/core/stores/authStore'
-import { CONFIG_SCOPES, SIGNATURE_SCOPES } from '@/core/auth/scopes'
+import { AUTH_SCOPES, CONFIG_SCOPES, SIGNATURE_SCOPES } from '@/core/auth/scopes'
 import {
   RealtimeManager,
   type RealtimeObserver,
@@ -23,14 +23,29 @@ const CATALOG_LIST_ID = '00000000-0000-4000-8000-000000000042'
 let stopCatalogObserver: (() => void) | null = null
 let stopProfileObserver: (() => void) | null = null
 let profileObserverOwner: string | null = null
-function startProfileInvalidations(userId: string) {
+function syncProfileInvalidations() {
+  const auth = useAuthStore()
+  const userId = auth.userId
+  const canRefresh = () => !!userId && auth.isAuthenticated && auth.userId === userId &&
+    !auth.isImpersonating && auth.hasScope(AUTH_SCOPES.users.realtimeAccess)
+  if (!userId || !canRefresh()) {
+    stopProfileObserver?.()
+    stopProfileObserver = null
+    profileObserverOwner = null
+    return
+  }
   if (profileObserverOwner === userId && stopProfileObserver) return
   stopProfileObserver?.()
   profileObserverOwner = userId
   stopProfileObserver = universalRealtimeManager.subscribe({
     kind: 'auth.user', id: userId,
-    fetchSnapshot: async () => ({ value: true, version: null }),
-    applySnapshot: () => window.dispatchEvent(new CustomEvent('dhole:profile:changed')),
+    fetchSnapshot: async () => {
+      await callEndpoint<unknown>({ method: 'GET', path: '/api/auth/users/' + encodeURIComponent(userId) + '/realtime-access' })
+      return { value: true, version: null }
+    },
+    applySnapshot: () => {
+      if (canRefresh()) window.dispatchEvent(new CustomEvent('dhole:profile:changed'))
+    },
   })
 }
 
@@ -262,7 +277,7 @@ export async function startUniversalRealtime() {
   startCollectionInvalidations()
   syncSignatureInvalidations()
   startModuleInvalidations()
-  if (auth.userId && !auth.isImpersonating) startProfileInvalidations(auth.userId)
+  syncProfileInvalidations()
 }
 
 export function refreshUniversalRealtimeCredentials() {
@@ -278,6 +293,7 @@ export function refreshUniversalRealtimeCredentials() {
   }
   syncCatalogInvalidations()
   syncSignatureInvalidations()
+  syncProfileInvalidations()
   universalRealtimeManager.refreshAuthentication()
 }
 
