@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 65)
+
+- Register and gate 19 CRM followup, reminder and outbox endpoint scopes in crmApi; preserve DH components and existing realtime contracts. Individual action visibility and direct callers require separate validation.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 64)
 
 - Register 39 Dynamics metadata, template, references, actions and job scopes. Check mapped admin REST requests and protected downloads; preserve existing DH components. Detailed visual controls and realtime validation pending.

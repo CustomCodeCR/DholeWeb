@@ -1,0 +1,131 @@
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
+test('19 CRM followup and reminder endpoints have unique matching route gates', () => {
+ const scopes = read('src/core/auth/scopes.ts')
+ const api = read('src/modules/crm/services/crmApi.ts')
+ const rows = [...api.matchAll(/\['(GET|POST|PUT)', \/(.+?)\/, CRM_GRANULAR_SCOPES\.(\w+)\]/g)].map(([,method,pattern,key])=>[method,new RegExp(pattern),key])
+ const expected = [
+  [
+    "GET",
+    "/api/crm/accounts/sample/followup-policy",
+    "followupPoliciesView",
+    "dhole.crm.followup-policies.view"
+  ],
+  [
+    "PUT",
+    "/api/crm/accounts/sample/followup-policy",
+    "followupPoliciesUpsert",
+    "dhole.crm.followup-policies.upsert"
+  ],
+  [
+    "GET",
+    "/api/crm/followups",
+    "followupsView",
+    "dhole.crm.followups.view"
+  ],
+  [
+    "GET",
+    "/api/crm/followups/sample",
+    "followupsViewDetail",
+    "dhole.crm.followups.view-detail"
+  ],
+  [
+    "GET",
+    "/api/crm/followups/sample/origin",
+    "followupsViewOrigin",
+    "dhole.crm.followups.view-origin"
+  ],
+  [
+    "POST",
+    "/api/crm/followups",
+    "followupsCreate",
+    "dhole.crm.followups.create"
+  ],
+  [
+    "GET",
+    "/api/crm/followups/sample/invitees",
+    "followupsViewInvitees",
+    "dhole.crm.followups.view-invitees"
+  ],
+  [
+    "PUT",
+    "/api/crm/followups/sample/invitees",
+    "followupsEditInvitees",
+    "dhole.crm.followups.edit-invitees"
+  ],
+  [
+    "PUT",
+    "/api/crm/followups/sample/details",
+    "followupsEditDetails",
+    "dhole.crm.followups.edit-details"
+  ],
+  [
+    "POST",
+    "/api/crm/followups/sample/reschedule",
+    "followupsReschedule",
+    "dhole.crm.followups.reschedule"
+  ],
+  [
+    "POST",
+    "/api/crm/followups/sample/complete",
+    "followupsComplete",
+    "dhole.crm.followups.complete"
+  ],
+  [
+    "POST",
+    "/api/crm/followups/sample/reopen",
+    "followupsReopen",
+    "dhole.crm.followups.reopen"
+  ],
+  [
+    "POST",
+    "/api/crm/followups/sample/cancel",
+    "followupsCancel",
+    "dhole.crm.followups.cancel"
+  ],
+  [
+    "POST",
+    "/api/crm/followups/sample/archive",
+    "followupsArchive",
+    "dhole.crm.followups.archive"
+  ],
+  [
+    "GET",
+    "/api/crm/followups/sample/history",
+    "followupsViewHistory",
+    "dhole.crm.followups.view-history"
+  ],
+  [
+    "GET",
+    "/api/crm/followups/sample/parent-activity",
+    "followupsViewParentActivity",
+    "dhole.crm.followups.view-parent-activity"
+  ],
+  [
+    "GET",
+    "/api/crm/reminders",
+    "remindersView",
+    "dhole.crm.reminders.view"
+  ],
+  [
+    "GET",
+    "/api/crm/messaging/outbox",
+    "messagingViewOutbox",
+    "dhole.crm.messaging.view-outbox"
+  ],
+  [
+    "POST",
+    "/api/crm/reminders/sample/replay",
+    "remindersReplay",
+    "dhole.crm.reminders.replay"
+  ]
+]
+ for (const [method,path,key,scope] of expected) {
+  assert.ok(scopes.includes(key + ": '" + scope + "'"),scope)
+  assert.equal(rows.find(([verb,pattern])=>verb===method&&pattern.test(path))?.[2],key)
+ }
+ assert.equal(new Set(expected.map(row=>row[3])).size,19)
+ assert.ok(api.includes('CRM_SCOPE_REQUIRED'))
+})
