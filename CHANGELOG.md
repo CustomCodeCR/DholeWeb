@@ -1,3 +1,7 @@
+## [7.0.27] - 2026-12-13
+
+- Synchronize the coordinated Auth and downstream API header-budget correction. No Web runtime changes. CI and staged runtime verification pending.
+
 ## [7.0.26] - 2026-12-13
 
 - Accommodate larger granular-scope authorization headers with bounded nginx buffers, sanitize proxy HTML errors, use the trusted same-origin monitoring route, and distinguish unverified probes from actual service failures. Preserve authorization and realtime. Staging verification pending.
