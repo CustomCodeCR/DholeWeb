@@ -157,6 +157,22 @@ export const AUDITLOGS_SCOPES = {
 } as const
 
 export const PRICING_SCOPES = {
+  granularRates: {
+    viewDashboard: 'dhole.pricing.rates.view-dashboard',
+    viewDetail: 'dhole.pricing.rates.view-detail',
+    viewRevisions: 'dhole.pricing.rates.view-revisions',
+    viewReportTemplate: 'dhole.pricing.rates.view-report-template',
+    viewUsdCrc: 'dhole.pricing.rates.view-usd-crc',
+    viewEurUsd: 'dhole.pricing.rates.view-eur-usd',
+    createGroup: 'dhole.pricing.rates.create-group',
+    viewGroup: 'dhole.pricing.rates.view-group',
+    selectGroup: 'dhole.pricing.rates.select-group',
+    duplicate: 'dhole.pricing.rates.duplicate',
+    rejectMargin: 'dhole.pricing.rates.reject-margin',
+    resendRevision: 'dhole.pricing.rates.resend-revision',
+    retryAcceptanceEmail: 'dhole.pricing.rates.retry-acceptance-email',
+    resendAcceptanceEmail: 'dhole.pricing.rates.resend-acceptance-email',
+  },
   competitorAnalysis: {
     manage: 'pricing.competitor-analysis.manage',
   },

@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 55)
+
+- Register 14 granular Pricing rate permissions in Web; split duplicate/apply tariff and margin rejection UI actions. Other consumers pending audit.
+
 ## [4.0.0] - 2026-12-12 (candidate batch 54)
 
 - Add Dynamics granular endpoint checks, connection UI actions, console reads and client/grant/record/automation request guards. Legacy metadata prerequisites remain until subsequent batches.

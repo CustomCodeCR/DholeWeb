@@ -410,6 +410,7 @@ const canCreate = computed(() =>
 const canExportCategoryReport = computed(() =>
   authStore.hasScope(PRICING_SCOPES.rates.exportReport) || authStore.hasScope('pricing.rate-request.view-all'),
 )
+const canDuplicate = computed(() => !isSellerUser.value && authStore.hasScope(PRICING_SCOPES.granularRates.duplicate))
 const canUpdate = computed(() => authStore.hasScope(PRICING_SCOPES.rates.update))
 const canDelete = computed(() => authStore.hasScope(PRICING_SCOPES.rates.delete))
 
@@ -476,7 +477,7 @@ function isMasterTariff(rate: RateDto | null | undefined) {
 }
 
 function canApplyTariffRate(rate: RateDto) {
-  return canCreate.value
+  return canDuplicate.value
     && isMasterTariff(rate)
     && ['ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'AcceptedByClient'].includes(rate.status)
 }
@@ -766,6 +767,7 @@ function applyTariff(rate: RateDto) {
 }
 
 function duplicate(rate: RateDto) {
+  if (!canDuplicate.value) return
   modalStore.open({
     title: isMasterTariff(rate) ? 'Duplicar tarifario' : 'Duplicar tarifa',
     component: PricingDuplicateRateModal,
@@ -1239,7 +1241,7 @@ onMounted(async () => {
                 <Edit3 class="h-4 w-4" />
               </button>
               <button
-                v-if="canCreate"
+                v-if="canDuplicate"
                 type="button"
                 class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10"
                 title="Duplicar tarifa"
@@ -1418,7 +1420,7 @@ onMounted(async () => {
                       <Edit3 class="h-4 w-4" />
                     </button>
                     <button
-                      v-if="canCreate"
+                      v-if="canDuplicate"
                       type="button"
                       class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10"
                       title="Duplicar tarifa"
