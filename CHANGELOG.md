@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (candidate batch 63)
+
+- Register 30 request/lease/seller scopes and check matching REST calls through callEndpoint; retain existing DH components and idempotency. Direct fetchClient callers, individual UI controls, typecheck and staging remain pending. Global candidate remains unpublished.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 62)
 
 - Add 22 exact REST client permission mappings and guard direct road preview download. Existing UI components retained; complete per-action button and cross-module client checks pending.
