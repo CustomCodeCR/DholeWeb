@@ -1,3 +1,7 @@
+## [7.0.22] - 2026-12-13
+
+- Synchronize coordinated CRM 2.3.3 integration-test isolation candidate. No Web runtime change; CI and staging pending.
+
 ## [7.0.21] - 2026-12-13
 
 - Update SRM attachment regression to verify centralized granular scopes and their exact permission values without changing runtime authorization. Coordinate retirement of legacy System phase gates; CI and staging remain pending.
