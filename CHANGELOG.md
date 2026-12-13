@@ -1,3 +1,7 @@
+## [5.0.0] - 2026-12-13 (candidate batch 77)
+
+- Synchronize the shared DholeWeb/System ecosystem candidate with the breaking Dynamics machine-authorization contract. No UI or dependency changes in this batch; coordinated staging pending.
+
 ## [4.1.0] - 2026-12-13 (candidate batch 76)
 
 - Guard eight Dynamics write administration routes in the shared API client and add a prebuild regression test. Existing views and components retained; per-action visual permissions and staging still require validation.
