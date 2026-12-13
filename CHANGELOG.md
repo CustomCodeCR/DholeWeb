@@ -1,3 +1,7 @@
+## [7.0.13] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.13 and Config, Notifications, Gateway and Galago production reconciliations. Metadata only; CI and coordinated staging remain pending.
+
 ## [7.0.12] - 2026-12-13 (reconciliation candidate)
 
 - Synchronize ecosystem 7.0.12, Content 4.0.1 and Integrations 1.0.2 master reconciliation. Metadata only; CI, scope reconciliation and staging remain pending.
