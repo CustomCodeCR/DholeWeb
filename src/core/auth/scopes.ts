@@ -301,16 +301,18 @@ export const PRICING_SCOPES = {
   },
 
   marketBenchmark: {
-    view: 'pricing.market-benchmark.view',
-    calculate: 'pricing.market-benchmark.calculate',
+    view: 'dhole.pricing.market-benchmark.view',
+    calculate: 'dhole.pricing.market-benchmark.calculate',
+    coverage: 'dhole.pricing.market-benchmark.view-coverage',
   },
 
   autoPricing: {
-    view: 'pricing.auto-pricing.view',
-    calculate: 'pricing.auto-pricing.calculate',
-    apply: 'pricing.auto-pricing.apply',
-    override: 'pricing.auto-pricing.override',
-    approve: 'pricing.auto-pricing.approve',
+    view: 'dhole.pricing.auto-pricing.view',
+    calculate: 'dhole.pricing.auto-pricing.calculate',
+    recalculate: 'dhole.pricing.auto-pricing.recalculate',
+    apply: 'dhole.pricing.auto-pricing.apply',
+    override: 'dhole.pricing.auto-pricing.override',
+    approve: 'dhole.pricing.auto-pricing.approve',
   },
 
   // Backward-compatible aliases for older UI code.

@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 71)
+
+- Register nine market pricing scopes, gate shared requests and separate coverage and recalculation controls. Reuse existing DH controls; CI and staging pending.
+
 ## [4.0.0] - 2026-12-13 (unpublished candidate batch 70)
 
 - Use independent general Storage upload and download scopes in the shared client; register the separate marketing upload capability. Protected Operations document access unchanged. CI, staging and candidate version reconciliation pending.

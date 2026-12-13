@@ -2,6 +2,15 @@ import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 
 const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['POST', /^\/api\/pricing\/market-benchmark\/calculate\/?$/, PRICING_SCOPES.marketBenchmark.calculate],
+  ['POST', /^\/api\/pricing\/market-benchmark\/coverage\/?$/, PRICING_SCOPES.marketBenchmark.coverage],
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/market-benchmark\/?$/, PRICING_SCOPES.marketBenchmark.view],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/auto-pricing\/calculate\/?$/, PRICING_SCOPES.autoPricing.calculate],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/auto-pricing\/recalculate\/?$/, PRICING_SCOPES.autoPricing.recalculate],
+  ['GET', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/auto-pricing\/?$/, PRICING_SCOPES.autoPricing.view],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/auto-pricing\/apply\/?$/, PRICING_SCOPES.autoPricing.apply],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/auto-pricing\/override\/?$/, PRICING_SCOPES.autoPricing.override],
+  ['POST', /^\/api\/pricing\/rates\/[0-9a-fA-F-]{36}\/auto-pricing\/approve\/?$/, PRICING_SCOPES.autoPricing.approve],
   ['GET', /^\/api\/pricing\/seller-visibility\/me\/?$/, PRICING_SCOPES.granularCommercial.viewMine],
   ['GET', /^\/api\/pricing\/seller-visibility\/me\/options\/?$/, PRICING_SCOPES.granularCommercial.viewMineOptions],
   ['GET', /^\/api\/pricing\/seller-visibility\/options\/?$/, PRICING_SCOPES.granularCommercial.viewAssignmentOptions],
