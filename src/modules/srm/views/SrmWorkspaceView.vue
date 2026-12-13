@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Building2, ChevronLeft, ChevronRight, ContactRound, CreditCard, Eye, FileCheck2, FolderOpen, Landmark, Pencil, Plus, RefreshCw, Search, ShieldAlert, Trash2, AlertTriangle } from 'lucide-vue-next'
 import { ApiError } from '@/core/api/apiErrorHandler'
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { DhDrawer } from '@/shared/components/organisms'
@@ -28,6 +29,9 @@ const toastStore = useToastStore()
 const { t, locale } = useI18n()
 const en = computed(() => locale.value === 'en')
 const canReadSection = computed(() => auth.hasScope('srm.supplier.read'))
+const canReadLegacy = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.legacyPartnersView))
+const canImportLegacy = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.legacyPartnersImport))
+const hasHaciendaScope = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.haciendaLookup))
 const canCreateSuppliers = computed(() => auth.hasScope('srm.supplier.create'))
 const canEditSuppliers = computed(() => auth.hasScope('srm.supplier.update'))
 const canArchiveSuppliers = computed(() => auth.hasScope('srm.supplier.archive'))
@@ -288,7 +292,7 @@ const costaRicaCountryId = computed(() => countryIds.value.find(id => {
   return entry && [entry.label, entry.value, entry.code, entry.slug].some(isSrmCostaRicaCountry)
 }) || '')
 const currentTaxId = computed(() => normalizeSrmTaxId(taxId.value))
-const canLookupHacienda = computed(() => !!costaRicaCountryId.value &&
+const canLookupHacienda = computed(() => hasHaciendaScope.value && !!costaRicaCountryId.value &&
   /^\d{9,12}$/.test(currentTaxId.value))
 const haciendaApplied = computed(() => !!haciendaResult.value &&
   isSrmHaciendaMatch(haciendaResult.value, currentTaxId.value, currentTaxId.value))
@@ -328,7 +332,7 @@ async function lookupHacienda(force = false): Promise<boolean> {
   const task = (async (): Promise<boolean> => {
     try {
       const response = await SrmApi.lookupHacienda(identification, countryId)
-      if (version !== haciendaLookupVersion) return false
+      if (version !== haciendaLookupVersion || !hasHaciendaScope.value) return false
       if (!response || typeof response.identification !== 'string' ||
           typeof response.name !== 'string' || !response.name.trim() ||
           !Array.isArray(response.activities)) {
@@ -353,7 +357,7 @@ async function lookupHacienda(force = false): Promise<boolean> {
 }
 
 /** Revalidate after changing ID or country; discard any in-flight response for old IDs. */
-watch([taxId, costaRicaCountryId, formVisible], (_values, _previous, onCleanup) => {
+watch([taxId, costaRicaCountryId, formVisible, hasHaciendaScope], (_values, _previous, onCleanup) => {
   ++haciendaLookupVersion
   if (haciendaDebounce !== null) clearTimeout(haciendaDebounce)
   pendingHaciendaRequest = null
@@ -530,11 +534,11 @@ async function load() {
     suppliers.value = result.map(item => ({ ...item, category: supplierCategory(item) }))
     if (selected.value) selected.value = suppliers.value.find(item => item.id === selected.value?.id) || null
     const optional = await Promise.allSettled([
-      SrmApi.legacyPartners(),
+      canReadLegacy.value ? SrmApi.legacyPartners() : Promise.resolve([]),
       auth.hasScope('srm.contract.read') ? SrmApi.list('contracts') : Promise.resolve([]),
       auth.hasScope('srm.performance.read') ? SrmApi.list('evaluations') : Promise.resolve([]),
     ])
-    legacyPartners.value = optional[0]?.status === 'fulfilled' ? optional[0].value : []
+    legacyPartners.value = canReadLegacy.value && optional[0]?.status === 'fulfilled' ? optional[0].value : []
     contracts.value = optional[1]?.status === 'fulfilled' ? mapRecords(optional[1].value) : []
     evaluations.value = optional[2]?.status === 'fulfilled' ? mapRecords(optional[2].value) : []
   } catch {
@@ -959,7 +963,7 @@ async function saveSupplier() {
 }
 
 async function importLegacy(item: SrmLegacyPartner) {
-  if (!canCreateSuppliers.value || item.imported || importBusy.value) return
+  if (!canReadLegacy.value || !canImportLegacy.value || item.imported || importBusy.value) return
   importBusy.value = item.id
   error.value = ''
   success.value = ''
@@ -972,6 +976,7 @@ async function importLegacy(item: SrmLegacyPartner) {
   } finally {importBusy.value = ''}
 }
 
+watch(canReadLegacy, allowed => { if (!allowed) legacyPartners.value = []; else void load() })
 watch(canReadSection, () => { closeForm(); closeDetails(); selected.value = null; void load() })
 onMounted(() => {
   void load()
@@ -1116,7 +1121,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <details v-if="canCreateSuppliers && pendingLegacy.length" class="border-t border-[var(--dh-border)] px-4 py-4 sm:px-5">
+        <details v-if="canReadLegacy && pendingLegacy.length" class="border-t border-[var(--dh-border)] px-4 py-4 sm:px-5">
           <summary class="cursor-pointer text-xs font-semibold text-[var(--dh-text-muted)] hover:text-[var(--dh-text)]">
             {{ en ? 'Import existing suppliers' : 'Importar proveedores existentes' }} ({{ pendingLegacy.length }})
           </summary>
@@ -1136,7 +1141,7 @@ onMounted(() => {
                 <p class="truncate text-xs font-semibold">{{ item.name }}</p>
                 <p class="text-[11px] text-[var(--dh-text-muted)]">{{ item.sourceGroup === 'carriers' ? 'Naviera' : 'Agente' }}</p>
               </div>
-              <button type="button" :disabled="Boolean(importBusy)" @click="importLegacy(item)"
+              <button type="button" :disabled="!canImportLegacy || Boolean(importBusy)" @click="importLegacy(item)"
                 class="shrink-0 rounded-lg border border-[var(--dh-border)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--dh-primary)] disabled:opacity-50">
                 {{ importBusy === item.id ? '…' : (en ? 'Import' : 'Importar') }}
               </button>
@@ -1487,7 +1492,10 @@ onMounted(() => {
                   {{ haciendaLoading ? (en ? 'Checking...' : 'Consultando...') : (en ? 'Check again' : 'Volver a consultar') }}
                 </button>
               </div>
-              <p v-if="!canLookupHacienda" class="text-xs text-[var(--dh-text-muted)]">
+              <p v-if="!hasHaciendaScope" class="text-xs text-[var(--dh-text-muted)]">
+                {{ en ? 'You do not have permission to query Hacienda.' : 'No tenés permiso para consultar Hacienda.' }}
+              </p>
+              <p v-else-if="!canLookupHacienda" class="text-xs text-[var(--dh-text-muted)]">
                 {{ en ? 'Enter a 9–12 digit tax ID to automatically verify it.' : 'Ingresá una cédula de 9 a 12 dígitos para consultar automáticamente.' }}
               </p>
               <p v-else-if="haciendaLoading" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">

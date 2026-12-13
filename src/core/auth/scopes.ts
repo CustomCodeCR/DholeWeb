@@ -44,6 +44,13 @@ export const AUTH_SCOPES = {
   },
 } as const
 
+export const SRM_CONFIG_SCOPES = {
+  supplierTypesView: 'dhole.config.srm.supplier-types.view',
+  legacyPartnersView: 'dhole.config.srm.legacy-partners.view',
+  legacyPartnersImport: 'dhole.config.srm.legacy-partners.import',
+  haciendaLookup: 'dhole.config.srm.hacienda.lookup',
+} as const
+
 export const CONFIG_SCOPES = {
   catalogGroups: {
     create: 'dhole.config.catalog-groups.create',

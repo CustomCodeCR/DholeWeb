@@ -1,3 +1,5 @@
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { unwrapApiResponse, unwrapListResponse, type ApiResponse } from '@/core/api/apiResponse'
 import type { CatalogItemDto } from '@/core/interfaces/catalogs'
@@ -84,6 +86,11 @@ export interface SrmHaciendaResult {
 }
 const base = '/api/config/srm'
 
+function requireSrmScope(scope: string): void {
+  const auth = useAuthStore()
+  if (!auth.isAuthenticated || !auth.hasScope(scope)) throw new Error('SRM action permission required')
+}
+
 /** Config can return a 200 response carrying an application-level failure. */
 function verifySrmMutation(response: unknown): void {
   const message = srmMutationFailure(response)
@@ -93,13 +100,16 @@ function verifySrmMutation(response: unknown): void {
 export const SrmApi = {
   // Config-owned classification catalog, read via SRM-only permissions.
   async listTypes(): Promise<CatalogItemDto[]> {
+    requireSrmScope(SRM_CONFIG_SCOPES.supplierTypesView)
     const response = await fetchClient<unknown>(base + '/supplier-types', { method: 'GET' })
     return unwrapListResponse<CatalogItemDto>(response)
   },
   async legacyPartners(): Promise<SrmLegacyPartner[]> {
+    requireSrmScope(SRM_CONFIG_SCOPES.legacyPartnersView)
     return fetchClient<SrmLegacyPartner[]>(base + '/legacy-partners', { method: 'GET' })
   },
   async importLegacyPartner(source: 'carriers' | 'agents', id: string): Promise<unknown> {
+    requireSrmScope(SRM_CONFIG_SCOPES.legacyPartnersImport)
     return fetchClient<unknown>(base + '/legacy-partners/' + source + '/' + encodeURIComponent(id) + '/import',
       { method: 'POST' })
   },
@@ -113,9 +123,12 @@ export const SrmApi = {
     return unwrapApiResponse<string>(response)
   },
   async lookupHacienda(identificacion: string, countryId: string): Promise<SrmHaciendaResult> {
+    requireSrmScope(SRM_CONFIG_SCOPES.haciendaLookup)
     const query = new URLSearchParams({ identificacion, countryId })
-    return retrySrmHaciendaNetwork(() =>
-      fetchClient<SrmHaciendaResult>(base + '/hacienda/lookup?' + query, { method: 'GET' }, ''))
+    return retrySrmHaciendaNetwork(() => {
+      requireSrmScope(SRM_CONFIG_SCOPES.haciendaLookup)
+      return fetchClient<SrmHaciendaResult>(base + '/hacienda/lookup?' + query, { method: 'GET' }, '')
+    })
   },
   async listFollowups(supplierId: string): Promise<SrmSupplierFollowup[]> {
     return fetchClient<SrmSupplierFollowup[]>(
