@@ -114,10 +114,12 @@ export const SrmApi = {
       { method: 'POST' })
   },
   async list(collection: SrmCollection): Promise<CatalogItemDto[]> {
+    requireSrmScope({ suppliers: SRM_CONFIG_SCOPES.suppliersView, evaluations: SRM_CONFIG_SCOPES.evaluationsView, contracts: SRM_CONFIG_SCOPES.contractsView }[collection])
     const response = await fetchClient<unknown>(base + '/' + collection, { method: 'GET' })
     return unwrapListResponse<CatalogItemDto>(response)
   },
   async create(collection: SrmCollection, body: SrmRecordInput): Promise<string> {
+    requireSrmScope({ suppliers: SRM_CONFIG_SCOPES.suppliersCreate, evaluations: SRM_CONFIG_SCOPES.evaluationsCreate, contracts: SRM_CONFIG_SCOPES.contractsCreate }[collection])
     const response = await fetchClient<string | ApiResponse<string>>(base + '/' + collection, { method: 'POST', body })
     verifySrmMutation(response)
     return unwrapApiResponse<string>(response)
@@ -175,18 +177,22 @@ export const SrmApi = {
     return fetchClient<SrmPricingSupplierCoverage[]>(base + '/pricing-supplier-coverage?' + query, { method: 'GET' })
   },
   async listBankAccounts(supplierId: string): Promise<SrmBankAccount[]> {
+    requireSrmScope(SRM_CONFIG_SCOPES.bankAccountsView)
     return fetchClient<SrmBankAccount[]>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/bank-accounts', { method: 'GET' })
   },
   async saveBankAccounts(supplierId: string, accounts: SrmBankAccount[]): Promise<void> {
+    requireSrmScope(SRM_CONFIG_SCOPES.bankAccountsEdit)
     await fetchClient<unknown>(base + '/suppliers/' +
       encodeURIComponent(supplierId) + '/bank-accounts', { method: 'PUT', body: accounts })
   },
   async updateSupplier(id: string, body: SrmRecordInput): Promise<void> {
+    requireSrmScope(SRM_CONFIG_SCOPES.suppliersEdit)
     const response = await fetchClient<unknown>(base + '/suppliers/' + encodeURIComponent(id), { method: 'PUT', body })
     verifySrmMutation(response)
   },
   async deleteSupplier(id: string): Promise<void> {
+    requireSrmScope(SRM_CONFIG_SCOPES.suppliersDelete)
     const response = await fetchClient<unknown>(base + '/suppliers/' + encodeURIComponent(id), { method: 'DELETE' })
     verifySrmMutation(response)
   },

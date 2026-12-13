@@ -55,6 +55,16 @@ export const SRM_CONFIG_SCOPES = {
   routesCreate: 'dhole.config.srm.supplier-routes.create',
   routesEdit: 'dhole.config.srm.supplier-routes.edit',
   routesDelete: 'dhole.config.srm.supplier-routes.delete',
+  suppliersView: 'dhole.config.srm.suppliers.view',
+  suppliersCreate: 'dhole.config.srm.suppliers.create',
+  suppliersEdit: 'dhole.config.srm.suppliers.edit',
+  suppliersDelete: 'dhole.config.srm.suppliers.delete',
+  bankAccountsView: 'dhole.config.srm.supplier-bank-accounts.view',
+  bankAccountsEdit: 'dhole.config.srm.supplier-bank-accounts.edit',
+  evaluationsView: 'dhole.config.srm.evaluations.view',
+  evaluationsCreate: 'dhole.config.srm.evaluations.create',
+  contractsView: 'dhole.config.srm.contracts.view',
+  contractsCreate: 'dhole.config.srm.contracts.create',
 } as const
 
 export const CONFIG_SCOPES = {

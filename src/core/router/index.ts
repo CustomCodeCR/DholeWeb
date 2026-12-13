@@ -3,7 +3,7 @@ import MainLayout from '@/shared/components/layouts/MainLayout.vue'
 import AuthLayout from '@/shared/components/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES, REPORTS_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES, REPORTS_SCOPES } from '@/core/auth/scopes'
 import { i18n } from '@/core/i18n'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
@@ -319,18 +319,18 @@ export const router = createRouter({
           path: 'srm',
           name: 'srm-home',
           redirect: { name: 'srm-suppliers' },
-          meta: { requiredScope: 'srm.supplier.read' },
+          meta: { requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         },
         {
           path: 'srm/suppliers',
           name: 'srm-suppliers',
           component: () => import('@/modules/srm/views/SrmWorkspaceView.vue'),
-          meta: { tabTitleKey: 'srm.suppliers', closable: true, srmSection: 'suppliers', requiredScope: 'srm.supplier.read' },
+          meta: { tabTitleKey: 'srm.suppliers', closable: true, srmSection: 'suppliers', requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         },
         // Previous SRM bookmarks route into the only available workspace.
         ...(['srm/performance', 'srm/contracts'] as const).map(path => ({
           path, redirect: { name: 'srm-suppliers' },
-          meta: { requiredScope: 'srm.supplier.read' },
+          meta: { requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         })),
 
         {

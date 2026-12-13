@@ -50,7 +50,7 @@ import DhWorkspaceTabs from '@/shared/components/organisms/DhWorkspaceTabs.vue'
 import DhCommandPalette, {
   type CommandItem,
 } from '@/shared/components/organisms/DhCommandPalette.vue'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { currentProfileIdentity, profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { useShortcutStore, eventToShortcut } from '@/core/stores/shortcutStore'
@@ -395,7 +395,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     items.push({ label: t('operations.title'), icon: Workflow, children: operationsChildren })
   }
 
-  if (canView('srm.supplier.read')) {
+  if (canView(SRM_CONFIG_SCOPES.suppliersView)) {
     items.push({ label: t('srm.title'), icon: Truck, children: [
       { label: t('srm.suppliers'), path: '/srm/suppliers', icon: Users },
     ] })
