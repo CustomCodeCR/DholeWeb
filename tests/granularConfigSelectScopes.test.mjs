@@ -14,5 +14,5 @@ test('shared catalog reads and realtime use separate grants and clear stale data
   assert.ok(realtime.includes('auth.hasScope(CONFIG_SCOPES.catalogSelects.realtimeAccess)'))
   assert.ok(realtime.includes('stopCatalogObserver?.()'))
   assert.ok(realtime.includes('if (!canRefresh()) return'))
-  assert.ok(realtime.includes('syncCatalogInvalidations()\n  syncSignatureInvalidations()\n  universalRealtimeManager.refreshAuthentication()'))
+  assert.ok(realtime.includes('syncCatalogInvalidations()\n  syncSignatureInvalidations()\n  syncProfileInvalidations()\n  universalRealtimeManager.refreshAuthentication()'))
 })

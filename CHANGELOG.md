@@ -1,3 +1,7 @@
+## [7.0.7] - 2026-12-13 (candidate CI correction)
+
+- Require profile observer synchronization in the realtime credential refresh regression alongside catalog and signature observers, preserving all authorization checks. Coordinate ecosystem version with Dynamics security patch. Full CI/staging pending.
+
 ## [7.0.6] - 2026-12-13 (candidate CI correction)
 
 - Preserve exact 39 Dynamics metadata and operations route assertions while allowing later independent authorization rules in the shared table. Check uniqueness of every registered rule, including DELETE. No grants or runtime policies changed. CI/staging pending.
