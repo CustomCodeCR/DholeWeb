@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 69)
+
+- Extend the existing centralized Dynamics API scope guard with fifteen saved-query, integration-key, CRUD-key and migration routes. Preserve shared DH UI and runtime API-key/M2M execution. UI button-level and legacy tab permission reconciliation, CI and staging pending.
+
 ## [4.0.0] - 2026-12-13 (unpublished candidate batch 68)
 
 - Register twelve commercial Pricing scopes in the existing shared endpoint guard; apply the same guard to blob exports. Keep existing role/visibility checks, DH components and report contracts. CI/staging and component version reconciliation pending.
