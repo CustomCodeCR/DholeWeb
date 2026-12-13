@@ -1,3 +1,7 @@
+## [7.0.9] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.9, AuditLogs 2.1.1 and Storage 3.0.1 production reconciliation. Metadata only; coordinated CI, scope reconciliation and staging remain pending.
+
 ## [7.0.8] - 2026-12-13 (reconciliation candidate)
 
 - Synchronize ecosystem 7.0.8 and Agent 2.4.1 production safeguard reconciliation. Metadata only; coordinated CI, scope reconciliation and staging remain pending.
