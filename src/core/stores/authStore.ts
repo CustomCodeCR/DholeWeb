@@ -613,7 +613,7 @@ export const useAuthStore = defineStore('auth', () => {
     // than granting the Webhooks menu locally or asking administrators to log out.
     const webhookStaffNeedsScopeRefresh =
       (hasRole('Administrador') || hasRole('SuperUsuario') || hasRole('SuperUser')) &&
-      ['integrations.webhooks.read', 'integrations.webhooks.manage'].some(
+      ['integrations.webhooks.read', 'integrations.webhooks.manage', 'dhole.integrations.webhooks.status.view', 'dhole.integrations.webhooks.subscriptions.create'].some(
         (scope) => !scopes.value.some((value) => value.trim().toLowerCase() === scope),
       )
 

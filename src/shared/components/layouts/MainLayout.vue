@@ -460,7 +460,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
       icon: Database,
     })
   }
-  if (['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'].some(canView)) {
+  if (['dhole.integrations.webhooks.status.view', 'dhole.integrations.webhooks.subscriptions.view', 'dhole.integrations.webhooks.receipts.view', 'dhole.integrations.carriers.status.view', 'integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'].some(canView)) {
     apiChildren.push({
       label: 'Webhooks e integraciones de navieras',
       path: '/integrations/webhooks',

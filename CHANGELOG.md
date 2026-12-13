@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Batch 48: segregate Integrations console reads, draft create/edit, OAuth issue/enable and carrier credentials/probe actions. Reuse existing DH components; clear revoked permission state and preserve realtime refresh. Same unpublished coordinated 4.0.0 candidate.
+
 - Register independent account security scopes and guard ordinary own-password changes while retaining the mandatory password recovery flow and session exit. No changes to login, refresh or visual components.
 
 - Separate owner profile read, preferences edit, image read, upload and delete permissions in the existing profile client. Stop unauthorized requests and retries; reconcile scope changes without new visual components.
