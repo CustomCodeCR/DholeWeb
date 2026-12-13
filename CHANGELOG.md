@@ -1,3 +1,7 @@
+## [7.0.24] - 2026-12-13
+
+- Synchronize the coordinated Pricing 4.0.3 staging concurrency correction. No Web runtime change; validation pending.
+
 ## [7.0.23] - 2026-12-13
 
 - Synchronize coordinated Pricing 4.0.2 Reports deployment diagnostics candidate. No Web runtime change; CI and staging pending.
