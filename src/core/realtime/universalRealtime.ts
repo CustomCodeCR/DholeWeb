@@ -1,3 +1,4 @@
+import { canConnectNotificationsHub, canInvokeNotificationsHub } from './notificationHubPermissions'
 import { ref } from 'vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -207,6 +208,8 @@ export const universalRealtimeManager = new RealtimeManager({
   schedule: (callback, ms) => window.setTimeout(callback, ms),
   cancel: timer => window.clearTimeout(timer),
   random: () => Math.random(),
+  canConnect: canConnectNotificationsHub,
+  canInvoke: canInvokeNotificationsHub,
   onState: status => { universalRealtimeStatus.value = status },
   onNotificationReceived: value => onNotification?.(value),
   onAuthSecurityChanged: handleAuthSecuritySignal,

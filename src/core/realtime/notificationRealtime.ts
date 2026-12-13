@@ -1,3 +1,4 @@
+import { canConnectNotificationsHub } from './notificationHubPermissions'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore, type ToastType } from '@/core/stores/toastStore'
 import { shouldShowRealtimeDuplicateProspectAlert } from '@/modules/crm/model/crmDuplicateProspect'
@@ -274,7 +275,7 @@ function processFrame(frame: string) {
 }
 
 function scheduleReconnect() {
-  if (stopped || reconnectTimer !== null) return
+  if (stopped || !canConnectNotificationsHub() || reconnectTimer !== null) return
   const delay = reconnectDelays[Math.min(reconnectAttempt, reconnectDelays.length - 1)]
   reconnectAttempt += 1
   reconnectTimer = window.setTimeout(() => {
@@ -335,7 +336,7 @@ async function openSignalRSocket(accessToken: string): Promise<WebSocket> {
 
 async function connect() {
   if (
-    stopped ||
+    stopped || !canConnectNotificationsHub() ||
     socket?.readyState === WebSocket.OPEN ||
     socket?.readyState === WebSocket.CONNECTING
   )
@@ -345,7 +346,7 @@ async function connect() {
   connecting = (async () => {
     const authStore = useAuthStore()
     let accessToken = await authStore.ensureValidAccessToken()
-    if (!accessToken || stopped) return
+    if (!accessToken || stopped || !canConnectNotificationsHub()) return
 
     try {
       let ws: WebSocket
@@ -356,12 +357,12 @@ async function connect() {
 
         const refreshed = await authStore.refreshSession()
         accessToken = refreshed ? authStore.accessToken : null
-        if (!accessToken || stopped) throw error
+        if (!accessToken || stopped || !canConnectNotificationsHub()) throw error
 
         ws = await openSignalRSocket(accessToken)
       }
 
-      if (stopped) {
+      if (stopped || !canConnectNotificationsHub()) {
         ws.close(1000, 'Application stopped realtime notifications.')
         return
       }
@@ -414,6 +415,7 @@ export async function startNotificationRealtime() {
     })
     return
   }
+  if (!canConnectNotificationsHub()) { await stopNotificationRealtime(); return }
   stopped = false
   await connect()
 }

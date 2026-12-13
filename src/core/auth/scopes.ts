@@ -341,6 +341,13 @@ export const REPORTS_SCOPES = {
 } as const
 
 export const NOTIFICATIONS_SCOPES = {
+  hub: {
+    ticketCreate: 'dhole.notifications.hub.ticket.create',
+    negotiate: 'dhole.notifications.hub.negotiate',
+    connect: 'dhole.notifications.hub.connect',
+    subscribeResource: 'dhole.notifications.hub.subscribe-resource',
+    unsubscribeResource: 'dhole.notifications.hub.unsubscribe-resource',
+  },
   inbox: {
     view: 'dhole.notifications.inbox.view',
     unreadCountView: 'dhole.notifications.inbox.unread-count.view',

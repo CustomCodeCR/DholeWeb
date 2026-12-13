@@ -1,5 +1,7 @@
 ## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
 
+- Enforce independent Notifications Hub connection and invocation grants in existing clients; retain REST reconciliation when realtime transport is not allowed.
+
 - Gate personal inbox listing, unread count and read actions independently in the existing DH topbar; discard stale responses on identity or permission changes.
 
 - Segregate notification list, detail, create, cancel and independent history actions in existing DH views. Fetch detail from its own endpoint and discard stale responses when permissions change.
