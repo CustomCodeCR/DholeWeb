@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Activity, AlertTriangle, MonitorCheck, RefreshCcw, ShieldCheck, Users } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
@@ -7,6 +7,7 @@ import { DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader } from '@/shared/components/organisms'
 import { UsersService } from '@/core/services/usersService'
 import { SessionsService } from '@/core/services/sessionsService'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import type { SessionDto } from '@/core/interfaces/sessions'
@@ -33,10 +34,10 @@ const loading = ref(false)
 const rows = ref<UserSessionMonitorRow[]>([])
 const lastLoadedAt = ref<Date | null>(null)
 
+const canMonitorSessions = computed(() => authStore.hasScope(AUTH_SCOPES.users.view) && authStore.hasScope(AUTH_SCOPES.sessions.viewActive))
+let monitoringRevision = 0
 function isSuperUser(): boolean {
-  return authStore.roles.some((role) => role.toLowerCase().includes('super'))
-    || authStore.scopes.includes('*')
-    || authStore.scopes.includes('auth.users.view')
+  return canMonitorSessions.value
 }
 
 const columns = computed<DhTableColumn<UserSessionMonitorRow>[]>(() => [
@@ -98,8 +99,11 @@ function buildRow(user: UserDto, sessions: SessionDto[]): UserSessionMonitorRow 
 }
 
 async function loadMonitoring() {
+  const revision = ++monitoringRevision
   if (!isSuperUser()) {
     rows.value = []
+    lastLoadedAt.value = null
+    loading.value = false
     return
   }
 
@@ -120,17 +124,19 @@ async function loadMonitoring() {
       }),
     )
 
+    if (revision !== monitoringRevision || !canMonitorSessions.value) return
     rows.value = sessionResults.sort((left, right) => right.activeSessions - left.activeSessions)
     lastLoadedAt.value = new Date()
   } catch (error) {
-    toastStore.backendError(error, t('monitoring.loadError'))
+    if (revision === monitoringRevision) toastStore.backendError(error, t('monitoring.loadError'))
   } finally {
-    loading.value = false
+    if (revision === monitoringRevision) loading.value = false
   }
 }
 
 useViewShortcuts({ save: loadMonitoring, refresh: loadMonitoring })
 
+watch(canMonitorSessions, () => { void loadMonitoring() })
 onMounted(loadMonitoring)
 </script>
 

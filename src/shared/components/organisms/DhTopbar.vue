@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { NOTIFICATIONS_SCOPES } from '@/core/auth/scopes'
 import { Bell, CheckCheck, Languages, LoaderCircle, LogOut, Menu, Moon, Search, Settings, Sun, UserRoundX } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -47,55 +48,74 @@ const inboxTotal = ref(0)
 const unreadCount = ref(0)
 const expandedRecipientId = ref<string | null>(null)
 const stoppingImpersonation = ref(false)
+const canViewInbox = computed(() => authStore.hasScope(NOTIFICATIONS_SCOPES.inbox.view))
+const canViewUnreadCount = computed(() => authStore.hasScope(NOTIFICATIONS_SCOPES.inbox.unreadCountView))
+const canMarkRead = computed(() => authStore.hasScope(NOTIFICATIONS_SCOPES.inbox.markRead))
+const canMarkAllRead = computed(() => authStore.hasScope(NOTIFICATIONS_SCOPES.inbox.markAllRead))
+let inboxGeneration = 0
+let disposed = false
 const hasMoreNotifications = computed(() => inboxItems.value.length < inboxTotal.value)
 const unreadBadge = computed(() => unreadCount.value > 99 ? '99+' : String(unreadCount.value))
 
 async function refreshInbox() {
-  if (inboxLoading.value) return
+  if (disposed || inboxLoading.value || (!canViewInbox.value && !canViewUnreadCount.value)) return
+  const generation = inboxGeneration
   inboxLoading.value = true
   try {
-    const [page, unread] = await Promise.all([
-      NotificationsService.browseInbox({ pageNumber: 1, pageSize: inboxPageSize }),
-      NotificationsService.getUnreadInboxCount(),
+    const [page, unread] = await Promise.allSettled([
+      canViewInbox.value ? NotificationsService.browseInbox({ pageNumber: 1, pageSize: inboxPageSize }) : Promise.resolve(null),
+      canViewUnreadCount.value ? NotificationsService.getUnreadInboxCount() : Promise.resolve(null),
     ])
-    inboxItems.value = page.items
-    inboxPage.value = 1
-    inboxTotal.value = page.totalCount ?? page.items.length
-    unreadCount.value = unread
-  } catch {
-    // The realtime toast remains available; the inbox will retry the next time it is opened.
+    if (disposed || generation !== inboxGeneration) return
+    if (canViewInbox.value && page.status === 'fulfilled' && page.value) {
+      inboxItems.value = page.value.items
+      inboxPage.value = 1
+      inboxTotal.value = page.value.totalCount ?? page.value.items.length
+    } else if (!canViewInbox.value) {
+      inboxItems.value = []; inboxTotal.value = 0
+    }
+    if (canViewUnreadCount.value && unread.status === 'fulfilled' && unread.value !== null) unreadCount.value = unread.value
+    else if (!canViewUnreadCount.value) unreadCount.value = 0
   } finally {
-    inboxLoading.value = false
+    if (generation === inboxGeneration) inboxLoading.value = false
   }
 }
 
 async function loadMoreNotifications() {
-  if (inboxLoadingMore.value || !hasMoreNotifications.value) return
+  if (disposed || !canViewInbox.value || inboxLoadingMore.value || !hasMoreNotifications.value) return
+  const generation = inboxGeneration
   inboxLoadingMore.value = true
   try {
     const nextPage = inboxPage.value + 1
     const page = await NotificationsService.browseInbox({ pageNumber: nextPage, pageSize: inboxPageSize })
+    if (disposed || generation !== inboxGeneration || !canViewInbox.value) return
     const known = new Set(inboxItems.value.map((item) => item.recipientId))
     inboxItems.value.push(...page.items.filter((item) => !known.has(item.recipientId)))
     inboxPage.value = nextPage
     inboxTotal.value = page.totalCount ?? inboxTotal.value
+  } catch {
+    // Retry on the next explicit request.
   } finally {
-    inboxLoadingMore.value = false
+    if (generation === inboxGeneration) inboxLoadingMore.value = false
   }
 }
 
 async function persistNotificationRead(item: NotificationInboxItemDto) {
-  if (item.readAtUtc) return
+  if (disposed || !canMarkRead.value || item.readAtUtc) return
+  const generation = inboxGeneration
   try {
     await NotificationsService.markInboxRead(item.recipientId)
+    if (disposed || generation !== inboxGeneration || !canMarkRead.value) return
     item.readAtUtc = new Date().toISOString()
-    unreadCount.value = Math.max(0, unreadCount.value - 1)
+    if (canViewUnreadCount.value) unreadCount.value = Math.max(0, unreadCount.value - 1)
   } catch {
     // Leave it unread so the user can retry if the request failed.
   }
 }
 
 async function openNotification(item: NotificationInboxItemDto) {
+  if (!canViewInbox.value || disposed) return
+  const generation = inboxGeneration
   const destination = resolveNotificationDestination(item)
 
   if (destination && router.resolve(destination).matched.length > 0) {
@@ -103,7 +123,7 @@ async function openNotification(item: NotificationInboxItemDto) {
       await router.push(destination)
       // Route guards can redirect an unauthorized user to /home.
       // Only mark it read as a successful navigation when the target was opened.
-      if (router.currentRoute.value.path === router.resolve(destination).path) {
+      if (!disposed && generation === inboxGeneration && canViewInbox.value && router.currentRoute.value.path === router.resolve(destination).path) {
         inboxOpen.value = false
         void persistNotificationRead(item)
       }
@@ -119,9 +139,11 @@ async function openNotification(item: NotificationInboxItemDto) {
 }
 
 async function markAllNotificationsRead() {
-  if (unreadCount.value <= 0) return
+  if (disposed || !canMarkAllRead.value) return
+  const generation = inboxGeneration
   try {
     await NotificationsService.markAllInboxRead()
+    if (disposed || generation !== inboxGeneration || !canMarkAllRead.value) return
     const now = new Date().toISOString()
     inboxItems.value.forEach((item) => {
       if (!item.readAtUtc) item.readAtUtc = now
@@ -133,6 +155,7 @@ async function markAllNotificationsRead() {
 }
 
 function toggleInbox() {
+  if (!canViewInbox.value) return
   inboxOpen.value = !inboxOpen.value
   if (inboxOpen.value) void refreshInbox()
 }
@@ -178,6 +201,13 @@ function handleRealtimeNotification() {
   void refreshInbox()
 }
 
+watch([canViewInbox, canViewUnreadCount, canMarkRead, canMarkAllRead, () => authStore.userId], () => {
+  ++inboxGeneration
+  inboxItems.value = []; inboxTotal.value = 0; inboxPage.value = 1; unreadCount.value = 0
+  inboxLoading.value = false; inboxLoadingMore.value = false; expandedRecipientId.value = null
+  if (!canViewInbox.value) inboxOpen.value = false
+  void refreshInbox()
+})
 onMounted(() => {
   document.addEventListener('pointerdown', handleOutsidePointer)
   window.addEventListener('dhole:notification:received', handleRealtimeNotification)
@@ -185,6 +215,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true; ++inboxGeneration
   document.removeEventListener('pointerdown', handleOutsidePointer)
   window.removeEventListener('dhole:notification:received', handleRealtimeNotification)
 })
@@ -242,16 +273,17 @@ onBeforeUnmount(() => {
       <DhIconButton :icon="themeStore.resolvedTheme === 'dark' ? Sun : Moon" :label="t('topbar.theme')" variant="secondary" class="dh-topbar-optional-mobile" @click="themeStore.toggleTheme()" />
       <DhIconButton :icon="Settings" :label="t('topbar.settings')" :title="`${t('topbar.settings')} · ${APP_VERSION_DETAIL}`" variant="secondary" class="dh-topbar-settings-mobile" @click="openSettings" />
 
-      <div ref="inboxRoot" class="relative">
+      <div v-if="canViewInbox || canViewUnreadCount" ref="inboxRoot" class="relative">
         <div class="relative">
           <DhIconButton
             :icon="Bell"
             :label="t('topbar.notifications')"
+            :disabled="!canViewInbox"
             variant="secondary"
             @click="toggleInbox"
           />
           <span
-            v-if="unreadCount > 0"
+            v-if="canViewUnreadCount && unreadCount > 0"
             class="pointer-events-none absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--dh-primary)] px-1 text-[10px] font-black text-white shadow-sm"
           >
             {{ unreadBadge }}
@@ -261,19 +293,19 @@ onBeforeUnmount(() => {
 
       <Teleport to="body">
         <section
-          v-if="inboxOpen"
+          v-if="canViewInbox && inboxOpen"
           ref="inboxPanel"
           class="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] top-[calc(env(safe-area-inset-top)+5rem)] z-[100] flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card-solid)] shadow-[var(--dh-shadow-lg)] sm:bottom-auto sm:left-auto sm:right-4 sm:top-[6.25rem] sm:max-h-[72vh] sm:w-[430px]"
         >
           <div class="flex min-w-0 items-center justify-between gap-2 border-b border-[var(--dh-border)] px-3 py-3 sm:gap-3 sm:px-4">
             <div class="min-w-0 flex-1">
               <h2 class="truncate text-sm font-black text-[var(--dh-text)]">{{ t('topbar.notificationCenter') }}</h2>
-              <p class="truncate text-xs font-semibold text-[var(--dh-text-muted)]">
+              <p v-if="canViewUnreadCount" class="truncate text-xs font-semibold text-[var(--dh-text-muted)]">
                 {{ unreadCount > 0 ? t('topbar.unreadCount', { count: unreadCount }) : t('topbar.allCaughtUp') }}
               </p>
             </div>
             <button
-              v-if="unreadCount > 0"
+              v-if="canMarkAllRead && (!canViewUnreadCount || unreadCount > 0)"
               type="button"
               class="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-black text-[var(--dh-primary)] transition hover:bg-[var(--dh-card-hover)] sm:px-2.5 sm:text-xs"
               @click="markAllNotificationsRead"

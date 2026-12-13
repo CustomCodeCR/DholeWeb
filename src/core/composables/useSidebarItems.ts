@@ -29,7 +29,7 @@ import {
   Globe2,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/core/stores/authStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES, DATA_EXTRACTION_SCOPES, AGENT_SCOPES } from '@/core/auth/scopes'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
 
@@ -74,7 +74,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         icon: BarChart3,
         to: '/analytics',
         name: 'analytics',
-        requiredScope: 'analytics.dashboard.view',
+        requiredScope: 'dhole.analytics.workspace.view',
       },
       {
         labelKey: 'sidebar.apis',
@@ -86,21 +86,21 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Globe2,
             to: '/integrations/webhooks',
             name: 'integration-webhooks',
-            requiredAnyScopes: ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'],
+            requiredAnyScopes: ['dhole.integrations.webhooks.status.view', 'dhole.integrations.webhooks.subscriptions.view', 'dhole.integrations.webhooks.receipts.view', 'dhole.integrations.carriers.status.view', 'integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'],
           },
           {
             labelKey: 'sidebar.thirdPartyApis',
             icon: Globe2,
             to: '/integrations/third-party',
             name: 'third-party-apis',
-            requiredScope: 'integrations.thirdparty.manage',
+            requiredAnyScopes: ['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'],
           },
           {
             labelKey: 'sidebar.dynamics',
             icon: Database,
             to: '/dynamics',
             name: 'dynamics-connections',
-            requiredAnyScopes: ['dynamics.admin', 'dynamics.security.admin'],
+            requiredAnyScopes: ["dynamics.admin","dynamics.security.admin","dhole.dynamics.connections.view","dhole.dynamics.connections.upsert","dhole.dynamics.connections.rotate-secret","dhole.dynamics.connections.test","dhole.dynamics.console.view-overview","dhole.dynamics.console.view-jobs","dhole.dynamics.console.view-audit","dhole.dynamics.console.view-observations","dhole.dynamics.console.view-schedules","dhole.dynamics.console.view-diagnostics","dhole.dynamics.clients.view","dhole.dynamics.clients.register","dhole.dynamics.grants.view","dhole.dynamics.grants.upsert","dhole.dynamics.records.search","dhole.dynamics.records.view-detail","dhole.dynamics.records.create","dhole.dynamics.records.edit","dhole.dynamics.records.delete","dhole.dynamics.event-automations.view","dhole.dynamics.event-automations.upsert","dhole.dynamics.event-automations.view-pricing-fields"],
           },
         ],
       },
@@ -121,9 +121,9 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
         labelKey: 'srm.title',
         icon: Truck,
         name: 'srm-root',
-        requiredScope: 'srm.supplier.read',
+        requiredScope: SRM_CONFIG_SCOPES.suppliersView,
         children: [
-          { labelKey: 'srm.suppliers', icon: Users, to: '/srm/suppliers', name: 'srm-suppliers', requiredScope: 'srm.supplier.read' },
+          { labelKey: 'srm.suppliers', icon: Users, to: '/srm/suppliers', name: 'srm-suppliers', requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         ],
       },
       {
@@ -136,7 +136,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Mail,
             to: '/email-signatures',
             name: 'email-signatures',
-            requiredScope: 'content.signatures.view',
+            requiredScope: 'dhole.content.signatures.view',
           },
         ],
       },
@@ -325,6 +325,13 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
       },
 
       {
+        labelKey: 'ai.queueOperations',
+        icon: BrainCircuit,
+        to: '/ai/queue',
+        name: 'ai-queue-control',
+        requiredAnyScopes: [VIEW_SCOPES.aiExecutions, DATA_EXTRACTION_SCOPES.queue.viewJobs, DATA_EXTRACTION_SCOPES.queue.viewOverview],
+      },
+      {
         labelKey: 'sidebar.monitoring',
         icon: MonitorCog,
         name: 'monitoring',
@@ -341,14 +348,14 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: MonitorCog,
             to: '/agents/generations',
             name: 'agent-generation-orchestrator',
-            requiredAllScopes: ['agent.executions.view', 'agent.browser-profiles.view'],
+            requiredAllScopes: [AGENT_SCOPES.runtime.generationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
           {
             labelKey: 'maerskOperations.title',
             icon: MonitorCog,
             to: '/agents/maersk',
             name: 'agent-maersk-operations',
-            requiredAllScopes: ['agent.executions.view', 'agent.browser-profiles.view'],
+            requiredAllScopes: [AGENT_SCOPES.runtime.operationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
           {
             labelKey: 'sidebar.serviceMonitoring',
@@ -362,7 +369,7 @@ const SIDEBAR_NAVIGATION: SidebarSection[] = [
             icon: Bell,
             to: '/monitoring/notifications',
             name: 'notifications',
-            requiredScope: VIEW_SCOPES.notifications,
+            requiredAnyScopes: ['dhole.notifications.messages.view', 'dhole.notifications.messages.create', 'dhole.notifications.history.entity.view', 'dhole.notifications.history.recipient.view'],
           },
           {
             labelKey: 'sidebar.notificationTemplates',

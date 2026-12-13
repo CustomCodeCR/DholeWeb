@@ -95,7 +95,8 @@ const sourceEmail = ref<Awaited<ReturnType<typeof EmailExtractionService.getPric
 const sourceLabel = computed(() => sourceImportRate.value ? sourceTitle(sourceImportRate.value, sourceEmail.value) : '')
 
 const canUpdate = computed(() => authStore.hasScope(PRICING_SCOPES.rates.update))
-const canDuplicate = computed(() => authStore.hasScope(PRICING_SCOPES.rates.create))
+const canDuplicate = computed(() => authStore.hasScope(PRICING_SCOPES.granularRates.duplicate))
+const canRejectMargin = computed(() => authStore.hasScope(PRICING_SCOPES.granularRates.rejectMargin))
 const canApprove = computed(() => authStore.hasScope(PRICING_SCOPES.rates.approveLowMargin))
 const canAssignIdtra = computed(() => current.value.status === 'AcceptedByClient'
   && !String(current.value.idtraNumber ?? '').trim() && (canUpdate.value || canApprove.value))
@@ -255,6 +256,7 @@ function edit() {
 }
 
 function duplicate() {
+  if (!canDuplicate.value) return
   modalStore.open({
     title: isMasterTariff.value ? 'Duplicar tarifario' : 'Duplicar tarifa',
     component: PricingDuplicateRateModal,
@@ -314,6 +316,7 @@ function applyTariffToClient() {
 }
 
 function reject() {
+  if (!canRejectMargin.value) return
   modalStore.open({
     title: 'Rechazar autorización de margen',
     component: PricingReasonModal,
@@ -603,14 +606,15 @@ onMounted(async () => {
             </p>
           </div>
         </div>
-        <div v-if="canApprove" class="flex gap-2">
+        <div v-if="canApprove || canRejectMargin" class="flex gap-2">
           <DhButton
+            v-if="canRejectMargin"
             label="Rechazar"
             :icon="XCircle"
             variant="secondary"
             size="sm"
             @click="reject"
-          /><DhButton label="Aprobar margen" :icon="CheckCircle2" size="sm" @click="approve" />
+          /><DhButton v-if="canApprove" label="Aprobar margen" :icon="CheckCircle2" size="sm" @click="approve" />
         </div>
       </div>
     </section>

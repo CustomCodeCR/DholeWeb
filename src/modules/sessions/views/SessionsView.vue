@@ -32,6 +32,9 @@ const users = ref<UserDto[]>([])
 const selectedUserId = ref(authStore.userId ?? '')
 const activeOnly = ref(false)
 
+const canView = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.view))
+const canViewActive = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.viewActive))
+let sessionLoadRevision = 0
 const canBrowseUsers = computed(() => authStore.hasScope(AUTH_SCOPES.users.view))
 const canRevoke = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.revoke))
 const canRevokeAll = computed(() => authStore.hasScope(AUTH_SCOPES.sessions.revokeAll))
@@ -98,9 +101,11 @@ async function loadUsers() {
 }
 
 async function loadSessions() {
-  if (!selectedUserId.value) {
+  const revision = ++sessionLoadRevision
+  if (!selectedUserId.value || !(activeOnly.value ? canViewActive.value : canView.value)) {
     sessions.value = []
     total.value = 0
+    loading.value = false
     return
   }
 
@@ -108,18 +113,20 @@ async function loadSessions() {
     loading.value = true
     if (activeOnly.value) {
       const result = await SessionsService.getActiveByUser(selectedUserId.value)
+      if (revision !== sessionLoadRevision || !canViewActive.value) return
       sessions.value = result
       total.value = result.length
       return
     }
 
     const result = await SessionsService.getByUserPaged(selectedUserId.value, { pageNumber: page.value, pageSize: pageSize.value })
+    if (revision !== sessionLoadRevision || !canView.value) return
     sessions.value = result.items
     total.value = result.totalCount ?? result.items.length
   } catch (error) {
-    toastStore.backendError(error, 'No se pudieron cargar las sesiones.')
+    if (revision === sessionLoadRevision) toastStore.backendError(error, 'No se pudieron cargar las sesiones.')
   } finally {
-    loading.value = false
+    if (revision === sessionLoadRevision) loading.value = false
   }
 }
 
@@ -136,6 +143,7 @@ function openRevoke(session: SessionDto) {
       confirmLabel: t('common.revoke'),
       danger: true,
       onConfirm: async (reason: string | null) => {
+        if (!canRevoke.value) return
         await SessionsService.revoke(session.id, { revokedBy: authStore.userId, reason })
         toastStore.success('Sesión revocada')
         await loadSessions()
@@ -147,6 +155,7 @@ function openRevoke(session: SessionDto) {
 function openRevokeAll() {
   if (!canRevokeAll.value || !selectedUserId.value) return
 
+  const targetUserId = selectedUserId.value
   modalStore.open({
     title: t('common.revokeAll'),
     component: AuthReasonModal,
@@ -157,7 +166,8 @@ function openRevokeAll() {
       confirmLabel: t('common.revokeAll'),
       danger: true,
       onConfirm: async (reason: string | null) => {
-        await SessionsService.revokeByUser(selectedUserId.value, { revokedBy: authStore.userId, reason })
+        if (!canRevokeAll.value) return
+        await SessionsService.revokeByUser(targetUserId, { revokedBy: authStore.userId, reason })
         toastStore.success('Sesiones revocadas')
         await loadSessions()
       },
@@ -181,6 +191,13 @@ async function refreshToken() {
 }
 
 watch([selectedUserId, activeOnly, page, pageSize], loadSessions)
+watch([canView, canViewActive], () => {
+  sessions.value = []
+  total.value = 0
+  if (!canView.value && canViewActive.value) activeOnly.value = true
+  if (canView.value && !canViewActive.value) activeOnly.value = false
+  void loadSessions()
+}, { immediate: true })
 
 async function reloadSessionsView() {
   await loadUsers()
@@ -235,7 +252,7 @@ onMounted(reloadSessionsView)
       <div class="mb-5 grid gap-3 lg:grid-cols-[1fr_auto]">
         <DhSelect v-model="selectedUserId" label="Usuario" :options="userOptions" :disabled="!canBrowseUsers" />
         <label class="flex items-end gap-2 rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3 text-sm font-bold">
-          <input v-model="activeOnly" type="checkbox" class="accent-[var(--dh-primary)]" />
+          <input v-model="activeOnly" :disabled="!canView || !canViewActive" type="checkbox" class="accent-[var(--dh-primary)]" />
           {{ t('sessions.activeOnly') }}
         </label>
       </div>

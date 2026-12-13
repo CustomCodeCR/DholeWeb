@@ -1,3 +1,6 @@
+import { AUTH_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
+import { ApiError } from '@/core/api/apiErrorHandler'
+import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
@@ -444,7 +447,75 @@ export interface OpeningCompleteness {
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]> = [
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/transit\/tracking\/?$/, OPERATIONS_SCOPES.granular.transitViewTracking],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/tracking\/?$/, OPERATIONS_SCOPES.granular.transitCreateObservation],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/origin-review\/?$/, OPERATIONS_SCOPES.granular.transitReviewOrigin],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/arrival\/?$/, OPERATIONS_SCOPES.granular.transitConfirmArrival],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/transit\/handoff\/?$/, OPERATIONS_SCOPES.granular.transitHandoff],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/?$/, OPERATIONS_SCOPES.granular.itineraryView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/draft\/?$/, OPERATIONS_SCOPES.granular.itinerarySaveDraft],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/estimates\/?$/, OPERATIONS_SCOPES.granular.itineraryEditEstimates],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/origin\/transfers\/?$/, OPERATIONS_SCOPES.granular.originTransfer],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/workflow\/prepare\/?$/, OPERATIONS_SCOPES.granular.workflowPrepare],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/actuals\/?$/, OPERATIONS_SCOPES.granular.itineraryConfirmActuals],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/destination\/draft\/?$/, OPERATIONS_SCOPES.granular.itinerarySaveDestinationDraft],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/itinerary\/[^\/]+\/destination\/complete\/?$/, OPERATIONS_SCOPES.granular.itineraryCompleteDestination],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/workflow\/documentation\/complete\/?$/, OPERATIONS_SCOPES.granular.workflowCompleteDocumentation],
+  ['GET', /^\/api\/operations\/apertures\/create-context\/?$/, OPERATIONS_SCOPES.granular.aperturesViewCreateContext],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/operations-contacts\/?$/, OPERATIONS_SCOPES.granular.casesViewContacts],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/?$/, OPERATIONS_SCOPES.granular.casesViewDetail],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/extraction-jobs\/?$/, OPERATIONS_SCOPES.granular.casesViewExtractionJobs],
+  ['GET', /^\/api\/operations\/dashboard\/?$/, OPERATIONS_SCOPES.granular.dashboardView],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/tabs\/?$/, OPERATIONS_SCOPES.granular.casesViewTabs],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/tabs\/v2\/?$/, OPERATIONS_SCOPES.granular.casesViewTabsV2],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/workspace\/?$/, OPERATIONS_SCOPES.granular.casesViewWorkspace],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/commercial\/costs\/?$/, OPERATIONS_SCOPES.granular.costsView],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/commercial\/costs\/v2\/?$/, OPERATIONS_SCOPES.granular.costsViewOrigin],
+  ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/actual-weight\/?$/, OPERATIONS_SCOPES.granular.originConfirmWeight],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/origin\/profile\/?$/, OPERATIONS_SCOPES.granular.originViewProfile],
+  ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/planning\/?$/, OPERATIONS_SCOPES.granular.originEditPlanning],
+  ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/progress\/?$/, OPERATIONS_SCOPES.granular.originEditProgress],
+  ['GET', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsView],
+  ['PUT', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsSave],
+  ['DELETE', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsDelete],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/origin\/transition-checklist\/?$/, OPERATIONS_SCOPES.granular.originViewTransitionChecklist],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/aperture\/completeness\/?$/, OPERATIONS_SCOPES.granular.aperturesViewCompleteness],
+  ['GET', /^\/api\/operations\/cases\/[^/]+\/aperture\/draft\/?$/, OPERATIONS_SCOPES.granular.aperturesViewDraft],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/?$/, OPERATIONS_SCOPES.granular.collaborationView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/notes\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateNote],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/notes\/[^\/]+\/attachments\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateAttachment],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/instructions\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateInstruction],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/instructions\/[^\/]+\/followups\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateFollowup],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateTask],
+  ['PUT', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationEditTask],
+  ['DELETE', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationDeleteTask],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/completion\/?$/, OPERATIONS_SCOPES.granular.collaborationCompleteTask],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/review\/?$/, OPERATIONS_SCOPES.granular.documentsReview],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-reference\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewReference],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-draft\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewDraft],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-preview\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewPreview],
+  ['PUT', /^\/api\/operations\/cases\/[^\/]+\/road-document-draft\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsEditDraft],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/road-document-ocr\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsAnalyze],
+  ['GET', /^\/api\/operations\/consolidation-itineraries\/[^\/]+\/road-manifest-preparation\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewManifest],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/?$/, OPERATIONS_SCOPES.granular.documentsCreateLegacy],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/document-versions\/[^\/]+\/extractions\/?$/, OPERATIONS_SCOPES.granular.documentsCreateExtraction],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/customer-notifications\/?$/, OPERATIONS_SCOPES.granular.customerNotificationsView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/customer-notifications\/?$/, OPERATIONS_SCOPES.granular.customerNotificationsSend],
+]
+
+export function assertOperationsScope(scope: string, path: string) {
+  if (!useAuthStore().hasScope(scope) && !useAuthStore().hasRole('SuperAdmin')) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
+}
 function request<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
+  const scope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
+  if (scope) {
+    const auth = useAuthStore()
+    if (!auth.hasScope(scope) && !auth.hasRole('SuperAdmin'))
+      return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
+  }
   return fetchClient<T>(path, { method, ...(body === undefined ? {} : { body }) })
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
@@ -503,7 +574,7 @@ export const operationsApi = {
   inventoryCount: (id:string,body:{requestId:string;expectedVersion:number;physical:number;documentId:string}) => request<{version:number;duplicate:boolean}>('/api/operations/inventory/'+id+'/counts','POST',body),
   inventoryReconcile: (id:string,countId:string,body:{expectedVersion:number;documentId:string;resolution:string}) => request<{version:number}>('/api/operations/inventory/'+id+'/counts/'+countId+'/reconcile','POST',body),
   downloadRoadPreview: (id: string, kind: 'carta-porte' | 'manifest-cargo', caseVersion: number, draftVersion: number, format: 'docx' | 'pdf' = 'docx') =>
-    fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewPreview, '/api/operations/cases/' + id + '/road-document-preview/' + kind), fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/road-document-preview/${kind}?caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`)),
   analyzeRoadDocument: (id: string, input: { documentId: string; versionId: string; expectedCaseVersion: number }) => request<RoadOcrResult>(`/api/operations/cases/${id}/road-document-ocr`, 'POST', input),
   roadDocumentReference: (id: string) => request<{ caseId: string; caseVersion: number; draftVersion: number; gcf: string; cpNumber: string | null; state: 'NOT_PREPARED' | 'DRAFT_ONLY' }>(`/api/operations/cases/${id}/road-document-reference`),
   roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
@@ -637,6 +708,8 @@ export const operationsApi = {
   createTeam: (body: { companyId: string; name: string; departmentCode: string }) =>
     request<{ id: string }>('/api/operations/teams', 'POST', body),
   users: async (search = ''): Promise<Paged<OperationsUser>> => {
+    if (!useAuthStore().hasScope(AUTH_SCOPES.operationsDirectory.view))
+      return { page: 1, pageSize: 0, total: 0, items: [] }
     // The Auth directory is paginated. Loading only its first page silently
     // hides operators while showing supervisors on larger installations.
     const size = 100
@@ -668,7 +741,7 @@ export const operationsApi = {
     request<unknown>(`/api/operations/teams/${teamId}/active`, 'PATCH', { isActive }),
   teamAudit: (teamId: string) =>
     request<OperationsAudit[]>(`/api/operations/teams/${teamId}/audit`),
-  auditActors: (ids: string[]) => ids.length
+  auditActors: (ids: string[]) => ids.length && useAuthStore().hasScope(AUTH_SCOPES.operationsDirectory.auditActorsView)
     ? request<{ items: OperationsUser[] }>('/api/auth/users/operations-audit-actors?ids=' +
         encodeURIComponent([...new Set(ids)].join(',')))
     : Promise.resolve({ items: [] as OperationsUser[] }),

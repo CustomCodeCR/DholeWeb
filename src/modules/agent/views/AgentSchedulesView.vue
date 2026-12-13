@@ -251,13 +251,16 @@ function resetForm() {
 }
 
 function openCreate() {
+  if (!permissions.canCreateSchedules.value) return
   resetForm()
   modalOpen.value = true
 }
 
 async function openEdit(row: AgentScheduleDto) {
+  if (!permissions.canUpdateSchedules.value || !permissions.canViewScheduleDetail.value) return
   try {
     const schedule = await AgentService.getSchedule(row.id)
+    if (!permissions.canUpdateSchedules.value || !permissions.canViewScheduleDetail.value) return
     editingId.value = schedule.id
     form.name = schedule.name
     form.providerId = schedule.providerId
@@ -355,7 +358,7 @@ function validateSchedule() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(editingId.value ? permissions.canUpdateSchedules.value && permissions.canViewScheduleDetail.value : permissions.canCreateSchedules.value)) return
 
   try {
     const validated = validateSchedule()
@@ -410,13 +413,14 @@ async function save() {
 }
 
 function askToggle(row: AgentScheduleDto) {
+  if (!permissions.canSetActiveSchedules.value) return
   pendingToggle.value = row
   confirmOpen.value = true
 }
 
 async function confirmToggle() {
   const row = pendingToggle.value
-  if (!row) return
+  if (!row || !permissions.canSetActiveSchedules.value) return
 
   await AgentService.setScheduleActive(row.id, !row.isActive)
   toastStore.success(t('agent.messages.stateUpdated'))
@@ -426,13 +430,13 @@ async function confirmToggle() {
 }
 
 async function runNow(row: AgentScheduleDto) {
-  if (runningId.value) return
+  if (runningId.value || !permissions.canExecuteSchedules.value) return
 
   try {
     runningId.value = row.id
     const executionId = await AgentService.runSchedule(row.id)
     toastStore.success(t('agent.messages.executionStarted'), row.name)
-    await router.push(`/agents/executions/${executionId}`)
+    if (permissions.canViewExecutionDetail.value) await router.push(`/agents/executions/${executionId}`)
   } catch (error) {
     toastStore.backendError(error, t('agent.errors.runSchedule'))
   } finally {
@@ -455,6 +459,10 @@ async function refresh() {
 }
 
 onMounted(refresh)
+watch([permissions.canCreateSchedules, permissions.canUpdateSchedules, permissions.canViewScheduleDetail, permissions.canSetActiveSchedules], ([create, edit, view, active]) => {
+  if (editingId.value ? !edit || !view : !create) modalOpen.value = false
+  if (!active) { confirmOpen.value = false; pendingToggle.value = null }
+}, { flush: 'sync' })
 </script>
 
 <template>
@@ -506,7 +514,7 @@ onMounted(refresh)
             @click="runNow(row)"
           />
           <DhButton
-            v-if="permissions.canUpdateSchedules.value"
+            v-if="permissions.canUpdateSchedules.value && permissions.canViewScheduleDetail.value"
             :label="t('agent.actions.edit')"
             :icon="Pencil"
             variant="secondary"
@@ -514,7 +522,7 @@ onMounted(refresh)
             @click="openEdit(row)"
           />
           <DhButton
-            v-if="permissions.canUpdateSchedules.value"
+            v-if="permissions.canSetActiveSchedules.value"
             :label="row.isActive ? t('agent.actions.deactivate') : t('agent.actions.activate')"
             :icon="Power"
             :variant="row.isActive ? 'danger' : 'secondary'"

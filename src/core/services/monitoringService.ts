@@ -1,4 +1,5 @@
 import type { ServiceMonitorDefinition, ServiceMonitorResult, MonitoringSnapshot } from '@/core/interfaces/monitoring'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { normalizeServiceVersion, readHealthVersion, readReleaseVersions } from './monitoringVersions'
 
@@ -294,7 +295,10 @@ export const MonitoringService = {
     try {
       const data = await callEndpoint<MonitoringSnapshot>({ method: 'GET', path: '/api/monitoring/status' })
       if (data?.schemaVersion === 1 && data.checks && Array.isArray(data.incidents)) snapshot = data
-    } catch { /* Explicit legacy REST fallback; never invent worker state. */ }
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error
+      // Observer unavailable: retain the legacy public probe fallback, never on authorization denial.
+    }
     if (!snapshot) return { services: await this.checkAll(), snapshot: null }
     const versions = await registeredVersions()
     return { snapshot, services: await Promise.all(serviceMonitors.map(async (service) => {

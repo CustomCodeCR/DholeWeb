@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhInput, DhPasswordInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
@@ -28,6 +29,7 @@ const form = reactive({
 })
 
 const saving = ref(false)
+const permissions = useAgentPermissions()
 
 const editing = computed(() => Boolean(props.credential))
 const providerOptions = computed(() =>
@@ -70,7 +72,7 @@ function validateAdditionalSecrets() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(editing.value ? permissions.canEditCredentials.value : permissions.canCreateCredentials.value)) return
 
   try {
     if (!form.providerId) {

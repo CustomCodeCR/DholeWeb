@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhCheckbox, DhInput } from '@/shared/components/atoms'
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toastStore = useToastStore()
 const saving = ref(false)
+const permissions = useAgentPermissions()
 
 const form = reactive({
   name: '',
@@ -45,7 +47,7 @@ function reset() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(props.route ? permissions.canEditRoutes.value : permissions.canCreateRoutes.value)) return
 
   if (!form.polName.trim()) {
     toastStore.warning(t('agent.review.route'), t('agent.validation.required', { field: 'POL Name' }))
@@ -112,7 +114,7 @@ watch(() => props.route?.id, reset, { immediate: true })
 
     <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <DhButton label="Cancelar" variant="secondary" :disabled="saving" @click.prevent="emit('cancel')" />
-      <DhButton type="submit" :label="route ? 'Guardar cambios' : 'Agregar ruta'" :loading="saving" />
+      <DhButton v-if="route ? permissions.canEditRoutes.value : permissions.canCreateRoutes.value" type="submit" :label="route ? 'Guardar cambios' : 'Agregar ruta'" :loading="saving" />
     </div>
   </form>
 </template>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { ArrowLeft, Bell, ContactRound, DatabaseZap, Info, Keyboard, Palette, RefreshCcw, Settings } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { APP_CHANNEL, APP_COMMIT, APP_VERSION } from '@/core/version'
 import { DhButton } from '@/shared/components/atoms'
@@ -20,12 +21,14 @@ const { t } = useI18n()
 const showDirectory = computed(() => route.query.section === 'extensions')
 const showVersionNotifications = computed(() => route.query.section === 'version-notifications')
 const showDatabaseMaintenance = computed(
-  () => route.query.section === 'database-maintenance' && authStore.hasRole('SuperUsuario'),
+  () => route.query.section === 'database-maintenance' && canViewMaintenance.value,
 )
 const showEnvironmentRecovery = computed(
-  () => route.query.section === 'environment-recovery' && authStore.hasRole('SuperUsuario'),
+  () => route.query.section === 'environment-recovery' && canRecoverEnvironment.value,
 )
 const isSuperUser = computed(() => authStore.hasRole('SuperUsuario'))
+const canViewMaintenance = computed(() => isSuperUser.value && authStore.hasScope(AUTH_SCOPES.databaseMaintenance.catalogView))
+const canRecoverEnvironment = computed(() => canViewMaintenance.value && authStore.hasScope(AUTH_SCOPES.databaseMaintenance.reseedEnvironment))
 
 const cards = computed(() => {
   const items = [
@@ -55,7 +58,7 @@ const cards = computed(() => {
     },
   ]
 
-  if (isSuperUser.value) {
+  if (canViewMaintenance.value) {
     items.push(
       {
         title: t('settings.databaseMaintenance'),
@@ -63,6 +66,10 @@ const cards = computed(() => {
         icon: DatabaseZap,
         path: '/settings?section=database-maintenance',
       },
+    )
+  }
+  if (canRecoverEnvironment.value) {
+    items.push(
       {
         title: t('settings.environmentRecovery'),
         description: t('settings.environmentRecoveryDescription'),

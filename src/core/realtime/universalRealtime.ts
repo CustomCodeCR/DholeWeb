@@ -1,6 +1,8 @@
+import { canConnectNotificationsHub, canInvokeNotificationsHub } from './notificationHubPermissions'
 import { ref } from 'vue'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { useAuthStore } from '@/core/stores/authStore'
+import { AUTH_SCOPES, CONFIG_SCOPES, SIGNATURE_SCOPES } from '@/core/auth/scopes'
 import {
   RealtimeManager,
   type RealtimeObserver,
@@ -21,28 +23,51 @@ const CATALOG_LIST_ID = '00000000-0000-4000-8000-000000000042'
 let stopCatalogObserver: (() => void) | null = null
 let stopProfileObserver: (() => void) | null = null
 let profileObserverOwner: string | null = null
-function startProfileInvalidations(userId: string) {
+function syncProfileInvalidations() {
+  const auth = useAuthStore()
+  const userId = auth.userId
+  const canRefresh = () => !!userId && auth.isAuthenticated && auth.userId === userId &&
+    !auth.isImpersonating && auth.hasScope(AUTH_SCOPES.users.realtimeAccess)
+  if (!userId || !canRefresh()) {
+    stopProfileObserver?.()
+    stopProfileObserver = null
+    profileObserverOwner = null
+    return
+  }
   if (profileObserverOwner === userId && stopProfileObserver) return
   stopProfileObserver?.()
   profileObserverOwner = userId
   stopProfileObserver = universalRealtimeManager.subscribe({
     kind: 'auth.user', id: userId,
-    fetchSnapshot: async () => ({ value: true, version: null }),
-    applySnapshot: () => window.dispatchEvent(new CustomEvent('dhole:profile:changed')),
+    fetchSnapshot: async () => {
+      await callEndpoint<unknown>({ method: 'GET', path: '/api/auth/users/' + encodeURIComponent(userId) + '/realtime-access' })
+      return { value: true, version: null }
+    },
+    applySnapshot: () => {
+      if (canRefresh()) window.dispatchEvent(new CustomEvent('dhole:profile:changed'))
+    },
   })
 }
 
-function startCatalogInvalidations() {
+function syncCatalogInvalidations() {
+  const auth = useAuthStore()
+  const canRefresh = () => auth.hasScope(CONFIG_SCOPES.catalogSelects.select) && auth.hasScope(CONFIG_SCOPES.catalogSelects.realtimeAccess)
+  if (!canRefresh()) {
+    stopCatalogObserver?.()
+    stopCatalogObserver = null
+    return
+  }
   if (stopCatalogObserver) return
   stopCatalogObserver = universalRealtimeManager.subscribe({
     kind: 'config.catalog-list',
     id: CATALOG_LIST_ID,
-    // Authenticated owner REST check remains mandatory for every invalidation.
+    // Independently scoped owner REST check remains mandatory for every invalidation.
     fetchSnapshot: async () => {
       await callEndpoint<unknown>({ method: 'GET', path: '/api/config/catalog-items/realtime-access' })
       return { value: true, version: null }
     },
     applySnapshot: (_snapshot, reason) => {
+      if (!canRefresh()) return
       window.dispatchEvent(new CustomEvent('dhole:catalog:changed', { detail: { reason } }))
       window.dispatchEvent(new CustomEvent('dhole:data:changed', {
         detail: {
@@ -60,7 +85,6 @@ const LIST_SUBSCRIPTIONS = [
   { kind: 'pricing.rate-list', id: '00000000-0000-4000-8000-000000000044', endpoint: '/api/pricing/rates' },
   { kind: 'crm.accountlist', id: '00000000-0000-4000-8000-000000000045', endpoint: '/api/crm/accounts' },
   { kind: 'crm.leadlist', id: '00000000-0000-4000-8000-000000000046', endpoint: '/api/crm/leads' },
-  { kind: 'content.signature-list', id: '00000000-0000-4000-8000-000000000066', endpoint: '/api/content/email-signatures' },
 ] as const
 
 let stopCollectionObservers: Array<() => void> = []
@@ -85,6 +109,31 @@ function startCollectionInvalidations() {
   )
 }
 
+let stopSignatureObserver: (() => void) | null = null
+function syncSignatureInvalidations() {
+  const auth = useAuthStore()
+  if (!auth.hasScope(SIGNATURE_SCOPES.view) || !auth.hasScope(SIGNATURE_SCOPES.subscribe)) {
+    stopSignatureObserver?.()
+    stopSignatureObserver = null
+    return
+  }
+  if (stopSignatureObserver) return
+  const endpoint = '/api/content/email-signatures'
+  stopSignatureObserver = universalRealtimeManager.subscribe({
+    kind: 'content.signature-list', id: '00000000-0000-4000-8000-000000000066',
+    fetchSnapshot: async () => {
+      await callEndpoint<unknown>({ method: 'GET', path: endpoint + '/realtime-access' })
+      return { value: true, version: null }
+    },
+    applySnapshot: (_snapshot, reason) => {
+      if (!auth.hasScope(SIGNATURE_SCOPES.view) || !auth.hasScope(SIGNATURE_SCOPES.subscribe)) return
+      window.dispatchEvent(new CustomEvent('dhole:data:changed', {
+        detail: { endpoint, method: 'SIGNALR', reason, occurredAt: new Date().toISOString() },
+      }))
+    },
+  })
+}
+
 const MODULE_TOPICS = [
   { domain: 'crm', id: '00000000-0000-4000-8000-000000000051', path: '/api/crm' },
   { domain: 'pricing', id: '00000000-0000-4000-8000-000000000052', path: '/api/pricing' },
@@ -98,7 +147,6 @@ const MODULE_TOPICS = [
   { domain: 'dynamics', id: '00000000-0000-4000-8000-000000000060', path: '/api/dynamics-connector' },
   { domain: 'ai', id: '00000000-0000-4000-8000-000000000061', path: '/api/ai' },
   { domain: 'agent', id: '00000000-0000-4000-8000-000000000062', path: '/api/agents' },
-  { domain: 'content', id: '00000000-0000-4000-8000-000000000063', path: '/api/content' },
 ] as const
 
 let stopModuleObservers: Array<() => void> = []
@@ -183,6 +231,8 @@ export const universalRealtimeManager = new RealtimeManager({
   schedule: (callback, ms) => window.setTimeout(callback, ms),
   cancel: timer => window.clearTimeout(timer),
   random: () => Math.random(),
+  canConnect: canConnectNotificationsHub,
+  canInvoke: canInvokeNotificationsHub,
   onState: status => { universalRealtimeStatus.value = status },
   onNotificationReceived: value => onNotification?.(value),
   onAuthSecurityChanged: handleAuthSecuritySignal,
@@ -223,10 +273,11 @@ export async function startUniversalRealtime() {
       return auth.accessToken
     },
   )
-  startCatalogInvalidations()
+  syncCatalogInvalidations()
   startCollectionInvalidations()
+  syncSignatureInvalidations()
   startModuleInvalidations()
-  if (auth.userId && !auth.isImpersonating) startProfileInvalidations(auth.userId)
+  syncProfileInvalidations()
 }
 
 export function refreshUniversalRealtimeCredentials() {
@@ -240,10 +291,15 @@ export function refreshUniversalRealtimeCredentials() {
     void startUniversalRealtime()
     return
   }
+  syncCatalogInvalidations()
+  syncSignatureInvalidations()
+  syncProfileInvalidations()
   universalRealtimeManager.refreshAuthentication()
 }
 
 export function stopUniversalRealtime() {
+  stopSignatureObserver?.()
+  stopSignatureObserver = null
   stopProfileObserver?.()
   stopProfileObserver = null
   profileObserverOwner = null

@@ -1,4 +1,7 @@
 import { fetchClient } from '@/core/api/fetchConfig'
+import { ApiError } from '@/core/api/apiErrorHandler'
+import { CRM_GRANULAR_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 
 export type CrmRow = Record<string, unknown> & { id: string; rowVersion?: number }
 export interface CrmPage<T = CrmRow> {
@@ -17,8 +20,93 @@ export function crmPath(resource: string, id?: string, action?: string) {
   const encoded = id ? '/' + encodeURIComponent(id) : ''
   return base + '/' + resource.replace(/^\/+/, '') + encoded + (action ? '/' + action : '')
 }
+const granularCrmRoutes: ReadonlyArray<readonly [CrmMethod, RegExp, string]> = [
+  ['GET', /^\/api\/crm\/accounts\/[^\/]+\/followup-policy\/?$/, CRM_GRANULAR_SCOPES.followupPoliciesView],
+  ['PUT', /^\/api\/crm\/accounts\/[^\/]+\/followup-policy\/?$/, CRM_GRANULAR_SCOPES.followupPoliciesUpsert],
+  ['GET', /^\/api\/crm\/followups\/?$/, CRM_GRANULAR_SCOPES.followupsView],
+  ['GET', /^\/api\/crm\/followups\/[^\/]+\/?$/, CRM_GRANULAR_SCOPES.followupsViewDetail],
+  ['GET', /^\/api\/crm\/followups\/[^\/]+\/origin\/?$/, CRM_GRANULAR_SCOPES.followupsViewOrigin],
+  ['POST', /^\/api\/crm\/followups\/?$/, CRM_GRANULAR_SCOPES.followupsCreate],
+  ['GET', /^\/api\/crm\/followups\/[^\/]+\/invitees\/?$/, CRM_GRANULAR_SCOPES.followupsViewInvitees],
+  ['PUT', /^\/api\/crm\/followups\/[^\/]+\/invitees\/?$/, CRM_GRANULAR_SCOPES.followupsEditInvitees],
+  ['PUT', /^\/api\/crm\/followups\/[^\/]+\/details\/?$/, CRM_GRANULAR_SCOPES.followupsEditDetails],
+  ['POST', /^\/api\/crm\/followups\/[^\/]+\/reschedule\/?$/, CRM_GRANULAR_SCOPES.followupsReschedule],
+  ['POST', /^\/api\/crm\/followups\/[^\/]+\/complete\/?$/, CRM_GRANULAR_SCOPES.followupsComplete],
+  ['POST', /^\/api\/crm\/followups\/[^\/]+\/reopen\/?$/, CRM_GRANULAR_SCOPES.followupsReopen],
+  ['POST', /^\/api\/crm\/followups\/[^\/]+\/cancel\/?$/, CRM_GRANULAR_SCOPES.followupsCancel],
+  ['POST', /^\/api\/crm\/followups\/[^\/]+\/archive\/?$/, CRM_GRANULAR_SCOPES.followupsArchive],
+  ['GET', /^\/api\/crm\/followups\/[^\/]+\/history\/?$/, CRM_GRANULAR_SCOPES.followupsViewHistory],
+  ['GET', /^\/api\/crm\/followups\/[^\/]+\/parent-activity\/?$/, CRM_GRANULAR_SCOPES.followupsViewParentActivity],
+  ['GET', /^\/api\/crm\/reminders\/?$/, CRM_GRANULAR_SCOPES.remindersView],
+  ['GET', /^\/api\/crm\/messaging\/outbox\/?$/, CRM_GRANULAR_SCOPES.messagingViewOutbox],
+  ['POST', /^\/api\/crm\/reminders\/[^\/]+\/replay\/?$/, CRM_GRANULAR_SCOPES.remindersReplay],
+  ['GET', /^\/api\/crm\/accounts\/filter-options\/?$/i, CRM_GRANULAR_SCOPES.accountsViewFilterOptions],
+  ['GET', /^\/api\/crm\/accounts\/labels\/?$/i, CRM_GRANULAR_SCOPES.accountsViewLabels],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.accountsViewDetail],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/change-history\/?$/i, CRM_GRANULAR_SCOPES.accountsViewChangeHistory],
+  ['PATCH', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/logo\/?$/i, CRM_GRANULAR_SCOPES.accountsEditLogo],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/assignments\/?$/i, CRM_GRANULAR_SCOPES.accountsViewAssignments],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/assigned-executive\/?$/i, CRM_GRANULAR_SCOPES.accountsViewAssignedExecutive],
+  ['GET', /^\/api\/crm\/accounts\/assigned-executives\/?$/i, CRM_GRANULAR_SCOPES.accountsViewAssignedExecutives],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/quote-delivery-preference\/?$/i, CRM_GRANULAR_SCOPES.accountsViewQuoteDeliveryPreference],
+  ['PUT', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/quote-delivery-preference\/?$/i, CRM_GRANULAR_SCOPES.accountsEditQuoteDeliveryPreference],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/business-activities\/?$/i, CRM_GRANULAR_SCOPES.accountsViewBusinessActivities],
+  ['POST', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/business-activities\/?$/i, CRM_GRANULAR_SCOPES.accountsCreateBusinessActivity],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/?$/i, CRM_GRANULAR_SCOPES.contactsViewByAccount],
+  ['GET', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/operations-contacts\/?$/i, CRM_GRANULAR_SCOPES.contactsViewOperations],
+  ['PATCH', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/role-flags\/?$/i, CRM_GRANULAR_SCOPES.contactsEditRoleFlags],
+  ['POST', /^\/api\/crm\/accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/link\/?$/i, CRM_GRANULAR_SCOPES.contactsLinkAccount],
+  ['GET', /^\/api\/crm\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.contactsViewDetail],
+  ['GET', /^\/api\/crm\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/accounts\/?$/i, CRM_GRANULAR_SCOPES.contactsViewLinkedAccounts],
+  ['GET', /^\/api\/crm\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/preferences\/?$/i, CRM_GRANULAR_SCOPES.contactsViewPreferences],
+  ['PUT', /^\/api\/crm\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/preferences\/?$/i, CRM_GRANULAR_SCOPES.contactsEditPreferences],
+  ['GET', /^\/api\/crm\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/consents\/?$/i, CRM_GRANULAR_SCOPES.contactsViewConsents],
+  ['GET', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesViewDetail],
+  ['POST', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/move-stage\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesMoveStage],
+  ['GET', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/stage-history\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesViewStageHistory],
+  ['GET', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesViewContacts],
+  ['POST', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesAddContact],
+  ['GET', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/negotiations\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesViewNegotiations],
+  ['POST', /^\/api\/crm\/opportunities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/negotiations\/?$/i, CRM_GRANULAR_SCOPES.opportunitiesCreateNegotiation],
+  ['GET', /^\/api\/crm\/leads\/?$/i, CRM_GRANULAR_SCOPES.leadsView],
+  ['GET', /^\/api\/crm\/leads\/assigned-executives\/?$/i, CRM_GRANULAR_SCOPES.leadsViewAssignedExecutives],
+  ['GET', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.leadsViewDetail],
+  ['GET', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/change-history\/?$/i, CRM_GRANULAR_SCOPES.leadsViewChangeHistory],
+  ['GET', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/opportunities\/?$/i, CRM_GRANULAR_SCOPES.leadsViewOpportunities],
+  ['GET', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/quotes\/?$/i, CRM_GRANULAR_SCOPES.leadsViewQuotes],
+  ['GET', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/?$/i, CRM_GRANULAR_SCOPES.leadContactsView],
+  ['POST', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/?$/i, CRM_GRANULAR_SCOPES.leadContactsCreate],
+  ['PATCH', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.leadContactsEdit],
+  ['DELETE', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/contacts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.leadContactsDelete],
+  ['GET', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/addresses\/?$/i, CRM_GRANULAR_SCOPES.leadAddressesView],
+  ['POST', /^\/api\/crm\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/addresses\/?$/i, CRM_GRANULAR_SCOPES.leadAddressesCreate],
+  ['PATCH', /^\/api\/crm\/lead-addresses\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.leadAddressesEdit],
+  ['GET', /^\/api\/crm\/activities\/?$/i, CRM_GRANULAR_SCOPES.activitiesView],
+  ['GET', /^\/api\/crm\/activities\/bitacora\/?$/i, CRM_GRANULAR_SCOPES.activitiesViewBitacora],
+  ['GET', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.activitiesViewDetail],
+  ['PATCH', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.activitiesEdit],
+  ['PUT', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/details\/?$/i, CRM_GRANULAR_SCOPES.activitiesEditDetails],
+  ['POST', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/complete\/?$/i, CRM_GRANULAR_SCOPES.activitiesComplete],
+  ['POST', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/reschedule\/?$/i, CRM_GRANULAR_SCOPES.activitiesReschedule],
+  ['POST', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/cancel\/?$/i, CRM_GRANULAR_SCOPES.activitiesCancel],
+  ['GET', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/notes\/?$/i, CRM_GRANULAR_SCOPES.activitiesViewNotes],
+  ['POST', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/notes\/?$/i, CRM_GRANULAR_SCOPES.activitiesCreateNote],
+  ['POST', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/notes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/commitments\/?$/i, CRM_GRANULAR_SCOPES.activitiesCreateNoteCommitments],
+  ['GET', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/commitments\/?$/i, CRM_GRANULAR_SCOPES.activitiesViewCommitments],
+  ['GET', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/participants\/?$/i, CRM_GRANULAR_SCOPES.activitiesViewParticipants],
+  ['POST', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/participants\/?$/i, CRM_GRANULAR_SCOPES.activitiesAddParticipant],
+  ['DELETE', /^\/api\/crm\/activities\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/participants\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i, CRM_GRANULAR_SCOPES.activitiesRemoveParticipant],
+  ['GET', /^\/api\/crm\/activities\/report\/?$/i, CRM_GRANULAR_SCOPES.activitiesViewReport],
+  ['GET', /^\/api\/crm\/calendar\/labels\/?$/i, CRM_GRANULAR_SCOPES.calendarViewLabels],
+  ['GET', /^\/api\/crm\/calendar\/users\/?$/i, CRM_GRANULAR_SCOPES.calendarViewUsers],
+  ['GET', /^\/api\/crm\/calendar\/invitees\/?$/i, CRM_GRANULAR_SCOPES.calendarViewInvitees],
+]
+
 export async function crmRequest<T>(path: string, method: CrmMethod = 'GET',
   body?: unknown, idempotencyKey?: string): Promise<T> {
+  const scope = granularCrmRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
+  if (scope && !useAuthStore().hasScope(scope))
+    throw new ApiError('No tiene permiso para esta acción de CRM.', path, method, 403, 'CRM_SCOPE_REQUIRED')
   // The shared authenticated client refreshes JWTs and preserves temporary impersonation.
   // Never call CRM's private gRPC endpoint or an internal Docker hostname from the browser.
   const headers: Record<string, string> = { Accept: 'application/json' }

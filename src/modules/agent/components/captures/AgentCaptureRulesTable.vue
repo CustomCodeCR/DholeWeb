@@ -10,6 +10,9 @@ const props = defineProps<{
   rows: AgentEndpointCaptureDto[]
   loading?: boolean
   canManage?: boolean
+  canCreate?: boolean
+  canEdit?: boolean
+  canDelete?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -38,7 +41,7 @@ const columns: DhTableColumn<CaptureRow>[] = [
 
 <template>
   <section class="grid gap-4">
-    <div v-if="canManage" class="flex justify-end">
+    <div v-if="canCreate ?? canManage" class="flex justify-end">
       <DhButton label="Agregar endpoint" :icon="Plus" @click="emit('create')" />
     </div>
 
@@ -56,8 +59,9 @@ const columns: DhTableColumn<CaptureRow>[] = [
         <template #cell-isActive="{ row }"><AgentStatusBadge :active="row.isActive" /></template>
 
         <template #cell-actions="{ row }">
-          <div v-if="canManage" class="flex flex-wrap justify-end gap-2" @click.stop>
+          <div v-if="(canEdit ?? canManage) || (canDelete ?? canManage)" class="flex flex-wrap justify-end gap-2" @click.stop>
             <DhButton
+              v-if="canEdit ?? canManage"
               label="Editar / probar"
               :icon="Pencil"
               variant="secondary"
@@ -65,6 +69,7 @@ const columns: DhTableColumn<CaptureRow>[] = [
               @click="emit('edit', row)"
             />
             <DhButton
+              v-if="canDelete ?? canManage"
               label="Eliminar"
               :icon="Trash2"
               variant="danger"

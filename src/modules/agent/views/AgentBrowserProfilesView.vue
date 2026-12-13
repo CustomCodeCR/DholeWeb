@@ -57,6 +57,7 @@ const historicGenerationSessions = computed(() => {
     Number(entry.generation.replace(/^prod/, '') || '0') > current)
 })
 async function loadActiveGeneration() {
+  if (!permissions.canRuntime('generationsView')) { activeGeneration.value = null; return }
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET',
@@ -81,7 +82,7 @@ const standbyAuthLabels: Record<GenerationBrowserAuth['status'], string> = {
 }
 
 async function loadGenerationSessions() {
-  if (!permissions.canViewBrowserProfiles.value) return
+  if (!permissions.canRuntime('standbyView')) return
   try {
     const response = await callEndpoint<unknown>({
       method: 'GET',
@@ -93,7 +94,7 @@ async function loadGenerationSessions() {
     generationSessionsAvailable.value = true
     // The browser sessions page must work without having to visit the
     // Orchestrator. Only an API-approved Ready standby session is eligible.
-    if (permissions.canAuthenticateBrowserProfiles.value && !document.hidden) {
+    if (permissions.canRuntime('standbyInspect') && !document.hidden) {
       const now = Date.now()
       const candidate = generationSessions.value.find(entry =>
         entry.status === 'Ready' && !entry.accountVerifiedAtUtc &&
@@ -196,12 +197,13 @@ function resetForm() {
 }
 
 function openCreate() {
+  if (!permissions.canCreateBrowserProfiles.value) return
   resetForm()
   createOpen.value = true
 }
 
 async function createProfile() {
-  if (saving.value) return
+  if (saving.value || !permissions.canCreateBrowserProfiles.value) return
 
   try {
     if (!form.providerId) throw new Error(t('agent.validation.required', { field: t('agent.fields.provider') }))
@@ -234,7 +236,7 @@ async function createProfile() {
 }
 
 async function authenticate(row: BrowserProfileDto) {
-  if (authenticatingId.value) return
+  if (authenticatingId.value || !(isMaerskProfile(row) ? permissions.canRuntime('circuitVerify') : permissions.canAuthenticateBrowserProfiles.value)) return
 
   try {
     authenticatingId.value = row.id
@@ -268,6 +270,7 @@ async function authenticate(row: BrowserProfileDto) {
 }
 
 async function openVerificationViewer() {
+  if (!permissions.canRuntime('circuitViewer')) return
   if (!verificationProviderId.value || !verificationExecutionId.value ||
       !verificationGeneration.value || viewerLoading.value) return
   viewerLoading.value = true
@@ -300,13 +303,13 @@ function canRepair(row: BrowserProfileDto) {
 }
 
 function requestRepair(row: BrowserProfileDto) {
-  if (!canRepair(row) || repairingId.value) return
+  if (!permissions.canRepairBrowserProfiles.value || !canRepair(row) || repairingId.value) return
   repairProfile.value = row
 }
 
 async function confirmRepair() {
   const row = repairProfile.value
-  if (!row || !canRepair(row) || repairingId.value) return
+  if (!permissions.canRepairBrowserProfiles.value || !row || !canRepair(row) || repairingId.value) return
 
   try {
     repairingId.value = row.id
@@ -322,8 +325,11 @@ async function confirmRepair() {
 }
 
 async function viewDetail(row: BrowserProfileDto) {
+  if (!permissions.canViewBrowserProfileDetail.value) return
   try {
-    selectedProfile.value = await AgentService.getBrowserProfile(row.id)
+    const next = await AgentService.getBrowserProfile(row.id)
+    if (!permissions.canViewBrowserProfileDetail.value) return
+    selectedProfile.value = next
     detailOpen.value = true
   } catch (error) {
     toastStore.backendError(error, t('agent.errors.loadProfile'))
@@ -353,6 +359,12 @@ onMounted(() => {
 onUnmounted(() => {
   if (standbyPollTimer) clearInterval(standbyPollTimer)
 })
+watch([permissions.canCreateBrowserProfiles, permissions.canRepairBrowserProfiles, permissions.canViewBrowserProfileDetail, () => permissions.canRuntime('circuitViewer')], ([create, repair, view, legacy]) => {
+  if (!create) createOpen.value = false
+  if (!repair) repairProfile.value = null
+  if (!view) { detailOpen.value = false; selectedProfile.value = null }
+  if (!legacy) verificationViewer.value = null
+}, { flush: 'sync' })
 </script>
 
 <template>
@@ -371,7 +383,7 @@ onUnmounted(() => {
           @click="refresh"
         />
         <DhButton
-          v-if="permissions.canAuthenticateBrowserProfiles.value"
+          v-if="permissions.canCreateBrowserProfiles.value"
           :label="t('agent.browserProfiles.createAction')"
           :icon="Plus"
           @click="openCreate"
@@ -398,7 +410,7 @@ onUnmounted(() => {
       <div class="mt-2 flex flex-wrap items-center gap-3">
         <DhButton
           :label="'Abrir noVNC de ' + (verificationGeneration ?? 'la generación activa')"
-          variant="secondary" :loading="viewerLoading" :disabled="viewerLoading"
+          variant="secondary" :loading="viewerLoading" :disabled="viewerLoading || !permissions.canRuntime('circuitViewer')"
           @click="openVerificationViewer"
         />
         <RouterLink
@@ -408,7 +420,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section v-if="permissions.canViewBrowserProfiles.value"
+    <section v-if="permissions.canRuntime('standbyView')"
       class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-surface)] p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -520,6 +532,7 @@ onUnmounted(() => {
       <template #cell-actions="{ row }">
         <div class="flex flex-wrap justify-end gap-2" @click.stop>
           <DhButton
+            v-if="permissions.canViewBrowserProfileDetail.value"
             :label="t('agent.actions.viewDetails')"
             :icon="Eye"
             variant="ghost"
@@ -527,7 +540,7 @@ onUnmounted(() => {
             @click="viewDetail(row)"
           />
           <DhButton
-            v-if="permissions.canAuthenticateBrowserProfiles.value"
+            v-if="isMaerskProfile(row) ? permissions.canRuntime('circuitVerify') : permissions.canAuthenticateBrowserProfiles.value"
             :label="isMaerskProfile(row) ? t('agent.browserProfiles.verifyStart') : t('agent.actions.authenticate')"
             :icon="LogIn"
             variant="secondary"
@@ -544,7 +557,7 @@ onUnmounted(() => {
             {{ t('agent.browserProfiles.viewVerification') }}
           </RouterLink>
           <DhButton
-            v-if="permissions.canAuthenticateBrowserProfiles.value && canRepair(row)"
+            v-if="permissions.canRepairBrowserProfiles.value && canRepair(row)"
             :label="t('agent.browserProfiles.repairAction')"
             :icon="Wrench"
             variant="secondary"

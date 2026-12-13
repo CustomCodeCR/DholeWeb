@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, CheckCircle2, GitBranch, Plus, RefreshCw, ShieldCheck } from 'lucide-vue-next'
 import { fetchClient } from '@/core/api/fetchConfig'
+import { dynamicsAdminEndpointScope } from '@/modules/dynamics/utils/dynamicsAdminScopes'
 import { useAuthStore } from '@/core/stores/authStore'
 
 type Conn = { code: string }
@@ -20,7 +21,8 @@ type Automation = {
 const props = defineProps<{ connections: Conn[] }>()
 const emit = defineEmits<{ navigate: [section: 'catalog' | 'query' | 'crud' | 'security' | 'integrations'] }>()
 const auth=useAuthStore()
-const canManage=computed(()=>auth.hasScope('dynamics.security.admin'))
+const has = (route: string, method = 'GET') => { const scope = dynamicsAdminEndpointScope('connections/principal'+route, method); return !!scope && auth.hasScope(scope) }
+const canManage=computed(()=>has('/event-automations') && has('/event-automations/pricing-fields'))
 const code=ref('principal')
 const busy=ref(false)
 const error=ref('')
@@ -54,7 +56,7 @@ const availableFields=(input:TemplateInput)=>Object.entries(pricingFields.value)
   .sort(([a],[b])=>a.localeCompare(b))
 const mappedFields=computed(()=>inputs.value.filter(i=>!!mapping.value[i.name]).length)
 const unmappedRequired=computed(()=>inputs.value.filter(i=>i.required&&!mapping.value[i.name]))
-const canSave=computed(()=>canManage.value&&!busy.value&&!!selectedTemplate.value&&
+const canSave=computed(()=>canManage.value&&has('/event-automations','POST')&&!busy.value&&!!selectedTemplate.value&&
   name.value.length>0&&/^[a-z][a-z0-9_-]{0,79}$/.test(name.value)&&
   true)
 const preview=computed(()=>inputs.value.filter(i=>mapping.value[i.name]).map(i=>({
@@ -120,7 +122,7 @@ onMounted(load)
         <select v-model="code"><option v-for="c in connections" :key="c.code" :value="c.code">{{ c.code }}</option></select>
       </label>
     </div>
-    <div v-if="!canManage" class="dyn-auto-warning">Se requiere dynamics.security.admin para configurar reglas y mappings.</div>
+    <div v-if="!canManage" class="dyn-auto-warning">Se requieren los permisos específicos de automatizaciones para configurar reglas y mappings.</div>
     <template v-else>
       <div class="dyn-auto-note">
         <ShieldCheck :size="18"/>

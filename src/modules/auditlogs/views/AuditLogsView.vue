@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   CalendarDays,
   ChevronLeft,
@@ -16,6 +16,8 @@ import {
 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput } from '@/shared/components/atoms'
 import { useToastStore } from '@/core/stores/toastStore'
+import { useAuthStore } from '@/core/stores/authStore'
+import { AUDITLOGS_SCOPES } from '@/core/auth/scopes'
 import { AuditLogsService } from '@/core/services/auditLogsService'
 import { UsersService } from '@/core/services/usersService'
 import type {
@@ -34,6 +36,11 @@ interface AuditChange {
 }
 
 const toastStore = useToastStore()
+const auth = useAuthStore()
+const canView = computed(() => auth.hasScope(AUDITLOGS_SCOPES.events.view))
+const canSummary = computed(() => auth.hasScope(AUDITLOGS_SCOPES.events.viewSummary))
+const canDetail = computed(() => auth.hasScope(AUDITLOGS_SCOPES.events.viewDetail))
+let listSerial = 0, summarySerial = 0, detailSerial = 0
 const loading = ref(false)
 const detailLoading = ref(false)
 const summaryLoading = ref(false)
@@ -263,26 +270,32 @@ async function loadUsers() {
 }
 
 async function loadSummary() {
+  const serial = ++summarySerial
+  if (!canSummary.value) { summary.value = null; summaryLoading.value = false; return }
   try {
     summaryLoading.value = true
-    summary.value = await AuditLogsService.getSummary(toQuery())
+    const result = await AuditLogsService.getSummary(toQuery())
+    if (serial === summarySerial && canSummary.value) summary.value = result
   } catch (error) {
     toastStore.backendError(error, 'No se pudo cargar el resumen de auditoría.')
   } finally {
-    summaryLoading.value = false
+    if (serial === summarySerial) summaryLoading.value = false
   }
 }
 
 async function loadEvents() {
+  const serial = ++listSerial
+  if (!canView.value) { items.value = []; page.value.total = 0; loading.value = false; return }
   try {
     loading.value = true
     const response = await AuditLogsService.browsePaged(toQuery())
+    if (serial !== listSerial || !canView.value) return
     items.value = response.items
     page.value.total = response.totalCount ?? response.items.length
   } catch (error) {
     toastStore.backendError(error, 'No se pudo cargar la auditoría.')
   } finally {
-    loading.value = false
+    if (serial === listSerial) loading.value = false
   }
 }
 
@@ -291,13 +304,16 @@ async function loadAll() {
 }
 
 async function openDetail(item: AuditEventListItemDto) {
+  if (!canDetail.value || !canView.value) return
+  const serial = ++detailSerial
   try {
     detailLoading.value = true
-    selected.value = await AuditLogsService.getById(item.id)
+    const result = await AuditLogsService.getById(item.id)
+    if (serial === detailSerial && canDetail.value && canView.value) selected.value = result
   } catch (error) {
     toastStore.backendError(error, 'No se pudo abrir el detalle del evento.')
   } finally {
-    detailLoading.value = false
+    if (serial === detailSerial) detailLoading.value = false
   }
 }
 
@@ -333,6 +349,12 @@ async function reloadAuditLogsView() {
 }
 
 useViewShortcuts({ save: reloadAuditLogsView, refresh: reloadAuditLogsView })
+watch(canView, allowed => {
+  if (!allowed) { ++listSerial; ++detailSerial; items.value = []; page.value.total = 0; selected.value = null; loading.value = false; detailLoading.value = false }
+  else void loadEvents()
+})
+watch(canSummary, allowed => { if (!allowed) { ++summarySerial; summary.value = null; summaryLoading.value = false } else void loadSummary() })
+watch(canDetail, allowed => { if (!allowed) { ++detailSerial; selected.value = null; detailLoading.value = false } })
 onMounted(reloadAuditLogsView)
 </script>
 
@@ -355,7 +377,7 @@ onMounted(reloadAuditLogsView)
       </div>
     </header>
 
-    <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section v-if="canSummary" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       <article class="rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
         <p class="text-xs font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">Eventos</p>
         <p class="mt-2 text-2xl font-black text-[var(--dh-text)]">{{ summary?.totalEvents ?? 0 }}</p>
@@ -432,7 +454,7 @@ onMounted(reloadAuditLogsView)
       </div>
     </section>
 
-    <section class="space-y-3">
+    <section v-if="canView" class="space-y-3">
       <div class="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
           <h2 class="text-lg font-black text-[var(--dh-text)]">Actividad registrada</h2>
@@ -474,7 +496,7 @@ onMounted(reloadAuditLogsView)
           </div>
 
           <div class="flex justify-end">
-            <DhButton :icon="Eye" label="Ver detalle" variant="secondary" :loading="detailLoading" @click="openDetail(item)" />
+            <DhButton v-if="canDetail" :icon="Eye" label="Ver detalle" variant="secondary" :loading="detailLoading" @click="openDetail(item)" />
           </div>
         </div>
       </article>
@@ -486,7 +508,7 @@ onMounted(reloadAuditLogsView)
       </div>
     </section>
 
-    <div v-if="selected" class="fixed inset-0 z-[120] flex justify-end bg-black/40" @click.self="selected = null">
+    <div v-if="selected && canDetail && canView" class="fixed inset-0 z-[120] flex justify-end bg-black/40" @click.self="selected = null">
       <aside class="h-full w-full max-w-3xl overflow-y-auto border-l border-[var(--dh-border)] bg-[var(--dh-bg)] p-5 shadow-2xl">
         <div class="sticky top-0 z-10 mb-5 flex items-start justify-between gap-4 rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-5">
           <div>

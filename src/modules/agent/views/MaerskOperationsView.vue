@@ -29,6 +29,7 @@ const activeGenerationAuth = ref<{
   accountVerifiedAtUtc?: string | null
 } | null>(null)
 async function refreshGenerationContext() {
+  if (!permissions.canRuntime('generationsView') || !permissions.canRuntime('standbyView')) { activeGeneration.value = null; activeGenerationAuth.value = null; return }
   try {
     const [ownerResponse, authResponse] = await Promise.all([
       callEndpoint<unknown>({
@@ -91,6 +92,10 @@ const canReset = computed(() =>
     circuit.value?.state,
   ),
 )
+const canVerify = computed(() => canResetMaerskCircuit(
+  permissions.canRuntime('circuitVerify') && permissions.canViewCredentials.value,
+  circuit.value?.featureEnabled, circuit.value?.state,
+))
 const resetValid = computed(() =>
   verifiedWithProvider.value && operatorReason.value.trim().length >= 12 &&
   operatorReason.value.length <= 1000,
@@ -105,8 +110,7 @@ const visibleAuthenticatedProfiles = computed(() => activeProfiles.value
 const resetHelpVisible = computed(() =>
   circuit.value?.requiresOperator === true || resetProfileConflict.value)
 const canResume = computed(() =>
-  permissions.canResetMaerskCircuit.value &&
-  permissions.canCreateExecutions.value &&
+  permissions.canRuntime('resume') &&
   recoveryApiAvailable.value &&
   circuit.value?.featureEnabled === true &&
   circuit.value?.state === 'Closed' &&
@@ -142,6 +146,7 @@ async function refresh(silent = false) {
     details.value = await AgentService.maerskOperations.get()
     await refreshGenerationContext()
     try {
+      if (!permissions.canRuntime('waitingView')) { waitingExecutions.value = []; recoveryApiAvailable.value = false; return }
       waitingExecutions.value = await AgentService.maerskOperations.waitingExecutions()
       recoveryApiAvailable.value = true
     } catch {
@@ -159,7 +164,7 @@ async function refresh(silent = false) {
 async function acknowledgeAlert(alertId: string) {
   const alert = details.value?.monitoring?.alerts.find((item) => item.id === alertId)
   if (acknowledgingId.value || !canAcknowledgeMaerskAlert(
-    permissions.canResetMaerskCircuit.value, details.value?.monitoring, alert,
+    permissions.canRuntime('alertAcknowledge'), details.value?.monitoring, alert,
   )) return
   acknowledgingId.value = alertId
   try {
@@ -217,7 +222,7 @@ async function confirmReset() {
 }
 
 async function requestSessionVerification() {
-  if (!details.value || !canReset.value || verifying.value) return
+  if (!details.value || !canVerify.value || verifying.value) return
   verifying.value = true
   try {
     availableCredentials.value = (await AgentService.browseCredentials(details.value.providerId))
@@ -236,7 +241,7 @@ async function requestSessionVerification() {
 }
 
 async function confirmSessionVerification() {
-  if (!details.value || !selectedCredentialId.value || verifying.value) return
+  if (!canVerify.value || !details.value || !selectedCredentialId.value || verifying.value) return
   verifying.value = true
   try {
     const result = await AgentService.maerskOperations.verifyOriginalSession(
@@ -258,6 +263,7 @@ async function confirmSessionVerification() {
 }
 
 async function openVerificationViewer() {
+  if (!permissions.canRuntime('circuitViewer')) return
   if (!details.value || !verificationExecutionId.value || !verificationGeneration.value || viewerLoading.value) return
   viewerLoading.value = true
   try {
@@ -286,7 +292,7 @@ async function openVerificationViewer() {
 }
 
 async function viewProfileHealth(profileId: string) {
-  if (healthLoading.value || !permissions.canViewMaerskOperations.value) return
+  if (healthLoading.value || !permissions.canRuntime('profileHealth')) return
   healthLoading.value = true
   selectedProfileId.value = profileId
   selectedHealth.value = null
@@ -307,7 +313,7 @@ function requestResume(execution: MaerskWaitingExecutionDto) {
 }
 
 async function confirmResume() {
-  if (!resumeTarget.value || !resumeValid.value || resuming.value) return
+  if (!canResume.value || !resumeTarget.value || !resumeValid.value || resuming.value) return
   resuming.value = true
   try {
     const response = await AgentService.maerskOperations.resumeExecution(
@@ -448,7 +454,7 @@ onUnmounted(() => {
             </div>
             <DhButton
               v-if="canAcknowledgeMaerskAlert(
-                permissions.canResetMaerskCircuit.value, details.monitoring, alert
+                permissions.canRuntime('alertAcknowledge'), details.monitoring, alert
               )"
               :label="t('maerskMonitoring.ack')"
               variant="secondary" size="sm"
@@ -551,7 +557,7 @@ onUnmounted(() => {
             si otro perfil de la generación activa permanece bloqueado o vencido.
           </p>
           <div class="mt-3 flex flex-wrap gap-2">
-            <DhButton v-if="canReset" label="Verificar sesión activa ahora"
+            <DhButton v-if="canVerify" label="Verificar sesión activa ahora"
               :icon="ShieldCheck" variant="secondary" :disabled="verifying"
               :loading="verifying" @click="requestSessionVerification" />
             <RouterLink to="/agents/browser-profiles"
@@ -575,11 +581,11 @@ onUnmounted(() => {
             La ventana de autenticación es temporal y no libera el breaker automáticamente.
           </p>
           <DhButton label="Abrir noVNC de la generación activa" :icon="ShieldCheck"
-            variant="secondary" :loading="viewerLoading" :disabled="viewerLoading"
+            variant="secondary" :loading="viewerLoading" :disabled="viewerLoading || !permissions.canRuntime('circuitViewer')"
             @click="openVerificationViewer" />
         </div>
         <div class="mt-4 flex flex-wrap items-center gap-2">
-          <DhButton v-if="canReset && circuit?.requiresOperator"
+          <DhButton v-if="canVerify && circuit?.requiresOperator"
             :label="t('maerskOperations.verifyOriginalSession')"
             :icon="ShieldCheck" variant="secondary" :loading="verifying"
             :disabled="verifying" @click="requestSessionVerification" />
@@ -618,7 +624,7 @@ onUnmounted(() => {
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge :label="profile.status" :variant="badgeVariant(profile.status)" />
               <DhButton v-if="recoveryApiAvailable" :label="t('maerskOperations.profileHealth')" size="sm" variant="secondary"
-                :disabled="healthLoading" :loading="selectedProfileId === profile.id && healthLoading"
+                :disabled="healthLoading || !permissions.canRuntime('profileHealth')" :loading="selectedProfileId === profile.id && healthLoading"
                 @click="viewProfileHealth(profile.id)" />
             </div>
           </div>
@@ -785,7 +791,7 @@ onUnmounted(() => {
           Este cambio solo funciona después de comprobar la sesión del Worker activo de
           Maersk posterior al bloqueo y corregir los perfiles activos no autorizados.
         </p>
-        <DhButton v-if="circuit?.requiresOperator" label="Comprobar generación activa primero"
+        <DhButton v-if="canVerify && circuit?.requiresOperator" label="Comprobar generación activa primero"
           :icon="ShieldCheck" variant="secondary" :disabled="resetting || verifying"
           @click="verifyFromReset" />
         <DhInput v-model="operatorReason" :label="t('maerskOperations.operatorReason')" :disabled="resetting" />

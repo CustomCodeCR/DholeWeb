@@ -61,6 +61,8 @@ export interface RealtimeRuntime {
   schedule: (cb: () => void, ms: number) => ReturnType<typeof setTimeout>
   cancel: (id: ReturnType<typeof setTimeout>) => void
   random: () => number
+  canConnect?: () => boolean
+  canInvoke?: (method: 'Subscribe' | 'Unsubscribe') => boolean
   onState?: (status: RealtimeStatus) => void
   onNotificationReceived?: (notification: unknown) => void
   onAuthSecurityChanged?: (event: unknown) => void
@@ -356,6 +358,12 @@ export class RealtimeManager {
   private async connect(): Promise<void> {
     if (this.stopped || this.state === 'unauthorized' || !this.runtime.online() ||
       !this.runtime.pageVisible()) return
+    if (this.runtime.canConnect?.() === false) {
+      this.closeSocket()
+      this.changeState('degraded')
+      this.schedulePoll()
+      return
+    }
     if (this.socket && this.socket.readyState < 2) return
     if (this.connecting) return this.connecting
     const epoch = this.generation
@@ -374,6 +382,7 @@ export class RealtimeManager {
           session = await this.negotiate(token)
         }
         if (this.stopped || epoch !== this.generation) return
+        if (this.runtime.canConnect?.() === false) { this.changeState('degraded'); this.schedulePoll(); return }
         const url = this.endpoint('/api/notifications/hub')
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
         url.searchParams.set('id', session.id)
@@ -524,6 +533,11 @@ export class RealtimeManager {
 
   private invoke(method: 'Subscribe' | 'Unsubscribe', key: string) {
     if (!this.socket || this.socket.readyState !== 1 || this.state !== 'connected') return
+    if (this.runtime.canInvoke?.(method) === false) {
+      // A denied unsubscribe must still remove server-side subscriptions by disconnecting.
+      if (method === 'Unsubscribe') { this.closeSocket(); this.changeState('degraded'); this.queueRetry() }
+      return
+    }
     const sep = key.indexOf(':')
     if (sep < 0) return
     const kind = key.slice(0, sep)

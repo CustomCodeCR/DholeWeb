@@ -50,7 +50,7 @@ import DhWorkspaceTabs from '@/shared/components/organisms/DhWorkspaceTabs.vue'
 import DhCommandPalette, {
   type CommandItem,
 } from '@/shared/components/organisms/DhCommandPalette.vue'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SIGNATURE_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { currentProfileIdentity, profileWorkspace, queueProfileSection } from '@/core/services/userProfileService'
 import { useShortcutStore, eventToShortcut } from '@/core/stores/shortcutStore'
@@ -323,7 +323,7 @@ const monitoringChildren = computed<SidebarItem[]>(() => {
     })
   }
 
-  if (canView(VIEW_SCOPES.notifications)) {
+  if (['dhole.notifications.messages.view', 'dhole.notifications.messages.create', 'dhole.notifications.history.entity.view', 'dhole.notifications.history.recipient.view'].some(canView)) {
     children.push({
       label: t('sidebar.notificationAdministration'),
       path: '/monitoring/notifications',
@@ -359,7 +359,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     },
   ]
 
-  if (canView('analytics.dashboard.view')) {
+  if (canView('dhole.analytics.workspace.view')) {
     items.push({ label: t('analyticsPreview.title'), path: '/analytics', icon: BarChart3 })
   }
 
@@ -395,7 +395,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     items.push({ label: t('operations.title'), icon: Workflow, children: operationsChildren })
   }
 
-  if (canView('srm.supplier.read')) {
+  if (canView(SRM_CONFIG_SCOPES.suppliersView)) {
     items.push({ label: t('srm.title'), icon: Truck, children: [
       { label: t('srm.suppliers'), path: '/srm/suppliers', icon: Users },
     ] })
@@ -446,7 +446,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
 
   // Keep API discovery aligned with the router; the Webhooks view still enforces explicit data scopes.
   const apiChildren: SidebarItem[] = []
-  if (canView('integrations.thirdparty.manage')) {
+  if (['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'].some(canView)) {
     apiChildren.push({
       label: 'APIs para terceros',
       path: '/integrations/third-party',
@@ -460,7 +460,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
       icon: Database,
     })
   }
-  if (['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'].some(canView)) {
+  if (['dhole.integrations.webhooks.status.view', 'dhole.integrations.webhooks.subscriptions.view', 'dhole.integrations.webhooks.receipts.view', 'dhole.integrations.carriers.status.view', 'integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'].some(canView)) {
     apiChildren.push({
       label: 'Webhooks e integraciones de navieras',
       path: '/integrations/webhooks',
@@ -478,6 +478,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
 
   const agentChildren: SidebarItem[] = []
   const canManageAgent =
+    canView('dhole.agent.extraction-profiles.view') ||
     canView(VIEW_SCOPES.agentProviders) ||
     canView(VIEW_SCOPES.agentDefinitions) ||
     canView(VIEW_SCOPES.agentCredentials) ||
@@ -486,7 +487,7 @@ const sidebarItems = computed<SidebarItem[]>(() => {
     canView(VIEW_SCOPES.agentExecutions)
 
   if (canManageAgent) {
-    agentChildren.push({
+    if (canView('dhole.agent.extraction-profiles.view')) agentChildren.push({
       label: t('sidebar.agentProfiles'),
       path: '/agents/profiles',
       icon: Bot,

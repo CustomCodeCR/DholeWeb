@@ -1,0 +1,217 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+const source = readFileSync(new URL('../src/modules/dynamics/utils/dynamicsAdminScopes.ts', import.meta.url), 'utf8')
+const client = readFileSync(new URL('../src/core/api/fetchConfig.ts', import.meta.url), 'utf8')
+const rows = [...source.matchAll(/\['(GET|POST|PUT|DELETE|PATCH)', \/(.+?)\/, '(dhole\.dynamics\.[^']+)'\]/g)].map(([,verb,pattern,scope]) => [verb,new RegExp(pattern),scope])
+const expected = [
+  [
+    "GET",
+    "connections/example/metadata",
+    "dhole.dynamics.metadata.view"
+  ],
+  [
+    "GET",
+    "connections/example/metadata/diff",
+    "dhole.dynamics.metadata.view-diff"
+  ],
+  [
+    "GET",
+    "connections/example/metadata/policies",
+    "dhole.dynamics.metadata.view-policies"
+  ],
+  [
+    "POST",
+    "connections/example/metadata/refresh",
+    "dhole.dynamics.metadata.refresh"
+  ],
+  [
+    "POST",
+    "connections/example/metadata/entities/example/choices",
+    "dhole.dynamics.metadata.view-choices"
+  ],
+  [
+    "POST",
+    "connections/example/metadata/entities/example/alternate-keys/refresh",
+    "dhole.dynamics.metadata.refresh-alternate-keys"
+  ],
+  [
+    "POST",
+    "connections/example/metadata/entities/example/alternate-keys",
+    "dhole.dynamics.metadata.create-alternate-key"
+  ],
+  [
+    "PUT",
+    "connections/example/metadata/entities/example/enabled",
+    "dhole.dynamics.metadata.set-entity-enabled"
+  ],
+  [
+    "PUT",
+    "connections/example/metadata/entities/example/fields/example/policy",
+    "dhole.dynamics.metadata.edit-field-policy"
+  ],
+  [
+    "PUT",
+    "connections/example/metadata/entities/example/fields/bulk-enable",
+    "dhole.dynamics.metadata.bulk-enable-fields"
+  ],
+  [
+    "POST",
+    "connections/example/metadata/quote-integration/prepare",
+    "dhole.dynamics.metadata.prepare-quote-integration"
+  ],
+  [
+    "GET",
+    "connections/example/metadata/schedule",
+    "dhole.dynamics.metadata.view-schedule"
+  ],
+  [
+    "PUT",
+    "connections/example/metadata/schedule",
+    "dhole.dynamics.metadata.edit-schedule"
+  ],
+  [
+    "GET",
+    "connections/example/templates",
+    "dhole.dynamics.templates.view"
+  ],
+  [
+    "GET",
+    "connections/example/templates/example",
+    "dhole.dynamics.templates.view-detail"
+  ],
+  [
+    "POST",
+    "connections/example/templates/example/versions",
+    "dhole.dynamics.templates.create-version"
+  ],
+  [
+    "POST",
+    "connections/example/templates/example/versions/example/preview",
+    "dhole.dynamics.templates.preview-version"
+  ],
+  [
+    "PUT",
+    "connections/example/templates/example/active",
+    "dhole.dynamics.templates.activate"
+  ],
+  [
+    "GET",
+    "connections/example/templates/example/export",
+    "dhole.dynamics.templates.export"
+  ],
+  [
+    "POST",
+    "connections/example/templates/import",
+    "dhole.dynamics.templates.import"
+  ],
+  [
+    "GET",
+    "connections/example/references/example/example/example",
+    "dhole.dynamics.references.view"
+  ],
+  [
+    "PUT",
+    "connections/example/references",
+    "dhole.dynamics.references.upsert"
+  ],
+  [
+    "GET",
+    "connections/example/allowed-actions",
+    "dhole.dynamics.allowed-actions.view"
+  ],
+  [
+    "POST",
+    "connections/example/allowed-actions",
+    "dhole.dynamics.allowed-actions.upsert"
+  ],
+  [
+    "PUT",
+    "connections/example/allowed-actions/example/example/enabled",
+    "dhole.dynamics.allowed-actions.set-enabled"
+  ],
+  [
+    "GET",
+    "operations/jobs",
+    "dhole.dynamics.jobs.view"
+  ],
+  [
+    "GET",
+    "operations/jobs/example",
+    "dhole.dynamics.jobs.view-detail"
+  ],
+  [
+    "GET",
+    "operations/realtime/jobs/example",
+    "dhole.dynamics.jobs.view-realtime"
+  ],
+  [
+    "GET",
+    "operations/sync/example",
+    "dhole.dynamics.sync.view"
+  ],
+  [
+    "GET",
+    "operations/sync/example/checkpoints",
+    "dhole.dynamics.sync.view-checkpoints"
+  ],
+  [
+    "GET",
+    "operations/stats",
+    "dhole.dynamics.jobs.view-stats"
+  ],
+  [
+    "GET",
+    "operations/alerts",
+    "dhole.dynamics.job-alerts.view"
+  ],
+  [
+    "POST",
+    "operations/jobs/example",
+    "dhole.dynamics.jobs.enqueue"
+  ],
+  [
+    "POST",
+    "operations/jobs/example/example/replay",
+    "dhole.dynamics.jobs.replay"
+  ],
+  [
+    "PUT",
+    "operations/sync/example",
+    "dhole.dynamics.sync.edit"
+  ],
+  [
+    "PUT",
+    "operations/retention",
+    "dhole.dynamics.job-retention.edit"
+  ],
+  [
+    "POST",
+    "operations/alerts/example/ack",
+    "dhole.dynamics.job-alerts.acknowledge"
+  ],
+  [
+    "GET",
+    "operations/retention",
+    "dhole.dynamics.job-retention.view"
+  ],
+  [
+    "GET",
+    "operations/audit/export",
+    "dhole.dynamics.job-audit.export"
+  ]
+]
+test('all 39 administrative routes require their own scope', () => {
+  assert.equal(expected.length, 39)
+  const expectedScopes = new Set(expected.map(row => row[2]))
+  assert.equal(expectedScopes.size, 39)
+  const metadataRows = rows.filter(row => expectedScopes.has(row[2]))
+  assert.equal(metadataRows.length, 39)
+  assert.equal(new Set(metadataRows.map(row => row[2])).size, 39)
+  for (const [method,path,scope] of expected) {
+    assert.equal(rows.find(([verb,pattern])=>verb===method && pattern.test(path))?.[2],scope)
+  }
+  assert.equal(new Set(rows.map(row=>row[2])).size, rows.length)
+  assert.ok(client.includes('await assertDynamicsAdminScope(endpoint, options.method)'))
+  assert.ok(client.includes("await assertDynamicsAdminScope(endpoint, 'GET')"))
+})

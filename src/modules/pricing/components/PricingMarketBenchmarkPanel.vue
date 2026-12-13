@@ -114,6 +114,8 @@ const canViewBenchmark = computed(() => authStore.hasScope(PRICING_SCOPES.market
 const canCalculateBenchmark = computed(() => authStore.hasScope(PRICING_SCOPES.marketBenchmark.calculate))
 const canViewAutoPricing = computed(() => authStore.hasScope(PRICING_SCOPES.autoPricing.view))
 const canCalculateAutoPricing = computed(() => authStore.hasScope(PRICING_SCOPES.autoPricing.calculate))
+const canRecalculateAutoPricing = computed(() => authStore.hasScope(PRICING_SCOPES.autoPricing.recalculate))
+const canDiagnoseMarketCoverage = computed(() => authStore.hasScope(PRICING_SCOPES.marketBenchmark.coverage))
 const canApplyAutoPricing = computed(() => authStore.hasScope(PRICING_SCOPES.autoPricing.apply))
 const canOverrideAutoPricing = computed(() => authStore.hasScope(PRICING_SCOPES.autoPricing.override))
 const canApproveAutoPricing = computed(() => authStore.hasScope(PRICING_SCOPES.autoPricing.approve))
@@ -690,7 +692,7 @@ async function calculateDraftBenchmark() {
     marketCoverageError.value = ''
     // No silent zero: list which recently imported source documents were
     // rejected by market filtering, without using them for automatic pricing.
-    if (nextBenchmark.observationCount === 0) {
+    if (nextBenchmark.observationCount === 0 && canDiagnoseMarketCoverage.value) {
       marketCoverageLoading.value = true
       try {
         const result = await MarketPricingService.diagnoseMarketCoverage(payload)
@@ -715,7 +717,7 @@ async function calculateDraftBenchmark() {
 }
 
 async function calculateAutoPricing(recalculate = false) {
-  if (!props.rateId || !canCalculateAutoPricing.value) return
+  if (!props.rateId || !(recalculate ? canRecalculateAutoPricing.value : canCalculateAutoPricing.value)) return
 
   try {
     action.value = recalculate ? 'recalculate' : 'calculate'
@@ -1046,7 +1048,7 @@ onMounted(() => {
         </DhButton>
 
         <DhButton
-          v-if="rateId && canCalculateAutoPricing && !viewOnly"
+          v-if="rateId && (activeDecisionId ? canRecalculateAutoPricing : canCalculateAutoPricing) && !viewOnly"
           variant="secondary"
           :disabled="working"
           @click="calculateAutoPricing(Boolean(activeDecisionId))"
@@ -1149,7 +1151,7 @@ onMounted(() => {
       </div>
 
       <div
-        v-if="!rateId && benchmark && marketStats.observationCount === 0"
+        v-if="!rateId && canDiagnoseMarketCoverage && benchmark && marketStats.observationCount === 0"
         class="rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card-hover)] p-4"
       >
         <p class="text-xs font-black uppercase tracking-wide text-[var(--dh-text)]">

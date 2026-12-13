@@ -71,7 +71,7 @@ const routeFormVersion = ref(0)
 // A new WHS can be a country-only placeholder, without any geographic details.
 const genericWarehouse = ref(!props.item)
 
-const canCreate = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.create))
+const canCreate = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.createForGroup))
 const canUpdate = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogItems.update))
 
 const canSave = computed(() => {

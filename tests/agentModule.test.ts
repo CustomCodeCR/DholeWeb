@@ -93,20 +93,20 @@ test('Extraction profile contracts mirror the contracts currently exposed by Age
 })
 
 test('Agent scopes and route visibility use the granular backend permissions', async () => {
-  assert.equal(AGENT_SCOPES.providers.view, 'agent.providers.view')
+  assert.equal(AGENT_SCOPES.providers.view, 'dhole.agent.providers.view')
   assert.equal(AGENT_SCOPES.providers.manage, 'agent.providers.manage')
-  assert.equal(AGENT_SCOPES.definitions.view, 'agent.definitions.view')
+  assert.equal(AGENT_SCOPES.definitions.view, 'dhole.agent.definitions.view')
   assert.equal(AGENT_SCOPES.credentials.manage, 'agent.credentials.manage')
-  assert.equal(AGENT_SCOPES.credentials.verify, 'agent.credentials.verify')
+  assert.equal(AGENT_SCOPES.credentials.verify, 'dhole.agent.credentials.verify')
   assert.equal(AGENT_SCOPES.routes.manage, 'agent.routes.manage')
   assert.equal(AGENT_SCOPES.equipment.manage, 'agent.equipment.manage')
   assert.equal(AGENT_SCOPES.captureRules.manage, 'agent.capture-rules.manage')
   assert.equal(AGENT_SCOPES.extractionFields.manage, 'agent.extraction-fields.manage')
   assert.equal(AGENT_SCOPES.prompts.manage, 'agent.prompts.manage')
-  assert.equal(AGENT_SCOPES.browserProfiles.authenticate, 'agent.browser-profiles.authenticate')
-  assert.equal(AGENT_SCOPES.schedules.execute, 'agent.schedules.execute')
+  assert.equal(AGENT_SCOPES.browserProfiles.authenticate, 'dhole.agent.browser-profiles.authenticate')
+  assert.equal(AGENT_SCOPES.schedules.execute, 'dhole.agent.schedules.execute')
   assert.equal(AGENT_SCOPES.schedules.delete, 'agent.schedules.delete')
-  assert.equal(AGENT_SCOPES.executions.cancel, 'agent.executions.cancel')
+  assert.equal(AGENT_SCOPES.executions.cancel, 'dhole.agent.executions.cancel')
   assert.equal(VIEW_SCOPES.agentProviders, AGENT_SCOPES.providers.view)
   assert.equal(VIEW_SCOPES.agentExecutions, AGENT_SCOPES.executions.view)
 
@@ -400,7 +400,7 @@ test('Agent navigation centers the UX on extraction profiles', async () => {
     assert.equal(layout.includes(technicalRoute), false, `Technical route leaked into primary sidebar: ${technicalRoute}`)
   }
 
-  assert.match(router, /path: 'agents'[\s\S]*redirect: '\/agents\/profiles'/)
+  assert.match(router, /path: 'agents'[\s\S]*redirect: \(\) => \{[\s\S]*auth\.hasScope\('dhole\.agent\.extraction-profiles\.view'\)\) return '\/agents\/profiles'/)
   assert.match(router, /path: 'agents\/profiles'/)
   assert.match(router, /AgentProfilesView\.vue/)
   assert.match(router, /path: 'agents\/profiles\/new'/)
@@ -552,4 +552,29 @@ test('Extraction profile screens are operational instead of showing a backend-co
   assert.match(detail, /AgentCaptureRulesTable/)
   assert.match(detail, /AgentExtractionFieldsTable/)
   assert.match(detail, /AgentPromptPreview/)
+})
+
+test('Agent provider, definition and credential endpoint action scopes are independent',async()=>{
+  for(const group of ['providers','definitions','credentials'] as const){
+    const scopes=AGENT_SCOPES[group]
+    for(const [key,suffix] of [['view','view'],['viewDetail','view-detail'],['create','create'],['edit','edit'],['setActive','set-active']] as const) assert.equal(scopes[key], 'dhole.agent.'+group+'.'+suffix)
+  }
+  for(const name of ['Providers','Definitions','Credentials']){
+    const view=await source('../src/modules/agent/views/Agent'+name+'View.vue')
+    for(const action of ['Create','Edit','SetActive'])assert.ok(view.includes('permissions.can'+action+name+'.value'))
+  }
+})
+
+test('Agent extraction configuration uses one scope per endpoint and independent action guards',async()=>{
+  for(const [group,resource] of [['routes','routes'],['equipment','equipment'],['captureRules','capture-rules'],['extractionFields','extraction-fields']] as const){
+    for(const action of ['view','create','edit','delete'] as const)assert.equal(AGENT_SCOPES[group][action], 'dhole.agent.'+resource+'.'+action)
+  }
+  assert.equal(AGENT_SCOPES.captureRules.test,'dhole.agent.capture-rules.test')
+  assert.equal(AGENT_SCOPES.extractionProfiles.promptPreview,'dhole.agent.extraction-profiles.prompt-preview')
+  const detail=await source('../src/modules/agent/views/AgentProfileDetailView.vue')
+  for(const group of ['Routes','Equipment','CaptureRules','ExtractionFields'])for(const action of ['View','Create','Edit','Delete'])assert.ok(detail.includes('permissions.can'+action+group+'.value'))
+  for(const path of ['routes/AgentRoutesTable.vue','equipment/AgentEquipmentTable.vue','captures/AgentCaptureRulesTable.vue','fields/AgentExtractionFieldsTable.vue']){
+    const table=await source('../src/modules/agent/components/'+path)
+    for(const action of ['Create','Edit','Delete'])assert.ok(table.includes('can'+action+' ?? canManage'))
+  }
 })

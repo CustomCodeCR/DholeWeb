@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { AlertTriangle, Cpu, Database, ExternalLink, Mail, RefreshCw, RotateCcw, Search, ShieldAlert } from 'lucide-vue-next'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapApiResponse } from '@/core/api/apiResponse'
 import { toQueryString } from '@/core/api/queryString'
-import { AI_SCOPES } from '@/core/auth/scopes'
+import { AI_SCOPES, DATA_EXTRACTION_SCOPES } from '@/core/auth/scopes'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { EmailExtractionService } from '@/core/services/emailExtractionService'
 import type { EmailMessageDetailDto } from '@/core/interfaces/emailExtraction'
@@ -66,7 +66,12 @@ const authStore = useAuthStore()
 const toastStore = useToastStore()
 const modalStore = useModalStore()
 const canOperate = computed(() => authStore.hasScope(AI_SCOPES.executions.cancel))
-const active = ref<Source>('extraction')
+const canViewExtraction = computed(() => authStore.hasScope(DATA_EXTRACTION_SCOPES.queue.viewJobs))
+const canViewOverview = computed(() => authStore.hasScope(DATA_EXTRACTION_SCOPES.queue.viewOverview))
+const canRetryExtraction = computed(() => authStore.hasScope(DATA_EXTRACTION_SCOPES.queue.retryJob))
+const canViewAi = computed(() => authStore.hasScope(AI_SCOPES.executions.view))
+const active = ref<Source>(canViewExtraction.value || !canViewAi.value ? 'extraction' : 'ai')
+const canViewCurrent = computed(() => active.value === 'extraction' ? canViewExtraction.value : canViewAi.value)
 const searchInput = ref('')
 const search = ref('')
 const status = ref('')
@@ -152,9 +157,9 @@ async function refresh(silent = false) {
     ? '/api/ai/operations/jobs/search' + query
     : '/api/data-extraction/email/queue/jobs' + query
   const [data, extractionStats, aiStats] = await Promise.allSettled([
-    active.value === 'infrastructure' ? Promise.resolve(null) : get<Page<ExtractionRow> | Page<AiRow>>(jobsPath),
-    get<Overview>('/api/data-extraction/email/queue/overview'),
-    get<AiState>('/api/ai/operations/state?take=1'),
+    active.value === 'infrastructure' || !canViewCurrent.value ? Promise.resolve(null) : get<Page<ExtractionRow> | Page<AiRow>>(jobsPath),
+    canViewOverview.value ? get<Overview>('/api/data-extraction/email/queue/overview') : Promise.resolve(null),
+    canViewAi.value ? get<AiState>('/api/ai/operations/state?take=1') : Promise.resolve(null),
   ])
   if (request !== serial) return
   const failures: string[] = []
@@ -182,6 +187,7 @@ function navigatePage(next: number) {
   void refresh()
 }
 function switchTab(next: Source) {
+  if (next === 'extraction' ? !canViewExtraction.value : !canViewAi.value) return
   active.value = next
   status.value = ''
   stalledOnly.value = false
@@ -234,7 +240,7 @@ function confirmAction(title: string, message: string, action: () => Promise<voi
   })
 }
 async function execute(source: 'extraction' | 'ai', jobId: string, operation: 'retry' | 'cancel') {
-  if (actionKey.value || !canOperate.value) return
+  if (actionKey.value || (source === 'extraction' ? operation !== 'retry' || !canRetryExtraction.value : !canOperate.value)) return
   actionKey.value = jobId
   const base = source === 'extraction'
     ? '/api/data-extraction/email/queue/jobs/'
@@ -251,7 +257,7 @@ async function execute(source: 'extraction' | 'ai', jobId: string, operation: 'r
   }
 }
 function retryExtraction(row: ExtractionRow) {
-  if (!['Failed', 'NeedsReview'].includes(row.status) || row.pricingRequestId || row.pricingImportBatchId) return
+  if (!canRetryExtraction.value || !['Failed', 'NeedsReview'].includes(row.status) || row.pricingRequestId || row.pricingImportBatchId) return
   confirmAction('Reprocesar extracción', 'Se reutilizará el mismo trabajo para evitar importaciones duplicadas a Pricing. ¿Continuar?', () => execute('extraction', row.id, 'retry'))
 }
 function retryAi(row: AiRow) {
@@ -269,6 +275,15 @@ useRealtimeListRefresh({
   debounceMs: 500,
 })
 
+watch([canViewExtraction, canViewOverview, canViewAi], () => {
+  serial++
+  if (!canViewExtraction.value) extractionPage.value = { items: [], total: 0, pageNumber: 1, pageSize }
+  if (!canViewOverview.value) overview.value = null
+  if (!canViewAi.value) { aiPage.value = { items: [], total: 0, pageNumber: 1, pageSize }; aiState.value = null }
+  closeDetails()
+  if (!canViewCurrent.value) active.value = canViewExtraction.value || !canViewAi.value ? 'extraction' : 'ai'
+  void refresh()
+})
 onMounted(() => {
   void refresh()
   timer = window.setInterval(() => {
@@ -322,13 +337,13 @@ onBeforeUnmount(() => {
     </section>
 
     <div class="flex flex-wrap items-center gap-2 border-b border-[var(--dh-border)] pb-3">
-      <DhButton :variant="active === 'extraction' ? 'primary' : 'secondary'" @click="switchTab('extraction')">Extracción / Correos</DhButton>
-      <DhButton :variant="active === 'ai' ? 'primary' : 'secondary'" @click="switchTab('ai')">Cola de IA</DhButton>
-      <DhButton :variant="active === 'infrastructure' ? 'primary' : 'secondary'" @click="switchTab('infrastructure')">Infraestructura</DhButton>
+      <DhButton v-if="canViewExtraction" :variant="active === 'extraction' ? 'primary' : 'secondary'" @click="switchTab('extraction')">Extracción / Correos</DhButton>
+      <DhButton v-if="canViewAi" :variant="active === 'ai' ? 'primary' : 'secondary'" @click="switchTab('ai')">Cola de IA</DhButton>
+      <DhButton v-if="canViewAi" :variant="active === 'infrastructure' ? 'primary' : 'secondary'" @click="switchTab('infrastructure')">Infraestructura</DhButton>
       <span class="ml-auto text-xs text-[var(--dh-text-muted)]">Datos actualizados: {{ formatDate(lastRefresh) }}</span>
     </div>
 
-    <template v-if="active !== 'infrastructure'">
+    <template v-if="active !== 'infrastructure' && canViewCurrent">
       <DhCard padding="sm">
         <div class="flex flex-wrap items-end gap-3">
           <label class="min-w-[220px] flex-1 text-xs font-semibold text-[var(--dh-text-muted)]">Buscar asunto, remitente, correlación o UUID
@@ -363,7 +378,7 @@ onBeforeUnmount(() => {
                 <td class="p-3">{{ job.attemptCount }}</td>
                 <td class="p-3 text-xs">{{ formatDate(job.createdAtUtc) }}<div class="mt-1 text-[var(--dh-text-muted)]">{{ elapsed(job.createdAtUtc) }}</div></td>
                 <td class="max-w-[260px] p-3 text-xs"><div class="truncate text-red-500">{{ job.lastErrorCode || job.errorMessage || 'Sin errores' }}</div><div class="mt-1 text-[var(--dh-text-muted)]">AI: {{ job.aiRequestId ? job.aiRequestId.slice(0, 8) : '—' }}</div></td>
-                <td class="p-3 text-right"><DhButton v-if="canOperate && ['Failed', 'NeedsReview'].includes(job.status) && !job.pricingRequestId && !job.pricingImportBatchId" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryExtraction(job)"><RotateCcw class="h-3.5 w-3.5" /> Reintentar</DhButton><DhButton v-else size="sm" variant="secondary" @click="openExtraction(job)">Detalles</DhButton></td>
+                <td class="p-3 text-right"><DhButton v-if="canRetryExtraction && ['Failed', 'NeedsReview'].includes(job.status) && !job.pricingRequestId && !job.pricingImportBatchId" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryExtraction(job)"><RotateCcw class="h-3.5 w-3.5" /> Reintentar</DhButton><DhButton v-else size="sm" variant="secondary" @click="openExtraction(job)">Detalles</DhButton></td>
               </tr>
             </tbody>
             <tbody v-else>

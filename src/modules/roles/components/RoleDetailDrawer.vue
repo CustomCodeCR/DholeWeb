@@ -27,25 +27,26 @@ const roleScopes = ref<RoleScopeDto[]>([])
 const availableScopes = ref<ScopeSelectDto[]>([])
 
 const canSetActive = computed(() => authStore.hasScope(AUTH_SCOPES.roles.setActive))
+const canViewAssignedScopes = computed(() => authStore.hasScope(AUTH_SCOPES.roles.scopesView))
 const canViewScopes = computed(() => authStore.hasScope(AUTH_SCOPES.scopes.view))
-const canAssignScopes = computed(() => authStore.hasScope(AUTH_SCOPES.roles.scopesAssign) && canViewScopes.value)
-const canRevokeScopes = computed(() => authStore.hasScope(AUTH_SCOPES.roles.scopesRevoke))
+const canAssignScopes = computed(() => authStore.hasScope(AUTH_SCOPES.roles.scopesAssign) && canViewScopes.value && canViewAssignedScopes.value)
+const canRevokeScopes = computed(() => authStore.hasScope(AUTH_SCOPES.roles.scopesRevoke) && canViewAssignedScopes.value)
 const showRoleActions = computed(() => canSetActive.value)
 const showScopeActions = computed(() => canAssignScopes.value || canRevokeScopes.value)
 
 const tabs = computed<DhTabItem[]>(() => [
   { key: 'summary', label: 'Resumen' },
-  { key: 'scopes', label: `${t('roles.assignedScopes')} (${roleScopes.value.length})` },
+  ...(canViewAssignedScopes.value ? [{ key: 'scopes', label: `${t('roles.assignedScopes')} (${roleScopes.value.length})` }] : []),
 ])
 
 async function loadRelated() {
   loading.value = true
   try {
     const [assigned, scopes] = await Promise.all([
-      RolesService.getScopes(localRole.value.id),
+      canViewAssignedScopes.value ? RolesService.getScopes(localRole.value.id) : Promise.resolve([]),
       canAssignScopes.value ? ScopesService.select() : Promise.resolve([]),
     ])
-    roleScopes.value = assigned
+    roleScopes.value = canViewAssignedScopes.value ? assigned : []
     availableScopes.value = scopes
   } catch (error) {
     toastStore.backendError(error, 'No se pudieron cargar los permisos del rol.')

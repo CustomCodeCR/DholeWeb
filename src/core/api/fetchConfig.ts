@@ -321,6 +321,17 @@ function buildRequestConfig(options: RequestOptions, token: string | null): Requ
   }
 }
 
+async function assertDynamicsAdminScope(endpoint: string, method: RequestOptions['method']): Promise<void> {
+  if (!endpoint.startsWith('/api/dynamics-admin/')) return
+  const { dynamicsAdminEndpointScope } = await import('@/modules/dynamics/utils/dynamicsAdminScopes')
+  const scope = dynamicsAdminEndpointScope(endpoint, method)
+  if (!scope) return
+  const { useAuthStore } = await import('@/core/stores/authStore')
+  if (!useAuthStore().hasScope(scope)) {
+    throw new ApiError('No tenés el permiso específico de esta acción de Dynamics.', endpoint, method, 403, 'DYNAMICS_SCOPE_REQUIRED')
+  }
+}
+
 export async function fetchClient<T>(
   endpoint: string,
   options: RequestOptions,
@@ -328,6 +339,31 @@ export async function fetchClient<T>(
 ): Promise<T> {
   const startedWithTransientToken = hasTransientAccessToken()
   try {
+    await assertDynamicsAdminScope(endpoint, options.method)
+    if (String(options.method).toUpperCase() === 'POST' && /^\/api\/reports\/tabular\/generate\/?$/i.test(endpoint.split('?', 1)[0] ?? endpoint)) {
+      const { REPORTS_SCOPES } = await import('@/core/auth/scopes')
+      const { useAuthStore } = await import('@/core/stores/authStore')
+      const auth = useAuthStore()
+      if (!auth.hasScope(REPORTS_SCOPES.tabular.generate) && !auth.hasRole('SuperAdmin')) {
+        throw new ApiError('No tiene permiso para generar este reporte.', endpoint, options.method, 403, 'TABULAR_REPORT_SCOPE_REQUIRED')
+      }
+    }
+    if (/^\/api\/reports\/content-analytics\//i.test(endpoint)) {
+      const { assertContentAnalyticsScope } = await import('@/core/auth/contentAnalyticsScope')
+      await assertContentAnalyticsScope(String(options.method), endpoint)
+    }
+    if (/^\/api\/ai\//i.test(endpoint)) {
+      const { assertGranularAiScope } = await import('@/core/auth/granularAiScope')
+      await assertGranularAiScope(String(options.method), endpoint)
+    }
+    if (/^\/api\/data-extraction\//i.test(endpoint)) {
+      const { assertGranularDataExtractionScope } = await import('@/core/auth/granularDataExtractionScope')
+      await assertGranularDataExtractionScope(String(options.method), endpoint)
+    }
+    if (/^\/api\/pricing\/(?:rates\/[0-9a-f-]{36}\/(?:status|expired-update-approval)|lcl\/(?:rate-sources|own-consolidations|coloader-rates(?:\/[0-9a-f-]{36}\/approve)?)|expired-rate-updates\/(?:pending|[0-9a-f-]{36}\/decision))\/?(?:\?|$)/i.test(endpoint) || /^\/api\/pricing\/(?:seller-rates\/dashboard|rate-requests\/dashboard|lcl\/(?:route-rules|calculate-cargo)|config\/(?:catalogs\/[^/?]+|health)|seller-visibility\/rate-options)\/?(?:\?|$)/i.test(endpoint) || /^\/api\/pricing\/operations-quotes(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/(costs|logistics-news|carrier-free-day-rules|rate-term-blocks|commercial-terms|ftl-tariffs)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/(competitor-analyses|competitor-tariffs)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/import-rates(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/(own-lcl-consolidations|own-lcl-route-matrix|own-lcl-automation)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/(rate-term-items|lcl-rate-sources|panama-continuation|cabys)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/rates\/[0-9a-f-]{36}\/(comments|update-eligibility)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/rates\/[0-9a-f-]{36}\/(idtra|expired-update-approval)(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/operations-reviews(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/rates\/(?:[0-9a-f-]{36}\/)?dynamics-sync(?:\/|\?|$)/i.test(endpoint) || /^\/api\/pricing\/rates(?:\/(?:realtime-access|crm-account\/[0-9a-f-]{36}(?:\/(?:dashboard|sync-client))?|crm-lead\/[0-9a-f-]{36}(?:\/dashboard)?|crm-legacy-(?:lead-reconcile|catalog|candidates|reconcile)|[0-9a-f-]{36}(?:\/(?:documents|margin\/approve))?))?\/?(?:\?|$)/i.test(endpoint)) {
+      const { assertGranularPricingRequestScope } = await import('@/core/auth/granularPricingRequestScope')
+      await assertGranularPricingRequestScope(String(options.method), endpoint)
+    }
     let token = await getUsableAccessToken(endpoint)
     const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)
     let config = buildRequestConfig(options, token)
@@ -383,6 +419,7 @@ export async function downloadFile(endpoint: string, _fileName: string): Promise
 }
 
 export async function fetchProtectedBlob(endpoint: string): Promise<Blob> {
+  await assertDynamicsAdminScope(endpoint, 'GET')
   const startedWithTransientToken = hasTransientAccessToken()
   let token = await getUsableAccessToken(endpoint)
   const requestSession = localStorage.getItem(STORAGE_KEYS.sessionId)

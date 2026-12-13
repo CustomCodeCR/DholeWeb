@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Eye } from 'lucide-vue-next'
 import { DhButton, DhInput, DhTextarea } from '@/shared/components/atoms'
 import type { AgentPromptPreviewDto } from '@/core/interfaces/agent'
 import { AgentService } from '@/core/services/agentService'
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { useToastStore } from '@/core/stores/toastStore'
 
 const props = defineProps<{
@@ -11,27 +12,35 @@ const props = defineProps<{
 }>()
 
 const toastStore = useToastStore()
+const permissions = useAgentPermissions()
 const cargoReadyDate = ref('')
 const executionId = ref('')
 const loading = ref(false)
 const preview = ref<AgentPromptPreviewDto | null>(null)
 
+let previewEpoch = 0
+watch(() => [props.profileId, permissions.canPromptPreviewExtractionProfiles.value], () => {
+  previewEpoch++; preview.value = null; loading.value = false
+}, { flush: 'sync' })
 const hasPreview = computed(() => Boolean(preview.value?.prompt))
 
 async function loadPreview() {
-  if (loading.value) return
+  if (loading.value || !permissions.canPromptPreviewExtractionProfiles.value) return
+  const epoch = ++previewEpoch
 
   try {
     loading.value = true
-    preview.value = await AgentService.prompts.preview(props.profileId, {
+    const result = await AgentService.prompts.preview(props.profileId, {
       cargoReadyDate: cargoReadyDate.value || null,
       executionId: executionId.value.trim() || null,
     })
+    if (epoch === previewEpoch && permissions.canPromptPreviewExtractionProfiles.value) preview.value = result
   } catch (error) {
+    if (epoch !== previewEpoch) return
     preview.value = null
     toastStore.backendError(error, 'No se pudo generar la vista previa del prompt.')
   } finally {
-    loading.value = false
+    if (epoch === previewEpoch) loading.value = false
   }
 }
 </script>
@@ -55,6 +64,7 @@ async function loadPreview() {
 
     <div class="flex justify-end">
       <DhButton
+        v-if="permissions.canPromptPreviewExtractionProfiles.value"
         label="Vista previa"
         :icon="Eye"
         :loading="loading"

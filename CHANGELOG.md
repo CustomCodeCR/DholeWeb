@@ -1,3 +1,308 @@
+## [7.0.22] - 2026-12-13
+
+- Synchronize coordinated CRM 2.3.3 integration-test isolation candidate. No Web runtime change; CI and staging pending.
+
+## [7.0.21] - 2026-12-13
+
+- Update SRM attachment regression to verify centralized granular scopes and their exact permission values without changing runtime authorization. Coordinate retirement of legacy System phase gates; CI and staging remain pending.
+
+## [7.0.20] - 2026-12-13
+
+- Reconcile Web master history with granular scopes and current DH component/business workflows. Preserve exact hosted production build, artifact checksum/retry, host lease, production bundle checks and SLO; remove branch deletion from deployment.
+- Restore SRM attachment metadata rendering with current granular permissions and production regression tests; restore bundled compact logo mask and public origin CI tests.
+- Retain current Incoterm and saved quotation rules in place of temporary historical workarounds; archive divergent historical release records and superseded regression snapshots. Coordinated CI, authenticated staging and formal release validation pending.
+
+## [7.0.19] - 2026-12-13
+
+- Synchronize Pricing 4.0.1 production reconciliation, dedicated Reports credential and exact-image deployment safeguards. CI and authenticated staging remain pending.
+
+## [7.0.18] - 2026-12-13
+
+- Synchronize coordinated Operations 1.4.1 production exact-image reconciliation candidate; no staging or production promotion.
+
+## [7.0.17] - 2026-12-13
+
+- Synchronize coordinated System production safeguard reconciliation candidate; no staging or production promotion.
+
+## [7.0.16] - 2026-12-13
+
+- Correct release heading format and synchronize candidate versions for mandatory semantic-version validation.
+
+## [7.0.15] - 2026-12-13
+
+- Synchronize CRM 2.3.1 reconciliation candidate and ecosystem 7.0.15; CI and staging pending.
+
+## [7.0.14] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.14, Auth 3.50.1 and GalagoWeb 1.1.3 reconciliations. Metadata only; CI and staging remain pending.
+
+## [7.0.13] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.13 and Config, Notifications, Gateway and Galago production reconciliations. Metadata only; CI and coordinated staging remain pending.
+
+## [7.0.12] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.12, Content 4.0.1 and Integrations 1.0.2 master reconciliation. Metadata only; CI, scope reconciliation and staging remain pending.
+
+## [7.0.11] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.11 and AI/DataExtraction 5.0.1 master reconciliation. Metadata only; CI, scope reconciliation and staging remain pending.
+
+## [7.0.10] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.10 and Reports/Dynamics 5.0.2 master reconciliation. Metadata only; CI, scope reconciliation and staging remain pending.
+
+## [7.0.9] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.9, AuditLogs 2.1.1 and Storage 3.0.1 production reconciliation. Metadata only; coordinated CI, scope reconciliation and staging remain pending.
+
+## [7.0.8] - 2026-12-13 (reconciliation candidate)
+
+- Synchronize ecosystem 7.0.8 and Agent 2.4.1 production safeguard reconciliation. Metadata only; coordinated CI, scope reconciliation and staging remain pending.
+
+## [7.0.7] - 2026-12-13 (candidate CI correction)
+
+- Require profile observer synchronization in the realtime credential refresh regression alongside catalog and signature observers, preserving all authorization checks. Coordinate ecosystem version with Dynamics security patch. Full CI/staging pending.
+
+## [7.0.6] - 2026-12-13 (candidate CI correction)
+
+- Preserve exact 39 Dynamics metadata and operations route assertions while allowing later independent authorization rules in the shared table. Check uniqueness of every registered rule, including DELETE. No grants or runtime policies changed. CI/staging pending.
+
+## [7.0.5] - 2026-12-13 (candidate CI correction)
+
+- Synchronize package lock version; require the destination-profile resolution permission in Operations stage mutation regression assertions, retaining server capability checks. No permission or application behavior weakened. CI and staging pending.
+
+## [7.0.4] - 2026-12-13 (candidate CI correction)
+
+- Update SRM Hacienda regression assertions to require permission-aware watcher, automatic lookup gate and stale or revoked-permission response rejection. No application behavior or grants changed. CI and staging pending.
+
+## [7.0.3] - 2026-12-13 (candidate CI correction)
+
+- Preserve supplier option hydration in the compiled cost multi-port drawer and verify the exact independent SRM delete capability in the navigation regression. CI/staging pending.
+
+## [7.0.2] - 2026-12-13 (candidate CI correction)
+
+- Align Web with global ecosystem version, synchronize Agent sidebar authorization with route policies, and extend regression tests to reflect exact permissions and session identity. Preserve scope checks and business flows; CI/staging pending.
+
+## [6.4.2] - 2026-12-13 (candidate reconciliation)
+
+- Reconcile develop Operations workspace changes with granular directory and audit actor authorization. Preserve DH components and existing permission boundaries. CI/staging pending.
+
+## [6.4.1] - 2026-12-13 (candidate batch 96)
+
+- Synchronize Web/System version for endpoint inventory audit evidence; no frontend behavior, scope, DH component or API contract changes. Integration remains blocked pending reconciliation.
+
+## [6.4.0] - 2026-12-13 (candidate batch 94)
+
+- Guard authenticated tabular report generation in shared fetch client; retain existing analytics mappings and DH components. CI pending.
+
+## [6.3.0] - 2026-12-13 (candidate batch 93)
+
+- Guard nine AI catalog reads and five content analytics reports through shared HTTP authorization. Existing DH components unchanged; explicit report grants required. CI/staging pending.
+
+## [6.2.0] - 2026-12-13 (candidate batch 92)
+
+- Enforce 17 independent AI execution, queue, maintenance and logistics permissions through the shared HTTP guard. No DH component or REST payload changes; existing UI navigation retained. Full CI/staging pending.
+
+## [6.1.0] - 2026-12-13 (candidate batch 91)
+
+- Separate three DataExtraction realtime recovery REST capabilities using the existing HTTP guard. Preserve DH components and existing subscription/recovery contracts. CI and staging pending.
+
+## [6.0.0] - 2026-12-13 (breaking candidate batch 90)
+
+- Guard fourteen DataExtraction email and document operations in the shared REST client. No shared DH components changed. Explicit grants, complete UI action coverage, CI and staging pending.
+
+## [5.12.0] - 2026-12-13 (candidate batch 89)
+
+- Guard eight status, LCL and expired approval REST endpoints independently. No changes to shared DH components. CI and staging pending.
+
+## [5.11.0] - 2026-12-13 (candidate batch 88)
+
+- Add seven independent commercial dashboard and read/calculation REST guards without changing shared DH components. CI and staging pending.
+
+## [5.10.0] - 2026-12-13 (candidate batch 87)
+
+- Guard three operational quotation REST read endpoints independently without changing shared DH components. CI and staging pending.
+
+## [5.9.0] - 2026-12-13 (candidate batch 86)
+
+- Guard 15 competitor tariff and analysis routes through the existing REST client, with prebuild checks. No DH components changed. CI and coordinated staging pending.
+
+## [5.8.0] - 2026-12-13 (candidate batch 85)
+
+- Guard 16 core Pricing quotation, CRM and realtime access routes through the existing REST client; add prebuild regression checks. No DH components changed. CI and coordinated staging pending.
+
+## [5.7.0] - 2026-12-13 (candidate batch 84)
+
+- Add 17 Pricing–Dynamics endpoint scopes and guard the existing REST client, with prebuild regression coverage. No DH components changed. CI and coordinated staging pending.
+
+## [5.6.0] - 2026-12-13 (candidate batch 83)
+
+- Guard eight additional Pricing actions in the existing REST client and add prebuild regression tests. No DH UI components changed. CI and coordinated staging pending.
+
+## [5.5.0] - 2026-12-13 (candidate batch 82)
+
+- Add 13 specialized Pricing route guards and prebuild regression tests. Existing DH components retained; individual UI action and realtime validation pending.
+
+## [5.4.0] - 2026-12-13 (candidate batch 81)
+
+- Add 20 LCL consolidation, schedule, automation and matrix endpoint guards and prebuild regression tests. Existing DH components retained; visual, cross-service and realtime verification pending.
+
+## [5.3.0] - 2026-12-13 (candidate batch 80)
+
+- Register 17 imported-rate endpoint scopes and shared direct client guards with prebuild regression tests. Existing DH components retained; UI controls and realtime validation pending.
+
+## [5.2.0] - 2026-12-13 (candidate batch 79)
+
+- Register 28 exact Pricing catalog and tariff route guards, extend shared direct client validation and add prebuild regression tests. No new DH components; visual and realtime end-to-end checks pending.
+
+## [5.1.0] - 2026-12-13 (candidate batch 78)
+
+- Register ten Pricing endpoint scopes in shared client guards (including direct cost/news requests and existing binary client) and prebuild regression test. Existing DH components retained; visual action restrictions and end-to-end staging pending.
+
+## [5.0.0] - 2026-12-13 (candidate batch 77)
+
+- Synchronize the shared DholeWeb/System ecosystem candidate with the breaking Dynamics machine-authorization contract. No UI or dependency changes in this batch; coordinated staging pending.
+
+## [4.1.0] - 2026-12-13 (candidate batch 76)
+
+- Guard eight Dynamics write administration routes in the shared API client and add a prebuild regression test. Existing views and components retained; per-action visual permissions and staging still require validation.
+
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 72)
+
+- Gate four rate comparison endpoints, the comparison detail route and existing action buttons with independent scopes. Preserve FCL import conversion prerequisite. CI and staging pending.
+
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 71)
+
+- Register nine market pricing scopes, gate shared requests and separate coverage and recalculation controls. Reuse existing DH controls; CI and staging pending.
+
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 70)
+
+- Use independent general Storage upload and download scopes in the shared client; register the separate marketing upload capability. Protected Operations document access unchanged. CI, staging and candidate version reconciliation pending.
+
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 69)
+
+- Extend the existing centralized Dynamics API scope guard with fifteen saved-query, integration-key, CRUD-key and migration routes. Preserve shared DH UI and runtime API-key/M2M execution. UI button-level and legacy tab permission reconciliation, CI and staging pending.
+
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 68)
+
+- Register twelve commercial Pricing scopes in the existing shared endpoint guard; apply the same guard to blob exports. Keep existing role/visibility checks, DH components and report contracts. CI/staging and component version reconciliation pending.
+
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 67)
+
+- Register protected document scopes and independently gate Operations uploads and downloads in the shared StorageService, retaining delegated resource authorization and upload request identity. CI and staging pending; no new UI components.
+
+## [4.0.0] - 2026-12-13 (candidate batch 66)
+
+- Register and gate 19 Operations transit, itinerary, consolidation and workflow scopes in the existing service clients. Preserve DH components; individual controls and end-to-end realtime validation pending.
+
+## [4.0.0] - 2026-12-13 (candidate batch 65)
+
+- Register and gate 19 CRM followup, reminder and outbox endpoint scopes in crmApi; preserve DH components and existing realtime contracts. Individual action visibility and direct callers require separate validation.
+
+## [4.0.0] - 2026-12-13 (candidate batch 64)
+
+- Register 39 Dynamics metadata, template, references, actions and job scopes. Check mapped admin REST requests and protected downloads; preserve existing DH components. Detailed visual controls and realtime validation pending.
+
+## [4.0.0] - 2026-12-13 (candidate batch 63)
+
+- Register 30 request/lease/seller scopes and check matching REST calls through callEndpoint; retain existing DH components and idempotency. Direct fetchClient callers, individual UI controls, typecheck and staging remain pending. Global candidate remains unpublished.
+
+## [4.0.0] - 2026-12-13 (candidate batch 62)
+
+- Add 22 exact REST client permission mappings and guard direct road preview download. Existing UI components retained; complete per-action button and cross-module client checks pending.
+
+## [4.0.0] - 2026-12-13 (candidate batch 61)
+
+- Add exact CRM REST client checks for 32 lead, activity, calendar and report actions. Existing UI components and record rules preserved; action-level UI and shared realtime tests remain pending.
+
+## [4.0.0] - 2026-12-13 (candidate batch 57)
+
+- Guard 28 CRM REST routes and separate opportunity stage, negotiation and contact-role controls; full UI and cross-module consumer validation pending.
+
+## [4.0.0] - 2026-12-13 (candidate batch 56)
+
+- Guard 20 Operations REST actions and separate origin planning/progress and opening context UI capabilities. Reuse existing DH components; full UI parity pending.
+
+## [4.0.0] - 2026-12-13 (candidate batch 55)
+
+- Register 14 granular Pricing rate permissions in Web; split duplicate/apply tariff and margin rejection UI actions. Other consumers pending audit.
+
+## [4.0.0] - 2026-12-12 (candidate batch 54)
+
+- Add Dynamics granular endpoint checks, connection UI actions, console reads and client/grant/record/automation request guards. Legacy metadata prerequisites remain until subsequent batches.
+
+## [4.0.0] - 2026-12-12 (candidate batch 53)
+
+- Add granular Agent runtime, circuit, standby and recovery UI action guards; retain required secondary legacy permissions and existing DH components.
+
+## [4.0.0] - 2026-12-12 (candidate batch 52)
+
+- Segregate browser profile, schedule and execution actions in Agent UI, detail routes and realtime subscriptions. Preserve legacy circuit and generation authorization pending batch 53; clear cached lists on access changes.
+
+## [4.0.0] - 2026-12-12 (partial candidate; not deployable)
+
+- Batch 51 follow-up: independent capture testing and prompt preview, guarded profile actions and regression checks; same unpublished coordinated version.
+
+- Batch 51: granular extraction profile navigation, CRUD and scoped configuration loading; invalidate stale profile data on permission changes.
+
+- Batch 50 follow-up: separate legacy profile navigation from granular provider list visibility, clear revoked catalog state and dialogs.
+
+- Batch 50: separate Agent provider, definition and credential actions, retain legacy extraction profile permissions, gate list requests and existing DH forms. Unpublished 4.0.0 candidate.
+
+- Batch 49: independent Analytics workspace read/save and Studio catalog/query gates, preserved dashboard CRUD and source permissions, clear stale state on permission changes. Same unpublished coordinated 4.0.0 release.
+
+- Batch 48: segregate Integrations console reads, draft create/edit, OAuth issue/enable and carrier credentials/probe actions. Reuse existing DH components; clear revoked permission state and preserve realtime refresh. Same unpublished coordinated 4.0.0 candidate.
+
+- Register independent account security scopes and guard ordinary own-password changes while retaining the mandatory password recovery flow and session exit. No changes to login, refresh or visual components.
+
+- Separate owner profile read, preferences edit, image read, upload and delete permissions in the existing profile client. Stop unauthorized requests and retries; reconcile scope changes without new visual components.
+
+- Gate personal Auth profile invalidations with the independent realtime-access permission and owner REST check; detach on revocation or impersonation, resubscribe when restored, and leave targeted security events independent.
+
+- Separate database maintenance catalog, truncate and environment reseed UI authorization while retaining system role checks, confirmation safeguards and existing DH components.
+
+- Apply granular Auth directory and audit actor permissions to Operations API consumers and team controls; retain existing DH components and audit timeline fallback.
+
+- Guard version-update preference reads and edits with five independent Auth permissions, preserving the existing SuperUsuario boundary and DH UI components.
+
+- Gate Operations configuration-dependent destination actions, direct itinerary preparation and origin transition rules with independent Config scopes. Preserve the existing itinerary read path for Transit/Documentation and server-side case and geographic controls.
+
+- Scope Pricing supplier discovery and coverage and Operations road supplier lookup independently; keep existing payee untouched when discovery is denied, discard stale lookup responses and reconcile allowed realtime invalidations.
+
+- Switch SRM directory navigation, supplier CRUD and contract/evaluation clients to canonical action scopes. Retain the bank editor's read+replace safety requirement; clear bank snapshots, discard stale permission/identity responses and reconcile directory events without overwriting open forms.
+
+- Gate supplier followup and route actions individually in existing DH panels. Reconcile realtime hints through authorized REST, discard stale reads on permission/identity changes and preserve dirty route forms.
+
+- Gate specialized SRM supplier type, legacy partner discovery/import and Hacienda requests independently; reuse existing controls and discard lookup results after scope loss.
+
+- Gate shared Config selectors and invalidation subscriptions independently; clear cached lookups on permission changes and reject stale select results after identity or authorization changes. No new DH components.
+
+- Enforce independent Notifications Hub connection and invocation grants in existing clients; retain REST reconciliation when realtime transport is not allowed.
+
+- Gate personal inbox listing, unread count and read actions independently in the existing DH topbar; discard stale responses on identity or permission changes.
+
+- Segregate notification list, detail, create, cancel and independent history actions in existing DH views. Fetch detail from its own endpoint and discard stale responses when permissions change.
+
+- Require the independent Gateway Operations realtime ticket permission before opening or reconnecting the existing dashboard/case socket. Preserve owner resource authorization and REST recovery.
+
+- Apply individual Gateway third-party API administration scopes to navigation, catalog requests and existing DH controls. Preserve external API-key test contract and webhook legacy navigation pending separate audit.
+
+- Apply distinct Gateway monitor and self-subscription scopes in existing DH views, invalidate revoked snapshots, and stop REST fallback on authorization denial.
+
+- Apply separate session list/active filters and revoke permissions, monitoring read checks, impersonation start and administrative profile permissions. Preserve owner exit and dual profile policies; clear stale session data when permissions change.
+
+- Apply granular user and role administrative scopes, separate related-data tabs and role/scope selectors; retain existing profile dual-policy and session/impersonation contracts.
+
+- Separate Storage list, summary, provider filter and deletion permissions in the existing DH view; preserve legacy download and upload consumers pending coordinated service-identity review.
+
+- Use granular Config catalog permissions for list, detail, group item queries and mutations in the existing DH catalog UI. Keep shared lookup and realtime contracts unchanged pending migration.
+
+- Separate audit list, summary, detail and Pricing history UI checks; clear revoked snapshots without changing navigation telemetry or visual components.
+- Segregate corporate signature list/detail/CRUD and realtime permissions; load details through owner REST, reconcile subscriptions on permission changes and retain DH controls and browser PNG rendering.
+- Add dedicated report-template list/detail/PDF and mutation/generation permissions in the existing designer and list; separate API-only by-code contracts.
+- Breaking authorization candidate: separate notification template list/detail/create/edit/activation/delete actions and DataExtraction overview/jobs/retry access. Retain existing DH components and REST routes; coordinate Auth, Notifications, DataExtraction, Courier and realtime before staging.
+
 ## [3.50.1] - 2026-12-12 (staging candidate)
 
 - Simplify the Operations team workspace: one organizational selection, visible leadership, deduplicated members with role, availability and capacity, full coverage and grouped role permissions, and consolidated paginated audit history with responsibility context.

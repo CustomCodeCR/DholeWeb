@@ -1,4 +1,6 @@
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
+import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
+import { assertOperationsScope } from './operationsApi'
 
 export type ScheduleRow = {
   id: string; name: string; modality: string; origin: string | null; destination: string | null
@@ -23,22 +25,22 @@ export type RoadManifestPreparation = {
 }
 export const consolidationItineraryApi = {
   downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string, format: 'docx' | 'pdf' = 'docx') =>
-    fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format })),
-  roadManifestPreparation: (id: string) => fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' }),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format }))),
+  roadManifestPreparation: (id: string) => (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' })),
   list: (page: number, pageSize: number, search: string, modality?: string) =>
-    fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' }),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesView, root), fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' })),
   cases: (id: string, page: number, pageSize: number, countryCode: string) =>
-    fetchClient<LinkedCasesPage>(root + '/' + encodeURIComponent(id) + '/cases?' + new URLSearchParams({
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesViewCases, root + '/' + encodeURIComponent(id) + '/cases'), fetchClient<LinkedCasesPage>(root + '/' + encodeURIComponent(id) + '/cases?' + new URLSearchParams({
       page: String(page), pageSize: String(pageSize), countryCode,
-    }), { method: 'GET' }),
-  create: (body: SaveSchedule) => fetchClient<{ id: string; version: number }>(root, { method: 'POST', body }),
+    }), { method: 'GET' })),
+  create: (body: SaveSchedule) => (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesCreate, root), fetchClient<{ id: string; version: number }>(root, { method: 'POST', body })),
   update: (id: string, body: SaveSchedule) =>
-    fetchClient<{ id: string; version: number }>(root + '/' + encodeURIComponent(id), { method: 'PUT', body }),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id)), fetchClient<{ id: string; version: number }>(root + '/' + encodeURIComponent(id), { method: 'PUT', body })),
   updatePricingDates: (id: string, body: { expectedVersion: number; cutoff: string | null; etd: string | null }) =>
     fetchClient<{ id: string; version: number; cutoff: string | null; etd: string | null }>(
       pricing + '/' + encodeURIComponent(id), { method: 'PATCH', body }),
   link: (id: string, idtra: string) =>
-    fetchClient<{ caseId: string }>(root + '/' + encodeURIComponent(id) + '/cases', { method: 'POST', body: { idtra } }),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesLinkCase, root + '/' + encodeURIComponent(id) + '/cases'), fetchClient<{ caseId: string }>(root + '/' + encodeURIComponent(id) + '/cases', { method: 'POST', body: { idtra } })),
 }
 
 /** Same paginated catalog as Operations → Itinerarios, never a second consolidation directory. */

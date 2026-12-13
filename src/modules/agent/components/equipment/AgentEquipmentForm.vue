@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentPermissions } from '@/modules/agent/composables/useAgentPermissions'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhCheckbox, DhInput } from '@/shared/components/atoms'
@@ -22,6 +23,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toastStore = useToastStore()
 const saving = ref(false)
+const permissions = useAgentPermissions()
 
 const state = reactive({
   code: '',
@@ -46,7 +48,7 @@ function reset() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !(props.equipment ? permissions.canEditEquipment.value : permissions.canCreateEquipment.value)) return
 
   if (!state.code.trim()) {
     toastStore.warning(t('agent.review.equipment'), t('agent.validation.required', { field: 'Code' }))
@@ -140,7 +142,7 @@ watch(() => props.equipment?.id, reset, { immediate: true })
         @click.prevent="emit('cancel')"
       />
       <DhButton
-        type="submit"
+        v-if="equipment ? permissions.canEditEquipment.value : permissions.canCreateEquipment.value" type="submit"
         :label="equipment ? 'Guardar cambios' : 'Agregar equipo'"
         :loading="saving"
       />

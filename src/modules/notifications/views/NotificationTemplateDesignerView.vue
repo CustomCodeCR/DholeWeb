@@ -23,7 +23,7 @@ const auth = useAuthStore()
 
 const templateId = computed(() => (typeof route.params.id === 'string' ? route.params.id.trim() : ''))
 const isNew = computed(() => route.name === 'notifications-template-create' || !templateId.value)
-const canManage = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.manage))
+const canManage = computed(() => isNew.value ? auth.hasScope(NOTIFICATIONS_SCOPES.templates.create) : auth.hasScope(NOTIFICATIONS_SCOPES.templates.viewDetail) && auth.hasScope(NOTIFICATIONS_SCOPES.templates.edit))
 
 const loading = ref(false)
 const saving = ref(false)
@@ -50,11 +50,12 @@ const channelOptions = computed(() =>
 )
 
 async function load() {
-  if (isNew.value) return
+  if (isNew.value || !auth.hasScope(NOTIFICATIONS_SCOPES.templates.viewDetail)) return
 
   loading.value = true
   try {
     const template = await NotificationsService.getTemplate(templateId.value)
+    if (!auth.hasScope(NOTIFICATIONS_SCOPES.templates.viewDetail)) return
     form.value = {
       code: template.code,
       name: template.name,

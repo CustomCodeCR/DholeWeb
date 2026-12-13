@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertTriangle, Database, RefreshCw, Search, ShieldCheck } from 'lucide-vue-next'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { ApiError } from '@/core/api/apiErrorHandler'
+import { dynamicsAdminEndpointScope } from '@/modules/dynamics/utils/dynamicsAdminScopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { formatDynamicsReadCell } from '../utils/dynamicsReadFormatting'
 
@@ -77,6 +78,7 @@ const props = defineProps<{ section: Section; connections: Connection[] }>()
 const emit = defineEmits<{ navigate: [section: Section] }>()
 const auth = useAuthStore()
 const canSecurity = computed(() => auth.hasScope('dynamics.security.admin'))
+const has = (action: string) => auth.hasScope('dhole.dynamics.' + action)
 const code = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -167,7 +169,7 @@ const writableFields = computed(() => activeTable.value?.columns.filter(f => fie
 const matchedTables = computed(() => tables.value.filter(t => (
   t.logicalName + ' ' + label(t.labels)
 ).toLowerCase().includes(tableSearch.value.trim().toLowerCase())).slice(0, 200))
-const canWrite = computed(() => canSecurity.value && diagnostics.value !== null && diagnostics.value.productionWritesApproved)
+const canWrite = computed(() => has(crudMode.value === 'create' ? 'records.create' : crudMode.value === 'update' ? 'records.edit' : 'records.delete') && diagnostics.value !== null && diagnostics.value.productionWritesApproved)
 const canDelete = computed(() => canWrite.value && diagnostics.value?.productionDeletesApproved === true)
 const visibleQueryFields = computed(() => approvedFields.value.filter(f =>
   (label(f.labels) + ' ' + f.logicalName).toLowerCase().includes(queryFieldSearch.value.trim().toLowerCase())))
@@ -389,6 +391,8 @@ function connectionPath(part: string) {
 async function api<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   body?: unknown, headers?: Record<string, string>): Promise<T> {
   if (!path || path.includes('..')) throw new Error('Ruta administrativa inválida.')
+  const scope = dynamicsAdminEndpointScope(path, method)
+  if (scope && !auth.hasScope(scope)) throw new Error('No tenés el permiso específico de esta acción.')
   return fetchClient<T>(prefixed(path), {
     method, ...(body === undefined ? {} : { body }), ...(headers ? { headers } : {}),
   })
@@ -482,7 +486,7 @@ async function reload() {
     }),
     api<Record<string, unknown>>(p + '/diff').catch(() => null),
     api<{ enabled: boolean; intervalMinutes: number }>(p + '/schedule'),
-    api<Diagnostics>('console/diagnostics'),
+    has('console.view-diagnostics') ? api<Diagnostics>('console/diagnostics') : Promise.resolve(null),
   ])
   policies.value = policy
   snapshot.value = snap
@@ -925,8 +929,8 @@ async function saveDeletePolicy() {
 }
 async function loadGrants() {
   const [c, g] = await Promise.all([
-    api<ApiClient[]>('clients'),
-    api<ApiGrant[]>('grants'),
+    has('clients.view') ? api<ApiClient[]>('clients') : Promise.resolve([] as ApiClient[]),
+    has('grants.view') ? api<ApiGrant[]>('grants') : Promise.resolve([] as ApiGrant[]),
   ])
   clients.value = c; grants.value = g
   if (!clients.value.some(c => c.id === grantClient.value))
@@ -968,7 +972,7 @@ function editClient(client: ApiClient) {
 }
 async function saveGrant() {
   await run(async () => {
-    if (!canSecurity.value || !validGuid(grantClient.value) || !entity.value)
+    if (!has('grants.upsert') || !validGuid(grantClient.value) || !entity.value)
       throw new Error('Seleccioná una aplicación M2M y una entidad aprobada.')
     if (grantFields.value.length < 1 || grantFields.value.some(f => !grantAllowedFields.value.includes(f)))
       throw new Error('Seleccioná únicamente campos permitidos para la operación.')
@@ -1343,7 +1347,7 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
             <button v-if="queryStep < 4" type="button" class="dynamics-primary-button"
               :disabled="busy || (queryStep === 1 && !enabledTables.length)"
               @click="nextQueryStep">Siguiente</button>
-            <button v-else type="button" class="dynamics-primary-button" :disabled="busy || !queryPreview.valid"
+            <button v-else type="button" class="dynamics-primary-button" :disabled="busy || !queryPreview.valid || !has('records.search')"
               @click="searchRecords()"><Search :size="15" /> Ejecutar consulta</button>
           </div>
         </div>
@@ -1411,7 +1415,7 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
                 <p>Comprobaremos la versión ETag antes de actualizar o borrar.</p>
               </div>
             </div>
-            <button type="button" class="dynamics-primary-button" :disabled="busy || !validGuid(recordId)"
+            <button type="button" class="dynamics-primary-button" :disabled="busy || !validGuid(recordId) || !has('records.view-detail')"
               @click="loadRecord">Buscar y cargar registro</button>
             <p v-if="etag && recordId === loadedRecordId" class="dynamics-feedback dynamics-feedback-success">Registro encontrado. ETag cargado; podés continuar.</p>
           </template>
@@ -1760,7 +1764,7 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
             <label class="dynamics-field"><span>Nombre de la aplicación</span><input v-model.trim="clientForm.displayName" placeholder="Integración de cotizaciones" maxlength="120"></label>
             <label class="dynamics-check"><input v-model="clientForm.enabled" type="checkbox"> Cliente habilitado</label>
           </div>
-          <div class="dynamics-tools"><button class="dynamics-primary-button" type="button" :disabled="busy || !clientForm.clientId" @click="registerClient">Guardar cliente M2M</button>
+          <div class="dynamics-tools"><button class="dynamics-primary-button" type="button" :disabled="busy || !clientForm.clientId || !has('clients.register')" @click="registerClient">Guardar cliente M2M</button>
             <button class="dynamics-outline-button" type="button" @click="clientForm={ issuer:'', clientId:'', displayName:'', enabled:false }">Limpiar</button></div>
           <p class="dynamics-subtitle">El issuer debe coincidir exactamente con el proveedor OAuth configurado en el conector. Las credenciales se administran en Microsoft Entra, no en el navegador.</p>
         </div>
@@ -1789,7 +1793,7 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
           <div class="dynamics-check-grid"><label v-for="f in grantAllowedFields" :key="f" class="dynamics-check">
             <input v-model="grantFields" type="checkbox" :value="f">{{ f }}</label></div>
           <div class="dynamics-tools"><label class="dynamics-check"><input v-model="grantEnabled" type="checkbox"> Grant activo</label>
-            <button class="dynamics-primary-button" type="button" :disabled="busy || !grantClient || !grantFields.length" @click="saveGrant">Guardar grant</button></div>
+            <button class="dynamics-primary-button" type="button" :disabled="busy || !grantClient || !grantFields.length || !has('grants.upsert')" @click="saveGrant">Guardar grant</button></div>
           <p class="dynamics-subtitle">Los grants M2M también requieren scopes OAuth válidos y no conceden permisos administrativos de DholeAuth.</p>
         </div>
         <div class="dynamics-data-card"><strong>Grants existentes</strong>

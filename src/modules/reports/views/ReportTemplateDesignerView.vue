@@ -51,7 +51,9 @@ const isNew = computed(
   () => route.name === 'reports-template-create' || templateId.value.length === 0,
 )
 const canCreate = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.create))
-const canUpdate = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.update))
+const canViewDetail = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.viewDetail))
+const canDownloadPreview = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.downloadPreview))
+const canUpdate = computed(() => canViewDetail.value && authStore.hasScope(REPORTS_SCOPES.templates.update))
 const canSave = computed(() => (isNew.value ? canCreate.value : canUpdate.value))
 const canEdit = canSave
 
@@ -480,9 +482,11 @@ async function load() {
     return
   }
 
+  if (!canViewDetail.value) { await router.replace('/reports/templates'); return }
   loading.value = true
   try {
     const template = await ReportsService.get(templateId.value)
+    if (!canViewDetail.value) return
     name.value = template.name
     description.value = template.description ?? ''
     pageSize.value = (
@@ -586,7 +590,7 @@ async function save() {
         t('reports.designer.toasts.createdTitle'),
         t('reports.designer.toasts.createdMessage'),
       )
-      await router.replace(`/reports/templates/${id}`)
+      await router.replace(canViewDetail.value ? `/reports/templates/${id}` : '/reports/templates')
     } else {
       await ReportsService.update(templateId.value, payload)
       toastStore.success(
@@ -608,6 +612,7 @@ async function openStoredPreview() {
     return
   }
 
+  if (!canDownloadPreview.value) return
   try {
     await ReportsService.openPreview(templateId.value)
   } catch (error) {
@@ -673,6 +678,7 @@ watch(
           </select>
           <button
             class="inline-flex h-11 items-center justify-center gap-2 rounded-[18px] border border-[var(--dh-border)] bg-[var(--dh-input)] px-4 text-sm font-black text-[var(--dh-text)] shadow-[var(--dh-shadow-sm)] transition hover:bg-[var(--dh-card-hover)]"
+            v-if="isNew || canDownloadPreview"
             @click="openStoredPreview"
           >
             <Eye class="h-4 w-4" /> PDF

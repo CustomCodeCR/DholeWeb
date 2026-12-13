@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
+import { GATEWAY_OPERATIONS_REALTIME_SCOPES } from '@/core/auth/scopes'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 import { requestOperationsSocketUrl } from '../utils/operationsRealtimeTicket'
 import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason } from '../utils/realtimeReconciler'
@@ -36,7 +37,7 @@ function useOperationsRealtime(
   let reconnect: ReturnType<typeof setTimeout> | null = null
   let ping: ReturnType<typeof setInterval> | null = null
   let attempt = 0
-  const canSubscribe = () => auth.hasScope('operations.case.read') && (dashboard || auth.hasScope('operations.realtime.read'))
+  const canSubscribe = () => auth.hasScope(GATEWAY_OPERATIONS_REALTIME_SCOPES.ticketCreate) && auth.hasScope('operations.case.read') && (dashboard || auth.hasScope('operations.realtime.read'))
 
   function clearTimers() {
     if (reconnect !== null) { clearTimeout(reconnect); reconnect = null }

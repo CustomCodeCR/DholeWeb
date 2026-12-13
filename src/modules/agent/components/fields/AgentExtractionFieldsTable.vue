@@ -10,6 +10,9 @@ const props = defineProps<{
   rows: AgentExtractionFieldDto[]
   loading?: boolean
   canManage?: boolean
+  canCreate?: boolean
+  canEdit?: boolean
+  canDelete?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -42,7 +45,7 @@ const columns: DhTableColumn<FieldRow>[] = [
       </p>
 
       <DhButton
-        v-if="canManage"
+        v-if="canCreate ?? canManage"
         label="Agregar campo"
         :icon="Plus"
         @click="emit('create')"
@@ -61,8 +64,9 @@ const columns: DhTableColumn<FieldRow>[] = [
         <template #cell-isActive="{ row }"><AgentStatusBadge :active="row.isActive" /></template>
 
         <template #cell-actions="{ row }">
-          <div v-if="canManage" class="flex flex-wrap justify-end gap-2" @click.stop>
+          <div v-if="(canEdit ?? canManage) || (canDelete ?? canManage)" class="flex flex-wrap justify-end gap-2" @click.stop>
             <DhButton
+              v-if="canEdit ?? canManage"
               label="Editar"
               :icon="Pencil"
               variant="secondary"
@@ -70,6 +74,7 @@ const columns: DhTableColumn<FieldRow>[] = [
               @click="emit('edit', row)"
             />
             <DhButton
+              v-if="canDelete ?? canManage"
               label="Eliminar"
               :icon="Trash2"
               variant="danger"

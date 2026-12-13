@@ -12,11 +12,13 @@ import { resolveCrmCountryPrefix } from '../services/crmCountryPhone'
 import { phoneWithCountryPrefix } from '../utils/crmPhone'
 import { useCrmDraftAutosave } from '../utils/crmDraftAutosave'
 import { useAuthStore } from '@/core/stores/authStore'
+import { CRM_GRANULAR_SCOPES } from '@/core/auth/scopes'
 import { crmGet, crmPatch, crmRequest, crmError, type CrmRow } from '../services/crmApi'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const canEditRoleFlags = computed(() => auth.hasScope('crm.contact.update') && auth.hasScope(CRM_GRANULAR_SCOPES.contactsEditRoleFlags))
 const { locale } = useI18n()
 const en = computed(() => locale.value === 'en')
 const contact = ref<CrmRow | null>(null)
@@ -43,7 +45,7 @@ const displayedPhone = computed(() => phoneWithCountryPrefix(String(contact.valu
 const display = (value: unknown): string =>
   typeof value === 'string' && value.trim() ? value : '—'
 async function load() {
-  if (!auth.hasScope('crm.contact.read')) return
+  if (!auth.hasScope('crm.contact.read') || !auth.hasScope(CRM_GRANULAR_SCOPES.contactsViewDetail)) { contact.value = null; linkedAccounts.value = []; preferences.value = null; error.value = 'No tiene permiso para consultar el contacto.'; return }
   loading.value = true
   error.value = ''
   try {
@@ -87,6 +89,7 @@ function edit() {
 }
 async function save() {
   if (!contact.value || !draft.value.firstName.trim() || !draft.value.lastName.trim() || saving.value) return
+  if (!canEditRoleFlags.value && roleAccount.value && (draft.value.isPrimary !== Boolean(roleAccount.value.isPrimary) || draft.value.isOperationsContact !== Boolean(roleAccount.value.isOperationsContact))) { error.value = 'No tiene permiso para modificar los roles del contacto.'; return }
   saving.value = true
   error.value = ''
   try {
@@ -221,8 +224,8 @@ watch(contactId, load)
           <CrmPhoneInput v-model="draft.phone" :country-id="draft.countryId" label="Teléfono" />
           <CrmCatalogPicker v-model="draft.countryId" label="País" catalog-group-slug="countries" />
           <div v-if="roleAccount" class="flex flex-wrap gap-4 rounded-xl border border-[var(--dh-border)] p-3 sm:col-span-2">
-            <DhSwitch v-model="draft.isPrimary" label="Contacto principal" />
-            <DhSwitch v-model="draft.isOperationsContact" label="Encargado de operaciones" />
+            <DhSwitch v-if="canEditRoleFlags" v-model="draft.isPrimary" label="Contacto principal" />
+            <DhSwitch v-if="canEditRoleFlags" v-model="draft.isOperationsContact" label="Encargado de operaciones" />
             <p class="w-full text-xs text-[var(--dh-text-muted)]">Indicadores de {{ roleAccount.accountName }}. Solo un principal por cuenta.</p>
           </div>
         </div>

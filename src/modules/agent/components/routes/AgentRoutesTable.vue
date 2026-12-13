@@ -10,6 +10,9 @@ const props = defineProps<{
   rows: AgentExtractionRouteDto[]
   loading?: boolean
   canManage?: boolean
+  canCreate?: boolean
+  canEdit?: boolean
+  canDelete?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -34,7 +37,7 @@ const columns: DhTableColumn<RouteRow>[] = [
 
 <template>
   <section class="grid gap-4">
-    <div v-if="canManage" class="flex justify-end">
+    <div v-if="canCreate ?? canManage" class="flex justify-end">
       <DhButton label="Agregar ruta" :icon="Plus" @click="emit('create')" />
     </div>
 
@@ -48,9 +51,9 @@ const columns: DhTableColumn<RouteRow>[] = [
       <template #cell-poeName="{ row }">{{ row.poeName || '—' }}</template>
       <template #cell-isActive="{ row }"><AgentStatusBadge :active="row.isActive" /></template>
       <template #cell-actions="{ row }">
-        <div v-if="canManage" class="flex flex-wrap justify-end gap-2" @click.stop>
-          <DhButton label="Editar" :icon="Pencil" variant="secondary" size="sm" @click="emit('edit', row)" />
-          <DhButton label="Eliminar" :icon="Trash2" variant="danger" size="sm" @click="emit('delete', row)" />
+        <div v-if="(canEdit ?? canManage) || (canDelete ?? canManage)" class="flex flex-wrap justify-end gap-2" @click.stop>
+          <DhButton v-if="canEdit ?? canManage" label="Editar" :icon="Pencil" variant="secondary" size="sm" @click="emit('edit', row)" />
+          <DhButton v-if="canDelete ?? canManage" label="Eliminar" :icon="Trash2" variant="danger" size="sm" @click="emit('delete', row)" />
         </div>
       </template>
     </DhDataTable>

@@ -37,6 +37,8 @@ const total = ref(0)
 const groups = ref<CatalogGroupDto[]>([])
 let lastOpenedGroupId: string | null = null
 
+const canView = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.view))
+const canViewDetail = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.viewDetail))
 const canCreate = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.create))
 const canUpdate = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.update))
 const canDelete = computed(() => authStore.hasScope(CONFIG_SCOPES.catalogGroups.delete))
@@ -59,6 +61,7 @@ const columns = computed<DhTableColumn<CatalogGroupDto>[]>(() => {
 })
 
 async function loadCatalogGroups() {
+  if (!canView.value) { groups.value = []; total.value = 0; return }
   try {
     loading.value = true
 
@@ -70,7 +73,7 @@ async function loadCatalogGroups() {
 
     groups.value = result.items
     const groupId = typeof route.query.recordId === 'string' ? route.query.recordId : ''
-    if (groupId && groupId !== lastOpenedGroupId) {
+    if (canViewDetail.value && groupId && groupId !== lastOpenedGroupId) {
       const group = groups.value.find((item) => item.id === groupId) ?? await CatalogGroupsService.getById(groupId)
       lastOpenedGroupId = group.id
       openDetailDrawer(group)
@@ -111,6 +114,7 @@ function openEditDrawer(group: CatalogGroupDto) {
 }
 
 function openDetailDrawer(group: CatalogGroupDto) {
+  if (!canViewDetail.value) return
   drawerStore.open({
     title: group.name,
     component: CatalogGroupDetailDrawer,

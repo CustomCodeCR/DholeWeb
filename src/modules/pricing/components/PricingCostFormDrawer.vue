@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { BadgeDollarSign, Info, Save, Plus, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
+import { SrmApi, type SrmPricingSupplierOption } from '@/modules/srm/services/srmApi'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useDrawerStore } from '@/core/stores/drawerStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { PricingService } from '@/core/services/pricingService'
@@ -67,9 +71,11 @@ const toastStore = useToastStore()
 const catalogs = usePricingCatalogs(true)
 type CostPayee = { supplierId: string | null; supplierName: string | null;
   supplierCode: string | null; supplierType: string | null }
-type PricingPayeeOption = { id: string; name: string; code: string;
-  isActive: boolean; supplierType: string }
-const suppliers = ref<PricingPayeeOption[]>([])
+const auth = useAuthStore()
+const canSelectPayee = computed(() => auth.isAuthenticated && auth.hasScope(SRM_CONFIG_SCOPES.pricingSuppliersView))
+const suppliers = ref<SrmPricingSupplierOption[]>([])
+let supplierLoadToken = 0
+let payeeLoadToken = 0
 const supplierLoadError = ref('')
 const payeeLoadError = ref('')
 const payeeLoading = ref(Boolean(props.cost))
@@ -87,24 +93,35 @@ const payeeOptions = computed(() => [
       label: existingPayee.value.supplierName || 'Proveedor histórico' }] : []),
 ])
 const selectedPayee = computed(() => suppliers.value.find(row => row.id === payeeSupplierId.value))
-async function loadSrmPayee() {
+async function loadSupplierOptions() {
+  const token = ++supplierLoadToken
+  const actor = auth.userId, session = auth.sessionId
+  const current = () => token === supplierLoadToken && actor === auth.userId && session === auth.sessionId && canSelectPayee.value
+  if (!canSelectPayee.value) { suppliers.value = []; supplierLoadError.value = ''; return }
   try {
-    suppliers.value = await fetchClient<PricingPayeeOption[]>(
-      '/api/config/srm/pricing-suppliers', { method: 'GET' })
+    const rows = await SrmApi.pricingSuppliers()
+    if (!current()) return
+    suppliers.value = rows
     supplierLoadError.value = ''
   } catch {
-    supplierLoadError.value = 'No se pudo consultar la lista de proveedores de SRM.'
+    if (current()) { suppliers.value = []; supplierLoadError.value = 'No se pudo consultar la lista de proveedores de SRM.' }
   }
-  if (!props.cost) return
+}
+async function loadSrmPayee() {
+  const token = ++payeeLoadToken
+  const actor = auth.userId, session = auth.sessionId
+  const current = () => token === payeeLoadToken && actor === auth.userId && session === auth.sessionId
+  if (!props.cost) { payeeLoading.value = false; return }
   try {
     const stored = await fetchClient<CostPayee>(
       '/api/pricing/costs/' + encodeURIComponent(props.cost.id) + '/payee', { method: 'GET' })
+    if (!current()) return
     existingPayee.value = stored
     payeeSupplierId.value = stored?.supplierId || ''
   } catch {
-    payeeLoadError.value = 'No se pudo consultar el proveedor de pago actual; recargá el costo antes de guardarlo.'
+    if (current()) payeeLoadError.value = 'No se pudo consultar el proveedor de pago actual; recargá el costo antes de guardarlo.'
   } finally {
-    payeeLoading.value = false
+    if (current()) payeeLoading.value = false
   }
 }
 
@@ -571,7 +588,7 @@ async function submit() {
     if (persistedCostId) await PricingService.updateCost(persistedCostId, payload)
     else persistedCostId = await PricingService.createCost(payload)
     if (payeeLoadError.value) throw new Error(payeeLoadError.value)
-    if (persistedCostId && !supplierLoadError.value) {
+    if (persistedCostId && canSelectPayee.value && !supplierLoadError.value) {
       const payee = selectedPayee.value
       const old = existingPayee.value
       await fetchClient<CostPayee>(
@@ -585,7 +602,7 @@ async function submit() {
               (old?.supplierId === payeeSupplierId.value ? old?.supplierType : null),
           },
         })
-    } else if (supplierLoadError.value && payeeSupplierId.value) {
+    } else if (canSelectPayee.value && supplierLoadError.value && payeeSupplierId.value) {
       // No replacement: the existing payee remains untouched while SRM is unavailable.
       throw new Error('El costo se guardó, pero no se pudo verificar el proveedor de pago. Volvé a guardar sin duplicar.')
     }
@@ -605,8 +622,19 @@ async function submit() {
   }
 }
 
+watch(canSelectPayee, allowed => {
+  if (!allowed) { ++supplierLoadToken; suppliers.value = []; supplierLoadError.value = ''; payeeSupplierId.value = existingPayee.value?.supplierId || '' }
+  else void loadSupplierOptions()
+}, { flush: 'sync' })
+watch([() => auth.userId, () => auth.sessionId], () => {
+  ++supplierLoadToken; ++payeeLoadToken; suppliers.value = []; existingPayee.value = null; payeeSupplierId.value = ''
+  drawerStore.close()
+}, { flush: 'sync' })
+onBeforeUnmount(() => { ++supplierLoadToken; ++payeeLoadToken })
+useRealtimeListRefresh({ prefixes: ['/api/config/srm'], refresh: () => canSelectPayee.value ? loadSupplierOptions() : undefined, isEditing: () => form.saving })
 onMounted(() => {
   void catalogs.loadAll()
+  void loadSupplierOptions()
   void loadSrmPayee()
 })
 </script>
@@ -953,7 +981,7 @@ onMounted(() => {
           label="Proveedor"
           :placeholder="''"
           :options="payeeOptions"
-          :disabled="payeeLoading"
+          :disabled="payeeLoading || !canSelectPayee"
         />
         <p v-if="supplierLoadError || payeeLoadError" role="alert" class="text-xs text-amber-500">{{ supplierLoadError || payeeLoadError }}</p>
       </div>

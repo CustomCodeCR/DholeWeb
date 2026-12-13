@@ -39,7 +39,9 @@ test('route editor binds Config POL, POE and POD with typed CRUD', () => {
   assert.match(panel, /SrmApi\.createSupplierRoute/)
   assert.match(panel, /SrmApi\.updateSupplierRoute/)
   assert.match(panel, /SrmApi\.deleteSupplierRoute/)
-  assert.match(view, /:can-manage="canEditSuppliers"/)
+  assert.match(panel, /SRM_CONFIG_SCOPES.routesCreate/)
+  assert.match(panel, /SRM_CONFIG_SCOPES.routesEdit/)
+  assert.match(panel, /SRM_CONFIG_SCOPES.routesDelete/)
   assert.match(api, /async pricingSupplierCoverage/)
 })
 

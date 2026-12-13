@@ -20,8 +20,10 @@ jobs:
         run: corepack enable
       - name: Install
         run: pnpm install --frozen-lockfile
-      # Develop has no SEO/marketing scripts or public origin test files.
-      # Existing agent, Pricing, CRM, locale and build validations run below.
+      - name: Public origin coloader contact tests
+        run: node --test tests/publicOriginContactPolicy.test.ts tests/publicOriginDirectory.test.ts
+      - name: Production reconciliation and supplier attachment regressions
+        run: node --test tests/versioning.test.mjs tests/erpBranding.test.mjs tests/srmSupplierAttachmentMetadata.test.mjs
       - name: Panama destination checklist regression
         run: node --experimental-strip-types --test tests/operationsDestinationPanama.test.mjs tests/operationsDestinationRegionalDraft.test.mjs
       - name: Profile device appearance and logout persistence regression

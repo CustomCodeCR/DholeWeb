@@ -80,13 +80,14 @@ async function refresh() {
 }
 
 function askCancel(row: AgentExecutionDto) {
+  if (!permissions.canCancelExecutions.value) return
   pendingCancel.value = row
   cancelOpen.value = true
 }
 
 async function confirmCancel() {
   const execution = pendingCancel.value
-  if (!execution || cancelling.value) return
+  if (!execution || cancelling.value || !permissions.canCancelExecutions.value) return
 
   try {
     cancelling.value = true
@@ -151,6 +152,7 @@ onMounted(refresh)
       <template #cell-actions="{ row }">
         <div class="flex flex-wrap justify-end gap-2" @click.stop>
           <DhButton
+            v-if="permissions.canViewExecutionDetail.value"
             :label="t('agent.actions.view')"
             :icon="Eye"
             variant="ghost"

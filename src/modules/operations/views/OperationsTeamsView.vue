@@ -6,6 +6,7 @@ import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard } from '@/shared/components/molecules'
 import { DhModal, DhPageHeader } from '@/shared/components/organisms'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -15,7 +16,9 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const canManage = computed(() => auth.hasScope('operations.team.manage'))
 const canView = computed(() => canManage.value || auth.hasScope('operations.team.read'))
-const canAssign = computed(() => canManage.value || auth.hasScope('operations.team.member.assign'))
+const canReadDirectory = computed(() => auth.hasScope(AUTH_SCOPES.operationsDirectory.view))
+const canResolveAuditActors = computed(() => auth.hasScope(AUTH_SCOPES.operationsDirectory.auditActorsView))
+const canAssign = computed(() => canReadDirectory.value && (canManage.value || auth.hasScope('operations.team.member.assign')))
 const canRemove = computed(() => canManage.value || auth.hasScope('operations.team.member.remove'))
 const canAudit = computed(() => auth.hasScope('operations.audit.read'))
 const canManageLeadership = computed(() => ['SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role)))
@@ -268,9 +271,10 @@ async function reload() {
   finally { loading.value = false }
 }
 async function searchUsers() {
-  if (!canView.value && !canAssign.value) return
+  if (!canReadDirectory.value) { users.value = []; knownUsers.value = []; return }
   try {
     const result = await operationsApi.users()
+    if (!canReadDirectory.value) return
     users.value = result.items
     const byId = new Map(knownUsers.value.map(user => [user.id, user]))
     for (const user of result.items) byId.set(user.id, user)
@@ -305,14 +309,15 @@ async function loadAudit() {
     auditPage.value = Math.min(auditPage.value, auditPages.value)
     const ids = [...new Set(history.value.map(event => event.actorUserId))]
     if (ids.length) {
+      if (!canResolveAuditActors.value) return
       // Keep directory requests bounded even when a team has a large audit history.
       const people: OperationsUser[] = []
       for (let i = 0; i < ids.length; i += 50) {
-        if (sequence !== auditSequence || selectedGroup.value?.id !== groupId) return
+        if (sequence !== auditSequence || selectedGroup.value?.id !== groupId || !canResolveAuditActors.value) return
         const result = await operationsApi.auditActors(ids.slice(i, i + 50))
         people.push(...result.items)
       }
-      if (sequence === auditSequence && selectedGroup.value?.id === groupId) auditPeople.value = people
+      if (sequence === auditSequence && selectedGroup.value?.id === groupId && canResolveAuditActors.value) auditPeople.value = people
     }
   } catch { if (sequence === auditSequence) auditIncomplete.value = true }
   finally { if (sequence === auditSequence) auditLoading.value = false }
@@ -444,6 +449,8 @@ watch(() => selectedGroup.value?.id, () => {
   editor.value = null
   void loadAudit()
 })
+watch(canReadDirectory, () => { void searchUsers() })
+watch(canResolveAuditActors, () => { void loadAudit() })
 watch(() => auth.userId, () => { teams.value = []; selectedId.value = ''; knownUsers.value = []; users.value = []; history.value = []; auditPeople.value = []; auditContexts.value = {}; auditSequence++; editor.value = null; clearForm(); clearGroupForm(); void reload(); void searchUsers() })
 function changeRole(value: unknown) {
   const previous = roleCode.value

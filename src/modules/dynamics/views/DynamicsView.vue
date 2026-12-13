@@ -4,6 +4,7 @@ import { Activity, Database, CheckCircle2, RefreshCw, ShieldCheck, Link2, AlertC
 import DynamicsDataWorkspace from './DynamicsDataWorkspace.vue'
 import DynamicsCrudIntegrationWorkspace from './DynamicsCrudIntegrationWorkspace.vue'
 import DynamicsQuoteSyncIssues from './DynamicsQuoteSyncIssues.vue'
+import { DYNAMICS_ADMIN_ENDPOINT_SCOPES, dynamicsAdminEndpointScope } from '@/modules/dynamics/utils/dynamicsAdminScopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { ApiError, NetworkError } from '@/core/api/apiErrorHandler'
@@ -21,8 +22,15 @@ type DataverseHealth = { connected: boolean; applicationUserId: string; canReadQ
 type Tab = 'quotes' | 'connections' | 'catalog' | 'query' | 'automation' | 'crud' | 'security' | 'integrations' | 'operations' | 'audit'
 
 const auth = useAuthStore()
-const canAdmin = computed(() => auth.hasScope('dynamics.admin') || auth.hasScope('dynamics.security.admin'))
-const canSecurity = computed(() => auth.hasScope('dynamics.security.admin'))
+const has = (action: string) => auth.hasScope('dhole.dynamics.' + action)
+const legacyAdmin = computed(() => auth.hasScope('dynamics.admin') || auth.hasScope('dynamics.security.admin'))
+const canAdmin = computed(() => legacyAdmin.value || DYNAMICS_ADMIN_ENDPOINT_SCOPES.some(scope => auth.hasScope(scope)))
+const canOpen = (tab: Tab) => tab === 'connections' ? ['connections.view','connections.upsert'].some(has)
+  : tab === 'operations' ? ['console.view-overview','console.view-jobs'].some(has)
+  : tab === 'audit' ? has('console.view-audit')
+  : tab === 'security' ? legacyAdmin.value || ['clients.view','clients.register','grants.view','grants.upsert'].some(has)
+  : legacyAdmin.value
+const canSecurity = computed(() => auth.hasScope('dynamics.security.admin') || ['clients.view','clients.register','grants.view','grants.upsert'].some(has))
 const connections = ref<Connection[]>([])
 // The daily workflow is the quote queue; advanced admin areas are secondary.
 const activeTab = ref<Tab>('quotes')
@@ -55,7 +63,8 @@ const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const secureHostPattern = /^https:\/\/[a-z0-9-]+\.crm[0-9]*\.dynamics\.com\/?$/i
 
 async function request<T>(path: string, method: 'GET'|'POST'|'PUT'='GET', body?: unknown): Promise<T> {
-  if (!canAdmin.value) throw new Error('No tenés el permiso dynamics.admin.')
+  const scope = dynamicsAdminEndpointScope(path, method)
+  if (scope ? !auth.hasScope(scope) : !legacyAdmin.value) throw new Error('No tenés el permiso requerido para esta operación.')
   if (!path.startsWith('/api/dynamics-admin/')) throw new Error('Ruta inválida.')
   const options = method === 'GET' ? { method } : { method, ...(body === undefined ? {} : { body }) }
   return fetchClient<T>(path, options)
@@ -69,6 +78,7 @@ function clearForm() {
   editing.value = false
 }
 async function refreshConnections() {
+  if (!has('connections.view')) { connections.value = []; return }
   loading.value = true
   error.value = ''
   connections.value = []
@@ -95,6 +105,7 @@ function validate() {
   if (!form.clientSecret.trim()) throw new Error('Ingresá el valor real de Client Secret.')
 }
 async function save() {
+  if (!has('connections.upsert')) return
   error.value = ''
   notice.value = ''
   try { validate() } catch(reason) { error.value = readableError(reason); return }
@@ -116,6 +127,7 @@ async function save() {
   finally { form.clientSecret = ''; saving.value = false }
 }
 async function testConnection(code: string) {
+  if (!has('connections.test')) return
   if (connectionTesting[code]) return
   error.value = ''
   connectionTesting[code] = true
@@ -144,6 +156,7 @@ async function testConnection(code: string) {
   }
 }
 async function rotateSecret(code: string) {
+  if (!has('connections.rotate-secret')) return
   if (!rotationSecret.value.trim()) { error.value = 'El secreto no puede estar vacío.'; return }
   saving.value = true
   error.value = ''
@@ -157,6 +170,7 @@ async function rotateSecret(code: string) {
 }
 
 async function loadOperational(kind: 'overview'|'jobs'|'audit') {
+  if (!has('console.view-' + kind)) return
   error.value = ''
   selectedOperation.value = kind
   loading.value = true
@@ -170,7 +184,12 @@ async function loadOperational(kind: 'overview'|'jobs'|'audit') {
   finally { loading.value = false }
 }
 const output = computed(() => JSON.stringify(selectedOperation.value === 'overview' ? diagnostics.value : records.value, null, 2))
-onMounted(() => { if (canAdmin.value) void refreshConnections() })
+onMounted(() => {
+  if (canAdmin.value) {
+    if (!canOpen(activeTab.value)) activeTab.value = (['connections','operations','audit','security'] as Tab[]).find(canOpen) ?? 'connections'
+    void refreshConnections()
+  }
+})
 </script>
 
 <template>
@@ -207,13 +226,13 @@ onMounted(() => { if (canAdmin.value) void refreshConnections() })
     </section>
 
     <section v-if="!canAdmin" class="dynamics-feedback dynamics-feedback-error" role="alert">
-      <AlertCircle :size="20" /> Tu usuario necesita el scope dynamics.admin o dynamics.security.admin.
+      <AlertCircle :size="20" /> Tu usuario necesita un permiso de Dynamics.
     </section>
 
     <template v-else>
       <div class="dynamics-workspace">
         <nav class="dynamics-nav" aria-label="Secciones de Dynamics">
-          <button v-for="tab in (['quotes','connections','catalog','query','automation','integrations','security','operations','audit'] as Tab[])" :key="tab" v-show="tab!=='security' || canSecurity" type="button"
+          <button v-for="tab in (['quotes','connections','catalog','query','automation','integrations','security','operations','audit'] as Tab[])" :key="tab" v-show="canOpen(tab)" type="button"
             class="dynamics-nav-button" :class="{ active: activeTab === tab }" :aria-current="activeTab === tab ? 'page' : undefined"
             @click="activeTab=tab; if (tab==='quotes') queueRenderError=false; if (tab==='operations' || tab==='audit') loadOperational(tab==='audit' ? 'audit' : 'overview')">
             <Activity v-if="tab==='quotes'" :size="16" />
@@ -260,7 +279,7 @@ onMounted(() => { if (canAdmin.value) void refreshConnections() })
 
         <template v-else-if="activeTab==='connections'">
           <div class="dynamics-layout">
-            <section class="dynamics-panel dynamics-connections">
+            <section v-if="has('connections.view')" class="dynamics-panel dynamics-connections">
               <div class="dynamics-panel-header">
                 <div>
                   <p class="dynamics-section-label">01 / CONEXIONES</p>
@@ -299,9 +318,9 @@ onMounted(() => { if (canAdmin.value) void refreshConnections() })
                     </div>
                   </form>
                   <div v-else class="dynamics-actions">
-                    <button type="button" class="dynamics-outline-button" @click="edit(item)">Editar</button>
-                    <button type="button" class="dynamics-outline-button" @click="rotationCode=item.code;rotationSecret=''">Rotar secreto</button>
-                    <button type="button" class="dynamics-primary-button" :disabled="connectionTesting[item.code]" @click="testConnection(item.code)">
+                    <button type="button" class="dynamics-outline-button" v-if="has('connections.upsert')" @click="edit(item)">Editar</button>
+                    <button type="button" class="dynamics-outline-button" v-if="has('connections.rotate-secret')" @click="rotationCode=item.code;rotationSecret=''">Rotar secreto</button>
+                    <button type="button" class="dynamics-primary-button" :disabled="connectionTesting[item.code] || !has('connections.test')" @click="testConnection(item.code)">
                       {{ connectionTesting[item.code] ? 'Comprobando...' : 'Probar conexión' }}
                     </button>
                   </div>
@@ -309,7 +328,7 @@ onMounted(() => { if (canAdmin.value) void refreshConnections() })
               </div>
             </section>
 
-            <section id="dynamics-connection-form" class="dynamics-panel dynamics-form-panel">
+            <section v-if="has('connections.upsert')" id="dynamics-connection-form" class="dynamics-panel dynamics-form-panel">
               <div class="dynamics-panel-header">
                 <div><p class="dynamics-section-label">02 / CONFIGURACIÓN</p>
                   <h2>{{ editing ? 'Editar conexión' : 'Nueva conexión' }}</h2>
@@ -355,9 +374,9 @@ onMounted(() => { if (canAdmin.value) void refreshConnections() })
             <p class="dynamics-subtitle">Consultá el estado de las operaciones y los registros de auditoría.</p>
           </div></div>
           <div class="dynamics-actions">
-            <button v-if="activeTab!=='audit'" type="button" class="dynamics-outline-button" @click="loadOperational('overview')">Resumen</button>
-            <button v-if="activeTab!=='audit'" type="button" class="dynamics-outline-button" @click="loadOperational('jobs')">Trabajos</button>
-            <button type="button" class="dynamics-outline-button" @click="loadOperational('audit')">Auditoría</button>
+            <button v-if="activeTab!=='audit' && has('console.view-overview')" type="button" class="dynamics-outline-button" @click="loadOperational('overview')">Resumen</button>
+            <button v-if="activeTab!=='audit' && has('console.view-jobs')" type="button" class="dynamics-outline-button" @click="loadOperational('jobs')">Trabajos</button>
+            <button v-if="has('console.view-audit')" type="button" class="dynamics-outline-button" @click="loadOperational('audit')">Auditoría</button>
           </div>
           <p v-if="loading" class="dynamics-subtitle">Consultando...</p>
           <pre v-else class="dynamics-json">{{ output || 'Todavía no hay información disponible.' }}</pre>

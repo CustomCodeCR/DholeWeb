@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { AlertTriangle, Database, RefreshCcw, ShieldAlert, Trash2 } from 'lucide-vue-next'
 import { callEndpoint } from '@/core/api/callEndpoint'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect } from '@/shared/components/atoms'
@@ -48,6 +49,8 @@ const cascade = ref(false)
 const confirmation = ref('')
 
 const isSuperUser = computed(() => authStore.hasRole('SuperUsuario'))
+const canViewCatalog = computed(() => isSuperUser.value && authStore.hasScope(AUTH_SCOPES.databaseMaintenance.catalogView))
+const canTruncate = computed(() => canViewCatalog.value && authStore.hasScope(AUTH_SCOPES.databaseMaintenance.truncate))
 const environment = computed(() => catalog.value?.environment || 'Desconocido')
 const isProduction = computed(() => environment.value.toLowerCase() === 'production')
 
@@ -104,7 +107,7 @@ watch(selectedTable, () => {
 })
 
 async function loadCatalog() {
-  if (!isSuperUser.value) return
+  if (!canViewCatalog.value) return
 
   try {
     loading.value = true
@@ -114,6 +117,7 @@ async function loadCatalog() {
       headers: { Accept: 'application/json' },
     })
 
+    if (!canViewCatalog.value) return
     catalog.value = response
 
     if (!selectedDatabase.value) {
@@ -127,7 +131,7 @@ async function loadCatalog() {
 }
 
 async function executeTruncate() {
-  if (!confirmationMatches.value || executing.value) return
+  if (!canTruncate.value || !confirmationMatches.value || executing.value) return
 
   try {
     executing.value = true
@@ -171,6 +175,14 @@ async function executeTruncate() {
   }
 }
 
+watch(canViewCatalog, allowed => {
+  if (!allowed) {
+    catalog.value = null
+    selectedDatabase.value = ''
+    confirmation.value = ''
+  } else void loadCatalog()
+})
+watch(canTruncate, allowed => { if (!allowed) confirmation.value = '' })
 onMounted(loadCatalog)
 </script>
 
@@ -187,18 +199,19 @@ onMounted(loadCatalog)
           variant="secondary"
           :icon="RefreshCcw"
           :loading="loading"
+          :disabled="!canViewCatalog"
           @click="loadCatalog"
         />
       </template>
     </DhPageHeader>
 
-    <div v-if="!isSuperUser" class="rounded-[28px] border border-red-500/30 bg-red-500/10 p-6">
+    <div v-if="!canViewCatalog" class="rounded-[28px] border border-red-500/30 bg-red-500/10 p-6">
       <div class="flex items-start gap-3">
         <ShieldAlert class="mt-0.5 h-6 w-6 shrink-0 text-red-500" />
         <div>
           <p class="font-black text-[var(--dh-text)]">Acceso restringido</p>
           <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">
-            Esta herramienta solo puede ser utilizada por el rol de sistema SuperUsuario.
+            Esta herramienta requiere el rol de sistema SuperUsuario y el permiso de consulta del catálogo.
           </p>
         </div>
       </div>
@@ -325,7 +338,7 @@ onMounted(loadCatalog)
             variant="danger"
             :icon="Trash2"
             :loading="executing"
-            :disabled="!confirmationMatches || executing"
+            :disabled="!canTruncate || !confirmationMatches || executing"
             @click="executeTruncate"
           />
 

@@ -115,3 +115,12 @@ test('sidebar logo is centered in the entire card independently of its controls'
   assert.equal((sidebar.match(/absolute right-2\.5 top-1\/2/g) || []).length, 2)
   assert.match(sidebar, /\.sidebar-brand-lockup \{ width: 85%; \}/)
 })
+
+test('compact sidebar logo uses the bundled release SVG rather than a stale public mask', () => {
+  const sidebar = source('src/shared/components/organisms/DhSidebar.vue')
+  const theme = source('src/assets/theme.css')
+  assert.ok(sidebar.includes('const compactBrandPath = dholeLogo.match('))
+  assert.ok(sidebar.includes('encodeURIComponent(compactBrandSvg)'))
+  assert.ok(sidebar.includes("'--dh-brand-mask': compactBrandMask"))
+  assert.ok(theme.includes('var(--dh-brand-mask, url("/dhole-mark.svg"))'))
+})

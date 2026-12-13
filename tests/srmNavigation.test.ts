@@ -26,9 +26,12 @@ test('supplier directory uses fixed categories, persists in Config and retains l
   assert.match(view, /SrmApi.importLegacyPartner/)
 })
 test('SRM supplier pages require dedicated scopes and use DhDrawer tabs', () => {
-  assert.match(view, /srm.supplier.read/)
-  assert.match(view, /srm.supplier.create/)
-  assert.match(view, /srm.supplier.update/)
+  assert.match(view, /SRM_CONFIG_SCOPES.suppliersView/)
+  assert.match(router, /requiredScope: SRM_CONFIG_SCOPES.suppliersView/)
+  assert.match(sidebar, /requiredScope: SRM_CONFIG_SCOPES.suppliersView/)
+  assert.match(layout, /canView\(SRM_CONFIG_SCOPES.suppliersView\)/)
+  assert.match(view, /SRM_CONFIG_SCOPES.suppliersCreate/)
+  assert.match(view, /SRM_CONFIG_SCOPES.suppliersEdit/)
   assert.match(client, /fetchClient/)
   assert.match(view, /<DhDrawer :open="formVisible"/)
   assert.match(view, /<DhDrawer :open="detailsVisible/)
@@ -190,7 +193,8 @@ test('SRM save button triggers validation and create/update even with invalid HT
 })
 
 test('SRM supplier removal uses scoped soft delete with confirmation and handles linked records', () => {
-  assert.match(view, /srm\.supplier\.archive/)
+  assert.match(view, /auth\.hasScope\(SRM_CONFIG_SCOPES\.suppliersDelete\)/)
+  assert.match(client, /requireSrmScope\(SRM_CONFIG_SCOPES\.suppliersDelete\)/)
   assert.match(view, /canArchiveSuppliers && !item\.isSystem/)
   assert.match(view, /canArchiveSuppliers && !selected\.isSystem/)
   assert.match(view, /data-srm-delete-confirmation/)

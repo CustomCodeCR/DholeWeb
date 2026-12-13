@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { AlertTriangle, RefreshCcw, ShieldCheck } from 'lucide-vue-next'
 import { callEndpoint } from '@/core/api/callEndpoint'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { DhBadge, DhButton, DhInput } from '@/shared/components/atoms'
@@ -29,12 +30,14 @@ const lastRestored = ref<string[]>([])
 
 const expectedConfirmation = 'REGENERAR DATOS ENV'
 const isSuperUser = computed(() => authStore.hasRole('SuperUsuario'))
+const canViewCatalog = computed(() => isSuperUser.value && authStore.hasScope(AUTH_SCOPES.databaseMaintenance.catalogView))
+const canReseed = computed(() => canViewCatalog.value && authStore.hasScope(AUTH_SCOPES.databaseMaintenance.reseedEnvironment))
 const isProduction = computed(() => environment.value.toLowerCase() === 'production')
 const currentEnvFile = computed(() => isProduction.value ? '/opt/dhole/.env' : '/opt/dhole/.env.staging')
 const confirmationMatches = computed(() => confirmation.value === expectedConfirmation)
 
 async function loadEnvironment() {
-  if (!isSuperUser.value) return
+  if (!canViewCatalog.value) return
 
   try {
     loading.value = true
@@ -52,7 +55,7 @@ async function loadEnvironment() {
 }
 
 async function reseedEnvironment() {
-  if (!confirmationMatches.value || executing.value) return
+  if (!canReseed.value || !confirmationMatches.value || executing.value) return
 
   try {
     executing.value = true
@@ -98,15 +101,16 @@ onMounted(loadEnvironment)
           variant="secondary"
           :icon="RefreshCcw"
           :loading="loading"
+          :disabled="!canViewCatalog"
           @click="loadEnvironment"
         />
       </template>
     </DhPageHeader>
 
-    <div v-if="!isSuperUser" class="rounded-[28px] border border-red-500/30 bg-red-500/10 p-6">
+    <div v-if="!canReseed" class="rounded-[28px] border border-red-500/30 bg-red-500/10 p-6">
       <p class="font-black text-[var(--dh-text)]">Acceso restringido</p>
       <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">
-        Esta acción solo está disponible para el rol de sistema SuperUsuario.
+        Esta acción requiere el rol de sistema SuperUsuario y los permisos de consulta y regeneración.
       </p>
     </div>
 
@@ -165,7 +169,7 @@ onMounted(loadEnvironment)
           variant="primary"
           :icon="RefreshCcw"
           :loading="executing"
-          :disabled="!confirmationMatches || executing"
+          :disabled="!canReseed || !confirmationMatches || executing"
           @click="reseedEnvironment"
         />
 

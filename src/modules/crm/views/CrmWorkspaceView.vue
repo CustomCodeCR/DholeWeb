@@ -16,6 +16,7 @@ import { emptyAddressLocation, type CrmAddressLocation } from '../model/crmAddre
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/core/stores/authStore'
+import { CRM_GRANULAR_SCOPES } from '@/core/auth/scopes'
 import { useRequiredFieldFeedback } from '@/core/composables/useRequiredFieldFeedback'
 import { useI18n } from 'vue-i18n'
 import { CRM_MODULES, crmDefaults, crmPayload, type CrmSection } from '../model/crmForms'
@@ -796,7 +797,7 @@ async function save() {
   finally { saving.value = false }
 }
 async function changeStage(item: CrmRow, stageId: string) {
-  if (!stageId || !can('crm.opportunity.update')) return
+  if (!stageId || !can('crm.opportunity.update') || !can(CRM_GRANULAR_SCOPES.opportunitiesMoveStage)) return
   try {
     await crmAction('opportunities', item.id, 'move-stage', {
       expectedVersion: item.rowVersion, stageId, reason: 'Cambio en tablero CRM',
@@ -984,7 +985,7 @@ watch([accountTypeFilter, accountCategoryFilter, accountSellerFilter, accountRel
           <article v-for="item in kanbanRows(stage.id)" :key="item.id" class="mt-3 rounded-xl border border-[var(--dh-border)] p-3">
             <button class="block text-left font-semibold underline" @click="details(item)">{{ item.title }}</button>
             <p class="text-sm text-[var(--dh-text-muted)]">{{ item.amountEstimated }} {{ item.currencyCode }}</p>
-            <select v-if="can('crm.opportunity.update')" class="crm-input mt-2" :value="String(item.stageId)"
+            <select v-if="can('crm.opportunity.update') && can(CRM_GRANULAR_SCOPES.opportunitiesMoveStage)" class="crm-input mt-2" :value="String(item.stageId)"
               :aria-label="t('crm.stage')" @change="changeStage(item,($event.target as HTMLSelectElement).value)">
               <option v-for="s in stages" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>

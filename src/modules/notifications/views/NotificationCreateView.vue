@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, BellPlus, Clock3, Send } from 'lucide-vue-next'
 import { NotificationsService } from '@/core/services/notificationsService'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
+import { NOTIFICATIONS_SCOPES } from '@/core/auth/scopes'
 import type {
   CreateNotificationMessageRequest,
   NotificationChannel,
@@ -22,6 +23,8 @@ const router = useRouter()
 const toast = useToastStore()
 const auth = useAuthStore()
 
+const canCreate = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.messages.create))
+const canViewTemplates = computed(() => auth.hasScope(NOTIFICATIONS_SCOPES.templates.view))
 const saving = ref(false)
 const loadingTemplates = ref(false)
 const templates = ref<NotificationTemplateDto[]>([])
@@ -91,6 +94,7 @@ function onTemplateChanged() {
 }
 
 async function loadTemplates() {
+  if (!auth.hasScope(NOTIFICATIONS_SCOPES.templates.view)) { templates.value = []; return }
   loadingTemplates.value = true
   try {
     const response = await NotificationsService.browseTemplates({
@@ -98,7 +102,7 @@ async function loadTemplates() {
       pageSize: 200,
       isActive: true,
     })
-    templates.value = response.items
+    if (canViewTemplates.value) templates.value = response.items
   } catch {
     // Templates are optional when creating a notification. Keep the page usable
     // even when the current user can create messages but cannot browse templates.
@@ -178,6 +182,7 @@ function buildPayload(): CreateNotificationMessageRequest | null {
 }
 
 async function submit() {
+  if (!canCreate.value) return
   const payload = buildPayload()
   if (!payload || saving.value) return
 
@@ -193,6 +198,10 @@ async function submit() {
   }
 }
 
+watch(canViewTemplates, allowed => {
+  if (!allowed) { templates.value = []; form.value.templateCode = '' }
+  else void loadTemplates()
+})
 onMounted(loadTemplates)
 </script>
 
@@ -309,6 +318,7 @@ onMounted(loadTemplates)
           @click="router.push('/monitoring/notifications')"
         />
         <DhButton
+          v-if="canCreate"
           type="submit"
           :icon="form.scheduledForLocal ? Clock3 : Send"
           :label="

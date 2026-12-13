@@ -8,12 +8,16 @@ import { DhCrudToolbar, DhDataTable, DhPagination, type DhTableColumn } from '@/
 import { DhPageHeader } from '@/shared/components/organisms'
 import { ScopesService } from '@/core/services/scopesService'
 import type { ScopeSelectDto } from '@/core/interfaces/scopes'
+import { AUTH_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useViewShortcuts } from '@/core/composables/useViewShortcuts'
 
 const { t } = useI18n()
 const route = useRoute()
 const toastStore = useToastStore()
+const authStore = useAuthStore()
+const canView = computed(() => authStore.hasScope(AUTH_SCOPES.scopes.view))
 const loading = ref(false)
 const search = ref(typeof route.query.search === 'string' ? route.query.search : '')
 const page = ref(1)
@@ -32,9 +36,11 @@ const filteredScopes = computed(() => {
 })
 
 async function loadScopes() {
+  if (!canView.value) { scopes.value = []; return }
   try {
     loading.value = true
-    scopes.value = await ScopesService.select()
+    const result = await ScopesService.select()
+    scopes.value = canView.value ? result : []
   } catch (error) {
     toastStore.backendError(error, 'No se pudieron cargar los permisos.')
   } finally {
@@ -48,6 +54,7 @@ watch(() => route.query.search, (value) => {
 
 useViewShortcuts({ save: loadScopes, refresh: loadScopes })
 
+watch(canView, () => { void loadScopes() })
 onMounted(loadScopes)
 </script>
 

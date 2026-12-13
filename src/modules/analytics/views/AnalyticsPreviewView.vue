@@ -26,17 +26,18 @@ const editing=ref(false), inspectorId=ref<string|null>(null), report=ref<Operati
 const dataBusy=ref(false), price=ref<PricingRow[]|null>(null), counts=ref<Record<string,number>>({}), failed=ref<string[]>([])
 let identity=0, dataGeneration=0, editGeneration=0, timer:ReturnType<typeof setTimeout>|undefined
 const dashboard=computed(()=>workspace.value.document.dashboards.find(d=>d.id===activeId.value))
-const canCreate=computed(()=>loaded.value&&has('analytics.dashboard.create'))
-const canEdit=computed(()=>loaded.value&&has('analytics.dashboard.edit'))
-const canDelete=computed(()=>loaded.value&&has('analytics.dashboard.delete'))
+const canSaveWorkspace=computed(()=>loaded.value&&has('dhole.analytics.workspace.view')&&has('dhole.analytics.workspace.save'))
+const canCreate=computed(()=>canSaveWorkspace.value&&has('analytics.dashboard.create'))
+const canEdit=computed(()=>canSaveWorkspace.value&&has('analytics.dashboard.edit'))
+const canDelete=computed(()=>canSaveWorkspace.value&&has('analytics.dashboard.delete'))
 const allowed=computed(()=>metrics.filter(m=>allowedMetric(m,has)))
-const permissionKey=computed(()=>[auth.userId,...allowed.value.map(m=>m.id),has('analytics.dashboard.view'),has('analytics.datasource.query'),has('analytics.formula.create')].join('|'))
+const permissionKey=computed(()=>[auth.userId,...allowed.value.map(m=>m.id),has('dhole.analytics.workspace.view'),has('dhole.analytics.workspace.save'),has('dhole.analytics.studio.datasets.view'),has('dhole.analytics.studio.query.execute'),has('analytics.datasource.query'),has('analytics.formula.create'),has('analytics.dashboard.create'),has('analytics.dashboard.edit'),has('analytics.dashboard.delete')].join('|'))
 const nameOf=(id:string)=>id==='studio'?t('analyticsBuilder.studio.title'):t('analyticsBuilder.metrics.'+id.replaceAll('.','_'))
 const localized=(value:{label:string;labelEn:string})=>locale.value.startsWith('en')?value.labelEn:value.label
 const datasetFor=(w:Widget)=>catalog.value.find(d=>d.key===w.query?.dataset)
-const studioAllowed=(w:Widget)=>has('analytics.datasource.query')&&!!w.query&&fieldVisible(datasetFor(w),w.query)
+const studioAllowed=(w:Widget)=>has('dhole.analytics.workspace.view')&&has('dhole.analytics.studio.datasets.view')&&has('dhole.analytics.studio.query.execute')&&!!w.query&&fieldVisible(datasetFor(w),w.query)
 const widgetName=(w:Widget)=>w.title||(w.query?(datasetFor(w)?localized(datasetFor(w)!):w.query.dataset):nameOf(w.metric))
-const pickerItems=computed<DhBlockPickerItem[]>(()=>[...catalog.value.map(d=>({id:'studio:'+d.key,title:localized(d),description:t('analyticsBuilder.studio.fields',{count:d.fields.length}),keywords:d.fields.flatMap(f=>[f.key,f.label,f.labelEn]),category:'studio',icon:Database,disabled:!canEdit.value||!dashboard.value})),...allowed.value.map(m=>({id:m.id,title:nameOf(m.id),category:m.source,icon:BarChart3,disabled:!canEdit.value||!dashboard.value}))])
+const pickerItems=computed<DhBlockPickerItem[]>(()=>[...catalog.value.map(d=>({id:'studio:'+d.key,title:localized(d),description:t('analyticsBuilder.studio.fields',{count:d.fields.length}),keywords:d.fields.flatMap(f=>[f.key,f.label,f.labelEn]),category:'studio',icon:Database,disabled:!canEdit.value||!dashboard.value||!has('dhole.analytics.studio.query.execute')})),...allowed.value.map(m=>({id:m.id,title:nameOf(m.id),category:m.source,icon:BarChart3,disabled:!canEdit.value||!dashboard.value}))])
 const categories=computed(()=>['studio','pricing','requests','pending','operations','crm','srm'].map(key=>({key,label:t('analyticsBuilder.sources.'+key)})))
 const choices=computed(()=>workspace.value.document.dashboards.map(d=>({value:d.id,label:d.name})))
 const columns=computed<DhTableColumn<ResultRow>[]>(()=>[{key:'label',label:t('analyticsBuilder.group')},{key:'value',label:t('analyticsBuilder.value'),align:'right'}])
@@ -49,13 +50,13 @@ const limitChoices=[10,20,50,100,500].map(value=>({value:String(value),label:Str
 const sizes=computed(()=>['compact','small','medium','wide'].map(value=>({value,label:t('analyticsBuilder.sizes.'+value)})))
 const invalid=computed(()=>workspace.value.document.dashboards.some(d=>!d.name.trim()||Boolean(d.from&&d.to&&d.from>d.to)||d.widgets.some(w=>w.query?.measures.some(m=>!m.label.trim()||m.label.length>120||!m.expression.trim()||m.expression.length>4096))))
 function resetStudio(){++catalogGeneration;++studioRefreshGeneration;catalog.value=[];catalogError.value=false;studioResults.value={};studioErrors.value={};studioLoading.value={};studioGeneration.clear()}
-async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value=false;catalog.value=[];if(!loaded.value||!has('analytics.datasource.query'))return;try{const list=await loadStudioCatalog();if(seq===catalogGeneration)catalog.value=list}catch{if(seq===catalogGeneration)catalogError.value=true}}
+async function refreshCatalog(){const seq=++catalogGeneration;catalogError.value=false;catalog.value=[];if(!loaded.value||!has('dhole.analytics.workspace.view')||!has('dhole.analytics.studio.datasets.view'))return;try{const list=await loadStudioCatalog();if(seq===catalogGeneration)catalog.value=list}catch{if(seq===catalogGeneration)catalogError.value=true}}
 function clearTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined}}
-function changed(){dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
+function changed(){if(!canSaveWorkspace.value)return;dirty.value=true;editGeneration++;clearTimer();if(!conflict.value)timer=setTimeout(()=>{void save()},700)}
 async function openWorkspace(){
   const seq=++identity;++dataGeneration;clearTimer();resetStudio()
-  workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;pendingDeleteId.value=null;loaded.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;report.value=null;counts.value={};failed.value=[];dataBusy.value=false;editing.value=false;inspectorId.value=null
-  if(!auth.userId||!has('analytics.dashboard.view'))return
+  workspace.value={revision:0,document:{dashboards:[]}};activeId.value='';selectedId.value=null;pendingDeleteId.value=null;loaded.value=false;loading.value=false;dirty.value=false;conflict.value=false;saving.value=false;error.value='';price.value=null;report.value=null;counts.value={};failed.value=[];dataBusy.value=false;editing.value=false;inspectorId.value=null
+  if(!auth.userId||!has('dhole.analytics.workspace.view'))return
   loading.value=true
   try{const r=await loadWorkspace();if(seq!==identity)return;workspace.value=r;activeId.value=r.document.dashboards[0]?.id??'';loaded.value=true;await refreshCatalog();if(seq===identity)void refreshData()}
   catch{if(seq===identity)error.value=t('analyticsBuilder.loadError')}
@@ -63,7 +64,7 @@ async function openWorkspace(){
 }
 async function save(){
   clearTimer()
-  if(!loaded.value||saving.value||!dirty.value||conflict.value||invalid.value)return
+  if(!canSaveWorkspace.value||saving.value||!dirty.value||conflict.value||invalid.value)return
   const seq=identity,edit=editGeneration
   const doc=JSON.parse(JSON.stringify(workspace.value.document)) as Workspace['document']
   saving.value=true;error.value=''
@@ -96,7 +97,7 @@ function deleteDashboard(){
 }
 function addMetric(id:string){
   if(!editing.value||!canEdit.value||!dashboard.value||dashboard.value.widgets.length>=40)return
-  const dataset=id.startsWith('studio:')?catalog.value.find(d=>d.key===id.slice(7)):undefined
+  const dataset=id.startsWith('studio:')&&has('dhole.analytics.studio.query.execute')?catalog.value.find(d=>d.key===id.slice(7)):undefined
   if(!dataset&&!allowed.value.some(m=>m.id===id))return
   const widget:Widget={id:createUuid(),metric:dataset?'studio':id,kind:'kpi',group:'none',size:'small',title:null,...(dataset?{query:initialQuery(dataset.key)}:{})};dashboard.value.widgets.push(widget);inspectorId.value=widget.id;changed();if(dataset)void queryStudio(widget);else void refreshData()
 }
@@ -170,7 +171,7 @@ const sortableItems=computed<DhSortableItem[]>(()=>visibleWidgets.value.map(w=>(
 const currentMetrics=computed(()=>[...new Set(visibleWidgets.value.map(w=>w.metric))].filter(id=>allowed.value.some(m=>m.id===id)))
 async function refreshData(){
   const seq=++dataGeneration;price.value=null;report.value=null;counts.value={};failed.value=[];dataBusy.value=true
-  if(!loaded.value||!has('analytics.dashboard.view')){dataBusy.value=false;return}
+  if(!loaded.value||!has('dhole.analytics.workspace.view')){dataBusy.value=false;return}
   const ids=currentMetrics.value;const jobs:Array<Promise<void>>=[]
   if(ids.some(id=>id.startsWith('pricing.')&&!id.startsWith('pricing.requests.')&&!id.startsWith('pricing.pending.')))jobs.push(loadPricing().then(r=>{if(seq===dataGeneration)price.value=r}).catch(()=>{if(seq===dataGeneration)failed.value.push('pricing')}))
   if(ids.some(id=>id.startsWith('pricing.requests.')||id.startsWith('pricing.pending.')))jobs.push(loadOperationalReport().then(r=>{if(seq===dataGeneration)report.value=r}).catch(()=>{if(seq===dataGeneration)failed.value.push('requests','pending')}))
@@ -204,11 +205,11 @@ function renderCharts(){
 }
 watch([visibleWidgets,price,report,counts,studioResults,activeId,()=>dashboard.value?.from,()=>dashboard.value?.to,editing,locale],()=>{void nextTick().then(renderCharts)},{deep:true,flush:'post'})
 watch(()=>auth.userId,()=>{void openWorkspace()})
-watch(permissionKey,async()=>{resetStudio();await refreshCatalog();void refreshData()})
+watch(permissionKey,async()=>{if(!has('dhole.analytics.workspace.view')||!loaded.value||dirty.value||saving.value){await openWorkspace();return}if(!canEdit.value){editing.value=false;inspectorId.value=null}if(!canDelete.value)pendingDeleteId.value=null;resetStudio();await refreshCatalog();void refreshData()})
 watch(activeId,()=>{selectedId.value=null;inspectorId.value=null;filterDraft.value={};measureDraft.value={};pendingDeleteId.value=null;void refreshData()})
 useRealtimeListRefresh({prefixes:['/api/pricing','/api/operations','/api/crm','/api/config/srm'],refresh:refreshData})
 useOperationsDashboardRealtime(()=>{void refreshData()})
-function onFocus(){void refreshData();if(!dirty.value&&!saving.value&&loaded.value){const seq=identity;void loadWorkspace().then(r=>{if(seq===identity&&!dirty.value&&!saving.value&&r.revision!==workspace.value.revision){workspace.value=r;if(!r.document.dashboards.some(d=>d.id===activeId.value))activeId.value=r.document.dashboards[0]?.id??'';void refreshData()}}).catch(()=>{})}}
+function onFocus(){void refreshData();if(!dirty.value&&!saving.value&&loaded.value&&has('dhole.analytics.workspace.view')){const seq=identity;void loadWorkspace().then(r=>{if(seq===identity&&!dirty.value&&!saving.value&&r.revision!==workspace.value.revision){workspace.value=r;if(!r.document.dashboards.some(d=>d.id===activeId.value))activeId.value=r.document.dashboards[0]?.id??'';void refreshData()}}).catch(()=>{})}}
 onMounted(()=>{void openWorkspace();window.addEventListener('focus',onFocus)})
 onBeforeUnmount(()=>{++identity;++dataGeneration;clearTimer();resetStudio();window.removeEventListener('focus',onFocus);for(const chart of charts.values())chart.destroy();charts.clear();chartNodes.clear()})
 </script>

@@ -244,11 +244,21 @@ function patchCostForm(source: string) {
     form.agentIds = embeddedAgentIds
   }
 })`
+  const supplierMountedAnchor = `onMounted(() => {
+  void catalogs.loadAll()
+  void loadSupplierOptions()
+  void loadSrmPayee()
+})`
   const payeeMountedAnchor = `onMounted(() => {
   void catalogs.loadAll()
   void loadSrmPayee()
 })`
-  code = code.includes(payeeMountedAnchor)
+  code = code.includes(supplierMountedAnchor)
+    ? replaceOne(code, supplierMountedAnchor,
+      mountedReplacement.replace('  await catalogs.loadAll()',
+        '  await catalogs.loadAll()\n  void loadSupplierOptions()\n  void loadSrmPayee()'),
+      'cost form mounted hydration including supplier options and SRM payee')
+    : code.includes(payeeMountedAnchor)
     ? replaceOne(code, payeeMountedAnchor,
       mountedReplacement.replace('  await catalogs.loadAll()',
         '  await catalogs.loadAll()\n  void loadSrmPayee()'),

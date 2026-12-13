@@ -1,0 +1,11 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+const catalog = readFileSync(new URL('../src/core/auth/scopes.ts', import.meta.url), 'utf8')
+const guards = readFileSync(new URL('../src/core/auth/granularPricingRequestScope.ts', import.meta.url), 'utf8')
+const client = readFileSync(new URL('../src/core/api/fetchConfig.ts', import.meta.url), 'utf8')
+test('eight conditional and LCL endpoints have independent request gates', () => {
+  for (const scope of ["dhole.pricing.rates.edit-status","dhole.pricing.lcl.view-rate-sources","dhole.pricing.lcl.create-own-consolidation","dhole.pricing.lcl.create-coloader-rate","dhole.pricing.lcl.approve-coloader-rate","dhole.pricing.rates.view-expired-update-approval","dhole.pricing.expired-rate-updates.view-pending","dhole.pricing.expired-rate-updates.decide"]) assert.ok(catalog.includes(scope), scope)
+  for (const gate of ["  ['PATCH', /^\\/api\\/pricing\\/rates\\/[0-9a-fA-F-]{36}\\/status\\/?$/, PRICING_SCOPES.granularConditionalLcl.rateStatus],","  ['GET', /^\\/api\\/pricing\\/lcl\\/rate-sources\\/?$/, PRICING_SCOPES.granularConditionalLcl.lclSources],","  ['POST', /^\\/api\\/pricing\\/lcl\\/own-consolidations\\/?$/, PRICING_SCOPES.granularConditionalLcl.lclOwnCreate],","  ['POST', /^\\/api\\/pricing\\/lcl\\/coloader-rates\\/?$/, PRICING_SCOPES.granularConditionalLcl.lclColoaderCreate],","  ['POST', /^\\/api\\/pricing\\/lcl\\/coloader-rates\\/[0-9a-fA-F-]{36}\\/approve\\/?$/, PRICING_SCOPES.granularConditionalLcl.lclColoaderApprove],","  ['GET', /^\\/api\\/pricing\\/rates\\/[0-9a-fA-F-]{36}\\/expired-update-approval\\/?$/, PRICING_SCOPES.granularConditionalLcl.expiredApprovalView],","  ['GET', /^\\/api\\/pricing\\/expired-rate-updates\\/pending\\/?$/, PRICING_SCOPES.granularConditionalLcl.expiredPending],","  ['POST', /^\\/api\\/pricing\\/expired-rate-updates\\/[0-9a-fA-F-]{36}\\/decision\\/?$/, PRICING_SCOPES.granularConditionalLcl.expiredDecide],"]) assert.ok(guards.includes(gate), gate)
+  assert.ok(client.includes("/^\\/api\\/pricing\\/(?:rates\\/[0-9a-f-]{36}\\/(?:status|expired-update-approval)|lcl\\/(?:rate-sources|own-consolidations|coloader-rates(?:\\/[0-9a-f-]{36}\\/approve)?)|expired-rate-updates\\/(?:pending|[0-9a-f-]{36}\\/decision))\\/?(?:\\?|$)/i.test(endpoint)"))
+})

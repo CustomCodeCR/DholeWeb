@@ -3,7 +3,7 @@ import MainLayout from '@/shared/components/layouts/MainLayout.vue'
 import AuthLayout from '@/shared/components/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
-import { CRM_WORKSPACE_SCOPES, PRICING_SCOPES, VIEW_SCOPES } from '@/core/auth/scopes'
+import { AGENT_SCOPES, CRM_WORKSPACE_SCOPES, PRICING_SCOPES, SRM_CONFIG_SCOPES, VIEW_SCOPES, NOTIFICATIONS_SCOPES, DATA_EXTRACTION_SCOPES, REPORTS_SCOPES } from '@/core/auth/scopes'
 import { i18n } from '@/core/i18n'
 import { crmEnabled } from '@/modules/crm/services/crmApi'
 import { hasCrmCalendarAdministratorRole } from '@/modules/crm/model/crmCalendarAdministrator'
@@ -80,26 +80,26 @@ export const router = createRouter({
           path: 'email-signatures',
           name: 'email-signatures',
           component: () => import('@/modules/marketing/views/MarketingView.vue'),
-          meta: { tabTitleKey: 'sidebar.emailSignatures', closable: true, requiredScope: 'content.signatures.view' },
+          meta: { tabTitleKey: 'sidebar.emailSignatures', closable: true, requiredScope: 'dhole.content.signatures.view' },
         },
         { path: 'marketing', redirect: { name: 'email-signatures' } },
         {
           path: 'integrations/webhooks',
           name: 'integration-webhooks',
           component: () => import('@/modules/integrations/views/WebhooksView.vue'),
-          meta: { tabTitle: 'Webhooks', closable: true, requiredAnyScopes: ['integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'] },
+          meta: { tabTitle: 'Webhooks', closable: true, requiredAnyScopes: ['dhole.integrations.webhooks.status.view', 'dhole.integrations.webhooks.subscriptions.view', 'dhole.integrations.webhooks.receipts.view', 'dhole.integrations.carriers.status.view', 'integrations.webhooks.read', 'integrations.thirdparty.manage', 'dynamics.admin', 'dynamics.security.admin'] },
         },
         {
           path: 'integrations/third-party',
           name: 'third-party-apis',
           component: () => import('@/modules/integrations/views/ThirdPartyApisView.vue'),
-          meta: { tabTitle: 'APIs para terceros', closable: true, requiredScope: 'integrations.thirdparty.manage' },
+          meta: { tabTitle: 'APIs para terceros', closable: true, requiredAnyScopes: ['dhole.gateway.third-party.endpoints.view', 'dhole.gateway.third-party.endpoints.create', 'dhole.gateway.third-party.keys.view'] },
         },
         {
           path: 'dynamics',
           name: 'dynamics-connections',
           component: () => import('@/modules/dynamics/views/DynamicsView.vue'),
-          meta: { tabTitle: 'Dynamics 365', closable: true, requiredAnyScopes: ['dynamics.admin', 'dynamics.security.admin'] },
+          meta: { tabTitle: 'Dynamics 365', closable: true, requiredAnyScopes: ["dynamics.admin","dynamics.security.admin","dhole.dynamics.connections.view","dhole.dynamics.connections.upsert","dhole.dynamics.connections.rotate-secret","dhole.dynamics.connections.test","dhole.dynamics.console.view-overview","dhole.dynamics.console.view-jobs","dhole.dynamics.console.view-audit","dhole.dynamics.console.view-observations","dhole.dynamics.console.view-schedules","dhole.dynamics.console.view-diagnostics","dhole.dynamics.clients.view","dhole.dynamics.clients.register","dhole.dynamics.grants.view","dhole.dynamics.grants.upsert","dhole.dynamics.records.search","dhole.dynamics.records.view-detail","dhole.dynamics.records.create","dhole.dynamics.records.edit","dhole.dynamics.records.delete","dhole.dynamics.event-automations.view","dhole.dynamics.event-automations.upsert","dhole.dynamics.event-automations.view-pricing-fields"] },
         },
         {
           path: 'lab/animaciones',
@@ -121,7 +121,7 @@ export const router = createRouter({
           path: 'analytics',
           name: 'analytics',
           component: () => import('@/modules/analytics/views/AnalyticsPreviewView.vue'),
-          meta: { tabTitleKey: 'analyticsPreview.title', closable: true, requiredScope: 'analytics.dashboard.view' },
+          meta: { tabTitleKey: 'analyticsPreview.title', closable: true, requiredScope: 'dhole.analytics.workspace.view' },
         },
         {
           path: 'operations/cases',
@@ -319,18 +319,18 @@ export const router = createRouter({
           path: 'srm',
           name: 'srm-home',
           redirect: { name: 'srm-suppliers' },
-          meta: { requiredScope: 'srm.supplier.read' },
+          meta: { requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         },
         {
           path: 'srm/suppliers',
           name: 'srm-suppliers',
           component: () => import('@/modules/srm/views/SrmWorkspaceView.vue'),
-          meta: { tabTitleKey: 'srm.suppliers', closable: true, srmSection: 'suppliers', requiredScope: 'srm.supplier.read' },
+          meta: { tabTitleKey: 'srm.suppliers', closable: true, srmSection: 'suppliers', requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         },
         // Previous SRM bookmarks route into the only available workspace.
         ...(['srm/performance', 'srm/contracts'] as const).map(path => ({
           path, redirect: { name: 'srm-suppliers' },
-          meta: { requiredScope: 'srm.supplier.read' },
+          meta: { requiredScope: SRM_CONFIG_SCOPES.suppliersView },
         })),
 
         {
@@ -579,7 +579,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.rateComparison',
             closable: true,
-            requiredScope: VIEW_SCOPES.pricingRates,
+            requiredScope: PRICING_SCOPES.rateComparisons.viewDetail,
           },
         },
         {
@@ -658,13 +658,13 @@ export const router = createRouter({
           path: 'monitoring/notifications',
           name: 'notifications',
           component: () => import('@/modules/notifications/views/NotificationsView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.messages', closable: true, requiredScope: VIEW_SCOPES.notifications },
+          meta: { tabTitleKey: 'notifications.tabs.messages', closable: true, requiredAnyScopes: ['dhole.notifications.messages.view', 'dhole.notifications.messages.create', 'dhole.notifications.history.entity.view', 'dhole.notifications.history.recipient.view'] },
         },
         {
           path: 'monitoring/notifications/new',
           name: 'notifications-create',
           component: () => import('@/modules/notifications/views/NotificationCreateView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.newMessage', closable: true, requiredScope: 'notifications.messages.create' },
+          meta: { tabTitleKey: 'notifications.tabs.newMessage', closable: true, requiredScope: NOTIFICATIONS_SCOPES.messages.create },
         },
         {
           path: 'monitoring/notifications/templates',
@@ -676,13 +676,13 @@ export const router = createRouter({
           path: 'monitoring/notifications/templates/new',
           name: 'notifications-template-create',
           component: () => import('@/modules/notifications/views/NotificationTemplateDesignerView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.newTemplate', closable: true, requiredScope: 'notifications.templates.manage' },
+          meta: { tabTitleKey: 'notifications.tabs.newTemplate', closable: true, requiredScope: NOTIFICATIONS_SCOPES.templates.create },
         },
         {
           path: 'monitoring/notifications/templates/:id',
           name: 'notifications-template-designer',
           component: () => import('@/modules/notifications/views/NotificationTemplateDesignerView.vue'),
-          meta: { tabTitleKey: 'notifications.tabs.designer', closable: true, requiredScope: VIEW_SCOPES.notificationTemplates },
+          meta: { tabTitleKey: 'notifications.tabs.designer', closable: true, requiredScope: NOTIFICATIONS_SCOPES.templates.viewDetail },
         },
 
         // Backward-compatible redirects for bookmarks created before Notifications moved into Monitoring.
@@ -709,7 +709,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.reportTemplateNew',
             closable: true,
-            requiredScope: 'reports.templates.create',
+            requiredScope: REPORTS_SCOPES.templates.create,
           },
         },
         {
@@ -719,7 +719,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.reportDesigner',
             closable: true,
-            requiredScope: VIEW_SCOPES.reportsTemplates,
+            requiredScope: REPORTS_SCOPES.templates.viewDetail,
           },
         },
 
@@ -759,9 +759,15 @@ export const router = createRouter({
 
         {
           path: 'agents',
-          redirect: '/agents/profiles',
+          redirect: () => {
+            const auth = useAuthStore()
+            if (auth.hasScope('dhole.agent.extraction-profiles.view')) return '/agents/profiles'
+            if ([VIEW_SCOPES.agentProviders, VIEW_SCOPES.agentDefinitions, VIEW_SCOPES.agentCredentials, VIEW_SCOPES.agentBrowserProfiles, VIEW_SCOPES.agentSchedules].some(scope => auth.hasScope(scope))) return '/agents/advanced'
+            return '/agents/executions'
+          },
           meta: {
             requiredAnyScopes: [
+              'dhole.agent.extraction-profiles.view',
               VIEW_SCOPES.agentProviders,
               VIEW_SCOPES.agentDefinitions,
               VIEW_SCOPES.agentCredentials,
@@ -778,7 +784,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentProfiles',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentProviders,
+            requiredScope: 'dhole.agent.extraction-profiles.view',
           },
         },
         {
@@ -788,7 +794,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileNew',
             closable: true,
-            requiredScope: 'agent.providers.manage',
+            requiredScope: 'dhole.agent.extraction-profiles.create',
           },
         },
         {
@@ -798,7 +804,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileDetail',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentProviders,
+            requiredScope: 'dhole.agent.extraction-profiles.view-detail',
           },
         },
         {
@@ -808,7 +814,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileEdit',
             closable: true,
-            requiredScope: 'agent.providers.manage',
+            requiredAllScopes: ['dhole.agent.extraction-profiles.view-detail', 'dhole.agent.extraction-profiles.edit'],
           },
         },
         {
@@ -818,7 +824,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentGenerations',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.runtime.generationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -828,7 +834,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'maerskOperations.title',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.runtime.operationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -848,7 +854,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentExecutionDetail',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentExecutions,
+            requiredScope: AGENT_SCOPES.executions.viewDetail,
           },
         },
         {
@@ -902,9 +908,15 @@ export const router = createRouter({
 
         {
           path: 'agents',
-          redirect: '/agents/profiles',
+          redirect: () => {
+            const auth = useAuthStore()
+            if (auth.hasScope('dhole.agent.extraction-profiles.view')) return '/agents/profiles'
+            if ([VIEW_SCOPES.agentProviders, VIEW_SCOPES.agentDefinitions, VIEW_SCOPES.agentCredentials, VIEW_SCOPES.agentBrowserProfiles, VIEW_SCOPES.agentSchedules].some(scope => auth.hasScope(scope))) return '/agents/advanced'
+            return '/agents/executions'
+          },
           meta: {
             requiredAnyScopes: [
+              'dhole.agent.extraction-profiles.view',
               VIEW_SCOPES.agentProviders,
               VIEW_SCOPES.agentDefinitions,
               VIEW_SCOPES.agentCredentials,
@@ -921,12 +933,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentProfiles',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-              VIEW_SCOPES.agentSchedules,
-              VIEW_SCOPES.agentExecutions,
-            ],
+            requiredScope: 'dhole.agent.extraction-profiles.view',
           },
         },
         {
@@ -936,10 +943,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileNew',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-            ],
+            requiredScope: 'dhole.agent.extraction-profiles.create',
           },
         },
         {
@@ -949,12 +953,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileDetail',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-              VIEW_SCOPES.agentSchedules,
-              VIEW_SCOPES.agentExecutions,
-            ],
+            requiredScope: 'dhole.agent.extraction-profiles.view-detail',
           },
         },
         {
@@ -964,10 +963,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentProfileEdit',
             closable: true,
-            requiredAnyScopes: [
-              VIEW_SCOPES.agentProviders,
-              VIEW_SCOPES.agentCredentials,
-            ],
+            requiredAllScopes: ['dhole.agent.extraction-profiles.view-detail', 'dhole.agent.extraction-profiles.edit'],
           },
         },
         {
@@ -977,7 +973,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'sidebar.agentGenerations',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.runtime.generationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -987,7 +983,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'maerskOperations.title',
             closable: true,
-            requiredAllScopes: [VIEW_SCOPES.agentExecutions, VIEW_SCOPES.agentBrowserProfiles],
+            requiredAllScopes: [AGENT_SCOPES.runtime.operationsView, AGENT_SCOPES.browserProfiles.legacyView],
           },
         },
         {
@@ -1007,7 +1003,7 @@ export const router = createRouter({
           meta: {
             tabTitleKey: 'routes.agentExecutionDetail',
             closable: true,
-            requiredScope: VIEW_SCOPES.agentExecutions,
+            requiredScope: AGENT_SCOPES.executions.viewDetail,
           },
         },
         {
@@ -1063,7 +1059,7 @@ export const router = createRouter({
           path: 'ai/queue',
           name: 'ai-queue-control',
           component: () => import('@/modules/ai/views/QueueControlCenterView.vue'),
-          meta: { tabTitle: 'Centro de colas', closable: true, requiredScope: VIEW_SCOPES.aiExecutions },
+          meta: { tabTitle: 'Centro de colas', closable: true, requiredAnyScopes: [VIEW_SCOPES.aiExecutions, DATA_EXTRACTION_SCOPES.queue.viewJobs, DATA_EXTRACTION_SCOPES.queue.viewOverview] },
         },
         {
           path: 'ai',

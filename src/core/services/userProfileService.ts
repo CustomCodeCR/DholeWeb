@@ -1,3 +1,5 @@
+import { AUTH_SCOPES } from '@/core/auth/scopes'
+export const PROFILE_SCOPES = AUTH_SCOPES.profile
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
 import { useAuthStore } from '@/core/stores/authStore'
 import { shallowRef } from 'vue'
@@ -19,6 +21,25 @@ export interface UserProfileSnapshot {
 }
 const BASE = resolveGatewayBaseUrl(import.meta.env.VITE_API_URL as string | undefined)
 const PROFILE = '/api/auth/profile/me'
+
+export function canUseProfile(scope: string) {
+  const auth = useAuthStore()
+  return !!currentProfileIdentity() && auth.hasScope(scope)
+}
+class ProfilePermissionError extends Error {}
+function requireProfileScope(scope: string) {
+  if (!canUseProfile(scope)) throw new ProfilePermissionError('Profile permission denied')
+}
+function requestScope(path: string, method: string): string {
+  if (path === '' && method === 'GET') return PROFILE_SCOPES.view
+  if (path.startsWith('/preferences/') && method === 'PUT') return PROFILE_SCOPES.preferencesEdit
+  if (path.startsWith('/images/')) {
+    if (method === 'GET') return PROFILE_SCOPES.imagesView
+    if (method === 'PUT') return PROFILE_SCOPES.imagesEdit
+    if (method === 'DELETE') return PROFILE_SCOPES.imagesDelete
+  }
+  throw new ProfilePermissionError('Unknown profile operation')
+}
 export const profileWorkspace = shallowRef<ProfilePatch>({})
 export function currentProfileIdentity(): string | null {
   const auth = useAuthStore()
@@ -29,13 +50,18 @@ async function request(path: string, method: string, body?: BodyInit, contentTyp
   const identity = currentProfileIdentity()
   if (!identity) throw new Error('No active profile session')
   const auth = useAuthStore()
+  const scope = requestScope(path, method)
+  requireProfileScope(scope)
   const token = await auth.ensureValidAccessToken()
   if (!token || currentProfileIdentity() !== identity) throw new Error('Profile session changed')
+  requireProfileScope(scope)
   const response = await fetch(BASE + PROFILE + path, {
     method, body, cache: 'no-store',
     headers: { Authorization: 'Bearer ' + token, ...(contentType ? { 'Content-Type': contentType } : {}) },
   })
   if (currentProfileIdentity() !== identity) throw new Error('Profile session changed')
+  requireProfileScope(scope)
+  if (response.status === 403) throw new ProfilePermissionError('Profile permission denied')
   if (!response.ok) throw new Error('Profile HTTP ' + response.status)
   return response
 }
@@ -52,7 +78,7 @@ let directWrites = 0
 let failures = 0
 export function profileEpoch() { return mutationEpoch }
 export function profileHasPending() {
-  return owner !== null && owner === currentProfileIdentity() && (pending.size > 0 || draining === owner || directWrites > 0)
+  return owner !== null && owner === currentProfileIdentity() && ((canUseProfile(PROFILE_SCOPES.preferencesEdit) && (pending.size > 0 || draining === owner)) || directWrites > 0)
 }
 export function resetProfileQueue(identity: string | null) {
   if (owner === identity) return
@@ -65,7 +91,7 @@ export function resetProfileQueue(identity: string | null) {
   directWrites = 0
   failures = 0
   mutationEpoch++
-  if (identity && pending.size) schedule(200)
+  if (identity && pending.size && canUseProfile(PROFILE_SCOPES.preferencesEdit)) schedule(200)
 }
 async function writeSection(section: ProfileSection, patch: ProfilePatch) {
   await request('/preferences/' + section, 'PUT', JSON.stringify(patch), 'application/json')
@@ -79,6 +105,7 @@ function schedule(delay: number) {
 export function queueProfileSection(section: ProfileSection, patch: ProfilePatch) {
   const identity = currentProfileIdentity()
   if (!identity) return
+  if (!canUseProfile(PROFILE_SCOPES.preferencesEdit)) { notifyError(); return }
   resetProfileQueue(identity)
   invalidateCachedProfile(identity)
   mutationEpoch++
@@ -98,10 +125,10 @@ export function flushProfileQueue(): Promise<void> {
 }
 async function drainProfileQueue() {
   const identity = currentProfileIdentity()
-  if (!identity || owner !== identity || draining === identity) return
+  if (!identity || owner !== identity || draining === identity || !canUseProfile(PROFILE_SCOPES.preferencesEdit)) return
   draining = identity
   try {
-    while (owner === identity && currentProfileIdentity() === identity && pending.size) {
+    while (owner === identity && currentProfileIdentity() === identity && pending.size && canUseProfile(PROFILE_SCOPES.preferencesEdit)) {
       const [section, patch] = pending.entries().next().value as [ProfileSection, ProfilePatch]
       try {
         await writeSection(section, patch)
@@ -109,11 +136,11 @@ async function drainProfileQueue() {
         acknowledgePendingProfile(identity, section, patch)
         if (pending.get(section) === patch) pending.delete(section)
         failures = 0
-      } catch {
+      } catch (error) {
         if (owner !== identity || currentProfileIdentity() !== identity) return
         pending.set(section, { ...patch, ...pending.get(section) })
         if (++failures === 1) notifyError()
-        if (failures <= 5) schedule(Math.min(30_000, 1000 * 2 ** failures))
+        if (!(error instanceof ProfilePermissionError) && canUseProfile(PROFILE_SCOPES.preferencesEdit) && failures <= 5) schedule(Math.min(30_000, 1000 * 2 ** failures))
         return
       }
     }
@@ -141,6 +168,7 @@ async function mutate(action: () => Promise<unknown>) {
 export async function saveProfileSection(section: ProfileSection, patch: ProfilePatch) {
   const identity = currentProfileIdentity()
   if (!identity) throw new Error('No active profile session')
+  requireProfileScope(PROFILE_SCOPES.preferencesEdit)
   queueProfileSection(section, patch)
   await flushProfileQueue()
   if (currentProfileIdentity() !== identity || pending.has(section)) throw new Error('Profile saved locally; synchronization pending')

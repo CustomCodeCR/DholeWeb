@@ -126,7 +126,7 @@ test('standby viewer is teleported above the app with asynchronous inspection fe
   assert.match(view, /lastStandbyInspectionAt/)
   assert.match(view, /Comprobación enviada/)
   assert.match(view, /standby_hub_not_authenticated/)
-  assert.match(view, /if \(canManage\.value && !document\.hidden && !standbyBusy\.value && !activeStandbyViewer\.value\)/)
+  assert.match(view, /if \(canRuntime\('standbyInspect'\) && !document\.hidden && !standbyBusy\.value && !activeStandbyViewer\.value\)/)
 })
 
 test('Maersk authenticated noVNC can render from the API origin and open independently', () => {

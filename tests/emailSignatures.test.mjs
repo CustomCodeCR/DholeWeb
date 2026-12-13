@@ -40,9 +40,9 @@ test('signature UI uses the dedicated CRUD permissions, never retired CMS scopes
   const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
   const router = fs.readFileSync(new URL('../src/core/router/index.ts', import.meta.url), 'utf8')
   const sidebar = fs.readFileSync(new URL('../src/core/composables/useSidebarItems.ts', import.meta.url), 'utf8')
-  for (const action of ['view','create','edit','delete']) assert.ok(view.includes('content.signatures.' + action))
-  assert.ok(router.includes("requiredScope: 'content.signatures.view'"))
-  assert.ok(sidebar.includes("requiredScope: 'content.signatures.view'"))
+  for (const action of ['view','view-detail','subscribe','create','edit','delete']) assert.ok(view.includes('dhole.content.signatures.' + action))
+  assert.ok(router.includes("requiredScope: 'dhole.content.signatures.view'"))
+  assert.ok(sidebar.includes("requiredScope: 'dhole.content.signatures.view'"))
   assert.doesNotMatch(view, /cms\./)
 })
 
@@ -50,11 +50,11 @@ test('rendered DH sidebar groups signatures under Marketing with the dedicated r
   const layout = fs.readFileSync(new URL('../src/shared/components/layouts/MainLayout.vue', import.meta.url), 'utf8')
   const sidebar = fs.readFileSync(new URL('../src/core/composables/useSidebarItems.ts', import.meta.url), 'utf8')
   const scopes = fs.readFileSync(new URL('../src/core/auth/scopes.ts', import.meta.url), 'utf8')
-  assert.match(scopes, /SIGNATURE_SCOPES = \{\s*view: 'content\.signatures\.view'/)
+  assert.match(scopes, /SIGNATURE_SCOPES = \{\s*view: 'dhole\.content\.signatures\.view'/)
   assert.match(layout, /const marketingChildren = computed<SidebarItem\[\]>\(\(\) => \{\s*if \(!canView\(SIGNATURE_SCOPES\.view\)\) return \[\]\s*return \[\{ label: t\('sidebar\.emailSignatures'\), path: '\/email-signatures', icon: Mail \}\]/)
   assert.match(layout, /if \(marketingChildren\.value\.length > 0\) \{\s*items\.push\(\{ label: t\('sidebar\.marketing'\), icon: Megaphone, children: marketingChildren\.value \}\)/)
   assert.doesNotMatch(layout, /VIEW_SCOPES\.marketing/)
-  assert.match(sidebar, /labelKey: 'sidebar\.marketing',[\s\S]*?name: 'marketing-root',[\s\S]*?children: \[[\s\S]*?labelKey: 'sidebar\.emailSignatures',[\s\S]*?requiredScope: 'content\.signatures\.view'/)
+  assert.match(sidebar, /labelKey: 'sidebar\.marketing',[\s\S]*?name: 'marketing-root',[\s\S]*?children: \[[\s\S]*?labelKey: 'sidebar\.emailSignatures',[\s\S]*?requiredScope: 'dhole\.content\.signatures\.view'/)
   for (const locale of ['es', 'en']) {
     const messages = JSON.parse(fs.readFileSync(new URL(`../src/core/i18n/${locale}.json`, import.meta.url), 'utf8'))
     assert.ok(messages.sidebar.marketing)
@@ -113,4 +113,14 @@ test('job titles follow the mandatory word-count rule with real vector glyph met
     }
   }
   assert.equal(signatureJobLines('  ').lines.length, 0)
+})
+
+ test('signature detail and realtime are independent from listing', () => {
+  const view = fs.readFileSync(new URL('../src/modules/marketing/components/MarketingEmailSignaturesWorkspace.vue', import.meta.url), 'utf8')
+  const rt = fs.readFileSync(new URL('../src/core/realtime/universalRealtime.ts', import.meta.url), 'utf8')
+  assert.ok(view.includes('await SignatureService.get(row.id)'))
+  assert.ok(view.includes('watch(canDetail'))
+  assert.ok(view.includes('canDetail.value && revision.value > 0'))
+  assert.ok(rt.includes('auth.hasScope(SIGNATURE_SCOPES.subscribe)'))
+  assert.ok(rt.includes('syncSignatureInvalidations()'))
 })

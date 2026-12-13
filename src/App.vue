@@ -146,6 +146,15 @@ watch(() => [authStore.isAuthenticated, authStore.userId, isPublicRoute.value] a
     }
   })
 
+watch(() => [
+  'dhole.notifications.hub.ticket.create', 'dhole.notifications.hub.negotiate', 'dhole.notifications.hub.connect',
+  'dhole.notifications.hub.subscribe-resource', 'dhole.notifications.hub.unsubscribe-resource',
+].map(scope => authStore.hasScope(scope)).join(','), () => {
+  if (isPublicRoute.value || isEmbedded || !authStore.isAuthenticated) return
+  void startNotificationRealtime()
+  refreshUniversalRealtimeCredentials()
+})
+
 onBeforeUnmount(() => {
   uninstallNativeValidation?.()
   mascot.stop()

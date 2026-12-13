@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Building2, ChevronLeft, ChevronRight, ContactRound, CreditCard, Eye, FileCheck2, FolderOpen, Landmark, Pencil, Plus, RefreshCw, Search, ShieldAlert, Trash2, AlertTriangle } from 'lucide-vue-next'
 import { ApiError } from '@/core/api/apiErrorHandler'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import { SRM_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { DhDrawer } from '@/shared/components/organisms'
@@ -27,12 +29,19 @@ const auth = useAuthStore()
 const toastStore = useToastStore()
 const { t, locale } = useI18n()
 const en = computed(() => locale.value === 'en')
-const canReadSection = computed(() => auth.hasScope('srm.supplier.read'))
-const canCreateSuppliers = computed(() => auth.hasScope('srm.supplier.create'))
-const canEditSuppliers = computed(() => auth.hasScope('srm.supplier.update'))
-const canArchiveSuppliers = computed(() => auth.hasScope('srm.supplier.archive'))
-const canReadBanks = computed(() => auth.hasScope('srm.supplier.bank.read'))
-const canManageBanks = computed(() => canReadBanks.value && auth.hasScope('srm.supplier.bank.manage'))
+const canReadSection = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.suppliersView))
+const canAccessFollowups = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.followupsView) || auth.hasScope(SRM_CONFIG_SCOPES.followupsCreate))
+const canAccessRoutes = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.routesView) || auth.hasScope(SRM_CONFIG_SCOPES.routesCreate))
+const canReadLegacy = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.legacyPartnersView))
+const canImportLegacy = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.legacyPartnersImport))
+const hasHaciendaScope = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.haciendaLookup))
+const canCreateSuppliers = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.suppliersCreate))
+const canEditSuppliers = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.suppliersEdit))
+const canArchiveSuppliers = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.suppliersDelete))
+const canReadBanks = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.bankAccountsView))
+const canReadContracts = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.contractsView))
+const canReadEvaluations = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.evaluationsView))
+const canManageBanks = computed(() => canReadBanks.value && auth.hasScope(SRM_CONFIG_SCOPES.bankAccountsEdit))
 const loading = ref(false)
 const saving = ref(false)
 const deleteTarget = ref<Supplier | null>(null)
@@ -52,9 +61,9 @@ const formTabs = computed(() => {
     { id: 'contacts', label: en.value ? 'Contacts' : 'Contactos' },
     { id: 'banks', label: en.value ? 'Bank accounts' : 'Cuentas bancarias', visible: canReadBanks.value },
     { id: 'credit', label: en.value ? 'Credit' : 'Crédito' },
-    { id: 'followups', label: en.value ? 'Activity log' : 'Bitácora', visible: Boolean(editing.value) },
+    { id: 'followups', label: en.value ? 'Activity log' : 'Bitácora', visible: Boolean(editing.value) && canAccessFollowups.value },
     { id: 'tariffs', label: en.value ? 'Tariffs' : 'Tarifas' },
-    { id: 'routes', label: en.value ? 'Routes' : 'RUTAS', visible: Boolean(editing.value) },
+    { id: 'routes', label: en.value ? 'Routes' : 'RUTAS', visible: Boolean(editing.value) && canAccessRoutes.value },
   ]
   return tabs.filter(tab => tab.visible !== false)
 })
@@ -164,7 +173,10 @@ function removeBankAccount(index: number) {
 }
 async function loadBankAccounts(id: string) {
   const request = ++bankLoadRequest
+  const identity = auth.userId
   bankAccounts.value = []
+  originalBankCount.value = 0
+  revealBankNumbers.value = false
   bankError.value = ''
   bankAccountsLoaded.value = false
   bankAccountsLoading.value = canReadBanks.value
@@ -175,7 +187,7 @@ async function loadBankAccounts(id: string) {
   }
   try {
     const records = await SrmApi.listBankAccounts(id)
-    if (request !== bankLoadRequest) return
+    if (request !== bankLoadRequest || identity !== auth.userId || !canReadBanks.value) return
     originalBankCount.value = records.length
     bankAccounts.value = records.map(account => ({
       ...account, swiftBic: account.swiftBic || '',
@@ -288,7 +300,7 @@ const costaRicaCountryId = computed(() => countryIds.value.find(id => {
   return entry && [entry.label, entry.value, entry.code, entry.slug].some(isSrmCostaRicaCountry)
 }) || '')
 const currentTaxId = computed(() => normalizeSrmTaxId(taxId.value))
-const canLookupHacienda = computed(() => !!costaRicaCountryId.value &&
+const canLookupHacienda = computed(() => hasHaciendaScope.value && !!costaRicaCountryId.value &&
   /^\d{9,12}$/.test(currentTaxId.value))
 const haciendaApplied = computed(() => !!haciendaResult.value &&
   isSrmHaciendaMatch(haciendaResult.value, currentTaxId.value, currentTaxId.value))
@@ -328,7 +340,7 @@ async function lookupHacienda(force = false): Promise<boolean> {
   const task = (async (): Promise<boolean> => {
     try {
       const response = await SrmApi.lookupHacienda(identification, countryId)
-      if (version !== haciendaLookupVersion) return false
+      if (version !== haciendaLookupVersion || !hasHaciendaScope.value) return false
       if (!response || typeof response.identification !== 'string' ||
           typeof response.name !== 'string' || !response.name.trim() ||
           !Array.isArray(response.activities)) {
@@ -353,7 +365,7 @@ async function lookupHacienda(force = false): Promise<boolean> {
 }
 
 /** Revalidate after changing ID or country; discard any in-flight response for old IDs. */
-watch([taxId, costaRicaCountryId, formVisible], (_values, _previous, onCleanup) => {
+watch([taxId, costaRicaCountryId, formVisible, hasHaciendaScope], (_values, _previous, onCleanup) => {
   ++haciendaLookupVersion
   if (haciendaDebounce !== null) clearTimeout(haciendaDebounce)
   pendingHaciendaRequest = null
@@ -509,9 +521,9 @@ const statusOptions = computed(() => [
 ])
 watch([query, category, statusFilter], () => { currentPage.value = 1 })
 watch(totalPages, pageCount => { if (currentPage.value > pageCount) currentPage.value = pageCount })
-const supplierContracts = computed(() => selected.value && auth.hasScope('srm.contract.read')
+const supplierContracts = computed(() => selected.value && auth.hasScope(SRM_CONFIG_SCOPES.contractsView)
   ? contracts.value.filter(item => item.supplierId === selected.value?.id) : [])
-const supplierEvaluations = computed(() => selected.value && auth.hasScope('srm.performance.read')
+const supplierEvaluations = computed(() => selected.value && auth.hasScope(SRM_CONFIG_SCOPES.evaluationsView)
   ? evaluations.value.filter(item => item.supplierId === selected.value?.id) : [])
 function countryLabel(value: unknown) { return countries.value.find(item => item.id === value)?.label || '—' }
 function supplierCountries(row: CatalogItemDto) {
@@ -521,26 +533,32 @@ function supplierCountries(row: CatalogItemDto) {
   return [...new Set(ids.filter((id): id is string => typeof id === 'string' && !!id.trim()))]
     .map(countryLabel).join(', ') || '—'
 }
+let directoryLoadToken = 0
 async function load() {
-  if (!canReadSection.value) return
+  const token = ++directoryLoadToken
+  const identity = auth.userId
+  const current = () => token === directoryLoadToken && identity === auth.userId && canReadSection.value
+  if (!canReadSection.value) { loading.value = false; return }
   loading.value = true
   error.value = ''
   try {
     const result = await SrmApi.list('suppliers')
+    if (!current()) return
     suppliers.value = result.map(item => ({ ...item, category: supplierCategory(item) }))
     if (selected.value) selected.value = suppliers.value.find(item => item.id === selected.value?.id) || null
     const optional = await Promise.allSettled([
-      SrmApi.legacyPartners(),
-      auth.hasScope('srm.contract.read') ? SrmApi.list('contracts') : Promise.resolve([]),
-      auth.hasScope('srm.performance.read') ? SrmApi.list('evaluations') : Promise.resolve([]),
+      canReadLegacy.value ? SrmApi.legacyPartners() : Promise.resolve([]),
+      canReadContracts.value ? SrmApi.list('contracts') : Promise.resolve([]),
+      canReadEvaluations.value ? SrmApi.list('evaluations') : Promise.resolve([]),
     ])
-    legacyPartners.value = optional[0]?.status === 'fulfilled' ? optional[0].value : []
-    contracts.value = optional[1]?.status === 'fulfilled' ? mapRecords(optional[1].value) : []
-    evaluations.value = optional[2]?.status === 'fulfilled' ? mapRecords(optional[2].value) : []
+    if (!current()) return
+    legacyPartners.value = canReadLegacy.value && optional[0]?.status === 'fulfilled' ? optional[0].value : []
+    contracts.value = canReadContracts.value && optional[1]?.status === 'fulfilled' ? mapRecords(optional[1].value) : []
+    evaluations.value = canReadEvaluations.value && optional[2]?.status === 'fulfilled' ? mapRecords(optional[2].value) : []
   } catch {
-    error.value = t('srm.loadError')
+    if (current()) error.value = t('srm.loadError')
   } finally {
-    loading.value = false
+    if (token === directoryLoadToken) loading.value = false
   }
 }
 function resetForm() {
@@ -585,6 +603,7 @@ function resetForm() {
   countryIds.value = []
 }
 function openCreate() {
+  if (!canReadSection.value || !canCreateSuppliers.value) return
   formTab.value = 'identity'
   resetForm()
   bankAccountsLoaded.value = true
@@ -716,6 +735,9 @@ async function submitSupplierSafely() {
 }
 async function saveSupplier() {
   if (saving.value) return
+  const identity = auth.userId
+  const target = editing.value?.id
+  const canContinue = () => identity === auth.userId && formVisible.value && canReadSection.value && target === editing.value?.id && (target ? canEditSuppliers.value : canCreateSuppliers.value)
   error.value = ''
   success.value = ''
   if (!(editing.value ? canEditSuppliers.value : canCreateSuppliers.value)) {
@@ -735,6 +757,7 @@ async function saveSupplier() {
       applyHaciendaResult(haciendaResult.value, currentTaxId.value, costaRicaCountryId.value)
     }
   }
+  if (!canContinue()) return
   if (!supplierName.value.trim()) {
     await reportSupplierSaveIssue(en.value ? 'Enter a company name.' : 'Ingresá el nombre de la empresa.')
     return
@@ -866,9 +889,11 @@ async function saveSupplier() {
       })
     }
     mutationAccepted = true
+    if (!canContinue()) return
     // A positive HTTP status does not prove the credit values were persisted.
     // Read them back before closing, so incomplete updates never look successful.
     const confirmed = await SrmApi.list('suppliers')
+    if (!canContinue()) return
     const editingId = editing.value?.id
     const saved = confirmed.find(item => editingId ? item.id === editingId
       : (createdId && item.id === createdId) || item.name === upper(supplierName.value))
@@ -920,7 +945,9 @@ async function saveSupplier() {
           swiftBic: upper(account.swiftBic), currency: upper(account.currency),
           intermediaryBank: upper(account.intermediaryBank),
         })))
+        if (!canContinue() || !canManageBanks.value) return
         const persistedBanks = await SrmApi.listBankAccounts(saved.id)
+        if (!canContinue() || !canManageBanks.value) return
         if (persistedBanks.length !== bankAccounts.value.length ||
             persistedBanks.some((record, index) => record.id !== bankAccounts.value[index]?.id ||
               record.isPrimary !== bankAccounts.value[index]?.isPrimary)) {
@@ -928,6 +955,7 @@ async function saveSupplier() {
             : 'Las cuentas bancarias no se guardaron correctamente.')
         }
       } catch (bankCause) {
+        if (!canContinue()) return
         editing.value = saved as Supplier
         await reportSupplierSaveIssue(bankCause instanceof Error ? bankCause.message :
           'No se pudieron guardar las cuentas bancarias.', 'bank')
@@ -949,6 +977,7 @@ async function saveSupplier() {
     // Secondary data are optional; failures must not mask successful persistence.
     void load()
   } catch (cause) {
+    if (!canContinue()) return
     const detail = cause instanceof Error ? cause.message : t('srm.loadError')
     const message = mutationAccepted
       ? (en.value ? 'The request was accepted but verification failed. Refresh before retrying. ' :
@@ -959,7 +988,7 @@ async function saveSupplier() {
 }
 
 async function importLegacy(item: SrmLegacyPartner) {
-  if (!canCreateSuppliers.value || item.imported || importBusy.value) return
+  if (!canReadLegacy.value || !canImportLegacy.value || item.imported || importBusy.value) return
   importBusy.value = item.id
   error.value = ''
   success.value = ''
@@ -972,7 +1001,37 @@ async function importLegacy(item: SrmLegacyPartner) {
   } finally {importBusy.value = ''}
 }
 
-watch(canReadSection, () => { closeForm(); closeDetails(); selected.value = null; void load() })
+watch(canAccessRoutes, allowed => { if (!allowed) { if (detailsTab.value === 'routes') detailsTab.value = 'profile'; if (formTab.value === 'routes') formTab.value = 'identity' } })
+watch(canAccessFollowups, allowed => { if (!allowed && formTab.value === 'followups') formTab.value = 'identity' })
+watch(canReadLegacy, allowed => { if (!allowed) legacyPartners.value = []; else void load() })
+watch([canReadSection, () => auth.userId], () => {
+  closeForm(); closeDetails(); selected.value = null; deleteTarget.value = null
+  suppliers.value = []; contracts.value = []; evaluations.value = []; legacyPartners.value = []
+  void load()
+}, { flush: 'sync' })
+watch([canReadContracts, canReadEvaluations], () => {
+  if (!canReadContracts.value) contracts.value = []
+  if (!canReadEvaluations.value) evaluations.value = []
+  void load()
+}, { flush: 'sync' })
+watch(canReadBanks, allowed => {
+  ++bankLoadRequest
+  bankAccounts.value = []; originalBankCount.value = 0
+  bankAccountsLoading.value = false; bankAccountsLoaded.value = false
+  bankError.value = ''; revealBankNumbers.value = false
+  if (!allowed && formTab.value === 'banks') formTab.value = 'identity'
+  const id = formVisible.value ? editing.value?.id : detailsVisible.value ? selected.value?.id : undefined
+  if (allowed && id) void loadBankAccounts(id)
+  else if (allowed && formVisible.value && !editing.value) bankAccountsLoaded.value = true
+}, { flush: 'sync' })
+watch(canManageBanks, allowed => {
+  if (!allowed && canReadBanks.value && formVisible.value) {
+    if (editing.value) void loadBankAccounts(editing.value.id)
+    else { bankAccounts.value = []; originalBankCount.value = 0; bankAccountsLoaded.value = true }
+  }
+}, { flush: 'sync' })
+onBeforeUnmount(() => { directoryLoadToken++; bankLoadRequest++ })
+useRealtimeListRefresh({ prefixes: ['/api/config/srm'], refresh: () => canReadSection.value ? load() : undefined, isEditing: () => formVisible.value || saving.value })
 onMounted(() => {
   void load()
   void CatalogItemsService.select({ catalogGroupSlug: 'countries' })
@@ -1116,7 +1175,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <details v-if="canCreateSuppliers && pendingLegacy.length" class="border-t border-[var(--dh-border)] px-4 py-4 sm:px-5">
+        <details v-if="canReadLegacy && pendingLegacy.length" class="border-t border-[var(--dh-border)] px-4 py-4 sm:px-5">
           <summary class="cursor-pointer text-xs font-semibold text-[var(--dh-text-muted)] hover:text-[var(--dh-text)]">
             {{ en ? 'Import existing suppliers' : 'Importar proveedores existentes' }} ({{ pendingLegacy.length }})
           </summary>
@@ -1136,7 +1195,7 @@ onMounted(() => {
                 <p class="truncate text-xs font-semibold">{{ item.name }}</p>
                 <p class="text-[11px] text-[var(--dh-text-muted)]">{{ item.sourceGroup === 'carriers' ? 'Naviera' : 'Agente' }}</p>
               </div>
-              <button type="button" :disabled="Boolean(importBusy)" @click="importLegacy(item)"
+              <button type="button" :disabled="!canImportLegacy || Boolean(importBusy)" @click="importLegacy(item)"
                 class="shrink-0 rounded-lg border border-[var(--dh-border)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--dh-primary)] disabled:opacity-50">
                 {{ importBusy === item.id ? '…' : (en ? 'Import' : 'Importar') }}
               </button>
@@ -1175,7 +1234,7 @@ onMounted(() => {
               class="rounded-xl px-4 py-2 text-sm font-bold"
               :class="detailsTab === 'profile' ? 'bg-[var(--dh-primary)] text-white' : 'hover:bg-[var(--dh-input)]'"
               @click="detailsTab = 'profile'">{{ en ? 'Supplier profile' : 'Ficha del proveedor' }}</button>
-            <button type="button" role="tab" :aria-selected="detailsTab === 'routes'"
+            <button v-if="canAccessRoutes" type="button" role="tab" :aria-selected="detailsTab === 'routes'"
               class="rounded-xl px-4 py-2 text-sm font-bold"
               :class="detailsTab === 'routes' ? 'bg-[var(--dh-primary)] text-white' : 'hover:bg-[var(--dh-input)]'"
               @click="detailsTab = 'routes'">{{ en ? 'Routes' : 'RUTAS' }}</button>
@@ -1225,7 +1284,7 @@ onMounted(() => {
               <ChevronRight class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
             </summary>
             <div class="border-t border-[var(--dh-border)] p-3">
-              <SrmSupplierFollowupsPanel :supplier-id="selected.id" :language="locale" />
+              <SrmSupplierFollowupsPanel v-if="canAccessFollowups" :supplier-id="selected.id" :language="locale" />
             </div>
           </details>
           <section v-if="canReadBanks" class="space-y-3 border-t border-[var(--dh-border)] pt-4" data-srm-private-bank-accounts>
@@ -1369,8 +1428,8 @@ onMounted(() => {
             </div>
           </details>
           </div>
-          <SrmSupplierRoutesPanel v-if="detailsTab === 'routes'"
-            :supplier-id="selected.id" :language="locale" :can-manage="canEditSuppliers" />
+          <SrmSupplierRoutesPanel v-if="detailsTab === 'routes' && canAccessRoutes"
+            :supplier-id="selected.id" :language="locale" />
         </div>
       </DhDrawer>
       <DhDrawer :open="formVisible" :title="editing ? (en ? 'Edit supplier' : 'Editar proveedor') : (en ? 'New supplier' : 'Nuevo proveedor')"
@@ -1487,7 +1546,10 @@ onMounted(() => {
                   {{ haciendaLoading ? (en ? 'Checking...' : 'Consultando...') : (en ? 'Check again' : 'Volver a consultar') }}
                 </button>
               </div>
-              <p v-if="!canLookupHacienda" class="text-xs text-[var(--dh-text-muted)]">
+              <p v-if="!hasHaciendaScope" class="text-xs text-[var(--dh-text-muted)]">
+                {{ en ? 'You do not have permission to query Hacienda.' : 'No tenés permiso para consultar Hacienda.' }}
+              </p>
+              <p v-else-if="!canLookupHacienda" class="text-xs text-[var(--dh-text-muted)]">
                 {{ en ? 'Enter a 9–12 digit tax ID to automatically verify it.' : 'Ingresá una cédula de 9 a 12 dígitos para consultar automáticamente.' }}
               </p>
               <p v-else-if="haciendaLoading" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">
@@ -1535,7 +1597,7 @@ onMounted(() => {
           </label>
           </section>
           </details>
-          <div v-if="editing" v-show="formTab === 'followups'" class="md:col-span-2">
+          <div v-if="editing && canAccessFollowups" v-show="formTab === 'followups'" class="md:col-span-2">
             <details open data-srm-accordion="followups" class="group md:col-span-2 overflow-hidden rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-sm">
             <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 hover:bg-[var(--dh-shell)] sm:px-5">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgb(var(--dh-primary-rgb)/0.12)] text-[var(--dh-primary)]"><FileCheck2 class="h-5 w-5" /></span>
@@ -1550,7 +1612,7 @@ onMounted(() => {
               </div>
             </details>
           </div>
-                    <details v-show="formTab === 'banks'" open data-srm-accordion="banks" class="group md:col-span-2 overflow-hidden rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-sm">
+                    <details v-if="canReadBanks" v-show="formTab === 'banks'" open data-srm-accordion="banks" class="group md:col-span-2 overflow-hidden rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-sm">
             <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 hover:bg-[var(--dh-shell)] sm:px-5">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[rgb(var(--dh-primary-rgb)/0.12)] text-[var(--dh-primary)]"><Landmark class="h-5 w-5" /></span>
               <span class="min-w-0 flex-1">
@@ -1767,8 +1829,8 @@ onMounted(() => {
             </div>
           </details>
         </form>
-        <SrmSupplierRoutesPanel v-if="editing && formTab === 'routes'"
-          :supplier-id="editing.id" :language="locale" :can-manage="canEditSuppliers" />
+        <SrmSupplierRoutesPanel v-if="editing && formTab === 'routes' && canAccessRoutes"
+          :supplier-id="editing.id" :language="locale" />
         <template #footer>
           <div v-if="formTab !== 'routes'" class="space-y-3" data-srm-form-footer>
             <div class="flex flex-wrap items-center justify-between gap-3">

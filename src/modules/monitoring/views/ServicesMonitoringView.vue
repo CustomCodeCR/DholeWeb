@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Activity, RefreshCcw, ServerCog } from 'lucide-vue-next'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
@@ -7,6 +7,8 @@ import { DhDataTable, DhTabs, type DhTabItem, type DhTableColumn } from '@/share
 import { DhPageHeader } from '@/shared/components/organisms'
 import { MonitoringService, monitorKind, monitorEcosystem } from '@/core/services/monitoringService'
 import type { ServiceMonitorResult, MonitoringSnapshot, MonitoringIncident } from '@/core/interfaces/monitoring'
+import { MONITORING_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useViewShortcuts } from '@/core/composables/useViewShortcuts'
 
@@ -18,13 +20,29 @@ const snapshot = ref<MonitoringSnapshot | null>(null)
 const ecosystem = ref('all')
 const kind = ref('all')
 const toast = useToastStore()
+const authStore = useAuthStore()
+const canView = computed(() => authStore.hasScope(MONITORING_SCOPES.services.view))
+const canViewSubscription = computed(() => authStore.hasScope(MONITORING_SCOPES.subscriptions.view))
+const canEditSubscription = computed(() => authStore.hasScope(MONITORING_SCOPES.subscriptions.edit))
+let loadRevision = 0
+let subscriptionRevision = 0
 const subscribed = ref<boolean | null>(null)
 const updatingSubscription = ref(false)
-async function loadSubscription() { try { subscribed.value = await MonitoringService.getSubscription() } catch { subscribed.value = null } }
+async function loadSubscription() {
+  const revision = ++subscriptionRevision
+  if (!canViewSubscription.value) { subscribed.value = null; return }
+  try {
+    const result = await MonitoringService.getSubscription()
+    if (revision === subscriptionRevision && canViewSubscription.value && !disposed) subscribed.value = result
+  } catch { if (revision === subscriptionRevision) subscribed.value = null }
+}
 async function toggleSubscription() {
-  if (subscribed.value === null || updatingSubscription.value) return
+  if (!canViewSubscription.value || !canEditSubscription.value || subscribed.value === null || updatingSubscription.value) return
   updatingSubscription.value = true
-  try { subscribed.value = await MonitoringService.setSubscription(!subscribed.value); toast.success(t('monitoring.subscriptionSaved')) }
+  try {
+    const result = await MonitoringService.setSubscription(!subscribed.value)
+    if (canViewSubscription.value && canEditSubscription.value && !disposed) { subscribed.value = result; toast.success(t('monitoring.subscriptionSaved')) }
+  }
   catch { toast.error(t('monitoring.subscriptionError')) }
   finally { updatingSubscription.value = false }
 }
@@ -80,12 +98,13 @@ function formatDate(value: string | null) {
 }
 
 async function load() {
-  if (loading.value || disposed) return
+  if (loading.value || disposed || !canView.value) return
+  const revision = ++loadRevision
   loading.value = true
 
   try {
     const overview = await MonitoringService.getOverview()
-    if (disposed) return
+    if (disposed || !canView.value || revision !== loadRevision) return
     services.value = overview.services
     snapshot.value = overview.snapshot
     if (overview.snapshot) {
@@ -97,11 +116,15 @@ async function load() {
       }
       seen = new Set(incidents.map(item => item.id))
     }
+  } catch (error) {
+    if (revision === loadRevision && canView.value && !disposed) { services.value = []; snapshot.value = null; seen = null; toast.backendError(error, t('monitoring.loadError')) }
   } finally {
-    loading.value = false
+    if (revision === loadRevision) loading.value = false
   }
 }
 
+watch(canView, () => { ++loadRevision; services.value = []; snapshot.value = null; seen = null; loading.value = false; if (canView.value) void load() })
+watch(canViewSubscription, () => { subscribed.value = null; void loadSubscription() })
 useViewShortcuts({ save: load, refresh: load })
 
 function onVisibility() { if (!document.hidden) void load() }
@@ -165,8 +188,8 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
       <p class="text-sm text-[var(--dh-text-muted)]">{{ t('monitoring.lastScan') }}: {{ formatDate(snapshot?.checkedAt ?? null) }} · {{ t('monitoring.autoRefresh') }}</p>
       <p v-if="!snapshot?.notificationConfigured" class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ t('monitoring.alertsNotConfigured') }}</p>
       <p v-else-if="snapshot" class="text-sm text-[var(--dh-text-muted)]">{{ t('monitoring.alertsConfigured') }} · {{ t('monitoring.pendingAlerts') }}: {{ snapshot.pendingNotifications }}</p>
-      <div class="flex flex-wrap items-center gap-3">
-        <DhButton v-if="subscribed !== null" :label="t(subscribed ? 'monitoring.disableMyAlerts' : 'monitoring.enableMyAlerts')" variant="secondary" :loading="updatingSubscription" @click="toggleSubscription" />
+      <div v-if="canViewSubscription" class="flex flex-wrap items-center gap-3">
+        <DhButton v-if="canEditSubscription && subscribed !== null" :label="t(subscribed ? 'monitoring.disableMyAlerts' : 'monitoring.enableMyAlerts')" variant="secondary" :loading="updatingSubscription" @click="toggleSubscription" />
         <span class="text-xs text-[var(--dh-text-muted)]">{{ t(subscribed === null ? 'monitoring.subscriptionUnavailable' : subscribed ? 'monitoring.subscribed' : 'monitoring.notSubscribed') }}</span>
         <DhButton v-if="subscribed === null" :label="t('common.refresh')" variant="secondary" @click="loadSubscription" />
       </div>

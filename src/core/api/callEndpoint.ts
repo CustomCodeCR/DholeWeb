@@ -2,6 +2,7 @@ import type { RequestOptions } from '@/core/api/interfaces/requestOptions'
 import type { Endpoint } from '@/core/composables/endpoints'
 import { fetchClient, replaceEndpointParams } from '@/core/api/fetchConfig'
 import { createUuid } from '@/core/utils/id'
+import { assertGranularPricingRequestScope } from '@/core/auth/granularPricingRequestScope'
 import {
   markPricingRateCommentSaved,
   pendingPricingRateComment,
@@ -137,6 +138,7 @@ export async function callEndpoint<TResponse, TBody = unknown>(
   },
 ): Promise<TResponse> {
   const finalPath = args?.params ? replaceEndpointParams(endpoint.path, args.params) : endpoint.path
+  await assertGranularPricingRequestScope(String(endpoint.method), finalPath)
   // Preserve the commercial validity chosen by Pricing, including historical dates.
   const normalizedBody = args?.body
 

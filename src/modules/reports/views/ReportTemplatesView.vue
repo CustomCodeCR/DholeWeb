@@ -64,6 +64,9 @@ const dataJson = ref(
 }`,
 )
 
+const canView = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.view))
+const canDetail = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.viewDetail))
+const canPreview = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.downloadPreview))
 const canCreate = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.create))
 const canUpdate = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.update))
 const canDelete = computed(() => authStore.hasScope(REPORTS_SCOPES.templates.delete))
@@ -76,6 +79,7 @@ const formatOptions = computed(() => [
 ])
 
 async function load() {
+  if (!canView.value) { templates.value = []; total.value = 0; return }
   loading.value = true
   try {
     const response = await ReportsService.browse({
@@ -83,6 +87,7 @@ async function load() {
       pageSize,
       search: search.value.trim() || undefined,
     })
+    if (!canView.value) return
     templates.value = response.items
     total.value = response.totalCount ?? response.items.length
   } catch (error) {
@@ -97,14 +102,17 @@ async function refreshAll() {
 }
 
 function createTemplate() {
+  if (!canCreate.value) return
   void router.push('/reports/templates/new')
 }
 
 function openTemplate(template: ReportTemplateListDto) {
+  if (!canDetail.value) return
   void router.push(`/reports/templates/${template.id}`)
 }
 
 async function preview(template: ReportTemplateListDto) {
+  if (!canPreview.value) return
   try {
     await ReportsService.openPreview(template.id)
   } catch (error) {
@@ -119,7 +127,7 @@ async function remove(template: ReportTemplateListDto) {
 
 async function confirmRemove() {
   const template = deleteTarget.value
-  if (!template) return
+  if (!template || !canDelete.value) return
 
   try {
     await ReportsService.delete(template.id)
@@ -132,6 +140,7 @@ async function confirmRemove() {
 }
 
 function openGenerate(template: ReportTemplateListDto) {
+  if (!canGenerate.value) return
   generateTarget.value = template
   fileName.value = template.name.replace(/\s+/g, '-').toLowerCase()
   sheetName.value = locale.value === 'es' ? 'Reporte' : 'Report'
@@ -143,7 +152,7 @@ function closeGenerate() {
 }
 
 async function generate() {
-  if (!generateTarget.value) return
+  if (!generateTarget.value || !canGenerate.value) return
 
   try {
     JSON.parse(dataJson.value)
@@ -294,7 +303,7 @@ onMounted(load)
           </div>
 
           <div class="mt-auto grid grid-cols-2 gap-2 border-t border-[var(--dh-border)] pt-4 sm:flex sm:flex-wrap">
-            <DhButton size="sm" variant="secondary" :icon="Eye" label="PDF" @click="preview(template)" />
+            <DhButton v-if="canPreview" size="sm" variant="secondary" :icon="Eye" label="PDF" @click="preview(template)" />
             <DhButton
               v-if="canGenerate"
               size="sm"
@@ -303,6 +312,7 @@ onMounted(load)
               @click="openGenerate(template)"
             />
             <DhButton
+              v-if="canDetail"
               size="sm"
               variant="secondary"
               :icon="canUpdate ? Pencil : Eye"

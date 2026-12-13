@@ -21,16 +21,22 @@ test('increments only the selected level and resets lower components', () => {
   assert.throws(() => bumpVersion('1.2.3', 'build'), /Bump type/)
 })
 
-test('production workflow must start on a master push with no duplicate job conditions', () => {
+test('production workflow keeps master push, dedicated runner and exact hosted artifacts', () => {
   const workflow = readFileSync(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8')
   assert.match(workflow, /on:\s*\n\s+push:\s*\n\s+branches: \[master\]/)
   assert.match(workflow, /\n\s+workflow_dispatch:/)
-  const header = workflow.split('jobs:\n  deploy:')[1]?.split('    steps:')[0]
-  assert.ok(header, 'Deployment job definition is required')
-  assert.equal((header.match(/^\s+if:/gm) || []).length, 0, 'The production job must not have conflicting manual-only conditions')
-  assert.match(header, /^\s+runs-on: dhole-production\s*$/m)
-  assert.match(workflow, /Acquire host deployment lease \(shared\)/)
-  assert.doesNotMatch(workflow, /docker image prune -f/)
+  const prepare = workflow.split('  prepare:\n')[1].split('  build:\n')[0]
+  const build = workflow.split('  build:\n')[1].split('  deploy:\n')[0]
+  const deploy = workflow.split('  deploy:\n')[1]
+  assert.match(prepare, /runs-on: dhole-production/)
+  assert.match(build, /runs-on: ubuntu-latest/)
+  assert.match(build, /needs: prepare/)
+  assert.match(deploy, /needs: build/)
+  assert.match(deploy, /runs-on: dhole-production/)
+  assert.match(deploy, /sha256sum -c SHA256SUMS/)
+  assert.match(deploy, /Verify production bundle/)
+  assert.match(deploy, /Acquire host deployment lease/)
+  assert.doesNotMatch(workflow, /docker image prune/)
 })
 
 test('staging preparation and deployment use only the dedicated runner label', () => {
@@ -39,4 +45,12 @@ test('staging preparation and deployment use only the dedicated runner label', (
   assert.equal((workflow.match(/Acquire host deployment lease \(shared\)/g) || []).length, 2)
   assert.match(workflow, /^\s+runs-on: ubuntu-latest\s*$/m)
   assert.doesNotMatch(workflow, /runs-on: \[self-hosted, linux, x64, dhole\]/)
+})
+
+test('production deploy never deletes other branches and prepares canonical environment', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/deploy-production.yml', import.meta.url), 'utf8')
+  assert.doesNotMatch(workflow, /git push origin --delete|Keep only master and develop branches/)
+  assert.match(workflow, /prepare-environments\.sh/)
+  assert.match(workflow, /Retry exact production image download/)
+  assert.match(workflow, /Record 300 second deployment SLO/)
 })

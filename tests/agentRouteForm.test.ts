@@ -8,13 +8,14 @@ import { runInNewContext } from 'node:vm'
 const component = await readFile(new URL('../src/modules/agent/components/routes/AgentRouteForm.vue', import.meta.url), 'utf8')
 const handler = stripTypeScriptTypes(component.slice(component.indexOf('async function save()'), component.indexOf('watch(() =>')))
 
-async function submit(overrides = {}, editing = false) {
+async function submit(overrides = {}, editing = false, allowed = true) {
   const calls: { operation: string; payload: any }[] = []
   const warnings: string[] = []
   const context = {
     form: { name: '', polCode: 'CNSHA', polName: ' Shanghai ', poeCode: 'CRCAL', poeName: ' Caldera ', podCode: '', podName: '', sortOrder: '0', isActive: true, ...overrides },
     props: { profileId: 'profile', route: editing ? { id: 'route' } : null },
     saving: { value: false },
+    permissions: { canEditRoutes: { value: allowed }, canCreateRoutes: { value: allowed } },
     t: (_key: string, args?: { field: string }) => args?.field ?? _key,
     toastStore: { warning: (_title: string, message: string) => warnings.push(message), success() {}, backendError(error: unknown) { throw error } },
     emit() {},
@@ -49,3 +50,10 @@ test('preserves a supplied POD', async () => {
   assert.equal(calls[0]!.payload.podName, 'San José')
   assert.equal(calls[0]!.payload.podCode, 'CRSJO')
 })
+
+for (const editing of [false, true]) {
+  test(`denies ${editing ? 'update' : 'create'} without the exact permission`, async () => {
+    const { calls } = await submit({}, editing, false)
+    assert.equal(calls.length, 0)
+  })
+}
