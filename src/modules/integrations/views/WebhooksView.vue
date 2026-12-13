@@ -68,14 +68,14 @@ const carrierOptions = computed(() => {
 })
 const carrierName = computed(() => carrierOptions.value.find(item => item.value === activeCarrier.value)?.label ?? activeCarrier.value)
 async function loadCatalog() {
-  if (disposed || !canRead.value) return
+  if (disposed || (!canReadCarrier.value && !canReadSubscriptions.value)) return
   const id = ++catalogSequence
   catalogError.value = false
   try {
     const rows = await CatalogItemsService.select({ catalogGroupSlug: 'carriers' })
-    if (!disposed && canRead.value && id === catalogSequence) carrierCatalog.value = rows
+    if (!disposed && (canReadCarrier.value || canReadSubscriptions.value) && id === catalogSequence) carrierCatalog.value = rows
   } catch {
-    if (!disposed && canRead.value && id === catalogSequence) catalogError.value = true
+    if (!disposed && (canReadCarrier.value || canReadSubscriptions.value) && id === catalogSequence) catalogError.value = true
   }
 }
 function chooseCarrier(value: string | number) { selectCarrier(String(value)) }
@@ -380,6 +380,7 @@ function changeSize(value: number) { size.value = value; page.value = 1 }
 watch([panel, page, size], () => { void load() })
 watch([canReadStatus, canReadSubscriptions, canReadReceipts, canReadCarrier], () => {
   sequence++; loading.value = false; rows.value = []; total.value = 0; status.value = null
+  if (!canReadCarrier.value && !canReadSubscriptions.value) { catalogSequence++; carrierCatalog.value = []; catalogError.value = false }
   if (!canReadCarrier.value) { carrierSequence++; carrier.value = null; carrierLoading.value = false; carrierError.value = false }
   if (!sectionTabs.value.some(tab => tab.key === sectionTab.value)) {
     const first = sectionTabs.value[0]?.key
