@@ -778,6 +778,22 @@ export const NOTIFICATIONS_SCOPES = {
 } as const
 
 export const DATA_EXTRACTION_SCOPES = {
+  granularEmailDocuments: {
+    emailAccountsView: 'dhole.data-extraction.email-accounts.view',
+    emailAccountsCreate: 'dhole.data-extraction.email-accounts.create',
+    emailAccountsEdit: 'dhole.data-extraction.email-accounts.edit',
+    emailAccountsSetActive: 'dhole.data-extraction.email-accounts.set-active',
+    emailAccountsDelete: 'dhole.data-extraction.email-accounts.delete',
+    emailMessagesView: 'dhole.data-extraction.email-messages.view',
+    pricingImportsViewEmailSource: 'dhole.data-extraction.pricing-imports.view-email-source',
+    emailMessagesViewDetail: 'dhole.data-extraction.email-messages.view-detail',
+    emailMessagesIgnore: 'dhole.data-extraction.email-messages.ignore',
+    emailMessagesReprocess: 'dhole.data-extraction.email-messages.reprocess',
+    emailExtractionsSendToPricing: 'dhole.data-extraction.email-extractions.send-to-pricing',
+    emailExtractionsView: 'dhole.data-extraction.email-extractions.view',
+    tabularExtract: 'dhole.data-extraction.tabular.extract',
+    documentsAnalyze: 'dhole.data-extraction.documents.analyze',
+  },
   queue: {
     viewOverview: 'dhole.data-extraction.queue.view-overview',
     viewJobs: 'dhole.data-extraction.queue-jobs.view',
