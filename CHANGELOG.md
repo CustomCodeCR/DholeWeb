@@ -1,3 +1,7 @@
+## [4.0.0] - 2026-12-13 (unpublished candidate batch 67)
+
+- Register protected document scopes and independently gate Operations uploads and downloads in the shared StorageService, retaining delegated resource authorization and upload request identity. CI and staging pending; no new UI components.
+
 ## [4.0.0] - 2026-12-13 (candidate batch 66)
 
 - Register and gate 19 Operations transit, itinerary, consolidation and workflow scopes in the existing service clients. Preserve DH components; individual controls and end-to-end realtime validation pending.

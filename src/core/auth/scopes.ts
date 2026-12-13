@@ -489,6 +489,11 @@ export const AGENT_SCOPES = {
 } as const
 
 export const STORAGE_SCOPES = {
+  operationsDocuments: {
+    create: 'dhole.storage.operations-documents.create',
+    viewRegistration: 'dhole.storage.operations-documents.view-registration',
+    download: 'dhole.storage.operations-documents.download',
+  },
   files: {
     create: 'storage.files.create',
     view: 'dhole.storage.files.view',
@@ -755,6 +760,8 @@ export const OPERATIONS_SCOPES = {
     collaborationEditTask: 'dhole.operations.collaboration.edit-task',
     collaborationDeleteTask: 'dhole.operations.collaboration.delete-task',
     collaborationCompleteTask: 'dhole.operations.collaboration.complete-task',
+    documentAccessCheckUpload: 'dhole.operations.document-access.check-upload',
+    documentAccessCheckRead: 'dhole.operations.document-access.check-read',
     documentsView: 'dhole.operations.documents.view',
     documentsCreate: 'dhole.operations.documents.create',
     documentsReview: 'dhole.operations.documents.review',

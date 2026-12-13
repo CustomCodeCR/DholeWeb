@@ -1,4 +1,7 @@
 import { callEndpoint } from '@/core/api/callEndpoint'
+import { ApiError } from '@/core/api/apiErrorHandler'
+import { STORAGE_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
+import { useAuthStore } from '@/core/stores/authStore'
 import { fetchBlobClient } from '@/core/api/fetchBlobClient'
 import { unwrapApiResponse, unwrapListResponse, unwrapPagedResponse } from '@/core/api/apiResponse'
 import type { PagedResponse } from '@/core/api/apiResponse'
@@ -102,6 +105,13 @@ function downloadBlob(blob: Blob, fileName: string): void {
 // retries use the returned Storage ID, not a second upload.
 const pendingProtectedUploads = new WeakMap<File, Map<string, string>>()
 
+function assertProtectedDocumentScopes(scope: string, delegatedScope: string, method: 'GET' | 'POST', path: string): void {
+  const auth = useAuthStore()
+  if (!auth.hasRole('SuperAdmin') && (!auth.hasScope(scope) || !auth.hasScope(delegatedScope))) {
+    throw new ApiError('No tiene permiso para esta acción documental.', path, method, 403, 'STORAGE_DOCUMENT_SCOPE_REQUIRED')
+  }
+}
+
 export const StorageService = {
   async getFilesByEntity(sourceService: string, entityType: string, entityId: string): Promise<StorageFileDto[]> {
     const params = new URLSearchParams({ sourceService, entityType, entityId })
@@ -165,6 +175,8 @@ export const StorageService = {
   },
 
   async uploadProtectedOperationsDocument(ownerId: string, file: File): Promise<{ id: string; fileName: string }> {
+    const path = '/api/v1/storage/operations-documents/' + encodeURIComponent(ownerId) + '/files'
+    assertProtectedDocumentScopes(STORAGE_SCOPES.operationsDocuments.create, OPERATIONS_SCOPES.granular.documentAccessCheckUpload, 'POST', path)
     let requests = pendingProtectedUploads.get(file)
     if (!requests) {
       requests = new Map<string, string>()
@@ -177,7 +189,7 @@ export const StorageService = {
     body.append('file', file)
     body.append('uploadId', uploadId)
     const response = await callEndpoint<unknown>({
-      method: 'POST', path: '/api/v1/storage/operations-documents/' + encodeURIComponent(ownerId) + '/files', baseUrl: STORAGE_BASE_URL,
+      method: 'POST', path, baseUrl: STORAGE_BASE_URL,
     }, { body, isFormData: true })
     const uploaded = unwrapApiResponse<{ id: string; fileName: string }>(response as never)
     if (!uploaded?.id) throw new Error('Storage did not acknowledge the protected upload.')
@@ -186,10 +198,9 @@ export const StorageService = {
   },
 
   async getOperationsDocumentContent(stageId: string, fileId: string): Promise<Blob> {
-    return fetchBlobClient(
-      `/api/v1/storage/operations-documents/${encodeURIComponent(stageId)}/files/${encodeURIComponent(fileId)}/content`,
-      { method: 'GET' }, STORAGE_BASE_URL,
-    )
+    const path = `/api/v1/storage/operations-documents/${encodeURIComponent(stageId)}/files/${encodeURIComponent(fileId)}/content`
+    assertProtectedDocumentScopes(STORAGE_SCOPES.operationsDocuments.download, OPERATIONS_SCOPES.granular.documentAccessCheckRead, 'GET', path)
+    return fetchBlobClient(path, { method: 'GET' }, STORAGE_BASE_URL)
   },
 
   async downloadOperationsDocument(stageId: string, fileId: string, fileName: string): Promise<void> {
