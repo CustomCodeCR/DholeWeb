@@ -1,6 +1,7 @@
 import { fetchClient } from '@/core/api/fetchConfig'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
+import { resolveOperationalCatalogIdentity } from './operationalCatalogIdentity'
 
 interface CatalogCharge {
   id: string
@@ -25,9 +26,6 @@ function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 function text(value: unknown): string { return typeof value === 'string' ? value.trim() : '' }
-function normalized(value: unknown): string {
-  return text(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ')
-}
 function positive(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   const parsed = Number(value)
@@ -100,7 +98,7 @@ export async function loadOperationalCostCatalog(data: Record<string, unknown>, 
   const catalogs = new Map<string, Promise<CatalogItemSelectDto[]>>()
   function catalog(group: string) {
     let pending = catalogs.get(group)
-    if (!pending) { pending = CatalogItemsService.select({ catalogGroupSlug: group }); catalogs.set(group, pending) }
+    if (!pending) { pending = group === 'container-types' ? CatalogItemsService.selectMaritimeEquipment() : CatalogItemsService.select({ catalogGroupSlug: group }); catalogs.set(group, pending) }
     return pending
   }
   async function resolve(group: string, label: string, ...candidates: unknown[]): Promise<string> {
@@ -108,10 +106,9 @@ export async function loadOperationalCostCatalog(data: Record<string, unknown>, 
     const direct = values.find(value => uuid.test(value))
     if (direct) return direct
     if (!values.length) return ''
-    const matches = (await catalog(group)).filter(item => item.isActive &&
-      [item.code, item.label, item.value, item.slug].some(key => normalized(key) && values.some(value => normalized(value) === normalized(key))))
-    if (matches.length !== 1) throw new Error('No se pudo verificar ' + label + ' en el catálogo del trámite.')
-    return matches[0]!.id
+    const match = resolveOperationalCatalogIdentity(await catalog(group), values)
+    if (!match) throw new Error('No se pudo verificar ' + label + ' en el catálogo del trámite: ' + values.join(' / ') + '.')
+    return match
   }
   const shipment = text(data.shipmentType || modality).toUpperCase()
   const transport = text(data.transportType).toUpperCase()
