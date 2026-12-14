@@ -131,3 +131,12 @@ test('Actual confirmation exposes authoritative blockers and normalizes the sele
   assert.ok(api.includes('new Date(input.actualAt).toISOString()'))
   assert.doesNotMatch(view, /No se pudo confirmar\. Revisa los requisitos del servidor/)
 })
+
+
+test('Intermediate destination blocker exposes authorized destination navigation without bypassing ACL', () => {
+  assert.ok(view.includes("section.kind === 'ENTRY_TRANSFER' && !section.destinationCompleted"))
+  assert.ok(view.includes('v-if="previousDestination(leg)"'))
+  assert.ok(view.includes('Ir a gestión intermedia'))
+  assert.ok(view.includes("selectCaseTab('DESTINO')"))
+  assert.ok(view.includes('La transferencia final se habilita al confirmar la llegada al último destino.'))
+})
