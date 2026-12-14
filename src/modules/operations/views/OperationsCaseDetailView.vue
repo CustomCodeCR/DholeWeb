@@ -3168,6 +3168,24 @@ function openTransitNotice(action: 'upload' | 'generate') {
   if (action === 'generate') { transitNoticeGeneration.value = true; documentGenerateType.value = 'ARRIVAL_NOTICE' }
   else documentUploadType.value = 'ARRIVAL_NOTICE'
 }
+function destinationDocumentOwner(section:DestinationCommonSection) {
+  return documentSecurityOwners.value.find(owner=>owner.stageId===section.scope.stageId &&
+    documentOwnerOptions.value.some(option=>option.value===owner.departmentCode))
+}
+function canOpenDestinationDocuments(section:DestinationCommonSection) {
+  return section.canEdit && canUploadCaseDocuments.value && !!destinationDocumentOwner(section) &&
+    !commonDraft.value && !destinationDraft.value && !commonSaveBusy.value &&
+    !documentUploadBusy.value && !documentGenerateBusy.value && !documentUploadPending.value && !documentUploadFiles.value.length
+}
+function openDestinationDocuments(section:DestinationCommonSection) {
+  const owner=destinationDocumentOwner(section)
+  if(!owner || !canOpenDestinationDocuments(section)) return
+  selectCaseTab('DOCUMENTACION')
+  if(selectedTab.value!=='DOCUMENTACION') return
+  openDocumentAction('upload')
+  documentUploadOwner.value=owner.departmentCode
+  documentUploadType.value=''
+}
 function closeDocumentAction() {
   if (documentUploadBusy.value || documentGenerateBusy.value || documentUploadPending.value) return
   documentAction.value = null; resetGeneratedFile()
@@ -4873,6 +4891,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <DhButton v-if="!section.scope.legId" variant="secondary" :label="section.scope.kind==='LOCAL_EXPORT'?'Completar gestión local de exportación':'Completar Destino'" :disabled="!section.checks.every(c=>c.complete) || !stageCanAdvance(section.scope.stageId) || commonSaveBusy || !!commonDraft || !!destinationDraft || destinationCommon?.caseVersion!==record.version" @click="completeLegacyDestination(section)" />
                 <DhButton v-if="section.scope.legId && authorizedDestinations.some(item=>item.legId===section.scope.legId && item.canComplete && !item.destinationCompleted) && canResolveDestinationProfiles" variant="secondary" label="Completar destino" :disabled="!!commonDraft || !!destinationDraft || workflowBusy || commonSaveBusy || !authorizedDestinations.some(item=>item.legId===section.scope.legId && destinationCanAdvance(item))" @click="openDestinationForCommon(section)" />
               </template>
+              <DhButton v-if="canOpenDestinationDocuments(section)" size="sm" variant="secondary" :icon="Upload" label="Registrar documentos" @click="openDestinationDocuments(section)" />
               <DhButton size="sm" variant="ghost" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
             </div>
             <p v-if="commonEditing(section) && !commonDraftCurrent" role="alert" class="mt-2 text-sm">El expediente cambió. Conserva los datos que necesitas antes de cancelar y volver a abrir la edición.</p>
@@ -4963,6 +4982,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                   </div>
                   <DhInput v-else-if="field.kind==='date' || field.kind==='integer' || field.kind==='text' && !['DELIVERY_NOTES','INCIDENT_DETAILS','RECEIPT_DIFFERENCES','LOCAL_COORDINATION_NOTE','CUSTOMS_INCIDENT_REFERENCE','EXPORT_COORDINATION_NOTE','EXPORT_HANDOFF_REFERENCE'].includes(field.code)" :type="field.kind==='date'?'date':field.kind==='integer'?'number':'text'" :min="field.kind==='integer'?0:undefined" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhTextarea v-else-if="field.kind==='text'" :label="field.label" :rows="2" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
+                  <div v-else-if="field.kind==='document'" class="min-w-0 space-y-1">
+                    <DhSelect :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :options="commonFieldOptions(section,field)" searchable :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,String($event || ''))" />
+                    <p v-if="!(section.documents[field.code] || []).length" class="text-xs text-[var(--dh-text-muted)]">No hay documentos elegibles. Guarda el avance y registra el archivo en Documentación con el área responsable.</p>
+                  </div>
                   <DhSelect v-else :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :options="commonFieldOptions(section,field)" searchable :disabled="commonSaveBusy || commonCatalogUnavailable(field.kind)" @update:model-value="setCommonField(field.code,String($event || ''))" />
                 </template>
                 <div v-else class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words whitespace-pre-wrap text-sm font-semibold">{{ commonFieldValue(section,field) }}</p></div>
