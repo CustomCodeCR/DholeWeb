@@ -675,16 +675,23 @@ const routingCountries = computed(() => ({
 }))
 const originTeamPreview = computed(() => {
   const { origin, destination } = routingCountries.value
-  if (!origin || !destination || !operation.value || !effectiveShipment.value) return 'Por determinar'
-  if (operation.value === 'TransitDomestic' && origin !== destination) return 'Origen · Tránsito'
-  if (origin === 'US' || destination === 'US') return 'Origen · Estados Unidos'
-  const centralAmerica = ['BZ', 'GT', 'SV', 'HN', 'NI', 'CR', 'PA']
-  if (centralAmerica.includes(origin) && centralAmerica.includes(destination)) return 'Origen · Centroamérica'
-  if (effectiveShipment.value === 'FCL') return 'Origen · FCL internacional'
-  if (['LCL', 'AIR'].includes(effectiveShipment.value)) return 'Origen · LCL y Aéreo internacional'
-  if (effectiveShipment.value === 'FTL') return 'Origen · FTL'
-  if (effectiveShipment.value === 'LTL') return 'Origen · LTL'
-  return 'Por determinar'
+  const mode = effectiveShipment.value === "AIRCONSOL" ? "AIR" : effectiveShipment.value
+  const land = ["FTL", "LTL"].includes(mode)
+  const centralAmerica = ["BZ", "GT", "SV", "HN", "NI", "CR", "PA"]
+  const regionalLand = ["GT", "SV", "HN", "NI", "CR"]
+  const regionalInternational = ["GT", "SV", "HN", "NI", "CO", "CW"]
+  if (!origin || !destination || !operation.value || !["FCL", "LCL", "AIR", "FTL", "LTL"].includes(mode)) return "Por determinar"
+  if (!land && operation.value === "TransitDomestic" && origin !== destination && mode !== "AIR") return "Origen · Tránsito"
+  if (land && origin !== "US" && origin !== "MX" && destination === "PA" && centralAmerica.includes(origin)) return "Origen · Panamá"
+  if (origin === "US") return !land || destination === "US" ? "Origen · Estados Unidos" : "Por determinar"
+  if (origin === "PA") return "Origen · Panamá"
+  if (origin === "CR") return !land ? "Origen · Costa Rica" : destination !== "CR" && regionalLand.includes(destination) ? "Origen · Centroamérica" : "Por determinar"
+  if (regionalInternational.includes(origin)) return !land || (regionalLand.includes(origin) && regionalLand.includes(destination)) ? "Origen · Centroamérica" : "Por determinar"
+  if (origin === "MX" && land) return mode === "FTL" ? "Origen · FCL internacional" : "Origen · LCL y Aéreo internacional"
+  if (centralAmerica.includes(origin)) return "Por determinar"
+  if (mode === "FCL") return "Origen · FCL internacional"
+  if (["LCL", "AIR"].includes(mode)) return "Origen · LCL y Aéreo internacional"
+  return "Por determinar"
 })
 const operationLabel = computed(() => operation.value === 'Import' ? 'Importación' :
   operation.value === 'Export' ? 'Exportación' : operation.value === 'TransitDomestic' ? 'Tránsito / doméstico' : '')

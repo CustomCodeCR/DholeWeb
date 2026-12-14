@@ -45,3 +45,11 @@ test('production-only public sites are explicitly labelled without changing work
   assert.match(view,/monitoring\.publicProduction/)
   assert.match(view,/row\.verification === 'process'/)
 })
+
+test('worker functional evidence is not confused with a live process',()=>{
+  assert.match(view,/monitoring\.workerDisabled/)
+  assert.match(view,/row\.verification === 'health'/)
+  assert.match(view,/row\.evidence\.map/)
+  assert.match(view,/monitoring\.workerProbes/)
+  assert.match(view,/monitoring\.processRunning/)
+})

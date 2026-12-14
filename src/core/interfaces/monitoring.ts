@@ -18,6 +18,7 @@ export interface ServiceMonitorResult extends ServiceMonitorDefinition {
   verification?: 'http' | 'process' | 'health'
   reason?: string
   incidentActive?: boolean
+  evidence?: string[]
   errorMessage?: string | null
 }
 
@@ -41,6 +42,7 @@ export interface MonitoringSnapshot {
     version?: string | null
     checkedAt: string
     incidentActive?: boolean
+    evidence?: string[]
     target?: string
   }>
   incidents: MonitoringIncident[]

@@ -224,8 +224,11 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
 
         <template #cell-status="{ row }">
           <div class="flex flex-col items-center gap-1">
-            <DhBadge :label="row.status === 'online' && row.verification === 'process' ? t('monitoring.processRunning') : row.status === 'unknown' ? t(row.reason === 'not_configured' ? 'monitoring.notConfigured' : 'monitoring.notVerified') : t('monitoring.statuses.' + row.status)" :variant="row.status === 'online' && row.verification === 'process' ? 'neutral' : statusVariant(row.status)" />
+            <DhBadge :label="row.status === 'online' && row.verification === 'process' ? t('monitoring.processRunning') : row.status === 'unknown' ? t(row.reason === 'worker_probe_disabled' ? 'monitoring.workerDisabled' : row.reason === 'not_configured' ? 'monitoring.notConfigured' : 'monitoring.notVerified') : t('monitoring.statuses.' + row.status)" :variant="row.status === 'online' && row.verification === 'process' ? 'neutral' : statusVariant(row.status)" />
             <span v-if="row.reason" class="text-xs text-[var(--dh-text-muted)]">{{ t('monitoring.reasons.' + row.reason) }}</span>
+            <span v-else-if="monitorKind(row.key) === 'worker' && row.verification === 'health'" class="text-xs text-[var(--dh-text-muted)]">
+              {{ row.evidence?.length ? row.evidence.map(probe => t('monitoring.workerProbes.' + probe)).join(' · ') : t('monitoring.functionalProbe') }}
+            </span>
           </div>
         </template>
 
