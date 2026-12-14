@@ -221,8 +221,9 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     if (current.equipment.length !== baseline.equipment.length || new Set(numbers).size !== numbers.length) throw new Error(ftl ? 'Registre referencias de furgón únicas.' : 'Registre números de contenedor únicos.')
     patch.equipment = current.equipment.map(row => {
       const common = { containerNumber: row.containerNumber.trim(), sealNumber: row.sealNumber.trim(), equipmentLoadedDate: row.equipmentLoadedDate }
-      if (!ftl) return common
-      return { ...common, ...Object.fromEntries(['vehiclePlate','weightValue','weightUnit','volumeValue','volumeUnit','packageCount','cargoDescription','dangerousGoods','overweight'].map(key => [key, String(row[key as keyof OriginEquipment] ?? '').trim()])) }
+      const measurementKeys = ['weightValue','weightUnit','volumeValue','volumeUnit']
+      const keys = ftl ? [...measurementKeys,'vehiclePlate','packageCount','cargoDescription','dangerousGoods','overweight'] : measurementKeys.filter(key => row[key as keyof OriginEquipment] !== undefined)
+      return { ...common, ...Object.fromEntries(keys.map(key => [key, String(row[key as keyof OriginEquipment] ?? '').trim()])) }
     })
   }
   return patch
