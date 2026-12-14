@@ -1,3 +1,7 @@
+## [7.0.29] - 2026-12-13
+
+- Synchronize ecosystem patch for Agent staging image and header verification. No frontend behavior change; separate realtime 7.0.28 candidate not included. CI and staging pending.
+
 ## [7.0.27] - 2026-12-13
 
 - Synchronize the coordinated Auth and downstream API header-budget correction. No Web runtime changes. CI and staged runtime verification pending.
