@@ -1,3 +1,7 @@
+## [7.0.40] - 2026-12-14
+
+- Simplify Operations QUO with a compact route and cargo summary, actionable commercial comparison by default, separate costs and detail tabs, optional empty-field suppression and modality-aware cargo detail. Preserve accepted snapshot, validation actions, permissions and realtime. CI and staging pending.
+
 ## [7.0.39] - 2026-12-14
 
 - Replace free-text operational instants with existing DH datetime-local and timezone selectors for actual departure/arrival, leg estimates, air planning and common destination fields. Prefill current local time for actual confirmation; keep evidence, offset, version and server guards. Date-only fields remain dates. CI and authenticated staging pending.
