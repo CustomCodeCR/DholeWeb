@@ -69,6 +69,7 @@ test('batch confirmations chain server versions and coalesce realtime invalidati
   const writes = batch.slice(batch.indexOf('for (const lineId of ids)'), batch.indexOf('} catch (cause)'))
   assert.match(writes, /expectedVersion: version/)
   assert.match(writes, /version = result.version/)
+  assert.match(writes, /result.version !== version \+ \(result.duplicate \? 0 : 1\)/)
   assert.match(writes, /status: 'MATCH', actualAmount: null, reason: null/)
   assert.doesNotMatch(writes, /load\(/)
   assert.match(batch, /generation === costBatchGeneration/)
