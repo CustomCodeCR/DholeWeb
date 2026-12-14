@@ -1136,8 +1136,8 @@ const originGcfFromConsolidation = computed(() => record.value?.modalityCode ===
 const originGcfOptions = [{ value: 'AUTO', label: 'Generar automáticamente' }, { value: 'MANUAL', label: 'Ingresar manualmente' }]
 const originContainerPage = ref(1)
 const originContainerPageSize = ref(10)
-const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente' })))
-const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}])
+const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente', weight: equipment.weightValue ? equipment.weightValue + ' ' + (equipment.weightUnit || '') : 'Pendiente', volume: equipment.volumeValue ? equipment.volumeValue + ' ' + (equipment.volumeUnit || '') : 'Pendiente' })))
+const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...(originFclBento.value ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : [])])
 const originContainerCurrentPage = computed(() => Math.min(originContainerPage.value, Math.max(1, Math.ceil(originContainerRows.value.length / originContainerPageSize.value))))
 const originContainerPageRows = computed(() => originContainerRows.value.slice((originContainerCurrentPage.value-1)*originContainerPageSize.value, originContainerCurrentPage.value*originContainerPageSize.value))
 const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate).length)
@@ -1303,7 +1303,7 @@ const originExportCoordinationRequired = computed(() => {
   return ['FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'].includes(incoterm.toUpperCase()) ||
     services.some(value => /(?:aduana|customs|despacho).*(?:export|origen)|(?:export|origen).*(?:aduana|customs|despacho)/i.test(typeof value === 'string' ? value : JSON.stringify(value)))
 })
-const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true') && (!['roadBorderDate','roadBorderNotes','roadExportConfirmedDate'].includes(field.key) || originInternationalRoad.value) && (field.key !== 'roadExportConfirmedDate' || originExportCoordinationRequired.value)) })).filter(group => group.fields.length))
+const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (!originFullEquipmentMeasurements.value || !['volumeValue','volumeUnit'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true') && (!['roadBorderDate','roadBorderNotes','roadExportConfirmedDate'].includes(field.key) || originInternationalRoad.value) && (field.key !== 'roadExportConfirmedDate' || originExportCoordinationRequired.value)) })).filter(group => group.fields.length))
 function applyOwnLclConsolidation(row: OperationsConsolidation | undefined) {
   if (!originLclBento.value || originDetailsDraft.value.values.consolidationType !== 'OWN' || !row) return
   const defaults = originLclPricingDefaults(row, { bookingNumber: originPlanning.value.bookingNumber, etd: originPlanning.value.etd, carrier: originRouteDraft.value.carrier }, originProviderCatalogs.value.carrier.filter(item => item.isActive).map(item => item.id))
@@ -1544,14 +1544,25 @@ function weightKg(value: unknown, unit: unknown): number | null {
 }
 const estimatedWeightKg = computed(() => weightKg(openingData.value.estimatedWeightValue, openingData.value.estimatedWeightUnit))
 const confirmedWeightKg = computed(() => weightKg(openingData.value.actualWeightValue, openingData.value.actualWeightUnit))
+const originFullEquipmentMeasurements = computed(() => (record.value?.modalityCode === 'FCL' || originFtlProfile.value) && !!originDetailsDraft.value.equipment.length)
 const originFtlEquipmentWeightKg = computed(() => {
-  if (!originFtlProfile.value || originContainerMismatch.value || !originDetailsDraft.value.equipment.length) return null
+  if (!originFullEquipmentMeasurements.value || originContainerMismatch.value) return null
   const weights = originDetailsDraft.value.equipment.map(unit => weightKg(unit.weightValue, unit.weightUnit))
   if (weights.some(weight => weight == null)) return null
   const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0)
   return total > 0 && total <= 1e12 ? Number(total.toFixed(6)) : null
 })
-const originFtlWeightFromEquipment = computed(() => originFtlProfile.value && !!originDetailsDraft.value.equipment.length)
+const originFtlWeightFromEquipment = computed(() => originFullEquipmentMeasurements.value)
+const originEquipmentVolumeCbm = computed(() => {
+  if (!originFullEquipmentMeasurements.value || originContainerMismatch.value) return null
+  const volumes = originDetailsDraft.value.equipment.map(unit => {
+    const n = Number(unit.volumeValue)
+    return Number.isFinite(n) && n > 0 && n <= 1e12 && ['CBM','CFT'].includes(unit.volumeUnit || '') ? n * (unit.volumeUnit === 'CFT' ? 0.028316846592 : 1) : null
+  })
+  if (volumes.some(volume => volume == null)) return null
+  const total = volumes.reduce<number>((sum, volume) => sum + (volume ?? 0), 0)
+  return total > 0 && total <= 1e12 ? Number(total.toFixed(6)) : null
+})
 const pendingWeightKg = computed(() => originFtlWeightFromEquipment.value ? originFtlEquipmentWeightKg.value : weightKg(originWeightValue.value, originWeightUnit.value))
 const airVolumetricWeight = computed(() => {
   const values = originDetailsDraft.value.values
@@ -4057,6 +4068,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
+      <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
+          <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="selectCaseTab('QUO'); if (selectedTab === 'QUO') quoSection = 'costs'" />
+        </div>
+      </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
@@ -4626,6 +4643,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
           </div>
         </DhCard>
+        <DhCard v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" title="Equipos y mediciones registradas" padding="sm" class="min-w-0 2xl:col-span-2">
+          <DhDataTable :columns="[{key:'type',label:'Unidad / tipo'},{key:'container',label:'Contenedor / furgón'},{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}]" :rows="originContainerRows">
+            <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
+          </DhDataTable>
+        </DhCard>
         <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta anticipada del expediente">
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
@@ -4959,9 +4981,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <p v-if="originCatalogFieldError(field)" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ originCatalogFieldError(field) }}</p>
                     </template>
                     <template v-if="originInlineWeight && originCargoGroup(group.title)">
-                      <DhInput v-model="originWeightValue" label="Peso real total" type="number" :min="0" />
-                      <DhSelect v-model="originWeightUnit" label="Unidad de peso" :options="weightUnitOptions" />
-                      <div class="text-xs text-[var(--dh-text-muted)]"><p>{{ draftVolumeEquivalence }}</p><p>{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
+                      <template v-if="!originFullEquipmentMeasurements">
+                        <DhInput v-model="originWeightValue" label="Peso real total" type="number" :min="0" />
+                        <DhSelect v-model="originWeightUnit" label="Unidad de peso" :options="weightUnitOptions" />
+                      </template>
+                      <div class="text-xs text-[var(--dh-text-muted)]"><p>{{ originFullEquipmentMeasurements ? 'Volumen total: ' + amountLabel(originEquipmentVolumeCbm) + ' CBM' : draftVolumeEquivalence }}</p><p>{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                     </template>
                     <div v-if="originLclBento && group.title === 'Consolidación LCL' && originConsolidationReferenceFacts.length" class="col-span-full grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="fact in originConsolidationReferenceFacts" :key="fact.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ fact.label }}</p><p class="break-words text-sm font-semibold">{{ fact.value }}</p></div><p class="col-span-full text-xs text-[var(--dh-text-muted)]">Datos compartidos de Pricing; no sustituyen las referencias propias del IDTRA.</p></div>
                     <div v-if="originLclBento && group.title === 'Carga recibida y condiciones' && pricingDimensions.length" class="col-span-full"><p class="text-xs text-[var(--dh-text-muted)]">Dimensiones heredadas de la cotización (cm)</p><p v-for="(dimension, index) in pricingDimensions" :key="index" class="text-sm font-semibold">{{ dimension.lengthCm }} × {{ dimension.widthCm }} × {{ dimension.heightCm }}</p></div>
@@ -4995,7 +5019,21 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <template #cell-container="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :disabled="originContainerMismatch" :name="'container-' + row.id" /></template>
                       <template #cell-seal="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.sealNumber" :disabled="originContainerMismatch" :name="'seal-' + row.id" /></template>
                       <template #cell-loaded="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" :disabled="originContainerMismatch" type="date" :name="'loaded-' + row.id" /></template>
+                      <template v-if="originFclBento" #cell-weight="{ row }">
+                        <div class="min-w-32 space-y-1">
+                          <DhInput :model-value="originDetailsDraft.equipment[row.index]!.weightValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.weightValue = String($event ?? ''); if (!originDetailsDraft.equipment[row.index]!.weightUnit) originDetailsDraft.equipment[row.index]!.weightUnit = 'KG'" type="number" :min="0" step="any" :disabled="originContainerMismatch" :name="'weight-' + row.id" />
+                          <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.weightUnit || 'KG'" :options="weightUnitOptions" :disabled="originContainerMismatch" @update:model-value="originDetailsDraft.equipment[row.index]!.weightUnit = String($event)" />
+                        </div>
+                      </template>
+                      <template v-if="originFclBento" #cell-volume="{ row }">
+                        <div class="min-w-32 space-y-1">
+                          <DhInput :model-value="originDetailsDraft.equipment[row.index]!.volumeValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeValue = String($event ?? ''); if (!originDetailsDraft.equipment[row.index]!.volumeUnit) originDetailsDraft.equipment[row.index]!.volumeUnit = 'CBM'" type="number" :min="0" step="any" :disabled="originContainerMismatch" :name="'volume-' + row.id" />
+                          <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.volumeUnit || 'CBM'" :options="originVolumeOptions.filter(option => option.value)" :disabled="originContainerMismatch" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeUnit = String($event)" />
+                        </div>
+                      </template>
                     </DhDataTable>
+                    <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
+                    <p v-if="originFtlEquipmentWeightKg == null || originEquipmentVolumeCbm == null" class="text-xs text-[var(--dh-text-muted)]">Complete todas las unidades; no se toma una suma parcial como total real.</p>
                     <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                   </template>
                   <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
@@ -5027,7 +5065,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
                     <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" />
                   </template>
-                  <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ originFtlEquipmentWeightKg == null ? 'Complete el peso y la unidad de cada furgón para calcular el total.' : 'Total calculado automáticamente a partir de los furgones.' }}</p>
+                  <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ originFtlEquipmentWeightKg == null ? 'Complete el peso y la unidad de cada equipo para calcular el total.' : 'Total calculado automáticamente a partir de los equipos.' }}</p>
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                 </div>
                 <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Diferencia actual: {{ amountLabel(draftWeightDifference) }} kg</p>
@@ -5098,6 +5136,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <template v-if="originFclBento || originFtlBento">
                   <div class="flex flex-wrap items-center gap-3"><div v-if="originFclBento"><p class="text-xs text-[var(--dh-text-muted)]">Cargue estimado</p><p class="font-semibold">{{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}</p></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
                   <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template></DhDataTable>
+                  <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
                   <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                 </template>
                 <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -5154,6 +5193,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }}</p><p class="break-words text-sm font-semibold">{{ readable((unit as Record<string,unknown>).containerNumber) || 'Pendiente' }} · {{ readable((unit as Record<string,unknown>).sealNumber) || 'Sin marchamo' }}</p>
+                <p class="text-sm">Peso: {{ originContainerRows[index]?.weight || 'Pendiente' }}</p>
+                <p class="text-sm">Volumen: {{ originContainerRows[index]?.volume || 'Pendiente' }}</p>
               </div>
             </div>
           </DhCard>
