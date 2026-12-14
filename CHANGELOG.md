@@ -1,3 +1,7 @@
+## [7.5.1] - 2026-12-14
+
+- Display only financial currency values in additional charges; explain invalid catalog metadata and required justification. For catalog charges without an assigned provider, permit an authorized SRM selection without overwriting configured suppliers.
+
 ## [7.5.0] - 2026-12-14
 
 - Select several contextual operational charges with DhMultiSelect, enter each actual cost and justification, and save using sequential optimistic concurrency with coalesced realtime refresh. Preserve the accepted QUO and per-line edit. CI and staging pending.
