@@ -1,3 +1,7 @@
+## [7.5.0] - 2026-12-14
+
+- Select several contextual operational charges with DhMultiSelect, enter each actual cost and justification, and save using sequential optimistic concurrency with coalesced realtime refresh. Preserve the accepted QUO and per-line edit. CI and staging pending.
+
 ## [7.4.3] - 2026-12-14
 
 - Resolve additional-charge catalog identities by saved IDs and unique codes before ambiguous route names; support both maritime equipment catalogs.

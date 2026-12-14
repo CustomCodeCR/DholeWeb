@@ -95,3 +95,18 @@ test('stage workspaces share commercial cost validation, EXW pickup and equipmen
   assert.match(source, /title="Equipos y mediciones registradas"/)
   assert.match(source, /value === 'TRANSIT' \? 'Tránsito'/)
 })
+
+
+test('additional cost modal supports multiple contextual items and independent costs', () => {
+  assert.match(source, /<DhMultiSelect v-if="!extraDraft.editing" v-model="extraSelection"/)
+  assert.match(source, /v-for="form in extraForms" :key="form.lineId"/)
+  assert.match(source, /v-model="form.unitCost"/)
+  assert.match(source, /v-model="form.reason"/)
+  assert.match(source, /extraForms.value.every\(validExtraForm\)/)
+  const writes = source.slice(source.indexOf('for (const form of forms)'), source.indexOf('} catch (cause)', source.indexOf('for (const form of forms)')))
+  assert.match(writes, /expectedVersion: version/)
+  assert.match(writes, /version = result.version/)
+  assert.doesNotMatch(writes, /load\(/)
+  assert.match(source, /extraForms.value.filter\(form => !saved.has\(form.key\)\)/)
+  assert.match(source, /costBatchBusy.value = true; costBatchRealtimePending.value = false|costBatchBusy.value = true; costBatchRealtimePending = false/)
+})
