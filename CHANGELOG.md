@@ -1,3 +1,7 @@
+## [7.1.2] - 2026-12-14
+
+- Prioritize the arrival and destination transfer card before tracking history; preserve it on missing tracking with actionable status. Expose the authorized retry of a confirmed Panama handoff and precise server error codes, and navigate to authorized destination after transfer. Reuse DH components, version guards and existing realtime. CI and staging pending.
+
 ## [7.1.1] - 2026-12-14
 
 - Display maritime Transit as completed at verified Panama arrival; expose the Panama-owned road leg, local readiness, dates and tracking with existing DH components and versioned commands. Final destination handoff is automatic. CI and authenticated staging pending.

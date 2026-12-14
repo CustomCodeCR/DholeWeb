@@ -75,7 +75,7 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
 
 test('Transit matches Origin cards in process order, with separate arrival and same server guards', () => {
   const markers = ['data-transit-route-card', 'data-transit-reference-card', 'data-transit-road-card', 'data-transit-equipment-card', 'data-transit-review-card', 'data-transit-itinerary-card', 'data-operations-tracking-card', 'data-operations-milestones', 'data-transit-communications-card', 'data-transit-arrival-card']
-  const orders = [0, 5, 6, 7, 8, 10, 20, 30, 40, 94]
+  const orders = [0, 5, 6, 7, 8, 10, 20, 30, 40, 9]
   let previous = -1
   for (const [index, marker] of markers.entries()) {
     const position = view.indexOf(marker)
@@ -92,7 +92,7 @@ test('Transit matches Origin cards in process order, with separate arrival and s
   }
   assert.doesNotMatch(tracking, /@click="openTransitArrival"|@click="openTransitHandoff"/)
   const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
-  for (const marker of ['Llegada real', 'Tiempo de tránsito real', 'transitTrackingCurrent.canConfirmArrival', 'transitTrackingCurrent.canHandoff', 'stageCanAdvance(transitTrackingCurrent.stageId)', 'data-transit-arrival-editor', 'transitArrivalValid', 'transitFormStale', 'submitTransitForm']) assert.ok(arrival.includes(marker), marker)
+  for (const marker of ['Llegada real', 'Tiempo de tránsito real', 'transitTrackingCurrent.canConfirmArrival', 'transitTrackingCurrent.canHandoff', 'stageCanAdvance(transitTrackingCurrent.stageId)', 'transitHandoffReady', 'data-transit-arrival-editor', 'transitArrivalValid', 'transitFormStale', 'submitTransitForm']) assert.ok(arrival.includes(marker), marker)
 })
 test('Costa Rica destination renders export separately from arrival and keeps warehouse receipt calculation', () => {
   for (const marker of ['LOCAL_EXPORT','Gestión local de exportación','commonReceiptDifference','Bultos registrados en el expediente','Completar gestión local de exportación']) assert.ok(view.includes(marker), marker)
@@ -152,4 +152,16 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
   assert.ok(view.includes("transitTrackingCurrent.value?.ownerDepartment === 'PANAMA'"))
   assert.ok(view.includes('v-for="leg in transitOwnedLegs"'))
   assert.ok(view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))
+})
+
+
+test('Destination handoff remains visible and uses the server-authorized Panama recovery action', () => {
+  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
+  assert.ok(arrival.includes('order-[9]'))
+  assert.ok(arrival.includes('Transferir a Panamá'))
+  assert.ok(arrival.includes('panamaHandoffPending'))
+  assert.ok(arrival.includes('No hay una versión vigente del seguimiento'))
+  assert.ok(view.includes('!(handoff && transitHandoffReady.value)'))
+  assert.ok(view.includes("if (handoff && hasAuthorizedDestination.value) selectCaseTab('DESTINO')"))
+  assert.ok(view.includes('OPERATIONS_PANAMA_HANDOFF_BLOCKED'))
 })

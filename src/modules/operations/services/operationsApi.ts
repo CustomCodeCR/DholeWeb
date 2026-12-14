@@ -280,7 +280,7 @@ export interface TransitObservation {
 export interface OperationsTransitTracking {
   caseId: string; caseVersion: number; stageId: string; ownerDepartment?: string; transport: string; canEdit: boolean; hasLegs: boolean;
   departureAt: string | null; arrivalAt: string | null; legacyEta: string | null;
-  canConfirmArrival: boolean; canHandoff: boolean; observations: TransitObservation[]
+  canConfirmArrival: boolean; canHandoff: boolean; panamaHandoffPending?: boolean; observations: TransitObservation[]
   canReviewOrigin?: boolean; originReview?: { isCurrent: boolean; reviewedAt: string | null; reviewerId: string | null; reason: string | null }
 }
 export interface TransitTrackingInput {
