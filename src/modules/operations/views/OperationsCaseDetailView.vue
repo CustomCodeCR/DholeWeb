@@ -1084,20 +1084,26 @@ const originPickupPoints = computed<OriginPickupPoint[]>(() => {
 const originPickupCatalog = ref<CatalogItemSelectDto[]>([])
 const originPickupCatalogError = ref('')
 const pickupPattern = /recolec|pick[\s_-]*up/i
-const originPickupServicePresent = computed(() =>
-  (commercialReviews.value?.services || []).some(row => pickupPattern.test(row.serviceCode + ' ' + row.serviceName)) ||
-  (Array.isArray(openingData.value.serviceSelections) && openingData.value.serviceSelections.some(row => row && typeof row === 'object' &&
-    pickupPattern.test(String(row.code || '') + ' ' + String(row.label || '')))))
+const originPickupServicePresent = computed(() => commercialReviews.value
+  ? commercialReviews.value.services.some(row => pickupPattern.test(row.serviceCode + ' ' + row.serviceName))
+  : Array.isArray(openingData.value.serviceSelections) && openingData.value.serviceSelections.some(row => row && typeof row === 'object' &&
+    pickupPattern.test(String(row.code || '') + ' ' + String(row.label || ''))))
 const originPickupOptions = computed(() => originPickupCatalog.value.filter(item => item.isActive &&
   pickupPattern.test(item.code + ' ' + item.label + ' ' + item.value)).map(item => ({value: item.id, label: item.label || item.value})))
+const preferredPickupService = computed(() => {
+  const exact = originPickupOptions.value.filter(option => /^(recolecci[oó]n(?: de carga)?|recolecta(?: de carga)?|pick[ -]?up)$/i.test(option.label.trim()))
+  return exact.length === 1 ? exact[0]!.value : originPickupOptions.value.length === 1 ? originPickupOptions.value[0]!.value : ''
+})
 const originPickupServiceSelection = computed({
-  get: () => originRouteDraft.value.pickupServiceId || (originPickupOptions.value.length === 1 ? originPickupOptions.value[0]!.value : ''),
+  get: () => originRouteDraft.value.pickupServiceId || preferredPickupService.value,
   set: (value: string) => { originRouteDraft.value.pickupServiceId = value },
 })
 const originExwPickupReady = computed(() => originRouteDraft.value.incoterm !== 'EXW' ||
   (originPickupPoints.value.length > 0 && originPickupPoints.value.every(point => point.address.trim() &&
     ['FiscalCargo','NationalizedCargo'].includes(point.cargoCondition || '')) &&
     (originPickupServicePresent.value || originPickupOptions.value.some(option => option.value === originPickupServiceSelection.value))))
+const originPickupNeedsRepair = computed(() => originRouteDraft.value.incoterm === 'EXW' &&
+  (!originPickupServicePresent.value || openingData.value.requiresPickup !== true || !Array.isArray(openingData.value.pickupLocations) || !openingData.value.pickupLocations.length))
 async function loadOriginPickupCatalog() {
   const id = caseId.value, actor = auth.userId
   originPickupCatalog.value = []; originPickupCatalogError.value = ''
@@ -1313,7 +1319,8 @@ function originFieldLabelValue(field: OriginField) {
   return field.type === 'flag' ? (value === 'true' ? 'Sí' : 'No') : value
 }
 const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
-  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value))
+  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value) ||
+  (originEditing.value && originExwPickupReady.value && originPickupNeedsRepair.value))
 const originConsolidationApplicable = computed(() => ['LCL','LTL'].includes(record.value?.modalityCode || ''))
 const originSelectedConsolidation = computed(() => consolidationRows.value.find(row => originPlanning.value.consolidationId ? row.id === originPlanning.value.consolidationId : originPlanning.value.consolidationNumber != null ? row.number === originPlanning.value.consolidationNumber : false))
 const originSelectedItinerary = computed(() => itineraryRows.value.find(row => row.id === originPlanning.value.itineraryId))
@@ -1479,6 +1486,8 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
       operationsApi.caseDocumentsV2(id).then(x => { if (versionCurrent() && x.caseId === id) { protectedDocuments.value = x; protectedDocumentsError.value = false } }).catch(() => { if (versionCurrent()) { protectedDocuments.value = null; protectedDocumentsError.value = true } }),
       ...(auth.hasScope('operations.internal-note.read') ? [operationsApi.caseInternalNotes(id).then(x => { if (versionCurrent()) { notes.value = x; notesAccessGranted.value = true; notesUnavailable.value = false } }).catch(() => { if (versionCurrent()) { notes.value = []; notesAccessGranted.value = false; notesUnavailable.value = true } })] : []),
+      operationsApi.caseServicesAndReviews(id).then(x => { if (versionCurrent()) commercialReviews.value = x }).catch(() => { if (versionCurrent()) commercialReviews.value = null }),
+      ...(auth.hasScope('operations.cost.read') ? [operationsApi.caseCostChecks(id).then(x => { if (versionCurrent() && x.caseId === id) { costChecks.value = x; costChecksError.value = false } }).catch(() => { if (versionCurrent()) { costChecks.value = null; costChecksError.value = true } })] : []),
       ...(detail.sourceQuoteId ? [operationsApi.caseQuoteComparison(id).then(x => { if (versionCurrent()) { comparison.value = x; comparisonError.value = false } }).catch(() => { if (versionCurrent()) { comparison.value = null; comparisonError.value = true } })] : []),
     ])
     return versionCurrent()
@@ -1523,7 +1532,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
     }
     if (originRouteDraft.value.incoterm !== originRouteBase.value.incoterm) patch.incoterm = originRouteDraft.value.incoterm
     if (originRouteDraft.value.incoterm === 'EXW' &&
-        (patch.incoterm === 'EXW' || originRouteDraft.value.pickupPointsJson !== originRouteBase.value.pickupPointsJson || !originPickupServicePresent.value)) {
+        (patch.incoterm === 'EXW' || originRouteDraft.value.pickupPointsJson !== originRouteBase.value.pickupPointsJson || originPickupNeedsRepair.value)) {
       patch.pickupLocations = originPickupPoints.value.map(point => ({address: point.address, latitude: point.latitude ?? null, longitude: point.longitude ?? null, cargoCondition: point.cargoCondition ?? null}))
       if (!originPickupServicePresent.value) patch.pickupServiceId = originPickupServiceSelection.value
     }
