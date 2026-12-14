@@ -1,3 +1,7 @@
+## [7.0.37] - 2026-12-14
+
+- Synchronize the ecosystem patch for verified legacy POD metadata repair in Config. No frontend behavior changes.
+
 ## [7.0.36] - 2026-12-14
 
 - Recover catalog-verified historical route references, surface resolver errors, and avoid realtime invalidation on read-only resolution. Keep the latest persisted tracking location when timestamps tie or later updates omit it. Provide Transit arrival-notice generation and upload through existing DH document controls with explicit Transit ownership; refresh checklist after registration.
