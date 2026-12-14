@@ -31,3 +31,13 @@ test('QUO and Documentation prioritize grouped information and retain cost and d
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
   assert.doesNotMatch(view, /setInterval\(/)
 })
+
+test('Destination uses the existing protected upload flow and conditional reexport fields', () => {
+  assert.ok(view.includes('owner.stageId===section.scope.stageId'))
+  assert.ok(view.includes("selectCaseTab('DOCUMENTACION')"))
+  assert.ok(view.includes("openDocumentAction('upload')"))
+  assert.ok(view.includes('documentUploadOwner.value=owner.departmentCode'))
+  assert.ok(view.includes('label="Registrar documentos"'))
+  assert.ok(view.includes("values?.PA_EXIT_REEXPORT_APPLIES==='YES'"))
+  for (const code of ['PA_DMC_EXIT','DUCA_T','DUCA_F','REEXPORT_CERTIFICATE','CR_DUA_ANTICIPATED','CR_DUA_REDESTINATION']) assert.ok(view.includes(code+':'))
+})
