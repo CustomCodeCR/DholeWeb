@@ -7,7 +7,7 @@ import {
   ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History,
 } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
@@ -28,6 +28,7 @@ import {
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
+import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -533,6 +534,12 @@ const costChecksError = ref(false)
 const checkBusy = ref(false)
 const checkError = ref('')
 const checkMessage = ref('')
+const selectedMatchIds = ref<string[]>([])
+const costBatchError = ref('')
+let costBatchGeneration = 0
+let costBatchRealtimePending = false
+const costBatchBusy = ref(false)
+onBeforeUnmount(() => { ++costBatchGeneration })
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
@@ -590,7 +597,8 @@ const extraForm = ref({ description: '', supplierName: '', area: '', chargeBasis
 const extraBusy = ref(false)
 const extraError = ref('')
 const extraCurrencies = ref<{ label: string; value: string }[]>([])
-const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: value === 'ORIGIN' ? 'Origen' : 'Destino' })))
+const extraAreaLabel = (value: string) => value === 'ORIGIN' ? 'Origen' : value === 'TRANSIT' ? 'Tránsito' : 'Destino'
+const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: extraAreaLabel(value) })))
 const extraBasisOptions = ['PerShipment', 'PerContainer', 'PerDocument', 'PerDay', 'PerHour', 'PerUnit', 'PerPackage', 'PerKg', 'PerCbm', 'PerTruck', 'PerTrip'].map(value => ({ value, label: chargeBasisLabel(value) }))
 const extraQuantity = computed(() => Number(extraForm.value.quantity))
 const extraUnitCost = computed(() => Number(extraForm.value.unitCost))
@@ -682,8 +690,90 @@ async function saveCostCheck() {
     if (caseId.value === draft.caseId) checkError.value = cause instanceof Error ? cause.message : 'No se pudo guardar. Actualiza el expediente e inténtalo nuevamente.'
   } finally { checkBusy.value = false }
 }
-watch(caseId, () => { costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = '' })
+watch([caseId, () => auth.userId], () => {
+  ++costBatchGeneration
+  selectedMatchIds.value = []; costBatchError.value = ''
+  costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
+})
 const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id) })))
+type CostValidationRow = (typeof costRows.value)[number]
+const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === 'AVAILABLE' &&
+  !!row.validation?.canValidate && row.validation.status !== 'MATCH' &&
+  row.costAmount != null && Number.isFinite(row.costAmount) && !!row.currencyCode
+const pendingMatchIds = computed(() => costRows.value.filter(row => canSelectMatch(row) && row.validation?.status === 'PENDING').map(row => row.id))
+const allPendingSelected = computed(() => pendingMatchIds.value.length > 0 && pendingMatchIds.value.every(id => selectedMatchIds.value.includes(id)))
+const costSelectionBlocked = computed(() => checkBusy.value || extraBusy.value || pickupBusy.value || requestingReview.value || !!checkDraft.value)
+function toggleCostMatch(row: CostValidationRow, checked: boolean) {
+  if (costSelectionBlocked.value || !canSelectMatch(row)) return
+  selectedMatchIds.value = checked ? [...new Set([...selectedMatchIds.value, row.id])] : selectedMatchIds.value.filter(id => id !== row.id)
+  costBatchError.value = ''; checkMessage.value = ''
+}
+function toggleAllPendingMatches(checked: boolean) {
+  if (costSelectionBlocked.value) return
+  const pending = new Set(pendingMatchIds.value)
+  selectedMatchIds.value = checked ? [...new Set([...selectedMatchIds.value, ...pending])] : selectedMatchIds.value.filter(id => !pending.has(id))
+  costBatchError.value = ''; checkMessage.value = ''
+}
+watch([() => record.value?.version, () => costChecks.value?.snapshotId, () => costChecks.value?.commercialRevision, () => auth.hasScope('operations.cost.read')], () => {
+  if (!costBatchBusy.value && selectedMatchIds.value.length) {
+    selectedMatchIds.value = []
+    costBatchError.value = 'La referencia cambió. Revisa los costos y vuelve a seleccionar.'
+  }
+})
+async function saveSelectedCostChecks() {
+  const detail = record.value, context = costChecks.value
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || costSelectionBlocked.value || !selectedMatchIds.value.length) return
+  const ids = [...selectedMatchIds.value]
+  if (ids.some(id => !costRows.value.some(row => row.id === id && canSelectMatch(row)))) {
+    selectedMatchIds.value = []; costBatchError.value = 'Los costos seleccionados ya no están disponibles. Revisa la referencia actual.'
+    return
+  }
+  const generation = ++costBatchGeneration, userId = auth.userId, initialSequence = sequence
+  const caseIdAtStart = detail.id, snapshotId = context.snapshotId, revision = context.commercialRevision
+  const active = () => generation === costBatchGeneration && caseId.value === caseIdAtStart && auth.userId === userId && auth.hasScope('operations.cost.read') && record.value?.id === caseIdAtStart
+  let version = detail.version, saved = 0, failure = ''
+  checkBusy.value = true; costBatchBusy.value = true; costBatchRealtimePending = false
+  costBatchError.value = ''; checkMessage.value = ''
+  try {
+    for (const lineId of ids) {
+      if (!active() || sequence !== initialSequence || record.value?.version !== detail.version ||
+          costChecks.value?.snapshotId !== snapshotId || costChecks.value?.commercialRevision !== revision) {
+        throw new Error('El expediente cambió durante la validación.')
+      }
+      const result = await operationsApi.saveCostCheck(caseIdAtStart, lineId, {
+        expectedVersion: version, snapshotId, commercialRevision: revision, status: 'MATCH', actualAmount: null, reason: null,
+      })
+      saved++
+      // A duplicate response may carry a newer version from an unrelated concurrent change.
+      // Do not adopt that version and overwrite a subsequently changed cost.
+      if (result.version !== version + (result.duplicate ? 0 : 1)) {
+        throw new Error('La versión del expediente cambió. Revisa las coincidencias restantes.')
+      }
+      version = result.version
+    }
+  } catch (cause) {
+    failure = cause instanceof Error ? cause.message : 'No se pudieron guardar todas las coincidencias.'
+  } finally {
+    try {
+      if (active()) {
+        selectedMatchIds.value = []
+        costBatchRealtimePending = false
+        await load(true)
+        // Reconcile a concurrent invalidation received during the final read.
+        if (active() && costBatchRealtimePending) {
+          costBatchRealtimePending = false
+          await load(true)
+        }
+        if (active()) {
+          if (failure) costBatchError.value = saved + ' de ' + ids.length + ' coincidencias guardadas. ' + failure + ' Revisa los pendientes antes de reintentar.'
+          else checkMessage.value = saved + ' coincidencias guardadas. La QUO original no cambió.'
+        }
+      }
+    } finally {
+      costBatchBusy.value = false; checkBusy.value = false; costBatchRealtimePending = false
+    }
+  }
+}
 function amountLabel(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : 'Por confirmar'
 }
@@ -980,8 +1070,48 @@ const originRouteKeys = ['pol', 'poe', 'pod'] as const
 type OriginRouteKey = typeof originRouteKeys[number]
 const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key !== 'pod' || !['AIR', 'ROAD'].includes(originRouteDraft.value.transportType)))
 const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
-const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '' })
+const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '', pickupPointsJson: '[]', pickupServiceId: '' })
 const originRouteBase = ref({ ...originRouteDraft.value })
+type OriginPickupPoint = { address: string; latitude?: number | null; longitude?: number | null; cargoCondition?: 'FiscalCargo' | 'NationalizedCargo' | null }
+function readOriginPickupPoints(data: Record<string, unknown>): OriginPickupPoint[] {
+  const points = Array.isArray(data.pickupLocations) ? data.pickupLocations.filter((point): point is OriginPickupPoint =>
+    !!point && typeof point === 'object' && typeof point.address === 'string' && !!point.address.trim()) : []
+  return points.length ? points : typeof data.pickupAddress === 'string' && data.pickupAddress.trim() ? [{ address: data.pickupAddress }] : []
+}
+const originPickupPoints = computed<OriginPickupPoint[]>(() => {
+  try { return JSON.parse(originRouteDraft.value.pickupPointsJson) as OriginPickupPoint[] } catch { return [] }
+})
+const originPickupCatalog = ref<CatalogItemSelectDto[]>([])
+const originPickupCatalogError = ref('')
+const pickupPattern = /recolec|pick[\s_-]*up/i
+const originPickupServicePresent = computed(() => commercialReviews.value
+  ? commercialReviews.value.services.some(row => pickupPattern.test(row.serviceCode + ' ' + row.serviceName))
+  : Array.isArray(openingData.value.serviceSelections) && openingData.value.serviceSelections.some(row => row && typeof row === 'object' &&
+    pickupPattern.test(String(row.code || '') + ' ' + String(row.label || ''))))
+const originPickupOptions = computed(() => originPickupCatalog.value.filter(item => item.isActive &&
+  pickupPattern.test(item.code + ' ' + item.label + ' ' + item.value)).map(item => ({value: item.id, label: item.label || item.value})))
+const preferredPickupService = computed(() => {
+  const exact = originPickupOptions.value.filter(option => /^(recolecci[oó]n(?: de carga)?|recolecta(?: de carga)?|pick[ -]?up)$/i.test(option.label.trim()))
+  return exact.length === 1 ? exact[0]!.value : originPickupOptions.value.length === 1 ? originPickupOptions.value[0]!.value : ''
+})
+const originPickupServiceSelection = computed({
+  get: () => originRouteDraft.value.pickupServiceId || preferredPickupService.value,
+  set: (value: string) => { originRouteDraft.value.pickupServiceId = value },
+})
+const originExwPickupReady = computed(() => originRouteDraft.value.incoterm !== 'EXW' ||
+  (originPickupPoints.value.length > 0 && originPickupPoints.value.every(point => point.address.trim() &&
+    ['FiscalCargo','NationalizedCargo'].includes(point.cargoCondition || '')) &&
+    (originPickupServicePresent.value || originPickupOptions.value.some(option => option.value === originPickupServiceSelection.value))))
+const originPickupNeedsRepair = computed(() => originRouteDraft.value.incoterm === 'EXW' &&
+  (!originPickupServicePresent.value || openingData.value.requiresPickup !== true || !Array.isArray(openingData.value.pickupLocations) || !openingData.value.pickupLocations.length))
+async function loadOriginPickupCatalog() {
+  const id = caseId.value, actor = auth.userId
+  originPickupCatalog.value = []; originPickupCatalogError.value = ''
+  try {
+    const items = await CatalogItemsService.select({catalogGroupSlug:'pricing-services'})
+    if (id === caseId.value && actor === auth.userId) originPickupCatalog.value = items
+  } catch { if (id === caseId.value && actor === auth.userId) originPickupCatalogError.value = 'No se pudo consultar el servicio de recolección.' }
+}
 const originLegacyRoadDestination = computed(() => {
   if (originRouteBase.value.transportType !== 'ROAD' || originRouteDraft.value.transportType !== 'ROAD') return ''
   const points = summaryRoutePoints('ROAD', { pol: '', poe: openingField('poe', openingData.value), pod: openingField('pod', openingData.value) })
@@ -1048,8 +1178,8 @@ const originGcfFromConsolidation = computed(() => record.value?.modalityCode ===
 const originGcfOptions = [{ value: 'AUTO', label: 'Generar automáticamente' }, { value: 'MANUAL', label: 'Ingresar manualmente' }]
 const originContainerPage = ref(1)
 const originContainerPageSize = ref(10)
-const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente' })))
-const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}])
+const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente', weight: equipment.weightValue ? equipment.weightValue + ' ' + (equipment.weightUnit || '') : 'Pendiente', volume: equipment.volumeValue ? equipment.volumeValue + ' ' + (equipment.volumeUnit || '') : 'Pendiente' })))
+const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...(originFclBento.value ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : [])])
 const originContainerCurrentPage = computed(() => Math.min(originContainerPage.value, Math.max(1, Math.ceil(originContainerRows.value.length / originContainerPageSize.value))))
 const originContainerPageRows = computed(() => originContainerRows.value.slice((originContainerCurrentPage.value-1)*originContainerPageSize.value, originContainerCurrentPage.value*originContainerPageSize.value))
 const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate).length)
@@ -1189,7 +1319,8 @@ function originFieldLabelValue(field: OriginField) {
   return field.type === 'flag' ? (value === 'true' ? 'Sí' : 'No') : value
 }
 const originPlanningDirty = computed(() => JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
-  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value))
+  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value) ||
+  (originEditing.value && originExwPickupReady.value && originPickupNeedsRepair.value))
 const originConsolidationApplicable = computed(() => ['LCL','LTL'].includes(record.value?.modalityCode || ''))
 const originSelectedConsolidation = computed(() => consolidationRows.value.find(row => originPlanning.value.consolidationId ? row.id === originPlanning.value.consolidationId : originPlanning.value.consolidationNumber != null ? row.number === originPlanning.value.consolidationNumber : false))
 const originSelectedItinerary = computed(() => itineraryRows.value.find(row => row.id === originPlanning.value.itineraryId))
@@ -1215,7 +1346,7 @@ const originExportCoordinationRequired = computed(() => {
   return ['FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'].includes(incoterm.toUpperCase()) ||
     services.some(value => /(?:aduana|customs|despacho).*(?:export|origen)|(?:export|origen).*(?:aduana|customs|despacho)/i.test(typeof value === 'string' ? value : JSON.stringify(value)))
 })
-const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true') && (!['roadBorderDate','roadBorderNotes','roadExportConfirmedDate'].includes(field.key) || originInternationalRoad.value) && (field.key !== 'roadExportConfirmedDate' || originExportCoordinationRequired.value)) })).filter(group => group.fields.length))
+const visibleOriginGroups = computed(() => originGroups.value.filter(group => (!originFclBento.value || !['Preparación y reserva','Equipos y contenedores'].includes(group.title)) && (!originLclBento.value || group.title !== 'Preparación LCL')).map(group => ({ ...group, fields: group.fields.filter(field => (!originMaritimeBento.value || !['departureVessel','departureVoyage'].includes(field.key)) && (!originFullEquipmentMeasurements.value || !['volumeValue','volumeUnit'].includes(field.key)) && (field.key !== 'externalConsolidationReference' || originDetailsDraft.value.values.consolidationType === 'EXTERNAL') && (!['imoClass','unNumber'].includes(field.key) || originDetailsDraft.value.values.imo === 'true') && (field.key !== 'airDgAccepted' || originDetailsDraft.value.values.dangerousGoods === 'true') && (!['roadBorderDate','roadBorderNotes','roadExportConfirmedDate'].includes(field.key) || originInternationalRoad.value) && (field.key !== 'roadExportConfirmedDate' || originExportCoordinationRequired.value)) })).filter(group => group.fields.length))
 function applyOwnLclConsolidation(row: OperationsConsolidation | undefined) {
   if (!originLclBento.value || originDetailsDraft.value.values.consolidationType !== 'OWN' || !row) return
   const defaults = originLclPricingDefaults(row, { bookingNumber: originPlanning.value.bookingNumber, etd: originPlanning.value.etd, carrier: originRouteDraft.value.carrier }, originProviderCatalogs.value.carrier.filter(item => item.isActive).map(item => item.id))
@@ -1257,7 +1388,7 @@ function hydrateOriginPlanning() {
     originDetailsDraft.value.values.consolidationType = 'OWN'
     originDetailsBase.value.values.consolidationType = 'OWN'
   }
-  originRouteBase.value = { ...originRouteSeed(data, { pol: openingField('pol', data), poe: openingField('poe', data), pod: openingField('pod', data), incoterm: openingField('incoterm', data) }), ...originShipmentSeed(data, record.value?.modalityCode || ''), airline: String(data.airline ?? '') }
+  originRouteBase.value = { ...originRouteSeed(data, { pol: openingField('pol', data), poe: openingField('poe', data), pod: openingField('pod', data), incoterm: openingField('incoterm', data) }), ...originShipmentSeed(data, record.value?.modalityCode || ''), airline: String(data.airline ?? ''), pickupPointsJson: JSON.stringify(readOriginPickupPoints(data)), pickupServiceId: '' }
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
@@ -1274,9 +1405,11 @@ async function startOriginEditing() {
   const editingCase = caseId.value
   void loadOriginRouteCatalogs().then(() => { if (caseId.value === editingCase && originEditing.value) applyOwnLclConsolidation(originSelectedConsolidation.value) })
   void loadOriginCatalogs()
+  void loadOriginPickupCatalog()
 }
 async function finishOriginEditing() {
   if (originPlanningSaving.value) return
+  if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   if (originPlanningDirty.value || weightDirty.value) await saveOriginPlanning()
   if (!originPlanningDirty.value && !weightDirty.value && !originAutosaveFailed.value) originEditing.value = false
 }
@@ -1353,6 +1486,8 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
       operationsApi.caseDocumentsV2(id).then(x => { if (versionCurrent() && x.caseId === id) { protectedDocuments.value = x; protectedDocumentsError.value = false } }).catch(() => { if (versionCurrent()) { protectedDocuments.value = null; protectedDocumentsError.value = true } }),
       ...(auth.hasScope('operations.internal-note.read') ? [operationsApi.caseInternalNotes(id).then(x => { if (versionCurrent()) { notes.value = x; notesAccessGranted.value = true; notesUnavailable.value = false } }).catch(() => { if (versionCurrent()) { notes.value = []; notesAccessGranted.value = false; notesUnavailable.value = true } })] : []),
+      operationsApi.caseServicesAndReviews(id).then(x => { if (versionCurrent()) commercialReviews.value = x }).catch(() => { if (versionCurrent()) commercialReviews.value = null }),
+      ...(auth.hasScope('operations.cost.read') ? [operationsApi.caseCostChecks(id).then(x => { if (versionCurrent() && x.caseId === id) { costChecks.value = x; costChecksError.value = false } }).catch(() => { if (versionCurrent()) { costChecks.value = null; costChecksError.value = true } })] : []),
       ...(detail.sourceQuoteId ? [operationsApi.caseQuoteComparison(id).then(x => { if (versionCurrent()) { comparison.value = x; comparisonError.value = false } }).catch(() => { if (versionCurrent()) { comparison.value = null; comparisonError.value = true } })] : []),
     ])
     return versionCurrent()
@@ -1373,6 +1508,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
   const detail = record.value
   if (!detail || !originEditing.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
+  if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   const actor = auth.userId
   const submitted = captureOriginDraft()
   originPlanningSaving.value = true
@@ -1395,6 +1531,11 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       ;(patch.route ??= {})[key] = { id: item.id, code: item.code, label: item.value }
     }
     if (originRouteDraft.value.incoterm !== originRouteBase.value.incoterm) patch.incoterm = originRouteDraft.value.incoterm
+    if (originRouteDraft.value.incoterm === 'EXW' &&
+        (patch.incoterm === 'EXW' || originRouteDraft.value.pickupPointsJson !== originRouteBase.value.pickupPointsJson || originPickupNeedsRepair.value)) {
+      patch.pickupLocations = originPickupPoints.value.map(point => ({address: point.address, latitude: point.latitude ?? null, longitude: point.longitude ?? null, cargoCondition: point.cargoCondition ?? null}))
+      if (!originPickupServicePresent.value) patch.pickupServiceId = originPickupServiceSelection.value
+    }
     if (originClassificationDirty.value) {
       if (!originShipmentOptions(originRouteDraft.value.transportType).some(item => item.value === originRouteDraft.value.shipmentType)) throw new Error('Seleccione un tipo de embarque compatible con el transporte.')
       patch.shipmentType = originRouteDraft.value.shipmentType
@@ -1456,14 +1597,25 @@ function weightKg(value: unknown, unit: unknown): number | null {
 }
 const estimatedWeightKg = computed(() => weightKg(openingData.value.estimatedWeightValue, openingData.value.estimatedWeightUnit))
 const confirmedWeightKg = computed(() => weightKg(openingData.value.actualWeightValue, openingData.value.actualWeightUnit))
+const originFullEquipmentMeasurements = computed(() => (record.value?.modalityCode === 'FCL' || originFtlProfile.value) && !!originDetailsDraft.value.equipment.length)
 const originFtlEquipmentWeightKg = computed(() => {
-  if (!originFtlProfile.value || originContainerMismatch.value || !originDetailsDraft.value.equipment.length) return null
+  if (!originFullEquipmentMeasurements.value || originContainerMismatch.value) return null
   const weights = originDetailsDraft.value.equipment.map(unit => weightKg(unit.weightValue, unit.weightUnit))
   if (weights.some(weight => weight == null)) return null
   const total = weights.reduce<number>((sum, weight) => sum + (weight ?? 0), 0)
   return total > 0 && total <= 1e12 ? Number(total.toFixed(6)) : null
 })
-const originFtlWeightFromEquipment = computed(() => originFtlProfile.value && !!originDetailsDraft.value.equipment.length)
+const originFtlWeightFromEquipment = computed(() => originFullEquipmentMeasurements.value)
+const originEquipmentVolumeCbm = computed(() => {
+  if (!originFullEquipmentMeasurements.value || originContainerMismatch.value) return null
+  const volumes = originDetailsDraft.value.equipment.map(unit => {
+    const n = Number(unit.volumeValue)
+    return Number.isFinite(n) && n > 0 && n <= 1e12 && ['CBM','CFT'].includes(unit.volumeUnit || '') ? n * (unit.volumeUnit === 'CFT' ? 0.028316846592 : 1) : null
+  })
+  if (volumes.some(volume => volume == null)) return null
+  const total = volumes.reduce<number>((sum, volume) => sum + (volume ?? 0), 0)
+  return total > 0 && total <= 1e12 ? Number(total.toFixed(6)) : null
+})
 const pendingWeightKg = computed(() => originFtlWeightFromEquipment.value ? originFtlEquipmentWeightKg.value : weightKg(originWeightValue.value, originWeightUnit.value))
 const airVolumetricWeight = computed(() => {
   const values = originDetailsDraft.value.values
@@ -3674,6 +3826,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     record.value = null; workspace.value = null; access.value = []
     collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms()
+    ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
@@ -3685,6 +3838,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false
     return load()
   }
+  if (costBatchBusy.value) { costBatchRealtimePending = true; return }
   if (collaborationBusy.value) { collaborationRealtimePending = true; return }
   if (transitFormOpen.value && !transitBusy.value) {
     // Preserve the draft; reload the version so a concurrent mutation disables submission.
@@ -3726,6 +3880,7 @@ watch([caseId, () => auth.userId], () => {
   originProviderCatalogs.value = { carrier: [], agent: [] }
   originRouteLoading.value = false
   originRouteError.value = ''
+  originPickupCatalog.value = []; originPickupCatalogError.value = ''
   ++originCatalogSequence
   originCatalogOptions.value = { whs: [], carrier: [], roadCarrier: [], airlineId: [], airConnectionAirport: [] }
   originCatalogError.value = { whs: '', carrier: '', roadCarrier: '', airlineId: '', airConnectionAirport: '' }
@@ -3752,7 +3907,7 @@ function queueOriginAutosave() {
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
   if (!originEditing.value || originClassificationDirty.value || loading.value || originPlanningSaving.value || selectedTab.value !== 'COORDINACION_ORIGEN' ||
       level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningStale.value || originWeightStale.value ||
-      (!originPlanningDirty.value && !weightDirty.value)) return
+      (!originPlanningDirty.value && !weightDirty.value) || !originExwPickupReady.value) return
   originAutosaveFailed.value = false
   const id = caseId.value, actor = auth.userId
   originAutosaveTimer = setTimeout(() => {
@@ -3990,6 +4145,13 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
+      <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
+          <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="selectCaseTab('QUO'); if (selectedTab === 'QUO') quoSection = 'costs'" />
+        </div>
+        <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
+      </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
@@ -4416,12 +4578,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales aún no forman parte de la solicitud abierta. Los usuarios autorizados pueden actualizar la misma solicitud sin crear otra.</p>
               <DhTextarea v-if="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison" v-model="reviewComment" label="Observación de la actualización (opcional)" :disabled="requestingReview" :rows="3" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
-              <DhButton variant="secondary" size="sm" :icon="RefreshCw"  :label="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison ? 'Actualizar solicitud en Pricing' : 'Actualizar estado de Pricing'" :loading="requestingReview" :disabled="reviewComment.trim().length > 300" @click="refreshCommercialReview" />
+              <DhButton variant="secondary" size="sm" :icon="RefreshCw"  :label="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison ? 'Actualizar solicitud en Pricing' : 'Actualizar estado de Pricing'" :loading="requestingReview" :disabled="checkBusy || selectedMatchIds.length > 0 || reviewComment.trim().length > 300" @click="refreshCommercialReview" />
             </div>
             <div v-else-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2"><DhBadge :variant="comparison.currentReview.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'success' : comparison.currentReview.status === 'REJECTED' ? 'danger' : 'warning'">{{ statusLabel(comparison.currentReview.status) }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(comparison.currentReview.requestedAtUtc) }}</span></div>
               <p class="mt-1 break-words text-sm">{{ comparison.currentReview.reason }}</p>
-              <DhButton v-if="comparison.currentReview.status === 'PENDING_PRICING' && comparison.canRequest && auth.hasScope('operations.cost.read')" class="mt-2" size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" @click="retryCommercialReviewDelivery" />
+              <DhButton v-if="comparison.currentReview.status === 'PENDING_PRICING' && comparison.canRequest && auth.hasScope('operations.cost.read')" class="mt-2" size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" :disabled="checkBusy || selectedMatchIds.length > 0" @click="retryCommercialReviewDelivery" />
               <p v-if="comparison.currentReview.decisionReason" class="mt-1 text-xs text-[var(--dh-text-muted)]">Pricing: {{ comparison.currentReview.decisionReason }}</p>
             </div>
             <div v-else-if="comparison.canRequest && discrepancyCount && !openCommercialReview" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
@@ -4433,7 +4595,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-else-if="reviewDraftChanged" class="text-sm text-[var(--dh-text-muted)]" role="status">El expediente cambió. Al enviar se verificará la comparación vigente antes de registrar la solicitud.</p>
               <div class="flex justify-end">
                 <DhButton :label="quoSection === 'costs' ? 'Enviar diferencias a Pricing' : 'Solicitar revisión / recotización'" :loading="requestingReview"
-                  :disabled="requestingReview || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
+                  :disabled="requestingReview || checkBusy || selectedMatchIds.length > 0 || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
               </div>
             </div>
             <p v-else-if="discrepancyCount && !comparison.canRequest && !comparison.currentReview" class="mt-3 text-xs text-[var(--dh-text-muted)]">No tienes autorización para solicitar la revisión de este trámite.</p>
@@ -4455,9 +4617,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
-              <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview" @click="openAdditionalCost()" />
+              <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost()" />
               <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
-                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview" @click="openPickupCost" />
+                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openPickupCost" />
             </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
@@ -4465,6 +4627,18 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
+          <p v-if="costBatchError" role="alert" class="mb-2 text-sm">{{ costBatchError }}</p>
+          <div v-if="pendingMatchIds.length || selectedMatchIds.length" class="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <DhCheckbox :model-value="allPendingSelected" label="Marcar todos los pendientes" :disabled="costSelectionBlocked || !pendingMatchIds.length" @update:model-value="toggleAllPendingMatches" />
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Marca únicamente los costos que coinciden. Guarda las marcas antes de registrar diferencias o cargos adicionales.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs text-[var(--dh-text-muted)]">{{ selectedMatchIds.length }} seleccionados</span>
+              <DhButton size="sm" variant="secondary" label="Limpiar selección" :disabled="costSelectionBlocked || !selectedMatchIds.length" @click="selectedMatchIds = []" />
+              <DhButton size="sm" :icon="Check" :label="'Guardar coincidencias (' + selectedMatchIds.length + ')'" :loading="costBatchBusy" :disabled="costSelectionBlocked || !selectedMatchIds.length" @click="saveSelectedCostChecks" />
+            </div>
+          </div>
           <div v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE'" class="mb-4 space-y-2">
             <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia cotizada · {{ group.code }}</p><p class="font-semibold tabular-nums">{{ group.unknownQuote || group.code === 'Moneda por identificar' ? 'Por confirmar' : amountLabel(group.quoted) }}</p></div>
@@ -4495,11 +4669,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <span v-else class="text-xs text-[var(--dh-text-muted)]">Por confirmar</span>
             </template>
             <template #cell-validation="{ row }">
-              <div v-if="row.validation" class="min-w-40 space-y-2">
-                <DhBadge :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
-                <div v-if="row.validation.canValidate" class="flex flex-wrap gap-1">
-                  <DhButton size="sm" variant="secondary" label="Coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'MATCH')" />
-                  <DhButton size="sm" variant="secondary" label="No coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'CHANGED')" />
+              <div v-if="row.validation" class="min-w-40 space-y-1">
+                <DhBadge v-if="selectedMatchIds.includes(row.id)" variant="neutral">Por guardar</DhBadge>
+                <DhBadge v-else-if="!row.validation.canValidate || row.validation.status === 'CHANGED'" :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
+                <div v-if="row.validation.canValidate" class="flex flex-wrap items-center gap-2">
+                  <DhCheckbox :model-value="row.validation.status === 'MATCH' || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
+                  <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                 </div>
                 <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.area ? 'Solo lectura · equipo o etapa no autorizados' : 'Responsabilidad por confirmar' }}</p>
               </div>
@@ -4510,9 +4685,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="font-semibold">Cargos adicionales registrados</p>
             <DhDataTable :columns="additionalCostColumns" :rows="additionalCostRows">
               <template #cell-description="{ row }"><p class="font-semibold">{{ row.description }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ row.reason }}</p></template>
-              <template #cell-area="{ row }">{{ row.area === 'ORIGIN' ? 'Origen' : 'Destino' }}</template>
+              <template #cell-area="{ row }">{{ extraAreaLabel(row.area) }}</template>
               <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ row.currencyCode }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
-              <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview" @click="openAdditionalCost(row)" /></template>
+              <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost(row)" /></template>
             </DhDataTable>
           </div>
         </DhCard>
@@ -4545,6 +4720,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p class="text-sm font-semibold">{{ record.destinationCountryCode ? destinationCountryName(record.destinationCountryCode) : 'Por confirmar' }}</p>
             </div>
           </div>
+        </DhCard>
+        <DhCard v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" title="Equipos y mediciones registradas" padding="sm" class="min-w-0 2xl:col-span-2">
+          <DhDataTable :columns="[{key:'type',label:'Unidad / tipo'},{key:'container',label:'Contenedor / furgón'},{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}]" :rows="originContainerRows">
+            <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
+          </DhDataTable>
         </DhCard>
         <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta anticipada del expediente">
           <DhBadge variant="neutral">Solo lectura</DhBadge>
@@ -4843,8 +5023,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhSelect v-if="originCarrierVisible" v-model="originRouteDraft.carrier" label="Naviera" searchable :options="originProviderOptions('carrier')" :disabled="originRouteLoading" />
               <DhInput v-if="originRouteDraft.transportType === 'AIR' && !originAirProfile" v-model="originRouteDraft.airline" label="Aerolínea" :maxlength="250" />
               <DhSelect v-model="originRouteDraft.agent" label="Agente" searchable :options="originProviderOptions('agent')" :disabled="originRouteLoading" />
+              <template v-if="originRouteDraft.incoterm === 'EXW'">
+                <div class="col-span-full">
+                  <PricingInlandServiceLocation :model-value="originPickupPoints[0] || {address:''}" :locations="originPickupPoints" kind="pickup" operational single-point incoterm-code="EXW" @update:locations="originRouteDraft.pickupPointsJson = JSON.stringify($event)" />
+                  <p v-if="originPickupServicePresent" class="mt-2 text-sm font-semibold">Servicio de recolección registrado</p>
+                  <DhSelect v-else v-model="originPickupServiceSelection" label="Servicio de recolección requerido (EXW)" :options="originPickupOptions" searchable />
+                  <p v-if="originPickupCatalogError" class="text-xs" role="alert">{{ originPickupCatalogError }} <DhButton variant="secondary" size="sm" label="Reintentar" @click="loadOriginPickupCatalog" /></p>
+                  <p v-if="!originExwPickupReady" class="mt-2 text-xs text-[var(--dh-text-muted)]">Guarda el punto de recolección y selecciona el servicio de catálogo antes de confirmar EXW.</p>
+                </div>
+              </template>
               <template v-if="originLtlProfile || originAirProfile">
-                <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
+                <div v-if="originRouteDraft.incoterm !== 'EXW'"><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de entrega registrado</p><p class="text-sm font-semibold">{{ openingField('destinationAddress', openingData) || 'Por confirmar' }}</p></div>
               </template>
               <p v-if="originClassificationDirty" class="col-span-full text-sm text-[var(--dh-text-muted)]">Confirme el cambio de transporte y embarque al finalizar la edición. Los cambios de terminal requieren seleccionar POL y POE compatibles.</p>
@@ -4945,9 +5134,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <p v-if="originCatalogFieldError(field)" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ originCatalogFieldError(field) }}</p>
                     </template>
                     <template v-if="originInlineWeight && originCargoGroup(group.title)">
-                      <DhInput v-model="originWeightValue" label="Peso real total" type="number" :min="0" />
-                      <DhSelect v-model="originWeightUnit" label="Unidad de peso" :options="weightUnitOptions" />
-                      <div class="text-xs text-[var(--dh-text-muted)]"><p>{{ draftVolumeEquivalence }}</p><p>{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
+                      <template v-if="!originFullEquipmentMeasurements">
+                        <DhInput v-model="originWeightValue" label="Peso real total" type="number" :min="0" />
+                        <DhSelect v-model="originWeightUnit" label="Unidad de peso" :options="weightUnitOptions" />
+                      </template>
+                      <div class="text-xs text-[var(--dh-text-muted)]"><p>{{ originFullEquipmentMeasurements ? 'Volumen total: ' + amountLabel(originEquipmentVolumeCbm) + ' CBM' : draftVolumeEquivalence }}</p><p>{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                     </template>
                     <div v-if="originLclBento && group.title === 'Consolidación LCL' && originConsolidationReferenceFacts.length" class="col-span-full grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="fact in originConsolidationReferenceFacts" :key="fact.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ fact.label }}</p><p class="break-words text-sm font-semibold">{{ fact.value }}</p></div><p class="col-span-full text-xs text-[var(--dh-text-muted)]">Datos compartidos de Pricing; no sustituyen las referencias propias del IDTRA.</p></div>
                     <div v-if="originLclBento && group.title === 'Carga recibida y condiciones' && pricingDimensions.length" class="col-span-full"><p class="text-xs text-[var(--dh-text-muted)]">Dimensiones heredadas de la cotización (cm)</p><p v-for="(dimension, index) in pricingDimensions" :key="index" class="text-sm font-semibold">{{ dimension.lengthCm }} × {{ dimension.widthCm }} × {{ dimension.heightCm }}</p></div>
@@ -4981,7 +5172,21 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                       <template #cell-container="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.containerNumber" :disabled="originContainerMismatch" :name="'container-' + row.id" /></template>
                       <template #cell-seal="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.sealNumber" :disabled="originContainerMismatch" :name="'seal-' + row.id" /></template>
                       <template #cell-loaded="{ row }"><DhInput v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" :disabled="originContainerMismatch" type="date" :name="'loaded-' + row.id" /></template>
+                      <template v-if="originFclBento" #cell-weight="{ row }">
+                        <div class="min-w-32 space-y-1">
+                          <DhInput :model-value="originDetailsDraft.equipment[row.index]!.weightValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.weightValue = String($event ?? ''); if (!originDetailsDraft.equipment[row.index]!.weightUnit) originDetailsDraft.equipment[row.index]!.weightUnit = 'KG'" type="number" :min="0" step="any" :disabled="originContainerMismatch" :name="'weight-' + row.id" />
+                          <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.weightUnit || 'KG'" :options="weightUnitOptions" :disabled="originContainerMismatch" @update:model-value="originDetailsDraft.equipment[row.index]!.weightUnit = String($event)" />
+                        </div>
+                      </template>
+                      <template v-if="originFclBento" #cell-volume="{ row }">
+                        <div class="min-w-32 space-y-1">
+                          <DhInput :model-value="originDetailsDraft.equipment[row.index]!.volumeValue ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeValue = String($event ?? ''); if (!originDetailsDraft.equipment[row.index]!.volumeUnit) originDetailsDraft.equipment[row.index]!.volumeUnit = 'CBM'" type="number" :min="0" step="any" :disabled="originContainerMismatch" :name="'volume-' + row.id" />
+                          <DhSelect :model-value="originDetailsDraft.equipment[row.index]!.volumeUnit || 'CBM'" :options="originVolumeOptions.filter(option => option.value)" :disabled="originContainerMismatch" @update:model-value="originDetailsDraft.equipment[row.index]!.volumeUnit = String($event)" />
+                        </div>
+                      </template>
                     </DhDataTable>
+                    <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
+                    <p v-if="originFtlEquipmentWeightKg == null || originEquipmentVolumeCbm == null" class="text-xs text-[var(--dh-text-muted)]">Complete todas las unidades; no se toma una suma parcial como total real.</p>
                     <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                   </template>
                   <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
@@ -5013,7 +5218,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                     <DhInput v-model="originWeightValue" label="Peso real" type="number" :min="0" />
                     <DhSelect v-model="originWeightUnit" label="Unidad" :options="weightUnitOptions" />
                   </template>
-                  <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ originFtlEquipmentWeightKg == null ? 'Complete el peso y la unidad de cada furgón para calcular el total.' : 'Total calculado automáticamente a partir de los furgones.' }}</p>
+                  <p v-else class="text-sm text-[var(--dh-text-muted)]">{{ originFtlEquipmentWeightKg == null ? 'Complete el peso y la unidad de cada equipo para calcular el total.' : 'Total calculado automáticamente a partir de los equipos.' }}</p>
                   <div><p class="text-xs text-[var(--dh-text-muted)]">Equivalencia kg / lb</p><p class="font-semibold">{{ amountLabel(pendingWeightKg) }} kg · {{ amountLabel(pendingWeightKg == null ? null : pendingWeightKg / 0.45359237) }} lb</p></div>
                 </div>
                 <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Diferencia actual: {{ amountLabel(draftWeightDifference) }} kg</p>
@@ -5024,7 +5229,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : originClassificationDirty ? 'Cambio de clasificación pendiente de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Descartar pendientes" :disabled="originPlanningSaving" @click="discardOriginEditing" />
-                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale" @click="finishOriginEditing" />
+                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || !originExwPickupReady" @click="finishOriginEditing" />
                 </div>
               </div>
               </component>
@@ -5084,6 +5289,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <template v-if="originFclBento || originFtlBento">
                   <div class="flex flex-wrap items-center gap-3"><div v-if="originFclBento"><p class="text-xs text-[var(--dh-text-muted)]">Cargue estimado</p><p class="font-semibold">{{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}</p></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
                   <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template></DhDataTable>
+                  <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
                   <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
                 </template>
                 <template v-if="!originFclBento"><div v-for="row in originFtlBento ? originContainerPageRows : originContainerRows" :key="row.id" class="grid gap-3 border-b border-[var(--dh-border)] py-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -5140,6 +5346,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }}</p><p class="break-words text-sm font-semibold">{{ readable((unit as Record<string,unknown>).containerNumber) || 'Pendiente' }} · {{ readable((unit as Record<string,unknown>).sealNumber) || 'Sin marchamo' }}</p>
+                <p class="text-sm">Peso: {{ originContainerRows[index]?.weight || 'Pendiente' }}</p>
+                <p class="text-sm">Volumen: {{ originContainerRows[index]?.volume || 'Pendiente' }}</p>
               </div>
             </div>
           </DhCard>

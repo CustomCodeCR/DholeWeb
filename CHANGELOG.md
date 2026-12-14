@@ -1,3 +1,11 @@
+## [7.3.0] - 2026-12-14
+
+- Extend shared QUO cost workspace to Origin, Transit and Destination; preserve grouped cost confirmations from 7.2.0. Reuse collection map and verified service selection for EXW, edit FCL and FTL measurements per unit with normalized totals, and display shared facts in later stages. CI and authenticated staging pending; ecosystem 7.3.0. No production authorization.
+
+## [7.2.0] - 2026-12-14
+
+- Validate matching QUO cost lines with shared DhCheckbox controls, selection of authorized pending lines, a single save action and version-chained REST writes. Coalesce realtime invalidations during batch persistence, reconcile after completion and report partial saves safely. Preserve individual differences, additional charges and the immutable accepted QUO. CI and authenticated staging pending.
+
 ## [7.1.1] - 2026-12-14
 
 - Display maritime Transit as completed at verified Panama arrival; expose the Panama-owned road leg, local readiness, dates and tracking with existing DH components and versioned commands. Final destination handoff is automatic. CI and authenticated staging pending.
