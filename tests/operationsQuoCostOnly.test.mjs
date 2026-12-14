@@ -24,7 +24,7 @@ test('QUO uses responsive DH bento without losing actions or permissions', () =>
   for (const action of ['requestQuoteLink', 'requestCommercialReview', 'openCostCheck', 'downloadQuoteDocument']) assert.ok(quo.includes(action))
   assert.match(quo, /:rows="visibleComparisonRows"/)
   assert.match(quo, /:rows="costRows"/)
-  const groups = source.slice(source.indexOf('const quoteFieldGroups ='), source.indexOf('const quoteServices ='))
+  const groups = source.slice(source.indexOf('const quoteFieldGroups ='), source.indexOf('const quoteOverviewFields ='))
   const keys = Array.from(groups.matchAll(/\['[^']+', '([^']+)'\]/g), match => match[1])
   assert.equal(keys.length, 31)
   assert.equal(new Set(keys).size, 31)
