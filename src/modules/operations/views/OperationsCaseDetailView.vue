@@ -28,6 +28,7 @@ import {
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
+import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -596,7 +597,8 @@ const extraForm = ref({ description: '', supplierName: '', area: '', chargeBasis
 const extraBusy = ref(false)
 const extraError = ref('')
 const extraCurrencies = ref<{ label: string; value: string }[]>([])
-const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: value === 'ORIGIN' ? 'Origen' : 'Destino' })))
+const extraAreaLabel = (value: string) => value === 'ORIGIN' ? 'Origen' : value === 'TRANSIT' ? 'Tránsito' : 'Destino'
+const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: extraAreaLabel(value) })))
 const extraBasisOptions = ['PerShipment', 'PerContainer', 'PerDocument', 'PerDay', 'PerHour', 'PerUnit', 'PerPackage', 'PerKg', 'PerCbm', 'PerTruck', 'PerTrip'].map(value => ({ value, label: chargeBasisLabel(value) }))
 const extraQuantity = computed(() => Number(extraForm.value.quantity))
 const extraUnitCost = computed(() => Number(extraForm.value.unitCost))
@@ -1068,8 +1070,42 @@ const originRouteKeys = ['pol', 'poe', 'pod'] as const
 type OriginRouteKey = typeof originRouteKeys[number]
 const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key !== 'pod' || !['AIR', 'ROAD'].includes(originRouteDraft.value.transportType)))
 const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
-const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '' })
+const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '', pickupPointsJson: '[]', pickupServiceId: '' })
 const originRouteBase = ref({ ...originRouteDraft.value })
+type OriginPickupPoint = { address: string; latitude?: number | null; longitude?: number | null; cargoCondition?: 'FiscalCargo' | 'NationalizedCargo' | null }
+function readOriginPickupPoints(data: Record<string, unknown>): OriginPickupPoint[] {
+  const points = Array.isArray(data.pickupLocations) ? data.pickupLocations.filter((point): point is OriginPickupPoint =>
+    !!point && typeof point === 'object' && typeof point.address === 'string' && !!point.address.trim()) : []
+  return points.length ? points : typeof data.pickupAddress === 'string' && data.pickupAddress.trim() ? [{ address: data.pickupAddress }] : []
+}
+const originPickupPoints = computed<OriginPickupPoint[]>(() => {
+  try { return JSON.parse(originRouteDraft.value.pickupPointsJson) as OriginPickupPoint[] } catch { return [] }
+})
+const originPickupCatalog = ref<CatalogItemSelectDto[]>([])
+const originPickupCatalogError = ref('')
+const pickupPattern = /recolec|pick[\s_-]*up/i
+const originPickupServicePresent = computed(() =>
+  (commercialReviews.value?.services || []).some(row => pickupPattern.test(row.serviceCode + ' ' + row.serviceName)) ||
+  (Array.isArray(openingData.value.serviceSelections) && openingData.value.serviceSelections.some(row => row && typeof row === 'object' &&
+    pickupPattern.test(String(row.code || '') + ' ' + String(row.label || '')))))
+const originPickupOptions = computed(() => originPickupCatalog.value.filter(item => item.isActive &&
+  pickupPattern.test(item.code + ' ' + item.label + ' ' + item.value)).map(item => ({value: item.id, label: item.label || item.value})))
+const originPickupServiceSelection = computed({
+  get: () => originRouteDraft.value.pickupServiceId || (originPickupOptions.value.length === 1 ? originPickupOptions.value[0]!.value : ''),
+  set: (value: string) => { originRouteDraft.value.pickupServiceId = value },
+})
+const originExwPickupReady = computed(() => originRouteDraft.value.incoterm !== 'EXW' ||
+  (originPickupPoints.value.length > 0 && originPickupPoints.value.every(point => point.address.trim() &&
+    ['FiscalCargo','NationalizedCargo'].includes(point.cargoCondition || '')) &&
+    (originPickupServicePresent.value || originPickupOptions.value.some(option => option.value === originPickupServiceSelection.value))))
+async function loadOriginPickupCatalog() {
+  const id = caseId.value, actor = auth.userId
+  originPickupCatalog.value = []; originPickupCatalogError.value = ''
+  try {
+    const items = await CatalogItemsService.select({catalogGroupSlug:'pricing-services'})
+    if (id === caseId.value && actor === auth.userId) originPickupCatalog.value = items
+  } catch { if (id === caseId.value && actor === auth.userId) originPickupCatalogError.value = 'No se pudo consultar el servicio de recolección.' }
+}
 const originLegacyRoadDestination = computed(() => {
   if (originRouteBase.value.transportType !== 'ROAD' || originRouteDraft.value.transportType !== 'ROAD') return ''
   const points = summaryRoutePoints('ROAD', { pol: '', poe: openingField('poe', openingData.value), pod: openingField('pod', openingData.value) })
@@ -1345,7 +1381,7 @@ function hydrateOriginPlanning() {
     originDetailsDraft.value.values.consolidationType = 'OWN'
     originDetailsBase.value.values.consolidationType = 'OWN'
   }
-  originRouteBase.value = { ...originRouteSeed(data, { pol: openingField('pol', data), poe: openingField('poe', data), pod: openingField('pod', data), incoterm: openingField('incoterm', data) }), ...originShipmentSeed(data, record.value?.modalityCode || ''), airline: String(data.airline ?? '') }
+  originRouteBase.value = { ...originRouteSeed(data, { pol: openingField('pol', data), poe: openingField('poe', data), pod: openingField('pod', data), incoterm: openingField('incoterm', data) }), ...originShipmentSeed(data, record.value?.modalityCode || ''), airline: String(data.airline ?? ''), pickupPointsJson: JSON.stringify(readOriginPickupPoints(data)), pickupServiceId: '' }
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
@@ -1362,9 +1398,11 @@ async function startOriginEditing() {
   const editingCase = caseId.value
   void loadOriginRouteCatalogs().then(() => { if (caseId.value === editingCase && originEditing.value) applyOwnLclConsolidation(originSelectedConsolidation.value) })
   void loadOriginCatalogs()
+  void loadOriginPickupCatalog()
 }
 async function finishOriginEditing() {
   if (originPlanningSaving.value) return
+  if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   if (originPlanningDirty.value || weightDirty.value) await saveOriginPlanning()
   if (!originPlanningDirty.value && !weightDirty.value && !originAutosaveFailed.value) originEditing.value = false
 }
@@ -1461,6 +1499,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
   const detail = record.value
   if (!detail || !originEditing.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || (!originPlanningDirty.value && !weightDirty.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
+  if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   const actor = auth.userId
   const submitted = captureOriginDraft()
   originPlanningSaving.value = true
@@ -1483,6 +1522,11 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       ;(patch.route ??= {})[key] = { id: item.id, code: item.code, label: item.value }
     }
     if (originRouteDraft.value.incoterm !== originRouteBase.value.incoterm) patch.incoterm = originRouteDraft.value.incoterm
+    if (originRouteDraft.value.incoterm === 'EXW' &&
+        (patch.incoterm === 'EXW' || originRouteDraft.value.pickupPointsJson !== originRouteBase.value.pickupPointsJson || !originPickupServicePresent.value)) {
+      patch.pickupLocations = originPickupPoints.value.map(point => ({address: point.address, latitude: point.latitude ?? null, longitude: point.longitude ?? null, cargoCondition: point.cargoCondition ?? null}))
+      if (!originPickupServicePresent.value) patch.pickupServiceId = originPickupServiceSelection.value
+    }
     if (originClassificationDirty.value) {
       if (!originShipmentOptions(originRouteDraft.value.transportType).some(item => item.value === originRouteDraft.value.shipmentType)) throw new Error('Seleccione un tipo de embarque compatible con el transporte.')
       patch.shipmentType = originRouteDraft.value.shipmentType
@@ -3804,6 +3848,7 @@ watch([caseId, () => auth.userId], () => {
   originProviderCatalogs.value = { carrier: [], agent: [] }
   originRouteLoading.value = false
   originRouteError.value = ''
+  originPickupCatalog.value = []; originPickupCatalogError.value = ''
   ++originCatalogSequence
   originCatalogOptions.value = { whs: [], carrier: [], roadCarrier: [], airlineId: [], airConnectionAirport: [] }
   originCatalogError.value = { whs: '', carrier: '', roadCarrier: '', airlineId: '', airConnectionAirport: '' }
@@ -3830,7 +3875,7 @@ function queueOriginAutosave() {
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
   if (!originEditing.value || originClassificationDirty.value || loading.value || originPlanningSaving.value || selectedTab.value !== 'COORDINACION_ORIGEN' ||
       level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningStale.value || originWeightStale.value ||
-      (!originPlanningDirty.value && !weightDirty.value)) return
+      (!originPlanningDirty.value && !weightDirty.value) || !originExwPickupReady.value) return
   originAutosaveFailed.value = false
   const id = caseId.value, actor = auth.userId
   originAutosaveTimer = setTimeout(() => {
@@ -4073,6 +4118,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
           <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="selectCaseTab('QUO'); if (selectedTab === 'QUO') quoSection = 'costs'" />
         </div>
+        <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
       </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
@@ -4607,7 +4653,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="font-semibold">Cargos adicionales registrados</p>
             <DhDataTable :columns="additionalCostColumns" :rows="additionalCostRows">
               <template #cell-description="{ row }"><p class="font-semibold">{{ row.description }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ row.reason }}</p></template>
-              <template #cell-area="{ row }">{{ row.area === 'ORIGIN' ? 'Origen' : 'Destino' }}</template>
+              <template #cell-area="{ row }">{{ extraAreaLabel(row.area) }}</template>
               <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ row.currencyCode }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
               <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost(row)" /></template>
             </DhDataTable>
@@ -4879,8 +4925,17 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhSelect v-if="originCarrierVisible" v-model="originRouteDraft.carrier" label="Naviera" searchable :options="originProviderOptions('carrier')" :disabled="originRouteLoading" />
               <DhInput v-if="originRouteDraft.transportType === 'AIR' && !originAirProfile" v-model="originRouteDraft.airline" label="Aerolínea" :maxlength="250" />
               <DhSelect v-model="originRouteDraft.agent" label="Agente" searchable :options="originProviderOptions('agent')" :disabled="originRouteLoading" />
+              <template v-if="originRouteDraft.incoterm === 'EXW'">
+                <div class="col-span-full">
+                  <PricingInlandServiceLocation :model-value="originPickupPoints[0] || {address:''}" :locations="originPickupPoints" kind="pickup" operational single-point incoterm-code="EXW" @update:locations="originRouteDraft.pickupPointsJson = JSON.stringify($event)" />
+                  <p v-if="originPickupServicePresent" class="mt-2 text-sm font-semibold">Servicio de recolección registrado</p>
+                  <DhSelect v-else v-model="originPickupServiceSelection" label="Servicio de recolección requerido (EXW)" :options="originPickupOptions" searchable />
+                  <p v-if="originPickupCatalogError" class="text-xs" role="alert">{{ originPickupCatalogError }} <DhButton variant="secondary" size="sm" label="Reintentar" @click="loadOriginPickupCatalog" /></p>
+                  <p v-if="!originExwPickupReady" class="mt-2 text-xs text-[var(--dh-text-muted)]">Guarda el punto de recolección y selecciona el servicio de catálogo antes de confirmar EXW.</p>
+                </div>
+              </template>
               <template v-if="originLtlProfile || originAirProfile">
-                <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
+                <div v-if="originRouteDraft.incoterm !== 'EXW'"><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de entrega registrado</p><p class="text-sm font-semibold">{{ openingField('destinationAddress', openingData) || 'Por confirmar' }}</p></div>
               </template>
               <p v-if="originClassificationDirty" class="col-span-full text-sm text-[var(--dh-text-muted)]">Confirme el cambio de transporte y embarque al finalizar la edición. Los cambios de terminal requieren seleccionar POL y POE compatibles.</p>
@@ -5076,7 +5131,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : originClassificationDirty ? 'Cambio de clasificación pendiente de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Descartar pendientes" :disabled="originPlanningSaving" @click="discardOriginEditing" />
-                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale" @click="finishOriginEditing" />
+                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || !originExwPickupReady" @click="finishOriginEditing" />
                 </div>
               </div>
               </component>
