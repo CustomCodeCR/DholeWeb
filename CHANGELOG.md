@@ -1,3 +1,7 @@
+## [7.0.32] - 2026-12-14
+
+- Correct Origin team preview using the current routing matrix and effective shipment modality.
+
 ## [7.0.31] - 2026-12-14
 
 - Show the actual worker-readiness evidence and distinguish failed, stale, starting and intentionally disabled checks in the existing DH monitoring table. Preserve native CRM/Courier probes and the process-only fallback; no new polling or visual component. CI/staging pending.
