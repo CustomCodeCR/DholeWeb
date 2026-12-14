@@ -80,3 +80,18 @@ test('batch confirmations chain server versions and coalesce realtime invalidati
   assert.match(source, /\+\+costBatchGeneration; selectedMatchIds.value = \[\]/)
   assert.match(source, /openCostCheck\(row, row.validation, 'CHANGED'\)/)
 })
+
+test('stage workspaces share commercial cost validation, EXW pickup and equipment measurements', () => {
+  assert.match(source, /title="Costos y revisión comercial"/)
+  assert.match(source, /\['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'\]\.includes\(selectedTab\)/)
+  assert.match(source, /label="Validar costos \/ registrar diferencias"/)
+  assert.match(source, /<PricingInlandServiceLocation[^>]*kind="pickup"/)
+  assert.match(source, /patch\.pickupLocations = originPickupPoints\.value/)
+  assert.match(source, /patch\.pickupServiceId = originPickupServiceSelection\.value/)
+  assert.match(source, /!originExwPickupReady\.value/)
+  assert.match(source, /originEquipmentVolumeCbm/)
+  assert.match(source, /#cell-weight=/)
+  assert.match(source, /#cell-volume=/)
+  assert.match(source, /title="Equipos y mediciones registradas"/)
+  assert.match(source, /value === 'TRANSIT' \? 'Tránsito'/)
+})
