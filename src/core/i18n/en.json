@@ -793,6 +793,7 @@
     "downAlert": "Service offline",
     "recoveredAlert": "Service recovered",
     "processRunning": "Process running",
+    "publicProduction": "Public web · Production",
     "workerDescription": "Background processing.",
     "webDescription": "Web application availability.",
     "ecosystems": {

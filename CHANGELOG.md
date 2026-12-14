@@ -1,3 +1,7 @@
+## [7.0.30] - 2026-12-13
+
+- Identify Galago and Pangolin as production-only public websites in the existing DH monitoring table; preserve functional worker verification. CI/staging pending.
+
 ## [7.0.29] - 2026-12-13
 
 - Synchronize ecosystem patch for Agent staging image and header verification. No frontend behavior change; separate realtime 7.0.28 candidate not included. CI and staging pending.

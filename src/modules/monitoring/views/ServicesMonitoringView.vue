@@ -205,6 +205,7 @@ onUnmounted(() => { disposed = true; if (timer !== undefined) window.clearInterv
         <template #cell-name="{ row }">
           <div>
             <p class="font-black text-[var(--dh-text)]">{{ row.nameKey ? t(row.nameKey) : row.name }}</p>
+            <DhBadge v-if="row.key === 'galago-web' || row.key === 'pangolin-web'" :label="t('monitoring.publicProduction')" variant="neutral" />
             <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ row.descriptionKey ? t(row.descriptionKey) : row.description }}</p>
           </div>
         </template>
