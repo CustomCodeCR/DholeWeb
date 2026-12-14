@@ -1,3 +1,7 @@
+## [7.0.33] - 2026-12-14
+
+- Synchronize the ecosystem version with the Operations workflow-team recovery patch. No UI or behavior changes.
+
 ## [7.0.32] - 2026-12-14
 
 - Correct Origin team preview using the current routing matrix and effective shipment modality.
