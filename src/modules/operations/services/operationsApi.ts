@@ -658,8 +658,8 @@ export const operationsApi = {
   transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
   caseDestinationCommon: (id:string) => request<DestinationCommonWorkspace>(`/api/operations/cases/${id}/destination/common`),
   destinationCommonOptions: (id:string,stageId:string,scopeKey:string) => request<DestinationCommonOptions>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}/options`),
-  saveDestinationCommon: (id:string,stageId:string,scopeKey:string,input:{expectedCaseVersion:number;expectedStageVersion:number;fields:Record<string,string>;units:DestinationCommonUnit[];validate:boolean}) =>
-    request<{caseId:string;caseVersion:number;stageVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}`,'POST',input),
+  saveDestinationCommon: (id:string,stageId:string,scopeKey:string,input:{expectedCaseVersion:number;expectedStageVersion:number;fields:Record<string,string>;units:DestinationCommonUnit[];validate:boolean;savePartialOnValidationFailure?:boolean}) =>
+    request<{caseId:string;caseVersion:number;stageVersion:number;validated?:boolean;pending?:{code:string;title:string}[]}>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}`,'POST',input),
   completeLegacyDestination: (id:string,stageId:string,input:{expectedCaseVersion:number;expectedStageVersion:number}) =>
     request<{caseId:string;caseVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/legacy/complete`,'POST',input),
   resolveItineraryLocations: (ids: string[], anchors: { id: string; role: string; label: string; countryCode?: string | null }[] = []) => {
