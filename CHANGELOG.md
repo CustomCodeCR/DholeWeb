@@ -1,3 +1,7 @@
+## [7.0.41] - 2026-12-14
+
+- Simplify Operations QUO with compact route and cargo summary, actionable commercial comparison by default, separate costs and detail tabs, optional empty-field suppression and modality-aware cargo detail. Preserve accepted snapshot, validation actions, permissions and realtime. CI and staging pending.
+
 ## [7.0.40] - 2026-12-14
 
 - Normalize actual leg confirmation instants to ISO UTC; align action permissions with the server and show specific workflow blocker and HTTP codes instead of the generic error. Retain user-entered evidence and version guards. CI/staging pending.
