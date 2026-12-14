@@ -1,3 +1,7 @@
+## [7.0.43] - 2026-12-14
+
+- Simplify Operations QUO with compact route and cargo summary, actionable commercial comparison by default, separate costs and detail tabs, optional empty-field suppression and modality-aware cargo detail. Preserve accepted snapshot, validation actions, permissions and realtime; retain 7.0.42 destination checklist fixes. CI and staging pending.
+
 ## [7.0.42] - 2026-12-14
 
 - Reconcile destination checklist progress preservation, actionable pending checks and arrival/documentary release display with the concurrent 7.0.40 actual-confirmation changes. Keep shared DH datetime controls and existing realtime reconciliation; CI and staging pending.
