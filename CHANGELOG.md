@@ -1,3 +1,7 @@
+## [7.3.1] - 2026-12-14
+
+- Prioritize arrival and destination transfer before tracking history; retain a visible fallback, authorized recovery of a confirmed Panama handoff and precise errors. Navigate to the authorized destination after transfer. Preserve concurrent stage-commercial workflow and DH realtime controls. CI and staging pending.
+
 ## [7.3.0] - 2026-12-14
 
 - Extend shared QUO cost workspace to Origin, Transit and Destination; preserve grouped cost confirmations from 7.2.0. Reuse collection map and verified service selection for EXW, edit FCL and FTL measurements per unit with normalized totals, and display shared facts in later stages. CI and authenticated staging pending; ecosystem 7.3.0. No production authorization.
