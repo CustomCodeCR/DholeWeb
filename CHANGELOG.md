@@ -1,3 +1,7 @@
+## [7.3.2] - 2026-12-14
+
+- Add an independent, always-visible Transit closure panel and direct sticky-checklist transfer action with a shared DH confirmation modal. Use authoritative persisted stage/receiver state instead of the itinerary flag, and retain backend validation and realtime. CI and staging pending.
+
 ## [7.3.1] - 2026-12-14
 
 - Prioritize arrival and destination transfer before tracking history; retain a visible fallback, authorized recovery of a confirmed Panama handoff and precise errors. Navigate to the authorized destination after transfer. Preserve concurrent stage-commercial workflow and DH realtime controls. CI and staging pending.

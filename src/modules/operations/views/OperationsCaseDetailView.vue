@@ -1961,8 +1961,28 @@ const transitBusy = ref(false)
 const transitFormError = ref('')
 const transitFormOpen = computed(() => !!(transitForm.value || transitArrivalForm.value || transitHandoffForm.value))
 const transitFormStale = computed(() => (transitForm.value || transitArrivalForm.value || transitHandoffForm.value)?.expectedCaseVersion !== record.value?.version)
-const transitHandoffReady = computed(() => !!transitTrackingCurrent.value?.canHandoff &&
-  (transitTrackingCurrent.value.panamaHandoffPending === true || stageCanAdvance(transitTrackingCurrent.value.stageId)))
+// The persisted stage, not the itinerary badge, owns the administrative handoff.
+const transitHandoffStageStatus = computed(() => transitTrackingCurrent.value?.stageStatus ||
+  workspace.value?.stages.find(s => s.id === transitTrackingCurrent.value?.stageId)?.status ||
+  workspace.value?.stages.find(s => s.departmentCode === 'TRANSITO')?.status)
+const transitHandoffDone = computed(() => transitHandoffStageStatus.value === 'COMPLETED' &&
+  (transitTrackingCurrent.value?.handoffCompleted ?? true))
+const transitHandoffPanama = computed(() => transitTrackingCurrent.value?.handoffTarget === 'PANAMA' ||
+  transitTrackingCurrent.value?.panamaHandoffPending === true ||
+  (!transitTrackingCurrent.value?.handoffTarget && !!itineraryCurrent.value?.panamaHandoff))
+const transitHandoffLabel = computed(() => transitHandoffPanama.value ? 'Cerrar Tránsito y transferir a Panamá' : 'Cerrar Tránsito y transferir a Destino')
+const transitHandoffReady = computed(() => {
+  const current = transitTrackingCurrent.value
+  if (!current || transitHandoffDone.value || directOriginTracking.value || !current.arrivalAt) return false
+  const gateReady = stageCanAdvance(current.stageId)
+  if (current.canHandoff) return current.panamaHandoffPending === true || gateReady
+  // Rolling-deploy compatibility only: older projections could claim Panama
+  // handoff before the workspace had closed. The API still validates scope,
+  // assignment, current version and verified arrival in the transaction.
+  return current.stageStatus === undefined && !!itineraryCurrent.value?.panamaHandoff &&
+    ['READY','IN_PROGRESS'].includes(transitHandoffStageStatus.value || '') &&
+    level('TRANSITO') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.transitHandoff) && gateReady
+})
 function openTransitForm() {
   const current = transitTrackingCurrent.value
   if (!current?.canEdit || transitBusy.value || transitFormOpen.value) return
@@ -1980,7 +2000,7 @@ function openTransitArrival() {
 }
 function openTransitHandoff() {
   const current = transitTrackingCurrent.value
-  if (!current?.canHandoff || !transitHandoffReady.value || transitBusy.value || transitFormOpen.value) return
+  if (!current || !transitHandoffReady.value || transitBusy.value || transitFormOpen.value) return
   transitFormError.value = ''
   transitHandoffForm.value = {expectedCaseVersion:current.caseVersion}
 }
@@ -3949,6 +3969,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="!!transitHandoffForm" :title="transitHandoffLabel" @close="closeTransitForm">
+      <div v-if="transitHandoffForm" class="space-y-3">
+        <p class="text-sm">El arribo real ya está registrado. Se cerrará Tránsito y se entregará la operación al equipo de {{ transitHandoffPanama ? 'Panamá' : 'Destino' }}. La actividad de transferencia del checklist se completa automáticamente.</p>
+        <p v-if="transitFormStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cierra y vuelve a consultar el estado vigente.</p>
+        <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
+      </div>
+      <template #footer><DhButton :loading="transitBusy" :disabled="transitFormStale || !transitHandoffReady" label="Confirmar transferencia" @click="submitTransitForm" /></template>
+    </DhModal>
     <DhModal :open="pickupOpen" title="Costo de recolecta" @close="!pickupBusy && (pickupOpen = false)">
       <div class="space-y-3">
         <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real de recolecta que no está incluido en la QUO. Se enviará como un rubro adicional de origen en la solicitud de modificación.</p>
@@ -5661,10 +5689,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && (!directOriginTracking || itineraryCurrent?.transit.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
-            <div v-if="itineraryCurrent?.panamaHandoff" class="space-y-2 pb-3">
-              <DhBadge variant="success">Arribo a Panamá confirmado · Tránsito completado</DhBadge>
-              <p class="text-sm">El seguimiento terrestre continúa bajo el equipo de Panamá. No se requiere una segunda transferencia de Tránsito.</p>
-              <DhButton v-if="hasAuthorizedDestination" label="Ir a gestión de Panamá" variant="secondary" @click="selectCaseTab('DESTINO')" />
+            <div v-if="transitHandoffPanama" class="space-y-2 pb-3">
+              <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Arribo a Panamá confirmado · Tránsito completado' : 'Arribo a Panamá confirmado · Transferencia pendiente' }}</DhBadge>
+              <p class="text-sm">La transferencia administrativa se gestiona en el panel Cierre de Tránsito, no en el itinerario.</p>
             </div>
             <div v-for="leg in transitOwnedLegs" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -5741,7 +5768,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p>
-                <p class="font-semibold">{{ statusLabel(currentStage?.status) }}</p>
+                <p class="font-semibold">{{ statusLabel(transitHandoffStageStatus || currentStage?.status) }}</p>
               </div>
               <div v-for="leg in transitOwnedLegs" :key="leg.id">
                 <p class="text-xs text-[var(--dh-text-muted)]">Tramo {{ leg.sequence }}</p>
@@ -5814,7 +5841,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="recipient in item.recipients" :key="recipient.id" class="flex flex-wrap items-center gap-2 py-1"><span class="break-all text-xs">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">{{ recipient.date ? dateLabel(recipient.date) : 'Envío no confirmado' }}</span></div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && !itineraryCurrent?.panamaHandoff" data-transit-arrival-card :title="transitTrackingCurrent?.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent?.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[9] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente al equipo responsable." padding="sm">
+          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-arrival-card title="Cierre de Tránsito y transferencia" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Acción operativa independiente del itinerario. Confirma el arribo y entrega el trámite al equipo responsable." padding="sm">
+            <div v-if="!directOriginTracking" class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Transferencia completada' : 'Transferencia pendiente' }}</DhBadge>
+              <DhButton v-if="transitHandoffDone && hasAuthorizedDestination" :label="transitHandoffPanama ? 'Ir a gestión de Panamá' : 'Ir a Destino'" @click="selectCaseTab('DESTINO')" />
+              <DhButton v-else-if="!transitHandoffDone" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
+            </div>
             <template v-if="transitTrackingCurrent">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
@@ -5822,17 +5854,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
               <div v-if="!transitFormOpen" class="mt-3 flex flex-wrap gap-2">
                 <DhButton v-if="transitTrackingCurrent.canEdit && !transitTrackingCurrent.hasLegs && !transitTrackingCurrent.arrivalAt" :disabled="!transitTrackingCurrent.canConfirmArrival || transitBusy" :icon="Check" :label="transitArrivalLabel(transitTrackingCurrent.transport)" @click="openTransitArrival" />
-                <DhButton v-if="transitTrackingCurrent.ownerDepartment === 'TRANSITO' && (transitTrackingCurrent.canEdit || transitTrackingCurrent.canHandoff || transitTrackingCurrent.panamaHandoffPending)" :label="transitTrackingCurrent.panamaHandoffPending ? 'Transferir a Panamá' : 'Transferir a Destino'" :disabled="!transitHandoffReady || transitBusy" @click="openTransitHandoff" />
                 <DhButton v-for="leg in transitOwnedLegs.filter(leg => leg.canConfirmActuals && !!leg.actualDepartureAtUtc && !leg.actualArrivalAtUtc && !transitTrackingCurrent?.arrivalAt)" :key="'arrival-action-' + leg.id" variant="secondary" :disabled="workflowBusy || !workflowActualScope || (!!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" :label="transitArrivalLabel(leg.transportCode) + ' · tramo ' + leg.sequence" @click="openActual(leg)" />
               </div>
               <p v-if="transitTrackingCurrent.hasLegs && !transitTrackingCurrent.arrivalAt" class="mt-2 text-sm text-[var(--dh-text-muted)]">La transferencia final se habilita al confirmar la llegada al último destino. Las gestiones intermedias se realizan en Destino tras el arribo de cada tramo correspondiente.</p>
-              <p v-if="transitTrackingCurrent.arrivalAt && !transitTrackingCurrent.canHandoff && transitTrackingCurrent.canEdit && transitTrackingCurrent.ownerDepartment === 'TRANSITO'" class="mt-2 text-sm text-[var(--dh-text-muted)]">Transferencia no disponible: verifica el destino final y los permisos de transferencia.</p>
+              <p v-if="transitTrackingCurrent.arrivalAt && !transitHandoffDone && !transitHandoffReady && !transitTrackingCurrent.canHandoff && !directOriginTracking" class="mt-2 text-sm text-[var(--dh-text-muted)]">La llegada está registrada, pero el servidor todavía no habilita la transferencia. Verifica asignación, permisos y destino. <DhButton size="sm" variant="secondary" label="Actualizar estado" @click="load(true)" /></p>
               <p v-if="transitTrackingCurrent.panamaHandoffPending" class="mt-2 text-sm text-[var(--dh-text-muted)]">Arribo a Panamá registrado; la transferencia administrativa sigue pendiente. {{ transitTrackingCurrent.canHandoff ? 'Confirma la transferencia para que Panamá continúe la operación.' : 'El equipo autorizado debe confirmar la transferencia.' }}</p>
               <p v-else-if="transitTrackingCurrent.canHandoff && !stageCanAdvance(transitTrackingCurrent.stageId)" class="mt-2 text-sm text-[var(--dh-text-muted)]">Llegada registrada. Completa los requisitos pendientes para transferir a Destino.</p>
               <p v-if="transitTrackingCurrent.canEdit && !transitTrackingCurrent.hasLegs && !transitTrackingCurrent.canConfirmArrival && !transitTrackingCurrent.arrivalAt" class="mt-2 text-sm text-[var(--dh-text-muted)]">Para confirmar la llegada se necesita la salida real de Origen y una ruta directa verificada, o un itinerario por tramos.</p>
             </template>
             <p v-else role="status" class="text-sm text-[var(--dh-text-muted)]">{{ transitTrackingError || 'No hay una versión vigente del seguimiento disponible para confirmar el arribo. Verifica la asignación y permisos de Tránsito.' }}</p>
-            <div v-if="transitArrivalForm || transitHandoffForm" data-transit-arrival-editor class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
+            <div v-if="transitArrivalForm" data-transit-arrival-editor class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <template v-if="transitArrivalForm">
                 <p class="text-sm font-semibold">{{ transitArrivalLabel(transitTrackingCurrent?.transport) }}</p>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -5842,12 +5873,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">La llegada se registra como un hecho real; la transferencia exige completar el checklist.</p>
                 <p v-if="!transitArrivalValid && !transitFormStale" role="status" class="text-sm text-[var(--dh-text-muted)]">Indica una fecha real válida posterior o igual a la salida y evidencia de 10 a 2000 caracteres.</p>
               </template>
-              <p v-if="transitHandoffForm">{{ transitTrackingCurrent?.panamaHandoffPending ? 'Confirma la transferencia al equipo de Panamá con el arribo ya registrado.' : 'Confirma la transferencia del expediente al departamento de Destino. El servidor verifica el checklist y la llegada registrada.' }}</p>
               <p v-if="transitFormStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Descarta el borrador y vuelve a modificar los datos vigentes.</p>
               <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
               <div class="flex flex-wrap justify-end gap-2">
                 <DhButton variant="secondary" label="Descartar pendientes" :disabled="transitBusy" @click="closeTransitForm" />
-                <DhButton :icon="Save" :label="transitForm ? 'Finalizar edición' : 'Confirmar y guardar'" :loading="transitBusy" :disabled="transitFormStale || (!transitPayload && !transitArrivalValid && !(transitHandoffForm && transitHandoffReady))" @click="submitTransitForm" />
+                <DhButton :icon="Save" label="Confirmar y guardar" :loading="transitBusy" :disabled="transitFormStale || !transitArrivalValid" @click="submitTransitForm" />
               </div>
             </div>
           </DhCard>
@@ -5980,6 +6010,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
           </div>
           <p v-if="checklistStageIds.size" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? 'Checklist listo para avanzar' : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
+          <div v-if="selectedTab === 'TRANSITO' && !directOriginTracking" data-transit-checklist-handoff class="space-y-1">
+            <DhButton v-if="!transitHandoffDone" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
+            <DhButton v-else-if="hasAuthorizedDestination" :label="transitHandoffPanama ? 'Ir a gestión de Panamá' : 'Ir a Destino'" @click="selectCaseTab('DESTINO')" />
+            <p v-if="!transitHandoffDone && !transitHandoffReady" class="text-xs text-[var(--dh-text-muted)]">{{ transitTrackingCurrent?.arrivalAt ? 'El servidor aún no habilita la transferencia. Consulta Cierre de Tránsito.' : 'Confirma el arribo real antes de transferir.' }}</p>
+          </div>
           <div :class="selectedTab === 'RESUMEN' ? 'flex flex-wrap items-center gap-1 text-xs' : 'flex flex-wrap items-center gap-1'">
             <DhButton v-for="filter in departmentChecklistFilters" :key="filter.value" size="sm"
               :variant="departmentChecklistFilter === filter.value ? 'secondary' : 'ghost'"
