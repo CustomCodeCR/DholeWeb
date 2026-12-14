@@ -14,7 +14,7 @@ test('Destination uses full-width Origin-style cards for every authorized countr
   assert.ok(destination.includes('label="Iniciar gestión"'))
   assert.ok(destination.includes('@click="startDestinationCommon(section)"'))
   assert.ok(destination.indexOf('label="Guardar avance"') < destination.indexOf('v-for="phase in commonPhases(section)"'))
-  assert.ok(view.includes('validate:false,startOnly:true'))
+  assert.ok(view.includes('operationsApi.startDestinationCommon(snapshot.caseId'))
   assert.ok(destination.includes('Editable según permisos'))
   assert.ok(destination.includes('section.checks.every(c=>c.complete)'))
   assert.ok(destination.includes('destinationCanAdvance(section)'))
