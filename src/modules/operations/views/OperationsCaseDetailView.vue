@@ -7,7 +7,7 @@ import {
   ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History,
 } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
@@ -533,6 +533,11 @@ const costChecksError = ref(false)
 const checkBusy = ref(false)
 const checkError = ref('')
 const checkMessage = ref('')
+const selectedMatchIds = ref<string[]>([])
+const costBatchError = ref('')
+let costBatchGeneration = 0
+let costBatchRealtimePending = false
+const costBatchBusy = ref(false)
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
@@ -682,8 +687,85 @@ async function saveCostCheck() {
     if (caseId.value === draft.caseId) checkError.value = cause instanceof Error ? cause.message : 'No se pudo guardar. Actualiza el expediente e inténtalo nuevamente.'
   } finally { checkBusy.value = false }
 }
-watch(caseId, () => { costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = '' })
+watch([caseId, () => auth.userId], () => {
+  ++costBatchGeneration
+  selectedMatchIds.value = []; costBatchError.value = ''
+  costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
+})
 const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id) })))
+type CostValidationRow = (typeof costRows.value)[number]
+const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === 'AVAILABLE' &&
+  !!row.validation?.canValidate && row.validation.status !== 'MATCH' &&
+  row.costAmount != null && Number.isFinite(row.costAmount) && !!row.currencyCode
+const pendingMatchIds = computed(() => costRows.value.filter(row => canSelectMatch(row) && row.validation?.status === 'PENDING').map(row => row.id))
+const allPendingSelected = computed(() => pendingMatchIds.value.length > 0 && pendingMatchIds.value.every(id => selectedMatchIds.value.includes(id)))
+const costSelectionBlocked = computed(() => checkBusy.value || extraBusy.value || pickupBusy.value || requestingReview.value || !!checkDraft.value)
+function toggleCostMatch(row: CostValidationRow, checked: boolean) {
+  if (costSelectionBlocked.value || !canSelectMatch(row)) return
+  selectedMatchIds.value = checked ? [...new Set([...selectedMatchIds.value, row.id])] : selectedMatchIds.value.filter(id => id !== row.id)
+  costBatchError.value = ''; checkMessage.value = ''
+}
+function toggleAllPendingMatches(checked: boolean) {
+  if (costSelectionBlocked.value) return
+  const pending = new Set(pendingMatchIds.value)
+  selectedMatchIds.value = checked ? [...new Set([...selectedMatchIds.value, ...pending])] : selectedMatchIds.value.filter(id => !pending.has(id))
+  costBatchError.value = ''; checkMessage.value = ''
+}
+watch([() => record.value?.version, () => costChecks.value?.snapshotId, () => costChecks.value?.commercialRevision, () => auth.hasScope('operations.cost.read')], () => {
+  if (!costBatchBusy.value && selectedMatchIds.value.length) {
+    selectedMatchIds.value = []
+    costBatchError.value = 'La referencia cambió. Revisa los costos y vuelve a seleccionar.'
+  }
+})
+async function saveSelectedCostChecks() {
+  const detail = record.value, context = costChecks.value
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || costSelectionBlocked.value || !selectedMatchIds.value.length) return
+  const ids = [...selectedMatchIds.value]
+  if (ids.some(id => !costRows.value.some(row => row.id === id && canSelectMatch(row)))) {
+    selectedMatchIds.value = []; costBatchError.value = 'Los costos seleccionados ya no están disponibles. Revisa la referencia actual.'
+    return
+  }
+  const generation = ++costBatchGeneration, userId = auth.userId, initialSequence = sequence
+  const caseIdAtStart = detail.id, snapshotId = context.snapshotId, revision = context.commercialRevision
+  const active = () => generation === costBatchGeneration && caseId.value === caseIdAtStart && auth.userId === userId && auth.hasScope('operations.cost.read') && record.value?.id === caseIdAtStart
+  let version = detail.version, saved = 0, failure = ''
+  checkBusy.value = true; costBatchBusy.value = true; costBatchRealtimePending = false
+  costBatchError.value = ''; checkMessage.value = ''
+  try {
+    for (const lineId of ids) {
+      if (!active() || sequence !== initialSequence || record.value?.version !== detail.version ||
+          costChecks.value?.snapshotId !== snapshotId || costChecks.value?.commercialRevision !== revision) {
+        throw new Error('El expediente cambió durante la validación.')
+      }
+      const result = await operationsApi.saveCostCheck(caseIdAtStart, lineId, {
+        expectedVersion: version, snapshotId, commercialRevision: revision, status: 'MATCH', actualAmount: null, reason: null,
+      })
+      saved++
+      version = result.version
+    }
+  } catch (cause) {
+    failure = cause instanceof Error ? cause.message : 'No se pudieron guardar todas las coincidencias.'
+  } finally {
+    try {
+      if (active()) {
+        selectedMatchIds.value = []
+        costBatchRealtimePending = false
+        await load(true)
+        // Reconcile a concurrent invalidation received during the final read.
+        if (active() && costBatchRealtimePending) {
+          costBatchRealtimePending = false
+          await load(true)
+        }
+        if (active()) {
+          if (failure) costBatchError.value = saved + ' de ' + ids.length + ' coincidencias guardadas. ' + failure + ' Revisa los pendientes antes de reintentar.'
+          else checkMessage.value = saved + ' coincidencias guardadas. La QUO original no cambió.'
+        }
+      }
+    } finally {
+      costBatchBusy.value = false; checkBusy.value = false; costBatchRealtimePending = false
+    }
+  }
+}
 function amountLabel(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : 'Por confirmar'
 }
@@ -3651,6 +3733,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     record.value = null; workspace.value = null; access.value = []
     collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms()
+    ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
@@ -3662,6 +3745,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false
     return load()
   }
+  if (costBatchBusy.value) { costBatchRealtimePending = true; return }
   if (collaborationBusy.value) { collaborationRealtimePending = true; return }
   if (transitFormOpen.value && !transitBusy.value) {
     // Preserve the draft; reload the version so a concurrent mutation disables submission.
@@ -4410,7 +4494,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-else-if="reviewDraftChanged" class="text-sm text-[var(--dh-text-muted)]" role="status">El expediente cambió. Al enviar se verificará la comparación vigente antes de registrar la solicitud.</p>
               <div class="flex justify-end">
                 <DhButton :label="quoSection === 'costs' ? 'Enviar diferencias a Pricing' : 'Solicitar revisión / recotización'" :loading="requestingReview"
-                  :disabled="requestingReview || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
+                  :disabled="requestingReview || checkBusy || selectedMatchIds.length > 0 || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
               </div>
             </div>
             <p v-else-if="discrepancyCount && !comparison.canRequest && !comparison.currentReview" class="mt-3 text-xs text-[var(--dh-text-muted)]">No tienes autorización para solicitar la revisión de este trámite.</p>
@@ -4432,9 +4516,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
-              <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview" @click="openAdditionalCost()" />
+              <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost()" />
               <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
-                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview" @click="openPickupCost" />
+                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openPickupCost" />
             </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
@@ -4442,6 +4526,18 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
+          <p v-if="costBatchError" role="alert" class="mb-2 text-sm">{{ costBatchError }}</p>
+          <div v-if="pendingMatchIds.length || selectedMatchIds.length" class="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <DhCheckbox :model-value="allPendingSelected" label="Marcar todos los pendientes" :disabled="costSelectionBlocked || !pendingMatchIds.length" @update:model-value="toggleAllPendingMatches" />
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Marca únicamente los costos que coinciden y guarda las coincidencias juntas. Las diferencias se registran aparte.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs text-[var(--dh-text-muted)]">{{ selectedMatchIds.length }} seleccionados</span>
+              <DhButton size="sm" variant="secondary" label="Limpiar selección" :disabled="costSelectionBlocked || !selectedMatchIds.length" @click="selectedMatchIds = []" />
+              <DhButton size="sm" :icon="Check" :label="'Guardar coincidencias (' + selectedMatchIds.length + ')'" :loading="costBatchBusy" :disabled="costSelectionBlocked || !selectedMatchIds.length" @click="saveSelectedCostChecks" />
+            </div>
+          </div>
           <div v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE'" class="mb-4 space-y-2">
             <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia cotizada · {{ group.code }}</p><p class="font-semibold tabular-nums">{{ group.unknownQuote || group.code === 'Moneda por identificar' ? 'Por confirmar' : amountLabel(group.quoted) }}</p></div>
@@ -4474,9 +4570,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <template #cell-validation="{ row }">
               <div v-if="row.validation" class="min-w-40 space-y-2">
                 <DhBadge :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
-                <div v-if="row.validation.canValidate" class="flex flex-wrap gap-1">
-                  <DhButton size="sm" variant="secondary" label="Coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'MATCH')" />
-                  <DhButton size="sm" variant="secondary" label="No coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'CHANGED')" />
+                <div v-if="row.validation.canValidate" class="flex flex-wrap items-center gap-2">
+                  <DhCheckbox :model-value="row.validation.status === 'MATCH' || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
+                  <DhButton size="sm" variant="secondary" :label="row.validation.status === 'CHANGED' ? 'Editar diferencia' : 'No coincide'" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                 </div>
                 <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.area ? 'Solo lectura · equipo o etapa no autorizados' : 'Responsabilidad por confirmar' }}</p>
               </div>
