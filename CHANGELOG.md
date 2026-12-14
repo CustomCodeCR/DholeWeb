@@ -1,3 +1,7 @@
+## [7.4.1] - 2026-12-14
+
+- Add an independent, always-visible Transit closure panel and direct sticky-checklist transfer action with shared DH confirmation. Use persisted stage and receiver state instead of itinerary flag. Preserve the concurrent catalog cost changes and realtime. CI and staging pending.
+
 ## [7.4.0] - 2026-12-14
 
 - Select additional charges from the contextual cost catalog; derive billing metadata and quantity; remove the standalone collection charge action. Ecosystem 7.4.0; CI and staging pending.
