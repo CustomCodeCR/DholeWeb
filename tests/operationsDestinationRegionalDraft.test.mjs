@@ -20,3 +20,13 @@ test('regional destination uses existing shared Bento and sticky checklist', () 
 })
 
 test('Costa Rica partial has a separate scope and never substitutes final destination',()=>{ const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8'); assert.ok(view.includes('section.scope.regionalCrPartial')); assert.ok(view.includes('Regional · cobertura parcial')); });
+
+test('destination uses DH date and datetime controls and preserves valid blocked validation',()=> {
+  const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
+  assert.match(view,/field\.kind==='instant'[\s\S]{0,350}type="datetime-local"/)
+  assert.ok(view.includes('savePartialOnValidationFailure:validate'))
+  assert.ok(view.includes('saved.validated===false'))
+  assert.ok(view.includes('Requisitos pendientes según los datos guardados'))
+  assert.ok(view.includes('Arribo real heredado de Tránsito'))
+  assert.ok(view.includes('section.documentaryRelease.confirmed ? dateLabel'))
+})
