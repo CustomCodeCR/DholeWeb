@@ -27,6 +27,7 @@ import {
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
+import { loadOperationalCostCatalog, type OperationalCostOption } from '../utils/operationalCostCatalog'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
@@ -543,96 +544,72 @@ onBeforeUnmount(() => { ++costBatchGeneration })
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
-const pickupOpen = ref(false)
-const pickupAmount = ref('')
-const pickupCurrency = ref('')
-const pickupReason = ref('')
-const pickupBusy = ref(false)
-const pickupError = ref('')
-const pickupCurrencies = ref<{ label: string; value: string }[]>([])
-const pickupDraft = ref<{ caseId: string; snapshotId: string; commercialRevision: number; expectedVersion: number } | null>(null)
-const numericPickupAmount = computed(() => pickupAmount.value.trim() ? Number(pickupAmount.value.trim().replace(',', '.')) : NaN)
-const pickupValid = computed(() => !!pickupDraft.value && Number.isFinite(numericPickupAmount.value) && numericPickupAmount.value > 0 &&
-  numericPickupAmount.value <= 1000000000 && pickupCurrencies.value.some(x => x.value === pickupCurrency.value) &&
-  !!pickupReason.value.trim() && pickupReason.value.trim().length <= 1000)
-async function openPickupCost() {
-  const detail = record.value, context = costChecks.value
-  if (!detail || !context?.canAddPickup || !context.snapshotId || context.commercialRevision == null || pickupBusy.value) return
-  pickupDraft.value = { caseId: detail.id, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version }
-  pickupAmount.value = context.pickup ? String(context.pickup.amount) : ''
-  pickupCurrency.value = context.pickup?.currencyCode || ''
-  pickupReason.value = context.pickup?.reason || ''
-  pickupError.value = ''; pickupOpen.value = true
-  pickupCurrencies.value = []
-  try {
-    const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
-    if (pickupDraft.value?.caseId !== detail.id || !pickupOpen.value) return
-    pickupCurrencies.value = items.filter(x => x.isActive).flatMap(x => {
-      const iso = [x.value, x.label, x.slug, x.code].find(value => /^[A-Za-z]{3}$/.test(value?.trim() || ''))?.trim().toUpperCase()
-      return iso ? [{ value: iso, label: iso + ' · ' + x.label }] : []
-    }).filter((x, i, a) => a.findIndex(y => y.value === x.value) === i)
-    if (!pickupCurrencies.value.length) pickupError.value = 'No hay monedas activas verificables en Configuración.'
-  } catch { pickupError.value = 'No se pudo cargar el catálogo de monedas.' }
-}
-async function savePickupCost() {
-  const draft = pickupDraft.value
-  if (!draft || !pickupValid.value || pickupBusy.value || draft.caseId !== caseId.value) return
-  pickupBusy.value = true; pickupError.value = ''
-  try {
-    await operationsApi.savePickupCost(draft.caseId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
-      commercialRevision: draft.commercialRevision, amount: numericPickupAmount.value, currencyCode: pickupCurrency.value,
-      reason: pickupReason.value.trim() })
-    if (caseId.value !== draft.caseId) return
-    pickupOpen.value = false; pickupDraft.value = null
-    await load(true)
-    if (caseId.value === draft.caseId) checkMessage.value = 'Costo de recolecta guardado. Inclúyalo en la solicitud de modificación a Pricing.'
-  } catch (cause) {
-    if (caseId.value === draft.caseId) pickupError.value = cause instanceof Error ? cause.message : 'No se pudo guardar la recolecta.'
-  } finally { pickupBusy.value = false }
-}
-watch(caseId, () => { pickupOpen.value = false; pickupDraft.value = null; pickupError.value = '' })
 type ExtraCostRow = NonNullable<OperationsCostChecks['additionalCosts']>[number]
 const extraDraft = ref<{ caseId: string; lineId: string; snapshotId: string; commercialRevision: number; expectedVersion: number; editing: boolean } | null>(null)
-const extraForm = ref({ description: '', supplierName: '', area: '', chargeBasis: 'PerShipment', quantity: '1', unitCost: '', currencyCode: '', reason: '' })
+const extraForm = ref({ description: '', supplierName: '', area: '', chargeBasis: '', quantity: '', unitCost: '', currencyCode: '', reason: '', sourceCostId: null as string | null, costDetailType: null as string | null })
 const extraBusy = ref(false)
+const extraLoading = ref(false)
 const extraError = ref('')
-const extraCurrencies = ref<{ label: string; value: string }[]>([])
+const extraCatalog = ref<OperationalCostOption[]>([])
+const extraSelection = ref('')
 const extraAreaLabel = (value: string) => value === 'ORIGIN' ? 'Origen' : value === 'TRANSIT' ? 'Tránsito' : 'Destino'
 const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: extraAreaLabel(value) })))
-const extraBasisOptions = ['PerShipment', 'PerContainer', 'PerDocument', 'PerDay', 'PerHour', 'PerUnit', 'PerPackage', 'PerKg', 'PerCbm', 'PerTruck', 'PerTrip'].map(value => ({ value, label: chargeBasisLabel(value) }))
+const extraOptions = computed(() => extraCatalog.value.map(row => ({ value: row.value, label: row.label })))
+const extraSelected = computed(() => extraCatalog.value.find(row => row.value === extraSelection.value))
 const extraQuantity = computed(() => Number(extraForm.value.quantity))
 const extraUnitCost = computed(() => Number(extraForm.value.unitCost))
 const extraTotal = computed(() => Number((extraQuantity.value * extraUnitCost.value).toFixed(4)))
-const extraValid = computed(() => !!extraDraft.value && !!extraForm.value.description.trim() && extraForm.value.description.trim().length <= 200 &&
+const extraValid = computed(() => !!extraDraft.value && (extraDraft.value.editing || !!extraSelected.value) &&
+  !extraLoading.value && !!extraForm.value.description.trim() && extraForm.value.description.trim().length <= 200 &&
   !!extraForm.value.supplierName.trim() && extraForm.value.supplierName.trim().length <= 200 &&
-  extraAreaOptions.value.some(x => x.value === extraForm.value.area) && extraBasisOptions.some(x => x.value === extraForm.value.chargeBasis) &&
-  extraCurrencies.value.some(x => x.value === extraForm.value.currencyCode) &&
+  extraAreaOptions.value.some(x => x.value === extraForm.value.area) && !!extraForm.value.chargeBasis &&
+  /^[A-Z]{3}$/.test(extraForm.value.currencyCode) &&
   Number.isFinite(extraQuantity.value) && extraQuantity.value > 0 && extraQuantity.value <= 1000000000 &&
   Number.isFinite(extraUnitCost.value) && extraUnitCost.value > 0 && extraUnitCost.value <= 1000000000 &&
   Number.isFinite(extraTotal.value) && extraTotal.value > 0 && extraTotal.value <= 1000000000 &&
   Math.abs(extraQuantity.value * extraUnitCost.value - extraTotal.value) < 0.0000001 &&
   !!extraForm.value.reason.trim() && extraForm.value.reason.trim().length <= 300)
+watch(extraSelection, () => {
+  if (!extraDraft.value || extraDraft.value.editing) return
+  const selected = extraSelected.value
+  extraError.value = ''
+  extraForm.value.description = selected?.name || ''
+  extraForm.value.supplierName = selected?.supplierName || ''
+  extraForm.value.currencyCode = selected?.currencyCode || ''
+  extraForm.value.chargeBasis = selected?.chargeBasis || ''
+  extraForm.value.quantity = selected?.quantity != null ? String(selected.quantity) : ''
+  extraForm.value.sourceCostId = selected?.id || null
+  extraForm.value.costDetailType = selected?.costDetailType || null
+  extraForm.value.unitCost = ''
+  extraForm.value.area = selected?.area && extraAreaOptions.value.some(x => x.value === selected.area)
+    ? selected.area : extraAreaOptions.value.length === 1 ? extraAreaOptions.value[0]!.value : ''
+})
 async function openAdditionalCost(row?: ExtraCostRow) {
   const detail = record.value, context = costChecks.value
   if (!detail || !context?.snapshotId || context.commercialRevision == null || !extraAreaOptions.value.length || extraBusy.value || (row && !row.canEdit)) return
   const draft = { caseId: detail.id, lineId: row?.lineId || crypto.randomUUID(), snapshotId: context.snapshotId,
     commercialRevision: context.commercialRevision, expectedVersion: detail.version, editing: !!row }
   extraDraft.value = draft
+  extraSelection.value = ''
+  extraCatalog.value = []
   extraForm.value = { description: row?.description || '', supplierName: row?.supplierName || '',
     area: row?.area || (extraAreaOptions.value.length === 1 ? extraAreaOptions.value[0]!.value : ''),
-    chargeBasis: row?.chargeBasis || 'PerShipment', quantity: String(row?.quantity ?? 1), unitCost: row ? String(row.unitCost) : '',
-    currencyCode: row?.currencyCode || '', reason: row?.reason || '' }
-  extraError.value = ''; extraCurrencies.value = []
+    chargeBasis: row?.chargeBasis || '', quantity: row ? String(row.quantity) : '', unitCost: row ? String(row.unitCost) : '',
+    currencyCode: row?.currencyCode || '', reason: row?.reason || '', sourceCostId: row?.sourceCostId ?? null,
+    costDetailType: row?.costDetailType ?? null }
+  extraError.value = ''
+  extraLoading.value = !row
+  if (row) return
   try {
-    const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
-    if (extraDraft.value?.lineId !== draft.lineId) return
-    extraCurrencies.value = items.filter(x => x.isActive).flatMap(x => {
-      const iso = [x.value, x.label, x.slug, x.code].find(value => /^[A-Za-z]{3}$/.test(value?.trim() || ''))?.trim().toUpperCase()
-      return iso ? [{ value: iso, label: iso + ' · ' + x.label }] : []
-    }).filter((x, i, all) => all.findIndex(y => y.value === x.value) === i)
-    if (!extraCurrencies.value.length) extraError.value = 'No hay monedas activas verificables en Configuración.'
-    else if (!extraForm.value.currencyCode && extraCurrencies.value.length === 1) extraForm.value.currencyCode = extraCurrencies.value[0]!.value
-  } catch { if (extraDraft.value?.lineId === draft.lineId) extraError.value = 'No se pudo cargar el catálogo de monedas.' }
+    const items = await loadOperationalCostCatalog(openingData.value, detail.modalityCode)
+    if (extraDraft.value?.lineId !== draft.lineId || caseId.value !== draft.caseId) return
+    extraCatalog.value = items
+    if (!items.length) extraError.value = 'No hay costos y recargos aplicables a la ruta, proveedor y equipo del trámite.'
+  } catch (cause) {
+    if (extraDraft.value?.lineId === draft.lineId) extraError.value = cause instanceof Error ? cause.message : 'No se pudo cargar el catálogo de costos y recargos.'
+  } finally {
+    if (extraDraft.value?.lineId === draft.lineId) extraLoading.value = false
+  }
 }
 async function saveAdditionalCost() {
   const draft = extraDraft.value, form = extraForm.value
@@ -642,7 +619,8 @@ async function saveAdditionalCost() {
     await operationsApi.saveAdditionalCost(draft.caseId, draft.lineId, { expectedVersion: draft.expectedVersion,
       snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision, reason: form.reason.trim(),
       additional: { description: form.description.trim(), supplierName: form.supplierName.trim(), area: form.area,
-        chargeBasis: form.chargeBasis, quantity: extraQuantity.value, unitCost: extraUnitCost.value, currencyCode: form.currencyCode } })
+        chargeBasis: form.chargeBasis, quantity: extraQuantity.value, unitCost: extraUnitCost.value, currencyCode: form.currencyCode,
+        sourceCostId: form.sourceCostId, costDetailType: form.costDetailType } })
     if (caseId.value !== draft.caseId) return
     extraDraft.value = null
     await load(true)
@@ -651,7 +629,7 @@ async function saveAdditionalCost() {
     if (caseId.value === draft.caseId) extraError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el cargo adicional.'
   } finally { extraBusy.value = false }
 }
-watch([caseId, () => auth.userId], () => { extraDraft.value = null; extraError.value = '' })
+watch([caseId, () => auth.userId], () => { extraDraft.value = null; extraError.value = ''; extraCatalog.value = []; extraSelection.value = ''; extraLoading.value = false })
 const additionalCostRows = computed(() => (costChecks.value?.additionalCosts || []).map(row => ({ ...row, id: row.lineId })))
 const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[number]>[] = [
   { key: 'description', label: 'Cargo adicional' }, { key: 'area', label: 'Área' },
@@ -702,7 +680,7 @@ const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === '
   row.costAmount != null && Number.isFinite(row.costAmount) && !!row.currencyCode
 const pendingMatchIds = computed(() => costRows.value.filter(row => canSelectMatch(row) && row.validation?.status === 'PENDING').map(row => row.id))
 const allPendingSelected = computed(() => pendingMatchIds.value.length > 0 && pendingMatchIds.value.every(id => selectedMatchIds.value.includes(id)))
-const costSelectionBlocked = computed(() => checkBusy.value || extraBusy.value || pickupBusy.value || requestingReview.value || !!checkDraft.value)
+const costSelectionBlocked = computed(() => checkBusy.value || extraBusy.value || requestingReview.value || !!checkDraft.value)
 function toggleCostMatch(row: CostValidationRow, checked: boolean) {
   if (costSelectionBlocked.value || !canSelectMatch(row)) return
   selectedMatchIds.value = checked ? [...new Set([...selectedMatchIds.value, row.id])] : selectedMatchIds.value.filter(id => id !== row.id)
@@ -3949,27 +3927,18 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </template>
     </DhPageHeader>
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
-    <DhModal :open="pickupOpen" title="Costo de recolecta" @close="!pickupBusy && (pickupOpen = false)">
-      <div class="space-y-3">
-        <p class="text-sm text-[var(--dh-text-muted)]">Registre el costo total real de recolecta que no está incluido en la QUO. Se enviará como un rubro adicional de origen en la solicitud de modificación.</p>
-        <DhInput v-model="pickupAmount" label="Costo total de recolecta" />
-        <DhSelect v-model="pickupCurrency" label="Moneda" :options="pickupCurrencies" placeholder="Seleccione una moneda" />
-        <DhTextarea v-model="pickupReason" label="Motivo / detalle de la recolecta" :rows="3" />
-        <p v-if="pickupError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ pickupError }}</p>
-      </div>
-      <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo de recolecta" @click="savePickupCost" /></template>
-    </DhModal>
     <DhModal :open="!!extraDraft" :title="extraDraft?.editing ? 'Editar cargo adicional' : 'Registrar cargo adicional'" @close="!extraBusy && (extraDraft = null)">
       <div v-if="extraDraft" class="space-y-3">
-        <DhInput v-model="extraForm.description" label="Rubro / cargo" placeholder="Demoras, almacenaje, inspección…" :disabled="extraBusy" />
-        <DhInput v-model="extraForm.supplierName" label="Proveedor del cargo" :disabled="extraBusy" />
-        <DhSelect v-model="extraForm.area" label="Área responsable" :options="extraAreaOptions" :disabled="extraBusy || extraDraft.editing || extraAreaOptions.length === 1" />
-        <div class="grid gap-3 sm:grid-cols-2">
-          <DhSelect v-model="extraForm.chargeBasis" label="Unidad de cobro" :options="extraBasisOptions" :disabled="extraBusy" />
-          <DhSelect v-model="extraForm.currencyCode" label="Moneda" :options="extraCurrencies" :disabled="extraBusy" />
-          <DhInput v-model="extraForm.quantity" type="number" min="0.0001" step="any" label="Cantidad" :disabled="extraBusy" />
-          <DhInput v-model="extraForm.unitCost" type="number" min="0.0001" step="any" label="Costo unitario real" :disabled="extraBusy" />
+        <p v-if="extraLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando costos y recargos aplicables al trámite…</p>
+        <DhSelect v-if="!extraDraft.editing" v-model="extraSelection" label="Rubro de costos y recargos" :options="extraOptions"
+          placeholder="Seleccione un rubro" :disabled="extraBusy || extraLoading || !extraOptions.length" />
+        <div v-if="extraForm.description" class="rounded-xl border border-[var(--dh-border)] p-3 space-y-1">
+          <p class="text-sm font-semibold">{{ extraForm.description }}</p>
+          <p class="text-xs text-[var(--dh-text-muted)]">{{ extraForm.supplierName || 'Proveedor no configurado en el catálogo' }} · {{ extraForm.currencyCode || 'Moneda pendiente' }} · {{ chargeBasisLabel(extraForm.chargeBasis) }} · {{ extraForm.quantity || 'Cantidad pendiente' }}</p>
+          <p v-if="!extraForm.supplierName || !extraQuantity" role="alert" class="text-xs text-[var(--dh-text-muted)]">Complete el proveedor en Costos y recargos o las mediciones del trámite antes de guardar.</p>
         </div>
+        <DhSelect v-model="extraForm.area" label="Área responsable" :options="extraAreaOptions" :disabled="extraBusy || extraDraft.editing || extraAreaOptions.length === 1" />
+        <DhInput v-model="extraForm.unitCost" type="number" min="0.0001" step="any" label="Costo unitario real" :disabled="extraBusy || extraLoading || !extraForm.description" />
         <p class="text-sm font-semibold">Costo adicional total: {{ extraForm.currencyCode }} {{ amountLabel(extraTotal) }}</p>
         <DhTextarea v-model="extraForm.reason" label="Justificación del cargo" :rows="3" :disabled="extraBusy" />
         <p class="text-xs text-[var(--dh-text-muted)]">{{ extraForm.reason.trim().length }} / 300 caracteres · No modifica la QUO original.</p>
@@ -4626,8 +4595,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
               <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost()" />
-              <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
-                :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openPickupCost" />
             </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>

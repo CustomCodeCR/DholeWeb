@@ -129,6 +129,7 @@ const granularPricingRequestRoutes: ReadonlyArray<readonly [string, RegExp, stri
   ['GET', /^\/api\/pricing\/costs\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsView],
   ['GET', /^\/api\/pricing\/costs\/realtime-access\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsRealtimeAccess],
   ['GET', /^\/api\/pricing\/costs\/select\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsSelect],
+  ['GET', /^\/api\/pricing\/costs\/operations-select\/?$/, 'dhole.pricing.costs.select-operational'],
   ['GET', /^\/api\/pricing\/costs\/wizard-bundle\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsViewWizardBundle],
   ['POST', /^\/api\/pricing\/costs\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsCreate],
   ['PUT', /^\/api\/pricing\/costs\/[0-9a-fA-F-]{36}\/?$/, PRICING_SCOPES.granularCatalogTariffs.costsEdit],

@@ -200,10 +200,12 @@ export interface OperationsAdditionalCost {
   lineId: string; description: string; supplierName: string; area: 'ORIGIN' | 'TRANSIT' | 'DESTINATION'
   chargeBasis: string; quantity: number; unitCost: number; amount: number; currencyCode: string
   reason: string; checkedAtUtc: string; canEdit: boolean
+  sourceCostId?: string | null; costDetailType?: string | null
 }
 export interface OperationsAdditionalCostInput {
   description: string; supplierName: string; area: string; chargeBasis: string
   quantity: number; unitCost: number; currencyCode: string
+  sourceCostId?: string | null; costDetailType?: string | null
 }
 export interface OperationsCostChecks {
   caseId: string; snapshotId?: string; commercialRevision?: number
