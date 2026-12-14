@@ -2269,7 +2269,7 @@ async function startDestinationCommon(section:DestinationCommonSection) {
   if(!snapshot || snapshot.caseVersion!==record.value?.version || !section.canEdit || section.stageStatus!=='READY' || commonDraft.value || destinationDraft.value || commonSaveBusy.value) return
   commonSaveBusy.value=true; commonSaveError.value=''
   try {
-    await operationsApi.saveDestinationCommon(snapshot.caseId,section.scope.stageId,section.scope.key,{expectedCaseVersion:snapshot.caseVersion,expectedStageVersion:section.stageVersion,fields:{},units:[],validate:false,startOnly:true})
+    await operationsApi.startDestinationCommon(snapshot.caseId,section.scope.stageId,section.scope.key,{expectedCaseVersion:snapshot.caseVersion,expectedStageVersion:section.stageVersion})
     if(caseId.value!==snapshot.caseId || auth.userId!==actor) return
     await load(true)
     if(caseId.value===snapshot.caseId && auth.userId===actor) message.value='Gestión de Destino iniciada y auditada.'
@@ -2299,6 +2299,10 @@ function destinationCanAdvance(section:OperationsDestinationSection) {
   const common=destinationCommonForLeg(section.legId)
   if(!common||destinationCommon.value?.caseVersion!==record.value?.version||!common.checks.every(c=>c.complete)) return false
   return authorizedDestinations.value.some(x=>x.stageId===section.stageId&&x.legId!==section.legId&&!x.destinationCompleted) || stageCanAdvance(section.stageId)
+}
+function openDestinationForCommon(section:DestinationCommonSection) {
+  const profile=authorizedDestinations.value.find(item=>item.legId===section.scope.legId)
+  if(profile && profile.canComplete && !profile.destinationCompleted && destinationCanAdvance(profile)) openDestination(profile)
 }
 function destinationProfileShared(legId:string,code:string) {
   const common=destinationCommonForLeg(legId)
@@ -4839,7 +4843,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(section.scope.country) + ' · ' + (section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')">
             <template #actions>
               <DhButton v-if="section.canEdit && !commonEditing(section)" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
-              <DhButton v-else-if="commonEditing(section)" variant="secondary" size="sm" label="Salir de edición" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
+              <DhButton v-else-if="commonEditing(section)" variant="secondary" size="sm" label="Cancelar edición" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
             </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
@@ -4861,7 +4865,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <template v-else>
                 <DhButton v-if="section.stageStatus==='READY'" label="Iniciar gestión" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion!==record.version" :loading="commonSaveBusy" @click="startDestinationCommon(section)" />
                 <DhButton v-if="!section.scope.legId" variant="secondary" :label="section.scope.kind==='LOCAL_EXPORT'?'Completar gestión local de exportación':'Completar Destino'" :disabled="!section.checks.every(c=>c.complete) || !stageCanAdvance(section.scope.stageId) || commonSaveBusy || !!commonDraft || !!destinationDraft || destinationCommon?.caseVersion!==record.version" @click="completeLegacyDestination(section)" />
-                <DhButton v-if="section.scope.legId && authorizedDestinations.some(item=>item.legId===section.scope.legId && item.canComplete && !item.destinationCompleted) && canResolveDestinationProfiles" variant="secondary" label="Completar destino" :disabled="!!commonDraft || !!destinationDraft || workflowBusy || commonSaveBusy || !authorizedDestinations.some(item=>item.legId===section.scope.legId && destinationCanAdvance(item))" @click="authorizedDestinations.forEach(item=>{if(item.legId===section.scope.legId) openDestination(item)})" />
+                <DhButton v-if="section.scope.legId && authorizedDestinations.some(item=>item.legId===section.scope.legId && item.canComplete && !item.destinationCompleted) && canResolveDestinationProfiles" variant="secondary" label="Completar destino" :disabled="!!commonDraft || !!destinationDraft || workflowBusy || commonSaveBusy || !authorizedDestinations.some(item=>item.legId===section.scope.legId && destinationCanAdvance(item))" @click="openDestinationForCommon(section)" />
               </template>
               <DhButton size="sm" variant="ghost" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
             </div>
