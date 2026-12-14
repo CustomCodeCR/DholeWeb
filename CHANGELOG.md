@@ -1,3 +1,7 @@
+## [7.4.2] - 2026-12-14
+
+- Resolve additional-charge catalog identities by saved IDs and unique codes before ambiguous route names; support both maritime equipment catalogs.
+
 ## [7.4.1] - 2026-12-14
 
 - Add an independent, always-visible Transit closure panel and direct sticky-checklist transfer action with shared DH confirmation. Use persisted stage and receiver state instead of itinerary flag. Preserve the concurrent catalog cost changes and realtime. CI and staging pending.
