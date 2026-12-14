@@ -679,6 +679,13 @@ async function saveAdditionalCost() {
             extraSelection.value = extraSelection.value.filter(key => !saved.has(key))
             extraForms.value = extraForms.value.filter(form => !saved.has(form.key))
             if (extraDraft.value) extraDraft.value.expectedVersion = version
+            // If a response was lost after commit, only adopt the reconciled version
+            // when the exact newly persisted UUIDs account for every increment.
+            const reconciledVersion = draft.expectedVersion + saved.size
+            if (!draft.editing && extraDraft.value && record.value?.version === reconciledVersion &&
+                costChecks.value?.snapshotId === draft.snapshotId && costChecks.value?.commercialRevision === draft.commercialRevision) {
+              extraDraft.value.expectedVersion = reconciledVersion
+            }
             extraError.value = saved.size + ' de ' + forms.length + ' cargos guardados. ' + (failure || 'Revisa los cargos pendientes.')
           }
         }
