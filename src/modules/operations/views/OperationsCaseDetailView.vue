@@ -1978,6 +1978,34 @@ type WorkflowAction = { kind: 'DEPARTURE' | 'ARRIVAL'; caseVersion: number; legI
 const workflowAction = ref<WorkflowAction | null>(null)
 const workflowBusy = ref(false)
 const workflowError = ref('')
+const workflowActualScope = computed(() => auth.hasScope(OPERATIONS_SCOPES.granular.itineraryConfirmActuals) || auth.hasRole('SuperAdmin'))
+const workflowErrorLabels: Record<string, string> = {
+  OPERATIONS_ORIGIN_NOT_COMPLETED: 'Coordinación Origen todavía no ha finalizado. Completa su checklist y transferencia antes de confirmar la salida del tramo.',
+  OPERATIONS_PREVIOUS_ARRIVAL_REQUIRED: 'Confirma primero la llegada del tramo anterior.',
+  OPERATIONS_PREVIOUS_DESTINATION_REQUIRED: 'Completa la gestión de destino del tramo anterior antes de confirmar esta salida.',
+  OPERATIONS_ACTUAL_BEFORE_PREVIOUS_ARRIVAL: 'La salida no puede ser anterior al arribo del tramo anterior.',
+  OPERATIONS_ACTUAL_IN_FUTURE: 'La fecha real no puede estar en el futuro.',
+  OPERATIONS_ARRIVAL_BEFORE_DEPARTURE: 'El arribo no puede ser anterior a la salida real.',
+  OPERATIONS_DEPARTURE_BLOCKED: 'El estado actual del tramo no permite confirmar la salida. Verifica Origen y el itinerario.',
+  OPERATIONS_ARRIVAL_BLOCKED: 'El estado del tramo no permite confirmar el arribo. Verifica la salida real.',
+  OPERATIONS_ACTUAL_ALREADY_RECORDED: 'La fecha real ya está registrada. Actualiza el expediente para consultar el dato guardado.',
+  OPERATIONS_TRANSIT_NOT_ASSIGNED: 'Tránsito todavía no está asignado o no está en una etapa activa.',
+  OPERATIONS_ACTUAL_NOT_AUTHORIZED: 'La etapa no está activa o tu usuario no tiene autorización para confirmar fechas reales.',
+  OPERATIONS_SCOPE_REQUIRED: 'Tu usuario no tiene el permiso de confirmación requerido.',
+  OPERATIONS_ACTUAL_INPUT_INVALID: 'Verifica la fecha, hora y evidencia de la confirmación.',
+  OPERATIONS_CASE_VERSION_CONFLICT: 'El expediente cambió. Cierra esta acción y actualiza los datos antes de confirmar nuevamente.',
+  OPERATIONS_WORKFLOW_DISABLED: 'El flujo de itinerarios está deshabilitado.',
+  OPERATIONS_DESTINATION_UNVERIFIED: 'El destino del tramo todavía no está verificado.',
+}
+function workflowFailure(cause: unknown) {
+  if (!(cause instanceof ApiError)) return 'No se pudo confirmar. Verifica la conexión y vuelve a consultar el expediente.'
+  const code = cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
+  const fallback = cause.status === 403 ? 'No tienes autorización para esta confirmación.' :
+    cause.status === 400 ? 'El servidor rechazó los datos de la confirmación.' :
+    cause.status === 409 ? 'El estado o la versión del expediente impiden confirmar.' :
+    cause.status && cause.status >= 500 ? 'El servicio no pudo guardar la confirmación.' : 'No se pudo confirmar el movimiento.'
+  return (workflowErrorLabels[code] || fallback) + (cause.status ? ' (HTTP ' + cause.status + (code ? ' · ' + code : '') + ')' : code ? ' (' + code + ')' : '')
+}
 function transitArrivalLabel(transport?: string) {
   return transport === 'AIR' ? 'Confirmar aterrizaje' : transport === 'MARITIME' ? 'Confirmar arribo' : 'Confirmar llegada'
 }
@@ -1989,7 +2017,7 @@ const workflowActionTitle = computed(() => {
 })
 function openActual(leg: OperationsItineraryLeg) {
   const current = itineraryCurrent.value
-  if (!current?.workflowEnabled || !leg.canConfirmActuals || (leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))) return
+  if (!current?.workflowEnabled || !workflowActualScope.value || !leg.canConfirmActuals || (leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))) return
   workflowAction.value = { kind: leg.actualDepartureAtUtc ? 'ARRIVAL' : 'DEPARTURE', caseVersion: current.caseVersion,
     legId: leg.id, legVersion: leg.version, actualAt: originInstantWithLocal('', localTransitDate(new Date().toISOString())), evidence: '' }
   workflowError.value = ''
@@ -2014,7 +2042,7 @@ const workflowCanSubmit = computed(() => {
   if (action.kind === 'DOCUMENTATION') return !!current.canCompleteDocumentation && departmentCanAdvance('DOCUMENTACION') && current.documentationStageVersion === action.stageVersion
   if (action.kind === 'DESTINATION') return canResolveDestinationProfiles.value && current.destinations.some(x => x.legId === action.legId && x.canComplete && x.legVersion === action.legVersion && x.profileId === action.profileId && x.profileVersion === action.profileVersion && destinationCanAdvance(x))
     && action.fieldCodes.length > 0 && action.fieldCodes.every(code => !!action.fields[code]?.trim() && action.fields[code]!.trim().length <= 2000)
-  return current.transit.some(x => x.id === action.legId && x.canConfirmActuals && (action.kind !== 'ARRIVAL' || !x.checklistHandoffRequired || stageCanAdvance(x.transitStageId)) && x.version === action.legVersion) &&
+  return workflowActualScope.value && current.transit.some(x => x.id === action.legId && x.canConfirmActuals && (action.kind !== 'ARRIVAL' || !x.checklistHandoffRequired || stageCanAdvance(x.transitStageId)) && x.version === action.legVersion) &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(action.actualAt) && Number.isFinite(Date.parse(action.actualAt)) && Date.parse(action.actualAt) <= Date.now()
 })
 async function submitWorkflowAction() {
@@ -2031,8 +2059,8 @@ async function submitWorkflowAction() {
     workflowAction.value = null
     await load(true)
     if (caseId.value === id && auth.userId === actor) message.value = 'Etapa actualizada y auditada.'
-  } catch {
-    if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudo confirmar. Revisa los requisitos del servidor y la versión del expediente.'
+  } catch (cause) {
+    if (caseId.value === id && auth.userId === actor) workflowError.value = workflowFailure(cause)
   } finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
 async function prepareWorkflow() {
@@ -5161,7 +5189,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Tránsito real</p><p class="text-sm font-semibold">{{ leg.actualTransit?.state === 'CALCULATED' && leg.actualTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(leg.actualTransit.days) + ' días' : 'Por confirmar' }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Desviación vs. llegada planificada</p><p class="text-sm font-semibold">{{ leg.arrivalDeviationDays == null ? 'Sin base de comparación' : new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(leg.arrivalDeviationDays) + ' días' }}</p><DhBadge v-if="leg.arrivalDeviationDays != null" :variant="leg.arrivalDeviationDays > 0 ? 'warning' : 'success'">{{ leg.actualArrivalAtUtc ? 'Real' : 'Estimada' }}</DhBadge></div>
               </div>
-              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
+              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
+              <p v-if="leg.actualConfirmationBlockCode || (leg.canConfirmActuals && !workflowActualScope)" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode || 'OPERATIONS_SCOPE_REQUIRED'] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
               <p v-if="leg.canConfirmActuals && leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId)" class="text-sm text-[var(--dh-text-muted)]">Completa el checklist de Tránsito para confirmar el movimiento y transferir la etapa.</p>
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
