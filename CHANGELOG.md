@@ -1,3 +1,7 @@
+## [7.5.3] - 2026-12-14
+
+- Reconcile QUO additional charge currency Value and authorized SRM supplier selection on top of Operations road CI 7.5.2. Preserve configured supplier, selection batch and realtime; explicit required-field validation.
+
 ## [7.5.2] - 2026-12-14
 
 - Synchronize ecosystem version with Operations 1.7.5, which caches and bounds road PDF CI dependencies. No Web runtime or visual changes.
