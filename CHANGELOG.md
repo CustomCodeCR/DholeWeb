@@ -1,3 +1,7 @@
+## [7.4.2] - 2026-12-14
+
+- Resolve operational charge context by current catalog IDs, accepted QUO identities and unique normalized catalog matches; avoid stale route codes and ambiguous names. CI and staging pending.
+
 ## [7.4.1] - 2026-12-14
 
 - Add an independent, always-visible Transit closure panel and direct sticky-checklist transfer action with shared DH confirmation. Use persisted stage and receiver state instead of itinerary flag. Preserve the concurrent catalog cost changes and realtime. CI and staging pending.

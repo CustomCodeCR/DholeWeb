@@ -1,6 +1,7 @@
 import { fetchClient } from '@/core/api/fetchConfig'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
+import { quotedCatalogId, uniqueCatalogIdentity, validCatalogId } from './operationalCostIdentity'
 
 interface CatalogCharge {
   id: string
@@ -20,14 +21,10 @@ export interface OperationalCostOption extends CatalogCharge {
   quantity: number | null
   area: string
 }
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 function text(value: unknown): string { return typeof value === 'string' ? value.trim() : '' }
-function normalized(value: unknown): string {
-  return text(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ')
-}
 function positive(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   const parsed = Number(value)
@@ -96,22 +93,29 @@ function inferredArea(row: CatalogCharge) {
   if (row.costDetailType === 'Freight') return 'TRANSIT'
   return ''
 }
-export async function loadOperationalCostCatalog(data: Record<string, unknown>, modality: string): Promise<OperationalCostOption[]> {
+export async function loadOperationalCostCatalog(data: Record<string, unknown>, modality: string, current: Record<string, unknown> = data, quoted: unknown = data.quotedCatalogContext): Promise<OperationalCostOption[]> {
+  const quote = object(quoted)
   const catalogs = new Map<string, Promise<CatalogItemSelectDto[]>>()
   function catalog(group: string) {
     let pending = catalogs.get(group)
     if (!pending) { pending = CatalogItemsService.select({ catalogGroupSlug: group }); catalogs.set(group, pending) }
     return pending
   }
-  async function resolve(group: string, label: string, ...candidates: unknown[]): Promise<string> {
-    const values = candidates.map(text).filter(Boolean)
-    const direct = values.find(value => uuid.test(value))
+  async function resolve(group: string, label: string, candidates: unknown[], accepted?: unknown): Promise<string> {
+    const values = candidates.map(text).filter(value => value && !/^saved:/i.test(value))
+    const direct = values.map(validCatalogId).find(Boolean)
     if (direct) return direct
+    const historical = quotedCatalogId(values, object(accepted))
+    if (historical) return historical
     if (!values.length) return ''
-    const matches = (await catalog(group)).filter(item => item.isActive &&
-      [item.code, item.label, item.value, item.slug].some(key => normalized(key) && values.some(value => normalized(value) === normalized(key))))
-    if (matches.length !== 1) throw new Error('No se pudo verificar ' + label + ' en el catálogo del trámite.')
-    return matches[0]!.id
+    const match = uniqueCatalogIdentity(await catalog(group), values)
+    if (!match) throw new Error('No se pudo verificar ' + label + ' en el catálogo del trámite.')
+    return match
+  }
+  // Never mix stale quoted codes with a route that Origin has actually changed.
+  function fields(keys: string[]): unknown[] {
+    const operational = keys.map(key => current[key]).filter(value => text(value) && !/^saved:/i.test(text(value)))
+    return operational.length ? operational : keys.map(key => data[key])
   }
   const shipment = text(data.shipmentType || modality).toUpperCase()
   const transport = text(data.transportType).toUpperCase()
@@ -120,20 +124,23 @@ export async function loadOperationalCostCatalog(data: Record<string, unknown>, 
     : ({ FCL: 'Fcl', LCL: 'Lcl', FTL: 'Ftl', LTL: 'Ltl' } as Record<string, string>)[shipment]
   if (!shipmentMode) throw new Error('La modalidad del trámite no está confirmada.')
   const [polId, poeId, podId, carrierId, agentId, incotermId] = await Promise.all([
-    resolve('pol', 'POL', data.polCatalogId, data.polId, data.polCatalogCode, data.polCode, data.pol),
-    resolve('poe', 'POE', data.poeCatalogId, data.poeId, data.poeCatalogCode, data.poeCode, data.poe),
-    resolve('pod', 'POD', data.podCatalogId, data.podId, data.podCatalogCode, data.podCode, data.pod),
-    resolve('carriers', 'naviera', data.carrierId, data.carrierCode, data.carrierReference, data.carrierName),
-    resolve('agents', 'agente', data.agentId, data.agentCode, data.agentReference, data.agentName),
-    resolve('incoterms', 'Incoterm', data.incotermId, data.incoterm, data.incotermName),
+    resolve('pol', 'POL', fields(['polCatalogId', 'polId', 'polCatalogCode', 'polCode', 'pol']), quote.pol),
+    resolve('poe', 'POE', fields(['poeCatalogId', 'poeId', 'poeCatalogCode', 'poeCode', 'poe']), quote.poe),
+    resolve('pod', 'POD', fields(['podCatalogId', 'podId', 'podCatalogCode', 'podCode', 'pod']), quote.pod),
+    resolve('carriers', 'naviera', fields(['carrierId', 'carrierCode', 'carrierReference', 'carrierName']), quote.carrier),
+    resolve('agents', 'agente', fields(['agentId', 'agentCode', 'agentReference', 'agentName']), quote.agent),
+    resolve('incoterms', 'Incoterm', fields(['incotermId', 'incoterm', 'incotermName'])),
   ])
   if (!polId || !poeId) throw new Error('Confirme el POL y POE del trámite antes de seleccionar un cargo.')
   const rawEquipment = Array.isArray(data.equipment) ? data.equipment.map(object) : []
   const equipment = new Map<string, EquipmentContext>()
   if (shipmentMode === 'Fcl' || shipmentMode === 'Ftl') {
     const resolved = await Promise.all(rawEquipment.map(async item => {
+      const candidates = [item.equipmentCatalogId, item.equipmentId, item.containerTypeId, item.equipmentCatalogCode, item.equipmentType, item.equipmentName]
+      const quotedEquipment = Array.isArray(quote.equipment) ? quote.equipment.map(object) : []
+      const matching = quotedEquipment.filter(accepted => quotedCatalogId(candidates, accepted))
       const id = await resolve(shipmentMode === 'Ftl' ? 'land-equipment-sizes' : 'container-types', 'tipo de equipo',
-        item.equipmentCatalogId, item.equipmentId, item.containerTypeId, item.equipmentCatalogCode, item.equipmentType, item.equipmentName)
+        candidates, matching.length === 1 ? matching[0] : undefined)
       const quantity = positive(item.quantity)
       if (!id || quantity === null || !Number.isInteger(quantity)) throw new Error('Confirme los tipos y cantidades de contenedores o furgones del trámite.')
       return { id, label: text(item.equipmentName || item.equipmentType || item.equipmentCatalogCode) || id, quantity }
