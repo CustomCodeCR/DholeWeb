@@ -1,3 +1,7 @@
+## [7.5.4] - 2026-12-14
+
+- Unify QUO, Documentation, Transit and all destination country workspaces with Origin-style DH cards, grouped fields, concise local validation and existing checklist. Keep authorized actions, REST, realtime, and operational rules unchanged. CI and staging pending.
+
 ## [7.5.3] - 2026-12-14
 
 - Reconcile QUO additional charge currency Value and authorized SRM supplier selection on top of Operations road CI 7.5.2. Preserve configured supplier, selection batch and realtime; explicit required-field validation.
