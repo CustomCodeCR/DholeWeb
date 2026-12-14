@@ -1,3 +1,7 @@
+## [7.5.2] - 2026-12-14
+
+- Synchronize ecosystem version with Operations 1.7.5, which caches and bounds road PDF CI dependencies. No Web runtime or visual changes.
+
 ## [7.5.1] - 2026-12-14
 
 - Use the authoritative primary operational stage in list, drawer and detail; retain parallel Documentation and preserve 7.5.0 multiple additional costs. CI and staging pending.
