@@ -110,3 +110,14 @@ test('additional cost modal supports multiple contextual items and independent c
   assert.match(source, /extraForms.value.filter\(form => !saved.has\(form.key\)\)/)
   assert.match(source, /costBatchBusy.value = true; costBatchRealtimePending.value = false|costBatchBusy.value = true; costBatchRealtimePending = false/)
 })
+
+
+test('additional charges reject administrative currency IDs and allow SRM selection only for unassigned suppliers', () => {
+  assert.match(source, /validExtraCurrency = \(value: string\) => \/\^\[A-Z\]\{3\}\$\//)
+  assert.match(source, /validExtraCurrency\(form.currencyCode\)/)
+  assert.match(source, /supplierNeedsSelection: !selected.supplierName\?\.trim\(\)/)
+  assert.match(source, /SrmApi.pricingSuppliers\(\)/)
+  assert.match(source, /form.supplierNeedsSelection && canSelectExtraSupplier/)
+  assert.match(source, /item.name === form.supplierName/)
+  assert.match(source, /Justificación obligatoria/)
+})

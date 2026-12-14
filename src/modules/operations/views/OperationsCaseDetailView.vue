@@ -545,7 +545,7 @@ const checkDraft = ref<{ caseId: string; lineId: string; description: string; cu
 const checkActual = ref('')
 const checkReason = ref('')
 type ExtraCostRow = NonNullable<OperationsCostChecks['additionalCosts']>[number]
-type ExtraCostForm = { key: string; lineId: string; description: string; supplierName: string; area: string; chargeBasis: string; quantity: string; unitCost: string; currencyCode: string; reason: string; sourceCostId: string | null; costDetailType: string | null }
+type ExtraCostForm = { supplierNeedsSelection: boolean; supplierChoiceId: string; key: string; lineId: string; description: string; supplierName: string; area: string; chargeBasis: string; quantity: string; unitCost: string; currencyCode: string; reason: string; sourceCostId: string | null; costDetailType: string | null }
 const extraDraft = ref<{ caseId: string; lineId: string; snapshotId: string; commercialRevision: number; expectedVersion: number; editing: boolean } | null>(null)
 const extraForms = ref<ExtraCostForm[]>([])
 const extraBusy = ref(false)
@@ -554,6 +554,16 @@ const extraError = ref('')
 const extraCatalog = ref<OperationalCostOption[]>([])
 const extraSelection = ref<string[]>([])
 const extraSavedKeys = ref<string[]>([])
+const extraSupplierOptions = ref<{ value: string; label: string; name: string }[]>([])
+const extraSupplierError = ref('')
+const canSelectExtraSupplier = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.pricingSuppliersView))
+const validExtraCurrency = (value: string) => /^[A-Z]{3}$/.test(value)
+function setExtraSupplier(form: ExtraCostForm, value: string | number) {
+  if (extraBusy.value || !form.supplierNeedsSelection || !canSelectExtraSupplier.value) return
+  const option = extraSupplierOptions.value.find(item => item.value === String(value))
+  form.supplierChoiceId = option?.value || ''
+  form.supplierName = option?.name || ''
+}
 const extraAreaLabel = (value: string) => value === 'ORIGIN' ? 'Origen' : value === 'TRANSIT' ? 'Tránsito' : 'Destino'
 const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: extraAreaLabel(value) })))
 const extraOptions = computed(() => extraCatalog.value.filter(row => !extraSavedKeys.value.includes(row.value)).map(row => ({ value: row.value, label: row.label })))
@@ -566,8 +576,9 @@ function validExtraForm(form: ExtraCostForm) {
   const quantity = extraQuantity(form), unitCost = extraUnitCost(form), total = extraTotal(form)
   return !!form.description.trim() && form.description.trim().length <= 200 &&
     !!form.supplierName.trim() && form.supplierName.trim().length <= 200 &&
+    (!form.supplierNeedsSelection || (canSelectExtraSupplier.value && extraSupplierOptions.value.some(item => item.value === form.supplierChoiceId && item.name === form.supplierName))) &&
     extraAreaOptions.value.some(x => x.value === form.area) && !!form.chargeBasis &&
-    /^[A-Z]{3}$/.test(form.currencyCode) &&
+    validExtraCurrency(form.currencyCode) &&
     Number.isFinite(quantity) && quantity > 0 && quantity <= 1000000000 &&
     Number.isFinite(unitCost) && unitCost > 0 && unitCost <= 1000000000 &&
     Number.isFinite(total) && total > 0 && total <= 1000000000 &&
@@ -586,6 +597,7 @@ watch(extraSelection, values => {
     if (prior) return [prior]
     return [{
       key, lineId: crypto.randomUUID(), description: selected.name, supplierName: selected.supplierName || '',
+      supplierNeedsSelection: !selected.supplierName?.trim(), supplierChoiceId: '',
       currencyCode: selected.currencyCode, chargeBasis: selected.chargeBasis,
       quantity: selected.quantity != null ? String(selected.quantity) : '', sourceCostId: selected.id,
       costDetailType: selected.costDetailType || null, unitCost: '', reason: '',
@@ -597,6 +609,7 @@ watch(extraSelection, values => {
 function resetExtraDraft() {
   extraDraft.value = null; extraForms.value = []; extraSelection.value = []; extraSavedKeys.value = []
   extraCatalog.value = []; extraError.value = ''; extraLoading.value = false
+  extraSupplierOptions.value = []; extraSupplierError.value = ''
 }
 async function openAdditionalCost(row?: ExtraCostRow) {
   const detail = record.value, context = costChecks.value
@@ -607,6 +620,7 @@ async function openAdditionalCost(row?: ExtraCostRow) {
   extraDraft.value = draft
   if (row) {
     extraForms.value = [{ key: row.lineId, lineId: row.lineId, description: row.description, supplierName: row.supplierName,
+      supplierNeedsSelection: false, supplierChoiceId: '',
       area: row.area, chargeBasis: row.chargeBasis, quantity: String(row.quantity), unitCost: String(row.unitCost),
       currencyCode: row.currencyCode, reason: row.reason, sourceCostId: row.sourceCostId ?? null, costDetailType: row.costDetailType ?? null }]
     return
@@ -617,6 +631,20 @@ async function openAdditionalCost(row?: ExtraCostRow) {
     if (extraDraft.value?.lineId !== draft.lineId || caseId.value !== draft.caseId) return
     extraCatalog.value = items
     if (!items.length) extraError.value = 'No hay costos y recargos aplicables a la ruta, proveedor y equipo del trámite.'
+    if (items.some(item => !item.supplierName?.trim())) {
+      if (!canSelectExtraSupplier.value) {
+        extraSupplierError.value = 'No tenés permiso para consultar proveedores SRM. Solicitá que se configure el proveedor del rubro en Pricing.'
+      } else {
+        try {
+          const suppliers = await SrmApi.pricingSuppliers()
+          if (extraDraft.value?.lineId !== draft.lineId || caseId.value !== draft.caseId || !canSelectExtraSupplier.value) return
+          extraSupplierOptions.value = suppliers.filter(item => item.isActive && item.id && item.name?.trim()).map(item => ({ value: item.id, label: [item.name, item.code].filter(Boolean).join(' · '), name: item.name.trim() }))
+          if (!extraSupplierOptions.value.length) extraSupplierError.value = 'No hay proveedores activos disponibles en SRM.'
+        } catch {
+          if (extraDraft.value?.lineId === draft.lineId) extraSupplierError.value = 'No se pudieron consultar los proveedores SRM. Revisá el catálogo antes de guardar.'
+        }
+      }
+    }
   } catch (cause) {
     if (extraDraft.value?.lineId === draft.lineId) extraError.value = cause instanceof Error ? cause.message : 'No se pudo cargar el catálogo de costos y recargos.'
   } finally {
@@ -4012,17 +4040,22 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
         <div v-for="form in extraForms" :key="form.lineId" class="rounded-xl border border-[var(--dh-border)] p-3 space-y-3">
           <div>
             <p class="text-sm font-semibold">{{ form.description }}</p>
-            <p class="text-xs text-[var(--dh-text-muted)]">{{ form.supplierName || 'Proveedor no configurado en el catálogo' }} · {{ form.currencyCode || 'Moneda pendiente' }} · {{ chargeBasisLabel(form.chargeBasis) }} · {{ form.quantity || 'Cantidad pendiente' }}</p>
-            <p v-if="!form.supplierName || !extraQuantity(form)" role="alert" class="text-xs text-[var(--dh-text-muted)]">Complete el proveedor en Costos y recargos o las mediciones del trámite antes de guardar.</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ form.supplierName || 'Proveedor no configurado en el catálogo' }} · {{ validExtraCurrency(form.currencyCode) ? form.currencyCode : 'Moneda pendiente de configurar' }} · {{ chargeBasisLabel(form.chargeBasis) }} · {{ form.quantity || 'Cantidad pendiente' }}</p>
+            <p v-if="!validExtraCurrency(form.currencyCode)" role="alert" class="text-xs text-[var(--dh-text-muted)]">El rubro no tiene una moneda financiera válida en Config. Revisá el valor de la moneda en el catálogo.</p>
+            <p v-if="!extraQuantity(form)" role="alert" class="text-xs text-[var(--dh-text-muted)]">Completá las mediciones del trámite antes de guardar.</p>
+            <p v-if="form.supplierNeedsSelection && extraSupplierError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ extraSupplierError }}</p>
+            <p v-if="form.supplierNeedsSelection && !form.supplierName && !extraSupplierError" class="text-xs text-[var(--dh-text-muted)]">Este rubro no tiene proveedor asignado. Seleccioná el proveedor real del cargo.</p>
           </div>
+          <DhSelect v-if="form.supplierNeedsSelection && canSelectExtraSupplier" :model-value="form.supplierChoiceId" searchable label="Proveedor del cargo" :options="extraSupplierOptions" placeholder="Seleccione proveedor SRM" :disabled="extraBusy || extraLoading || !extraSupplierOptions.length" @update:model-value="setExtraSupplier(form, $event)" />
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <DhSelect v-model="form.area" label="Área responsable" :options="extraAreaOptions" :disabled="extraBusy || extraDraft.editing || extraAreaOptions.length === 1" />
             <DhInput v-model="form.unitCost" type="number" min="0.0001" step="any" label="Costo unitario real" :disabled="extraBusy" />
           </div>
-          <p class="text-sm font-semibold">Costo adicional total: {{ form.currencyCode }} {{ amountLabel(extraTotal(form)) }}</p>
+          <p class="text-sm font-semibold">Costo adicional total: {{ validExtraCurrency(form.currencyCode) ? form.currencyCode + ' ' + amountLabel(extraTotal(form)) : 'Moneda pendiente' }}</p>
           <DhTextarea v-model="form.reason" label="Justificación del cargo" :rows="2" :disabled="extraBusy" />
-          <p class="text-xs text-[var(--dh-text-muted)]">{{ form.reason.trim().length }} / 300 caracteres · No modifica la QUO original.</p>
+          <p class="text-xs text-[var(--dh-text-muted)]">{{ form.reason.trim().length }} / 300 caracteres · Justificación obligatoria · No modifica la QUO original.</p>
         </div>
+        <p v-if="extraForms.length && !extraValid && !extraLoading && !extraStale" role="status" class="text-xs text-[var(--dh-text-muted)]">Para guardar, cada rubro debe tener moneda válida, proveedor, área, cantidad, costo real positivo y justificación de hasta 300 caracteres.</p>
         <p v-if="extraStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">La referencia cambió. Cierra el registro y revisa el expediente antes de volver a registrar cargos pendientes.</p>
         <p v-if="extraError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ extraError }}</p>
       </div>

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.2",
-  "ecosystemVersion": "7.5.2",
-  "releaseId": "DH-20261214-OPERATIONS-ROAD-CI-752",
+  "version": "7.5.3",
+  "ecosystemVersion": "7.5.3",
+  "releaseId": "DH-20261214-QUO-CURRENCY-SUPPLIER-753",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261214-OPERATIONS-ROAD-CI-752"
+  "businessReleaseId": "DH-20261214-QUO-CURRENCY-SUPPLIER-753"
 }
