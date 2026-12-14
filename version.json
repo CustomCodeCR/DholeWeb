@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.5",
-  "ecosystemVersion": "7.5.5",
-  "releaseId": "DH-20261214-PRICING-OPERATIONS-REVIEW-PARITY-755",
+  "version": "7.5.6",
+  "ecosystemVersion": "7.5.6",
+  "releaseId": "DH-20261214-DESTINATION-CONTROLS-756",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261214-PRICING-OPERATIONS-REVIEW-PARITY-755"
+  "businessReleaseId": "DH-20261214-DESTINATION-CONTROLS-756"
 }
