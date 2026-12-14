@@ -48,7 +48,8 @@ export function parseReviewEvidence(json: string | null | undefined): ReviewEvid
     if (rows.some(row => row.Status !== 'CHANGED' || !text(row.Field) || !text(row.Label)))
       return { revision: null, rows: [], structured: false }
     return { revision: value.commercialRevision, structured: true,
-      rows: rows.map(row => makeRow(row, costMap.get(text(row.Field).slice(5)) || {})) }
+      rows: rows.map(row => makeRow(row, row.AdditionalCost && text(row.Field).startsWith('cost:')
+        ? record(row.AdditionalCost) : costMap.get(text(row.Field).slice(5)) || {})) }
   } catch { return { revision: null, rows: [], structured: false } }
 }
 export function costDisplay(value: string, currencyCode: string, labels: Record<string, string>) {

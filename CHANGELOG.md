@@ -1,3 +1,7 @@
+## [7.1.0] - 2026-12-14
+
+- Make QUO cost validation directly accessible; show actual and confirmed differences by currency without treating unchecked costs as actual, register/edit authorized additional charges with shared DH controls, and submit the existing consolidated Pricing review from the cost workspace. Render structured additional cost evidence in Pricing. CI and authenticated staging pending.
+
 ## [7.0.43] - 2026-12-14
 
 - Simplify Operations QUO with compact route and cargo summary, actionable commercial comparison by default, separate costs and detail tabs, optional empty-field suppression and modality-aware cargo detail. Preserve accepted snapshot, validation actions, permissions and realtime; retain 7.0.42 destination checklist fixes. CI and staging pending.

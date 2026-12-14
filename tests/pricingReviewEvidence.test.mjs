@@ -109,3 +109,16 @@ test('Operations mixed weight and cost amendment verifies the exact historical w
   assert.equal(buildOperationsWeightDraft(rows, revisions, 2, rateId), null)
   assert.equal(buildOperationsWeightDraft([{ ...rows[0], original: '17000 kg' }], revisions, 1, rateId), null)
 })
+
+
+test('additional charge uses independent immutable evidence, not a historical rate line', () => {
+  const data = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 3,
+    rows: [{ Field: 'cost:' + lineId, Label: 'Cargo adicional · Demoras', Quoted: null,
+      Current: 'USD 100 (diferencia +100; motivo: demora)', Status: 'CHANGED',
+      AdditionalCost: { CurrencyCode: 'USD', CostDetailType: 'DestinationCharge', ChargeBasis: 'PerDay', Quantity: 2, UnitCost: 50, SupplierName: 'Proveedor A' } }], costs: [] }))
+  assert.equal(data.rows[0].action, 'Agregar')
+  assert.equal(data.rows[0].supplier, 'Proveedor A')
+  assert.equal(data.rows[0].quantity, 2)
+  assert.equal(data.rows[0].difference, '+100')
+  assert.equal(data.rows[0].currencyCode, 'USD')
+})
