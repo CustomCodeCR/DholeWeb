@@ -1,4 +1,4 @@
-import { AUTH_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
+import { AUTH_SCOPES, OPERATIONS_SCOPES, OPERATIONS_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
@@ -661,9 +661,14 @@ export const operationsApi = {
     request<{caseId:string;caseVersion:number;stageVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/${scopeKey}`,'POST',input),
   completeLegacyDestination: (id:string,stageId:string,input:{expectedCaseVersion:number;expectedStageVersion:number}) =>
     request<{caseId:string;caseVersion:number}>(`/api/operations/cases/${id}/destination/common/${stageId}/legacy/complete`,'POST',input),
+  resolveItineraryLocations: (ids: string[]) => {
+    const path = '/api/config/operations/route-locations/resolve'
+    assertOperationsScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve, path)
+    return request<{ id: string; label: string; countryCode: string; terminalType: string }[]>(path, 'POST', { ids })
+  },
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
   prepareWorkflow: (id: string, input: { expectedCaseVersion: number; transfers?: { countryCode: string; serviceLineId: string }[] }) =>
-    request<{ caseId: string; caseVersion: number; duplicate: boolean }>(`/api/operations/cases/${id}/workflow/prepare`, 'POST', input),
+    request<{ caseId: string; caseVersion: number; duplicate: boolean; stages: { id: string; departmentCode: string; status: string }[] }>(`/api/operations/cases/${id}/workflow/prepare`, 'POST', input),
   createItineraryDraft: (id: string, input: { requestId: string; expectedCaseVersion: number; legs: {
     fromLocationId: string; toLocationId: string; transportCode: string; transitStageId: string;
     destinationKind: 'NONE' | 'FINAL' | 'ENTRY_TRANSFER'; destinationStageId: string | null; destinationServiceLineId: string | null

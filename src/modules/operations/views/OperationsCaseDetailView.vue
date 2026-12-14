@@ -361,13 +361,14 @@ const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','O
 const airAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
 const fclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
 const lclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_WAREHOUSE','CONSOLIDATION','ORIGIN_2027_CONSOLIDATION_CLOSE','ORIGIN_2027_STACKABILITY','ORIGIN_2027_LCL_CHARGEABLE_WEIGHT']
-const isAutomaticOriginTask = (task: CollaborationTask) => /^DES-(0[1-9]|1[0-2])$/.test(task.ruleCode || '') || (record.value?.modalityCode === 'LCL' && originMaritimeProfile.value && lclAutomaticRules.includes(task.ruleCode || '')) || (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
+const transitFactRules = ['TRANSIT_2027_ORIGIN_REVIEW','TRANSIT_2027_HANDOVER','TRANSIT_2027_ESTIMATES','TRANSIT_2027_ITINERARY','TRANSIT_2027_ARRIVAL_NOTICE','TRANSIT_2027_DESTINATION_HANDOVER']
+const isAutomaticOriginTask = (task: CollaborationTask) => transitFactRules.includes(task.ruleCode || '') || /^DES-(0[1-9]|1[0-2])$/.test(task.ruleCode || '') || (record.value?.modalityCode === 'LCL' && originMaritimeProfile.value && lclAutomaticRules.includes(task.ruleCode || '')) || (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
 const ftlChecklistEvidenceTarget = ref<CollaborationTask | null>(null)
 const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
 const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
-  if (task.ruleCode === 'TRANSIT_2027_ORIGIN_REVIEW') return false
+  if (transitFactRules.includes(task.ruleCode || '')) return false
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !team?.canFollow || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
@@ -2059,6 +2060,73 @@ const directItineraryInput = computed(() => {
   return { expectedCaseVersion: current.caseVersion, legs: [{ fromLocationId: from, toLocationId: to,
     transportCode: transport, transitStageId: transit.id, destinationKind: 'FINAL' as const, destinationStageId: destination.id, destinationServiceLineId: null }] }
 })
+type ConnectionLocation = { id: string; label: string; countryCode: string; terminalType: string }
+const connectionDraft = ref<{ caseId: string; caseVersion: number; requestId: string; from: ConnectionLocation; entry: ConnectionLocation; to: ConnectionLocation; firstMode: string; secondMode: string; entryService: string } | null>(null)
+const connectionRoute = computed(() => {
+  const current = itineraryCurrent.value, detail = record.value
+  if (!canResolveRouteLocations.value || !current?.canPrepare || !detail || current.transit.length || !detail.destinationCountryCode) return null
+  const from = String(openingData.value.polCatalogId ?? ''), entry = String(openingData.value.poeCatalogId ?? ''), to = String(openingData.value.podCatalogId ?? '')
+  const transit = detail.stages.find(x => x.departmentCode === 'TRANSITO' && ['READY','IN_PROGRESS'].includes(x.status))
+  if (!from || !entry || !to || new Set([from,entry,to]).size !== 3 || !transit) return null
+  return { from, entry, to, transitId: transit.id, caseId: detail.id, caseVersion: current.caseVersion }
+})
+const connectionModes = (from: ConnectionLocation, to: ConnectionLocation) =>
+  [{value:'MARITIME',label:'Marítimo'}, {value:'ROAD',label:'Terrestre'}, {value:'AIR',label:'Aéreo'}].filter(x =>
+    x.value === 'ROAD' ? ['CY','SD','APT'].includes(from.terminalType) && ['CY','SD','APT'].includes(to.terminalType) :
+    x.value === 'MARITIME' ? from.terminalType === 'CY' && to.terminalType === 'CY' : from.terminalType === 'APT' && to.terminalType === 'APT')
+const connectionEntryOptions = computed(() => {
+  const draft = connectionDraft.value
+  const services = draft && draft.entry.countryCode !== draft.to.countryCode && draft.entry.countryCode !== draft.from.countryCode
+    ? commercialReviews.value?.services.filter(s => !s.requiresPricingReview) || [] : []
+  return [{value:'NONE',label:'Solo conexión, sin operación local'}, ...services.map(s => ({value:s.id,label:s.serviceName + ' · ' + s.serviceCode}))]
+})
+const connectionCanSave = computed(() => {
+  const d = connectionDraft.value, route = connectionRoute.value
+  return !!d && !!route && d.caseId === route.caseId && d.caseVersion === route.caseVersion &&
+    connectionModes(d.from,d.entry).some(x => x.value === d.firstMode) && connectionModes(d.entry,d.to).some(x => x.value === d.secondMode) &&
+    connectionEntryOptions.value.some(x => x.value === d.entryService)
+})
+async function openConnectionPlan() {
+  const route = connectionRoute.value, actor = auth.userId
+  if (!route || workflowBusy.value) return
+  workflowBusy.value = true; workflowError.value = ''
+  try {
+    const locations = await operationsApi.resolveItineraryLocations([route.from,route.entry,route.to])
+    if (caseId.value !== route.caseId || auth.userId !== actor || connectionRoute.value?.caseVersion !== route.caseVersion) return
+    const from = locations.find(x => x.id === route.from), entry = locations.find(x => x.id === route.entry), to = locations.find(x => x.id === route.to)
+    if (!from || !entry || !to) throw new Error('Ubicaciones no verificadas')
+    const preferred = originRouteBase.value.transportType
+    connectionDraft.value = {caseId:route.caseId,caseVersion:route.caseVersion,requestId:crypto.randomUUID(),from,entry,to,
+      firstMode:connectionModes(from,entry).some(x => x.value === preferred) ? preferred : '',secondMode:'',entryService:''}
+  } catch { if (caseId.value === route.caseId && auth.userId === actor) workflowError.value = 'No se pudieron verificar las ubicaciones de la ruta.' }
+  finally { if (caseId.value === route.caseId && auth.userId === actor) workflowBusy.value = false }
+}
+async function saveConnectionPlan() {
+  const route = connectionRoute.value, d = connectionDraft.value, actor = auth.userId
+  if (!route || !d || !connectionCanSave.value || workflowBusy.value) return
+  workflowBusy.value = true; workflowError.value = ''
+  const current = () => caseId.value === route.caseId && auth.userId === actor
+  try {
+    const local = d.entryService !== 'NONE'
+    const prepared = await operationsApi.prepareWorkflow(route.caseId, {expectedCaseVersion:d.caseVersion,
+      transfers: local ? [{countryCode:d.entry.countryCode,serviceLineId:d.entryService}] : []})
+    if (!current()) return
+    const department = (country: string) => country === 'CR' ? 'COSTA_RICA' : country === 'PA' ? 'PANAMA' : 'DESTINO_' + country
+    const final = prepared.stages.find(s => s.departmentCode === department(d.to.countryCode) && s.status === 'WAITING_ARRIVAL')
+    const entry = local ? prepared.stages.find(s => s.departmentCode === department(d.entry.countryCode) && s.status === 'WAITING_ARRIVAL') : null
+    if (!final || (local && !entry)) throw new Error('Etapas de destino no verificadas')
+    await operationsApi.createItineraryDraft(route.caseId,{requestId:d.requestId,expectedCaseVersion:prepared.caseVersion,legs:[
+      {fromLocationId:d.from.id,toLocationId:d.entry.id,transportCode:d.firstMode,transitStageId:route.transitId,destinationKind:local?'ENTRY_TRANSFER':'NONE',destinationStageId:entry?.id ?? null,destinationServiceLineId:local?d.entryService:null},
+      {fromLocationId:d.entry.id,toLocationId:d.to.id,transportCode:d.secondMode,transitStageId:route.transitId,destinationKind:'FINAL',destinationStageId:final.id,destinationServiceLineId:null}
+    ]})
+    if (!current()) return
+    connectionDraft.value = null
+    await load(true)
+    if (current()) message.value = 'Itinerario por tramos registrado. Confirma los movimientos reales de cada tramo.'
+  } catch {
+    if (current()) { connectionDraft.value = null; await load(true); if (current()) workflowError.value = 'No se pudo registrar el itinerario. Verifica los permisos, servicios y terminales; las etapas preparadas se conservan para reintentar.' }
+  } finally { if (current()) workflowBusy.value = false }
+}
 async function prepareDirectItinerary() {
   const input = directItineraryInput.value, id = record.value?.id, actor = auth.userId
   if (!input || !id || workflowBusy.value) return
@@ -2071,7 +2139,7 @@ async function prepareDirectItinerary() {
   } catch { if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudo registrar el itinerario. Verifica los identificadores de ruta y los tipos de terminal.' }
   finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
-watch([caseId, () => auth.userId], () => { workflowAction.value = null; workflowBusy.value = false; workflowError.value = '' })
+watch([caseId, () => auth.userId], () => { connectionDraft.value = null; workflowAction.value = null; workflowBusy.value = false; workflowError.value = '' })
 watch(canReadTransitionRules, allowed => {
   transitionChecklist.value = null
   transferRequest.value = null
@@ -5069,7 +5137,20 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </template>
             <template v-else-if="itineraryCurrent && !itineraryCurrent.transit.length">
               <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. En operaciones directas, utiliza el seguimiento de Tránsito y la llegada real; las conexiones requieren un itinerario verificado.</p>
-              <p v-if="itineraryCurrent.canPrepare" class="mt-2 text-sm text-[var(--dh-text-muted)]">La preparación de Documentación, Destino e itinerario corresponde a la configuración operativa del expediente, disponible en Resumen.</p>
+              <div v-if="itineraryCurrent.canPrepare" class="mt-3 space-y-3">
+                <DhButton v-if="connectionRoute && !connectionDraft" label="Configurar itinerario por tramos" :loading="workflowBusy" @click="openConnectionPlan" />
+                <DhButton v-else-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />
+                <DhButton v-else-if="!connectionDraft" label="Preparar etapas de Destino" :disabled="workflowBusy" @click="prepareWorkflow" />
+                <div v-if="connectionDraft" data-transit-connection-plan class="space-y-3 border-t border-[var(--dh-border)] pt-3">
+                  <p class="text-sm font-semibold">{{ connectionDraft.from.label }} → {{ connectionDraft.entry.label }} → {{ connectionDraft.to.label }}</p>
+                  <DhSelect v-model="connectionDraft.firstMode" label="Transporte del primer tramo" :options="connectionModes(connectionDraft.from,connectionDraft.entry)" :disabled="workflowBusy" />
+                  <DhSelect v-model="connectionDraft.secondMode" label="Transporte de la conexión al destino final" :options="connectionModes(connectionDraft.entry,connectionDraft.to)" :disabled="workflowBusy" />
+                  <DhSelect v-model="connectionDraft.entryService" label="Operación en el punto de conexión" :options="connectionEntryOptions" :disabled="workflowBusy" />
+                  <p class="text-xs text-[var(--dh-text-muted)]">Selecciona el transporte real y si existe un servicio contratado en la conexión. Registrar el itinerario no confirma ningún arribo.</p>
+                  <div class="flex flex-wrap gap-2"><DhButton variant="secondary" label="Cancelar" :disabled="workflowBusy" @click="connectionDraft = null" /><DhButton label="Guardar itinerario por tramos" :disabled="!connectionCanSave || workflowBusy" :loading="workflowBusy" @click="saveConnectionPlan" /></div>
+                </div>
+              </div>
+              <p v-else class="mt-2 text-sm text-[var(--dh-text-muted)]">Solicita al responsable autorizado de configuración operativa que registre el itinerario.</p>
             </template>
             <p v-else-if="itinerary && !itinerary.enabled" class="text-sm text-[var(--dh-text-muted)]">El servicio de itinerarios está deshabilitado en este entorno.</p>
             <p v-else-if="!itineraryCurrent && !itineraryError" class="text-sm text-[var(--dh-text-muted)]">Itinerario no disponible para este expediente o perfil.</p>
@@ -5158,16 +5239,18 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="recipient in item.recipients" :key="recipient.id" class="flex flex-wrap items-center gap-2 py-1"><span class="break-all text-xs">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">{{ recipient.date ? dateLabel(recipient.date) : 'Envío no confirmado' }}</span></div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && (transitArrivalForm || transitHandoffForm || (transitTrackingCurrent && (!transitTrackingCurrent.hasLegs || transitTrackingCurrent.arrivalAt || transitTrackingCurrent.canConfirmArrival || transitTrackingCurrent.canHandoff)))" data-transit-arrival-card :title="transitTrackingCurrent?.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent?.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[94] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente a Destino cuando corresponda." padding="sm">
+          <DhCard v-if="selectedTab === 'TRANSITO' && (transitArrivalForm || transitHandoffForm || transitTrackingCurrent)" data-transit-arrival-card :title="transitTrackingCurrent?.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent?.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[94] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente a Destino cuando corresponda." padding="sm">
             <template v-if="transitTrackingCurrent">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
                 <div v-if="transitTrackingCurrent.departureAt && transitTrackingCurrent.arrivalAt"><p class="text-xs text-[var(--dh-text-muted)]">Tiempo de tránsito real</p><p class="font-semibold">{{ new Intl.NumberFormat('es-CR',{maximumFractionDigits:2}).format((Date.parse(transitTrackingCurrent.arrivalAt)-Date.parse(transitTrackingCurrent.departureAt))/86400000) }} días</p></div>
             </div>
               <div v-if="!transitFormOpen" class="mt-3 flex flex-wrap gap-2">
-                <DhButton v-if="transitTrackingCurrent.canConfirmArrival" :icon="Check" :label="transitArrivalLabel(transitTrackingCurrent.transport)" @click="openTransitArrival" />
-                <DhButton v-if="transitTrackingCurrent.canHandoff" label="Transferir a Destino" :disabled="!stageCanAdvance(transitTrackingCurrent.stageId)" @click="openTransitHandoff" />
+                <DhButton v-if="transitTrackingCurrent.canEdit && !transitTrackingCurrent.hasLegs && !transitTrackingCurrent.arrivalAt" :disabled="!transitTrackingCurrent.canConfirmArrival || transitBusy" :icon="Check" :label="transitArrivalLabel(transitTrackingCurrent.transport)" @click="openTransitArrival" />
+                <DhButton v-if="transitTrackingCurrent.ownerDepartment === 'TRANSITO' && transitTrackingCurrent.canEdit" label="Transferir a Destino" :disabled="!transitTrackingCurrent.canHandoff || !stageCanAdvance(transitTrackingCurrent.stageId) || transitBusy" @click="openTransitHandoff" />
               </div>
+              <p v-if="transitTrackingCurrent.hasLegs && !transitTrackingCurrent.arrivalAt" class="mt-2 text-sm text-[var(--dh-text-muted)]">Confirma las salidas y llegadas reales en el itinerario por tramo. La transferencia final se habilita al completar todos los tramos.</p>
+              <p v-if="transitTrackingCurrent.arrivalAt && !transitTrackingCurrent.canHandoff && transitTrackingCurrent.canEdit && transitTrackingCurrent.ownerDepartment === 'TRANSITO'" class="mt-2 text-sm text-[var(--dh-text-muted)]">Transferencia no disponible: verifica el destino final y los permisos de transferencia.</p>
               <p v-if="transitTrackingCurrent.canHandoff && !stageCanAdvance(transitTrackingCurrent.stageId)" class="mt-2 text-sm text-[var(--dh-text-muted)]">Llegada registrada. Completa los requisitos pendientes para transferir a Destino.</p>
               <p v-if="transitTrackingCurrent.canEdit && !transitTrackingCurrent.hasLegs && !transitTrackingCurrent.canConfirmArrival && !transitTrackingCurrent.arrivalAt" class="mt-2 text-sm text-[var(--dh-text-muted)]">Para confirmar la llegada se necesita la salida real de Origen y una ruta directa verificada, o un itinerario por tramos.</p>
             </template>
