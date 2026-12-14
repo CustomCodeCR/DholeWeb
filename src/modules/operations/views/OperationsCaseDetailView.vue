@@ -4001,7 +4001,13 @@ function queueOriginAutosave() {
 }
 watch([originPlanning, originDetailsDraft, originRouteDraft, originWeightValue, originWeightUnit], queueOriginAutosave, { deep: true, flush: 'post' })
 onBeforeUnmount(() => { ++reviewGeneration; if (originAutosaveTimer) clearTimeout(originAutosaveTimer) })
-watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch(() => route.query.commercialReview, value => {
+  if (value === '1') {
+    selectedTab.value = 'QUO'
+    quoSection.value = 'summary'
+  }
+})
 </script>
 
 <template>

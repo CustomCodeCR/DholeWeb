@@ -1,3 +1,7 @@
+## [7.5.5] - 2026-12-14
+
+- Align the Operations review work header with Sales, keep verified requested fields in the shared read-only preview, and provide a safe link to the authorized QUO comparison for legacy additional-service requests. No automatic reclassification or historical evidence reconstruction. Candidate; CI, end-to-end backend conversion and staging pending.
+
 ## [7.5.4] - 2026-12-14
 
 - Unify QUO, Documentation, Transit and all destination country workspaces with Origin-style DH cards, grouped fields, concise local validation and existing checklist. Keep authorized actions, REST, realtime, and operational rules unchanged. CI and staging pending.

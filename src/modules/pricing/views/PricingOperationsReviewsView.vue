@@ -70,6 +70,7 @@ const showWizard = ref(false)
 const lease = ref<{ reviewId: string; token: string; ownerName: string; expiresAtUtc: string } | null>(null)
 const leaseWarning = ref('')
 const claiming = ref(false)
+const workStatusSaving = ref(false)
 const leaseClock = ref(Date.now())
 const validLease = computed(() => !!lease.value && lease.value.reviewId === selected.value?.id &&
   Date.parse(lease.value.expiresAtUtc) > leaseClock.value && !leaseWarning.value)
@@ -146,13 +147,15 @@ async function renewReviewLease() {
 }
 async function setOperationsWorkStatus(workStatus: 'Working' | 'RequestedFromProvider') {
   const current = lease.value
-  if (!current || !validLease.value || !selected.value) return
+  if (!current || !validLease.value || !selected.value || workStatusSaving.value || selected.value.workStatus === workStatus) return
+  workStatusSaving.value = true
   try {
     const result = await fetchClient<{ workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number }>(
       '/api/pricing/operations-reviews/' + current.reviewId + '/work-status', { method: 'PATCH', body: { token: current.token, workStatus } })
     if (selected.value?.id === current.reviewId && lease.value?.token === current.token)
       selected.value = { ...selected.value, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
   } catch (cause) { toast.backendError(cause, 'No se pudo actualizar el estado de trabajo.') }
+  finally { workStatusSaving.value = false }
 }
 const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | null>(null)
 const currencyLabels = ref<Record<string, string>>({})
@@ -202,6 +205,13 @@ const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, i
       row.quantity == null ? '' : 'Cant. ' + row.quantity, row.supplier].filter(Boolean).join(' · ') : '',
   }
 }))
+// Only the immutable structured evidence can populate requested preview values.
+// Legacy reasons and current quotedContext must never be treated as historical evidence.
+const requestedFields = computed(() => new Map(evidence.value.structured
+  ? comparisonChanges.value.map(row => [row.field, row.requested] as const)
+  : []))
+const requestedIncotermLabel = computed(() => requestedFields.value.has('incoterm')
+  ? requestedFields.value.get('incoterm') || '' : originalReference.value?.incotermLabel || '')
 // Same four-screen renderer as Sales. Original evidence remains immutable.
 const handoffSnapshot = computed(() => {
   const original = originalReference.value?.snapshot
@@ -209,11 +219,28 @@ const handoffSnapshot = computed(() => {
     form: {} as Record<string, unknown>, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
     clientName: '', executiveName: '', originName: '', destinationName: '', poeName: '', podName: '', priority: '',
   }
+  const requested = requestedFields.value
   const warehouseId = original.form.warehouseId
-  return { ...original, form: { ...original.form,
-    ...(operationsWeightDraft.value ? { cargoWeightKg: operationsWeightDraft.value.requestedWeightKg } : {}),
-    ...(typeof warehouseId === 'string' && warehouseId ? { warehouseName: resolveWarehouse(warehouseId) } : {}) } }
+  const route = (field: string, fallback: string) => requested.has(field) ? requested.get(field) || '' : fallback
+  return { ...original,
+    originName: route('pol', original.originName),
+    destinationName: route('poe', original.destinationName),
+    poeName: route('poe', original.poeName),
+    podName: route('pod', original.podName),
+    // A historical address array cannot represent a newly requested address.
+    pickupLocations: requested.has('pickupAddress') ? [] : original.pickupLocations,
+    form: { ...original.form,
+      ...(requested.has('incoterm') ? { incotermCode: requestedIncotermLabel.value } : {}),
+      ...(requested.has('pickupAddress') ? { pickupAddress: requested.get('pickupAddress') } : {}),
+      ...(requested.has('cargoDescription') ? { cargoDescription: requested.get('cargoDescription') } : {}),
+      ...(operationsWeightDraft.value ? { cargoWeightKg: operationsWeightDraft.value.requestedWeightKg } : {}),
+      ...(requested.has('warehouseId') ? { warehouseId: undefined, warehouseName: resolveWarehouse(requested.get('warehouseId') || '') } :
+        typeof warehouseId === 'string' && warehouseId ? { warehouseName: resolveWarehouse(warehouseId) } : {}) } }
 })
+function openCommercialComparison(review: PricingOperationsReview) {
+  // Go to the real comparison; never claim or save a legacy service as a quote discrepancy.
+  void router.push({ path: '/operations/cases/' + review.caseId, query: { commercialReview: '1' } })
+}
 function isQuoteModification(review: PricingOperationsReview | null) {
   return review?.serviceCode === 'QUOTE_DISCREPANCY'
 }
@@ -490,35 +517,51 @@ watch(selected, (current, previous) => {
       </div>
     </DhCard>
     <template v-if="selected">
-      <div v-if="isQuoteModification(selected)" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
-        <div>
-          <p class="text-sm font-black">{{ validLease ? 'Solicitud reservada para ' + lease?.ownerName : claiming ? 'Reservando solicitud…' : 'Atención de la solicitud' }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Límite SLA: {{ date(selected.dueAtUtc) }}</p>
+      <template v-if="isQuoteModification(selected)">
+        <div v-if="validLease" class="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-semibold">
+          Solicitud reservada para {{ lease?.ownerName }}. Nadie más puede trabajar esta solicitud mientras esté activa.
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'Working' ? 'primary' : 'secondary'" label="Trabajando" @click="setOperationsWorkStatus('Working')" />
-          <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'RequestedFromProvider' ? 'primary' : 'secondary'" label="Solicitado a proveedor" @click="setOperationsWorkStatus('RequestedFromProvider')" />
-          <DhButton v-if="canEditReview(selected) && !validLease && !isAwaitingCommercialDecision(selected)" size="sm" :loading="claiming" label="Tomar solicitud" @click="claimReview" />
+        <div v-if="leaseWarning" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm font-semibold">
+          <span>{{ leaseWarning }}</span>
+          <DhButton v-if="canEditReview(selected) && !isAwaitingCommercialDecision(selected)" variant="secondary" size="sm" :loading="claiming" label="Recuperar reserva" @click="claimReview" />
         </div>
-        <p v-if="leaseWarning" role="alert" class="w-full text-sm text-amber-600 dark:text-amber-300">{{ leaseWarning }}</p>
-      </div>
+        <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
+          <div class="min-w-0">
+            <p class="text-sm font-black text-[var(--dh-text)]">Estado visible para Operations</p>
+            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cambie el estado conforme avanza la cotización. Límite SLA: {{ date(selected.dueAtUtc) }}</p>
+          </div>
+          <div role="group" aria-label="Estado de trabajo de la solicitud" class="flex flex-wrap items-center gap-2">
+            <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'Working' ? 'primary' : 'secondary'" :aria-pressed="selected.workStatus === 'Working'" :disabled="workStatusSaving" label="Trabajando" @click="setOperationsWorkStatus('Working')" />
+            <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'RequestedFromProvider' ? 'primary' : 'secondary'" :aria-pressed="selected.workStatus === 'RequestedFromProvider'" :disabled="workStatusSaving" label="Solicitado a proveedor" @click="setOperationsWorkStatus('RequestedFromProvider')" />
+            <DhButton v-if="canEditReview(selected) && !validLease && !leaseWarning && !isAwaitingCommercialDecision(selected)" size="sm" :loading="claiming" label="Tomar solicitud" @click="claimReview" />
+            <span v-if="workStatusSaving" role="status" class="text-xs text-[var(--dh-text-muted)]">Guardando…</span>
+          </div>
+        </section>
+      </template>
+      <DhCard v-if="!isQuoteModification(selected) && selected.acceptedOptionId" title="Servicio adicional vinculado a una QUO" padding="sm">
+        <p class="text-sm text-[var(--dh-text-muted)]">Esta solicitud no contiene una modificación comercial estructurada. Si requiere cambiar la QUO, abra la comparación del IDTRA y solicite o actualice una revisión con las diferencias verificadas. La decisión de servicio adicional no modifica la tarifa.</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <DhButton label="Abrir comparación QUO / trámite" @click="openCommercialComparison(selected)" />
+        </div>
+      </DhCard>
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
         :equipment-label="originalReference?.equipmentLabel || ''"
         :service-labels="originalReference?.serviceLabels || ''"
         :origin-label="handoffSnapshot.originName" :destination-label="handoffSnapshot.poeName" :pod-label="handoffSnapshot.podName"
-        :incoterm-label="originalReference?.incotermLabel || ''"
+        :incoterm-label="requestedIncotermLabel"
         :is-land="originalReference?.isLand || false"
         source-label="Operations"
         :attachments-known="false"
-        :context-notice="originalReference ? 'Referencia de la revisión original con el peso solicitado verificado. El comparativo conserva los valores originales y los cambios; no es una revisión aprobada.' : 'No se pudo recuperar la revisión histórica exacta. Los campos sin evidencia quedan sin indicar.'"
+        :comparison-only="!originalReference"
+        :context-notice="originalReference ? 'Referencia histórica de la QUO con los cambios explícitos que se pueden representar. El comparativo conserva todos los valores originales y solicitados; no es una revisión aprobada.' : 'No se pudo recuperar la revisión histórica exacta.'"
         :request-notes="selected.reason"
         :comparison-rows="handoffComparisonRows"
         request-heading="Qué solicitó modificar Operations"
         :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (originalRevision ?? 'No registrada')"
         request-description="Compare la QUO original con los cambios solicitados. La tarifa original no cambia hasta guardar una revisión."
-        :request-badge="fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
-        :comparison-unavailable="evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
+        :request-badge="!isQuoteModification(selected) ? 'Servicio adicional' : fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
+        :comparison-unavailable="!isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
         subtitle="Antes y después · datos de las pantallas 1–4 · solo lectura"
       >
