@@ -1,3 +1,7 @@
+## [7.0.42] - 2026-12-14
+
+- Reconcile destination checklist progress preservation, actionable pending checks and arrival/documentary release display with the concurrent 7.0.40 actual-confirmation changes. Keep shared DH datetime controls and existing realtime reconciliation; CI and staging pending.
+
 ## [7.0.40] - 2026-12-14
 
 - Normalize actual leg confirmation instants to ISO UTC; align action permissions with the server and show specific workflow blocker and HTTP codes instead of the generic error. Retain user-entered evidence and version guards. CI/staging pending.

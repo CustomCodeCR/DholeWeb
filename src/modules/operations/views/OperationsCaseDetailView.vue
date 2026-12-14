@@ -1877,6 +1877,7 @@ function commonFieldValue(section:DestinationCommonSection,field:DestinationComm
   const value=section.progress.fields[field.code]
   if(!value && field.code==='ARRIVAL_NOTICE' && section.scope.noticeUnambiguous && section.documents.ARRIVAL_NOTICE?.length===1) return section.documents.ARRIVAL_NOTICE[0]!.label
   if(!value) return 'Pendiente'
+  if(field.kind==='instant' && originInstantLocal(value)) return originInstantLocal(value).replace('T',' ')+' UTC'+originInstantOffset(value)
   return section.progress.labels?.[field.code] || commonFieldOptions(section,field).find(x=>x.value===value)?.label || value
 }
 function commonCatalogUnavailable(kind:string) { return ['location','warehouse','customs','carrier','agent','currency'].includes(kind) && (commonOptionsBusy.value || !commonOptions.value || commonOptions.value.unavailable.includes(kind)) }
@@ -1895,17 +1896,22 @@ function commonDayStatus(section:DestinationCommonSection,unit:DestinationCommon
 const commonAlertLabel=(alert:string)=>({PENDING:'Pendiente de condición',RETURNED:'Devuelto a tiempo',RETURNED_LATE:'Devuelto fuera de plazo',EXPIRED:'Vencido',DUE_TODAY:'Vence hoy',DUE_SOON:'Próximo a vencer',OK:'Vigente'} as Record<string,string>)[alert]||alert
 async function saveDestinationCommon(validate=false) {
   const draft=commonDraft.value, actor=auth.userId
-  if(!draft||!commonDraftCurrent.value||commonSaveBusy.value) return
+  if(!draft||!commonDraftCurrent.value||commonSaveBusy.value||commonOptionsBusy.value) return
   commonSaveBusy.value=true;commonSaveError.value=''
   try {
-    await operationsApi.saveDestinationCommon(draft.caseId,draft.stageId,draft.key,{expectedCaseVersion:draft.caseVersion,expectedStageVersion:draft.stageVersion,
-      fields:draft.fields,units:draft.units,validate})
+    const saved=await operationsApi.saveDestinationCommon(draft.caseId,draft.stageId,draft.key,{expectedCaseVersion:draft.caseVersion,expectedStageVersion:draft.stageVersion,
+      fields:draft.fields,units:draft.units,validate,savePartialOnValidationFailure:validate})
     if(caseId.value!==draft.caseId||auth.userId!==actor) return
     cancelDestinationCommon()
     await load(true)
-    if(caseId.value===draft.caseId&&auth.userId===actor) message.value=validate?'Gestiones de Destino validadas.':'Avance de Destino guardado.'
+    if(caseId.value===draft.caseId&&auth.userId===actor) {
+      const pending=(saved.pending||[]).filter(c=>c.code!=='DES-12').map(c=>c.title)
+      message.value=validate && saved.validated===false
+        ? 'Avance guardado. Validación pendiente: '+(pending.join('; ')||'revisa los requisitos del checklist.')
+        : validate?'Gestiones de Destino validadas.':'Avance de Destino guardado.'
+    }
   } catch(e) {
-    if(caseId.value===draft.caseId&&auth.userId===actor) commonSaveError.value=validate?'No se pudo validar. Guarda el avance y revisa las evidencias pendientes del checklist.':e instanceof Error?e.message:'No se pudo guardar el avance.'
+    if(caseId.value===draft.caseId&&auth.userId===actor) commonSaveError.value=e instanceof Error?e.message:validate?'No se pudo validar. Los datos permanecen en edición.':'No se pudo guardar el avance.'
   } finally { commonSaveBusy.value=false }
 }
 async function validateDestinationCommon(section:DestinationCommonSection) {
@@ -4384,6 +4390,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div><p class="text-xs text-[var(--dh-text-muted)]">País de entrada</p><p class="text-sm">{{ destinationCountryName(section.scope.country) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Tiempo en frontera</p><p class="text-sm font-semibold">{{ regionalBorderDuration(section) }}</p></div>
             </div>
+            <div v-if="phase===1 && section.scope.kind!=='LOCAL_EXPORT'" class="mb-3 grid gap-2 sm:grid-cols-2">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Arribo real heredado de Tránsito</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.arrival) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Terminal registrada</p><p class="text-sm font-semibold">{{ section.scope.terminalLabel || 'Pendiente' }}</p></div>
+              <div><DhBadge :variant="section.checks.some(c=>c.code==='DES-02'&&c.complete)?'success':'warning'">{{ section.checks.some(c=>c.code==='DES-02'&&c.complete)?'Arribo confirmado':'Arribo pendiente' }}</DhBadge></div>
+            </div>
             <div v-if="phase===19" class="mb-3 space-y-2">
               <DhBadge :variant="section.checks.some(c=>c.code==='REG-06'&&c.complete)?'success':'warning'">{{ section.checks.some(c=>c.code==='REG-06'&&c.complete)?'Pago confirmado':section.progress.tax?'Evidencia pendiente de validación':'Pendiente de Finanzas' }}</DhBadge>
               <p class="text-sm text-[var(--dh-text-muted)]">La solicitud no acredita el pago. Finanzas confirma la fecha, referencia y comprobante aprobado.</p>
@@ -4394,7 +4405,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </div>
             <div v-if="phase===3 && section.scope.kind!=='LOCAL_EXPORT'" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Liberación documental · Documentación</p><DhBadge :variant="section.documentaryRelease.confirmed?'success':'warning'">{{ section.documentaryRelease.confirmed?'Liberada':'Pendiente' }}</DhBadge></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de liberación documental</p><p class="text-sm font-semibold">{{ dateLabel(section.documentaryRelease.date) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de liberación documental</p><p class="text-sm font-semibold">{{ section.documentaryRelease.confirmed ? dateLabel(section.documentaryRelease.date) : 'Pendiente' }}</p></div>
               <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Evidencia documental existente</p><p v-for="evidence in section.documentaryRelease.evidence" :key="evidence.id" class="break-words text-sm">{{ evidence.label }}</p><p v-if="!section.documentaryRelease.evidence.length" class="text-sm">Pendiente</p></div>
             </div>
             <div v-if="phase===6 && section.scope.expectedPackages != null" class="mb-3 grid gap-2 sm:grid-cols-2"><div><p class="text-xs text-[var(--dh-text-muted)]">Bultos registrados en el expediente</p><p class="text-sm font-semibold">{{ section.scope.expectedPackages }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia de recepción</p><p class="text-sm font-semibold">{{ commonReceiptDifference(section) ?? 'Pendiente' }}</p></div></div>
@@ -4453,7 +4464,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="phase===5" class="mt-3 text-xs text-[var(--dh-text-muted)]">Última actualización: {{ section.progress.savedAt && !section.progress.savedAt.startsWith('0001') ? dateLabel(section.progress.savedAt) : 'Pendiente' }}</p>
           </DhCard>
           <DhCard v-if="section.canEdit" padding="sm" title="Guardar y validar gestiones locales" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+            <div v-if="section.checks.some(c=>!c.complete && c.code!=='DES-12')" class="mb-3 space-y-1 text-sm">
+              <p class="font-semibold">Requisitos pendientes según los datos guardados</p>
+              <ul class="list-disc space-y-1 pl-5 text-[var(--dh-text-muted)]">
+                <li v-for="check in section.checks.filter(c=>!c.complete && c.code!=='DES-12')" :key="check.code">{{ check.title }}</li>
+              </ul>
+            </div>
             <template v-if="commonEditing(section)">
+              <p class="mb-2 text-xs text-[var(--dh-text-muted)]">El checklist se recalcula al guardar. Validar conserva los datos válidos aunque falten otras evidencias.</p>
               <p v-if="!commonDraftCurrent" role="alert" class="text-sm">El expediente cambió. Cancela y vuelve a abrir los datos antes de guardar.</p>
               <p v-if="commonOptionsBusy" class="text-sm">Consultando catálogos existentes…</p>
               <p v-if="commonOptions?.unavailable.length" class="text-sm">Catálogos no disponibles: {{ commonOptions.unavailable.join(', ') }}.</p>
