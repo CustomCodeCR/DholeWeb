@@ -601,7 +601,8 @@ async function openAdditionalCost(row?: ExtraCostRow) {
   extraLoading.value = !row
   if (row) return
   try {
-    const items = await loadOperationalCostCatalog(openingData.value, detail.modalityCode)
+    const currentOpening = sharedOperationalCase(JSON.parse(detail.openingDataJson || '{}') as Record<string, unknown>)
+    const items = await loadOperationalCostCatalog(openingData.value, detail.modalityCode, currentOpening, workspace.value?.commercialData?.quotedCatalogContext)
     if (extraDraft.value?.lineId !== draft.lineId || caseId.value !== draft.caseId) return
     extraCatalog.value = items
     if (!items.length) extraError.value = 'No hay costos y recargos aplicables a la ruta, proveedor y equipo del trámite.'

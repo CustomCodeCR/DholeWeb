@@ -155,7 +155,7 @@ test('QUO registers pickup and other charges through the same contextual catalog
   const api = read('src/modules/operations/services/operationsApi.ts')
   const catalog = read('src/modules/operations/utils/operationalCostCatalog.ts')
   assert.doesNotMatch(view, /Agregar costo de recolecta|operationsApi\.savePickupCost/)
-  assert.match(view, /loadOperationalCostCatalog\(openingData\.value, detail\.modalityCode\)/)
+  assert.match(view, /loadOperationalCostCatalog\(openingData\.value, detail\.modalityCode, currentOpening, workspace\.value\?\.commercialData\?\.quotedCatalogContext\)/)
   assert.match(view, /operationsApi\.saveAdditionalCost/)
   assert.match(view, /sourceCostId: form\.sourceCostId/)
   assert.match(view, /extraForm\.value\.unitCost = ''/)
