@@ -140,3 +140,16 @@ test('Intermediate destination blocker exposes authorized destination navigation
   assert.ok(view.includes("selectCaseTab('DESTINO')"))
   assert.ok(view.includes('La transferencia final se habilita al confirmar la llegada al último destino.'))
 })
+
+
+test('Panama owns the terrestrial leg and reuses the versioned workflow and tracking commands', () => {
+  assert.ok(view.includes("leg.ownerDepartment === 'PANAMA'"))
+  assert.ok(view.includes('data-panama-road-card'))
+  assert.ok(view.includes('data-panama-tracking-card'))
+  assert.ok(view.includes('Validar gestión local y habilitar salida terrestre'))
+  assert.ok(view.includes('Confirmar llegada y transferir a destino'))
+  assert.ok(view.includes("operationsApi.caseTransitTracking(detail.id, 'PANAMA')"))
+  assert.ok(view.includes("transitTrackingCurrent.value?.ownerDepartment === 'PANAMA'"))
+  assert.ok(view.includes('v-for="leg in transitOwnedLegs"'))
+  assert.ok(view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))
+})

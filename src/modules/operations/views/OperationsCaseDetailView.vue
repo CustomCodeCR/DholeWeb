@@ -1742,13 +1742,17 @@ const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTit
 watch([caseId, selectedTab], () => { summaryDetail.value = null })
 const transitTracking = ref<OperationsTransitTracking | null>(null)
 const transitTrackingError = ref('')
+const panamaTracking = ref<OperationsTransitTracking | null>(null)
+const panamaTrackingError = ref('')
 const transitReviewOpen = ref(false)
 const transitReviewReason = ref('')
 const transitReviewVersion = ref<number | null>(null)
 const transitReviewBusy = ref(false)
 const transitReviewError = ref('')
-const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
-  transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
+const transitTrackingCurrent = computed(() => {
+  const tracking = selectedTab.value === 'DESTINO' ? panamaTracking.value : transitTracking.value
+  return tracking?.caseId === record.value?.id && tracking?.caseVersion === record.value?.version ? tracking : null
+})
 const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].reverse().sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
 const transitLatestLocation = computed(() => transitHistory.value.find(row => row.location?.trim())?.location || '')
@@ -1854,7 +1858,7 @@ async function submitTransitForm() {
   if (!id || transitBusy.value || transitFormStale.value || (!payload && !transitArrivalValid.value && !(handoff && transitTrackingCurrent.value?.canHandoff))) return
   transitBusy.value=true; transitFormError.value=''
   try {
-    if (payload) await operationsApi.saveTransitTracking(id,payload)
+    if (payload) await operationsApi.saveTransitTracking(id,payload,transitTrackingCurrent.value?.ownerDepartment === 'PANAMA' ? 'PANAMA' : undefined)
     else if (arrival && transitArrivalValid.value) await operationsApi.confirmTransitArrival(id,{expectedCaseVersion:arrival.expectedCaseVersion,actualAt:transitIso(arrival.actualAt)!,evidence:arrival.evidence.trim()})
     else if (handoff) await operationsApi.transferTransitDestination(id,handoff)
     if (caseId.value!==id || auth.userId!==actor) return
@@ -1866,13 +1870,16 @@ async function submitTransitForm() {
   } finally { if (caseId.value===id && auth.userId===actor) transitBusy.value=false }
 }
 watch([caseId, () => auth.userId], () => {
-  transitTracking.value=null; transitTrackingError.value=''; transitBusy.value=false; closeTransitForm()
+  transitTracking.value=null; panamaTracking.value=null; panamaTrackingError.value=''; transitTrackingError.value=''; transitBusy.value=false; closeTransitForm()
   transitReviewOpen.value=false; transitReviewReason.value=''; transitReviewVersion.value=null; transitReviewBusy.value=false; transitReviewError.value=''
 })
 const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA'))
+const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment !== 'PANAMA'))
+const isPanamaEntry = (section: OperationsDestinationSection) => section.countryCode === 'PA' && section.kind === 'ENTRY_TRANSFER' && !!itineraryCurrent.value?.panamaHandoff
 const previousDestination = (leg: OperationsItineraryLeg) => authorizedDestinations.value.find(section => section.sequence === leg.sequence - 1 && section.kind === 'ENTRY_TRANSFER' && !section.destinationCompleted)
 const intermediateDestinationLabel = (leg: OperationsItineraryLeg) => itineraryCurrent.value?.transit.find(previous => previous.sequence === leg.sequence - 1)?.toLabel || 'destino intermedio'
 const destinationCommon = ref<DestinationCommonWorkspace|null>(null)
@@ -2130,7 +2137,7 @@ const workflowActionTitle = computed(() => {
   const action = workflowAction.value
   if (action?.kind === 'DEPARTURE') return 'Confirmar salida real'
   if (action?.kind === 'ARRIVAL') return transitArrivalLabel(itineraryCurrent.value?.transit.find(leg => leg.id === action.legId)?.transportCode)
-  return action?.kind === 'DESTINATION' ? 'Completar operación de destino' : 'Completar documentación'
+  return action?.kind === 'DESTINATION' ? (authorizedDestinations.value.some(section => section.legId === action.legId && isPanamaEntry(section)) ? 'Validar gestión local de Panamá' : 'Completar operación de destino') : 'Completar documentación'
 })
 function openActual(leg: OperationsItineraryLeg) {
   const current = itineraryCurrent.value
@@ -2175,7 +2182,11 @@ async function submitWorkflowAction() {
     if (caseId.value !== id || auth.userId !== actor) return
     workflowAction.value = null
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Etapa actualizada y auditada.'
+    if (caseId.value === id && auth.userId === actor) {
+      message.value = 'Etapa actualizada y auditada.'
+      if (action.kind === 'ARRIVAL' && selectedTab.value === 'TRANSITO' && itineraryCurrent.value?.panamaHandoff && hasAuthorizedDestination.value)
+        selectCaseTab('DESTINO')
+    }
   } catch (cause) {
     if (caseId.value === id && auth.userId === actor) workflowError.value = workflowFailure(cause)
   } finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
@@ -3349,7 +3360,8 @@ async function load(quiet = Boolean(record.value)) {
     optional.push(operationsApi.collaboration(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id && (!retain || JSON.stringify(collaboration.value) !== JSON.stringify(x))) collaboration.value = x })
       .catch(() => { if (current === sequence) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }))
-    if (!retain) { itinerary.value = null; destinationNavigation.value = null; transitTracking.value = null }
+    if (!retain) { itinerary.value = null; destinationNavigation.value = null; transitTracking.value = null; panamaTracking.value = null }
+    panamaTrackingError.value = ''
     transitTrackingError.value = ''
     if ((directOriginTracking.value && auth.hasScope('operations.origin.read')) ||
       (!directOriginTracking.value && (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage')))) optional.push(
@@ -3366,9 +3378,20 @@ async function load(quiet = Boolean(record.value)) {
     legStale.value = false
     if (auth.hasScope('operations.transit.read') || auth.hasScope('operations.transit.manage') || auth.hasScope('operations.destination.read') || auth.hasScope('operations.document.manage') || auth.hasScope('operations.itinerary.configure')) optional.push(
       operationsApi.caseItinerary(detail.id)
-        .then(x => { if (current === sequence && x.caseId === detail.id && x.caseVersion === detail.version) itinerary.value = x })
+        .then(async x => {
+          if (current !== sequence || x.caseId !== detail.id || x.caseVersion !== detail.version) return
+          itinerary.value = x
+          if (x.transit.some(leg => leg.ownerDepartment === 'PANAMA') && auth.hasScope('operations.panama.manage')) {
+            try {
+              const tracking = await operationsApi.caseTransitTracking(detail.id, 'PANAMA')
+              if (current === sequence && tracking.caseId === detail.id && tracking.caseVersion === detail.version) panamaTracking.value = tracking
+            } catch {
+              if (current === sequence) { panamaTracking.value = null; panamaTrackingError.value = 'No se pudo consultar el seguimiento terrestre de Panamá.' }
+            }
+          } else panamaTracking.value = null
+        })
         .catch(() => { if (current === sequence) { itinerary.value = null; itineraryError.value = 'No se pudo consultar el itinerario.' } }))
-    else itinerary.value = null
+    else { itinerary.value = null; panamaTracking.value = null }
     if (!retain) completeness.value = null
     completenessError.value = false
     optional.push(operationsApi.openingCompleteness(detail.id)
@@ -4527,6 +4550,72 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
+        <DhCard v-for="leg in panamaRoadLegs" :key="'panama-road:' + leg.id" data-panama-road-card title="Panamá · Continuación terrestre" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="La gestión local y el seguimiento del tramo permanecen con Panamá hasta la llegada al destino final.">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
+              <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'neutral'">{{ leg.actualArrivalAtUtc ? 'Llegada confirmada' : leg.actualDepartureAtUtc ? 'En tránsito terrestre' : 'Pendiente de salida' }}</DhBadge>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2 text-sm">
+              <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
+              <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
+              <p>Salida real: {{ leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : 'Por confirmar' }}</p>
+              <p>Llegada real: {{ leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : 'Por confirmar' }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar llegada y transferir a destino' : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || !!commonDraft || !!destinationDraft || transitFormOpen" @click="openActual(leg)" />
+              <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" variant="secondary" @click="editLeg(leg)" />
+            </div>
+            <p v-if="leg.actualConfirmationBlockCode === 'OPERATIONS_PREVIOUS_DESTINATION_REQUIRED'" class="text-sm text-[var(--dh-text-muted)]">Valida la gestión local de Panamá para habilitar la salida terrestre. El equipo conserva el expediente hasta la llegada final.</p>
+            <p v-else-if="leg.actualConfirmationBlockCode" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
+            <div v-if="legDraft?.legId === leg.id" class="space-y-2">
+              <DhInput :model-value="originInstantLocal(legDraft.etd)" type="datetime-local" label="ETD" :disabled="legSaving" @update:model-value="legDraft.etd = originInstantWithLocal(legDraft.etd, $event)" />
+              <DhSelect :model-value="originInstantOffset(legDraft.etd)" :options="originInstantOffsetOptions(legDraft.etd)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.etd)" @update:model-value="legDraft.etd = originInstantWithOffset(legDraft.etd, String($event ?? ''))" />
+              <DhInput :model-value="originInstantLocal(legDraft.eta)" type="datetime-local" label="ETA" :disabled="legSaving" @update:model-value="legDraft.eta = originInstantWithLocal(legDraft.eta, $event)" />
+              <DhSelect :model-value="originInstantOffset(legDraft.eta)" :options="originInstantOffsetOptions(legDraft.eta)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.eta)" @update:model-value="legDraft.eta = originInstantWithOffset(legDraft.eta, String($event ?? ''))" />
+              <p v-if="legStale" role="alert" class="text-sm">El expediente cambió. Recarga antes de guardar.</p>
+              <div class="flex flex-wrap gap-2">
+                <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load()" />
+                <DhButton label="Guardar estimaciones" :disabled="!legPatch || legSaving" :loading="legSaving" @click="saveLegEstimates" />
+              </div>
+            </div>
+            <p v-if="itineraryError || workflowError" role="alert" class="text-sm">{{ itineraryError || workflowError }}</p>
+          </div>
+        </DhCard>
+        <DhCard v-if="panamaRoadLegs.length && (transitTrackingCurrent || panamaTrackingError)" data-panama-tracking-card title="Panamá · Seguimiento e incidencias terrestres" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+          <div v-if="transitTrackingCurrent" class="space-y-3">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? 'Llegada confirmada' : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatestLocation || 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
+            </div>
+            <DhButton v-if="transitTrackingCurrent.canEdit && !transitFormOpen" label="Registrar seguimiento o incidencia" :disabled="transitBusy || !!commonDraft || !!destinationDraft" @click="openTransitForm" />
+            <div v-if="transitForm" class="space-y-3 border-t border-[var(--dh-border)] pt-3">
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
+                <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" :disabled="transitBusy || transitFormStale" />
+                <DhInput v-model="transitForm.location" label="Última ubicación / punto de control" :maxlength="250" :disabled="transitBusy || transitFormStale" />
+                <DhInput v-model="transitForm.occurred" type="datetime-local" label="Fecha y hora del seguimiento (local)" :disabled="transitBusy || transitFormStale" />
+                <DhInput v-model="transitForm.next" type="datetime-local" label="Próxima actualización (local)" :disabled="transitBusy || transitFormStale" />
+                <DhInput v-model="transitForm.reference" label="Referencia, frontera o documento" :maxlength="250" :disabled="transitBusy || transitFormStale" />
+              </div>
+              <DhTextarea v-model="transitForm.detail" label="Observaciones, resultado y evidencia" :rows="3" :disabled="transitBusy || transitFormStale" />
+              <p v-if="transitFormStale" role="alert" class="text-sm">El expediente cambió. Descarta el borrador y vuelve a modificar los datos vigentes.</p>
+              <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
+              <div class="flex flex-wrap justify-end gap-2">
+                <DhButton variant="secondary" label="Descartar pendientes" :disabled="transitBusy" @click="closeTransitForm" />
+                <DhButton label="Finalizar edición" :loading="transitBusy" :disabled="transitFormStale || !transitPayload" @click="submitTransitForm" />
+              </div>
+            </div>
+            <div v-for="observation in transitHistory" :key="observation.requestId" class="rounded-xl bg-[var(--dh-input)] p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-semibold">{{ transitEventLabel(observation.kind) }} · {{ observation.location }}</p><DhBadge variant="neutral">{{ transitStateLabel(observation.status) }}</DhBadge></div>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ dateLabel(observation.occurredAt) }}</p>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ observation.detail }}</p>
+              <p v-if="observation.reference" class="text-xs text-[var(--dh-text-muted)]">Referencia: {{ observation.reference }}</p>
+            </div>
+          </div>
+          <p v-if="panamaTrackingError" role="alert" class="text-sm">{{ panamaTrackingError }}</p>
+        </DhCard>
         <p v-if="destinationCommonLoading" class="2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
@@ -4538,7 +4627,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Terminal registrada</p><p class="break-words text-sm font-semibold">{{ section.scope.terminalLabel || 'Por confirmar' }}</p></div><div v-else><p class="text-xs text-[var(--dh-text-muted)]">Transporte de exportación</p><p class="text-sm font-semibold">{{ section.scope.transport === 'AIR' ? 'Aéreo' : section.scope.transport === 'ROAD' ? 'Terrestre' : 'Marítimo' }}</p></div>
             </div>
             <p v-if="section.scope.regionalCrPartial" class="mt-3 text-sm text-[var(--dh-text-muted)]">Únicamente servicios contratados de recolección y aduanas terrestres de exportación hacia Regional. Importación, entregas, almacenaje e impuestos no pertenecen a esta etapa.</p>
-            <p v-if="section.scope.country === 'PA' && section.scope.kind === 'ENTRY_TRANSFER'" class="mt-3 text-sm text-[var(--dh-text-muted)]">Panamá es un punto de conexión. Las gestiones de este tramo no acreditan la entrega en el destino final.</p>
+            <p v-if="section.scope.country === 'PA' && section.scope.kind === 'ENTRY_TRANSFER'" class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ itineraryCurrent?.panamaHandoff ? 'Panamá es el responsable operativo desde el arribo hasta la llegada terrestre al destino final.' : 'Panamá es un punto de conexión. Las gestiones de este tramo no acreditan la entrega en el destino final.' }}</p>
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <DhBadge :variant="section.checks.every(c=>c.complete) ? 'success' : 'neutral'">{{ section.checks.filter(c=>c.complete).length }} de {{ section.checks.length }} verificaciones</DhBadge>
               <DhButton v-if="section.canEdit && !commonEditing(section)" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
@@ -4694,7 +4783,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
             </template>
             <template v-else>
-              <DhButton label="Completar operación de destino" :disabled="workflowBusy || !!destinationDraft || !!commonDraft || !destinationCanAdvance(section)" @click="openDestination(section)" />
+              <DhButton :label="isPanamaEntry(section) ? 'Validar gestión local y habilitar salida terrestre' : 'Completar operación de destino'" :disabled="workflowBusy || !!destinationDraft || !!commonDraft || !destinationCanAdvance(section)" @click="openDestination(section)" />
               <p class="mt-2 text-xs text-[var(--dh-text-muted)]">La transferencia requiere el checklist completo y la evidencia vigente. Guardar avance no completa la etapa.</p>
             </template>
           </DhCard>
@@ -5356,7 +5445,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && (!directOriginTracking || itineraryCurrent?.transit.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
-            <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
+            <div v-if="itineraryCurrent?.panamaHandoff" class="space-y-2 pb-3">
+              <DhBadge variant="success">Arribo a Panamá confirmado · Tránsito completado</DhBadge>
+              <p class="text-sm">El seguimiento terrestre continúa bajo el equipo de Panamá. No se requiere una segunda transferencia de Tránsito.</p>
+              <DhButton v-if="hasAuthorizedDestination" label="Ir a gestión de Panamá" variant="secondary" @click="selectCaseTab('DESTINO')" />
+            </div>
+            <div v-for="leg in transitOwnedLegs" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
                 <DhBadge variant="neutral">{{ statusLabel(leg.status) }} · {{ leg.transportCode }}</DhBadge>
@@ -5433,7 +5527,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p>
                 <p class="font-semibold">{{ statusLabel(currentStage?.status) }}</p>
               </div>
-              <div v-for="leg in itineraryCurrent?.transit || []" :key="leg.id">
+              <div v-for="leg in transitOwnedLegs" :key="leg.id">
                 <p class="text-xs text-[var(--dh-text-muted)]">Tramo {{ leg.sequence }}</p>
                 <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'primary'">{{ leg.actualArrivalAtUtc ? (leg.transportCode === 'AIR' ? 'Aterrizaje confirmado' : leg.transportCode === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : leg.actualDepartureAtUtc ? 'En tránsito' : 'Pendiente de salida real' }}</DhBadge>
               </div>
@@ -5504,7 +5598,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <div v-for="recipient in item.recipients" :key="recipient.id" class="flex flex-wrap items-center gap-2 py-1"><span class="break-all text-xs">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">{{ recipient.date ? dateLabel(recipient.date) : 'Envío no confirmado' }}</span></div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && (transitArrivalForm || transitHandoffForm || transitTrackingCurrent)" data-transit-arrival-card :title="transitTrackingCurrent?.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent?.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[94] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente a Destino cuando corresponda." padding="sm">
+          <DhCard v-if="selectedTab === 'TRANSITO' && (transitArrivalForm || transitHandoffForm || transitTrackingCurrent) && !itineraryCurrent?.panamaHandoff" data-transit-arrival-card :title="transitTrackingCurrent?.transport === 'AIR' ? 'Confirmación de aterrizaje' : transitTrackingCurrent?.transport === 'MARITIME' ? 'Confirmación de arribo' : 'Confirmación de llegada'" class="min-w-0 order-[94] 2xl:col-span-2 [&>header]:mb-3" subtitle="Registra la llegada real y transfiere el expediente a Destino cuando corresponda." padding="sm">
             <template v-if="transitTrackingCurrent">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Llegada real</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.arrivalAt) }}</p></div>
