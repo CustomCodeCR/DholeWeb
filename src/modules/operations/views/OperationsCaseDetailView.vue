@@ -1877,7 +1877,7 @@ const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
-const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA'))
+const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment !== 'PANAMA'))
 const isPanamaEntry = (section: OperationsDestinationSection) => section.countryCode === 'PA' && section.kind === 'ENTRY_TRANSFER' && !!itineraryCurrent.value?.panamaHandoff
 const previousDestination = (leg: OperationsItineraryLeg) => authorizedDestinations.value.find(section => section.sequence === leg.sequence - 1 && section.kind === 'ENTRY_TRANSFER' && !section.destinationCompleted)
@@ -4550,72 +4550,6 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
-        <DhCard v-for="leg in panamaRoadLegs" :key="'panama-road:' + leg.id" data-panama-road-card title="Panamá · Continuación terrestre" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="La gestión local y el seguimiento del tramo permanecen con Panamá hasta la llegada al destino final.">
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
-              <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'neutral'">{{ leg.actualArrivalAtUtc ? 'Llegada confirmada' : leg.actualDepartureAtUtc ? 'En tránsito terrestre' : 'Pendiente de salida' }}</DhBadge>
-            </div>
-            <div class="grid gap-2 sm:grid-cols-2 text-sm">
-              <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
-              <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
-              <p>Salida real: {{ leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : 'Por confirmar' }}</p>
-              <p>Llegada real: {{ leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : 'Por confirmar' }}</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar llegada y transferir a destino' : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || !!commonDraft || !!destinationDraft || transitFormOpen" @click="openActual(leg)" />
-              <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" variant="secondary" @click="editLeg(leg)" />
-            </div>
-            <p v-if="leg.actualConfirmationBlockCode === 'OPERATIONS_PREVIOUS_DESTINATION_REQUIRED'" class="text-sm text-[var(--dh-text-muted)]">Valida la gestión local de Panamá para habilitar la salida terrestre. El equipo conserva el expediente hasta la llegada final.</p>
-            <p v-else-if="leg.actualConfirmationBlockCode" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
-            <div v-if="legDraft?.legId === leg.id" class="space-y-2">
-              <DhInput :model-value="originInstantLocal(legDraft.etd)" type="datetime-local" label="ETD" :disabled="legSaving" @update:model-value="legDraft.etd = originInstantWithLocal(legDraft.etd, $event)" />
-              <DhSelect :model-value="originInstantOffset(legDraft.etd)" :options="originInstantOffsetOptions(legDraft.etd)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.etd)" @update:model-value="legDraft.etd = originInstantWithOffset(legDraft.etd, String($event ?? ''))" />
-              <DhInput :model-value="originInstantLocal(legDraft.eta)" type="datetime-local" label="ETA" :disabled="legSaving" @update:model-value="legDraft.eta = originInstantWithLocal(legDraft.eta, $event)" />
-              <DhSelect :model-value="originInstantOffset(legDraft.eta)" :options="originInstantOffsetOptions(legDraft.eta)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.eta)" @update:model-value="legDraft.eta = originInstantWithOffset(legDraft.eta, String($event ?? ''))" />
-              <p v-if="legStale" role="alert" class="text-sm">El expediente cambió. Recarga antes de guardar.</p>
-              <div class="flex flex-wrap gap-2">
-                <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load()" />
-                <DhButton label="Guardar estimaciones" :disabled="!legPatch || legSaving" :loading="legSaving" @click="saveLegEstimates" />
-              </div>
-            </div>
-            <p v-if="itineraryError || workflowError" role="alert" class="text-sm">{{ itineraryError || workflowError }}</p>
-          </div>
-        </DhCard>
-        <DhCard v-if="panamaRoadLegs.length && (transitTrackingCurrent || panamaTrackingError)" data-panama-tracking-card title="Panamá · Seguimiento e incidencias terrestres" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
-          <div v-if="transitTrackingCurrent" class="space-y-3">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? 'Llegada confirmada' : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatestLocation || 'Por confirmar' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
-            </div>
-            <DhButton v-if="transitTrackingCurrent.canEdit && !transitFormOpen" label="Registrar seguimiento o incidencia" :disabled="transitBusy || !!commonDraft || !!destinationDraft" @click="openTransitForm" />
-            <div v-if="transitForm" class="space-y-3 border-t border-[var(--dh-border)] pt-3">
-              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
-                <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" :disabled="transitBusy || transitFormStale" />
-                <DhInput v-model="transitForm.location" label="Última ubicación / punto de control" :maxlength="250" :disabled="transitBusy || transitFormStale" />
-                <DhInput v-model="transitForm.occurred" type="datetime-local" label="Fecha y hora del seguimiento (local)" :disabled="transitBusy || transitFormStale" />
-                <DhInput v-model="transitForm.next" type="datetime-local" label="Próxima actualización (local)" :disabled="transitBusy || transitFormStale" />
-                <DhInput v-model="transitForm.reference" label="Referencia, frontera o documento" :maxlength="250" :disabled="transitBusy || transitFormStale" />
-              </div>
-              <DhTextarea v-model="transitForm.detail" label="Observaciones, resultado y evidencia" :rows="3" :disabled="transitBusy || transitFormStale" />
-              <p v-if="transitFormStale" role="alert" class="text-sm">El expediente cambió. Descarta el borrador y vuelve a modificar los datos vigentes.</p>
-              <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
-              <div class="flex flex-wrap justify-end gap-2">
-                <DhButton variant="secondary" label="Descartar pendientes" :disabled="transitBusy" @click="closeTransitForm" />
-                <DhButton label="Finalizar edición" :loading="transitBusy" :disabled="transitFormStale || !transitPayload" @click="submitTransitForm" />
-              </div>
-            </div>
-            <div v-for="observation in transitHistory" :key="observation.requestId" class="rounded-xl bg-[var(--dh-input)] p-3">
-              <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-semibold">{{ transitEventLabel(observation.kind) }} · {{ observation.location }}</p><DhBadge variant="neutral">{{ transitStateLabel(observation.status) }}</DhBadge></div>
-              <p class="text-xs text-[var(--dh-text-muted)]">{{ dateLabel(observation.occurredAt) }}</p>
-              <p class="whitespace-pre-wrap break-words text-sm">{{ observation.detail }}</p>
-              <p v-if="observation.reference" class="text-xs text-[var(--dh-text-muted)]">Referencia: {{ observation.reference }}</p>
-            </div>
-          </div>
-          <p v-if="panamaTrackingError" role="alert" class="text-sm">{{ panamaTrackingError }}</p>
-        </DhCard>
         <p v-if="destinationCommonLoading" class="2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
@@ -4793,6 +4727,72 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
         <div v-if="hasAuthorizedDestination" class="contents">
+          <DhCard v-for="leg in panamaRoadLegs" :key="'panama-road:' + leg.id" data-panama-road-card title="Panamá · Continuación terrestre" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="La gestión local y el seguimiento del tramo permanecen con Panamá hasta la llegada al destino final.">
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
+                <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'neutral'">{{ leg.actualArrivalAtUtc ? 'Llegada confirmada' : leg.actualDepartureAtUtc ? 'En tránsito terrestre' : 'Pendiente de salida' }}</DhBadge>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-2 text-sm">
+                <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
+                <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
+                <p>Salida real: {{ leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : 'Por confirmar' }}</p>
+                <p>Llegada real: {{ leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : 'Por confirmar' }}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? 'Confirmar llegada y transferir a destino' : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || !!commonDraft || !!destinationDraft || transitFormOpen" @click="openActual(leg)" />
+                <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" variant="secondary" @click="editLeg(leg)" />
+              </div>
+              <p v-if="leg.actualConfirmationBlockCode === 'OPERATIONS_PREVIOUS_DESTINATION_REQUIRED'" class="text-sm text-[var(--dh-text-muted)]">Valida la gestión local de Panamá para habilitar la salida terrestre. El equipo conserva el expediente hasta la llegada final.</p>
+              <p v-else-if="leg.actualConfirmationBlockCode" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
+              <div v-if="leg.canEditEstimates && legDraft?.legId === leg.id" class="space-y-2">
+                <DhInput :model-value="originInstantLocal(legDraft.etd)" type="datetime-local" label="ETD" :disabled="legSaving" @update:model-value="legDraft.etd = originInstantWithLocal(legDraft.etd, $event)" />
+                <DhSelect :model-value="originInstantOffset(legDraft.etd)" :options="originInstantOffsetOptions(legDraft.etd)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.etd)" @update:model-value="legDraft.etd = originInstantWithOffset(legDraft.etd, String($event ?? ''))" />
+                <DhInput :model-value="originInstantLocal(legDraft.eta)" type="datetime-local" label="ETA" :disabled="legSaving" @update:model-value="legDraft.eta = originInstantWithLocal(legDraft.eta, $event)" />
+                <DhSelect :model-value="originInstantOffset(legDraft.eta)" :options="originInstantOffsetOptions(legDraft.eta)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.eta)" @update:model-value="legDraft.eta = originInstantWithOffset(legDraft.eta, String($event ?? ''))" />
+                <p v-if="legStale" role="alert" class="text-sm">El expediente cambió. Recarga antes de guardar.</p>
+                <div class="flex flex-wrap gap-2">
+                  <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load()" />
+                  <DhButton label="Guardar estimaciones" :disabled="!legPatch || legSaving" :loading="legSaving" @click="saveLegEstimates" />
+                </div>
+              </div>
+              <p v-if="itineraryError || workflowError" role="alert" class="text-sm">{{ itineraryError || workflowError }}</p>
+            </div>
+          </DhCard>
+          <DhCard v-if="panamaRoadLegs.length && (transitTrackingCurrent || panamaTrackingError)" data-panama-tracking-card title="Panamá · Seguimiento e incidencias terrestres" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+            <div v-if="transitTrackingCurrent" class="space-y-3">
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? 'Llegada confirmada' : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatestLocation || 'Por confirmar' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
+              </div>
+              <DhButton v-if="transitTrackingCurrent.canEdit && !transitFormOpen" label="Registrar seguimiento o incidencia" :disabled="transitBusy || !!commonDraft || !!destinationDraft" @click="openTransitForm" />
+              <div v-if="transitTrackingCurrent.canEdit && transitForm" class="space-y-3 border-t border-[var(--dh-border)] pt-3">
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
+                  <DhSelect v-model="transitForm.kind" label="Tipo de seguimiento" :options="transitEventOptions" :disabled="transitBusy || transitFormStale" />
+                  <DhInput v-model="transitForm.location" label="Última ubicación / punto de control" :maxlength="250" :disabled="transitBusy || transitFormStale" />
+                  <DhInput v-model="transitForm.occurred" type="datetime-local" label="Fecha y hora del seguimiento (local)" :disabled="transitBusy || transitFormStale" />
+                  <DhInput v-model="transitForm.next" type="datetime-local" label="Próxima actualización (local)" :disabled="transitBusy || transitFormStale" />
+                  <DhInput v-model="transitForm.reference" label="Referencia, frontera o documento" :maxlength="250" :disabled="transitBusy || transitFormStale" />
+                </div>
+                <DhTextarea v-model="transitForm.detail" label="Observaciones, resultado y evidencia" :rows="3" :disabled="transitBusy || transitFormStale" />
+                <p v-if="transitFormStale" role="alert" class="text-sm">El expediente cambió. Descarta el borrador y vuelve a modificar los datos vigentes.</p>
+                <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <DhButton variant="secondary" label="Descartar pendientes" :disabled="transitBusy" @click="closeTransitForm" />
+                  <DhButton label="Finalizar edición" :loading="transitBusy" :disabled="transitFormStale || !transitPayload" @click="submitTransitForm" />
+                </div>
+              </div>
+              <div v-for="observation in transitHistory" :key="observation.requestId" class="rounded-xl bg-[var(--dh-input)] p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-semibold">{{ transitEventLabel(observation.kind) }} · {{ observation.location }}</p><DhBadge variant="neutral">{{ transitStateLabel(observation.status) }}</DhBadge></div>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ dateLabel(observation.occurredAt) }}</p>
+                <p class="whitespace-pre-wrap break-words text-sm">{{ observation.detail }}</p>
+                <p v-if="observation.reference" class="text-xs text-[var(--dh-text-muted)]">Referencia: {{ observation.reference }}</p>
+              </div>
+            </div>
+            <p v-if="panamaTrackingError" role="alert" class="text-sm">{{ panamaTrackingError }}</p>
+          </DhCard>
           <DhCard title="Hitos y seguimiento" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
             <div v-for="milestone in destinationMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ milestone.title }}</p>
