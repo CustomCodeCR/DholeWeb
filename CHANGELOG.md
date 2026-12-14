@@ -1,3 +1,7 @@
+## [7.5.1] - 2026-12-14
+
+- Use the authoritative primary operational stage in list, drawer and detail; retain parallel Documentation and preserve 7.5.0 multiple additional costs. CI and staging pending.
+
 ## [7.5.0] - 2026-12-14
 
 - Select several contextual operational charges with DhMultiSelect, enter each actual cost and justification, and save using sequential optimistic concurrency with coalesced realtime refresh. Preserve the accepted QUO and per-line edit. CI and staging pending.

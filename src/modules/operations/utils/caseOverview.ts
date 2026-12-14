@@ -31,6 +31,9 @@ const apertureLabels: Record<string, string> = {
 }
 export function operationsLabel(value: string | null | undefined): string {
   if (!value) return 'Pendiente'
+  if (/^DESTINO_[A-Z]{2}$/.test(value)) {
+    return new Intl.DisplayNames(['es'], { type: 'region' }).of(value.slice(8)) || value.slice(8)
+  }
   return originLabels[value] ?? stageLabels[value] ??
     apertureLabels[value] ?? value.replaceAll('_', ' ')
 }
@@ -49,6 +52,38 @@ export function departmentStatusLabel(
   if (departmentCode === 'APERTURAS' && caseStatus && apertureLabels[caseStatus])
     return apertureLabels[caseStatus]
   return operationsLabel(departmentStatus || caseStatus)
+}
+
+/** Use the server's selected persisted stage, including an explicit null.
+ * The legacy fallback is only for rolling deployment against an older API. */
+export function workspaceResponsibility<T extends {id:string;departmentCode:string;status:string;startedAtUtc?:string|null}>(
+  workspace?: {currentStageId?:string|null;stages:readonly T[]} | null,
+): T | undefined {
+  if (!workspace) return undefined
+  const stages = workspace.stages
+  if (workspace.currentStageId !== undefined) return stages.find(s => s.id === workspace.currentStageId)
+  const active = stages.filter(s => isActiveChecklistStage(s.status))
+  const destination = (s:T) => s.departmentCode.startsWith('DESTINO_') || ['PANAMA','COSTA_RICA'].includes(s.departmentCode)
+  const cargo = (s:T) => destination(s) || ['COORDINACION_ORIGEN','TRANSITO'].includes(s.departmentCode)
+  const primary = active.filter(cargo)
+  const rank = (s:T) => destination(s) ? 3 : s.departmentCode === 'TRANSITO' ? 2 : s.departmentCode === 'COORDINACION_ORIGEN' ? 1 : 0
+  const best = (candidates:T[]) => [...candidates].sort((a,b) => rank(b)-rank(a) ||
+    Number(b.status === 'IN_PROGRESS')-Number(a.status === 'IN_PROGRESS') ||
+    (Date.parse(b.startedAtUtc || '') || 0)-(Date.parse(a.startedAtUtc || '') || 0) ||
+    a.departmentCode.localeCompare(b.departmentCode) || a.id.localeCompare(b.id))[0]
+  if (primary.length) return best(primary)
+  const closed = (s:T) => ['COMPLETED','SKIPPED'].includes(s.status)
+  const originClosed = stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN' && s.status === 'COMPLETED')
+  const transit = stages.filter(s => s.departmentCode === 'TRANSITO')
+  const arrived = transit.some(s => s.status === 'COMPLETED') || (originClosed && transit.every(closed))
+  const queued = stages.filter(s => s.status === 'PENDING' && (
+    s.departmentCode === 'COORDINACION_ORIGEN' && stages.filter(a => a.departmentCode === 'APERTURAS').every(closed) ||
+    s.departmentCode === 'TRANSITO' && originClosed ||
+    destination(s) && (arrived || stages.some(a => destination(a) && a.status === 'COMPLETED'))))
+  return best(queued) || best(stages.filter(s => s.departmentCode === 'APERTURAS' && !closed(s) && s.status !== 'WAITING_ARRIVAL')) ||
+    best(active.filter(s => !cargo(s) && s.departmentCode !== 'APERTURAS')) ||
+    best(stages.filter(s => !cargo(s) && s.status === 'PENDING')) ||
+    best(stages.filter(s => cargo(s) && s.status === 'COMPLETED'))
 }
 
 /** A missing measurement must never be presented as a measured zero. */
@@ -99,7 +134,7 @@ export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmen
     { key:'close', label:'Cierre', codes:['FINANZAS','CIERRE'] },
   ]
   return groups.map(group => {
-    const matches = stages.filter(stage => group.codes.includes(stage.departmentCode))
+    const matches = stages.filter(stage => group.codes.includes(stage.departmentCode) || (group.key === 'destination' && stage.departmentCode.startsWith('DESTINO_')))
     const active = matches.some(stage => stage.id === currentId && !['COMPLETED','SKIPPED'].includes(stage.status))
     // Manual direct-to-origin creation persists a closed SKIPPED aperture; the API treats it as validated.
     // Only this recorded opening milestone is presented as completed; genuine skipped stages stay skipped.
@@ -116,7 +151,7 @@ export function summaryLifecycleSteps(stages: ReadonlyArray<{id:string;departmen
 /** Summary presentation only. The API owns applicability and totals. */
 export function summaryDepartmentLabel(code: string): string {
   const labels: Record<string,string> = { APERTURAS:'Aperturas', COORDINACION_ORIGEN:'Coordinación de Origen', DOCUMENTACION:'Documentación', TRANSITO:'Tránsito', COSTA_RICA:'Operaciones Costa Rica', PANAMA:'Operaciones Panamá', REGIONAL:'Operaciones Regionales', FINANZAS:'Finanzas', OTROS:'Otras actividades' }
-  return labels[code] || (code.startsWith('DESTINO_') ? 'Operaciones Regionales · ' + code.slice(8) : operationsLabel(code))
+  return labels[code] || (code.startsWith('DESTINO_') ? 'Operaciones Regionales · ' + operationsLabel(code) : operationsLabel(code))
 }
 export function summaryDepartmentState(state: string): string {
   return ({NOT_APPLICABLE:'No aplica', ACTIVE:'Etapa registrada', HISTORICAL:'Histórico', PLANNED:'Prevista', UNRESOLVED:'Por confirmar', UNCONFIGURED:'Sin checklist configurado'} as Record<string,string>)[state] || 'Sin consultar'
