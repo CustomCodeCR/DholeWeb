@@ -1,3 +1,7 @@
+## [7.0.38] - 2026-12-14
+
+- Synchronize ecosystem version with the verified POD catalog metadata repair. Preserve the CRM road document address release; no UI changes.
+
 ## [7.0.37] - 2026-12-14
 
 - Synchronize Web release metadata with CRM road document address correction; existing document UI and templates unchanged. CI and staging pending.
