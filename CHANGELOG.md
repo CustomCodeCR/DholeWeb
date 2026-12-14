@@ -1,3 +1,7 @@
+## [7.4.3] - 2026-12-14
+
+- Resolve additional-charge catalog identities by saved IDs and unique codes before ambiguous route names; support both maritime equipment catalogs.
+
 ## [7.4.2] - 2026-12-14
 
 - Synchronize ecosystem metadata with Operations 1.7.2, which enables itinerary recovery in the background worker. No frontend behavior changes. CI and staging pending.
