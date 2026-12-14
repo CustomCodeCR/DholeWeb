@@ -1,3 +1,6 @@
+## [7.0.44] - 2026-12-14
+- Expose authorized intermediate destination navigation, distinguish intermediate and final handoff and format recorded timestamps.
+
 ## [7.0.43] - 2026-12-14
 
 - Simplify Operations QUO with compact route and cargo summary, actionable commercial comparison by default, separate costs and detail tabs, optional empty-field suppression and modality-aware cargo detail. Preserve accepted snapshot, validation actions, permissions and realtime; retain 7.0.42 destination checklist fixes. CI and staging pending.
