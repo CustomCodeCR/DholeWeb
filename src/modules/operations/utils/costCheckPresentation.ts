@@ -10,6 +10,7 @@ const bases: Record<string, string> = {
   perchargeablecbm: 'Por CBM cobrable', percbm: 'Por CBM', percft: 'Por CFT',
   perkg: 'Por kg', perchargeablekg: 'Por kg cobrable', perlb: 'Por libra', perton: 'Por tonelada',
   perunit: 'Por unidad', perpallet: 'Por tarima', perpackage: 'Por bulto',
+  perservice: 'Por servicio', perteu: 'Por TEU', perpickup: 'Por recolecta', perchargeablecft: 'Por CFT cobrable', per100kg: 'Por 100 kg',
   perday: 'Por día', perhour: 'Por hora', flat: 'Monto fijo', fixed: 'Monto fijo',
   percentage: 'Porcentaje', pertruck: 'Por camión', pertrip: 'Por viaje',
 }

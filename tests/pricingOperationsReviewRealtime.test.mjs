@@ -150,14 +150,19 @@ test('Operations sends the exact review identity and lease on quote save', () =>
   assert.match(service, /X-Rate-Request-Lease/)
 })
 
-test('QUO allows authorized pickup cost registration via existing DH controls', () => {
+test('QUO registers pickup and other charges through the same contextual catalog', () => {
   const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
-  assert.match(view, /Agregar costo de recolecta/)
-  assert.match(view, /costChecks\?\.canAddPickup/)
-  assert.match(view, /CatalogItemsService\.select\(\{ catalogGroupSlug: 'currencies' \}\)/)
-  assert.match(view, /operationsApi\.savePickupCost/)
-  assert.match(api, /commercial\/cost-checks\/pickup/)
+  const catalog = read('src/modules/operations/utils/operationalCostCatalog.ts')
+  assert.doesNotMatch(view, /Agregar costo de recolecta|operationsApi\.savePickupCost/)
+  assert.match(view, /loadOperationalCostCatalog\(openingData\.value, detail\.modalityCode\)/)
+  assert.match(view, /operationsApi\.saveAdditionalCost/)
+  assert.match(view, /sourceCostId: form\.sourceCostId/)
+  assert.match(view, /extraForm\.value\.unitCost = ''/)
+  assert.match(catalog, /\/api\/pricing\/costs\/operations-select/)
+  for (const field of ['carrierId', 'agentId', 'polId', 'poeId', 'podId', 'containerTypeId'])
+    assert.ok(catalog.includes(field))
+  assert.match(api, /commercial\/cost-checks\/pickup/) // historical API compatibility
 })
 
 

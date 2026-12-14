@@ -1,3 +1,7 @@
+## [7.4.0] - 2026-12-14
+
+- Select additional charges from the contextual cost catalog; derive billing metadata and quantity; remove the standalone collection charge action. Ecosystem 7.4.0; CI and staging pending.
+
 ## [7.3.1] - 2026-12-14
 
 - Prioritize arrival and destination transfer before tracking history; retain a visible fallback, authorized recovery of a confirmed Panama handoff and precise errors. Navigate to the authorized destination after transfer. Preserve concurrent stage-commercial workflow and DH realtime controls. CI and staging pending.
