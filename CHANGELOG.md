@@ -1,3 +1,7 @@
+## [7.0.35] - 2026-12-14
+
+- Synchronize the ecosystem version with the Operations worker workflow configuration repair. Preserve the 7.0.34 transit checklist implementation; no UI changes in this increment.
+
 ## [7.0.34] - 2026-12-14
 
 - Configure verified POL/POE/POD connections from Transit with explicit transport and contracted local service selection. Keep transfer visible with server-controlled enablement, and label evidence-driven checklist tasks automatic. CI and staging pending.
