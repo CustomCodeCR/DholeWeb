@@ -1,3 +1,7 @@
+## [7.5.5] - 2026-12-14
+
+- Restore visible destination editing, start, save and checklist-gated completion controls for Costa Rica, Panama and Regional; use the same responsive DH field grid in read and edit and explain empty lists. Preserve authorized operations, REST compatibility, audit and realtime. CI and staging pending.
+
 ## [7.5.4] - 2026-12-14
 
 - Unify QUO, Documentation, Transit and all destination country workspaces with Origin-style DH cards, grouped fields, concise local validation and existing checklist. Keep authorized actions, REST, realtime, and operational rules unchanged. CI and staging pending.
