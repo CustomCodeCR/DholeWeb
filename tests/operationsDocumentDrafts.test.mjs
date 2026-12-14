@@ -32,6 +32,7 @@ test('documents consume shared operational data, not stale quote labels', () => 
 
 test('destination documents follow POD country rather than a fixed country list', () => {
   assert.equal(generatedDocumentDepartment('ARRIVAL_NOTICE','DE'),'DESTINO_DE')
+  assert.equal(generatedDocumentDepartment('ARRIVAL_NOTICE','CR','TRANSITO'),'TRANSITO')
   assert.equal(generatedDocumentDepartment('DELIVERY_ORDER','PA'),'PANAMA')
   assert.equal(generatedDocumentDepartment('DELIVERY_ORDER',null),'DOCUMENTACION')
 })

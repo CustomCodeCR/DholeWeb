@@ -1640,8 +1640,9 @@ const transitReviewBusy = ref(false)
 const transitReviewError = ref('')
 const transitTrackingCurrent = computed(() => transitTracking.value?.caseId === record.value?.id &&
   transitTracking.value?.caseVersion === record.value?.version ? transitTracking.value : null)
-const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
+const transitHistory = computed(() => [...(transitTrackingCurrent.value?.observations || [])].reverse().sort((a,b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)))
 const transitLatest = computed(() => transitHistory.value[0])
+const transitLatestLocation = computed(() => transitHistory.value.find(row => row.location?.trim())?.location || '')
 function openTransitReview() {
   const current = transitTrackingCurrent.value
   if (!current?.canReviewOrigin || transitReviewBusy.value || transitFormOpen.value) return
@@ -1702,7 +1703,7 @@ function openTransitForm() {
   transitFormError.value = ''
   const initialEta = current.hasLegs ? '' : localTransitDate(current.legacyEta || openingField('eta', openingData.value))
   transitForm.value = {expectedCaseVersion:current.caseVersion,requestId:crypto.randomUUID(),status:previous?.status || 'IN_TRANSIT',
-    location:previous?.location || '',occurred:localTransitDate(new Date().toISOString()),next:localTransitDate(previous?.nextUpdateAt && Date.parse(previous.nextUpdateAt) >= Date.now() ? previous.nextUpdateAt : null),kind:'TRACKING',detail:'',reference:'',eta:initialEta,initialEta}
+    location:transitLatestLocation.value,occurred:localTransitDate(new Date().toISOString()),next:localTransitDate(previous?.nextUpdateAt && Date.parse(previous.nextUpdateAt) >= Date.now() ? previous.nextUpdateAt : null),kind:'TRACKING',detail:'',reference:'',eta:initialEta,initialEta}
 }
 function openTransitArrival() {
   const current = transitTrackingCurrent.value
@@ -2060,7 +2061,7 @@ const directItineraryInput = computed(() => {
   return { expectedCaseVersion: current.caseVersion, legs: [{ fromLocationId: from, toLocationId: to,
     transportCode: transport, transitStageId: transit.id, destinationKind: 'FINAL' as const, destinationStageId: destination.id, destinationServiceLineId: null }] }
 })
-type ConnectionLocation = { id: string; label: string; countryCode: string; terminalType: string }
+type ConnectionLocation = { id: string; label: string; countryCode: string; terminalType: string; canonicalId?: string | null }
 const connectionDraft = ref<{ caseId: string; caseVersion: number; requestId: string; from: ConnectionLocation; entry: ConnectionLocation; to: ConnectionLocation; firstMode: string; secondMode: string; entryService: string } | null>(null)
 const connectionRoute = computed(() => {
   const current = itineraryCurrent.value, detail = record.value
@@ -2091,14 +2092,26 @@ async function openConnectionPlan() {
   if (!route || workflowBusy.value) return
   workflowBusy.value = true; workflowError.value = ''
   try {
-    const locations = await operationsApi.resolveItineraryLocations([route.from,route.entry,route.to])
+    const locations = await operationsApi.resolveItineraryLocations([route.from,route.entry,route.to], [
+      {id:route.from,role:'pol',label:openingField('pol',openingData.value),countryCode:record.value?.originCountryCode},
+      {id:route.entry,role:'poe',label:openingField('poe',openingData.value)},
+      {id:route.to,role:'pod',label:openingField('pod',openingData.value),countryCode:record.value?.destinationCountryCode}
+    ])
     if (caseId.value !== route.caseId || auth.userId !== actor || connectionRoute.value?.caseVersion !== route.caseVersion) return
     const from = locations.find(x => x.id === route.from), entry = locations.find(x => x.id === route.entry), to = locations.find(x => x.id === route.to)
     if (!from || !entry || !to) throw new Error('Ubicaciones no verificadas')
     const preferred = originRouteBase.value.transportType
     connectionDraft.value = {caseId:route.caseId,caseVersion:route.caseVersion,requestId:crypto.randomUUID(),from,entry,to,
       firstMode:connectionModes(from,entry).some(x => x.value === preferred) ? preferred : '',secondMode:'',entryService:''}
-  } catch { if (caseId.value === route.caseId && auth.userId === actor) workflowError.value = 'No se pudieron verificar las ubicaciones de la ruta.' }
+  } catch (cause) {
+    if (caseId.value === route.caseId && auth.userId === actor) {
+      const data = cause instanceof ApiError ? cause.data as { unresolvedIds?: string[] } | undefined : undefined
+      const labels = [{id:route.from,role:'POL'},{id:route.entry,role:'POE'},{id:route.to,role:'POD'}].filter(x => data?.unresolvedIds?.includes(x.id)).map(x => x.role + ': ' + openingField(x.role.toLowerCase(),openingData.value))
+      const status = cause instanceof ApiError && cause.status ? ' (HTTP ' + cause.status + (cause.code ? ' · ' + cause.code : '') + ')' : ''
+      workflowError.value = labels.length ? 'Ubicación de catálogo sin coincidencia única: ' + labels.join('; ') + '. Revisa el catálogo de rutas.' + status
+        : 'No se pudieron verificar las ubicaciones de la ruta. Verifica los permisos o el catálogo de POL, POE y POD.' + status
+    }
+  }
   finally { if (caseId.value === route.caseId && auth.userId === actor) workflowBusy.value = false }
 }
 async function saveConnectionPlan() {
@@ -2681,6 +2694,7 @@ const documentAction = ref<'upload' | 'generate' | null>(null)
 const documentSearch = ref('')
 const documentTypeFilter = ref('ALL')
 const documentGenerateType = ref('')
+const transitNoticeGeneration = ref(false)
 const documentGenerateBusy = ref(false)
 const documentGenerateError = ref('')
 const documentGeneratedFile = ref<File | null>(null)
@@ -2723,8 +2737,24 @@ function openDocumentAction(action: 'upload' | 'generate') {
   if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (documentUploadPending.value || documentUploadFiles.value.length))) return
   documentUploadError.value = ''; documentUploadMessage.value = ''; documentGenerateError.value = ''
   documentAction.value = action
+  transitNoticeGeneration.value = false
   if (!documentUploadOwner.value && documentSecurityOwners.value.length) documentUploadOwner.value = documentSecurityOwners.value[0]!.departmentCode
   if (action === 'generate') { resetGeneratedFile(); documentGenerateType.value = '' }
+}
+const canOpenTransitNotice = computed(() => canUploadCaseDocuments.value &&
+  documentSecurityOwners.value.some(owner => owner.departmentCode === 'TRANSITO') &&
+  documentOwnerOptions.value.some(owner => owner.value === 'TRANSITO') &&
+  ['EDITABLE','READ_ONLY'].includes(level('DOCUMENTACION')) &&
+  !documentUploadBusy.value && !documentGenerateBusy.value && !documentUploadPending.value && !documentUploadFiles.value.length)
+function openTransitNotice(action: 'upload' | 'generate') {
+  if (!canOpenTransitNotice.value || (action === 'generate' && (!canGenerateCaseDocuments.value || !generationOptions.value.some(x => x.value === 'ARRIVAL_NOTICE'))) ||
+      (action === 'upload' && !documentTypeOptions.value.some(x => x.value === 'ARRIVAL_NOTICE'))) return
+  selectCaseTab('DOCUMENTACION')
+  if (selectedTab.value !== 'DOCUMENTACION') return
+  openDocumentAction(action)
+  documentUploadOwner.value = 'TRANSITO'
+  if (action === 'generate') { transitNoticeGeneration.value = true; documentGenerateType.value = 'ARRIVAL_NOTICE' }
+  else documentUploadType.value = 'ARRIVAL_NOTICE'
 }
 function closeDocumentAction() {
   if (documentUploadBusy.value || documentGenerateBusy.value || documentUploadPending.value) return
@@ -2780,7 +2810,8 @@ async function registerGeneratedDocument() {
     const fresh = await operationsApi.caseDetail(id)
     if (caseId.value !== id || auth.userId !== actor) return
     if (fresh.version !== documentGeneratedVersion.value) { resetGeneratedFile(); documentGenerateError.value = 'El trámite cambió. Genere el documento nuevamente.'; return }
-    const department = generatedDocumentDepartment(documentGenerateType.value, fresh.destinationCountryCode)
+    const department = generatedDocumentDepartment(documentGenerateType.value, fresh.destinationCountryCode, transitNoticeGeneration.value ? 'TRANSITO' : undefined)
+    if (transitNoticeGeneration.value && documentGenerateType.value === 'ARRIVAL_NOTICE' && !documentSecurityOwners.value.some(owner => owner.departmentCode === 'TRANSITO')) throw new Error('Tránsito no tiene una etapa documental autorizada.')
     if (!documentOwnerOptions.value.some(option => option.value === department)) throw new Error('El área documental del destino todavía no está disponible. Actualice el expediente.')
     documentUploadOwner.value = department
     documentUploadType.value = 'GENERATED_' + documentGenerateType.value
@@ -2943,7 +2974,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       if (documents.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = '' }
+    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; await load(true) }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
@@ -5143,6 +5174,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <DhButton v-else-if="!connectionDraft" label="Preparar etapas de Destino" :disabled="workflowBusy" @click="prepareWorkflow" />
                 <div v-if="connectionDraft" data-transit-connection-plan class="space-y-3 border-t border-[var(--dh-border)] pt-3">
                   <p class="text-sm font-semibold">{{ connectionDraft.from.label }} → {{ connectionDraft.entry.label }} → {{ connectionDraft.to.label }}</p>
+                  <p v-if="connectionDraft.from.canonicalId || connectionDraft.entry.canonicalId || connectionDraft.to.canonicalId" class="text-xs text-[var(--dh-text-muted)]">Se recuperaron referencias históricas con coincidencia única en el catálogo activo. Confirma que las ubicaciones corresponden al embarque; se conservará la ruta comercial original.</p>
                   <DhSelect v-model="connectionDraft.firstMode" label="Transporte del primer tramo" :options="connectionModes(connectionDraft.from,connectionDraft.entry)" :disabled="workflowBusy" />
                   <DhSelect v-model="connectionDraft.secondMode" label="Transporte de la conexión al destino final" :options="connectionModes(connectionDraft.entry,connectionDraft.to)" :disabled="workflowBusy" />
                   <DhSelect v-model="connectionDraft.entryService" label="Operación en el punto de conexión" :options="connectionEntryOptions" :disabled="workflowBusy" />
@@ -5181,7 +5213,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <div><p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Estado del transporte' : 'Estado específico de Tránsito' }}</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? (transitTrackingCurrent.transport === 'AIR' ? 'Aterrizaje confirmado' : transitTrackingCurrent.transport === 'MARITIME' ? 'Arribo confirmado' : 'Llegada confirmada') : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Salida real · Origen</p><p class="font-semibold">{{ dateLabel(transitTrackingCurrent.departureAt) }}</p></div>
                 <div v-if="!transitTrackingCurrent.hasLegs"><p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'ETA revisada · equipo responsable' : 'ETA revisada · Tránsito' }}</p><p class="font-semibold">{{ transitTrackingCurrent.legacyEta ? dateLabel(transitTrackingCurrent.legacyEta) : openingField('eta', openingData) || 'Por confirmar' }}</p></div>
-                <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatest?.location || 'Por confirmar' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Última ubicación</p><p class="font-semibold">{{ transitLatestLocation || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Último seguimiento</p><p class="font-semibold">{{ dateLabel(transitLatest?.occurredAt) }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Próxima actualización</p><p class="font-semibold">{{ dateLabel(transitLatest?.nextUpdateAt) }}</p></div>
               </div>
@@ -5228,6 +5260,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-communications-card title="Documentación y comunicaciones" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta los documentos del expediente y las comunicaciones efectivamente registradas.">
             <div class="flex flex-wrap gap-2">
               <DhButton v-if="['EDITABLE','READ_ONLY'].includes(level('DOCUMENTACION'))" size="sm" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
+              <DhButton v-if="canOpenTransitNotice && canGenerateCaseDocuments && generationOptions.some(x => x.value === 'ARRIVAL_NOTICE')" size="sm" label="Generar aviso de arribo" @click="openTransitNotice('generate')" />
+              <DhButton v-if="canOpenTransitNotice && documentTypeOptions.some(x => x.value === 'ARRIVAL_NOTICE')" size="sm" variant="secondary" label="Registrar aviso de arribo" @click="openTransitNotice('upload')" />
               <DhButton v-if="customerHistory?.canSend && level('TRANSITO') === 'EDITABLE'" size="sm" label="Notificar al cliente" @click="openCustomerNotification" />
             </div>
             <p v-if="customerError && !customerDialog" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ customerError }}</p>

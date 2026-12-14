@@ -1,3 +1,7 @@
+## [7.0.36] - 2026-12-14
+
+- Recover catalog-verified historical route references, surface resolver errors, and avoid realtime invalidation on read-only resolution. Keep the latest persisted tracking location when timestamps tie or later updates omit it. Provide Transit arrival-notice generation and upload through existing DH document controls with explicit Transit ownership; refresh checklist after registration.
+
 ## [7.0.35] - 2026-12-14
 
 - Synchronize the ecosystem version with the Operations worker workflow configuration repair. Preserve the 7.0.34 transit checklist implementation; no UI changes in this increment.

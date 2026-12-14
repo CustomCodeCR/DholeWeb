@@ -58,7 +58,8 @@ export function documentCaseFields(data: Record<string, unknown>, detail: { idtr
     { label: 'Recolecta', value: pick('pickupAddress') }, { label: 'Entrega', value: pick('destinationAddress') },
   ].map(row => ({ ...row, value: row.value || 'No registrado' }))
 }
-export function generatedDocumentDepartment(type: string, destination: string | null | undefined): string {
+export function generatedDocumentDepartment(type: string, destination: string | null | undefined, context?: 'TRANSITO'): string {
+  if (type === 'ARRIVAL_NOTICE' && context === 'TRANSITO') return 'TRANSITO'
   if (type === 'ARRIVAL_NOTICE' || type === 'DELIVERY_ORDER') {
     const code = destination?.trim().toUpperCase() || ''
     if (!/^[A-Z]{2}$/.test(code)) return 'DOCUMENTACION'
