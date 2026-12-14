@@ -1,3 +1,7 @@
+## [7.0.34] - 2026-12-14
+
+- Synchronize the ecosystem version with Operations worker workflow configuration recovery. No UI or permission changes.
+
 ## [7.0.33] - 2026-12-14
 
 - Synchronize the ecosystem version with the Operations workflow-team recovery patch. No UI or behavior changes.
