@@ -39,3 +39,9 @@ test('monitor uses trusted same-origin Gateway and distinguishes rejected probes
   const nginx=readFileSync(new URL('../nginx.conf',import.meta.url),'utf8')
   assert.match(nginx,/large_client_header_buffers 4 128k;/)
 })
+
+test('production-only public sites are explicitly labelled without changing worker evidence',()=>{
+  assert.match(view,/row\.key === 'galago-web' \|\| row\.key === 'pangolin-web'/)
+  assert.match(view,/monitoring\.publicProduction/)
+  assert.match(view,/row\.verification === 'process'/)
+})

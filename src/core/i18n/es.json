@@ -794,6 +794,7 @@
     "downAlert": "Servicio sin conexión",
     "recoveredAlert": "Servicio recuperado",
     "processRunning": "Proceso activo",
+    "publicProduction": "Web pública · Producción",
     "workerDescription": "Procesamiento en segundo plano.",
     "webDescription": "Disponibilidad de la aplicación web.",
     "ecosystems": {
