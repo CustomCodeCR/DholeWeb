@@ -538,6 +538,7 @@ const costBatchError = ref('')
 let costBatchGeneration = 0
 let costBatchRealtimePending = false
 const costBatchBusy = ref(false)
+onBeforeUnmount(() => { ++costBatchGeneration })
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
@@ -741,6 +742,11 @@ async function saveSelectedCostChecks() {
         expectedVersion: version, snapshotId, commercialRevision: revision, status: 'MATCH', actualAmount: null, reason: null,
       })
       saved++
+      // A duplicate response may carry a newer version from an unrelated concurrent change.
+      // Do not adopt that version and overwrite a subsequently changed cost.
+      if (result.version !== version + (result.duplicate ? 0 : 1)) {
+        throw new Error('La versión del expediente cambió. Revisa las coincidencias restantes.')
+      }
       version = result.version
     }
   } catch (cause) {
@@ -4477,12 +4483,12 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales aún no forman parte de la solicitud abierta. Los usuarios autorizados pueden actualizar la misma solicitud sin crear otra.</p>
               <DhTextarea v-if="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison" v-model="reviewComment" label="Observación de la actualización (opcional)" :disabled="requestingReview" :rows="3" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
-              <DhButton variant="secondary" size="sm" :icon="RefreshCw"  :label="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison ? 'Actualizar solicitud en Pricing' : 'Actualizar estado de Pricing'" :loading="requestingReview" :disabled="reviewComment.trim().length > 300" @click="refreshCommercialReview" />
+              <DhButton variant="secondary" size="sm" :icon="RefreshCw"  :label="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison ? 'Actualizar solicitud en Pricing' : 'Actualizar estado de Pricing'" :loading="requestingReview" :disabled="checkBusy || selectedMatchIds.length > 0 || reviewComment.trim().length > 300" @click="refreshCommercialReview" />
             </div>
             <div v-else-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2"><DhBadge :variant="comparison.currentReview.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'success' : comparison.currentReview.status === 'REJECTED' ? 'danger' : 'warning'">{{ statusLabel(comparison.currentReview.status) }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(comparison.currentReview.requestedAtUtc) }}</span></div>
               <p class="mt-1 break-words text-sm">{{ comparison.currentReview.reason }}</p>
-              <DhButton v-if="comparison.currentReview.status === 'PENDING_PRICING' && comparison.canRequest && auth.hasScope('operations.cost.read')" class="mt-2" size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" @click="retryCommercialReviewDelivery" />
+              <DhButton v-if="comparison.currentReview.status === 'PENDING_PRICING' && comparison.canRequest && auth.hasScope('operations.cost.read')" class="mt-2" size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" :disabled="checkBusy || selectedMatchIds.length > 0" @click="retryCommercialReviewDelivery" />
               <p v-if="comparison.currentReview.decisionReason" class="mt-1 text-xs text-[var(--dh-text-muted)]">Pricing: {{ comparison.currentReview.decisionReason }}</p>
             </div>
             <div v-else-if="comparison.canRequest && discrepancyCount && !openCommercialReview" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
@@ -4530,7 +4536,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <div v-if="pendingMatchIds.length || selectedMatchIds.length" class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <DhCheckbox :model-value="allPendingSelected" label="Marcar todos los pendientes" :disabled="costSelectionBlocked || !pendingMatchIds.length" @update:model-value="toggleAllPendingMatches" />
-              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Marca únicamente los costos que coinciden y guarda las coincidencias juntas. Las diferencias se registran aparte.</p>
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Marca únicamente los costos que coinciden. Guarda las marcas antes de registrar diferencias o cargos adicionales.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs text-[var(--dh-text-muted)]">{{ selectedMatchIds.length }} seleccionados</span>
@@ -4568,8 +4574,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <span v-else class="text-xs text-[var(--dh-text-muted)]">Por confirmar</span>
             </template>
             <template #cell-validation="{ row }">
-              <div v-if="row.validation" class="min-w-40 space-y-2">
-                <DhBadge :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
+              <div v-if="row.validation" class="min-w-40 space-y-1">
+                <DhBadge v-if="selectedMatchIds.includes(row.id)" variant="neutral">Por guardar</DhBadge>
+                <DhBadge v-else-if="!row.validation.canValidate || row.validation.status === 'CHANGED'" :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
                 <div v-if="row.validation.canValidate" class="flex flex-wrap items-center gap-2">
                   <DhCheckbox :model-value="row.validation.status === 'MATCH' || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
                   <DhButton size="sm" variant="secondary" :label="row.validation.status === 'CHANGED' ? 'Editar diferencia' : 'No coincide'" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
@@ -4585,7 +4592,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <template #cell-description="{ row }"><p class="font-semibold">{{ row.description }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ row.reason }}</p></template>
               <template #cell-area="{ row }">{{ row.area === 'ORIGIN' ? 'Origen' : 'Destino' }}</template>
               <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ row.currencyCode }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
-              <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview" @click="openAdditionalCost(row)" /></template>
+              <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost(row)" /></template>
             </DhDataTable>
           </div>
         </DhCard>
