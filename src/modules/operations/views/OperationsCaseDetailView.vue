@@ -545,61 +545,73 @@ const checkDraft = ref<{ caseId: string; lineId: string; description: string; cu
 const checkActual = ref('')
 const checkReason = ref('')
 type ExtraCostRow = NonNullable<OperationsCostChecks['additionalCosts']>[number]
+type ExtraCostForm = { key: string; lineId: string; description: string; supplierName: string; area: string; chargeBasis: string; quantity: string; unitCost: string; currencyCode: string; reason: string; sourceCostId: string | null; costDetailType: string | null }
 const extraDraft = ref<{ caseId: string; lineId: string; snapshotId: string; commercialRevision: number; expectedVersion: number; editing: boolean } | null>(null)
-const extraForm = ref({ description: '', supplierName: '', area: '', chargeBasis: '', quantity: '', unitCost: '', currencyCode: '', reason: '', sourceCostId: null as string | null, costDetailType: null as string | null })
+const extraForms = ref<ExtraCostForm[]>([])
 const extraBusy = ref(false)
 const extraLoading = ref(false)
 const extraError = ref('')
 const extraCatalog = ref<OperationalCostOption[]>([])
-const extraSelection = ref('')
+const extraSelection = ref<string[]>([])
+const extraSavedKeys = ref<string[]>([])
 const extraAreaLabel = (value: string) => value === 'ORIGIN' ? 'Origen' : value === 'TRANSIT' ? 'Tránsito' : 'Destino'
 const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: extraAreaLabel(value) })))
-const extraOptions = computed(() => extraCatalog.value.map(row => ({ value: row.value, label: row.label })))
-const extraSelected = computed(() => extraCatalog.value.find(row => row.value === extraSelection.value))
-const extraQuantity = computed(() => Number(extraForm.value.quantity))
-const extraUnitCost = computed(() => Number(extraForm.value.unitCost))
-const extraTotal = computed(() => Number((extraQuantity.value * extraUnitCost.value).toFixed(4)))
-const extraValid = computed(() => !!extraDraft.value && (extraDraft.value.editing || !!extraSelected.value) &&
-  !extraLoading.value && !!extraForm.value.description.trim() && extraForm.value.description.trim().length <= 200 &&
-  !!extraForm.value.supplierName.trim() && extraForm.value.supplierName.trim().length <= 200 &&
-  extraAreaOptions.value.some(x => x.value === extraForm.value.area) && !!extraForm.value.chargeBasis &&
-  /^[A-Z]{3}$/.test(extraForm.value.currencyCode) &&
-  Number.isFinite(extraQuantity.value) && extraQuantity.value > 0 && extraQuantity.value <= 1000000000 &&
-  Number.isFinite(extraUnitCost.value) && extraUnitCost.value > 0 && extraUnitCost.value <= 1000000000 &&
-  Number.isFinite(extraTotal.value) && extraTotal.value > 0 && extraTotal.value <= 1000000000 &&
-  Math.abs(extraQuantity.value * extraUnitCost.value - extraTotal.value) < 0.0000001 &&
-  !!extraForm.value.reason.trim() && extraForm.value.reason.trim().length <= 300)
-watch(extraSelection, () => {
+const extraOptions = computed(() => extraCatalog.value.filter(row => !extraSavedKeys.value.includes(row.value)).map(row => ({ value: row.value, label: row.label })))
+const extraQuantity = (form: ExtraCostForm) => Number(form.quantity)
+const extraUnitCost = (form: ExtraCostForm) => Number(form.unitCost)
+const extraTotal = (form: ExtraCostForm) => Number((extraQuantity(form) * extraUnitCost(form)).toFixed(4))
+const extraStale = computed(() => !!extraDraft.value && (record.value?.version !== extraDraft.value.expectedVersion ||
+  costChecks.value?.snapshotId !== extraDraft.value.snapshotId || costChecks.value?.commercialRevision !== extraDraft.value.commercialRevision))
+function validExtraForm(form: ExtraCostForm) {
+  const quantity = extraQuantity(form), unitCost = extraUnitCost(form), total = extraTotal(form)
+  return !!form.description.trim() && form.description.trim().length <= 200 &&
+    !!form.supplierName.trim() && form.supplierName.trim().length <= 200 &&
+    extraAreaOptions.value.some(x => x.value === form.area) && !!form.chargeBasis &&
+    /^[A-Z]{3}$/.test(form.currencyCode) &&
+    Number.isFinite(quantity) && quantity > 0 && quantity <= 1000000000 &&
+    Number.isFinite(unitCost) && unitCost > 0 && unitCost <= 1000000000 &&
+    Number.isFinite(total) && total > 0 && total <= 1000000000 &&
+    Math.abs(quantity * unitCost - total) < 0.0000001 &&
+    !!form.reason.trim() && form.reason.trim().length <= 300
+}
+const extraValid = computed(() => !!extraDraft.value && !extraStale.value && !extraLoading.value &&
+  extraForms.value.length > 0 && extraForms.value.every(validExtraForm))
+watch(extraSelection, values => {
   if (!extraDraft.value || extraDraft.value.editing) return
-  const selected = extraSelected.value
-  extraError.value = ''
-  extraForm.value.description = selected?.name || ''
-  extraForm.value.supplierName = selected?.supplierName || ''
-  extraForm.value.currencyCode = selected?.currencyCode || ''
-  extraForm.value.chargeBasis = selected?.chargeBasis || ''
-  extraForm.value.quantity = selected?.quantity != null ? String(selected.quantity) : ''
-  extraForm.value.sourceCostId = selected?.id || null
-  extraForm.value.costDetailType = selected?.costDetailType || null
-  extraForm.value.unitCost = ''
-  extraForm.value.area = selected?.area && extraAreaOptions.value.some(x => x.value === selected.area)
-    ? selected.area : extraAreaOptions.value.length === 1 ? extraAreaOptions.value[0]!.value : ''
-})
+  const existing = new Map(extraForms.value.map(form => [form.key, form]))
+  extraForms.value = [...new Set(values)].flatMap(key => {
+    const selected = extraCatalog.value.find(row => row.value === key)
+    if (!selected || extraSavedKeys.value.includes(key)) return []
+    const prior = existing.get(key)
+    if (prior) return [prior]
+    return [{
+      key, lineId: crypto.randomUUID(), description: selected.name, supplierName: selected.supplierName || '',
+      currencyCode: selected.currencyCode, chargeBasis: selected.chargeBasis,
+      quantity: selected.quantity != null ? String(selected.quantity) : '', sourceCostId: selected.id,
+      costDetailType: selected.costDetailType || null, unitCost: '', reason: '',
+      area: selected.area && extraAreaOptions.value.some(x => x.value === selected.area)
+        ? selected.area : extraAreaOptions.value.length === 1 ? extraAreaOptions.value[0]!.value : '',
+    }]
+  })
+}, { flush: 'sync' })
+function resetExtraDraft() {
+  extraDraft.value = null; extraForms.value = []; extraSelection.value = []; extraSavedKeys.value = []
+  extraCatalog.value = []; extraError.value = ''; extraLoading.value = false
+}
 async function openAdditionalCost(row?: ExtraCostRow) {
   const detail = record.value, context = costChecks.value
-  if (!detail || !context?.snapshotId || context.commercialRevision == null || !extraAreaOptions.value.length || extraBusy.value || (row && !row.canEdit)) return
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || !extraAreaOptions.value.length || extraBusy.value || checkBusy.value || (row && !row.canEdit)) return
+  resetExtraDraft()
   const draft = { caseId: detail.id, lineId: row?.lineId || crypto.randomUUID(), snapshotId: context.snapshotId,
     commercialRevision: context.commercialRevision, expectedVersion: detail.version, editing: !!row }
   extraDraft.value = draft
-  extraSelection.value = ''
-  extraCatalog.value = []
-  extraForm.value = { description: row?.description || '', supplierName: row?.supplierName || '',
-    area: row?.area || (extraAreaOptions.value.length === 1 ? extraAreaOptions.value[0]!.value : ''),
-    chargeBasis: row?.chargeBasis || '', quantity: row ? String(row.quantity) : '', unitCost: row ? String(row.unitCost) : '',
-    currencyCode: row?.currencyCode || '', reason: row?.reason || '', sourceCostId: row?.sourceCostId ?? null,
-    costDetailType: row?.costDetailType ?? null }
-  extraError.value = ''
-  extraLoading.value = !row
-  if (row) return
+  if (row) {
+    extraForms.value = [{ key: row.lineId, lineId: row.lineId, description: row.description, supplierName: row.supplierName,
+      area: row.area, chargeBasis: row.chargeBasis, quantity: String(row.quantity), unitCost: String(row.unitCost),
+      currencyCode: row.currencyCode, reason: row.reason, sourceCostId: row.sourceCostId ?? null, costDetailType: row.costDetailType ?? null }]
+    return
+  }
+  extraLoading.value = true
   try {
     const items = await loadOperationalCostCatalog(openingData.value, detail.modalityCode)
     if (extraDraft.value?.lineId !== draft.lineId || caseId.value !== draft.caseId) return
@@ -612,24 +624,78 @@ async function openAdditionalCost(row?: ExtraCostRow) {
   }
 }
 async function saveAdditionalCost() {
-  const draft = extraDraft.value, form = extraForm.value
-  if (!draft || !extraValid.value || extraBusy.value || draft.caseId !== caseId.value) return
-  extraBusy.value = true; extraError.value = ''
+  const draft = extraDraft.value
+  if (!draft || !extraValid.value || extraBusy.value || checkBusy.value || draft.caseId !== caseId.value) return
+  const forms = extraForms.value.map(form => ({ ...form }))
+  const generation = ++costBatchGeneration, userId = auth.userId, initialSequence = sequence
+  const active = () => generation === costBatchGeneration && caseId.value === draft.caseId &&
+    auth.userId === userId && auth.hasScope('operations.cost.read') && record.value?.id === draft.caseId &&
+    extraDraft.value?.lineId === draft.lineId
+  let version = draft.expectedVersion, failure = ''
+  const saved = new Set<string>()
+  extraBusy.value = true; costBatchBusy.value = true; costBatchRealtimePending = false
+  extraError.value = ''; checkMessage.value = ''
   try {
-    await operationsApi.saveAdditionalCost(draft.caseId, draft.lineId, { expectedVersion: draft.expectedVersion,
-      snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision, reason: form.reason.trim(),
-      additional: { description: form.description.trim(), supplierName: form.supplierName.trim(), area: form.area,
-        chargeBasis: form.chargeBasis, quantity: extraQuantity.value, unitCost: extraUnitCost.value, currencyCode: form.currencyCode,
-        sourceCostId: form.sourceCostId, costDetailType: form.costDetailType } })
-    if (caseId.value !== draft.caseId) return
-    extraDraft.value = null
-    await load(true)
-    if (caseId.value === draft.caseId) checkMessage.value = 'Cargo adicional guardado. Revise y envíe las diferencias a Pricing.'
+    for (const form of forms) {
+      if (!active() || sequence !== initialSequence || record.value?.version !== draft.expectedVersion ||
+          costChecks.value?.snapshotId !== draft.snapshotId || costChecks.value?.commercialRevision !== draft.commercialRevision) {
+        throw new Error('El expediente cambió durante el registro.')
+      }
+      const result = await operationsApi.saveAdditionalCost(draft.caseId, form.lineId, { expectedVersion: version,
+        snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision, reason: form.reason.trim(),
+        additional: { description: form.description.trim(), supplierName: form.supplierName.trim(), area: form.area,
+          chargeBasis: form.chargeBasis, quantity: extraQuantity(form), unitCost: extraUnitCost(form), currencyCode: form.currencyCode,
+          sourceCostId: form.sourceCostId, costDetailType: form.costDetailType } })
+      saved.add(form.key)
+      if (result.version !== version + (result.duplicate ? 0 : 1)) {
+        throw new Error('La versión del expediente cambió. Revisa los cargos pendientes.')
+      }
+      version = result.version
+    }
   } catch (cause) {
-    if (caseId.value === draft.caseId) extraError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el cargo adicional.'
-  } finally { extraBusy.value = false }
+    failure = cause instanceof Error ? cause.message : 'No se pudieron guardar todos los cargos adicionales.'
+  } finally {
+    try {
+      if (active()) {
+        costBatchRealtimePending = false
+        await load(true)
+        if (active() && costBatchRealtimePending) {
+          costBatchRealtimePending = false
+          await load(true)
+        }
+        if (active()) {
+          // Stable UUIDs identify creates even when the server committed but its response was lost.
+          if (!draft.editing && costChecks.value?.snapshotId === draft.snapshotId &&
+              costChecks.value?.commercialRevision === draft.commercialRevision) {
+            for (const form of forms) {
+              if (costChecks.value?.additionalCosts?.some(row => row.lineId === form.lineId)) saved.add(form.key)
+            }
+          }
+          if (saved.size === forms.length) {
+            resetExtraDraft()
+            checkMessage.value = saved.size + ' cargo(s) adicional(es) guardado(s). Revise y envíe las diferencias a Pricing.'
+          } else {
+            extraSavedKeys.value = [...new Set([...extraSavedKeys.value, ...saved])]
+            extraSelection.value = extraSelection.value.filter(key => !saved.has(key))
+            extraForms.value = extraForms.value.filter(form => !saved.has(form.key))
+            if (extraDraft.value) extraDraft.value.expectedVersion = version
+            // If a response was lost after commit, only adopt the reconciled version
+            // when the exact newly persisted UUIDs account for every increment.
+            const reconciledVersion = draft.expectedVersion + saved.size
+            if (!draft.editing && extraDraft.value && record.value?.version === reconciledVersion &&
+                costChecks.value?.snapshotId === draft.snapshotId && costChecks.value?.commercialRevision === draft.commercialRevision) {
+              extraDraft.value.expectedVersion = reconciledVersion
+            }
+            extraError.value = saved.size + ' de ' + forms.length + ' cargos guardados. ' + (failure || 'Revisa los cargos pendientes.')
+          }
+        }
+      }
+    } finally {
+      extraBusy.value = false; costBatchBusy.value = false; costBatchRealtimePending = false
+    }
+  }
 }
-watch([caseId, () => auth.userId], () => { extraDraft.value = null; extraError.value = ''; extraCatalog.value = []; extraSelection.value = ''; extraLoading.value = false })
+watch([caseId, () => auth.userId], resetExtraDraft)
 const additionalCostRows = computed(() => (costChecks.value?.additionalCosts || []).map(row => ({ ...row, id: row.lineId })))
 const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[number]>[] = [
   { key: 'description', label: 'Cargo adicional' }, { key: 'area', label: 'Área' },
@@ -3832,7 +3898,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     record.value = null; workspace.value = null; access.value = []
     collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms()
-    ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''
+    ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''; resetExtraDraft()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
@@ -3955,24 +4021,29 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
       <template #footer><DhButton :loading="transitBusy" :disabled="transitFormStale || !transitHandoffReady" label="Confirmar transferencia" @click="submitTransitForm" /></template>
     </DhModal>
-    <DhModal :open="!!extraDraft" :title="extraDraft?.editing ? 'Editar cargo adicional' : 'Registrar cargo adicional'" @close="!extraBusy && (extraDraft = null)">
+    <DhModal :open="!!extraDraft" :title="extraDraft?.editing ? 'Editar cargo adicional' : 'Registrar cargos adicionales'" :size="extraDraft?.editing ? 'md' : 'lg'" @close="!extraBusy && resetExtraDraft()">
       <div v-if="extraDraft" class="space-y-3">
         <p v-if="extraLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando costos y recargos aplicables al trámite…</p>
-        <DhSelect v-if="!extraDraft.editing" v-model="extraSelection" label="Rubro de costos y recargos" :options="extraOptions"
-          placeholder="Seleccione un rubro" :disabled="extraBusy || extraLoading || !extraOptions.length" />
-        <div v-if="extraForm.description" class="rounded-xl border border-[var(--dh-border)] p-3 space-y-1">
-          <p class="text-sm font-semibold">{{ extraForm.description }}</p>
-          <p class="text-xs text-[var(--dh-text-muted)]">{{ extraForm.supplierName || 'Proveedor no configurado en el catálogo' }} · {{ extraForm.currencyCode || 'Moneda pendiente' }} · {{ chargeBasisLabel(extraForm.chargeBasis) }} · {{ extraForm.quantity || 'Cantidad pendiente' }}</p>
-          <p v-if="!extraForm.supplierName || !extraQuantity" role="alert" class="text-xs text-[var(--dh-text-muted)]">Complete el proveedor en Costos y recargos o las mediciones del trámite antes de guardar.</p>
+        <DhMultiSelect v-if="!extraDraft.editing" v-model="extraSelection" label="Rubros de costos y recargos" :options="extraOptions"
+          placeholder="Seleccione uno o varios rubros" search-placeholder="Buscar rubros..." :disabled="extraBusy || extraLoading || !extraOptions.length" />
+        <div v-for="form in extraForms" :key="form.lineId" class="rounded-xl border border-[var(--dh-border)] p-3 space-y-3">
+          <div>
+            <p class="text-sm font-semibold">{{ form.description }}</p>
+            <p class="text-xs text-[var(--dh-text-muted)]">{{ form.supplierName || 'Proveedor no configurado en el catálogo' }} · {{ form.currencyCode || 'Moneda pendiente' }} · {{ chargeBasisLabel(form.chargeBasis) }} · {{ form.quantity || 'Cantidad pendiente' }}</p>
+            <p v-if="!form.supplierName || !extraQuantity(form)" role="alert" class="text-xs text-[var(--dh-text-muted)]">Complete el proveedor en Costos y recargos o las mediciones del trámite antes de guardar.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <DhSelect v-model="form.area" label="Área responsable" :options="extraAreaOptions" :disabled="extraBusy || extraDraft.editing || extraAreaOptions.length === 1" />
+            <DhInput v-model="form.unitCost" type="number" min="0.0001" step="any" label="Costo unitario real" :disabled="extraBusy" />
+          </div>
+          <p class="text-sm font-semibold">Costo adicional total: {{ form.currencyCode }} {{ amountLabel(extraTotal(form)) }}</p>
+          <DhTextarea v-model="form.reason" label="Justificación del cargo" :rows="2" :disabled="extraBusy" />
+          <p class="text-xs text-[var(--dh-text-muted)]">{{ form.reason.trim().length }} / 300 caracteres · No modifica la QUO original.</p>
         </div>
-        <DhSelect v-model="extraForm.area" label="Área responsable" :options="extraAreaOptions" :disabled="extraBusy || extraDraft.editing || extraAreaOptions.length === 1" />
-        <DhInput v-model="extraForm.unitCost" type="number" min="0.0001" step="any" label="Costo unitario real" :disabled="extraBusy || extraLoading || !extraForm.description" />
-        <p class="text-sm font-semibold">Costo adicional total: {{ extraForm.currencyCode }} {{ amountLabel(extraTotal) }}</p>
-        <DhTextarea v-model="extraForm.reason" label="Justificación del cargo" :rows="3" :disabled="extraBusy" />
-        <p class="text-xs text-[var(--dh-text-muted)]">{{ extraForm.reason.trim().length }} / 300 caracteres · No modifica la QUO original.</p>
+        <p v-if="extraStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">La referencia cambió. Cierra el registro y revisa el expediente antes de volver a registrar cargos pendientes.</p>
         <p v-if="extraError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ extraError }}</p>
       </div>
-      <template #footer><DhButton :loading="extraBusy" :disabled="!extraValid" label="Guardar cargo adicional" @click="saveAdditionalCost" /></template>
+      <template #footer><DhButton :loading="extraBusy" :disabled="!extraValid" :label="extraDraft?.editing ? 'Guardar cargo adicional' : 'Guardar cargos (' + extraForms.length + ')'" @click="saveAdditionalCost" /></template>
     </DhModal>
     <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
