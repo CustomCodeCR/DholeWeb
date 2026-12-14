@@ -1991,7 +1991,7 @@ function openActual(leg: OperationsItineraryLeg) {
   const current = itineraryCurrent.value
   if (!current?.workflowEnabled || !leg.canConfirmActuals || (leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))) return
   workflowAction.value = { kind: leg.actualDepartureAtUtc ? 'ARRIVAL' : 'DEPARTURE', caseVersion: current.caseVersion,
-    legId: leg.id, legVersion: leg.version, actualAt: '', evidence: '' }
+    legId: leg.id, legVersion: leg.version, actualAt: originInstantWithLocal('', localTransitDate(new Date().toISOString())), evidence: '' }
   workflowError.value = ''
 }
 function openDestination(section: OperationsDestinationSection) {
@@ -3720,7 +3720,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       <DhModal :open="!!workflowAction" :title="workflowActionTitle" @close="!workflowBusy && (workflowAction = null)">
         <div v-if="workflowAction" class="space-y-3">
           <template v-if="workflowAction.kind === 'DEPARTURE' || workflowAction.kind === 'ARRIVAL'">
-            <DhInput v-model="workflowAction.actualAt" label="Fecha y hora real con zona horaria" placeholder="2026-12-07T09:00:00-06:00" />
+            <DhInput  :model-value="originInstantLocal(workflowAction.actualAt)" type="datetime-local" :label="'Fecha y hora real'" :disabled="workflowBusy" @update:model-value="workflowAction.actualAt = originInstantWithLocal(workflowAction.actualAt, $event)" />
+            <DhSelect :model-value="originInstantOffset(workflowAction.actualAt)" :options="originInstantOffsetOptions(workflowAction.actualAt)" label="Zona horaria (UTC)" :disabled="workflowBusy || !originInstantLocal(workflowAction.actualAt)" @update:model-value="workflowAction.actualAt = originInstantWithOffset(workflowAction.actualAt, String($event ?? ''))" />
           </template>
           <template v-if="workflowAction.kind === 'DESTINATION'">
             <template v-for="phase in destinationFieldGroups(workflowAction.fieldCodes)" :key="phase.key">
@@ -4410,7 +4411,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <template v-if="commonEditing(section) && !(phase===19 && section.progress.tax)">
                   <DhMultiSelect v-if="field.kind.endsWith('-list')" :label="field.label" :model-value="(commonDraft?.fields[field.code] || '').split(',').filter(Boolean)" :options="commonFieldOptions(section,field)" :disabled="commonSaveBusy || field.kind==='cost-list' && !auth.hasScope('operations.cost.read')" @update:model-value="setCommonField(field.code,$event.join(','))" />
                   <DhInput v-else-if="field.kind==='decimal'" type="text" placeholder="0.00" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
-                  <DhInput v-else-if="field.kind==='instant'" type="text" placeholder="2026-12-12T09:30-06:00" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
+                  <div v-else-if="field.kind==='instant'" class="min-w-0 space-y-2">
+                    <DhInput  :model-value="originInstantLocal(commonDraft?.fields[field.code] || '')" type="datetime-local" :label="field.label" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code, originInstantWithLocal(commonDraft?.fields[field.code] || '', $event))" />
+                    <DhSelect :model-value="originInstantOffset(commonDraft?.fields[field.code] || '')" :options="originInstantOffsetOptions(commonDraft?.fields[field.code] || '')" label="Zona horaria (UTC)" :disabled="commonSaveBusy || !originInstantLocal(commonDraft?.fields[field.code] || '')" @update:model-value="setCommonField(field.code, originInstantWithOffset(commonDraft?.fields[field.code] || '', String($event ?? '')))" />
+                  </div>
                   <DhInput v-else-if="field.kind==='date' || field.kind==='integer' || field.kind==='text' && !['DELIVERY_NOTES','INCIDENT_DETAILS','RECEIPT_DIFFERENCES','LOCAL_COORDINATION_NOTE','CUSTOMS_INCIDENT_REFERENCE','EXPORT_COORDINATION_NOTE','EXPORT_HANDOFF_REFERENCE'].includes(field.code)" :type="field.kind==='date'?'date':field.kind==='integer'?'number':'text'" :min="field.kind==='integer'?0:undefined" :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhTextarea v-else-if="field.kind==='text'" :label="field.label" :rows="2" :model-value="commonDraft?.fields[field.code] || ''" :disabled="commonSaveBusy" @update:model-value="setCommonField(field.code,$event)" />
                   <DhSelect v-else :label="field.label" :model-value="commonDraft?.fields[field.code] || ''" :options="commonFieldOptions(section,field)" searchable :disabled="commonSaveBusy || commonCatalogUnavailable(field.kind)" @update:model-value="setCommonField(field.code,String($event || ''))" />
@@ -4557,8 +4561,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" :class="originBento ? 'contents' : 'space-y-3'">
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[30] 2xl:col-span-2 [&>header]:mb-3' } : {}">
               <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
-                <DhInput v-model="originPlanning.etd" :disabled="Boolean(originSelectedItinerary?.etd)" :type="originAirProfile ? 'text' : 'date'" :label="originAirProfile ? 'Salida estimada (ETD, fecha, hora y zona)' : 'Salida estimada (ETD)'" :placeholder="originAirProfile ? '2026-12-10T14:00-06:00' : undefined" />
-                <DhInput v-model="originPlanning.eta" :type="originAirProfile ? 'text' : 'date'" :label="originAirProfile ? 'Llegada estimada (ETA, fecha, hora y zona)' : 'Llegada estimada (ETA)'" :placeholder="originAirProfile ? '2026-12-10T18:00-06:00' : undefined" />
+                <div v-if="originAirProfile" class="min-w-0 space-y-2">
+                  <DhInput  :model-value="originInstantLocal(originPlanning.etd)" type="datetime-local" :label="'Salida estimada (ETD)'" :disabled="Boolean(originSelectedItinerary?.etd)" @update:model-value="originPlanning.etd = originInstantWithLocal(originPlanning.etd, $event)" />
+                  <DhSelect :model-value="originInstantOffset(originPlanning.etd)" :options="originInstantOffsetOptions(originPlanning.etd)" label="Zona horaria (UTC)" :disabled="Boolean(originSelectedItinerary?.etd) || !originInstantLocal(originPlanning.etd)" @update:model-value="originPlanning.etd = originInstantWithOffset(originPlanning.etd, String($event ?? ''))" />
+                </div>
+                <DhInput v-else v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="Boolean(originSelectedItinerary?.etd)" />
+                <div v-if="originAirProfile" class="min-w-0 space-y-2">
+                  <DhInput  :model-value="originInstantLocal(originPlanning.eta)" type="datetime-local" :label="'Llegada estimada (ETA)'" @update:model-value="originPlanning.eta = originInstantWithLocal(originPlanning.eta, $event)" />
+                  <DhSelect :model-value="originInstantOffset(originPlanning.eta)" :options="originInstantOffsetOptions(originPlanning.eta)" label="Zona horaria (UTC)" :disabled="!originInstantLocal(originPlanning.eta)" @update:model-value="originPlanning.eta = originInstantWithOffset(originPlanning.eta, String($event ?? ''))" />
+                </div>
+                <DhInput v-else v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" />
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Días de tránsito estimados</p><p class="text-sm font-semibold">{{ draftTransitLabel }}</p></div>
                 <template v-if="originMaritimeBento">
                   <DhInput :model-value="originDetailsDraft.values.departureVessel ?? ''" @update:model-value="originDetailsDraft.values.departureVessel = $event" label="Buque" />
@@ -5153,9 +5165,11 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="leg.canConfirmActuals && leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId)" class="text-sm text-[var(--dh-text-muted)]">Completa el checklist de Tránsito para confirmar el movimiento y transferir la etapa.</p>
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
-                <p class="text-xs text-[var(--dh-text-muted)]">Fecha y hora con zona explícita, por ejemplo 2026-11-28T09:00:00-06:00.</p>
-                <DhInput v-model="legDraft.etd" label="ETD" :disabled="legSaving" />
-                <DhInput v-model="legDraft.eta" label="ETA" :disabled="legSaving" />
+                <p class="text-xs text-[var(--dh-text-muted)]">Selecciona fecha, hora y zona del evento.</p>
+                <DhInput  :model-value="originInstantLocal(legDraft.etd)" type="datetime-local" :label="'ETD'" :disabled="legSaving" @update:model-value="legDraft.etd = originInstantWithLocal(legDraft.etd, $event)" />
+                <DhSelect :model-value="originInstantOffset(legDraft.etd)" :options="originInstantOffsetOptions(legDraft.etd)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.etd)" @update:model-value="legDraft.etd = originInstantWithOffset(legDraft.etd, String($event ?? ''))" />
+                <DhInput  :model-value="originInstantLocal(legDraft.eta)" type="datetime-local" :label="'ETA'" :disabled="legSaving" @update:model-value="legDraft.eta = originInstantWithLocal(legDraft.eta, $event)" />
+                <DhSelect :model-value="originInstantOffset(legDraft.eta)" :options="originInstantOffsetOptions(legDraft.eta)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.eta)" @update:model-value="legDraft.eta = originInstantWithOffset(legDraft.eta, String($event ?? ''))" />
                 <p v-if="legStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Recarga antes de guardar.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="load()" />
