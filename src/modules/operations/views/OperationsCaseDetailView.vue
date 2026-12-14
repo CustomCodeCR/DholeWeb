@@ -2176,6 +2176,10 @@ const commonFields = (section:DestinationCommonSection,phase:number) => section.
   if(isRegionalDestination(section) && regionalWarehouseFields.has(f.code)) return phase===17
   if(section.scope.country==='PA') {
     if(f.phase!==phase) return false
+    if(f.code.startsWith('PA_EXIT_REEXPORT_') && f.code!=='PA_EXIT_REEXPORT_APPLIES') {
+      const values=commonEditing(section) ? commonDraft.value?.fields : section.progress.fields
+      return values?.PA_EXIT_REEXPORT_APPLIES==='YES' || !!values?.[f.code]
+    }
     const kind=['ZLC','TI','DMC','TRANSFER','PORT_MOVE'].find(k=>f.code.startsWith('PA_'+k+'_'))
     if(!kind || f.kind==='pa-applicability') return true
     const values=commonEditing(section) ? commonDraft.value?.fields : section.progress.fields
@@ -3236,6 +3240,8 @@ onBeforeUnmount(() => { resetGeneratedFile(); closeDocumentPreview() })
 const documentTypeLabels: Record<string, string> = {
   HAWB: 'Guía aérea HAWB', MAWB: 'Guía aérea MAWB', MSDS: 'Ficha de seguridad MSDS', DG_ACCEPTANCE: 'Aceptación de mercancía peligrosa',
   PA_ZONE_EXIT: 'Zona Libre · documento de salida', PA_INTERNAL_TRANSIT: 'Panamá · documento TI', PA_DMC_ENTRY: 'Panamá · DMC de entrada',
+  PA_DMC_EXIT: 'Panamá · DMC de salida', DUCA_T: 'DUCA-T', DUCA_F: 'DUCA-F', REEXPORT_CERTIFICATE: 'Certificado de reexportación',
+  CR_DUA_ANTICIPATED: 'Costa Rica · DUA anticipado', CR_DUA_REDESTINATION: 'Costa Rica · DUA de redestino',
   PA_TRANSFER_PROOF: 'Panamá · comprobante de traspaso', PA_SUPPLIER_INVOICE: 'Panamá · factura de proveedor', PA_SETTLEMENT_SUPPORT: 'Panamá · soporte de liquidación', PA_EXTRA_COST_AUTHORIZATION: 'Panamá · soporte de autorización de cargos extraordinarios',
   VGM: 'VGM', SEA_WAYBILL: 'Sea Waybill', TELEX_RELEASE: 'Telex Release', ORIGINAL_BL: 'Original BL',
   AIR_BOOKING_CONFIRMATION: 'Confirmación de reserva aérea', AIR_SHIPPING_INSTRUCTIONS: 'Instrucciones de embarque aéreo',
