@@ -106,3 +106,7 @@ test('Destination shares the Origin responsive card grid and the existing sticky
   assert.ok(view.includes('v-if="selectedTab === \'DESTINO\' && showDepartmentChecklist"'))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
 })
+
+test('Transit recovers historical catalog references, prefers the latest saved observation on timestamp ties and exposes arrival notice actions', () => {
+  for (const marker of ['role:\'pol\'', 'role:\'poe\'', 'role:\'pod\'', 'canonicalId', 'transitLatestLocation', '].reverse().sort', 'Generar aviso de arribo', 'Registrar aviso de arribo', 'transitNoticeGeneration']) assert.ok(view.includes(marker), marker)
+})

@@ -164,6 +164,7 @@ function emitDataChanged(endpoint: string, method: RequestOptions['method']) {
   // for it makes the opening checklist invalidate its own response indefinitely.
   if (!isMutationMethod(method) || isAuthEndpoint(endpoint) ||
       (method === 'POST' && endpoint.split('?')[0] === '/api/operations/apertures/drafts/completeness') ||
+      (method === 'POST' && endpoint.split('?')[0] === '/api/config/operations/route-locations/resolve') ||
       (method === 'POST' && /^\/api\/operations\/cases\/[^/]+\/road-document-ocr$/.test(endpoint.split('?')[0] ?? ''))) return
 
   window.dispatchEvent(
