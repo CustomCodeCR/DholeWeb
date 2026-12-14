@@ -1,3 +1,7 @@
+## [7.4.4] - 2026-12-14
+
+- Show the server-selected operational responsibility consistently in the case drawer and full workspace; preserve parallel Documentation tasks and label regional destination countries. CI and staging pending.
+
 ## [7.4.3] - 2026-12-14
 
 - Resolve additional-charge catalog identities by saved IDs and unique codes before ambiguous route names; support both maritime equipment catalogs.

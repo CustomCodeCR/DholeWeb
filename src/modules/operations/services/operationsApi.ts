@@ -70,6 +70,7 @@ export type OperationsCaseRow = {
   executiveUserId: string
   originCountryCode?: string | null
   destinationCountryCode?: string | null
+  currentStageId?: string | null
   departmentCode?: string | null
   departmentStatus?: string | null
   originStatusCode?: string | null
@@ -132,7 +133,7 @@ export interface OperationsDashboard {
     id: string; idtra: string; modalityCode: string; status: string; priority: number
     apertureType: 'MANUAL' | 'AUTOMATIC'; sourceQuoteId: string | null
     createdAtUtc: string; teamId: string | null; approvedReviews: number; pendingReviews: number
-    departmentCode?: string | null; canReview?: boolean
+    currentStageId?: string | null; departmentCode?: string | null; canReview?: boolean
   }>
 }
 
@@ -151,6 +152,7 @@ export interface OperationsCaseTabsV2 {
 }
 export interface OperationsCaseWorkspace {
   caseId: string
+  currentStageId?: string | null
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
   quoteDocumentStorageIds?: string[]

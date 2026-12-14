@@ -33,7 +33,7 @@ import PricingInlandServiceLocation from '@/modules/pricing/components/PricingIn
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -1742,24 +1742,7 @@ async function sendCustomerNotification() {
 }
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
-const currentResponsibility = computed(() => {
-  const stages = workspace.value?.stages || []
-  const active = stages.filter(stage => isActiveChecklistStage(stage.status))
-  const primary = active.filter(stage => stage.departmentCode !== 'DOCUMENTACION')
-  const candidates = primary.length ? primary : active
-  // A transferred case can wait in Transit pool without an assigned operator. Documentation is transversal.
-  const queuedOrigin = stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'PENDING')
-  if (!primary.length && queuedOrigin && stages.some(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'SKIPPED')) return queuedOrigin
-  const queuedTransit = stages.find(stage => stage.departmentCode === 'TRANSITO' && stage.status === 'PENDING')
-  if (!primary.length && queuedTransit && stages.some(stage => stage.departmentCode === 'COORDINACION_ORIGEN' && stage.status === 'COMPLETED')) return queuedTransit
-  // A queued final destination is real work even before the staffing pool responds.
-  // WAITING_ARRIVAL stages are deliberately excluded; do not report future work as active.
-  const queuedDestination = stages.find(stage => stage.status === 'PENDING' &&
-    (stage.departmentCode.startsWith('DESTINO_') || ['PANAMA','COSTA_RICA'].includes(stage.departmentCode)))
-  if (!primary.length && queuedDestination && stages.some(stage =>
-    ['COORDINACION_ORIGEN','TRANSITO'].includes(stage.departmentCode) && stage.status === 'COMPLETED')) return queuedDestination
-  return candidates.find(stage => stage.departmentCode === 'APERTURAS') || candidates.find(stage => stage.status === 'IN_PROGRESS') || candidates.find(stage => stage.status === 'READY') || candidates[0] || stages.find(stage => !['COMPLETED','SKIPPED','WAITING_ARRIVAL'].includes(stage.status))
-})
+const currentResponsibility = computed(() => workspaceResponsibility(workspace.value))
 const currentDepartmentStatus = computed(() => directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
   ? (transitTrackingCurrent.value.arrivalAt ? (transitTrackingCurrent.value.transport === 'AIR' ? 'Aterrizaje confirmado' : 'Llegada confirmada') : transitLatest.value ? transitStateLabel(transitLatest.value.status) : 'En tránsito')
   : currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'

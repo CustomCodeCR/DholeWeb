@@ -12,7 +12,7 @@ import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type CrmAccountOption } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
-import { departmentStatusLabel, operationsLabel } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, workspaceResponsibility } from '../utils/caseOverview'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable } from '../utils/commercialPresentation'
 
@@ -88,10 +88,7 @@ const rows = ref<OperationsCaseRow[]>([])
 const selected = ref<OperationsCaseDetail | null>(null)
 const selectedWorkspace = ref<OperationsCaseWorkspace | null>(null)
 const selectedCaseId = computed(() => selected.value?.id || '')
-const selectedStage = computed(() => selectedWorkspace.value?.stages.find(s => s.status === 'IN_PROGRESS')
-  || selectedWorkspace.value?.stages.find(s => s.status === 'READY')
-  || selectedWorkspace.value?.stages.find(s => !['COMPLETED', 'SKIPPED'].includes(s.status))
-  || selectedWorkspace.value?.stages[0])
+const selectedStage = computed(() => workspaceResponsibility(selectedWorkspace.value))
 const selectedStatusLabel = computed(() => departmentStatusLabel(
   selectedStage.value?.departmentCode, selectedStage.value?.status, selected.value?.status,
   rows.value.find(x => x.id === selected.value?.id)?.originStatusCode,
