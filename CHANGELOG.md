@@ -1,3 +1,7 @@
+## [7.0.34] - 2026-12-14
+
+- Configure verified POL/POE/POD connections from Transit with explicit transport and contracted local service selection. Keep transfer visible with server-controlled enablement, and label evidence-driven checklist tasks automatic. CI and staging pending.
+
 ## [7.0.33] - 2026-12-14
 
 - Synchronize the ecosystem version with the Operations workflow-team recovery patch. No UI or behavior changes.

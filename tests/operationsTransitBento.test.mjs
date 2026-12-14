@@ -17,8 +17,9 @@ test('Transit exposes stage status, authorized itinerary setup and transport-spe
   assert.ok(view.includes('transitArrivalLabel(leg.transportCode)'))
   assert.ok(view.includes('v-if="itineraryCurrent?.canPrepare"'))
   const itinerary = view.slice(view.indexOf('data-transit-itinerary-card'), view.indexOf('data-operations-tracking-card'))
-  assert.doesNotMatch(itinerary, /@click="prepareWorkflow"/)
-  assert.ok(itinerary.includes('disponible en Resumen'))
+  assert.ok(itinerary.includes('data-transit-connection-plan'))
+  assert.ok(itinerary.includes('@click="saveConnectionPlan"'))
+  assert.ok(itinerary.includes('Registrar el itinerario no confirma ningún arribo.'))
 })
 
 test('Transit tracking uses versioned persisted observations and independent legacy arrival actions', () => {
