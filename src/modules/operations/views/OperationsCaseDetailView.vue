@@ -1966,7 +1966,7 @@ const transitHandoffStageStatus = computed(() => transitTrackingCurrent.value?.s
   workspace.value?.stages.find(s => s.id === transitTrackingCurrent.value?.stageId)?.status ||
   workspace.value?.stages.find(s => s.departmentCode === 'TRANSITO')?.status)
 const transitHandoffDone = computed(() => transitHandoffStageStatus.value === 'COMPLETED' &&
-  (transitTrackingCurrent.value?.handoffCompleted ?? true))
+  (transitTrackingCurrent.value?.handoffCompleted ?? !!transitTrackingCurrent.value?.arrivalAt))
 const transitHandoffPanama = computed(() => transitTrackingCurrent.value?.handoffTarget === 'PANAMA' ||
   transitTrackingCurrent.value?.panamaHandoffPending === true ||
   (!transitTrackingCurrent.value?.handoffTarget && !!itineraryCurrent.value?.panamaHandoff))
@@ -5689,7 +5689,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && (!directOriginTracking || itineraryCurrent?.transit.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
-            <div v-if="transitHandoffPanama" class="space-y-2 pb-3">
+            <div v-if="transitHandoffPanama && transitTrackingCurrent?.arrivalAt" class="space-y-2 pb-3">
               <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Arribo a Panamá confirmado · Tránsito completado' : 'Arribo a Panamá confirmado · Transferencia pendiente' }}</DhBadge>
               <p class="text-sm">La transferencia administrativa se gestiona en el panel Cierre de Tránsito, no en el itinerario.</p>
             </div>
