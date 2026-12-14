@@ -4674,7 +4674,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
                 <DhBadge v-else-if="!row.validation.canValidate || row.validation.status === 'CHANGED'" :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
                 <div v-if="row.validation.canValidate" class="flex flex-wrap items-center gap-2">
                   <DhCheckbox :model-value="row.validation.status === 'MATCH' || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
-                  <DhButton size="sm" variant="secondary" :label="row.validation.status === 'CHANGED' ? 'Editar diferencia' : 'No coincide'" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
+                  <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                 </div>
                 <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.area ? 'Solo lectura · equipo o etapa no autorizados' : 'Responsabilidad por confirmar' }}</p>
               </div>
