@@ -624,11 +624,8 @@ function amountLabel(value: number | null | undefined) {
 const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>(() => [
   { key: 'description', label: 'Rubro' },
   { key: 'costDetailType', label: 'Categoría' },
-  { key: 'chargeBasis', label: 'Unidad de cobro' },
-  { key: 'quantity', label: 'Cantidad', align: 'right' },
-  { key: 'unitCost', label: 'Costo unitario', align: 'right' },
-  { key: 'supplierName', label: 'Proveedor' },
-  { key: 'currencyCode', label: 'Moneda' },
+  { key: 'unitCost', label: 'Cálculo' },
+  ...(costRows.value.some(row => readable(row.supplierName)) ? [{ key: 'supplierName', label: 'Proveedor' }] : []),
   { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
   { key: 'validation', label: 'Validación / diferencia' },
 ])
@@ -657,14 +654,21 @@ const comparisonColumns: DhTableColumn<OperationsQuoteComparisonRow>[] = [
 const comparisonCounts = computed(() => commercialComparisonCounts(comparisonRows.value))
 const discrepancyCount = computed(() => comparisonCounts.value.changed)
 const unconfirmedCount = computed(() => comparisonCounts.value.unconfirmed)
-const comparisonFilter = ref('ALL')
+const comparisonFilter = ref('ATTENTION')
+const quoSection = ref('summary')
+const quoSections = computed(() => [
+  { key: 'summary', label: 'Resumen y diferencias' },
+  ...(auth.hasScope('operations.cost.read') ? [{ key: 'costs', label: 'Costos' }] : []),
+  { key: 'detail', label: 'Detalle de la QUO' },
+])
 const comparisonFilters = computed(() => [
+  { key: 'ATTENTION', label: `Por revisar (${unconfirmedCount.value + discrepancyCount.value})` },
   { key: 'ALL', label: `Todos (${comparisonRows.value.length})` },
   { key: 'MATCH', label: `Coinciden (${comparisonCounts.value.match})` },
   { key: 'UNCONFIRMED', label: `Por confirmar (${unconfirmedCount.value})` },
   { key: 'CHANGED', label: `Diferencias (${discrepancyCount.value})` },
 ])
-const visibleComparisonRows = computed(() => comparisonRows.value.filter(row => comparisonFilter.value === 'ALL' || row.status === comparisonFilter.value))
+const visibleComparisonRows = computed(() => comparisonRows.value.filter(row => comparisonFilter.value === 'ALL' || (comparisonFilter.value === 'ATTENTION' ? row.status !== 'MATCH' : row.status === comparisonFilter.value)))
 const confirmedHold = computed(() => isOperationsCaseOnHold(record.value?.status))
 const canOpenComparison = computed(() => ['EDITABLE', 'READ_ONLY'].includes(level('QUO')))
 const selectedContacts = computed(() => new Set(Array.isArray(openingData.value.contactIds) ? openingData.value.contactIds.map(String) : []))
@@ -676,7 +680,16 @@ const quoteFieldGroups = computed(() => [
   { title: 'Mercancía cotizada', fields: [['Descripción de mercancía', 'cargoDescription'], ['Bultos', 'packageCount'], ['Paletas', 'palletCount'], ['Cantidad cobrable', 'chargeableQuantity'], ['Sobrepeso', 'overweight']] },
   { title: 'Vigencia y tránsito', fields: [['Tránsito cotizado', 'transitTime'], ['Días libres', 'freeDays'], ['Válida desde', 'validFrom'], ['Válida hasta', 'validTo']] },
   { title: 'Direcciones y observaciones', fields: [['Dirección de recolecta', 'pickupAddress'], ['Dirección de entrega', 'destinationAddress'], ['Comentarios de naviera', 'carrierComments']] },
-].map(group => ({ title: group.title, fields: group.fields.map(([label, key]) => ({ label: label!, value: openingField(key!, quoteData.value) || 'No registrado en la QUO' })) })))
+].map(group => ({ title: group.title, fields: group.fields.map(([label, key]) => ({ label: label!, value: openingField(key!, quoteData.value) })).filter(field => field.value !== '') })).filter(group => group.fields.length))
+const quoteOverviewFields = computed(() => [
+  { label: 'Embarque', value: [openingField('shipmentType', quoteData.value), openingField('transportType', quoteData.value)].filter(Boolean).join(' · ') },
+  { label: 'Incoterm', value: openingField('incoterm', quoteData.value) },
+  { label: 'Naviera / transportista', value: openingField('carrierReference', quoteData.value) },
+  { label: 'Agente', value: openingField('agentReference', quoteData.value) },
+  { label: 'Tránsito cotizado', value: openingField('transitTime', quoteData.value) },
+  { label: 'Días libres', value: openingField('freeDays', quoteData.value) },
+].filter(field => field.value !== ''))
+const quoteRouteFields = computed(() => [['POL · Origen', 'pol'], ['POE · Entrada', 'poe'], ['POD · Destino', 'pod']].map(([label, key]) => ({ label: label!, value: openingField(key!, quoteData.value) })).filter(field => field.value !== ''))
 const quoteServices = computed(() => serviceLabels(quoteData.value))
 const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
   ? quoteData.value.equipment.map(x => {
@@ -693,13 +706,17 @@ const quoteCargoRows = computed(() => Array.isArray(quoteData.value.cargoLines)
       billableVolume: readable(x.billableVolumeCbm) || '—', deadSpace: readable(x.deadSpaceCbm) || '—',
       unitType: readable(x.unitType) || '—',
     })) : [])
-const quoteCargoColumns: DhTableColumn<(typeof quoteCargoRows.value)[number]>[] = [
-  { key: 'description', label: 'Mercancía' }, { key: 'unitType', label: 'Tipo de unidad' },
-  { key: 'packages', label: 'Bultos' }, { key: 'pallets', label: 'Paletas' },
-  { key: 'weight', label: 'Peso (kg)' }, { key: 'volume', label: 'Volumen (CBM)' },
-  { key: 'dimensions', label: 'L × A × H (cm)' }, { key: 'stackable', label: 'Estibable' },
-  { key: 'billableVolume', label: 'CBM cobrable' }, { key: 'deadSpace', label: 'Espacio muerto (CBM)' },
-]
+const quoteCargoColumns = computed<DhTableColumn<(typeof quoteCargoRows.value)[number]>[]>(() => [
+  { key: 'description', label: 'Mercancía' },
+  ...(quoteCargoRows.value.some(row => row.unitType !== '—') && ['LCL', 'LTL', 'AIR', 'AIRCONSOL'].includes(String(quoteData.value.shipmentType ?? '').toUpperCase()) ? [{ key: 'unitType', label: 'Tipo de unidad' }] : []),
+  ...(['packages', 'pallets', 'weight', 'volume', 'dimensions', 'billableVolume', 'deadSpace'] as const).flatMap(key => {
+    const labels = { packages: 'Bultos', pallets: 'Paletas', weight: 'Peso (kg)', volume: 'Volumen (CBM)', dimensions: 'L × A × H (cm)', billableVolume: 'CBM cobrable', deadSpace: 'Espacio muerto (CBM)' }
+    const consolidatedOnly = ['pallets', 'dimensions', 'billableVolume', 'deadSpace'].includes(key)
+    if (consolidatedOnly && !['LCL', 'LTL', 'AIR', 'AIRCONSOL'].includes(String(quoteData.value.shipmentType ?? '').toUpperCase())) return []
+    return quoteCargoRows.value.some(row => row[key].split(' × ').some(value => value !== '—' && Number(value) > 0)) ? [{ key, label: labels[key] }] : []
+  }),
+  ...(['LCL', 'LTL', 'AIR', 'AIRCONSOL'].includes(String(quoteData.value.shipmentType ?? '').toUpperCase()) && quoteCargoRows.value.some(row => row.stackable !== '—') ? [{ key: 'stackable', label: 'Estibable' }] : []),
+])
 const { openingDocuments: quoteDocuments, downloadDocument: downloadQuoteDocument, documentError: quoteDocumentError } = useOpeningDocuments(() => mergeQuoteDocumentReferences(quoteData.value.supportDocuments, workspace.value?.quoteDocumentStorageIds))
 const quoteTotals = computed(() => {
   const grouped = new Map<string, { cost: number; completeCost: boolean }>()
@@ -3629,7 +3646,7 @@ function queueOriginAutosave() {
 }
 watch([originPlanning, originDetailsDraft, originRouteDraft, originWeightValue, originWeightUnit], queueOriginAutosave, { deep: true, flush: 'post' })
 onBeforeUnmount(() => { ++reviewGeneration; if (originAutosaveTimer) clearTimeout(originAutosaveTimer) })
-watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ALL'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -4167,7 +4184,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
               <RouterLink :to="`/pricing/rates/${quote.quoteOptionId || quote.quoteId}/wizard?mode=view`" class="text-sm font-bold text-[var(--dh-primary)] hover:underline">Ver en Pricing</RouterLink>
             </div>
-            <p v-if="quote.status === 'ACCEPTED' && quote.quoteOptionId" class="mt-2 text-xs text-[var(--dh-text-muted)]">Opción aceptada vinculada · Consultar detalle en Pricing</p>
+            
           </div>
           <p v-if="!workspace.quotes.length" class="text-sm text-[var(--dh-text-muted)]">
             {{ record.sourceQuoteId ? 'La cotización aún no tiene un snapshot comercial disponible en Operations.' : 'Sin cotización · La apertura fue creada sin cotización.' }}
@@ -4178,14 +4195,20 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="comparisonError" role="alert" class="text-xs text-[var(--dh-text-muted)]">No se pudo consultar la comparación. Actualice el expediente.</p>
           <p v-else-if="!comparison?.hasSnapshot" class="text-xs text-[var(--dh-text-muted)]">No hay snapshot aceptado suficiente para comparar.</p>
           <template v-else>
-            <div class="grid gap-2 sm:grid-cols-3 lg:grid-cols-1" aria-label="Resumen de comparación comercial">
-              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="success">Coinciden</DhBadge><p class="text-lg font-bold tabular-nums">{{ comparisonCounts.match }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">Datos iguales a la QUO</p></DhCard>
-              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="warning">Por confirmar</DhBadge><p class="text-lg font-bold tabular-nums">{{ unconfirmedCount }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">Falta información verificable</p></DhCard>
-              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="danger">Diferencias</DhBadge><p class="text-lg font-bold tabular-nums">{{ discrepancyCount }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">Cambios respecto a lo cotizado</p></DhCard>
+            <div class="grid gap-2 sm:grid-cols-3" aria-label="Resumen de comparación comercial">
+              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="success">Coinciden</DhBadge><p class="text-lg font-bold tabular-nums">{{ comparisonCounts.match }}</p></div></DhCard>
+              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="warning">Por confirmar</DhBadge><p class="text-lg font-bold tabular-nums">{{ unconfirmedCount }}</p></div></DhCard>
+              <DhCard padding="compact" class="min-w-0"><div class="flex flex-wrap items-center justify-between gap-1"><DhBadge variant="danger">Diferencias</DhBadge><p class="text-lg font-bold tabular-nums">{{ discrepancyCount }}</p></div></DhCard>
             </div>
           </template>
         </DhCard>
-        <template v-if="workspace.commercialData">
+        <DhTabs v-model="quoSection" :items="quoSections" aria-label="Secciones de la cotización" class="col-span-full" />
+        <template v-if="workspace.commercialData && quoSection === 'summary'">
+          <DhCard title="Ruta cotizada" padding="compact" class="min-w-0"><dl class="space-y-2"><div v-for="field in quoteRouteFields" :key="field.label"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="text-sm font-semibold break-words">{{ field.value }}</dd></div></dl><p v-if="!quoteRouteFields.length" class="text-sm text-[var(--dh-text-muted)]">Ruta no disponible</p></DhCard>
+          <DhCard title="Condiciones operativas" padding="compact" class="min-w-0"><dl class="grid gap-2 sm:grid-cols-2"><div v-for="field in quoteOverviewFields" :key="field.label"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="text-sm font-semibold break-words">{{ field.value }}</dd></div></dl><p v-if="!quoteOverviewFields.length" class="text-sm text-[var(--dh-text-muted)]">Sin datos disponibles</p></DhCard>
+          <DhCard title="Mercancía y servicios" padding="compact" class="min-w-0"><p v-if="readable(quoteData.cargoDescription)" class="text-sm font-semibold break-words">{{ readable(quoteData.cargoDescription) }}</p><p v-if="quoteEquipment.length" class="mt-1 text-sm">{{ quoteEquipment.join(' · ') }}</p><p v-if="Number(quoteData.weightValue) > 0" class="mt-1 text-sm">{{ readable(quoteData.weightValue) }} {{ readable(quoteData.weightUnit) || 'kg' }}</p><p v-if="Number(quoteData.packageCount) > 0" class="mt-1 text-sm">{{ readable(quoteData.packageCount) }} bultos</p><p v-if="Number(quoteData.volumeValue) > 0" class="mt-1 text-sm">{{ readable(quoteData.volumeValue) }} {{ readable(quoteData.volumeUnit) || 'CBM' }}</p><div v-if="quoteServices.length" class="mt-2 flex flex-wrap gap-1"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div></DhCard>
+        </template>
+        <template v-if="workspace.commercialData && quoSection === 'detail'">
           <DhCard v-for="group in quoteFieldGroups" :key="group.title" :title="group.title" padding="sm" class="min-w-0" data-quo-field-group>
             <dl class="grid gap-x-3 gap-y-2 sm:grid-cols-2">
               <div v-for="field in group.fields" :key="field.label" class="min-w-0">
@@ -4202,6 +4225,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <div v-if="quoteServices.length" class="flex flex-wrap gap-2"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
             <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin servicios en el snapshot.</p>
           </DhCard>
+        </template>
+        <template v-if="workspace.commercialData && quoSection === 'costs'">
         <DhCard v-if="auth.hasScope('operations.cost.read') && quoteTotals.length" title="Costos cotizados por moneda" padding="sm" class="min-w-0">
               <div v-for="group in quoteTotals" :key="group.code" class="flex flex-wrap items-center gap-3 py-1 text-sm">
                 <strong>{{ group.code }}</strong>
@@ -4209,6 +4234,8 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               </div>
               <p class="text-xs text-[var(--dh-text-muted)]">No sustituye el total comercial ni incluye impuestos no registrados en los rubros.</p>
         </DhCard>
+        </template>
+        <template v-if="workspace.commercialData && quoSection === 'detail'">
         <DhCard v-if="quoteDocuments.length" :title="'Documentos comerciales (' + quoteDocuments.length + ')'" padding="sm" class="min-w-0">
               <div v-for="document in quoteDocuments" :key="document.id" class="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span>{{ document.fileName }}</span>
@@ -4220,7 +4247,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhDataTable :columns="quoteCargoColumns" :rows="quoteCargoRows" />
         </DhCard>
         </template>
-        <DhCard v-if="record.sourceQuoteId" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
+        <DhCard v-if="record.sourceQuoteId && quoSection === 'summary'" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
             <p v-if="comparison?.hasSnapshot" class="text-sm text-[var(--dh-text-muted)]">{{ discrepancyCount }} diferencias · {{ unconfirmedCount }} datos por confirmar</p>
@@ -4230,7 +4257,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <template v-else>
             <p v-if="!confirmedHold && (discrepancyCount || unconfirmedCount)" class="mb-3 text-sm text-[var(--dh-text-muted)]" role="status">Revisa las discrepancias y los datos pendientes. Estos indicadores no confirman un bloqueo HOLD; el estado operativo lo determina Operations.</p>
             <DhTabs v-model="comparisonFilter" :items="comparisonFilters" aria-label="Filtrar datos de la comparación" class="mb-3" />
-            <DhDataTable :columns="comparisonColumns" :rows="visibleComparisonRows" empty-text="No hay datos en esta categoría.">
+            <DhDataTable :columns="comparisonColumns" :rows="visibleComparisonRows" :empty-text="comparisonFilter === 'ATTENTION' ? 'No hay diferencias ni datos pendientes.' : 'No hay datos en esta categoría.'">
               <template #cell-quoted="{ row }">{{ comparisonValue(row, 'quoted') }}</template>
               <template #cell-current="{ row }">{{ comparisonValue(row, 'current') }}</template>
               <template #cell-status="{ row }"><DhBadge :variant="comparisonStatusVariant(row.status)">{{ comparisonStatusLabel(row.status) }}</DhBadge></template>
@@ -4283,7 +4310,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p v-for="review in commercialReviews?.reviews || []" :key="review.id" class="mt-1 text-xs">{{ statusLabel(review.status) }} · {{ review.reason }}</p>
           </div>
         </DhCard>
-        <DhCard v-if="auth.hasScope('operations.cost.read')" class="col-span-full min-w-0" padding="sm" title="Costos de la QUO" :subtitle="comparison?.lastReconciledReview ? 'Referencia operativa conciliada · revisión ' + comparison.costReferenceRevision + '. Se conserva la aceptación y la venta original.' : 'Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.'">
+        <DhCard v-if="auth.hasScope('operations.cost.read') && quoSection === 'costs'" class="col-span-full min-w-0" padding="sm" title="Costos de la QUO" :subtitle="comparison?.lastReconciledReview ? 'Referencia operativa conciliada · revisión ' + comparison.costReferenceRevision + '. Se conserva la aceptación y la venta original.' : 'Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.'">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
@@ -4308,12 +4335,9 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <DhDataTable :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
             <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
             <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
-            <template #cell-currencyCode="{ row }">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }}</template>
             <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
-            <template #cell-chargeBasis="{ row }">{{ chargeBasisLabel(row.chargeBasis) }}</template>
-            <template #cell-quantity="{ row }">{{ row.quantity ?? 'Por confirmar' }}</template>
-            <template #cell-unitCost="{ row }">{{ amountLabel(row.unitCost) }}</template>
-            <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ amountLabel(row.costAmount) }}</span></template>
+            <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
+            <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
             <template #cell-validation="{ row }">
               <div v-if="row.validation" class="min-w-40 space-y-2">
                 <DhBadge :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
@@ -4328,10 +4352,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             </template>
           </DhDataTable>
         </DhCard>
-        <DhCard v-if="auth.hasScope('operations.cost.read') && auth.hasScope('operations.finance.manage') && commercialConditions" title="Condiciones de la QUO aceptada" padding="sm" class="col-span-full min-w-0">
+        <DhCard v-if="auth.hasScope('operations.cost.read') && auth.hasScope('operations.finance.manage') && commercialConditions && quoSection === 'detail' && (commercialConditions.includes || commercialConditions.excludes || commercialConditions.subjectTo)" title="Condiciones de la QUO aceptada" padding="sm" class="col-span-full min-w-0">
           <div class="grid gap-3 lg:grid-cols-3">
-            <DhCard v-for="term in [{ label: 'Incluye', value: commercialConditions.includes }, { label: 'No incluye', value: commercialConditions.excludes }, { label: 'Sujeto a', value: commercialConditions.subjectTo }]" :key="term.label" :title="term.label" padding="compact" class="min-w-0">
-              <p class="whitespace-pre-wrap break-words text-sm">{{ term.value || 'No registrado en la QUO' }}</p>
+            <DhCard v-for="term in [{ label: 'Incluye', value: commercialConditions.includes }, { label: 'No incluye', value: commercialConditions.excludes }, { label: 'Sujeto a', value: commercialConditions.subjectTo }].filter(term => term.value)" :key="term.label" :title="term.label" padding="compact" class="min-w-0">
+              <p class="whitespace-pre-wrap break-words text-sm">{{ term.value }}</p>
             </DhCard>
           </div>
         </DhCard>

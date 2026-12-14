@@ -59,7 +59,11 @@ test('automatic opening requires only one approval and sends to Origin', () => {
 
 test('commercial snapshot cost metadata and terms use shared controls and finance permission', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /key: 'chargeBasis'/)
+  const costTable = detail.slice(detail.indexOf('title="Costos de la QUO"'), detail.indexOf('title="Condiciones de la QUO aceptada"'))
+  assert.match(costTable, /#cell-unitCost/)
+  assert.match(costTable, /chargeBasisLabel\(row\.chargeBasis\)/)
+  assert.match(costTable, /row\.quantity/)
+  assert.match(costTable, /amountLabel\(row\.unitCost\)/)
   assert.match(detail, /key: 'costDetailType'/)
   assert.match(detail, /auth\.hasScope\('operations\.finance\.manage'\) && commercialConditions/)
   assert.match(detail, /commercialConditions\.value = null/)
