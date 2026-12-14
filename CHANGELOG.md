@@ -1,3 +1,7 @@
+## [7.0.40] - 2026-12-14
+
+- Normalize actual leg confirmation instants to ISO UTC; align action permissions with the server and show specific workflow blocker and HTTP codes instead of the generic error. Retain user-entered evidence and version guards. CI/staging pending.
+
 ## [7.0.39] - 2026-12-14
 
 - Replace free-text operational instants with existing DH datetime-local and timezone selectors for actual departure/arrival, leg estimates, air planning and common destination fields. Prefill current local time for actual confirmation; keep evidence, offset, version and server guards. Date-only fields remain dates. CI and authenticated staging pending.

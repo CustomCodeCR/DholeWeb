@@ -287,6 +287,7 @@ export interface OperationsItineraryLeg {
   estimatedDepartureSource: string | null; estimatedArrivalSource: string | null
   canEditEstimates: boolean
   canConfirmActuals?: boolean
+  actualConfirmationBlockCode?: string | null
   transitStageId?: string; checklistHandoffRequired?: boolean
   actualTransit?: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
   arrivalDeviationDays?: number | null
@@ -674,7 +675,10 @@ export const operationsApi = {
     destinationKind: 'NONE' | 'FINAL' | 'ENTRY_TRANSFER'; destinationStageId: string | null; destinationServiceLineId: string | null
   }[] }) => request<unknown>(`/api/operations/cases/${id}/itinerary/draft`, 'POST', input),
   confirmLegActual: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; kind: 'DEPARTURE' | 'ARRIVAL'; actualAt: string; evidence: string }) =>
-    request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/actuals`, 'POST', input),
+    request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/actuals`, 'POST', {
+      ...input, actualAt: /(?:Z|[+-]\d{2}:\d{2})$/.test(input.actualAt) && Number.isFinite(Date.parse(input.actualAt))
+        ? new Date(input.actualAt).toISOString() : input.actualAt,
+    }),
   saveDestinationDraft: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; profileId: string; profileVersion: number; fields: Record<string, string> }) =>
     request<{caseId: string; caseVersion: number; legVersion: number; changed: boolean}>(`/api/operations/cases/${id}/itinerary/${legId}/destination/draft`, 'POST', input),
   completeDestination: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; profileId: string; profileVersion: number; fields: Record<string, string>; evidence: string }) =>

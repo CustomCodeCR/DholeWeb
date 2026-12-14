@@ -123,3 +123,11 @@ test('Operational instants use DH datetime selectors and preserve explicit offse
   assert.ok(view.includes('action.evidence.trim().length < 10'))
   assert.ok(view.includes('actualAt: action.actualAt'))
 })
+
+
+test('Actual confirmation exposes authoritative blockers and normalizes the selected instant', () => {
+  const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
+  for (const marker of ['workflowActualScope', 'actualConfirmationBlockCode', 'workflowFailure(cause)', 'OPERATIONS_ORIGIN_NOT_COMPLETED', 'OPERATIONS_CASE_VERSION_CONFLICT', 'OPERATIONS_PREVIOUS_ARRIVAL_REQUIRED']) assert.ok(view.includes(marker), marker)
+  assert.ok(api.includes('new Date(input.actualAt).toISOString()'))
+  assert.doesNotMatch(view, /No se pudo confirmar\. Revisa los requisitos del servidor/)
+})
