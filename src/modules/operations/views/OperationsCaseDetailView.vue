@@ -4928,7 +4928,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhBadge variant="warning">{{ section.checks.filter(c=>!c.complete && c.code!=='DES-12').length }} requisitos pendientes</DhBadge>
               <DhButton size="sm" variant="ghost" :icon="ClipboardList" label="Consultar checklist operativo" @click="scrollToDepartmentChecklist" />
               <details class="basis-full text-[var(--dh-text-muted)]">
-                <summary class="cursor-pointer text-sm">Ver requisitos de esta etapa</summary>
+                <summary class="cursor-pointer text-sm">Requisitos pendientes según los datos guardados</summary>
                 <ul class="mt-2 list-disc space-y-1 pl-5">
                   <li v-for="check in section.checks.filter(c=>!c.complete && c.code!=='DES-12')" :key="check.code">{{ check.title }}</li>
                 </ul>
