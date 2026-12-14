@@ -134,7 +134,10 @@ test('Unstaffed workflow stages are filtered by the server, not just the current
   assert.match(cases, /row\.unassignedDepartments/)
   assert.match(api, /params\.set\('unassigned', 'true'\)/)
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /const queuedDestination = stages\.find/)
+  assert.match(detail, /workspaceResponsibility\(workspace.value\)/)
+  const overview = read('src/modules/operations/utils/caseOverview.ts')
+  assert.match(overview, /destination\(s\) && \(arrived \|\| stages\.some/)
+  assert.match(overview, /workspace\.currentStageId !== undefined/)
   assert.match(detail, /Destino previsto\. El checklist se habilita/)
 })
 
