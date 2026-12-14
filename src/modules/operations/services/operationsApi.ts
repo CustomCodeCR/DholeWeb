@@ -197,7 +197,7 @@ export interface OperationsCostCheck {
   reason: string | null; checkedAtUtc: string | null
 }
 export interface OperationsAdditionalCost {
-  lineId: string; description: string; supplierName: string; area: 'ORIGIN' | 'DESTINATION'
+  lineId: string; description: string; supplierName: string; area: 'ORIGIN' | 'TRANSIT' | 'DESTINATION'
   chargeBasis: string; quantity: number; unitCost: number; amount: number; currencyCode: string
   reason: string; checkedAtUtc: string; canEdit: boolean
 }
@@ -208,7 +208,7 @@ export interface OperationsAdditionalCostInput {
 export interface OperationsCostChecks {
   caseId: string; snapshotId?: string; commercialRevision?: number
   state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED' | 'AVAILABLE'; items: OperationsCostCheck[]
-  additionalAreas?: ('ORIGIN' | 'DESTINATION')[]
+  additionalAreas?: ('ORIGIN' | 'TRANSIT' | 'DESTINATION')[]
   additionalCosts?: OperationsAdditionalCost[]
   canAddPickup?: boolean
   pickup?: { amount: number; currencyCode: string; reason: string | null } | null
@@ -710,7 +710,7 @@ export const operationsApi = {
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string }) =>
+  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(
