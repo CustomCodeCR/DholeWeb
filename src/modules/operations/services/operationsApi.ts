@@ -299,7 +299,7 @@ export interface OperationsItineraryLeg {
   canEditEstimates: boolean
   canConfirmActuals?: boolean
   actualConfirmationBlockCode?: string | null
-  transitStageId?: string; checklistHandoffRequired?: boolean
+  transitStageId?: string; ownerStageId?: string; ownerDepartment?: 'TRANSITO' | 'PANAMA'; checklistHandoffRequired?: boolean
   actualTransit?: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
   arrivalDeviationDays?: number | null
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
@@ -337,7 +337,7 @@ export interface DestinationCommonWorkspace {caseId:string; caseVersion:number; 
 export interface DestinationCommonOptions {caseId:string; stageId:string; scopeKey:string; options:Record<string,DestinationOption[]>; unavailable:string[]}
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean
-  workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null
+  workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null; panamaHandoff?: boolean
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
 }
 export interface OperationsLegEstimatePatch {
@@ -664,8 +664,8 @@ export const operationsApi = {
       `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
   originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
-  caseTransitTracking: (id: string) => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking`),
-  saveTransitTracking: (id: string, input: TransitTrackingInput) => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking`, 'POST', input),
+  caseTransitTracking: (id: string, owner?: 'PANAMA') => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking${owner === 'PANAMA' ? '?owner=PANAMA' : ''}`),
+  saveTransitTracking: (id: string, input: TransitTrackingInput, owner?: 'PANAMA') => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking${owner === 'PANAMA' ? '?owner=PANAMA' : ''}`, 'POST', input),
   reviewTransitOrigin: (id: string, input: {expectedCaseVersion: number; reason: string | null}) => request<unknown>(`/api/operations/cases/${id}/transit/origin-review`, 'POST', input),
   confirmTransitArrival: (id: string, input: {expectedCaseVersion: number; actualAt: string; evidence: string}) => request<unknown>(`/api/operations/cases/${id}/transit/arrival`, 'POST', input),
   transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
