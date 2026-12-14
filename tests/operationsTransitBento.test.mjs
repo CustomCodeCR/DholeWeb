@@ -23,7 +23,7 @@ test('Transit exposes stage status, authorized itinerary setup and transport-spe
 })
 
 test('Transit tracking uses versioned persisted observations and independent legacy arrival actions', () => {
-  for (const label of ['Editar datos de Tránsito','Estado específico de Tránsito','Última ubicación','Cruce fronterizo','Cambio de conductor o equipo','Transferir a Destino']) assert.ok(view.includes(label))
+  for (const label of ['Editar datos de Tránsito','Estado específico de Tránsito','Última ubicación','Cruce fronterizo','Cambio de conductor o equipo','Cerrar Tránsito y transferir a Destino']) assert.ok(view.includes(label))
   for (const call of ['operationsApi.caseTransitTracking','operationsApi.saveTransitTracking','operationsApi.confirmTransitArrival','operationsApi.transferTransitDestination']) assert.ok(view.includes(call))
   assert.ok(view.includes('transitFormStale'))
 })
