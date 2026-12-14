@@ -584,6 +584,72 @@ async function savePickupCost() {
   } finally { pickupBusy.value = false }
 }
 watch(caseId, () => { pickupOpen.value = false; pickupDraft.value = null; pickupError.value = '' })
+type ExtraCostRow = NonNullable<OperationsCostChecks['additionalCosts']>[number]
+const extraDraft = ref<{ caseId: string; lineId: string; snapshotId: string; commercialRevision: number; expectedVersion: number; editing: boolean } | null>(null)
+const extraForm = ref({ description: '', supplierName: '', area: '', chargeBasis: 'PerShipment', quantity: '1', unitCost: '', currencyCode: '', reason: '' })
+const extraBusy = ref(false)
+const extraError = ref('')
+const extraCurrencies = ref<{ label: string; value: string }[]>([])
+const extraAreaOptions = computed(() => (costChecks.value?.additionalAreas || []).map(value => ({ value, label: value === 'ORIGIN' ? 'Origen' : 'Destino' })))
+const extraBasisOptions = ['PerShipment', 'PerContainer', 'PerDocument', 'PerDay', 'PerHour', 'PerUnit', 'PerPackage', 'PerKg', 'PerCbm', 'PerTruck', 'PerTrip'].map(value => ({ value, label: chargeBasisLabel(value) }))
+const extraQuantity = computed(() => Number(extraForm.value.quantity))
+const extraUnitCost = computed(() => Number(extraForm.value.unitCost))
+const extraTotal = computed(() => Number((extraQuantity.value * extraUnitCost.value).toFixed(4)))
+const extraValid = computed(() => !!extraDraft.value && !!extraForm.value.description.trim() && extraForm.value.description.trim().length <= 200 &&
+  !!extraForm.value.supplierName.trim() && extraForm.value.supplierName.trim().length <= 200 &&
+  extraAreaOptions.value.some(x => x.value === extraForm.value.area) && extraBasisOptions.some(x => x.value === extraForm.value.chargeBasis) &&
+  extraCurrencies.value.some(x => x.value === extraForm.value.currencyCode) &&
+  Number.isFinite(extraQuantity.value) && extraQuantity.value > 0 && extraQuantity.value <= 1000000000 &&
+  Number.isFinite(extraUnitCost.value) && extraUnitCost.value > 0 && extraUnitCost.value <= 1000000000 &&
+  Number.isFinite(extraTotal.value) && extraTotal.value > 0 && extraTotal.value <= 1000000000 &&
+  Math.abs(extraQuantity.value * extraUnitCost.value - extraTotal.value) < 0.0000001 &&
+  !!extraForm.value.reason.trim() && extraForm.value.reason.trim().length <= 300)
+async function openAdditionalCost(row?: ExtraCostRow) {
+  const detail = record.value, context = costChecks.value
+  if (!detail || !context?.snapshotId || context.commercialRevision == null || !extraAreaOptions.value.length || extraBusy.value || (row && !row.canEdit)) return
+  const draft = { caseId: detail.id, lineId: row?.lineId || crypto.randomUUID(), snapshotId: context.snapshotId,
+    commercialRevision: context.commercialRevision, expectedVersion: detail.version, editing: !!row }
+  extraDraft.value = draft
+  extraForm.value = { description: row?.description || '', supplierName: row?.supplierName || '',
+    area: row?.area || (extraAreaOptions.value.length === 1 ? extraAreaOptions.value[0]!.value : ''),
+    chargeBasis: row?.chargeBasis || 'PerShipment', quantity: String(row?.quantity ?? 1), unitCost: row ? String(row.unitCost) : '',
+    currencyCode: row?.currencyCode || '', reason: row?.reason || '' }
+  extraError.value = ''; extraCurrencies.value = []
+  try {
+    const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
+    if (extraDraft.value?.lineId !== draft.lineId) return
+    extraCurrencies.value = items.filter(x => x.isActive).flatMap(x => {
+      const iso = [x.value, x.label, x.slug, x.code].find(value => /^[A-Za-z]{3}$/.test(value?.trim() || ''))?.trim().toUpperCase()
+      return iso ? [{ value: iso, label: iso + ' · ' + x.label }] : []
+    }).filter((x, i, all) => all.findIndex(y => y.value === x.value) === i)
+    if (!extraCurrencies.value.length) extraError.value = 'No hay monedas activas verificables en Configuración.'
+    else if (!extraForm.value.currencyCode && extraCurrencies.value.length === 1) extraForm.value.currencyCode = extraCurrencies.value[0]!.value
+  } catch { if (extraDraft.value?.lineId === draft.lineId) extraError.value = 'No se pudo cargar el catálogo de monedas.' }
+}
+async function saveAdditionalCost() {
+  const draft = extraDraft.value, form = extraForm.value
+  if (!draft || !extraValid.value || extraBusy.value || draft.caseId !== caseId.value) return
+  extraBusy.value = true; extraError.value = ''
+  try {
+    await operationsApi.saveAdditionalCost(draft.caseId, draft.lineId, { expectedVersion: draft.expectedVersion,
+      snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision, reason: form.reason.trim(),
+      additional: { description: form.description.trim(), supplierName: form.supplierName.trim(), area: form.area,
+        chargeBasis: form.chargeBasis, quantity: extraQuantity.value, unitCost: extraUnitCost.value, currencyCode: form.currencyCode } })
+    if (caseId.value !== draft.caseId) return
+    extraDraft.value = null
+    await load(true)
+    if (caseId.value === draft.caseId) checkMessage.value = 'Cargo adicional guardado. Revise y envíe las diferencias a Pricing.'
+  } catch (cause) {
+    if (caseId.value === draft.caseId) extraError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el cargo adicional.'
+  } finally { extraBusy.value = false }
+}
+watch([caseId, () => auth.userId], () => { extraDraft.value = null; extraError.value = '' })
+const additionalCostRows = computed(() => (costChecks.value?.additionalCosts || []).map(row => ({ ...row, id: row.lineId })))
+const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[number]>[] = [
+  { key: 'description', label: 'Cargo adicional' }, { key: 'area', label: 'Área' },
+  { key: 'supplierName', label: 'Proveedor' }, { key: 'amount', label: 'Costo real', align: 'right' },
+  { key: 'actions', label: 'Acción' },
+]
 const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId, item])))
 function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
   const detail = record.value, context = costChecks.value
@@ -627,8 +693,34 @@ const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>((
   { key: 'unitCost', label: 'Cálculo' },
   ...(costRows.value.some(row => readable(row.supplierName)) ? [{ key: 'supplierName', label: 'Proveedor' }] : []),
   { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
-  { key: 'validation', label: 'Validación / diferencia' },
+  { key: 'actual', label: 'Costo real / diferencia', align: 'right' },
+  { key: 'validation', label: 'Validación' },
 ])
+const costValidationTotals = computed(() => {
+  const groups = new Map<string, { code: string; quoted: number; recorded: number; delta: number; pending: number; known: number; unknownQuote: boolean }>()
+  function group(code: string) {
+    let item = groups.get(code)
+    if (!item) { item = { code, quoted: 0, recorded: 0, delta: 0, pending: 0, known: 0, unknownQuote: false }; groups.set(code, item) }
+    return item
+  }
+  for (const row of costRows.value) {
+    const code = currency(row.currencyCode, row.currencyName) || 'Moneda por identificar'
+    const item = group(code)
+    if (row.costAmount == null || !Number.isFinite(row.costAmount)) item.unknownQuote = true
+    else item.quoted += row.costAmount
+    if (row.validation && ['MATCH', 'CHANGED'].includes(row.validation.status) && row.validation.actualAmount != null && row.validation.difference != null) {
+      item.recorded += row.validation.actualAmount; item.delta += row.validation.difference; item.known++
+    } else item.pending++
+  }
+  for (const row of additionalCostRows.value) {
+    const item = group(row.currencyCode); item.recorded += row.amount; item.delta += row.amount; item.known++
+  }
+  if (costChecks.value?.pickup) {
+    const pickup = costChecks.value.pickup, item = group(pickup.currencyCode)
+    item.recorded += pickup.amount; item.delta += pickup.amount; item.known++
+  }
+  return [...groups.values()]
+})
 const missingCostProviders = computed(() => costRows.value.filter(cost => !readable(cost.supplierName)).length)
 const commercialReviews = ref<OperationsServiceReviewDashboard | null>(null)
 const contacts = ref<OperationsContact[]>([])
@@ -658,7 +750,7 @@ const comparisonFilter = ref('ATTENTION')
 const quoSection = ref('summary')
 const quoSections = computed(() => [
   { key: 'summary', label: 'Resumen y diferencias' },
-  ...(auth.hasScope('operations.cost.read') ? [{ key: 'costs', label: 'Costos' }] : []),
+  ...(auth.hasScope('operations.cost.read') ? [{ key: 'costs', label: 'Validación de costos' }] : []),
   { key: 'detail', label: 'Detalle de la QUO' },
 ])
 const comparisonFilters = computed(() => [
@@ -3681,6 +3773,24 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
       </div>
       <template #footer><DhButton :loading="pickupBusy" :disabled="!pickupValid" label="Guardar costo de recolecta" @click="savePickupCost" /></template>
     </DhModal>
+    <DhModal :open="!!extraDraft" :title="extraDraft?.editing ? 'Editar cargo adicional' : 'Registrar cargo adicional'" @close="!extraBusy && (extraDraft = null)">
+      <div v-if="extraDraft" class="space-y-3">
+        <DhInput v-model="extraForm.description" label="Rubro / cargo" placeholder="Demoras, almacenaje, inspección…" :disabled="extraBusy" />
+        <DhInput v-model="extraForm.supplierName" label="Proveedor del cargo" :disabled="extraBusy" />
+        <DhSelect v-model="extraForm.area" label="Área responsable" :options="extraAreaOptions" :disabled="extraBusy || extraDraft.editing || extraAreaOptions.length === 1" />
+        <div class="grid gap-3 sm:grid-cols-2">
+          <DhSelect v-model="extraForm.chargeBasis" label="Unidad de cobro" :options="extraBasisOptions" :disabled="extraBusy" />
+          <DhSelect v-model="extraForm.currencyCode" label="Moneda" :options="extraCurrencies" :disabled="extraBusy" />
+          <DhInput v-model="extraForm.quantity" type="number" min="0.0001" step="any" label="Cantidad" :disabled="extraBusy" />
+          <DhInput v-model="extraForm.unitCost" type="number" min="0.0001" step="any" label="Costo unitario real" :disabled="extraBusy" />
+        </div>
+        <p class="text-sm font-semibold">Costo adicional total: {{ extraForm.currencyCode }} {{ amountLabel(extraTotal) }}</p>
+        <DhTextarea v-model="extraForm.reason" label="Justificación del cargo" :rows="3" :disabled="extraBusy" />
+        <p class="text-xs text-[var(--dh-text-muted)]">{{ extraForm.reason.trim().length }} / 300 caracteres · No modifica la QUO original.</p>
+        <p v-if="extraError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ extraError }}</p>
+      </div>
+      <template #footer><DhButton :loading="extraBusy" :disabled="!extraValid" label="Guardar cargo adicional" @click="saveAdditionalCost" /></template>
+    </DhModal>
     <DhModal :open="!!checkDraft" :title="checkDraft?.status === 'MATCH' ? 'Confirmar costo' : 'Registrar diferencia de costo'" @close="!checkBusy && (checkDraft = null)">
       <div v-if="checkDraft" class="space-y-3">
         <p class="font-semibold">{{ checkDraft.description }}</p>
@@ -4249,7 +4359,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <DhDataTable :columns="quoteCargoColumns" :rows="quoteCargoRows" />
         </DhCard>
         </template>
-        <DhCard v-if="record.sourceQuoteId && quoSection === 'summary'" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
+        <DhCard v-if="record.sourceQuoteId && (quoSection === 'summary' || (quoSection === 'costs' && auth.hasScope('operations.cost.read')))" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" :class="quoSection === 'costs' ? 'order-last' : ''" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
             <p v-if="comparison?.hasSnapshot" class="text-sm text-[var(--dh-text-muted)]">{{ discrepancyCount }} diferencias · {{ unconfirmedCount }} datos por confirmar</p>
@@ -4258,6 +4368,10 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-else-if="!comparison?.hasSnapshot" class="text-sm text-[var(--dh-text-muted)]">No hay snapshot aceptado suficiente para comparar. No se presume coincidencia.</p>
           <template v-else>
             <p v-if="!confirmedHold && (discrepancyCount || unconfirmedCount)" class="mb-3 text-sm text-[var(--dh-text-muted)]" role="status">Revisa las discrepancias y los datos pendientes. Estos indicadores no confirman un bloqueo HOLD; el estado operativo lo determina Operations.</p>
+            <div v-if="quoSection === 'summary' && auth.hasScope('operations.cost.read')" class="mb-3 flex justify-end">
+              <DhButton variant="secondary" label="Validar costos y registrar cargos adicionales" @click="quoSection = 'costs'" />
+            </div>
+            <template v-if="quoSection === 'summary'">
             <DhTabs v-model="comparisonFilter" :items="comparisonFilters" aria-label="Filtrar datos de la comparación" class="mb-3" />
             <DhDataTable :columns="comparisonColumns" :rows="visibleComparisonRows" :empty-text="comparisonFilter === 'ATTENTION' ? 'No hay diferencias ni datos pendientes.' : 'No hay datos en esta categoría.'">
               <template #cell-quoted="{ row }">{{ comparisonValue(row, 'quoted') }}</template>
@@ -4265,6 +4379,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <template #cell-status="{ row }"><DhBadge :variant="comparisonStatusVariant(row.status)">{{ comparisonStatusLabel(row.status) }}</DhBadge></template>
             </DhDataTable>
             <p class="mt-3 text-xs text-[var(--dh-text-muted)]">La ausencia de un dato no equivale a un cambio confirmado. El peso y volumen se comparan en unidades normalizadas.</p>
+            </template>
             <div v-if="comparison.requiresFullRequotation" class="mb-3 flex flex-wrap items-center gap-2" role="alert">
               <DhBadge variant="danger">Recotización integral requerida</DhBadge>
               <p class="text-sm">Cambio de condiciones de la operación o múltiples costos. La alerta continúa hasta conciliar la revisión comercial.</p>
@@ -4294,7 +4409,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <p v-if="reviewFeedback" class="text-sm text-[var(--dh-text-muted)]" role="alert">{{ reviewFeedback }}</p>
               <p v-else-if="reviewDraftChanged" class="text-sm text-[var(--dh-text-muted)]" role="status">El expediente cambió. Al enviar se verificará la comparación vigente antes de registrar la solicitud.</p>
               <div class="flex justify-end">
-                <DhButton label="Solicitar revisión / recotización" :loading="requestingReview"
+                <DhButton :label="quoSection === 'costs' ? 'Enviar diferencias a Pricing' : 'Solicitar revisión / recotización'" :loading="requestingReview"
                   :disabled="requestingReview || !reviewComment.trim() || reviewComment.trim().length > 300" @click="requestCommercialReview" />
               </div>
             </div>
@@ -4317,6 +4432,7 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
+              <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview" @click="openAdditionalCost()" />
               <DhButton v-if="costChecks?.canAddPickup" :icon="costChecks.pickup ? Pencil : Plus" size="sm" variant="secondary"
                 :label="costChecks.pickup ? 'Editar costo de recolecta' : 'Agregar costo de recolecta'" :disabled="pickupBusy || requestingReview" @click="openPickupCost" />
             </div>
@@ -4326,6 +4442,14 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
+          <div v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE'" class="mb-4 space-y-2">
+            <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-4">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia cotizada · {{ group.code }}</p><p class="font-semibold tabular-nums">{{ group.unknownQuote || group.code === 'Moneda por identificar' ? 'Por confirmar' : amountLabel(group.quoted) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">{{ group.pending ? 'Real registrado (parcial)' : 'Costo real' }}</p><p class="font-semibold tabular-nums">{{ group.known && group.code !== 'Moneda por identificar' ? amountLabel(group.recorded) : 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia confirmada{{ group.pending ? ' (parcial)' : '' }}</p><p class="font-semibold tabular-nums">{{ group.known && group.code !== 'Moneda por identificar' ? amountLabel(group.delta) : 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Rubros pendientes</p><p class="font-semibold tabular-nums">{{ group.pending }}</p></div>
+            </div>
+          </div>
           <div v-if="costChecks?.pickup" class="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--dh-border)] p-3">
             <div>
               <p class="font-semibold">Recolecta · costo adicional de origen</p>
@@ -4340,10 +4464,16 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
             <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
             <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
             <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
+            <template #cell-actual="{ row }">
+              <template v-if="row.validation && row.validation.actualAmount != null && row.validation.difference != null">
+                <p class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) }} {{ amountLabel(row.validation.actualAmount) }}</p>
+                <p class="text-xs tabular-nums">Diferencia: {{ amountLabel(row.validation.difference) }}</p>
+              </template>
+              <span v-else class="text-xs text-[var(--dh-text-muted)]">Por confirmar</span>
+            </template>
             <template #cell-validation="{ row }">
               <div v-if="row.validation" class="min-w-40 space-y-2">
                 <DhBadge :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
-                <p v-if="row.validation.difference !== null" class="text-xs tabular-nums">Real: {{ amountLabel(row.validation.actualAmount) }} · Diferencia: {{ amountLabel(row.validation.difference) }}</p>
                 <div v-if="row.validation.canValidate" class="flex flex-wrap gap-1">
                   <DhButton size="sm" variant="secondary" label="Coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'MATCH')" />
                   <DhButton size="sm" variant="secondary" label="No coincide" :disabled="checkBusy" @click="openCostCheck(row, row.validation, 'CHANGED')" />
@@ -4353,6 +4483,15 @@ watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.
               <span v-else class="text-xs text-[var(--dh-text-muted)]">No disponible</span>
             </template>
           </DhDataTable>
+          <div v-if="additionalCostRows.length" class="mt-4 space-y-2">
+            <p class="font-semibold">Cargos adicionales registrados</p>
+            <DhDataTable :columns="additionalCostColumns" :rows="additionalCostRows">
+              <template #cell-description="{ row }"><p class="font-semibold">{{ row.description }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ row.reason }}</p></template>
+              <template #cell-area="{ row }">{{ row.area === 'ORIGIN' ? 'Origen' : 'Destino' }}</template>
+              <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ row.currencyCode }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
+              <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview" @click="openAdditionalCost(row)" /></template>
+            </DhDataTable>
+          </div>
         </DhCard>
         <DhCard v-if="auth.hasScope('operations.cost.read') && auth.hasScope('operations.finance.manage') && commercialConditions && quoSection === 'detail' && (commercialConditions.includes || commercialConditions.excludes || commercialConditions.subjectTo)" title="Condiciones de la QUO aceptada" padding="sm" class="col-span-full min-w-0">
           <div class="grid gap-3 lg:grid-cols-3">

@@ -196,9 +196,20 @@ export interface OperationsCostCheck {
   status: 'PENDING' | 'MATCH' | 'CHANGED'; actualAmount: number | null; difference: number | null
   reason: string | null; checkedAtUtc: string | null
 }
+export interface OperationsAdditionalCost {
+  lineId: string; description: string; supplierName: string; area: 'ORIGIN' | 'DESTINATION'
+  chargeBasis: string; quantity: number; unitCost: number; amount: number; currencyCode: string
+  reason: string; checkedAtUtc: string; canEdit: boolean
+}
+export interface OperationsAdditionalCostInput {
+  description: string; supplierName: string; area: string; chargeBasis: string
+  quantity: number; unitCost: number; currencyCode: string
+}
 export interface OperationsCostChecks {
   caseId: string; snapshotId?: string; commercialRevision?: number
   state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED' | 'AVAILABLE'; items: OperationsCostCheck[]
+  additionalAreas?: ('ORIGIN' | 'DESTINATION')[]
+  additionalCosts?: OperationsAdditionalCost[]
   canAddPickup?: boolean
   pickup?: { amount: number; currencyCode: string; reason: string | null } | null
 }
@@ -636,6 +647,8 @@ export const operationsApi = {
   caseCostChecks: (id: string) => request<OperationsCostChecks>(`/api/operations/cases/${id}/commercial/cost-checks`),
   saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
+  saveAdditionalCost: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; reason: string; additional: OperationsAdditionalCostInput }) =>
+    request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', { ...body, status: 'ADDITIONAL', actualAmount: null }),
   savePickupCost: (id: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; amount: number; currencyCode: string; reason: string }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/pickup`, 'PUT', body),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(

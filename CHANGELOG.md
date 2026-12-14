@@ -1,3 +1,7 @@
+## [7.1.0] - 2026-12-14
+
+- Make QUO cost validation directly accessible; show actual and confirmed differences by currency without treating unchecked costs as actual, register/edit authorized additional charges with shared DH controls, and submit the existing consolidated Pricing review from the cost workspace. Render structured additional cost evidence in Pricing. CI and authenticated staging pending.
+
 ## [7.0.44] - 2026-12-14
 - Expose authorized intermediate destination navigation, distinguish intermediate and final handoff and format recorded timestamps.
 
