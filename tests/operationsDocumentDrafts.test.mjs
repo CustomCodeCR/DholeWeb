@@ -52,7 +52,8 @@ test('own HBL preparation consumes protected registry and existing DH workspace'
 
 
 test('own HBL shows authoritative GCF and route/payment data rather than manual HBL overrides', async () => {
-  const view = await readFile(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  const { readFileSync } = await import('node:fs')
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
   assert.ok(view.includes('Bill of lading no. (GCF)'))
   assert.ok(view.includes('Port of discharge (POE)'))
   assert.ok(view.includes('Place of delivery by carrier (POD)'))
