@@ -1,3 +1,7 @@
+## [7.8.4] - 2026-12-15
+
+- PATCH: reconcile only excluded historical EXW pickup IDs when explicitly changing to FCA without a separate pickup service; keep included negotiated pickup and all other persisted charges. Do not require stale EXW pickup conditions in FCA. CI and authenticated staging pending.
+
 ## [7.8.3] - 2026-12-15
 
 - Isolated backport of the reviewed Air quotation P8 save correction; no unrelated develop code. Keep the same route/service and reviewed-price safeguards. Pending staging and production CI.
