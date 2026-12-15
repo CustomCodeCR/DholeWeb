@@ -5535,6 +5535,13 @@ const operationsFieldKeys = {
   pol: ['originId', 'pol'], poe: ['destinationId', 'poe'], pod: ['podId', 'pod'],
   warehouseId: ['warehouseId', 'warehouses'], carrierReference: ['carrierId', 'carriers'], agentReference: ['agentId', 'agents'],
 } as const
+function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChange, checkOnly: boolean): boolean {
+  // The shared consolidated-cargo build plugin supplies the actual implementation.
+  // An untransformed wizard must never accept an unverified measurement.
+  void change
+  void checkOnly
+  return false
+}
 function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
   if (change.field.startsWith('service:')) {
@@ -5578,26 +5585,8 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
     form.inlandDeliveryLocation = { address: next.address, latitude: null, longitude: null }
     return true
   }
-  if (change.field === 'cargoLengthCm' || change.field === 'cargoWidthCm' || change.field === 'cargoHeightCm') {
-    if (!consolidatedCargoMode.value || consolidatedCargoLines.value.length !== 1) return false
-    const line = consolidatedCargoLines.value[0]!
-    const key = change.field === 'cargoLengthCm' ? 'length' : change.field === 'cargoWidthCm' ? 'width' : 'height'
-    const parse = (value: string) => /^\d+(?:\.\d+)? cm$/i.test(value) ? Number.parseFloat(value) : NaN
-    const requested = parse(change.requested)
-    if (!Number.isFinite(requested) || requested <= 0) return false
-    const current = cargoDimensionToCm(line[key])
-    if (Math.abs(current - requested) <= 0.00005) return true
-    if (checkOnly || !(Math.abs(current - parse(change.original)) <= 0.00005)) return false
-    line[key] = cargoDimensionFromCm(requested)
-    syncConsolidatedCargoForm()
-    return true
-  }
-  if (change.field === 'volumeValue') {
-    // Reuse the Sales cargo calculator; never invent dimensions from CBM.
-    const requested = /^\d+(?:\.\d+)? CBM$/i.test(change.requested) ? Number.parseFloat(change.requested) : NaN
-    return consolidatedCargoMode.value && Number.isFinite(requested) &&
-      Math.abs(lclPhysicalCbm.value - requested) <= 0.00005
-  }
+  if (['cargoLengthCm', 'cargoWidthCm', 'cargoHeightCm', 'volumeValue'].includes(change.field))
+    return applyOperationsConsolidatedMeasurement(change, checkOnly)
   if (change.field === 'cargoDescription') {
     if (same(form.cargoDescription, change.requested)) return true
     if (checkOnly || consolidatedCargoMode.value || !same(form.cargoDescription, change.original)) return false

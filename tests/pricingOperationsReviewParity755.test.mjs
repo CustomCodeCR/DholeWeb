@@ -119,3 +119,16 @@ test('Operations full and cost-only review use the existing seller modification 
   assert.ok(wizard.includes('props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length'))
   assert.ok(wizard.includes('Ruta operativa incompleta'))
 })
+
+
+test('Operations measurements use the consolidated runtime without undeclared names in the original SFC', () => {
+  const cargo = read('build/pricingConsolidatedCargo20261001.ts')
+  const start = wizard.indexOf('function applyOperationsConsolidatedMeasurement(')
+  const end = wizard.indexOf('function applyOperationsField(', start)
+  assert.ok(start >= 0 && end > start)
+  assert.match(wizard.slice(start, end), /void checkOnly/)
+  assert.doesNotMatch(wizard.slice(start, end), /consolidatedCargoLines\.value|cargoDimensionToCm\(|lclPhysicalCbm\.value/)
+  assert.ok(cargo.includes('code = code.replace(operationsMeasurementFallback,'))
+  assert.ok(cargo.includes('const current = cargoDimensionToCm(line[key])'))
+  assert.ok(cargo.includes('Math.abs(lclPhysicalCbm.value - requested)'))
+})
