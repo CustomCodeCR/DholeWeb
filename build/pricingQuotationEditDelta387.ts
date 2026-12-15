@@ -494,7 +494,7 @@ function quoteEditCostFailureMessage387(): string {
     dangerous: 'carga peligrosa', overweight: 'sobrepeso', nonStackable: 'estibabilidad',
     storageDays: 'almacenaje', cargoValue: 'valor de carga', portHandlingMode: 'manejo portuario',
     cargoWeightKg: 'peso', cargoPackages: 'bultos', cargoPallets: 'tarimas',
-    equipmentQuantity: 'cantidad de equipos',
+    equipmentQuantity: 'cantidad de equipos', operation: 'operación', pickupConditions: 'condiciones de recolección',
   }
   const changes = [...quoteEditChangedKeys387()].map(key => labels[key] ?? key)
   return 'No se pudieron verificar los cargos de Pricing para '
@@ -633,14 +633,20 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
   const signature = JSON.stringify([props.rateId, quoteEditContext387()])
   if (quoteEditPending387?.signature === signature) {
     const pending = await quoteEditPending387.promise
-    if (!pending || !recoverMissing || quoteEditRecoveredSignature387 === signature) return pending
+    // P7 recovery is additional to the already verified explicit edit delta.
+    // A failed recovery must not invalidate that exact verified context at P8.
+    if (!pending) return !recoverMissing && quoteEditVerifiedSignature387 === signature
+      && signature === JSON.stringify([props.rateId, quoteEditContext387()])
+    if (!recoverMissing || quoteEditRecoveredSignature387 === signature) return true
     return quoteEditApplyDeltaWithRecovery387(true)
   }
   // P7 has already reconciled this exact physical context. Do not require a
   // second live catalog round-trip at P8 just to persist the same edited lines.
   if (quoteEditVerifiedSignature387 === signature && !quoteEditPending387
       && (!recoverMissing || quoteEditRecoveredSignature387 === signature)) return true
-  quoteEditVerifiedSignature387 = ''
+  // Keep a successful verification while an optional recovery of that very
+  // same context runs. A different context always invalidates the old result.
+  if (quoteEditVerifiedSignature387 !== signature) quoteEditVerifiedSignature387 = ''
   quoteEditPending387 = null
   const sequence = ++quoteEditRequest387
   if (!recoverMissing && quoteEditFtlAgentOnly387()) {
