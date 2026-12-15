@@ -67,9 +67,12 @@ export type SaveHouseBillDraft = {
 }
 
 // No client arithmetic or substitution of a missing value with zero.
-export function formatHouseBillTotal(value: number | null, unit = ''): string {
+export function formatHouseBillTotal(value: number | null, unit = '', kind: 'packages' | 'weight' | 'volume' | 'money' = unit.toUpperCase() === 'CBM' ? 'volume' : ['KG', 'KGS'].includes(unit.toUpperCase()) ? 'weight' : 'packages'): string {
   if (value === null || !Number.isFinite(value)) return 'Pendiente'
-  return [new Intl.NumberFormat('es-CR', { maximumFractionDigits: 3 }).format(value), unit].filter(Boolean).join(' ')
+  const digits = kind === 'packages' ? 0 : 2
+  // Explicit dot grouping and decimal comma, matching the printed HBL.
+  const number = new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: kind === 'volume' ? 3 : digits }).format(value)
+  return [number, unit].filter(Boolean).join(' ')
 }
 export function houseBillCanPreview(snapshot: HouseBillSnapshot | null, dirty: boolean, stale: boolean): boolean {
   return snapshot !== null && snapshot.draftVersion > 0 && !dirty && !stale
