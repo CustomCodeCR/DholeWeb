@@ -211,7 +211,7 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
   assert.match(view, /if \(originFtlWeightFromEquipment.value\) \{\s*patch.actualWeightValue = pendingWeightKg.value\s*patch.actualWeightUnit = 'KG'/)
   assert.match(view, /<template v-if="!originFtlWeightFromEquipment">/)
   assert.match(view, /!originBento \|\| originProfileError \|\| originProfileCurrent\?\.profile.isProvisional/)
-  assert.match(view, /v-show="selectedTab === 'DOCUMENTACION' \|\| protectedDocumentsError \|\| protectedDocumentGroups.length \|\| documentAction/)
+  assert.match(view, /v-show="\['DOCUMENTACION','DESTINO'\]\.includes\(selectedTab\) \|\| protectedDocumentsError \|\| protectedDocumentGroups.length \|\| documentAction/)
 })
 
 
