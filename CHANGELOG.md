@@ -1,6 +1,10 @@
 ## [7.8.0] - 2026-12-15
 
-- Candidate: own HBL data preparation with protected document registry and DH workspace; full rendering and issuance pending.
+- Own HBL draft preparation, save and version-checked original-layout Word/PDF downloads using DH components; official issuance remains disabled.
+
+## [7.7.3] - 2026-12-15
+
+- Use Completar solicitud for Operations; load exact current accepted revision before applying changes; explicit cost-only submission and before/after cost preview. Coordinated CI and authenticated staging acceptance pending.
 
 ## [7.7.2] - 2026-12-15
 

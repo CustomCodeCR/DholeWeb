@@ -62,7 +62,7 @@ test('reserved historical EXW opens the existing editable quote wizard before ev
   assert.match(operations, /!showWizard.value \|\| isLegacyExwPickup\(selected.value\)/)
   assert.match(operations, /updated.serviceCode !== selected.value.serviceCode/)
   assert.match(operations, /:key="'operations:' \+ selected.id" :rate-id="selected.acceptedOptionId"/)
-  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\)"/)
+  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\) && Boolean\(originalReference\)"/)
   assert.match(wizard, /async function saveRate\(\) \{\s+if \(props.operationsReviewId && !props.operationsEvidenceReady\) \{[\s\S]*?return/)
   assert.match(wizard, /props.operationsReviewId && !props.operationsLeaseValid/)
 })
@@ -92,4 +92,19 @@ test('final compiled P7 protects Operations costs before earlier LCL/land rebuil
   const finalTransform = read('build/pricingP7Reconcile391.ts')
   assert.match(finalTransform, /function rebuildRateLines\(\) \{', 'function p7PresentOrReconcile391/)
   assert.match(finalTransform, /props\.operationsReviewId && props\.operationsCostOnly\) return/)
+})
+
+
+test('Operations uses the same completion route, exact accepted revision and a single verified wizard', () => {
+  const panel = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
+  const service = read('src/core/services/pricingService.ts')
+  assert.match(panel, /name: 'pricing-rate-request-resume', params: \{ requestId: review.id \}, query: \{ source: 'operations' \}/)
+  assert.match(sales, /<PricingOperationsReviewsView v-if="operationsReviewId"/)
+  assert.match(sales, /if \(!operationsReviewId.value\) start\(requestId.value\)/)
+  assert.match(operations, /PricingService.getRateRevisions\(review.acceptedOptionId, revision\)/)
+  assert.match(operations, /watch\(\[\(\) => selected.value\?\.id, \(\) => selected.value\?\.acceptedOptionId, \(\) => evidence.value.revision\]/)
+  assert.match(service, /acceptedReferenceRevision=/)
+  assert.match(detail, /label="Solicitar modificación de costos"/)
+  assert.match(detail, /@click="requestCommercialReview\(true\)"/)
+  assert.match(detail, /costReviewRows/)
 })

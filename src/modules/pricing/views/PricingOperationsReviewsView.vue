@@ -47,9 +47,10 @@ interface PricingOperationsReview {
 }
 interface PagedReview { items: PricingOperationsReview[]; total: number; page: number; pageSize: number }
 
+const props = defineProps<{ reviewId?: string }>()
 const router = useRouter()
 const route = useRoute()
-const targetReviewId = computed(() => typeof route.query.reviewId === 'string' ? route.query.reviewId : '')
+const targetReviewId = computed(() => props.reviewId || (typeof route.query.reviewId === 'string' ? route.query.reviewId : ''))
 let autoOpenReviewId = ''
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -217,16 +218,32 @@ const operationsOtherChanges = computed(() => comparisonChanges.value
   .filter(row => row.field !== 'weightValue' && !row.field.startsWith('cost:') &&
     (!operationsExwDraft.value || !['incoterm', 'pickupAddress'].includes(row.field)) &&
     !operationsFieldDraft.value.some(change => change.field === row.field)).map(row => row.label))
-watch(() => selected.value?.id, async () => {
+const referenceLoading = ref(false)
+const referenceError = ref('')
+let referenceGeneration = 0
+async function loadOriginalReference() {
+  const generation = ++referenceGeneration
   historicalRevisions.value = []
+  referenceError.value = ''
   const review = selected.value
+  referenceLoading.value = false
   if (!review?.acceptedOptionId) return
   const user = auth.userId
+  // Legacy recovery replaces the evidence on the SAME review ID. Re-read the
+  // exact accepted revision when that evidence arrives, not just on selection.
+  const revision = evidence.value.revision
+  referenceLoading.value = true
   try {
-    const revisions = await PricingService.getRateRevisions(review.acceptedOptionId)
-    if (selected.value?.id === review.id && auth.userId === user) historicalRevisions.value = revisions
-  } catch { /* keep unresolved evidence; do not substitute the current rate */ }
-})
+    const revisions = await PricingService.getRateRevisions(review.acceptedOptionId, revision)
+    if (generation === referenceGeneration && selected.value?.id === review.id && auth.userId === user)
+      historicalRevisions.value = revisions
+  } catch {
+    if (generation === referenceGeneration) referenceError.value = 'No se pudo cargar la revisión original de la QUO.'
+  } finally {
+    if (generation === referenceGeneration) referenceLoading.value = false
+  }
+}
+watch([() => selected.value?.id, () => selected.value?.acceptedOptionId, () => evidence.value.revision], () => { void loadOriginalReference() })
 const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
 const originalReference = computed(() => operationsHandoffReference(
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId))
@@ -258,6 +275,7 @@ const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, i
 const requestedFields = computed(() => new Map(evidence.value.structured
   ? comparisonChanges.value.map(row => [row.field, row.requested] as const)
   : []))
+const requestedServiceLabels = computed(() => [...new Set([...(originalReference.value?.serviceLabels || '').split(',').map(label => label.trim()).filter(Boolean), ...comparisonChanges.value.filter(row => row.field.startsWith('service:') && row.action === 'Agregar').map(row => row.requested)])].join(', '))
 const requestedIncotermLabel = computed(() => requestedFields.value.has('incoterm')
   ? requestedFields.value.get('incoterm') || '' : originalReference.value?.incotermLabel || '')
 // Same four-screen renderer as Sales. Original evidence remains immutable.
@@ -278,6 +296,9 @@ const handoffSnapshot = computed(() => {
     // A historical address array cannot represent a newly requested address.
     pickupLocations: requested.has('pickupAddress') ? [] : original.pickupLocations,
     form: { ...original.form,
+      serviceIds: [...new Set([...(Array.isArray(original.form.serviceIds) ? original.form.serviceIds : []),
+        ...comparisonChanges.value.filter(row => row.field.startsWith('service:') && row.action === 'Agregar').map(row => row.field.slice(8))])],
+      serviceNames: requestedServiceLabels.value.split(',').map(label => label.trim()).filter(Boolean),
       ...(requested.has('incoterm') ? { incotermCode: requestedIncotermLabel.value } : {}),
       ...(requested.has('pickupAddress') ? { pickupAddress: requested.get('pickupAddress') } : {}),
       ...(requested.has('cargoDescription') ? { cargoDescription: requested.get('cargoDescription') } : {}),
@@ -427,6 +448,10 @@ async function load() {
 }
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
+  if (!props.reviewId) {
+    void router.push({ name: 'pricing-rate-request-resume', params: { requestId: review.id }, query: { source: 'operations' } })
+    return
+  }
   if (selected.value?.id !== review.id) clearLocalLease()
   selected.value = review
   showWizard.value = false
@@ -552,6 +577,7 @@ onBeforeUnmount(() => {
   if (leaseTimer) window.clearInterval(leaseTimer)
   if (recoveryTimer) window.clearInterval(recoveryTimer)
   ++loadSequence
+  ++referenceGeneration
   window.removeEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.removeEventListener('focus', recoverReviews)
 })
@@ -559,6 +585,10 @@ watch([() => auth.userId, canReview, targetReviewId], () => {
   clearLocalLease()
   showWizard.value = false; selected.value = null; pendingSavedRevision.value = null; rows.value = []; total.value = 0; page.value = 1
   currencyLabels.value = {}; void loadCurrencies()
+  if (!props.reviewId && targetReviewId.value) {
+    void router.replace({ name: 'pricing-rate-request-resume', params: { requestId: targetReviewId.value }, query: { source: 'operations' } })
+    return
+  }
   autoOpenReviewId = targetReviewId.value; void load()
 }, { immediate: true })
 watch(selected, (current, previous) => {
@@ -567,7 +597,7 @@ watch(selected, (current, previous) => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1550px] space-y-5 px-3 py-4 sm:px-6 sm:py-6">
+  <div :class="props.reviewId ? 'space-y-4' : 'mx-auto w-full max-w-[1550px] space-y-5 px-3 py-4 sm:px-6 sm:py-6'">
     <DhPageHeader v-if="!selected" title="Solicitud de modificación · Operations" subtitle="Compare la QUO aceptada con los cambios solicitados y continúe en el wizard de Pricing." :icon="ClipboardCheck" :hide-excel-export="true">
       <template #actions>
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
@@ -624,7 +654,7 @@ watch(selected, (current, previous) => {
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
         :equipment-label="originalReference?.equipmentLabel || ''"
-        :service-labels="originalReference?.serviceLabels || ''"
+        :service-labels="requestedServiceLabels"
         :origin-label="handoffSnapshot.originName" :destination-label="handoffSnapshot.poeName" :pod-label="handoffSnapshot.podName"
         :incoterm-label="requestedIncotermLabel"
         :is-land="originalReference?.isLand || false"
@@ -640,9 +670,10 @@ watch(selected, (current, previous) => {
         :request-badge="isLegacyExwPickup(selected) ? 'Solicitud de modificación · EXW' : !isQuoteModification(selected) ? 'Servicio adicional' : fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
         :comparison-unavailable="isLegacyExwPickup(selected) ? 'La comparación aún no está verificada. Los datos de la QUO vinculada se muestran como referencia actual.' : !isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
-        subtitle="Antes y después · datos de las pantallas 1–4 · solo lectura"
+        :subtitle="operationsCostOnly ? 'Antes y después · costos de la pantalla 7 · solo lectura' : 'Antes y después · datos solicitados de las pantallas 1–4 y costos · solo lectura'"
       >
         <template #request-details>
+          <template v-if="!isQuoteModification(selected)">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : ['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status) ? 'success' : 'warning'">{{ reviewStatus(selected) }}</DhBadge>
             <div class="flex flex-wrap gap-2">
@@ -668,6 +699,7 @@ watch(selected, (current, previous) => {
             </div>
           </div>
           <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
+          </template>
         </template>
       </PricingSellerHandoffPreview>
       <section v-if="isQuoteModification(selected) || isLegacyExwPickup(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
@@ -686,9 +718,13 @@ watch(selected, (current, previous) => {
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
-      <div v-if="showWizard && selected.acceptedOptionId" ref="wizardAnchor" class="scroll-mt-4">
-      <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+      <section v-if="showWizard && evidence.structured && !originalReference" class="dh-glass rounded-xl p-4 text-sm" role="status">
+        <p>{{ referenceLoading ? 'Cargando revisión aceptada y cambios solicitados…' : referenceError || 'No se encontró la revisión aceptada exacta. No se sustituirá por otra revisión.' }}</p>
+        <DhButton v-if="!referenceLoading" class="mt-2" variant="secondary" label="Reintentar" @click="loadOriginalReference" />
+      </section>
+      <div v-if="showWizard && selected.acceptedOptionId" v-show="!evidence.structured || Boolean(originalReference)" ref="wizardAnchor" class="scroll-mt-4">
+      <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId && (!evidence.structured || originalReference)"
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">

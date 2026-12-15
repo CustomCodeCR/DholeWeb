@@ -399,10 +399,11 @@ export type OperationsQuoteDiscrepancyReview = {
 }
 export interface OperationsQuoteComparison {
   hasSnapshot: boolean; fingerprint: string; rows: OperationsQuoteComparisonRow[]
+  costOnlyFingerprint?: string
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
-  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; matchesCurrentComparison: boolean } | null
+  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; matchesCurrentComparison: boolean; costOnly?: boolean } | null
   history: OperationsQuoteDiscrepancyReview[]; canRequest: boolean
   costReferenceRevision?: number | null
   lastReconciledReview?: OperationsQuoteDiscrepancyReview | null
@@ -631,8 +632,8 @@ export const operationsApi = {
   caseContactDirectory: (id: string) => request<OperationsContactDirectory>(`/api/operations/cases/${id}/operations-contacts?directory=true`),
   retryQuoteReviewDelivery: (id: string, reviewId: string) =>
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review/${reviewId}/retry`, 'POST'),
-  caseQuoteComparison: (id: string) => request<OperationsQuoteComparison>(`/api/operations/cases/${id}/commercial/comparison`),
-  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string }) =>
+  caseQuoteComparison: (id: string, costOnly = false) => request<OperationsQuoteComparison>(`/api/operations/cases/${id}/commercial/comparison${costOnly ? '?costOnly=true' : ''}`),
+  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string; costOnly?: boolean }) =>
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review`, 'POST', input),
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),

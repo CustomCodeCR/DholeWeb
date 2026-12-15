@@ -12,6 +12,7 @@ import { StorageService } from '@/core/services/storageService'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { isWarehouseField } from '@/modules/pricing/utils/pricingReviewEvidence'
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
+import PricingOperationsReviewsView from '@/modules/pricing/views/PricingOperationsReviewsView.vue'
 
 const route = useRoute()
 type WorkStatus = 'Working' | 'RequestedFromProvider'
@@ -159,6 +160,7 @@ async function downloadModificationDocument(file: ModificationDocument) {
   }
 }
 const requestId = computed(() => String(route.params.requestId ?? ''))
+const operationsReviewId = computed(() => route.query.source === 'operations' ? requestId.value : '')
 const ready = ref(false)
 const checking = ref(false)
 const error = ref('')
@@ -388,7 +390,7 @@ function start(id: string) {
 onMounted(() => {
   window.addEventListener('focus', renewOnFocus)
   document.addEventListener('visibilitychange', renewOnVisibilityChange)
-  start(requestId.value)
+  if (!operationsReviewId.value) start(requestId.value)
 })
 // Await unlock before moving to another workspace tab.
 onBeforeRouteLeave(async () => {
@@ -399,11 +401,11 @@ onBeforeRouteLeave(async () => {
     return false
   }
 })
-watch(requestId, async (next, previous) => {
-  if (next === previous) return
+watch([requestId, operationsReviewId], async ([next, operations], [previous, previousOperations]) => {
+  if (next === previous && operations === previousOperations) return
   try {
     await stop()
-    start(next)
+    if (!operations) start(next)
   } catch (cause) {
     toast.backendError(cause, 'No se pudo liberar la solicitud anterior.')
   }
@@ -416,7 +418,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="checking" class="dh-glass rounded-2xl p-6 text-sm font-semibold">
+  <PricingOperationsReviewsView v-if="operationsReviewId" :key="operationsReviewId" :review-id="operationsReviewId" />
+  <section v-else-if="checking" class="dh-glass rounded-2xl p-6 text-sm font-semibold">
     Reservando solicitud de tarifa…
   </section>
   <section v-else-if="!ready" class="dh-glass rounded-2xl p-6">

@@ -660,8 +660,10 @@ export const PricingService = {
     return unwrapPagedResponse<RateDto>(response)
   },
 
-  async getRateRevisions(rateId: string): Promise<RateRevisionDto[]> {
-    const response = await callEndpoint<unknown>({ method: 'GET', path: `/api/pricing/rates/${rateId}/revisions` })
+  async getRateRevisions(rateId: string, acceptedReferenceRevision?: number | null): Promise<RateRevisionDto[]> {
+    const reference = acceptedReferenceRevision && acceptedReferenceRevision > 0
+      ? '?acceptedReferenceRevision=' + encodeURIComponent(String(acceptedReferenceRevision)) : ''
+    const response = await callEndpoint<unknown>({ method: 'GET', path: `/api/pricing/rates/${rateId}/revisions${reference}` })
     return unwrapApiResponse<RateRevisionDto[]>(response as never)
   },
 

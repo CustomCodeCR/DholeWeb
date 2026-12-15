@@ -353,7 +353,7 @@ async function load() {
 }
 function openOperationsReview(review: OperationsReview) {
   if (!props.operationsAccess || !authStore.hasScope('pricing.rate.update')) return
-  void router.push({ name: 'pricing-operations-reviews', query: { reviewId: review.id } })
+  void router.push({ name: 'pricing-rate-request-resume', params: { requestId: review.id }, query: { source: 'operations' } })
 }
 
 function isModification(request: RateRequestDto): boolean {
