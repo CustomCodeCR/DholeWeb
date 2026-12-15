@@ -293,6 +293,9 @@ const liveComparisonLoading = ref(false)
 const liveComparisonError = ref('')
 const liveRecoveryBusy = ref(false)
 let liveComparisonGeneration = 0
+let existingLookupDeadline = 0
+let existingReplayAttempted = false
+const existingLookupPending = ref(false)
 const liveColumns: DhTableColumn<OperationsQuoteComparisonRow>[] = [
   { key: 'label', label: 'Dato comercial' },
   { key: 'quoted', label: 'QUO aceptada' },
@@ -310,13 +313,24 @@ async function loadLiveComparison() {
   liveComparison.value = null
   liveComparisonError.value = ''
   liveComparisonLoading.value = false
+  existingLookupDeadline = 0
+  existingReplayAttempted = false
+  existingLookupPending.value = false
   if (!review || !needsHistoricalEvidence(review)) return
   const user = auth.userId
   liveComparisonLoading.value = true
   try {
     const comparison = await operationsApi.caseQuoteComparison(review.caseId)
-    if (generation === liveComparisonGeneration && selected.value?.id === review.id && auth.userId === user)
+    if (generation === liveComparisonGeneration && selected.value?.id === review.id && auth.userId === user) {
       liveComparison.value = comparison
+      // A legacy notification is an entry point, not a second editable quote.
+      // Continue the already-open commercial request automatically.
+      if (otherOpenReview.value) {
+        existingLookupDeadline = Date.now() + 60000
+        existingLookupPending.value = true
+        void continueExistingComparison()
+      }
+    }
   } catch {
     if (generation === liveComparisonGeneration)
       liveComparisonError.value = 'No se pudo consultar la comparación vigente de Operations. Verifique el acceso al trámite y reintente.'
@@ -328,24 +342,55 @@ watch([() => selected.value?.id, () => needsHistoricalEvidence(selected.value)],
 async function continueExistingComparison() {
   const review = selected.value
   const open = otherOpenReview.value
-  if (!review?.acceptedOptionId || !open || liveRecoveryBusy.value) return
+  if (!review?.acceptedOptionId || !open || liveRecoveryBusy.value || !needsHistoricalEvidence(review)) return
+  if (!existingLookupPending.value) {
+    existingLookupDeadline = Date.now() + 60000
+    existingLookupPending.value = true
+    existingReplayAttempted = false
+  }
   liveRecoveryBusy.value = true
+  liveComparisonError.value = ''
   const user = auth.userId
+  const generation = liveComparisonGeneration
+  const stillCurrent = () => generation === liveComparisonGeneration && selected.value?.id === review.id &&
+    auth.userId === user && needsHistoricalEvidence(selected.value) && otherOpenReview.value?.id === open.id
   try {
     const params = new URLSearchParams({ operationsRequestId: open.id, caseId: review.caseId,
       acceptedOptionId: review.acceptedOptionId, activeOnly: 'true', pageSize: '2' })
     const data = await fetchClient<PagedReview>('/api/pricing/operations-reviews?' + params.toString(), { method: 'GET' })
-    if (selected.value?.id !== review.id || auth.userId !== user) return
+    if (!stillCurrent()) return
+    if (data.total === 0 && data.items.length === 0) {
+      // Retry delivery of the already-persisted request only; never create or
+      // amend a quote from the live comparison. The Operations API deduplicates.
+      if (!existingReplayAttempted && liveComparison.value?.canRequest && open.status === 'PENDING_PRICING') {
+        existingReplayAttempted = true
+        await operationsApi.retryQuoteReviewDelivery(review.caseId, open.id)
+        if (!stillCurrent()) return
+      }
+      if (Date.now() >= existingLookupDeadline) {
+        existingLookupPending.value = false
+        throw new Error('La solicitud comercial existente aún no está disponible en Pricing. Reintente la apertura o consulte el trámite.')
+      }
+      return
+    }
     if (data.total !== 1 || data.items.length !== 1)
-      throw new Error('La revisión canónica aún no está disponible en Pricing. Reenvíe la solicitud existente desde el trámite.')
+      throw new Error('Hay más de una revisión comercial para la misma referencia. No se puede seleccionar una automáticamente.')
     const target = data.items[0]!
-    if (target.operationsRequestId !== open.id || target.caseId !== review.caseId || target.acceptedOptionId !== review.acceptedOptionId ||
-        !isQuoteModification(target)) throw new Error('La referencia comercial no coincide.')
-    clearLocalLease()
-    void router.push({ path: '/pricing/rate-requests/' + target.id + '/wizard', query: { source: 'operations' } })
+    if (target.id === review.id || target.operationsRequestId !== open.id || target.caseId !== review.caseId ||
+        target.acceptedOptionId !== review.acceptedOptionId || target.quoteId !== review.quoteId || target.idtra !== review.idtra ||
+        !isQuoteModification(target) || !['PENDING_REVIEW', 'REVISION_REQUIRED'].includes(target.status))
+      throw new Error('La referencia comercial no coincide.')
+    existingLookupPending.value = false
+    // Use the same completion route. Its keyed child acquires the canonical
+    // review lease and mounts the shared wizard below the verified handoff.
+    // Keep the old lease until navigation succeeds (the unmount releases it).
+    const failure = await router.replace({ name: 'pricing-rate-request-resume', params: { requestId: target.id }, query: { source: 'operations' } })
+    if (failure && stillCurrent()) throw new Error('No se pudo abrir la solicitud comercial existente.')
   } catch (cause) {
-    if (selected.value?.id === review.id && auth.userId === user)
+    if (stillCurrent()) {
+      existingLookupPending.value = false
       liveComparisonError.value = cause instanceof Error ? cause.message : 'No se pudo abrir la revisión existente.'
+    }
   } finally { liveRecoveryBusy.value = false }
 }
 async function recoverFromCurrentComparison() {
@@ -648,6 +693,12 @@ onMounted(() => {
   // Realtime is authoritative; polling only covers a missed invalidation while
   // the same historical request is being recovered. Retry once, then stop waiting.
   recoveryTimer = window.setInterval(() => {
+    // Resolve the canonical work item before continuing legacy recovery.
+    // Poll only for the bounded delivery window and respect the current route.
+    if (otherOpenReview.value && needsHistoricalEvidence(selected.value)) {
+      if (existingLookupPending.value && !liveRecoveryBusy.value) void continueExistingComparison()
+      return
+    }
     if (!recoveringLegacy.value || !needsHistoricalEvidence(selected.value) || claiming.value || loading.value || renewing || workStatusSaving.value) return
     const elapsed = Date.now() - recoveryStartedAt
     if (elapsed >= 60000) {
@@ -806,7 +857,7 @@ watch(selected, (current, previous) => {
         </template>
         <p v-else-if="liveComparison && !liveComparison.hasSnapshot" class="mt-3 text-sm">No hay una revisión aceptada comparable en el expediente.</p>
         <div class="mt-4 flex flex-wrap gap-2">
-          <DhButton v-if="otherOpenReview" label="Continuar solicitud comercial existente" :loading="liveRecoveryBusy" @click="continueExistingComparison" />
+          <DhButton v-if="otherOpenReview" :label="existingLookupPending ? 'Abriendo solicitud comercial existente…' : 'Reintentar apertura de solicitud comercial'" :loading="liveRecoveryBusy || existingLookupPending" @click="continueExistingComparison()" />
           <DhButton v-else-if="isLegacyExwPickup(selected) && liveComparison?.hasSnapshot && liveComparison.canRequest && validLease && liveRows.some(row => row.status === 'CHANGED')" label="Confirmar cambios y recuperar solicitud" :loading="liveRecoveryBusy" @click="recoverFromCurrentComparison" />
           <DhButton v-else-if="isQuoteModification(selected) && liveComparison?.canRequest" label="Reenviar evidencia de la solicitud" :loading="liveRecoveryBusy" @click="retryCurrentReviewDelivery" />
           <DhButton variant="secondary" label="Actualizar comparación" :loading="liveComparisonLoading" @click="loadLiveComparison" />
@@ -830,8 +881,8 @@ watch(selected, (current, previous) => {
         </div>
       </section>
       <section v-if="needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
-        <p>{{ recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
-        <div v-if="!recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
+        <p>{{ otherOpenReview ? (existingLookupPending ? 'Abriendo la solicitud comercial existente y su wizard de Pricing…' : 'No se pudo abrir la solicitud comercial existente. Reintente la apertura en la comparación.') : recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
+        <div v-if="!otherOpenReview && !recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
           <DhButton v-if="canEditReview(selected) || canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
           <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
         </div>
