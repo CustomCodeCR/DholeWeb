@@ -151,10 +151,14 @@ export function operationsHandoffReference(
     return {
       snapshot: {
         form: {
-          shipmentMode, equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
+          shipmentMode, modality: ['FTL', 'LTL'].includes(shipmentMode) ? 'Land' : ['AIR', 'AIRCONSOL'].includes(shipmentMode) ? 'Air' : ['FCL', 'LCL'].includes(shipmentMode) ? 'Maritime' : undefined,
+          equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
           incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
           cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
           cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
+          cargoDescription: parseArray(snapshot.CargoLinesJson).map(item => text(record(item).description) || text(record(item).Description)).filter(Boolean).join(' · '),
+          serviceIds: parseArray(snapshot.Services).map(item => text(record(item).ServiceId)).filter(isUuid),
+          serviceNames: parseArray(snapshot.Services).map(item => text(record(item).ServiceName)).filter(Boolean),
         } as Record<string, unknown>,
         context: {}, sellerContext: {}, pickupLocations: parseArray(snapshot.PickupLocationsJson),
         documents: [] as { id: string; categoryLabel: string; fileName: string; sizeInBytes: number }[],

@@ -25,6 +25,7 @@ export function activeCommercialReview(comparison: OperationsQuoteComparison | n
     id: existing.id, status: existing.status, requestedAtUtc: existing.requestedAtUtc,
     commercialRevision: existing.commercialRevision,
     matchesCurrentComparison: existing.fingerprint === comparison.fingerprint,
+    costOnly: false,
   } : null
 }
 

@@ -1,3 +1,7 @@
+## [7.7.3] - 2026-12-15
+
+- Use Completar solicitud for Operations; load exact current accepted revision before applying changes; explicit cost-only submission and before/after cost preview. Coordinated CI and authenticated staging acceptance pending.
+
 ## [7.7.2] - 2026-12-15
 
 - Metadata-only ecosystem version synchronization; no UI changes. CI/staging pending.
