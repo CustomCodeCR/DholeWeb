@@ -1,6 +1,6 @@
 ## [7.5.7] - 2026-12-14
 
-- Candidate: shared Sales/Operations work-state UI and verified EXW pickup draft in the existing commercial wizard. No automatic commercial save. Historical service recovery and coordinated manifest/staging validation pending.
+- Candidate: shared Sales/Operations work-state UI and verified EXW pickup draft in the existing commercial wizard. No automatic commercial save. Pending linked legacy EXW requests recover the same commercial work item through the existing lease and realtime refresh before mounting the wizard. Coordinated manifest/staging validation pending.
 
 ## [7.5.5] - 2026-12-14
 

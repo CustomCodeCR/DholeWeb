@@ -67,6 +67,7 @@ const rows = ref<PricingOperationsReview[]>([])
 const selected = ref<PricingOperationsReview | null>(null)
 const decision = ref('')
 const showWizard = ref(false)
+const recoveringLegacy = ref(false)
 const lease = ref<{ reviewId: string; token: string; ownerName: string; expiresAtUtc: string } | null>(null)
 const leaseWarning = ref('')
 const claiming = ref(false)
@@ -82,6 +83,7 @@ function clearLocalLease() {
   claimGeneration++
   claiming.value = false
   const previous = lease.value
+  recoveringLegacy.value = false
   lease.value = null
   leaseWarning.value = ''
   if (previous) void fetchClient('/api/pricing/operations-reviews/' + previous.reviewId + '/release',
@@ -92,14 +94,15 @@ function clearLocalLease() {
 }
 async function claimReview() {
   const review = selected.value
-  if (!review || !canEditReview(review) || claiming.value) return
+  if (!review || (!canEditReview(review) && !canRecoverLegacyExw(review)) || claiming.value) return
   const generation = ++claimGeneration
   const user = auth.userId
+  const legacy = canRecoverLegacyExw(review)
   const key = leaseKey(review.id)
   claiming.value = true
   leaseWarning.value = ''
   try {
-    const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number }>(
+    const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number; recoveryPending?: boolean }>(
       '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key) } })
     if (generation !== claimGeneration || selected.value?.id !== review.id || auth.userId !== user) {
       if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
@@ -118,8 +121,16 @@ async function claimReview() {
     sessionStorage.setItem(key, result.token)
     lease.value = { reviewId: review.id, token: result.token, ownerName: result.ownerName, expiresAtUtc: result.expiresAtUtc }
     leaseClock.value = Date.now()
-    selected.value = { ...selected.value!, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
-    if (isAwaitingCommercialDecision(review)) return
+    const currentReview = selected.value!
+    selected.value = { ...currentReview, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus,
+      version: Math.max(currentReview.version, result.version), workVersion: Math.max(currentReview.workVersion ?? 0, result.workVersion) }
+    if (legacy && !isQuoteModification(selected.value)) {
+      recoveringLegacy.value = result.recoveryPending === true
+      if (!recoveringLegacy.value) leaseWarning.value = 'La recuperación no está disponible. Revise el expediente.'
+      return
+    }
+    recoveringLegacy.value = false
+    if (isAwaitingCommercialDecision(selected.value)) return
     if (hasSavedRevision(review) && !pendingSavedRevision.value &&
         /^Revisión \d+ guardada; conciliación operativa pendiente\.$/i.test(review.decisionReason || '')) {
       // An in-flight handoff is recoverable without another save. A confirmed
@@ -247,6 +258,14 @@ function openCommercialComparison(review: PricingOperationsReview) {
 function isQuoteModification(review: PricingOperationsReview | null) {
   return review?.serviceCode === 'QUOTE_DISCREPANCY'
 }
+function isLegacyExwPickup(review: PricingOperationsReview | null) {
+  return Boolean(review && !isQuoteModification(review) && review.quoteId && review.acceptedOptionId &&
+    review.status === 'PENDING_REVIEW' && !review.evidenceJson?.trim() &&
+    review.reason === 'Servicio de recolección requerido por cambio operativo a EXW.')
+}
+function canRecoverLegacyExw(review: PricingOperationsReview | null) {
+  return isLegacyExwPickup(review) && auth.hasScope('pricing.rate.update')
+}
 function hasSavedRevision(review: PricingOperationsReview | null) {
   return Boolean(isQuoteModification(review) && review?.status === 'REVISION_REQUIRED' &&
     (review.preparedRevisionNumber || /^(?:Revisión \d+ guardada|La revisión fue guardada|Tarifa modificada)/i.test(review.decisionReason || '')))
@@ -293,7 +312,7 @@ function openWizard() {
 }
 const reason = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const canSubmit = computed(() => canReview.value && selected.value && !isQuoteModification(selected.value) && !showWizard.value &&
+const canSubmit = computed(() => canReview.value && selected.value && !isQuoteModification(selected.value) && !isLegacyExwPickup(selected.value) && !showWizard.value &&
   !pendingSavedRevision.value && Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
 const columns: DhTableColumn<PricingOperationsReview>[] = [
   { key: 'idtra', label: 'Trámite' },
@@ -342,8 +361,14 @@ async function load() {
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
       if (updated && (updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && !showWizard.value) {
+        const recovered = isLegacyExwPickup(selected.value) && isQuoteModification(updated)
         selected.value = updated; decision.value = ''; reason.value = ''
-        notice.value = 'La solicitud se actualizó.'
+        notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
+        if (recovered) {
+          recoveringLegacy.value = false
+          if (canEditReview(updated) && validLease.value) showWizard.value = true
+          else if (canEditReview(updated) && !claiming.value) void claimReview()
+        }
       }
     }
     if (autoOpenReviewId) {
@@ -370,6 +395,7 @@ function openReview(review: PricingOperationsReview) {
   reason.value = ''
   error.value = ''
   if (canEditReview(review) && !isAwaitingCommercialDecision(review)) void claimReview()
+  else if (canRecoverLegacyExw(review)) void claimReview()
 }
 async function handoffSavedRevision() {
   const review = selected.value
@@ -460,7 +486,10 @@ useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refre
   isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
 function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
-  leaseTimer = window.setInterval(() => void renewReviewLease(), 30000)
+  leaseTimer = window.setInterval(() => {
+    void renewReviewLease()
+    if (isLegacyExwPickup(selected.value) && !claiming.value && !loading.value) void load()
+  }, 30000)
   window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.addEventListener('focus', recoverReviews)
 })
@@ -521,23 +550,34 @@ watch(selected, (current, previous) => {
     </DhCard>
     <template v-if="selected">
       <PricingSellerHandoffPreview
-        v-if="isQuoteModification(selected)"
+        v-if="isQuoteModification(selected) || isLegacyExwPickup(selected)"
         :snapshot="handoffSnapshot"
         equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
         :is-land="false" :workflow-only="true"
         :workflow="{ source: 'Operations', ownerName: validLease ? lease?.ownerName : undefined, warning: leaseWarning,
           status: selected.workStatus, canSetStatus: validLease,
-          canClaim: canEditReview(selected) && !isAwaitingCommercialDecision(selected), claiming, saving: workStatusSaving,
+          canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
         @work-status="setOperationsWorkStatus" @claim="claimReview"
       />
-      <DhCard v-if="!isQuoteModification(selected) && selected.acceptedOptionId" title="Servicio adicional vinculado a una QUO" padding="sm">
+      <DhCard v-if="isLegacyExwPickup(selected)" title="Solicitud de modificación · EXW" padding="sm">
+        <p class="text-sm font-semibold">{{ selected.quoNumber || 'QUO vinculada' }} · {{ selected.idtra }}</p>
+        <p class="mt-2 text-sm text-[var(--dh-text-muted)]" role="status">{{ recoveringLegacy || claiming ? 'Verificando las diferencias entre la QUO aceptada y el trámite. Se conservará la misma solicitud y se abrirá el wizard al recibir la evidencia.' : 'La modificación requiere recuperar las diferencias verificadas del expediente.' }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <DhButton v-if="canRecoverLegacyExw(selected)" label="Reintentar recuperación" :loading="claiming" @click="claimReview" />
+          <DhButton variant="secondary" label="Actualizar solicitud" :loading="loading" @click="load" />
+          <DhButton variant="secondary" label="Abrir comparación QUO / trámite" @click="openCommercialComparison(selected)" />
+          <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
+        </div>
+      </DhCard>
+      <DhCard v-if="!isQuoteModification(selected) && selected.acceptedOptionId && !isLegacyExwPickup(selected)" title="Servicio adicional vinculado a una QUO" padding="sm">
         <p class="text-sm text-[var(--dh-text-muted)]">Esta solicitud no contiene una modificación comercial estructurada. Si requiere cambiar la QUO, abra la comparación del IDTRA y solicite o actualice una revisión con las diferencias verificadas. La decisión de servicio adicional no modifica la tarifa.</p>
         <div class="mt-3 flex flex-wrap gap-2">
           <DhButton label="Abrir comparación QUO / trámite" @click="openCommercialComparison(selected)" />
         </div>
       </DhCard>
       <PricingSellerHandoffPreview
+        v-if="!isLegacyExwPickup(selected)"
         :snapshot="handoffSnapshot"
         :equipment-label="originalReference?.equipmentLabel || ''"
         :service-labels="originalReference?.serviceLabels || ''"
@@ -594,7 +634,7 @@ watch(selected, (current, previous) => {
       </section>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
         :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
-      <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
+      <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
           <DhTextarea v-model="reason" label="Motivo obligatorio de resolución" placeholder="Describa la evaluación comercial y el siguiente paso autorizado." />

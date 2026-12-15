@@ -5536,7 +5536,9 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   const exw = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === 'EXW')
   const service = requiredExwPickupService.value
   const currentAddress = form.inlandPickupLocations[0]?.address.trim() || form.inlandPickupLocation.address.trim() || form.pickupAddress.trim()
-  if (exw.length !== 1 || !service || (currentAddress && currentAddress !== change.originalAddress && currentAddress !== change.requestedAddress)) return false
+  if (exw.length !== 1 || !service ||
+      form.inlandPickupLocations.length > 1 ||
+      (currentAddress && currentAddress !== change.originalAddress && currentAddress !== change.requestedAddress)) return false
   const existing = form.inlandPickupLocations.find(point => point.address.trim() === change.requestedAddress)
   // Historical evidence includes the verified address, not coordinates or cargo condition.
   // Keep metadata only when the physical address already matches; do not invent it.

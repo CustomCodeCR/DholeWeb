@@ -36,3 +36,11 @@ test('legacy service requests link to the authorized commercial comparison witho
   assert.match(operations, /requestedFields = computed\(\(\) => new Map\(evidence.value.structured/)
   assert.match(detail, /route.query.commercialReview === '1' \? 'QUO'/)
 })
+
+test('legacy linked EXW uses the same request lease, waits for verified evidence and never enters the service-only decision form', () => {
+  assert.match(operations, /else if \(canRecoverLegacyExw\(review\)\) void claimReview\(\)/)
+  assert.match(operations, /result.recoveryPending === true/)
+  assert.match(operations, /const recovered = isLegacyExwPickup\(selected.value\) && isQuoteModification\(updated\)/)
+  assert.match(operations, /if \(canEditReview\(updated\) && validLease.value\) showWizard.value = true/)
+  assert.match(operations, /!pendingSavedRevision && !isLegacyExwPickup\(selected\)/)
+})
