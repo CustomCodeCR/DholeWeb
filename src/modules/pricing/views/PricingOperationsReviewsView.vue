@@ -107,7 +107,7 @@ async function claimReview() {
   if (!review || (!canEditReview(review) && !canRecoverLegacyExw(review)) || claiming.value) return
   const generation = ++claimGeneration
   const user = auth.userId
-  const legacy = canRecoverLegacyExw(review)
+  const legacy = needsHistoricalEvidence(review)
   if (legacy && !recoveringLegacy.value) {
     recoveryStartedAt = Date.now()
     recoveryRetried = false
@@ -141,7 +141,7 @@ async function claimReview() {
       // A recovery may commit between claim and refresh. Preserve the loaded
       // evidence version until the canonical response is actually read.
       version: legacy ? currentReview.version : Math.max(currentReview.version, result.version), workVersion: Math.max(currentReview.workVersion ?? 0, result.workVersion) }
-    if (legacy && !isQuoteModification(selected.value)) {
+    if (legacy && needsHistoricalEvidence(selected.value)) {
       recoveringLegacy.value = result.recoveryPending === true
       if (!recoveringLegacy.value) recoveryTimedOut.value = true
       // The lease and linked rate are enough to edit a local draft, not to
@@ -318,6 +318,11 @@ function isLegacyExwPickup(review: PricingOperationsReview | null) {
     review.status === 'PENDING_REVIEW' && !review.evidenceJson?.trim() &&
     review.reason === 'Servicio de recolección requerido por cambio operativo a EXW.')
 }
+function needsHistoricalEvidence(review: PricingOperationsReview | null) {
+  return isLegacyExwPickup(review) || Boolean(review && isQuoteModification(review) &&
+    review.status === 'PENDING_REVIEW' && review.quoteId && review.acceptedOptionId &&
+    !review.decidedAtUtc && !review.preparedRevisionNumber && !review.evidenceJson?.trim())
+}
 function canRecoverLegacyExw(review: PricingOperationsReview | null) {
   return isLegacyExwPickup(review) && auth.hasScope('pricing.rate.update')
 }
@@ -418,10 +423,10 @@ async function load() {
     total.value = data.total || 0
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
-      // Only the legacy-to-canonical handoff may update an open editor. The
+      // Only the historical evidence handoff may update an open editor. The
       // same keyed wizard stays mounted, retaining the user's local draft.
-      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && (!showWizard.value || isLegacyExwPickup(selected.value))) {
-        const recovered = isLegacyExwPickup(selected.value) && isQuoteModification(updated)
+      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && (!showWizard.value || needsHistoricalEvidence(selected.value))) {
+        const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         selected.value = updated; decision.value = ''; reason.value = ''
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
         if (recovered) {
@@ -548,14 +553,14 @@ async function changePage(next: number) {
 }
 watch(showWizard, (current, previous) => { if (!current && previous) void load() })
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
-  isEditing: () => (showWizard.value && !isLegacyExwPickup(selected.value)) || Boolean(reason.value.trim()) || saving.value })
-function recoverReviews() { if ((!showWizard.value || isLegacyExwPickup(selected.value)) && !reason.value.trim() && !saving.value) void load() }
+  isEditing: () => (showWizard.value && !needsHistoricalEvidence(selected.value)) || Boolean(reason.value.trim()) || saving.value })
+function recoverReviews() { if ((!showWizard.value || needsHistoricalEvidence(selected.value)) && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
   leaseTimer = window.setInterval(() => { void renewReviewLease() }, 30000)
   // Realtime is authoritative; polling only covers a missed invalidation while
   // the same historical request is being recovered. Retry once, then stop waiting.
   recoveryTimer = window.setInterval(() => {
-    if (!recoveringLegacy.value || !isLegacyExwPickup(selected.value) || claiming.value || loading.value || renewing || workStatusSaving.value) return
+    if (!recoveringLegacy.value || !needsHistoricalEvidence(selected.value) || claiming.value || loading.value || renewing || workStatusSaving.value) return
     const elapsed = Date.now() - recoveryStartedAt
     if (elapsed >= 60000) {
       recoveringLegacy.value = false
@@ -668,7 +673,7 @@ watch(selected, (current, previous) => {
         :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (originalRevision ?? 'No registrada')"
         request-description="Compare la QUO original con los cambios solicitados. La tarifa original no cambia hasta guardar una revisión."
         :request-badge="isLegacyExwPickup(selected) ? 'Solicitud de modificación · EXW' : !isQuoteModification(selected) ? 'Servicio adicional' : fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
-        :comparison-unavailable="isLegacyExwPickup(selected) ? 'La comparación aún no está verificada. Los datos de la QUO vinculada se muestran como referencia actual.' : !isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
+        :comparison-unavailable="needsHistoricalEvidence(selected) ? (recoveringLegacy || claiming ? 'Recuperando las diferencias originales de la solicitud…' : 'Comparación pendiente de verificación. Si no existe evidencia original, confirme los datos desde el trámite.') : !isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
         :subtitle="operationsCostOnly ? 'Antes y después · costos de la pantalla 7 · solo lectura' : 'Antes y después · datos solicitados de las pantallas 1–4 y costos · solo lectura'"
       >
@@ -718,13 +723,20 @@ watch(selected, (current, previous) => {
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
+      <section v-if="isQuoteModification(selected) && needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
+        <p>{{ recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
+        <div v-if="!recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
+          <DhButton v-if="canEditReview(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
+          <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
+        </div>
+      </section>
       <section v-if="showWizard && evidence.structured && !originalReference" class="dh-glass rounded-xl p-4 text-sm" role="status">
         <p>{{ referenceLoading ? 'Cargando revisión aceptada y cambios solicitados…' : referenceError || 'No se encontró la revisión aceptada exacta. No se sustituirá por otra revisión.' }}</p>
         <DhButton v-if="!referenceLoading" class="mt-2" variant="secondary" label="Reintentar" @click="loadOriginalReference" />
       </section>
       <div v-if="showWizard && selected.acceptedOptionId" v-show="!evidence.structured || Boolean(originalReference)" ref="wizardAnchor" class="scroll-mt-4">
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId && (!evidence.structured || originalReference)"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && comparisonChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
