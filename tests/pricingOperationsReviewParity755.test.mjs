@@ -155,3 +155,16 @@ test('unrecovered historical review displays authoritative live case comparison 
   assert.match(operations, /operationsRequestId: open\.id, caseId: review\.caseId/)
   assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured/)
 })
+
+
+test('legacy entry automatically continues the exact existing commercial request using the shared completion route', () => {
+  assert.match(operations, /if \(otherOpenReview\.value\) \{[\s\S]*?existingLookupDeadline = Date\.now\(\) \+ 60000[\s\S]*?void continueExistingComparison\(\)/)
+  assert.match(operations, /target\.quoteId !== review\.quoteId \|\| target\.idtra !== review\.idtra/)
+  assert.match(operations, /await router\.replace\(\{ name: 'pricing-rate-request-resume', params: \{ requestId: target\.id \}, query: \{ source: 'operations' \}/)
+  assert.match(operations, /await operationsApi\.retryQuoteReviewDelivery\(review\.caseId, open\.id\)/)
+  assert.match(operations, /if \(Date\.now\(\) >= existingLookupDeadline\)/)
+  assert.match(operations, /existingLookupPending\.value && !liveRecoveryBusy\.value/)
+  assert.match(sales, /<PricingOperationsReviewsView v-if="operationsReviewId" :key="operationsReviewId"/)
+  assert.match(operations, /if \(canEditReview\(review\) && !isAwaitingCommercialDecision\(review\)\) void claimReview\(\)/)
+  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured/)
+})

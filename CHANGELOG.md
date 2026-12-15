@@ -1,3 +1,7 @@
+## [7.8.14] - 2026-12-15
+
+- Automatically continue the exact existing Operations commercial review from legacy EXW notifications on the shared Sales/Pricing completion route. Bounded replay of the existing request, canonical lease acquisition, and verified shared wizard; no duplicate quote, amendment or unverified save.
+
 ## [7.8.13] - 2026-12-15
 
 - Show the actual authorized Operations comparison while historical evidence is pending; recover the same request through the shared modification API with the active Pricing lease or open the existing canonical review. Keep unverified data separate from commercial save.
