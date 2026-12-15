@@ -37,7 +37,7 @@ test('legacy service requests link to the authorized commercial comparison witho
   assert.match(detail, /route.query.commercialReview === '1' \? 'QUO'/)
 })
 
-test('legacy linked EXW uses the same request lease, waits for verified evidence and never enters the service-only decision form', () => {
+test('legacy linked EXW uses the same request lease and never enters the service-only decision form', () => {
   assert.match(operations, /else if \(canRecoverLegacyExw\(review\)\) void claimReview\(\)/)
   assert.match(operations, /result.recoveryPending === true/)
   assert.match(operations, /const recovered = isLegacyExwPickup\(selected.value\) && isQuoteModification\(updated\)/)
@@ -53,4 +53,16 @@ test('legacy linked EXW uses the same request lease, waits for verified evidence
   assert.match(operations, /recoveryRetried = true/)
   assert.match(operations, /if \(recoveryTimer\) window.clearInterval\(recoveryTimer\)/)
   assert.match(operations, /if \(canEditReview\(updated\) && validLease.value\) showWizard.value = true/)
+})
+
+test('reserved historical EXW opens the existing editable quote wizard before evidence recovery', () => {
+  assert.match(operations, /if \(legacy && !isQuoteModification\(selected.value\)\) \{[\s\S]*?showWizard.value = true[\s\S]*?return/)
+  assert.match(operations, /label="Editar QUO"[^\n]*@click="openWizard"/)
+  assert.match(operations, /async function openWizard\(\)[\s\S]*?canRecoverLegacyExw\(review\)[\s\S]*?validLease.value[\s\S]*?scrollIntoView/)
+  assert.match(operations, /!showWizard.value \|\| isLegacyExwPickup\(selected.value\)/)
+  assert.match(operations, /updated.serviceCode !== selected.value.serviceCode/)
+  assert.match(operations, /:key="'operations:' \+ selected.id" :rate-id="selected.acceptedOptionId"/)
+  assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\)"/)
+  assert.match(wizard, /async function saveRate\(\) \{\s+if \(props.operationsReviewId && !props.operationsEvidenceReady\) \{[\s\S]*?return/)
+  assert.match(wizard, /props.operationsReviewId && !props.operationsLeaseValid/)
 })
