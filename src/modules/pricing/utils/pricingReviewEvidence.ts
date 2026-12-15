@@ -132,7 +132,7 @@ export function recoverLegacyCostEvidence(rows: ReviewChange[], revisions: { rev
 
 // Read the exact original quote, never the current one or an ambiguous revision.
 export function operationsHandoffReference(
-  revisions: { revisionNumber: number; snapshotJson: string }[],
+  revisions: { revisionNumber: number; snapshotJson: string; resolvedIncotermCode?: string | null }[],
   revision: number | null, rateId: string | null | undefined,
 ) {
   if (!revision || !rateId) return null
@@ -149,6 +149,11 @@ export function operationsHandoffReference(
         return Array.isArray(parsed) ? parsed : []
       } catch { return [] }
     }
+    // The backend resolves this separate catalog field only for the exact
+    // accepted reference. Never replace the original snapshot or trust another revision.
+    const resolvedTerm = text(matching[0]!.resolvedIncotermCode)
+    const incotermLabel = /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/.test(resolvedTerm)
+      ? resolvedTerm : text(snapshot.IncotermName) || text(snapshot.IncotermCode)
     const pick = (key: string) => snapshot[key] ?? undefined
     const containers = parseArray(snapshot.Containers).map(record).map(row => ({
       containerTypeId: row.ContainerTypeId, containerTypeCode: row.ContainerTypeCode,
@@ -180,7 +185,7 @@ export function operationsHandoffReference(
         form: {
           shipmentMode, modality: ['FTL', 'LTL'].includes(shipmentMode) ? 'Land' : ['AIR', 'AIRCONSOL'].includes(shipmentMode) ? 'Air' : ['FCL', 'LCL'].includes(shipmentMode) ? 'Maritime' : undefined,
           equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
-          incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: text(snapshot.PickupAddress) || (pickup.length === 1 ? pickup[0]?.address : undefined), warehouseId: pick('WarehouseId'),
+          incotermCode: incotermLabel, pickupAddress: text(snapshot.PickupAddress) || (pickup.length === 1 ? pickup[0]?.address : undefined), warehouseId: pick('WarehouseId'),
           cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
           cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
           cargoLengthCm: value(first, 'lengthCm'), cargoWidthCm: value(first, 'widthCm'), cargoHeightCm: value(first, 'heightCm'),
@@ -201,7 +206,7 @@ export function operationsHandoffReference(
         originName: text(snapshot.PolName), destinationName: text(snapshot.PoeName),
         poeName: text(snapshot.PoeName), podName: text(snapshot.PodName), priority: '',
       },
-      equipmentLabel: text(snapshot.ContainerTypeName), incotermLabel: text(snapshot.IncotermName) || text(snapshot.IncotermCode),
+      equipmentLabel: text(snapshot.ContainerTypeName), incotermLabel,
       serviceLabels: parseArray(snapshot.Services).map(item => text(record(item).ServiceName)).filter(Boolean).join(', '),
       isLand: ['FTL', 'LTL'].includes(shipmentMode),
     }

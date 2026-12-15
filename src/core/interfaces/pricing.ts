@@ -950,6 +950,7 @@ export interface RateRevisionDto extends Record<string, unknown> {
   createdAtUtc: string
   createdBy?: string | null
   snapshotJson: string
+  resolvedIncotermCode?: string | null
 }
 
 export interface RateSelectDto extends Record<string, unknown> {

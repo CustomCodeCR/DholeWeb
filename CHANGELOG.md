@@ -1,3 +1,7 @@
+## [7.8.11] - 2026-12-15
+
+- Resolve historical Operations Incoterm from the exact Pricing reference and mount the existing shared wizard only once verified structured changes are available. Preserve the accepted quote snapshot, existing sales and the request lease.
+
 ## [7.8.10] - 2026-12-15
 
 - Synchronize version metadata with coordinated HBL freight recovery; no frontend or template changes.
