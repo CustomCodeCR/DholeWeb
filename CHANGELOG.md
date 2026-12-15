@@ -1,4 +1,4 @@
-# 7.8.4 — 2026-12-15
+## [7.8.4] - 2026-12-15
 
 - Own HBL: read-only operational IDTRA/GCF, route, Incoterm terms, agents and equipment; existing DH components and audited draft flow preserved.
 
