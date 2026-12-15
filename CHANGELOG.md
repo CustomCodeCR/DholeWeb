@@ -1,3 +1,7 @@
+## [7.7.2] - 2026-12-15
+
+- Metadata-only ecosystem version synchronization; no UI changes. CI/staging pending.
+
 ## [7.7.1] - 2026-12-15
 
 - Open cost-only Operations requests on Pricing Screen 7 using verified immutable evidence; preserve accepted quote lines and sale amounts. Coordinated candidate; CI and authenticated staging pending.
