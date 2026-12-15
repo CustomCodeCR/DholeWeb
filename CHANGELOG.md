@@ -1,3 +1,7 @@
+## [7.8.8] - 2026-12-15
+
+- Fix FCL cargo entry by physical container and display HBL quantities and commercial freight with document number formatting.
+
 ## [7.8.7] - 2026-12-15
 
 - Recover persisted historical Operations comparison evidence in the shared Pricing wizard; preserve the original request and verify unchanged EXW pickup addresses. Require verified differences before saving. Full request lifecycle parity remains outside this patch.

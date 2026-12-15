@@ -59,3 +59,20 @@ test('own HBL shows authoritative GCF and route/payment data rather than manual 
   assert.ok(view.includes('Place of delivery by carrier (POD)'))
   assert.ok(!view.includes('<DhCard v-if="ownHblForm" title="Datos propios del BL"'))
 })
+
+test('FCL origin saves individual cargo and HBL formats weight using decimal comma', async () => {
+  const { hydrateOriginDetails, buildOriginDetailsPatch } = await import('../src/modules/operations/utils/originOperationalFields.ts')
+  const { formatHouseBillTotal } = await import('../src/modules/operations/utils/operationsHouseBillDraft.ts')
+  const base = hydrateOriginDetails({equipment:[{containerNumber:'A'},{containerNumber:'B'}]},2)
+  const current = structuredClone(base)
+  current.equipment[0].packageCount = '66'
+  current.equipment[0].cargoDescription = 'PARTS A'
+  current.equipment[1].packageCount = '89'
+  current.equipment[1].cargoDescription = 'PARTS B'
+  const patch = buildOriginDetailsPatch(current,base,[],true)
+  assert.equal(patch.equipment[0].packageCount,'66')
+  assert.equal(patch.equipment[1].cargoDescription,'PARTS B')
+  assert.equal(formatHouseBillTotal(16471,'KG','weight'),'16.471,00 KG')
+  assert.equal(formatHouseBillTotal(57.408,'CBM','volume'),'57,408 CBM')
+  assert.equal(formatHouseBillTotal(155),'155')
+})

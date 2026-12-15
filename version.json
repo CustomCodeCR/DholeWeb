@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.8.7",
-  "ecosystemVersion": "7.8.7",
-  "releaseId": "DH-20261215-COMMERCIAL-REVIEW-HISTORY-787",
+  "version": "7.8.8",
+  "ecosystemVersion": "7.8.8",
+  "releaseId": "DH-20261215-HBL-CARGO-788",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-COMMERCIAL-REVIEW-HISTORY-787"
+  "businessReleaseId": "DH-20261215-HBL-CARGO-788"
 }
