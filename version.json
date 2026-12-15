@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.7.0",
-  "ecosystemVersion": "7.7.0",
-  "releaseId": "DH-20261215-OPERATIONS-QUO-MULTIPLE-SERVICES-770",
+  "version": "7.7.1",
+  "ecosystemVersion": "7.7.1",
+  "releaseId": "DH-20261215-OPERATIONS-COST-ONLY-P7-771",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-OPERATIONS-QUO-MULTIPLE-SERVICES-770"
+  "businessReleaseId": "DH-20261215-OPERATIONS-COST-ONLY-P7-771"
 }

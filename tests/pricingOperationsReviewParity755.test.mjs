@@ -76,3 +76,20 @@ test('QUO uses shared multi-select and one atomic request for all catalog servic
   assert.match(detail, /await operationsApi\.proposeQuoteServices\(draft\.caseId/)
   assert.match(api, /quoteProposalItems: Array<\{ catalogServiceId: string; idempotencyKey: string \}>/)
 })
+
+
+test('cost-only Operations proposals open Screen 7 without regenerating the accepted lines', () => {
+  assert.match(operations, /comparisonChanges\.value\.every\(row => row\.field\.startsWith\('cost:'\)\)/)
+  assert.match(operations, /:operations-cost-only="operationsCostOnly"/)
+  assert.match(transform, /await applyOperationsCostDraft\(\)[\s\S]*?initialOperationsCostStepSet = true[\s\S]*?step\.value = 7/)
+  assert.match(transform, /step\.value = props\.operationsCostOnly \? 7 : 5/)
+  assert.match(wizard, /function rebuildRateLines\(\) \{[\s\S]*?if \(props\.operationsReviewId && props\.operationsCostOnly\) return/)
+  assert.match(wizard, /for \(const match of matches\) match\.line\.costAmount = match\.requested/)
+})
+
+
+test('final compiled P7 protects Operations costs before earlier LCL/land rebuild hooks', () => {
+  const finalTransform = read('build/pricingP7Reconcile391.ts')
+  assert.match(finalTransform, /function rebuildRateLines\(\) \{', 'function p7PresentOrReconcile391/)
+  assert.match(finalTransform, /props\.operationsReviewId && props\.operationsCostOnly\) return/)
+})

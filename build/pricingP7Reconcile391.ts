@@ -297,6 +297,15 @@ export function pricingP7Reconcile391(): Plugin {
     transform(source, id) {
       if (id.includes('?') || !id.replace(/\\/g, '/').endsWith(WIZARD)) return null
       let code = patchSpecialMaritimeWizard(patchPricingP7Reconcile391(source))
+      // Earlier own-LCL and land transforms may inject a rebuild before the
+      // raw source guard. Install the cost-only guard at the final SFC entry.
+      if (code.includes('operationsCostOnly?: boolean')) {
+        const guard = '  if (props.operationsReviewId && props.operationsCostOnly) return'
+        for (const entry of ['function rebuildRateLines() {', 'function p7PresentOrReconcile391(force = false) {']) {
+          if (code.split(entry).length !== 2) throw new Error('[Operations P7] Missing unique cost-only guard: ' + entry)
+          code = code.replace(entry, entry + '\n' + guard)
+        }
+      }
       const start = code.indexOf('<div v-else-if="step === 3"')
       const end = code.indexOf('<div v-else-if="step === 4"', start)
       const panel = code.indexOf('data-incoterm-route-panel', start)
