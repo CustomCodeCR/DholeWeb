@@ -1,3 +1,7 @@
+## [7.8.0] - 2026-12-15
+
+- Candidate: own HBL source-data preparation workspace using existing DH components; protected CRM/Operations projection and verified commercial suggestion. Document rendering and issuance still pending; do not merge incomplete candidate.
+
 ## [7.7.0] - 2026-12-15
 
 - Reuse DhMultiSelect to register multiple QUO service proposals in one atomic request. Keep stable retry keys, show selected count and preserve consolidated Pricing workflow.
