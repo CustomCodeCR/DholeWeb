@@ -17,12 +17,12 @@ function patchWizard(source: string): string {
     'const step = ref(1)',
     `const step = ref(1)
 const pricingSellerScreensLocked = computed(() =>
-  !props.viewOnly && Boolean(props.rateRequestId || props.modificationRequestId),
+  !props.viewOnly && Boolean(props.rateRequestId || props.modificationRequestId || props.operationsReviewId),
 )
 const sellerRequestScreensLocked = computed(() =>
   !props.viewOnly && props.sellerRequestMode && !pricingSellerScreensLocked.value,
 )
-watch([step, () => props.rateRequestId, () => props.modificationRequestId, () => props.sellerRequestMode], () => {
+watch([step, () => props.rateRequestId, () => props.modificationRequestId, () => props.operationsReviewId, () => props.sellerRequestMode], () => {
   // Includes direct assignments from validation guards, async hydration,
   // restored drafts and navigation: Sales never sees Pricing screens 5+.
   if (pricingSellerScreensLocked.value && step.value < 5) step.value = 5
@@ -53,6 +53,12 @@ watch([step, () => props.rateRequestId, () => props.modificationRequestId, () =>
     'forward navigation floor',
   )
 
+  // The shared stepper uses stable numeric IDs: never renumber screens 5–8.
+  code = code.replace(
+    ':steps="pricingNavigationSteps"',
+    ':steps="pricingNavigationSteps.filter(item => !pricingSellerScreensLocked || item.id >= 5).filter(item => !sellerRequestScreensLocked || item.id <= 4)"',
+  )
+
   // Four steps remain visible in Pricing. Avoid an eight-column grid with
   // empty cells after hiding the seller-owned tabs.
   // Visual-only grid optimisation: other compatibility plugins can rewrite the
@@ -78,7 +84,7 @@ watch([step, () => props.rateRequestId, () => props.modificationRequestId, () =>
 
   // Other plugins may have replaced the footer, or moved @click to a
   // handler. The previous() function already clamps the minimum step.
-  const backButton = code.match(/<DhButton[^>]*@click="previous"[^>]*>/)
+  const backButton = code.match(/<DhButton[^>]*@click="[^"]*\\bprevious\\(\\)[^"]*"[^>]*>/) ?? code.match(/<DhButton[^>]*@click="previous"[^>]*>/)
   if (backButton && backButton[0].includes(':disabled="')
       && !backButton[0].includes('pricingSellerScreensLocked')) {
     code = code.replace(backButton[0], backButton[0].replace(

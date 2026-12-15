@@ -1,3 +1,7 @@
+## [7.7.6] - 2026-12-15
+
+- Candidate: restrict the existing Operations and Sales Pricing completion wizard to screens 5–8, including the shared stepper and back navigation. Full common API, data capture and staging validation are still pending; do not integrate this partial change independently.
+
 ## [7.7.5] - 2026-12-15
 
 - Preserve the verified edit context when optional historical recovery fails, without approving unverified changes. Regression covers Air Incoterm, service and pickup edits. Candidate pending CI and staging.
