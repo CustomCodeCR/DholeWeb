@@ -3,7 +3,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
-import type { OperationsCostDraftChange, OperationsWeightDraftChange } from '@/modules/pricing/utils/pricingReviewEvidence'
+import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -246,6 +246,7 @@ const props = withDefaults(defineProps<{
   operationsReviewId?: string | null
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsWeightDraft?: OperationsWeightDraftChange | null
+  operationsExwDraft?: OperationsExwDraftChange | null
   operationsHasWeightChange?: boolean
   operationsExpectedCostChanges?: number
   operationsOtherChanges?: string[]
@@ -261,6 +262,7 @@ const props = withDefaults(defineProps<{
   operationsReviewId: null,
   operationsCostDraft: () => [],
   operationsWeightDraft: null,
+  operationsExwDraft: null,
   operationsHasWeightChange: false,
   operationsExpectedCostChanges: 0,
   operationsOtherChanges: () => [],
@@ -5523,8 +5525,37 @@ function applyOperationsRequestedWeight(change: OperationsWeightDraftChange): bo
   form.cargoWeightKg = change.requestedWeightKg
   return true
 }
+function operationsExwMatches(change: OperationsExwDraftChange): boolean {
+  const service = requiredExwPickupService.value
+  return selectedIncotermCode.value === 'EXW' && !!service && form.serviceIds.includes(service.id) &&
+    form.inlandPickupLocations.some(point => point.address.trim() === change.requestedAddress)
+}
+function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
+  if (operationsExwMatches(change)) return true
+  if (selectedIncotermCode.value !== change.originalIncoterm) return false
+  const exw = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === 'EXW')
+  const service = requiredExwPickupService.value
+  const currentAddress = form.inlandPickupLocations[0]?.address.trim() || form.inlandPickupLocation.address.trim() || form.pickupAddress.trim()
+  if (exw.length !== 1 || !service ||
+      form.inlandPickupLocations.length > 1 ||
+      (currentAddress && currentAddress !== change.originalAddress && currentAddress !== change.requestedAddress)) return false
+  const existing = form.inlandPickupLocations.find(point => point.address.trim() === change.requestedAddress)
+  // Historical evidence includes the verified address, not coordinates or cargo condition.
+  // Keep metadata only when the physical address already matches; do not invent it.
+  const point: RateInlandServiceLocation = existing ? { ...existing } : {
+    address: change.requestedAddress, latitude: null, longitude: null, cargoCondition: null,
+  }
+  form.incotermId = exw[0]!.id
+  if (!form.serviceIds.includes(service.id)) form.serviceIds = [...form.serviceIds, service.id]
+  syncExwPickupFromService([point])
+  return operationsExwMatches(change)
+}
 function applyOperationsCostDraft() {
   if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value) return
+  if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
+    toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 2.')
+    return
+  }
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft || !applyOperationsRequestedWeight(props.operationsWeightDraft))) {
     toastStore.warning('Peso pendiente de verificar', 'Indique los pesos individuales reales de la solicitud. No se distribuirá automáticamente un peso total entre varias unidades.')
     return
@@ -5559,9 +5590,10 @@ function applyOperationsCostDraft() {
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
   operationsDraftApplied.value = true
 }
-watch(() => [props.operationsCostDraft, props.operationsWeightDraft], () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
+  if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
       Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
   return props.operationsCostDraft.every(change => {

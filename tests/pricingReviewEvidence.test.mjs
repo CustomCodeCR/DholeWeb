@@ -122,3 +122,19 @@ test('additional charge uses independent immutable evidence, not a historical ra
   assert.equal(data.rows[0].difference, '+100')
   assert.equal(data.rows[0].currencyCode, 'USD')
 })
+
+test('verified EXW proposal requires exact accepted option, original term and pickup evidence', async () => {
+  const { parseReviewEvidence, buildOperationsExwDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = '00000000-0000-4000-8000-000000000001'
+  const revisions = [{ revisionNumber: 3, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 3, IncotermName: 'FOB', PickupAddress: null }) }]
+  const data = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 3, rows: [
+    { Field: 'incoterm', Label: 'Incoterm', Quoted: 'FOB', Current: 'EXW', Status: 'CHANGED' },
+    { Field: 'pickupAddress', Label: 'Dirección', Quoted: null, Current: 'Fábrica A', Status: 'CHANGED' },
+  ] }))
+  assert.deepEqual(buildOperationsExwDraft(data.rows, revisions, 3, id),
+    { originalIncoterm: 'FOB', originalAddress: '', requestedAddress: 'Fábrica A' })
+  assert.equal(buildOperationsExwDraft(data.rows, revisions, 2, id), null)
+  assert.equal(buildOperationsExwDraft(data.rows, revisions, 3, 'another'), null)
+  assert.equal(buildOperationsExwDraft(data.rows.slice(0, 1), revisions, 3, id), null)
+  assert.equal(buildOperationsExwDraft([{ ...data.rows[0], original: 'CIF' }, data.rows[1]], revisions, 3, id), null)
+})

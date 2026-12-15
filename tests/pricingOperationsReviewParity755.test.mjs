@@ -5,13 +5,29 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 const operations = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
 const sales = read('src/modules/pricing/views/PricingRateRequestResumeView.vue')
 const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+const shared = read('src/modules/pricing/components/PricingSellerHandoffPreview.vue')
+const wizard = read('src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')
+const transform = read('build/pricingSellerModificationWizard.ts')
 test('both modification views retain the same handoff and quote editor', () => {
   for (const view of [operations, sales]) {
     assert.match(view, /<PricingSellerHandoffPreview/)
     assert.match(view, /<PricingAlternativeWizardCrystal/)
-    assert.match(view, /Estado visible para/)
-    assert.match(view, /Nadie más puede trabajar esta solicitud mientras esté activa/)
+    assert.match(view, /:workflow-only="true"/)
+    assert.match(view, /:workflow="\{/)
+    assert.match(view, /@work-status=/)
   }
+  assert.match(shared, /data-commercial-request-workflow/)
+  assert.match(shared, /Estado visible para/)
+  assert.match(shared, /Nadie más puede trabajar esta solicitud mientras esté activa/)
+  assert.match(shared, /label="Trabajando"/)
+  assert.match(shared, /label="Solicitado a proveedor"/)
+})
+test('EXW proposal is wired into the existing wizard and save guard', () => {
+  assert.match(operations, /:operations-exw-draft="operationsExwDraft"/)
+  assert.match(wizard, /function applyOperationsExwDraft/)
+  assert.match(wizard, /syncExwPickupFromService\(\[point\]\)/)
+  assert.match(wizard, /props.operationsExwDraft && !operationsExwMatches/)
+  assert.match(transform, /props.operationsExwDraft/)
 })
 test('legacy service requests link to the authorized commercial comparison without fabricating historical evidence or opening an invalid lease', () => {
   assert.match(operations, /:comparison-only="!originalReference"/)
@@ -19,4 +35,12 @@ test('legacy service requests link to the authorized commercial comparison witho
   assert.match(operations, /review\?\.serviceCode === 'QUOTE_DISCREPANCY'/)
   assert.match(operations, /requestedFields = computed\(\(\) => new Map\(evidence.value.structured/)
   assert.match(detail, /route.query.commercialReview === '1' \? 'QUO'/)
+})
+
+test('legacy linked EXW uses the same request lease, waits for verified evidence and never enters the service-only decision form', () => {
+  assert.match(operations, /else if \(canRecoverLegacyExw\(review\)\) void claimReview\(\)/)
+  assert.match(operations, /result.recoveryPending === true/)
+  assert.match(operations, /const recovered = isLegacyExwPickup\(selected.value\) && isQuoteModification\(updated\)/)
+  assert.match(operations, /if \(canEditReview\(updated\) && validLease.value\) showWizard.value = true/)
+  assert.match(operations, /!pendingSavedRevision && !isLegacyExwPickup\(selected\)/)
 })

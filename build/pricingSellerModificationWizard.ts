@@ -500,15 +500,15 @@ onMounted(() => {
   // Same hydration/draft readiness gate as the seller modification. Wait for
   // historical evidence and catalog verification before applying it once.
   let lastOperationsProposal = ''
-  watch(() => [props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft,
+  watch(() => [props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
     props.operationsHasWeightChange, props.operationsExpectedCostChanges, editingRate.value?.id,
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value ||
         (props.operationsHasWeightChange && !props.operationsWeightDraft) ||
         props.operationsExpectedCostChanges !== props.operationsCostDraft.length ||
-        (!props.operationsWeightDraft && !props.operationsCostDraft.length)) return
-    const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft])
+        (!props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft)) return
+    const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft])
     if (signature === lastOperationsProposal) return
     lastOperationsProposal = signature
     applyOperationsCostDraft()
@@ -671,14 +671,14 @@ onMounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-sm font-black">Preparar la modificación solicitada</p>
-          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los cambios verificados se cargan en el borrador, incluido el peso. Revise los campos pendientes y los rubros recalculados.</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los cambios verificados se cargan en el borrador, incluidos Incoterm, recolección, peso y costos. Revise los campos pendientes y los rubros recalculados.</p>
         </div>
-        <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft)" @click="applyOperationsCostDraft">
+        <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft)" @click="applyOperationsCostDraft">
           {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
         </DhButton>
       </div>
       <p class="text-xs text-[var(--dh-text-muted)]">
-        {{ props.operationsCostDraft.length || props.operationsWeightDraft ? 'La carga no guarda la QUO ni modifica automáticamente los precios de venta existentes.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
+        {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft ? 'La carga no guarda la QUO ni modifica automáticamente los precios de venta existentes.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
       </p>
       <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
         Campos adicionales que requieren revisión manual: {{ props.operationsOtherChanges.join(', ') }}
