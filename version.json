@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.8.2",
-  "ecosystemVersion": "7.8.2",
-  "releaseId": "DH-20261215-COMMERCIAL-MODIFICATION-API-782",
+  "version": "7.8.3",
+  "ecosystemVersion": "7.8.3",
+  "releaseId": "DH-20261215-PRICING-AIR-REVIEWED-SAVE-783",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-COMMERCIAL-MODIFICATION-API-782"
+  "businessReleaseId": "DH-20261215-PRICING-AIR-REVIEWED-SAVE-783"
 }
