@@ -224,3 +224,16 @@ test('dimensions and delivery are verified against the original accepted quote',
   assert.equal(buildOperationsFieldDraft([{ ...rows[0], original: '99 cm' }], [revision], 3, id).length, 0)
   assert.equal(buildOperationsFieldDraft([{ ...rows[2], original: 'Otra bodega' }], [revision], 3, id).length, 0)
 })
+
+ test('EXW recovery accepts unchanged pickup only if it matches the exact original revision', async () => {
+  const { buildOperationsExwDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = '00000000-0000-4000-8000-000000000001'
+  const revisions = [{ revisionNumber: 3, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 3, IncotermName: 'FOB', PickupAddress: 'Fábrica A' }) }]
+  const data = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 3, rows: [
+    { Field: 'incoterm', Label: 'Incoterm', Quoted: 'FOB', Current: 'EXW', Status: 'CHANGED', ConfirmedPickupAddress: 'Fábrica A' }
+  ] }))
+  assert.deepEqual(buildOperationsExwDraft(data.rows, revisions, 3, id),
+    { originalIncoterm: 'FOB', originalAddress: 'Fábrica A', requestedAddress: 'Fábrica A' })
+  assert.equal(buildOperationsExwDraft([{ ...data.rows[0], confirmedPickupAddress: 'Fábrica B' }], revisions, 3, id), null)
+  assert.equal(buildOperationsExwDraft([{ ...data.rows[0], confirmedPickupAddress: undefined }], revisions, 3, id), null)
+})
