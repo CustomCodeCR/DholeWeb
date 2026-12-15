@@ -1,3 +1,7 @@
+## [7.5.7] - 2026-12-14
+
+- Candidate: shared Sales/Operations work-state UI and verified EXW pickup draft in the existing commercial wizard. No automatic commercial save. Historical service recovery and coordinated manifest/staging validation pending.
+
 ## [7.5.5] - 2026-12-14
 
 - Align the Operations review work header with Sales, keep verified requested fields in the shared read-only preview, and provide a safe link to the authorized QUO comparison for legacy additional-service requests. No automatic reclassification or historical evidence reconstruction. Candidate; CI, end-to-end backend conversion and staging pending.

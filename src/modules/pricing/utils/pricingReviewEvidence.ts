@@ -219,3 +219,24 @@ export function buildOperationsWeightDraft(
       after <= 0 || Math.abs(stored - before) > 0.0001) return null
   return { originalWeightKg: before, requestedWeightKg: after }
 }
+
+export type OperationsExwDraftChange = { originalIncoterm: string; originalAddress: string; requestedAddress: string }
+export function buildOperationsExwDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined,
+): OperationsExwDraftChange | null {
+  const reference = operationsHandoffReference(revisions, revision, rateId)
+  if (!reference) return null
+  const terms = rows.filter(row => row.field === 'incoterm')
+  const pickups = rows.filter(row => row.field === 'pickupAddress')
+  if (terms.length !== 1 || pickups.length !== 1) return null
+  const term = terms[0]!, pickup = pickups[0]!
+  const code = (value: string) => value.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] || ''
+  const originalIncoterm = code(reference.incotermLabel)
+  const originalAddress = text(reference.snapshot.form.pickupAddress)
+  const requestedAddress = pickup.requested.trim()
+  if (!originalIncoterm || originalIncoterm === 'EXW' || code(term.original) !== originalIncoterm ||
+      code(term.requested) !== 'EXW' || !requestedAddress || requestedAddress === '—' ||
+      (!empty(pickup.original) ? pickup.original.trim() !== originalAddress : Boolean(originalAddress))) return null
+  return { originalIncoterm, originalAddress, requestedAddress }
+}

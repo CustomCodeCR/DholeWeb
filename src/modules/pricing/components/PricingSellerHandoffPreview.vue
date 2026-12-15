@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { resolveRequestFclAllocation } from '@/modules/pricing/utils/requestEquipmentLabel'
-import { DhBadge } from '@/shared/components/atoms'
+import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import {
   ArrowRight, Box, CalendarDays, ChevronDown, ClipboardList, Download,
@@ -59,6 +59,18 @@ const props = defineProps<{
   contextNotice?: string
   requestNotes?: string
   comparisonDraft?: boolean
+  workflowOnly?: boolean
+  workflow?: {
+    source: 'Ventas' | 'Operations'
+    ownerName?: string
+    warning?: string
+    status?: 'Working' | 'RequestedFromProvider' | null
+    canSetStatus: boolean
+    canClaim?: boolean
+    claiming?: boolean
+    saving?: boolean
+    detail?: string
+  }
 }>()
 const comparisonColumns = computed<DhTableColumn<HandoffComparisonRow>[]>(() => [
   { key: 'field', label: 'Campo / rubro' },
@@ -71,7 +83,7 @@ const comparisonColumns = computed<DhTableColumn<HandoffComparisonRow>[]>(() => 
 function comparisonVariant(action: string) {
   return action.toLowerCase() === 'agregar' ? 'success' : action.toLowerCase() === 'eliminar' ? 'danger' : 'warning'
 }
-const emit = defineEmits<{ download: [document: SalesDocument] }>()
+const emit = defineEmits<{ download: [document: SalesDocument]; 'work-status': [status: 'Working' | 'RequestedFromProvider']; claim: [] }>()
 
 const raw = (key: string): unknown =>
   props.snapshot.form[key] ?? props.snapshot.context[key] ?? props.snapshot.sellerContext[key]
@@ -426,7 +438,28 @@ function fileKind(fileName: string): string {
 
 <template>
   <div class="space-y-4">
-  <section v-if="requestHeading" data-modification-request-header class="space-y-3 rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[var(--dh-card)] p-4 sm:p-5">
+  <template v-if="workflow">
+    <div v-if="workflow.ownerName && !workflow.warning" class="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-semibold">
+      Solicitud reservada para {{ workflow.ownerName }}. Nadie más puede trabajar esta solicitud mientras esté activa.
+    </div>
+    <div v-if="workflow.warning" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm font-semibold">
+      <span>{{ workflow.warning }}</span>
+      <DhButton v-if="workflow.canClaim" variant="secondary" size="sm" :loading="workflow.claiming" label="Recuperar reserva" @click="emit('claim')" />
+    </div>
+    <section data-commercial-request-workflow class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
+      <div class="min-w-0">
+        <p class="text-sm font-black text-[var(--dh-text)]">Estado visible para {{ workflow.source }}</p>
+        <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cambie el estado conforme avanza la cotización. {{ workflow.detail }}</p>
+      </div>
+      <div role="group" aria-label="Estado de trabajo de la solicitud" class="flex flex-wrap items-center gap-2">
+        <DhButton v-if="workflow.canSetStatus" size="sm" :variant="workflow.status === 'Working' ? 'primary' : 'secondary'" :aria-pressed="workflow.status === 'Working'" :disabled="workflow.saving" label="Trabajando" @click="emit('work-status', 'Working')" />
+        <DhButton v-if="workflow.canSetStatus" size="sm" :variant="workflow.status === 'RequestedFromProvider' ? 'primary' : 'secondary'" :aria-pressed="workflow.status === 'RequestedFromProvider'" :disabled="workflow.saving" label="Solicitado a proveedor" @click="emit('work-status', 'RequestedFromProvider')" />
+        <DhButton v-if="workflow.canClaim && !workflow.canSetStatus && !workflow.warning" size="sm" :loading="workflow.claiming" label="Tomar solicitud" @click="emit('claim')" />
+        <span v-if="workflow.saving" role="status" class="text-xs text-[var(--dh-text-muted)]">Guardando…</span>
+      </div>
+    </section>
+  </template>
+  <section v-if="!workflowOnly && requestHeading" data-modification-request-header class="space-y-3 rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.28)] bg-[var(--dh-card)] p-4 sm:p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-base font-black text-[var(--dh-text)]">{{ requestHeading }}</h2>
@@ -438,7 +471,7 @@ function fileKind(fileName: string): string {
     <p class="text-sm font-semibold text-[var(--dh-text)]">El detalle de cada cambio, con el antes y el después solicitado, aparece en el resumen de solo lectura a continuación.</p>
     <slot name="request-details" />
   </section>
-  <details open data-sales-handoff-preview class="group rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.24)] bg-[var(--dh-card)] shadow-[var(--dh-shadow)]">
+  <details v-if="!workflowOnly" open data-sales-handoff-preview class="group rounded-[26px] border border-[rgb(var(--dh-primary-rgb)/0.24)] bg-[var(--dh-card)] shadow-[var(--dh-shadow)]">
     <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 marker:hidden sm:px-6 sm:py-5 [&::-webkit-details-marker]:hidden">
       <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[rgb(var(--dh-primary-rgb)/0.12)] text-[var(--dh-primary)]">
         <ClipboardList class="h-5 w-5" />

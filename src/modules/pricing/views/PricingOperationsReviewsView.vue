@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildOperationsCostDraft, buildOperationsWeightDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { PricingService } from '@/core/services/pricingService'
@@ -171,8 +171,11 @@ const operationsCostDraft = computed(() => buildOperationsCostDraft(requestedCos
 const operationsHasWeightChange = computed(() => comparisonChanges.value.some(row => row.field === 'weightValue'))
 const operationsWeightDraft = computed(() => evidence.value.structured ? buildOperationsWeightDraft(
   comparisonChanges.value, historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : null)
+const operationsExwDraft = computed(() => evidence.value.structured ? buildOperationsExwDraft(
+  comparisonChanges.value, historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : null)
 const operationsOtherChanges = computed(() => comparisonChanges.value
-  .filter(row => row.field !== 'weightValue' && !row.field.startsWith('cost:')).map(row => row.label))
+  .filter(row => row.field !== 'weightValue' && !row.field.startsWith('cost:') &&
+    (!operationsExwDraft.value || !['incoterm', 'pickupAddress'].includes(row.field))).map(row => row.label))
 watch(() => selected.value?.id, async () => {
   historicalRevisions.value = []
   const review = selected.value
@@ -517,27 +520,17 @@ watch(selected, (current, previous) => {
       </div>
     </DhCard>
     <template v-if="selected">
-      <template v-if="isQuoteModification(selected)">
-        <div v-if="validLease" class="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-semibold">
-          Solicitud reservada para {{ lease?.ownerName }}. Nadie más puede trabajar esta solicitud mientras esté activa.
-        </div>
-        <div v-if="leaseWarning" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm font-semibold">
-          <span>{{ leaseWarning }}</span>
-          <DhButton v-if="canEditReview(selected) && !isAwaitingCommercialDecision(selected)" variant="secondary" size="sm" :loading="claiming" label="Recuperar reserva" @click="claimReview" />
-        </div>
-        <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
-          <div class="min-w-0">
-            <p class="text-sm font-black text-[var(--dh-text)]">Estado visible para Operations</p>
-            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Cambie el estado conforme avanza la cotización. Límite SLA: {{ date(selected.dueAtUtc) }}</p>
-          </div>
-          <div role="group" aria-label="Estado de trabajo de la solicitud" class="flex flex-wrap items-center gap-2">
-            <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'Working' ? 'primary' : 'secondary'" :aria-pressed="selected.workStatus === 'Working'" :disabled="workStatusSaving" label="Trabajando" @click="setOperationsWorkStatus('Working')" />
-            <DhButton v-if="validLease" size="sm" :variant="selected.workStatus === 'RequestedFromProvider' ? 'primary' : 'secondary'" :aria-pressed="selected.workStatus === 'RequestedFromProvider'" :disabled="workStatusSaving" label="Solicitado a proveedor" @click="setOperationsWorkStatus('RequestedFromProvider')" />
-            <DhButton v-if="canEditReview(selected) && !validLease && !leaseWarning && !isAwaitingCommercialDecision(selected)" size="sm" :loading="claiming" label="Tomar solicitud" @click="claimReview" />
-            <span v-if="workStatusSaving" role="status" class="text-xs text-[var(--dh-text-muted)]">Guardando…</span>
-          </div>
-        </section>
-      </template>
+      <PricingSellerHandoffPreview
+        v-if="isQuoteModification(selected)"
+        :snapshot="handoffSnapshot"
+        equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
+        :is-land="false" :workflow-only="true"
+        :workflow="{ source: 'Operations', ownerName: validLease ? lease?.ownerName : undefined, warning: leaseWarning,
+          status: selected.workStatus, canSetStatus: validLease,
+          canClaim: canEditReview(selected) && !isAwaitingCommercialDecision(selected), claiming, saving: workStatusSaving,
+          detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
+        @work-status="setOperationsWorkStatus" @claim="claimReview"
+      />
       <DhCard v-if="!isQuoteModification(selected) && selected.acceptedOptionId" title="Servicio adicional vinculado a una QUO" padding="sm">
         <p class="text-sm text-[var(--dh-text-muted)]">Esta solicitud no contiene una modificación comercial estructurada. Si requiere cambiar la QUO, abra la comparación del IDTRA y solicite o actualice una revisión con las diferencias verificadas. La decisión de servicio adicional no modifica la tarifa.</p>
         <div class="mt-3 flex flex-wrap gap-2">
@@ -600,7 +593,7 @@ watch(selected, (current, previous) => {
         </div>
       </section>
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-weight-draft="operationsWeightDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
