@@ -666,6 +666,8 @@ export const operationsApi = {
     `/api/operations/cases/${id}/commercial/costs/v2`),
   ownHblPreparation: (id: string) => request<import('../utils/operationsHouseBillDraft').HouseBillSnapshot>(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true`),
   saveOwnHblDraft: (id: string, input: import('../utils/operationsHouseBillDraft').SaveHouseBillDraft) => request<{ caseId: string; caseVersion: number; draftVersion: number; duplicate: boolean }>(`/api/operations/cases/${encodeURIComponent(id)}/house-bill-draft`, 'PUT', input),
+  downloadOwnHblDraft: (id: string, caseVersion: number, draftVersion: number, format: 'docx' | 'pdf') =>
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.documentsView, '/api/operations/cases/' + id + '/documents/v2'), fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true&caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`)),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
   registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null }) =>
