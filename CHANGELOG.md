@@ -1,3 +1,7 @@
+## [7.5.9] - 2026-12-14
+
+- Open the existing Sales/Pricing quote wizard immediately for reserved linked Operations EXW modification requests. Expose Editar QUO above the shared summary. Recover canonical evidence in place without remounting the draft; retain lease, immutable evidence and server commercial revision validation before saving. Authenticated staging acceptance remains required.
+
 ## [7.5.8] - 2026-12-14
 
 - Keep the existing Sales/Operations commercial preview visible during historical EXW recovery; retry automatically once, bound fallback polling and report unverified evidence without opening an unsafe editor. Coordinate with Pricing 4.1.3 recovery stream routing. CI and authenticated staging acceptance required.
