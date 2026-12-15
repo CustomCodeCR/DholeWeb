@@ -53,7 +53,7 @@ import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vu
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
 import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
-import { formatHouseBillTotal, type HouseBillSnapshot, type HouseBillCargoLine } from '../utils/operationsHouseBillDraft'
+import { formatHouseBillTotal, type HouseBillSnapshot, type HouseBillCargoLine, type HouseBillDocumentInputs } from '../utils/operationsHouseBillDraft'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
@@ -3371,27 +3371,90 @@ const ownHblVisible = computed(() => {
   } catch { return false }
 })
 const ownHbl = ref<HouseBillSnapshot | null>(null)
+const ownHblForm = ref<HouseBillDocumentInputs | null>(null)
+const ownHblBase = ref('')
 const ownHblLoading = ref(false)
+const ownHblSaving = ref(false)
+const ownHblStale = ref(false)
 const ownHblError = ref('')
+const ownHblMessage = ref('')
+const ownHblDirty = computed(() => !!ownHblForm.value && JSON.stringify(ownHblForm.value) !== ownHblBase.value)
+const ownHblDisabled = computed(() => !ownHbl.value?.canEdit || ownHblLoading.value || ownHblSaving.value || ownHblStale.value)
+const ownHblInputFields = [
+  { key: 'forwardingAgent', label: 'Forwarding agent' },
+  { key: 'deliveryAgent', label: 'Delivery agent' },
+  { key: 'initialCarriage', label: 'Initial carriage' },
+  { key: 'freightPayableAt', label: 'Freight payable at' },
+  { key: 'movementType', label: 'Movement type' },
+] as const
 let ownHblSequence = 0
-async function loadOwnHbl() {
+function resetOwnHbl() {
+  ++ownHblSequence
+  ownHbl.value = null; ownHblForm.value = null; ownHblBase.value = ''
+  ownHblLoading.value = false; ownHblSaving.value = false; ownHblStale.value = false
+  ownHblError.value = ''; ownHblMessage.value = ''
+}
+async function loadOwnHbl(force = false) {
+  if (!ownHblVisible.value || !record.value || ownHblSaving.value) return
+  if (ownHblDirty.value && !force) {
+    if (ownHbl.value?.caseVersion !== record.value.version) ownHblStale.value = true
+    return
+  }
   const seq = ++ownHblSequence
-  ownHbl.value = null; ownHblError.value = ''; ownHblLoading.value = false
-  if (!ownHblVisible.value || !record.value) return
   const id = caseId.value, actor = auth.userId, version = record.value.version
   const current = () => ownHblSequence === seq && ownHblVisible.value && caseId.value === id && auth.userId === actor && record.value?.version === version
-  ownHblLoading.value = true
+  ownHblLoading.value = true; ownHblError.value = ''
   try {
     const next = await operationsApi.ownHblPreparation(id)
     if (!current()) return
-    if (next.caseId !== id || next.caseVersion !== version || !next.draft || !next.totals) throw new Error('La versión del expediente cambió. Actualice la preparación.')
+    if (next.caseId !== id || next.caseVersion !== version || !next.draft || !next.totals || !next.inputs) throw new Error('La versión del expediente cambió o el servicio de borradores no está disponible.')
     ownHbl.value = next
+    ownHblForm.value = { ...next.inputs }
+    ownHblBase.value = JSON.stringify(ownHblForm.value)
+    ownHblStale.value = false
   } catch (cause) {
-    if (current()) ownHblError.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los datos del BL.'
-  } finally { if (current()) ownHblLoading.value = false }
+    if (current()) {
+      ownHblStale.value = true
+      ownHblError.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los datos del BL.'
+    }
+  } finally { if (ownHblSequence === seq) ownHblLoading.value = false }
 }
+async function saveOwnHbl() {
+  const form = ownHblForm.value, snapshot = ownHbl.value
+  if (!form || !snapshot || ownHblDisabled.value || !ownHblDirty.value) return
+  const id = caseId.value, actor = auth.userId, seq = ++ownHblSequence
+  const current = () => seq === ownHblSequence && id === caseId.value && actor === auth.userId
+  const inputs = { ...form }
+  if (ownHblInputFields.some(({key}) => (inputs[key]?.length ?? 0) > 1000)) {
+    ownHblError.value = 'Los campos documentales admiten hasta 1000 caracteres.'
+    return
+  }
+  ownHblSaving.value = true; ownHblError.value = ''; ownHblMessage.value = ''
+  try {
+    const saved = await operationsApi.saveOwnHblDraft(id, {
+      expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion, inputs
+    })
+    if (!current()) return
+    if (saved.caseId !== id) throw new Error('Respuesta de otro expediente.')
+    ownHblBase.value = JSON.stringify(form)
+    ownHblStale.value = true
+    ownHblMessage.value = 'Borrador guardado.'
+    await load(true)
+  } catch (cause) {
+    if (current()) {
+      ownHblError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el borrador.'
+      ownHblStale.value = true
+    }
+  } finally {
+    if (current()) {
+      ownHblSaving.value = false
+      if (!ownHblDirty.value) void loadOwnHbl()
+    }
+  }
+}
+watch([caseId, () => auth.userId], resetOwnHbl)
 watch([ownHblVisible, caseId, () => record.value?.version, () => auth.userId], () => { void loadOwnHbl() }, { immediate: true })
-onBeforeUnmount(() => { ++ownHblSequence })
+onBeforeUnmount(resetOwnHbl)
 const ownHblPartyRows = computed(() => {
   const draft = ownHbl.value?.draft
   return draft ? [
@@ -5736,10 +5799,14 @@ watch(() => route.query.commercialReview, value => {
           <DhCard v-if="ownHblVisible" title="BL propio · preparación de datos" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Datos vigentes del expediente marítimo. Consulta de preparación, no emisión de un original.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center gap-2">
-                <DhButton :icon="RefreshCw" size="sm" variant="secondary" label="Actualizar datos" :loading="ownHblLoading" :disabled="ownHblLoading" @click="loadOwnHbl" />
+                <DhButton :icon="RefreshCw" size="sm" variant="secondary" label="Actualizar datos" :loading="ownHblLoading" :disabled="ownHblLoading || ownHblSaving || ownHblDirty" @click="loadOwnHbl()" />
+                <DhButton v-if="ownHblDirty" size="sm" variant="secondary" label="Descartar cambios y actualizar" :disabled="ownHblLoading || ownHblSaving" @click="loadOwnHbl(true)" />
+                <DhButton :icon="Save" size="sm" label="Guardar borrador" :loading="ownHblSaving" :disabled="ownHblDisabled || !ownHblDirty" @click="saveOwnHbl" />
                 <DhBadge variant="neutral">Sin emisión</DhBadge>
               </div>
               <p v-if="ownHblError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ ownHblError }}</p>
+              <p v-if="ownHblMessage" role="status" class="text-sm">{{ ownHblMessage }}</p>
+              <p v-if="ownHblStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">Los datos cambiaron o no pudieron verificarse. Actualice el borrador antes de continuar.</p>
               <template v-if="ownHbl">
                 <DhCard title="Participantes · CRM" padding="sm">
                   <dl class="grid gap-3 sm:grid-cols-3">
@@ -5758,6 +5825,12 @@ watch(() => route.query.commercialReview, value => {
                       <dd class="break-words text-sm font-semibold">{{ row.value || 'Pendiente' }}</dd>
                     </div>
                   </dl>
+                </DhCard>
+                <DhCard v-if="ownHblForm" title="Datos propios del BL" padding="sm">
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <DhInput v-for="field in ownHblInputFields" :key="field.key" :label="field.label" :model-value="ownHblForm[field.key] ?? ''" :disabled="ownHblDisabled" @update:model-value="value => { if (ownHblForm) ownHblForm[field.key] = String(value ?? '') || null }" />
+                    <DhSelect label="Freight payment" :model-value="ownHblForm.freightPayment ?? ''" :options="[{value:'Prepaid',label:'Prepaid'},{value:'Collect',label:'Collect'}]" :disabled="ownHblDisabled" @update:model-value="value => { if (ownHblForm) ownHblForm.freightPayment = value === 'Prepaid' || value === 'Collect' ? value : null }" />
+                  </div>
                 </DhCard>
                 <DhCard title="Mercancías y contenedores" padding="sm">
                   <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
