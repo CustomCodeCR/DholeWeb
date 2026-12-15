@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.11",
-  "ecosystemVersion": "7.5.11",
-  "releaseId": "DH-20261215-OPERATIONS-QUOTE-HANDOFF-7511",
+  "version": "7.5.12",
+  "ecosystemVersion": "7.5.12",
+  "releaseId": "DH-20261215-OPERATIONS-DESTINATION-WORKSPACE-7512",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-OPERATIONS-QUOTE-HANDOFF-7511"
+  "businessReleaseId": "DH-20261215-OPERATIONS-DESTINATION-WORKSPACE-7512"
 }
