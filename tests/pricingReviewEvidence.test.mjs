@@ -268,3 +268,17 @@ test('Operations summary uses requested values rather than original equipment, m
   assert.equal(original.snapshot.form.equipmentQuantity, 2)
   assert.equal(original.snapshot.form.cargoWeightKg, 1000)
 })
+
+test('verified EXW unchanged pickup uses the historical inland location instead of an absent top-level field', async () => {
+  const { operationsHandoffReference, buildOperationsExwDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 2, IncotermCode: 'FOB',
+    InlandServiceLocationsJson: JSON.stringify({ pickups: [{ address: 'Fábrica A' }] }) }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field: 'incoterm', Label: 'Incoterm', Quoted: 'FOB', Current: 'EXW', Status: 'CHANGED', ConfirmedPickupAddress: 'Fábrica A' }
+  ] })).rows
+  assert.equal(operationsHandoffReference(revisions, 2, id).snapshot.form.pickupAddress, 'Fábrica A')
+  assert.deepEqual(buildOperationsExwDraft(rows, revisions, 2, id), {
+    originalIncoterm: 'FOB', originalAddress: 'Fábrica A', requestedAddress: 'Fábrica A'
+  })
+})

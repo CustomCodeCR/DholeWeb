@@ -463,7 +463,7 @@ function fileKind(fileName: string): string {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-base font-black text-[var(--dh-text)]">{{ requestHeading }}</h2>
-        <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ requestReference || 'Cotización original' }} · {{ comparisonRows?.length ?? 0 }} diferencias solicitadas</p>
+        <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ requestReference || 'Cotización original' }} · {{ comparisonRows?.length ? comparisonRows.length + ' diferencias solicitadas' : comparisonUnavailable ? 'Comparación pendiente' : '0 diferencias solicitadas' }}</p>
       </div>
       <DhBadge variant="warning">{{ requestBadge || 'Solicitud de modificación' }}</DhBadge>
     </div>

@@ -180,7 +180,7 @@ export function operationsHandoffReference(
         form: {
           shipmentMode, modality: ['FTL', 'LTL'].includes(shipmentMode) ? 'Land' : ['AIR', 'AIRCONSOL'].includes(shipmentMode) ? 'Air' : ['FCL', 'LCL'].includes(shipmentMode) ? 'Maritime' : undefined,
           equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
-          incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
+          incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: text(snapshot.PickupAddress) || (pickup.length === 1 ? pickup[0]?.address : undefined), warehouseId: pick('WarehouseId'),
           cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
           cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
           cargoLengthCm: value(first, 'lengthCm'), cargoWidthCm: value(first, 'widthCm'), cargoHeightCm: value(first, 'heightCm'),
