@@ -244,6 +244,7 @@ const props = withDefaults(defineProps<{
   modificationRequestId?: string | null
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
+  operationsCostOnly?: boolean
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsFieldDraft?: OperationsFieldDraftChange[]
   operationsAdditionalCostDraft?: OperationsAdditionalCostDraft[]
@@ -264,6 +265,7 @@ const props = withDefaults(defineProps<{
   modificationRequestId: null,
   sellerEditRequestId: null,
   operationsReviewId: null,
+  operationsCostOnly: false,
   operationsCostDraft: () => [],
   operationsFieldDraft: () => [],
   operationsAdditionalCostDraft: () => [],
@@ -4139,6 +4141,9 @@ async function loadApplicableCosts(): Promise<boolean> {
 }
 
 function rebuildRateLines() {
+  // A cost-only review edits the accepted line identities in place; catalog
+  // reconstruction would discard the operative's verified costs and sales.
+  if (props.operationsReviewId && props.operationsCostOnly) return
   const currentContext = activeCostContextKey()
   const routeKey = currentRateLineRouteKey()
   const sameContext = lastIncotermRateLinesContextKey.value === currentContext
