@@ -677,6 +677,7 @@ onMounted(() => {
           {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
         </DhButton>
       </div>
+      <p v-if="!props.operationsEvidenceReady" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Puede editar la QUO ahora. El guardado de la revisión comercial queda pendiente de la comparación verificada.</p>
       <p class="text-xs text-[var(--dh-text-muted)]">
         {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft ? 'La carga no guarda la QUO ni modifica automáticamente los precios de venta existentes.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
       </p>
