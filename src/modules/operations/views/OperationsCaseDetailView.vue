@@ -3195,8 +3195,6 @@ function canOpenDestinationDocuments(section:DestinationCommonSection) {
 function openDestinationDocuments(section:DestinationCommonSection) {
   const owner=destinationDocumentOwner(section)
   if(!owner || !canOpenDestinationDocuments(section)) return
-  selectCaseTab('DOCUMENTACION')
-  if(selectedTab.value!=='DOCUMENTACION') return
   openDocumentAction('upload')
   documentUploadOwner.value=owner.departmentCode
   documentUploadType.value=''
@@ -4852,8 +4850,9 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
       </div>
 
-      <div v-else-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="grid min-w-0 items-start gap-3 2xl:grid-cols-2">
-        <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+      <div v-else :class="selectedTab === 'DESTINO' || selectedTab === 'TRANSITO' || originBento ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : 'space-y-3'">
+      <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
+        <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
           <template v-if="auth.hasScope('operations.inventory.read')" #actions>
             <DhButton variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
           </template>
@@ -4870,25 +4869,25 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
         </DhCard>
-        <DhCard v-if="originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+        <DhCard v-if="originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
           <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
           </DhDataTable>
           <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
           <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
         </DhCard>
-        <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta anticipada del expediente">
+        <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" padding="sm" class="min-w-0 order-[20] 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta anticipada del expediente">
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
-        <p v-if="destinationCommonLoading" class="2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
-        <p v-if="destinationCommonError" role="alert" class="2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
+        <p v-if="destinationCommonLoading" class="order-[20] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
+        <p v-if="destinationCommonError" role="alert" class="order-[20] 2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
-          <section data-destination-scope :data-destination-country="section.scope.country" :aria-label="destinationCountryName(section.scope.country)" class="col-span-full grid min-w-0 items-start gap-3 2xl:grid-cols-2">
-          <DhCard padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(section.scope.country) + ' · ' + (section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')">
+          <section data-destination-scope :data-destination-country="section.scope.country" :aria-label="destinationCountryName(section.scope.country)" class="order-[20] col-span-full grid min-w-0 items-start gap-3 2xl:grid-cols-2">
+          <DhCard data-destination-state-card padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="'Estado operativo · ' + destinationCountryName(section.scope.country)" :subtitle="section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia'">
             <template #actions>
               <DhButton v-if="section.canEdit && !commonEditing(section)" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
-              <DhButton v-else-if="commonEditing(section)" variant="secondary" size="sm" label="Cancelar edición" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
+              <DhButton v-else-if="commonEditing(section)" variant="secondary" size="sm" label="Salir de edición" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
             </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
@@ -4902,28 +4901,16 @@ watch(() => route.query.commercialReview, value => {
               <DhBadge :variant="section.checks.every(c=>c.complete) ? 'success' : 'neutral'">{{ section.checks.filter(c=>c.complete).length }} de {{ section.checks.length }} verificaciones</DhBadge>
               <DhBadge variant="neutral">{{ section.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge>
             </div>
-            <div v-if="section.canEdit" class="mt-3 flex flex-wrap items-center gap-2">
-              <template v-if="commonEditing(section)">
-                <DhButton :icon="Save" label="Guardar avance" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(false)" />
-                <DhButton label="Validar gestiones" variant="secondary" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
-              </template>
-              <template v-else>
+            <div v-if="section.canEdit && section.stageStatus==='READY'" class="mt-3 flex flex-wrap gap-2">
                 <DhButton v-if="section.stageStatus==='READY'" label="Iniciar gestión" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion!==record.version" :loading="commonSaveBusy" @click="startDestinationCommon(section)" />
-                <DhButton v-if="!section.scope.legId" variant="secondary" :label="section.scope.kind==='LOCAL_EXPORT'?'Completar gestión local de exportación':'Completar Destino'" :disabled="!section.checks.every(c=>c.complete) || !stageCanAdvance(section.scope.stageId) || commonSaveBusy || !!commonDraft || !!destinationDraft || destinationCommon?.caseVersion!==record.version" @click="completeLegacyDestination(section)" />
-                <DhButton v-if="section.scope.legId && authorizedDestinations.some(item=>item.legId===section.scope.legId && item.canComplete && !item.destinationCompleted) && canResolveDestinationProfiles" variant="secondary" label="Completar destino" :disabled="!!commonDraft || !!destinationDraft || workflowBusy || commonSaveBusy || !authorizedDestinations.some(item=>item.legId===section.scope.legId && destinationCanAdvance(item))" @click="openDestinationForCommon(section)" />
-              </template>
-              <DhButton v-if="canOpenDestinationDocuments(section)" size="sm" variant="secondary" :icon="Upload" label="Registrar documentos" @click="openDestinationDocuments(section)" />
-              <DhButton size="sm" variant="ghost" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
-            </div>
-            <p v-if="commonEditing(section) && !commonDraftCurrent" role="alert" class="mt-2 text-sm">El expediente cambió. Conserva los datos que necesitas antes de cancelar y volver a abrir la edición.</p>
+             </div>
+             <p v-if="commonEditing(section) && !commonDraftCurrent" role="alert" class="mt-2 text-sm">El expediente cambió. Conserva los datos que necesitas antes de cancelar y volver a abrir la edición.</p>
             <p v-if="commonEditing(section) && commonOptionsBusy" class="mt-2 text-sm">Consultando catálogos existentes…</p>
             <p v-if="commonSaveError && (commonEditing(section) || !commonDraft)" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
             <p v-if="!section.canEdit" class="mt-2 text-xs text-[var(--dh-text-muted)]">La edición requiere una etapa activa y autorización del equipo asignado.</p>
           </DhCard>
           <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" :data-destination-country="section.scope.country" :data-destination-phase="phase" padding="sm" :title="commonPhaseTitle(section,phase)" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
-            <template v-if="section.canEdit && !commonEditing(section) && (commonFields(section,phase).length || phase===2 && section.scope.equipment)" #actions>
-              <DhButton :icon="Pencil" variant="ghost" size="sm" label="Modificar" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion!==record.version" @click="editDestinationCommon(section)" />
-            </template>
+            
             <div v-if="isRegionalDestination(section) && phase===15" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">País de operación</p><p class="text-sm font-semibold">{{ destinationCountryName(section.scope.country) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Transporte del tramo</p><p class="text-sm font-semibold">{{ section.scope.transport }}</p></div>
@@ -5014,40 +5001,23 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="phase===5" class="mt-3 text-xs text-[var(--dh-text-muted)]">Última actualización: {{ section.progress.savedAt && !section.progress.savedAt.startsWith('0001') ? dateLabel(section.progress.savedAt) : 'Pendiente' }}</p>
           </DhCard>
-          <DhCard v-if="section.canEdit" padding="sm" title="Guardar y validar gestiones locales" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
-            <div v-if="section.checks.some(c=>!c.complete && c.code!=='DES-12')" class="mb-3 flex flex-wrap items-center gap-2 text-sm">
-              <DhBadge variant="warning">{{ section.checks.filter(c=>!c.complete && c.code!=='DES-12').length }} requisitos pendientes</DhBadge>
-              <DhButton size="sm" variant="ghost" :icon="ClipboardList" label="Consultar checklist operativo" @click="scrollToDepartmentChecklist" />
-              <details class="basis-full text-[var(--dh-text-muted)]">
-                <summary class="cursor-pointer text-sm">Requisitos pendientes según los datos guardados</summary>
-                <ul class="mt-2 list-disc space-y-1 pl-5">
-                  <li v-for="check in section.checks.filter(c=>!c.complete && c.code!=='DES-12')" :key="check.code">{{ check.title }}</li>
-                </ul>
-              </details>
-            </div>
-            <template v-if="commonEditing(section)">
-              <p class="mb-2 text-xs text-[var(--dh-text-muted)]">El checklist se recalcula al guardar. Validar conserva los datos válidos aunque falten otras evidencias.</p>
-              <p v-if="!commonDraftCurrent" role="alert" class="text-sm">El expediente cambió. Cancela y vuelve a abrir los datos antes de guardar.</p>
-              <p v-if="commonOptionsBusy" class="text-sm">Consultando catálogos existentes…</p>
-              <p v-if="commonOptions?.unavailable.length" class="text-sm">Catálogos no disponibles: {{ commonOptions.unavailable.join(', ') }}.</p>
-              <div class="flex flex-wrap gap-2">
-                <DhButton label="Guardar avance" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(false)" />
-                <DhButton label="Validar gestiones" variant="secondary" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
-                <DhButton label="Cancelar edición" variant="ghost" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
-              </div>
-            </template>
-            <template v-else>
-              <DhButton v-if="(section.scope.country==='PA' || isRegionalDestination(section)) && ['EDITABLE','READ_ONLY'].includes(level('DOCUMENTACION'))" label="Consultar / adjuntar documentos" variant="secondary" @click="selectedTab='DOCUMENTACION'" />
-              <DhButton v-if="!section.progress.validated" label="Validar gestiones" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion!==record.version" @click="validateDestinationCommon(section)" />
-              <DhButton v-if="!section.scope.legId" :label="section.scope.kind === 'LOCAL_EXPORT' ? 'Completar gestión local de exportación' : 'Completar Destino'" :disabled="!section.checks.every(c=>c.complete) || !stageCanAdvance(section.scope.stageId) || commonSaveBusy || !!commonDraft" :loading="commonSaveBusy" @click="completeLegacyDestination(section)" />
-              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">El checklist se actualiza desde las evidencias. La etapa no se cierra al guardar.</p>
-            </template>
-            <p v-if="commonSaveError && (commonEditing(section) || !commonDraft)" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
-          </DhCard>
+          <DhCard v-if="commonEditing(section)" data-destination-edit-footer padding="sm" class="min-w-0 2xl:col-span-2">
+             <p v-if="!commonDraftCurrent" role="alert" class="text-sm">El expediente cambió. Descarta el borrador y vuelve a abrir los datos vigentes.</p>
+             <p v-if="commonOptionsBusy" class="text-sm">Consultando catálogos existentes…</p>
+             <p v-if="commonOptions?.unavailable.length" class="text-sm">Catálogos no disponibles: {{ commonOptions.unavailable.join(', ') }}.</p>
+             <p v-if="commonSaveError" role="alert" class="text-sm">{{ commonSaveError }}</p>
+             <div class="flex flex-wrap items-center justify-between gap-2">
+               <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ commonSaveBusy ? 'Guardando…' : 'Cambios en edición · el checklist se recalcula al guardar' }}</p>
+               <div class="flex flex-wrap gap-2">
+                 <DhButton variant="secondary" label="Descartar pendientes" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
+                 <DhButton :icon="Save" label="Finalizar edición" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
+               </div>
+             </div>
+           </DhCard>
           </section>
         </template>
         <template v-for="section in authorizedDestinations" :key="section.legId">
-          <section data-destination-profile :data-destination-country="section.countryCode" :aria-label="'Requisitos particulares · ' + destinationCountryName(section.countryCode)" class="col-span-full grid min-w-0 items-start gap-3 2xl:grid-cols-2">
+          <section data-destination-profile :data-destination-country="section.countryCode" :aria-label="'Requisitos particulares · ' + destinationCountryName(section.countryCode)" class="order-[30] col-span-full grid min-w-0 items-start gap-3 2xl:grid-cols-2">
           <DhCard padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="'Requisitos particulares · ' + destinationCountryName(section.countryCode) + ' · ' + (section.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia')" subtitle="Perfil vigente del tramo autorizado. Los datos comunes se gestionan en los bloques anteriores.">
             <div v-if="!destinationCommonForLeg(section.legId)" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p><DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
@@ -5058,7 +5028,7 @@ watch(() => route.query.commercialReview, value => {
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <DhBadge v-if="section.configurationState === 'APPROVED_METADATA'" variant="neutral">Requisitos del perfil operativo · revisión {{ section.profileVersion }}</DhBadge>
               <DhBadge v-if="section.destinationCompleted" variant="success">Operación registrada</DhBadge>
-              <DhButton v-else-if="canResolveDestinationProfiles && section.canComplete && destinationDraft?.legId !== section.legId" label="Editar avance de destino" :disabled="destinationDraftBusy || !!destinationDraft || !!commonDraft" @click="editDestinationDraft(section)" />
+              <DhButton v-else-if="canResolveDestinationProfiles && section.canComplete && destinationDraft?.legId !== section.legId" label="Modificar datos" :disabled="destinationDraftBusy || !!destinationDraft || !!commonDraft" @click="editDestinationDraft(section)" />
             </div>
             <p v-if="section.configurationState !== 'APPROVED_METADATA'" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ section.configurationState === 'CONFIGURATION_CONFLICT' ? 'Conflicto de configuración.' : section.configurationState === 'CONFIG_UNAVAILABLE' ? 'Configuración no disponible.' : 'Configuración operativa pendiente de aprobación.' }}</p>
           </DhCard>
@@ -5076,13 +5046,13 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">Sin requisitos configurados en el perfil de este tramo.</p>
           </DhCard>
-          <DhCard v-if="canResolveDestinationProfiles && (destinationDraft?.legId === section.legId || (section.canComplete && !section.destinationCompleted))" title="Guardar y validar destino" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard v-if="canResolveDestinationProfiles && (destinationDraft?.legId === section.legId || (!destinationCommonForLeg(section.legId) && section.canComplete && !section.destinationCompleted))" title="Edición del perfil operativo" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
             <template v-if="destinationDraft?.legId === section.legId">
               <p v-if="!destinationDraftCurrent" role="alert" class="text-sm">El expediente o el perfil cambió. Cancela y vuelve a abrir el avance para revisar la versión vigente.</p>
               <p v-if="destinationDraftError" role="alert" class="text-sm">{{ destinationDraftError }}</p>
               <div class="flex flex-wrap gap-2">
-                <DhButton label="Guardar avance" :disabled="!destinationDraftCurrent" :loading="destinationDraftBusy" @click="saveDestinationDraft" />
-                <DhButton label="Cancelar edición" variant="secondary" :disabled="destinationDraftBusy" @click="destinationDraft = null; destinationDraftError = ''" />
+                <DhButton label="Finalizar edición" :icon="Save" :disabled="!destinationDraftCurrent" :loading="destinationDraftBusy" @click="saveDestinationDraft" />
+                <DhButton label="Descartar pendientes" variant="secondary" :disabled="destinationDraftBusy" @click="destinationDraft = null; destinationDraftError = ''" />
               </div>
             </template>
             <template v-else>
@@ -5097,7 +5067,7 @@ watch(() => route.query.commercialReview, value => {
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
         <div v-if="hasAuthorizedDestination" class="contents">
-          <DhCard v-for="leg in panamaRoadLegs" :key="'panama-road:' + leg.id" data-panama-road-card title="Panamá · Continuación terrestre" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="La gestión local y el seguimiento del tramo permanecen con Panamá hasta la llegada al destino final.">
+          <DhCard v-for="leg in panamaRoadLegs" :key="'panama-road:' + leg.id" data-panama-road-card title="Panamá · Continuación terrestre" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="La gestión local y el seguimiento del tramo permanecen con Panamá hasta la llegada al destino final.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
@@ -5129,7 +5099,7 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="itineraryError || workflowError" role="alert" class="text-sm">{{ itineraryError || workflowError }}</p>
             </div>
           </DhCard>
-          <DhCard v-if="panamaRoadLegs.length && (transitTrackingCurrent || panamaTrackingError)" data-panama-tracking-card title="Panamá · Seguimiento e incidencias terrestres" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard v-if="panamaRoadLegs.length && (transitTrackingCurrent || panamaTrackingError)" data-panama-tracking-card title="Panamá · Seguimiento e incidencias terrestres" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3">
             <div v-if="transitTrackingCurrent" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><p class="font-semibold">{{ transitTrackingCurrent.arrivalAt ? 'Llegada confirmada' : transitLatest ? transitStateLabel(transitLatest.status) : transitTrackingCurrent.departureAt ? 'En tránsito' : 'Pendiente de salida' }}</p></div>
@@ -5163,7 +5133,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="panamaTrackingError" role="alert" class="text-sm">{{ panamaTrackingError }}</p>
           </DhCard>
-          <DhCard v-if="destinationMilestones.length" title="Hitos y seguimiento" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard v-if="destinationMilestones.length" title="Hitos y seguimiento" padding="sm" class="min-w-0 order-[50] 2xl:col-span-2 [&>header]:mb-3">
             <div v-for="milestone in destinationMilestones" :key="milestone.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ milestone.title }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(milestone.status) }} · {{ dateLabel(milestone.actualAtUtc || milestone.plannedAtUtc) }}</p>
@@ -5173,7 +5143,7 @@ watch(() => route.query.commercialReview, value => {
        </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : originBento ? ('grid min-w-0 items-start gap-3 2xl:grid-cols-2') : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' || originBento ? 'contents' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' ? 'contents' : 'space-y-4'">
           <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-route-card title="Ruta y datos del embarque" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" subtitle="Datos heredados de Aperturas, Origen y Documentación. No se solicitan de nuevo." padding="compact">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -5518,24 +5488,6 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">Esta etapa no está activa en el flujo del trámite.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
-              </div>
-              <div v-if="originRouteBase.transportType !== 'AIR' && (openingData.consolidationType || openingData.consolidationId || openingData.sharedItineraryId || openingData.consolidationReference || openingData.externalConsolidationReference)" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">Consolidado del expediente · Origen</p>
-                <p class="break-words text-sm font-semibold">{{ openingData.consolidationType === 'EXTERNAL' ? (readable(openingData.externalConsolidationReference) || 'Por confirmar') : ([openingData.consolidationNumber, readable(openingData.consolidationReference)].filter(Boolean).join(' · ') || 'Por confirmar') }}</p>
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ openingData.consolidationType === 'EXTERNAL' ? 'Externo' : openingData.consolidationType === 'OWN' || openingData.consolidationId || openingData.sharedItineraryId ? 'Propio' : 'Tipo por confirmar' }} · Referencia general, no asignada a un tramo</p>
-              </div>
-              <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
-            </div>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && roadDocumentApplicable" data-transit-road-card title="Conductor, equipo y aduanas previstas" class="min-w-0 order-[6] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
-            </div>
-          </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && originContainerRows.length" data-transit-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template></DhDataTable>
             <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
@@ -5586,82 +5538,6 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
           </DhCard>
 
-          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2 [&>header]:mb-3' : originBento || selectedTab === 'TRANSITO' ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
-            <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
-              <div class="grid gap-3 sm:grid-cols-3">
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos</p><p class="text-xl font-black">{{ protectedDocumentRows.length }}</p></div>
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Vinculados de apertura / QUO</p><p class="text-xl font-black">{{ linkedCaseDocuments.length }}</p></div>
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos generados</p><p class="text-xl font-black">{{ protectedDocumentRows.filter(row => row.documentTypeCode.startsWith('GENERATED_')).length }}</p></div>
-              </div>
-              <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro protegido no está habilitado en este entorno.</p>
-              <p v-else-if="protectedDocuments?.enabled && !canUploadCaseDocuments" class="text-sm text-[var(--dh-text-muted)]">Consulta disponible. La carga requiere permiso documental y una etapa asignada autorizada.</p>
-              <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <DhInput v-model="documentSearch" label="Buscar documentos" placeholder="Nombre, tipo, departamento o comentario" />
-                <DhSelect v-model="documentTypeFilter" label="Filtrar por tipo de documento" :options="documentFilterOptions" searchable />
-              </div>
-            </div>
-            <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
-              <div class="space-y-3">
-              <div class="grid gap-3 sm:grid-cols-2">
-                <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
-                <DhSelect v-model="documentUploadType" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
-              </div>
-              <DhDropZone title="Arrastre los documentos aquí" description="PDF, PNG, JPG, GIF o WebP · hasta 10 archivos del mismo tipo" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten archivos PDF.'" />
-              <div v-for="(file,index) in documentUploadFiles" :key="index" class="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
-                <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="documentUploadFiles = documentUploadFiles.filter((_,i) => i !== index)" />
-              </div>
-              <DhTextarea v-model="documentUploadComment" label="Comentario (opcional)" placeholder="Observaciones sobre los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
-              <p class="text-xs text-[var(--dh-text-muted)]">El comentario se guardará en cada archivo seleccionado. {{ documentUploadComment.trim().length }} / 2000</p>
-              <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!!documentCommentError || (!documentUploadPending && (!documentUploadOwner || !documentUploadType || !documentUploadFiles.length))" @click="uploadCaseDocuments" />
-              <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
-              <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
-
-              </div>
-            </DhModal>
-            <DhModal :open="documentAction === 'generate'" title="Generar documento" size="lg" surface="solid" @close="closeDocumentAction">
-              <div class="space-y-3">
-                <p class="text-sm text-[var(--dh-text-muted)]">Los datos se obtienen del expediente guardado. No es necesario digitarlos nuevamente.</p>
-                <DhSelect v-model="documentGenerateType" label="Documento a generar" :options="generationOptions" searchable :disabled="documentGenerateBusy" />
-                <DhButton :icon="FileText" label="Generar PDF" :loading="documentGenerateBusy" :disabled="!documentGenerateType" @click="generateCaseDocument" />
-                <p v-if="documentGenerateError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentGenerateError }}</p>
-                <div v-if="documentGeneratedFile" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-                  <p class="text-sm font-semibold">{{ documentGeneratedFile.name }}</p>
-                  <iframe :src="documentGeneratedUrl" :title="documentGeneratedFile.name" class="h-[55vh] w-full rounded-xl border border-[var(--dh-border)] bg-white" />
-                  <div class="flex flex-wrap items-center gap-3">
-                    <a :href="documentGeneratedUrl" :download="documentGeneratedFile.name" class="text-sm font-semibold text-[var(--dh-primary)] hover:underline">Descargar PDF</a>
-                    <DhButton :icon="Save" label="Guardar en expediente" @click="registerGeneratedDocument" />
-                  </div>
-                </div>
-              </div>
-            </DhModal>
-            <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
-              <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
-            </DhModal>
-            <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
-            <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">{{ (documentSearch.trim() || documentTypeFilter !== 'ALL') && selectedTab === 'DOCUMENTACION' ? 'No hay documentos que coincidan con la búsqueda.' : 'No hay documentos operativos verificados.' }}</p>
-            <template v-else>
-            <div v-for="group in protectedDocumentGroups" :key="group.departmentCode" class="space-y-2">
-            <p class="text-sm font-semibold">{{ operationalDepartmentLabel(group.departmentCode) }}</p>
-            <DhDataTable :columns="protectedDocumentColumns" :rows="group.rows" empty-text="No hay documentos operativos verificados.">
-              <template #cell-fileName="{ row }">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span>{{ row.fileName }}</span>
-                  <DhButton v-if="previewMimes.includes(row.mimeType)" size="sm" variant="secondary" label="Vista previa" @click="previewProtectedDocument(row)" />
-                  <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
-                </div>
-              </template>
-              <template #cell-comment="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.comment || '—' }}</span></template>
-              <template #cell-departmentCode="{ row }">{{ operationalDepartmentLabel(row.departmentCode) }}</template>
-              <template #cell-documentTypeCode="{ row }">{{ documentLabel(row.documentTypeCode) }}</template>
-              <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
-              <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
-            </DhDataTable>
-            </div>
-            </template>
-            <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
-          </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Documentos vinculados" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Documentos existentes de apertura y cotización, sin duplicar referencias.">
             <p v-if="!filteredLinkedDocuments.length" class="text-sm text-[var(--dh-text-muted)]">{{ linkedCaseDocuments.length ? 'No hay documentos vinculados que coincidan con los filtros.' : 'No hay documentos vinculados.' }}</p>
             <div v-for="entry in filteredLinkedDocuments" :key="entry.item.storageId || entry.item.id" class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -6132,6 +6008,129 @@ watch(() => route.query.commercialReview, value => {
             </p>
           </DhCard>
         </div>
+      </div>
+          <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
+              </div>
+              <div v-if="originRouteBase.transportType !== 'AIR' && (openingData.consolidationType || openingData.consolidationId || openingData.sharedItineraryId || openingData.consolidationReference || openingData.externalConsolidationReference)" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">Consolidado del expediente · Origen</p>
+                <p class="break-words text-sm font-semibold">{{ openingData.consolidationType === 'EXTERNAL' ? (readable(openingData.externalConsolidationReference) || 'Por confirmar') : ([openingData.consolidationNumber, readable(openingData.consolidationReference)].filter(Boolean).join(' · ') || 'Por confirmar') }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ openingData.consolidationType === 'EXTERNAL' ? 'Externo' : openingData.consolidationType === 'OWN' || openingData.consolidationId || openingData.sharedItineraryId ? 'Propio' : 'Tipo por confirmar' }} · Referencia general, no asignada a un tramo</p>
+              </div>
+              <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
+            </div>
+          </DhCard>
+          <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && roadDocumentApplicable && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-road-card title="Conductor, equipo y aduanas previstas" class="min-w-0 order-[6] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
+            </div>
+          </DhCard>
+                    <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-operational-cargo-card title="Información real de mercancía" padding="sm" class="min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? originFtlEquipmentWeightKg : confirmedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? draftWeightDifference : weightDifference) }}</p></div>
+            </div>
+            <div v-for="group in visibleOriginGroups.filter(item=>originCargoGroup(item.title))" :key="group.title" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div>
+            </div>
+          </DhCard>
+<DhCard v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="['DOCUMENTACION','DESTINO'].includes(selectedTab) || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2 [&>header]:mb-3' : originBento || ['TRANSITO','DESTINO'].includes(selectedTab) ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
+            <template v-if="selectedTab === 'DESTINO'" #actions>
+              <DhButton v-for="section in destinationCommonRows.filter(canOpenDestinationDocuments)" :key="commonIdentity(section)" :icon="Upload" variant="secondary" size="sm" :label="'Adjuntar · ' + destinationCountryName(section.scope.country)" @click="openDestinationDocuments(section)" />
+            </template>
+            <p v-if="selectedTab === 'DESTINO' && documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
+            <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
+              <div class="grid gap-3 sm:grid-cols-3">
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos</p><p class="text-xl font-black">{{ protectedDocumentRows.length }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Vinculados de apertura / QUO</p><p class="text-xl font-black">{{ linkedCaseDocuments.length }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos generados</p><p class="text-xl font-black">{{ protectedDocumentRows.filter(row => row.documentTypeCode.startsWith('GENERATED_')).length }}</p></div>
+              </div>
+              <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro protegido no está habilitado en este entorno.</p>
+              <p v-else-if="protectedDocuments?.enabled && !canUploadCaseDocuments" class="text-sm text-[var(--dh-text-muted)]">Consulta disponible. La carga requiere permiso documental y una etapa asignada autorizada.</p>
+              <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <DhInput v-model="documentSearch" label="Buscar documentos" placeholder="Nombre, tipo, departamento o comentario" />
+                <DhSelect v-model="documentTypeFilter" label="Filtrar por tipo de documento" :options="documentFilterOptions" searchable />
+              </div>
+            </div>
+            <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
+              <div class="space-y-3">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
+                <DhSelect v-model="documentUploadType" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
+              </div>
+              <DhDropZone title="Arrastre los documentos aquí" description="PDF, PNG, JPG, GIF o WebP · hasta 10 archivos del mismo tipo" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten archivos PDF.'" />
+              <div v-for="(file,index) in documentUploadFiles" :key="index" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
+                <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="documentUploadFiles = documentUploadFiles.filter((_,i) => i !== index)" />
+              </div>
+              <DhTextarea v-model="documentUploadComment" label="Comentario (opcional)" placeholder="Observaciones sobre los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
+              <p class="text-xs text-[var(--dh-text-muted)]">El comentario se guardará en cada archivo seleccionado. {{ documentUploadComment.trim().length }} / 2000</p>
+              <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!!documentCommentError || (!documentUploadPending && (!documentUploadOwner || !documentUploadType || !documentUploadFiles.length))" @click="uploadCaseDocuments" />
+              <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
+              <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
+
+              </div>
+            </DhModal>
+            <DhModal :open="documentAction === 'generate'" title="Generar documento" size="lg" surface="solid" @close="closeDocumentAction">
+              <div class="space-y-3">
+                <p class="text-sm text-[var(--dh-text-muted)]">Los datos se obtienen del expediente guardado. No es necesario digitarlos nuevamente.</p>
+                <DhSelect v-model="documentGenerateType" label="Documento a generar" :options="generationOptions" searchable :disabled="documentGenerateBusy" />
+                <DhButton :icon="FileText" label="Generar PDF" :loading="documentGenerateBusy" :disabled="!documentGenerateType" @click="generateCaseDocument" />
+                <p v-if="documentGenerateError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentGenerateError }}</p>
+                <div v-if="documentGeneratedFile" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
+                  <p class="text-sm font-semibold">{{ documentGeneratedFile.name }}</p>
+                  <iframe :src="documentGeneratedUrl" :title="documentGeneratedFile.name" class="h-[55vh] w-full rounded-xl border border-[var(--dh-border)] bg-white" />
+                  <div class="flex flex-wrap items-center gap-3">
+                    <a :href="documentGeneratedUrl" :download="documentGeneratedFile.name" class="text-sm font-semibold text-[var(--dh-primary)] hover:underline">Descargar PDF</a>
+                    <DhButton :icon="Save" label="Guardar en expediente" @click="registerGeneratedDocument" />
+                  </div>
+                </div>
+              </div>
+            </DhModal>
+            <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
+              <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
+            </DhModal>
+            <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
+            <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">{{ (documentSearch.trim() || documentTypeFilter !== 'ALL') && selectedTab === 'DOCUMENTACION' ? 'No hay documentos que coincidan con la búsqueda.' : 'No hay documentos operativos verificados.' }}</p>
+            <template v-else>
+            <div v-for="group in protectedDocumentGroups" :key="group.departmentCode" class="space-y-2">
+            <p class="text-sm font-semibold">{{ operationalDepartmentLabel(group.departmentCode) }}</p>
+            <DhDataTable :columns="protectedDocumentColumns" :rows="group.rows" empty-text="No hay documentos operativos verificados.">
+              <template #cell-fileName="{ row }">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span>{{ row.fileName }}</span>
+                  <DhButton v-if="previewMimes.includes(row.mimeType)" size="sm" variant="secondary" label="Vista previa" @click="previewProtectedDocument(row)" />
+                  <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
+                </div>
+              </template>
+              <template #cell-comment="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.comment || '—' }}</span></template>
+              <template #cell-departmentCode="{ row }">{{ operationalDepartmentLabel(row.departmentCode) }}</template>
+              <template #cell-documentTypeCode="{ row }">{{ documentLabel(row.documentTypeCode) }}</template>
+              <template #cell-uploadedAtUtc="{ row }">{{ dateLabel(row.uploadedAtUtc) }}</template>
+              <template #cell-reviewStatus="{ row }"><DhBadge variant="neutral">{{ row.reviewStatus === 'APPROVED' ? 'Aprobado' : row.reviewStatus === 'REJECTED' ? 'Rechazado' : 'Pendiente' }}</DhBadge></template>
+            </DhDataTable>
+            </div>
+            </template>
+            <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
+          </DhCard>
+                  <template v-if="selectedTab === 'DESTINO'">
+          <DhCard v-for="section in destinationCommonRows.filter(row=>row.canEdit && !commonEditing(row))" :key="'closure:'+commonIdentity(section)" data-destination-close-card :title="'Cierre de Destino · ' + destinationCountryName(section.scope.country)" padding="sm" class="min-w-0 order-[95] 2xl:col-span-2 [&>header]:mb-3">
+            <p class="text-sm text-[var(--dh-text-muted)]">Completa las actividades del checklist antes de cerrar la etapa. Guardar datos no cierra Destino.</p>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <DhBadge :variant="section.checks.every(c=>c.complete) ? 'success' : 'warning'">{{ section.checks.every(c=>c.complete) ? 'Verificaciones completas' : 'Checklist pendiente' }}</DhBadge>
+              <div class="flex flex-wrap gap-2">
+                <DhButton v-if="!section.progress.validated" label="Validar gestiones" variant="secondary" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion!==record.version" :loading="commonSaveBusy" @click="validateDestinationCommon(section)" />
+                <DhButton v-if="!section.scope.legId" variant="secondary" :label="section.scope.kind==='LOCAL_EXPORT'?'Completar gestión local de exportación':'Completar Destino'" :disabled="!section.checks.every(c=>c.complete) || !stageCanAdvance(section.scope.stageId) || commonSaveBusy || !!commonDraft || !!destinationDraft || destinationCommon?.caseVersion!==record.version" @click="completeLegacyDestination(section)" />
+                <DhButton v-if="section.scope.legId && authorizedDestinations.some(item=>item.legId===section.scope.legId && item.canComplete && !item.destinationCompleted) && canResolveDestinationProfiles" variant="secondary" label="Completar destino" :disabled="!!commonDraft || !!destinationDraft || workflowBusy || commonSaveBusy || !authorizedDestinations.some(item=>item.legId===section.scope.legId && destinationCanAdvance(item))" @click="openDestinationForCommon(section)" />
+              </div>
+            </div>
+            <p v-if="commonSaveError && !commonDraft" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
+          </DhCard>
+        </template>
       </div>
       </div>
       <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit, Destination and applicable Origin profiles. -->
