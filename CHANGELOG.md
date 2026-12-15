@@ -1,3 +1,7 @@
+## [7.5.12] - 2026-12-15
+
+- Reconcile Destination shared operational workspace onto the integrated quote handoff release 7.5.11. Preserve existing authorization and checklist guards, in-place protected document registration, and common stage editing and closure. Update the destination preview regression to assert the new shared structure without relaxing access checks. CI and authenticated visual acceptance pending.
+
 ## [7.5.11] - 2026-12-15
 
 - Rebase the structured Operations quote handoff candidate onto the published 7.5.10 checklist release. Hydrate supported verified field amendments, existing costs and catalog-linked additional charges; display confirmed costs and retain sales and revision safeguards. Full Operations-side wizard parity, remaining modality/equipment coverage, legacy recovery and staging acceptance remain pending.
