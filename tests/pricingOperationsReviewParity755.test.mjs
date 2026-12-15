@@ -86,3 +86,10 @@ test('cost-only Operations proposals open Screen 7 without regenerating the acce
   assert.match(wizard, /function rebuildRateLines\(\) \{[\s\S]*?if \(props\.operationsReviewId && props\.operationsCostOnly\) return/)
   assert.match(wizard, /for \(const match of matches\) match\.line\.costAmount = match\.requested/)
 })
+
+
+test('final compiled P7 protects Operations costs before earlier LCL/land rebuild hooks', () => {
+  const finalTransform = read('build/pricingP7Reconcile391.ts')
+  assert.match(finalTransform, /function rebuildRateLines\(\) \{', 'function p7PresentOrReconcile391/)
+  assert.match(finalTransform, /props\.operationsReviewId && props\.operationsCostOnly\) return/)
+})
