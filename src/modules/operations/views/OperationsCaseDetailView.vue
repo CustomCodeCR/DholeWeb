@@ -43,7 +43,7 @@ import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
-import { originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
+import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
@@ -1333,11 +1333,11 @@ const originGcfFromConsolidation = computed(() => record.value?.modalityCode ===
 const originGcfOptions = [{ value: 'AUTO', label: 'Generar automáticamente' }, { value: 'MANUAL', label: 'Ingresar manualmente' }]
 const originContainerPage = ref(1)
 const originContainerPageSize = ref(10)
-const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente', weight: equipment.weightValue ? equipment.weightValue + ' ' + (equipment.weightUnit || '') : 'Pendiente', volume: equipment.volumeValue ? equipment.volumeValue + ' ' + (equipment.volumeUnit || '') : 'Pendiente', packages: equipment.packageCount || 'Pendiente', description: equipment.cargoDescription || 'Pendiente' })))
-const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...((originFclBento.value || !originBento.value) ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : []), ...(originFclBento.value ? [{key:'packages',label:'Bultos'},{key:'description',label:'Descripción de carga'}] : [])])
+const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente', weight: equipment.weightValue ? equipment.weightValue + ' ' + (equipment.weightUnit || '') : 'Pendiente', volume: equipment.volumeValue ? equipment.volumeValue + ' ' + (equipment.volumeUnit || '') : 'Pendiente', packages: equipment.packageCount || 'Pendiente', packageType: equipment.packageType || 'Pendiente', description: equipment.cargoDescription || 'Pendiente' })))
+const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...((originFclBento.value || !originBento.value) ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : []), ...(originFclBento.value ? [{key:'packages',label:'Bultos'},{key:'packageType',label:'Tipo de bulto'},{key:'description',label:'Descripción de carga'}] : [])])
 const originContainerCurrentPage = computed(() => Math.min(originContainerPage.value, Math.max(1, Math.ceil(originContainerRows.value.length / originContainerPageSize.value))))
 const originContainerPageRows = computed(() => originContainerRows.value.slice((originContainerCurrentPage.value-1)*originContainerPageSize.value, originContainerCurrentPage.value*originContainerPageSize.value))
-const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate && (!originFclBento.value || (Number.isInteger(Number(e.packageCount)) && Number(e.packageCount) > 0 && !!e.cargoDescription?.trim()))).length)
+const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate && (!originFclBento.value || (Number.isInteger(Number(e.packageCount)) && Number(e.packageCount) > 0 && !!e.packageType?.trim() && !!e.cargoDescription?.trim()))).length)
 const originContainerPackages = computed(() => {
   if (!originDetailsDraft.value.equipment.length || originContainerMismatch.value) return null
   const values = originDetailsDraft.value.equipment.map(e => Number(e.packageCount))
@@ -5673,6 +5673,9 @@ watch(() => route.query.commercialReview, value => {
                       <template v-if="originFclBento" #cell-packages="{ row }">
                         <DhInput :model-value="originDetailsDraft.equipment[row.index]!.packageCount ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.packageCount = String($event ?? '')" type="number" :min="1" :step="1" :disabled="originContainerMismatch" :name="'packages-' + row.id" />
                       </template>
+                      <template v-if="originFclBento" #cell-packageType="{ row }">
+                        <div class="min-w-36"><DhSelect :model-value="originDetailsDraft.equipment[row.index]!.packageType ?? ''" :options="packageTypeChoices(originDetailsDraft.equipment[row.index]!.packageType)" placeholder="Tipo de bulto" :disabled="originContainerMismatch" @update:model-value="originDetailsDraft.equipment[row.index]!.packageType = String($event ?? '')" /></div>
+                      </template>
                       <template v-if="originFclBento" #cell-description="{ row }">
                         <div class="min-w-48"><DhInput :model-value="originDetailsDraft.equipment[row.index]!.cargoDescription ?? ''" @update:model-value="originDetailsDraft.equipment[row.index]!.cargoDescription = String($event ?? '')" :disabled="originContainerMismatch" :maxlength="2000" :name="'cargo-description-' + row.id" /></div>
                       </template>
@@ -5917,7 +5920,7 @@ watch(() => route.query.commercialReview, value => {
                 
                 <DhCard title="Mercancías y contenedores" padding="sm">
                   <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
-                    <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}</template>
+                    <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}<span v-if="row.packageType" class="block">{{ row.packageType }}</span><span v-else-if="row.containerNumber || row.equipmentType" class="block text-[var(--dh-text-muted)]">Tipo pendiente</span></template>
                     <template #cell-description="{ row }">{{ [row.equipmentType ? `1x${row.equipmentType}` : null, row.description].filter(Boolean).join(' · ') || 'Pendiente' }}</template>
                     <template #cell-grossWeightKg="{ row }">{{ formatHouseBillTotal(row.grossWeightKg, '', 'weight') }}</template>
                     <template #cell-measurementCbm="{ row }">{{ formatHouseBillTotal(row.measurementCbm, '', 'volume') }}</template>
