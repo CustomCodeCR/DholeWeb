@@ -104,7 +104,7 @@ function firstProvided(...values: Array<string | null | undefined>): string {
 const modality = computed(() => {
   const value = label('modality')
   if (value === 'Land') return 'Terrestre'
-  if (value === 'Ocean') return 'Marítimo'
+  if (value === 'Ocean' || value === 'Maritime') return 'Marítimo'
   if (value === 'Air') return 'Aéreo'
   return value
 })

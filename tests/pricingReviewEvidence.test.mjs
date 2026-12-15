@@ -237,3 +237,34 @@ test('dimensions and delivery are verified against the original accepted quote',
   assert.equal(buildOperationsExwDraft([{ ...data.rows[0], confirmedPickupAddress: 'Fábrica B' }], revisions, 3, id), null)
   assert.equal(buildOperationsExwDraft([{ ...data.rows[0], confirmedPickupAddress: undefined }], revisions, 3, id), null)
 })
+
+test('Operations summary uses requested values rather than original equipment, measurements and locations', async () => {
+  const { operationsHandoffReference, projectOperationsHandoff } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revision = { revisionNumber: 2, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 2,
+    ShipmentMode: 1, ContainerTypeName: '40 NOR', ContainerQuantity: 2, TotalPackages: 12, TotalWeightKg: 1000,
+    Containers: [{ ContainerTypeName: '40 NOR', Quantity: 2 }],
+    IncotermCode: 'FOB', PolName: 'Ningbo', TotalVolumeCbm: 8 }) }
+  const original = operationsHandoffReference([revision], 2, id)
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field: 'equipment', Label: 'Equipos', Quoted: '2 × 40 NOR', Current: '1 × 40HC', Status: 'CHANGED' },
+    { Field: 'packageCount', Label: 'Bultos', Quoted: '12 bultos', Current: '15 bultos', Status: 'CHANGED' },
+    { Field: 'weightValue', Label: 'Peso', Quoted: '1000 kg', Current: '1200 kg', Status: 'CHANGED' },
+    { Field: 'volumeValue', Label: 'Volumen', Quoted: '8 CBM', Current: '9 CBM', Status: 'CHANGED' },
+    { Field: 'incoterm', Label: 'Incoterm', Quoted: 'FOB', Current: 'EXW', Status: 'CHANGED' },
+    { Field: 'pickupAddress', Label: 'Recolecta', Quoted: null, Current: 'Fábrica A', Status: 'CHANGED' },
+    { Field: 'destinationAddress', Label: 'Entrega', Quoted: 'A', Current: 'B', Status: 'CHANGED' }
+  ]})).rows
+  const result = projectOperationsHandoff(original, rows)
+  assert.equal(result.equipmentLabel, '1 × 40HC')
+  assert.equal(result.snapshot.form.equipmentQuantity, 1)
+  assert.deepEqual(result.snapshot.context.containers, [])
+  assert.equal(result.snapshot.form.cargoPackages, 15)
+  assert.equal(result.snapshot.form.cargoWeightKg, 1200)
+  assert.equal(result.snapshot.sellerContext.physicalVolumeCbm, 9)
+  assert.equal(result.snapshot.form.inlandPickupLocation.address, 'Fábrica A')
+  assert.equal(result.snapshot.form.inlandDeliveryLocation.address, 'B')
+  assert.equal(result.incotermLabel, 'EXW')
+  assert.equal(original.snapshot.form.equipmentQuantity, 2)
+  assert.equal(original.snapshot.form.cargoWeightKg, 1000)
+})

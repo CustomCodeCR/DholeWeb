@@ -1,3 +1,7 @@
+## [7.8.8] - 2026-12-15
+
+- Render requested Operations fields using the existing Sales handoff and exact original quote revision, including equipment, shipment, cargo and addresses. Remove divergent EXW header for commercial modifications. Preserve immutable evidence and existing save guards. Full sender and API parity still pending.
+
 ## [7.8.7] - 2026-12-15
 
 - Recover persisted historical Operations comparison evidence in the shared Pricing wizard; preserve the original request and verify unchanged EXW pickup addresses. Require verified differences before saving. Full request lifecycle parity remains outside this patch.
