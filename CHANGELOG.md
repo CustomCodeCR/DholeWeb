@@ -1,5 +1,6 @@
 ## [7.5.8] - 2026-12-14
 
+- Align form section ordering with operational checklist phases: Origin participants, readiness and cargo data before booking; Transit receipt/itinerary before tracking and closure; destination fields sorted using the existing country checklist phase definitions. No change to field applicability, persisted tasks, permissions or transition rules. Partial candidate; complete field-to-rule parity and staging pending.
 - Partial candidate: reuse Origin route/equipment presentation in Transit and Destination; expose server-projected generic future checklist descriptions without creating tasks or granting write permissions. Align Transit state/closure ordering and reuse protected document registry in Transit. Full destination field previews, uniform editing/document placement, functional tests and staging remain pending; do not merge independently.
 
 ## [7.5.7] - 2026-12-14

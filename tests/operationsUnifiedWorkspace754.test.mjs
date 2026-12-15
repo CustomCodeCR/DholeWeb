@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { orderDestinationFormPhases } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
+import { originLayoutGroup } from '../src/modules/operations/utils/originOperationalFields.ts'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('Destination uses full-width Origin-style cards for every authorized country and profile', () => {
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
@@ -49,9 +51,24 @@ test('Future Transit and Destination checklists reuse generic read-only summary 
   assert.ok(view.includes('row.task && canCompleteTask(row.task)'))
   assert.ok(view.includes('plan:reference:'))
   assert.match(view, /data-transit-arrival-card[^\n]*order-\[95\]/)
-  assert.match(view, /data-operations-tracking-card[^\n]*order-\[2\]/)
+  assert.match(view, /data-operations-tracking-card[^\n]*order-\[20\]/)
   assert.match(view, /data-destination-route-card[^\n]*padding="compact"/)
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
   assert.ok(destination.includes('v-for="field in originRouteFields"'))
   assert.ok(destination.includes(':columns="originContainerColumns"'))
+})
+
+test('Destination forms follow the same country checklist phase order without adding or losing fields', () => {
+  assert.deepEqual(orderDestinationFormPhases('COSTA_RICA', [2,5,7,4,3,6,1]), [1,6,7,3,4,2,5])
+  assert.deepEqual(orderDestinationFormPhases('PANAMA', [14,2,13,12,4,3,11,10,9,1,5]), [1,9,3,10,11,4,12,13,2,5,14])
+  assert.deepEqual(orderDestinationFormPhases('REGIONAL', [5,2,18,4,17,19,3,1,16,15]), [15,16,1,3,19,17,4,18,2,5])
+  assert.deepEqual(orderDestinationFormPhases('REGIONAL', [15,3,4,8,5]), [15,3,4,5,8])
+  assert.deepEqual(orderDestinationFormPhases('COSTA_RICA', []), [])
+  assert.match(view, /const commonPhases = .*orderDestinationFormPhases/)
+})
+test('Origin preparation and cargo confirmation precede booking and consolidation', () => {
+  for (const name of ['Preparación LCL','Preparación y reserva terrestre','Preparación y reserva aérea']) assert.match(originLayoutGroup(name).cardClass, /order-\[10\]/)
+  for (const name of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) assert.match(originLayoutGroup(name).cardClass, /order-\[15\]/)
+  for (const name of ['Consolidación LCL','Consolidación LTL']) assert.match(originLayoutGroup(name).cardClass, /order-\[46\]/)
+  assert.equal(view.split('title="Preparación · Carga lista"').length, 3)
 })
