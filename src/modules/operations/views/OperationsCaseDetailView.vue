@@ -3583,6 +3583,27 @@ const authorizedDestinationStageIds = computed(() => new Set([
   ...authorizedDestinations.value.map(section => section.stageId),
   ...destinationStageSections.value.map(stage => stage.stageId),
 ]))
+// One stage header per authorized destination stage, not per shipment leg.
+const destinationStageHeaders = computed(() => {
+  const headers = new Map<string, { stageId: string; countryCode: string; stageStatus: string; canEdit: boolean }>()
+  for (const stage of destinationStageSections.value)
+    headers.set(stage.stageId, { ...stage, canEdit: false })
+  for (const section of authorizedDestinations.value) {
+    const previous = headers.get(section.stageId)
+    headers.set(section.stageId, { stageId: section.stageId, countryCode: section.countryCode, stageStatus: section.stageStatus,
+      canEdit: !!previous?.canEdit || (canResolveDestinationProfiles.value && !!section.canComplete && !section.destinationCompleted) })
+  }
+  for (const section of destinationCommonRows.value) {
+    if (!authorizedDestinationStageIds.value.has(section.scope.stageId)) continue
+    const previous = headers.get(section.scope.stageId)
+    headers.set(section.scope.stageId, { stageId: section.scope.stageId, countryCode: section.scope.country, stageStatus: section.stageStatus,
+      canEdit: !!previous?.canEdit || section.canEdit })
+  }
+  return [...headers.values()].map(header => {
+    const stage = workspace.value?.caseId === caseId.value ? workspace.value.stages.find(item => item.id === header.stageId) : undefined
+    return { ...header, teamName: stage?.teamName, startedAtUtc: stage?.startedAtUtc }
+  })
+})
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
   code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
@@ -4959,6 +4980,21 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
         </DhCard>
+        <DhCard v-for="stage in destinationStageHeaders" :key="'destination-header:' + stage.stageId" data-destination-stage-header
+          class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" padding="sm" :icon="Layers3"
+          :title="'Destino · ' + destinationCountryName(stage.countryCode)" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+          <div class="space-y-3">
+            <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || 'Pendiente' }}</p></div>
+              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
+            </div>
+            <div class="rounded-xl border border-[var(--dh-border)] p-4">
+              <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Destino</p>
+              <p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p>
+            </div>
+          </div>
+        </DhCard>
         <DhCard v-if="originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
           <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
@@ -4966,7 +5002,7 @@ watch(() => route.query.commercialReview, value => {
           <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
           <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
         </DhCard>
-        <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" padding="sm" class="min-w-0 order-[20] 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta anticipada del expediente">
+        <DhCard v-if="!hasAuthorizedDestination" data-destination-stage-preview :icon="Layers3" title="Destino" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
