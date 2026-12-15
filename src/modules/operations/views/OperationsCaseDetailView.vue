@@ -3509,10 +3509,14 @@ const ownHblPartyRows = computed(() => {
 const ownHblHeaderRows = computed(() => {
   const d = ownHbl.value?.draft
   return d ? [
-    { label: 'Booking', value: d.bookingNumber }, { label: 'Export references', value: d.exportReferences },
-    { label: 'País de origen', value: d.originCountry }, { label: 'Buque', value: d.vessel },
+    { label: 'Booking no. (IDTRA)', value: d.bookingNumber }, { label: 'Bill of lading no. (GCF)', value: d.billNumber }, { label: 'Export references (PO / factura)', value: d.exportReferences },
+    { label: 'Point and country of origin (POL)', value: d.originCountry }, { label: 'Buque', value: d.vessel },
     { label: 'Viaje', value: d.voyage }, { label: 'Port of loading', value: d.portOfLoading },
-    { label: 'Port of discharge', value: d.portOfDischarge }, { label: 'Place of delivery', value: d.placeOfDelivery },
+    { label: 'Port of discharge (POE)', value: d.portOfDischarge }, { label: 'Place of delivery by carrier (POD)', value: d.placeOfDelivery },
+    { label: 'Mode of initial carriage', value: d.initialCarriage }, { label: 'Place of initial receipt', value: d.placeOfReceipt },
+    { label: 'Type of movement', value: d.movementType }, { label: 'Freight payable at', value: d.freightPayableAt },
+    { label: 'Freight payment', value: d.freightPayment?.toUpperCase() },
+    { label: 'Forwarding agent / FMC no.', value: d.forwardingAgent }, { label: 'For delivery of goods please present documents to', value: d.deliveryAgent },
     { label: 'Flete internacional (venta autorizada)', value: d.internationalFreight === null ? null : formatHouseBillTotal(d.internationalFreight, d.currency || '') },
   ] : []
 })
@@ -5891,19 +5895,15 @@ watch(() => route.query.commercialReview, value => {
                   <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <div v-for="row in ownHblHeaderRows" :key="row.label" class="min-w-0">
                       <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
-                      <dd class="break-words text-sm font-semibold">{{ row.value || 'Pendiente' }}</dd>
+                      <dd class="whitespace-pre-line break-words text-sm font-semibold">{{ row.value || 'Pendiente' }}</dd>
                     </div>
                   </dl>
                 </DhCard>
-                <DhCard v-if="ownHblForm" title="Datos propios del BL" padding="sm">
-                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <DhInput v-for="field in ownHblInputFields" :key="field.key" :label="field.label" :model-value="ownHblForm[field.key] ?? ''" :disabled="ownHblDisabled" @update:model-value="value => { if (ownHblForm) ownHblForm[field.key] = String(value ?? '') || null }" />
-                    <DhSelect label="Freight payment" :model-value="ownHblForm.freightPayment ?? ''" :options="[{value:'Prepaid',label:'Prepaid'},{value:'Collect',label:'Collect'}]" :disabled="ownHblDisabled" @update:model-value="value => { if (ownHblForm) ownHblForm.freightPayment = value === 'Prepaid' || value === 'Collect' ? value : null }" />
-                  </div>
-                </DhCard>
+                
                 <DhCard title="Mercancías y contenedores" padding="sm">
                   <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
                     <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}</template>
+                    <template #cell-description="{ row }">{{ [row.equipmentType ? `1x${row.equipmentType}` : null, row.description].filter(Boolean).join(' · ') || 'Pendiente' }}</template>
                     <template #cell-grossWeightKg="{ row }">{{ formatHouseBillTotal(row.grossWeightKg) }}</template>
                     <template #cell-measurementCbm="{ row }">{{ formatHouseBillTotal(row.measurementCbm) }}</template>
                   </DhDataTable>
