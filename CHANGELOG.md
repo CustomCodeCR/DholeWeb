@@ -1,3 +1,7 @@
+## [7.8.1] - 2026-12-15
+
+- Candidate: apply the shared Pricing navigation guard to Operations commercial reviews; only screens 5–8 are visible. Rebased on the current 7.8.0 release. Common API, Operations data capture, CI and staging remain pending.
+
 ## [7.8.0] - 2026-12-15
 
 - Own HBL draft preparation, save and version-checked original-layout Word/PDF downloads using DH components; official issuance remains disabled.

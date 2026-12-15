@@ -49,7 +49,7 @@ test('Sales requests clamp navigation to step 4 even on direct assignments and d
   assert.match(source, /step\.value > 4\) step\.value = 4/)
   assert.match(source, /sellerRequestScreensLocked\.value && target > 4/)
   assert.match(source, /sellerRequestScreensLocked\.value && step\.value >= 4/)
-  assert.match(source, /watch\(\[step, \(\) => props\.rateRequestId, \(\) => props\.modificationRequestId, \(\) => props\.sellerRequestMode\]/)
+  assert.match(source, /watch\(\[step, \(\) => props\.rateRequestId, \(\) => props\.modificationRequestId, \(\) => props\.operationsReviewId, \(\) => props\.sellerRequestMode\]/)
 })
 
 test('seller request draft scope is independent from the historical quote and awaits restoration', () => {
@@ -106,4 +106,13 @@ test('valid Hacienda decimal amounts are not rejected by the native step base', 
     const input = source.split('\n').find(line => line.includes('v-model.number="' + name + '"'))
     assert.ok(input?.includes('min="0.000001" step="any"'))
   }
+})
+
+
+test('Operations commercial review shares the Pricing navigation floor and shared DH stepper', () => {
+  const source = read('build/pricingSellerPricingStepGuard.ts')
+  assert.ok(source.includes('props.rateRequestId || props.modificationRequestId || props.operationsReviewId'))
+  assert.ok(source.includes('() => props.operationsReviewId'))
+  assert.ok(source.includes('pricingNavigationSteps.filter(item => !pricingSellerScreensLocked || item.id >= 5)'))
+  assert.ok(source.includes('filter(item => !sellerRequestScreensLocked || item.id <= 4)'))
 })
