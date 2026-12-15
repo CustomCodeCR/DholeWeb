@@ -304,9 +304,16 @@ const departmentChecklistPlanned = computed(() => {
   if (!snapshot) return []
   const teamPlans = (snapshot.teamChecklistPlans || [])
     .filter(plan => plan.teamId === checklistTeam.value?.id && checklistStageIds.value.has(plan.stageId))
-  return selectedTab.value === 'DOCUMENTACION'
-    ? documentationReferencePlans(snapshot.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
-    : teamPlans
+  if (selectedTab.value === 'DOCUMENTACION')
+    return documentationReferencePlans(snapshot.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
+  // The case summary exposes only generic future rule descriptions, never task IDs,
+  // team evidence or write access. Keep the assigned-team checklist strictly scoped.
+  if (checklistTeam.value || !['TRANSITO','DESTINO'].includes(selectedTab.value)) return teamPlans
+  const departments = selectedTab.value === 'TRANSITO' ? ['TRANSITO'] : ['PANAMA','COSTA_RICA','REGIONAL']
+  return (snapshot.checklistSummary?.plannedActivities || [])
+    .filter(plan => departments.includes(plan.departmentCode))
+    .map(plan => ({ stageId: 'reference:' + plan.departmentCode, teamId: '', code: plan.code,
+      title: plan.title + (plan.count > 1 ? ' · ' + plan.count + ' etapas previstas' : '') }))
 })
 const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
 const departmentChecklistFilters = computed(() => [
@@ -319,7 +326,13 @@ const departmentChecklistGroups = computed(() => {
   const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: checklistDisplayTitle(task.title), task, planned: false as const }))
   const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: checklistDisplayTitle(rule.title), task: null, planned: true as const }))
   const filter = departmentChecklistFilter.value
-  return checklistPhaseGroups(checklistDepartment.value, [...tasks, ...planned]).map((group, index) => {
+  const rows = [...tasks, ...planned]
+  const phases = selectedTab.value === 'DESTINO' && !checklistTeam.value
+    ? ['PANAMA','COSTA_RICA','REGIONAL'].flatMap(department =>
+      checklistPhaseGroups(department, rows.filter(row => row.id.startsWith('plan:reference:' + department + ':')))
+        .map(group => ({ ...group, key: department + ':' + group.key, title: summaryDepartmentLabel(department) + ' · ' + group.title })))
+    : checklistPhaseGroups(selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value, rows)
+  return phases.map((group, index) => {
     const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
     const progress = operationsChecklistProgress(registered)
     const visible = group.rows.filter(row => filter === 'ALL' || (filter === 'PLANNED' && row.planned) ||
@@ -344,8 +357,10 @@ function selectDepartmentChecklistFilter(value: string | null) {
 const departmentChecklistPlanMessage = computed(() => {
   if (selectedTab.value === 'DOCUMENTACION' && !checklistTeam.value && departmentChecklistPlanned.value.length)
     return 'Plan documental transversal · actividades previstas. La ejecución requiere asignación y permisos del equipo de Documentación.'
+  if (!checklistTeam.value && ['TRANSITO','DESTINO'].includes(selectedTab.value) && departmentChecklistPlanned.value.length)
+    return 'Actividades previstas según modalidad, ruta y servicios del expediente. Solo consulta; la ejecución requiere una etapa activa y un equipo autorizado.'
   if (!checklistTeam.value && selectedTab.value === 'DESTINO' && (workspace.value?.stages || []).some(stage => authorizedDestinationStageIds.value.has(stage.id) && stage.status === 'WAITING_ARRIVAL'))
-    return 'Destino previsto. El checklist se habilita al confirmar el arribo y asignar el equipo autorizado.'
+    return 'Destino previsto. La ejecución se habilita al confirmar el arribo y asignar el equipo autorizado.'
   if (!checklistTeam.value) return 'No hay un equipo asignado y autorizado para consultar este checklist.'
   if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
   return 'No hay actividades configuradas o registradas para este equipo.'
@@ -1251,7 +1266,7 @@ const originGcfOptions = [{ value: 'AUTO', label: 'Generar automáticamente' }, 
 const originContainerPage = ref(1)
 const originContainerPageSize = ref(10)
 const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente', weight: equipment.weightValue ? equipment.weightValue + ' ' + (equipment.weightUnit || '') : 'Pendiente', volume: equipment.volumeValue ? equipment.volumeValue + ' ' + (equipment.volumeUnit || '') : 'Pendiente' })))
-const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...(originFclBento.value ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : [])])
+const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...((record.value?.modalityCode === 'FCL' || (!originBento.value && originFtlProfile.value)) ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : [])])
 const originContainerCurrentPage = computed(() => Math.min(originContainerPage.value, Math.max(1, Math.ceil(originContainerRows.value.length / originContainerPageSize.value))))
 const originContainerPageRows = computed(() => originContainerRows.value.slice((originContainerCurrentPage.value-1)*originContainerPageSize.value, originContainerCurrentPage.value*originContainerPageSize.value))
 const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate).length)
@@ -4838,29 +4853,29 @@ watch(() => route.query.commercialReview, value => {
       </div>
 
       <div v-else-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="grid min-w-0 items-start gap-3 2xl:grid-cols-2">
-        <DhCard title="Ruta y datos de destino" padding="compact" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Ruta registrada en el expediente. Los servicios intermedios requieren un tramo operativo autorizado.">
+        <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
           <template v-if="auth.hasScope('operations.inventory.read')" #actions>
             <DhButton variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
           </template>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div v-if="canPreviewDestination || hasAuthorizedDestination" class="min-w-0">
-              <p class="text-xs text-[var(--dh-text-muted)]">{{ summaryRoute[1]?.label || 'Destino' }}</p>
-              <p class="break-words text-sm font-semibold">{{ summaryRoute[1]?.value || 'Por confirmar' }}</p>
-            </div>
-            <div v-if="summaryRoute.length === 3" class="min-w-0">
-              <p class="text-xs text-[var(--dh-text-muted)]">POD · Destino final</p>
-              <p class="break-words text-sm font-semibold">{{ openingField('pod', openingData) || 'Por confirmar' }}</p>
-            </div>
+            <template v-if="canPreviewDestination || hasAuthorizedDestination">
+              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
+              </div>
+            </template>
             <div class="min-w-0">
               <p class="text-xs text-[var(--dh-text-muted)]">País de destino</p>
               <p class="text-sm font-semibold">{{ record.destinationCountryCode ? destinationCountryName(record.destinationCountryCode) : 'Por confirmar' }}</p>
             </div>
           </div>
         </DhCard>
-        <DhCard v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" title="Equipos y mediciones registradas" padding="sm" class="min-w-0 2xl:col-span-2">
-          <DhDataTable :columns="[{key:'type',label:'Unidad / tipo'},{key:'container',label:'Contenedor / furgón'},{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}]" :rows="originContainerRows">
+        <DhCard v-if="originContainerRows.length" :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+          <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
           </DhDataTable>
+          <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
+          <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
         </DhCard>
         <DhCard v-if="!hasAuthorizedDestination" title="Disponibilidad operativa" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta anticipada del expediente">
           <DhBadge variant="neutral">Solo lectura</DhBadge>
@@ -5516,14 +5531,10 @@ watch(() => route.query.commercialReview, value => {
               <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length" data-transit-equipment-card :title="originRouteBase.transportType === 'ROAD' ? 'Furgones y marchamos' : originRouteBase.transportType === 'AIR' ? 'Equipos del embarque' : 'Contenedores y marchamos'" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="(unit,index) in (Array.isArray(openingData.equipmentUnits) ? openingData.equipmentUnits : [])" :key="'equipment-'+index" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">Equipo {{ index + 1 }}</p><p class="break-words text-sm font-semibold">{{ readable((unit as Record<string,unknown>).containerNumber) || 'Pendiente' }} · {{ readable((unit as Record<string,unknown>).sealNumber) || 'Sin marchamo' }}</p>
-                <p class="text-sm">Peso: {{ originContainerRows[index]?.weight || 'Pendiente' }}</p>
-                <p class="text-sm">Volumen: {{ originContainerRows[index]?.volume || 'Pendiente' }}</p>
-              </div>
-            </div>
+          <DhCard v-if="selectedTab === 'TRANSITO' && originContainerRows.length" data-transit-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" class="min-w-0 order-[65] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
+            <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template></DhDataTable>
+            <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
+            <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && (transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt || transitReviewOpen)" data-transit-review-card title="Revisión de los datos de Origen" class="min-w-0 order-[8] 2xl:col-span-2 [&>header]:mb-3" subtitle="Verifica los datos heredados antes de continuar con el seguimiento." padding="sm">
             <template v-if="transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt" #actions>
@@ -5570,7 +5581,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
           </DhCard>
 
-          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (selectedTab === 'COORDINACION_ORIGEN' && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2 [&>header]:mb-3' : originBento ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
+          <DhCard v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="selectedTab === 'DOCUMENTACION' || protectedDocumentsError || protectedDocumentGroups.length || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 2xl:col-span-2 [&>header]:mb-3' : originBento || selectedTab === 'TRANSITO' ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
             <div v-if="selectedTab === 'DOCUMENTACION'" class="mb-4 space-y-4">
               <div class="grid gap-3 sm:grid-cols-3">
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos operativos</p><p class="text-xl font-black">{{ protectedDocumentRows.length }}</p></div>
@@ -5895,7 +5906,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="workflowError && !workflowAction" role="alert" class="text-sm">{{ workflowError }}</p>
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card title="Estado operativo de Tránsito" padding="sm" class="min-w-0 order-[20] 2xl:col-span-2 [&>header]:mb-3">
+          <DhCard v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card title="Estado operativo de Tránsito" padding="sm" class="min-w-0 order-[2] 2xl:col-span-2 [&>header]:mb-3">
             <template v-if="transitTrackingCurrent?.canEdit && !transitFormOpen" #actions>
               <DhButton :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || transitBusy" @click="openTransitForm" />
             </template>
@@ -5979,11 +5990,11 @@ watch(() => route.query.commercialReview, value => {
               <div v-for="recipient in item.recipients" :key="recipient.id" class="flex flex-wrap items-center gap-2 py-1"><span class="break-all text-xs">{{ recipient.displayName || recipient.address }}</span><DhBadge :variant="recipient.delivered ? 'success' : 'neutral'">{{ recipient.status }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">{{ recipient.date ? dateLabel(recipient.date) : 'Envío no confirmado' }}</span></div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-arrival-card title="Cierre de Tránsito y transferencia" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Acción operativa independiente del itinerario. Confirma el arribo y entrega el trámite al equipo responsable." padding="sm">
+          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-arrival-card title="Cierre de Tránsito y transferencia" class="min-w-0 order-[95] 2xl:col-span-2 [&>header]:mb-3" subtitle="Acción operativa independiente del itinerario. Confirma el arribo y entrega el trámite al equipo responsable." padding="sm">
             <div v-if="!directOriginTracking" class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Transferencia completada' : 'Transferencia pendiente' }}</DhBadge>
               <DhButton v-if="transitHandoffDone && hasAuthorizedDestination" :label="transitHandoffPanama ? 'Ir a gestión de Panamá' : 'Ir a Destino'" @click="selectCaseTab('DESTINO')" />
-              <DhButton v-else-if="!transitHandoffDone" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
+              <DhButton v-else-if="!transitHandoffDone && transitTrackingCurrent" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
             </div>
             <template v-if="transitTrackingCurrent">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -6148,7 +6159,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
           <p v-if="checklistStageIds.size" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? 'Checklist listo para avanzar' : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
-          <div v-if="selectedTab === 'TRANSITO' && !directOriginTracking" data-transit-checklist-handoff class="space-y-1">
+          <div v-if="selectedTab === 'TRANSITO' && !directOriginTracking && transitTrackingCurrent" data-transit-checklist-handoff class="space-y-1">
             <DhButton v-if="!transitHandoffDone" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
             <DhButton v-else-if="hasAuthorizedDestination" :label="transitHandoffPanama ? 'Ir a gestión de Panamá' : 'Ir a Destino'" @click="selectCaseTab('DESTINO')" />
             <p v-if="!transitHandoffDone && !transitHandoffReady" class="text-xs text-[var(--dh-text-muted)]">{{ transitTrackingCurrent?.arrivalAt ? 'El servidor aún no habilita la transferencia. Consulta Cierre de Tránsito.' : 'Confirma el arribo real antes de transferir.' }}</p>
