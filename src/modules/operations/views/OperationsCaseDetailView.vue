@@ -53,6 +53,7 @@ import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vu
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
 import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
+import { formatHouseBillTotal, type HouseBillSnapshot, type HouseBillCargoLine } from '../utils/operationsHouseBillDraft'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
@@ -3356,6 +3357,59 @@ const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTy
 })))
 const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
   protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
+// Own HBL data preparation uses the existing document ACL and case-version events.
+const ownHblVisible = computed(() => {
+  if (selectedTab.value !== 'DOCUMENTACION' || !record.value || !canUploadCaseDocuments.value || !['FCL','LCL'].includes(record.value.modalityCode)) return false
+  try {
+    const raw = JSON.parse(record.value.openingDataJson || '{}')
+    return typeof raw?.transportType === 'string' && ['MARITIME','SEA','OCEAN'].includes(raw.transportType.trim().toUpperCase())
+  } catch { return false }
+})
+const ownHbl = ref<HouseBillSnapshot | null>(null)
+const ownHblLoading = ref(false)
+const ownHblError = ref('')
+let ownHblSequence = 0
+async function loadOwnHbl() {
+  const seq = ++ownHblSequence
+  ownHbl.value = null; ownHblError.value = ''; ownHblLoading.value = false
+  if (!ownHblVisible.value || !record.value) return
+  const id = caseId.value, actor = auth.userId, version = record.value.version
+  const current = () => ownHblSequence === seq && ownHblVisible.value && caseId.value === id && auth.userId === actor && record.value?.version === version
+  ownHblLoading.value = true
+  try {
+    const next = await operationsApi.ownHblPreparation(id)
+    if (!current()) return
+    if (next.caseId !== id || next.caseVersion !== version || !next.draft || !next.totals) throw new Error('La versión del expediente cambió. Actualice la preparación.')
+    ownHbl.value = next
+  } catch (cause) {
+    if (current()) ownHblError.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los datos del BL.'
+  } finally { if (current()) ownHblLoading.value = false }
+}
+watch([ownHblVisible, caseId, () => record.value?.version, () => auth.userId], () => { void loadOwnHbl() }, { immediate: true })
+onBeforeUnmount(() => { ++ownHblSequence })
+const ownHblPartyRows = computed(() => {
+  const draft = ownHbl.value?.draft
+  return draft ? [
+    { label: 'Shipper / Exporter', party: draft.shipper },
+    { label: 'Consignee', party: draft.consignee },
+    { label: 'Notify Party', party: draft.notifyParty },
+  ] : []
+})
+const ownHblHeaderRows = computed(() => {
+  const d = ownHbl.value?.draft
+  return d ? [
+    { label: 'Booking', value: d.bookingNumber }, { label: 'Export references', value: d.exportReferences },
+    { label: 'País de origen', value: d.originCountry }, { label: 'Buque', value: d.vessel },
+    { label: 'Viaje', value: d.voyage }, { label: 'Port of loading', value: d.portOfLoading },
+    { label: 'Port of discharge', value: d.portOfDischarge }, { label: 'Place of delivery', value: d.placeOfDelivery },
+    { label: 'Flete internacional (venta autorizada)', value: d.internationalFreight === null ? null : formatHouseBillTotal(d.internationalFreight, d.currency || '') },
+  ] : []
+})
+const ownHblColumns: DhTableColumn<HouseBillCargoLine>[] = [
+  { key: 'containerNumber', label: 'Contenedor' }, { key: 'sealNumber', label: 'Marchamo' },
+  { key: 'packages', label: 'Bultos' }, { key: 'description', label: 'Descripción' },
+  { key: 'grossWeightKg', label: 'Peso bruto (kg)' }, { key: 'measurementCbm', label: 'Volumen (CBM)' },
+]
 const originDepartureDate = ref('')
 const originDepartureEventId = ref('')
 const originDepartureBusy = ref(false)
@@ -5672,6 +5726,49 @@ watch(() => route.query.commercialReview, value => {
               <DhButton v-if="entry.item.storageId" size="sm" variant="secondary" label="Descargar" @click="entry.source === 'Apertura' ? downloadDocument(entry.item) : downloadQuoteDocument(entry.item)" />
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
+          </DhCard>
+          <DhCard v-if="ownHblVisible" title="BL propio · preparación de datos" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Datos vigentes del expediente marítimo. Consulta de preparación, no emisión de un original.">
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <DhButton :icon="RefreshCw" size="sm" variant="secondary" label="Actualizar datos" :loading="ownHblLoading" :disabled="ownHblLoading" @click="loadOwnHbl" />
+                <DhBadge variant="neutral">Sin emisión</DhBadge>
+              </div>
+              <p v-if="ownHblError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ ownHblError }}</p>
+              <template v-if="ownHbl">
+                <DhCard title="Participantes · CRM" padding="sm">
+                  <dl class="grid gap-3 sm:grid-cols-3">
+                    <div v-for="row in ownHblPartyRows" :key="row.label" class="min-w-0">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
+                      <dd class="break-words text-sm font-semibold">{{ row.party?.name || 'Pendiente' }}</dd>
+                      <dd class="break-words text-sm">{{ row.party?.taxId || 'Identificación pendiente' }}</dd>
+                      <dd class="break-words text-sm">{{ row.party?.address || 'Dirección pendiente' }}</dd>
+                    </div>
+                  </dl>
+                </DhCard>
+                <DhCard title="Transporte y referencias" padding="sm">
+                  <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div v-for="row in ownHblHeaderRows" :key="row.label" class="min-w-0">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
+                      <dd class="break-words text-sm font-semibold">{{ row.value || 'Pendiente' }}</dd>
+                    </div>
+                  </dl>
+                </DhCard>
+                <DhCard title="Mercancías y contenedores" padding="sm">
+                  <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
+                    <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}</template>
+                    <template #cell-grossWeightKg="{ row }">{{ formatHouseBillTotal(row.grossWeightKg) }}</template>
+                    <template #cell-measurementCbm="{ row }">{{ formatHouseBillTotal(row.measurementCbm) }}</template>
+                  </DhDataTable>
+                  <dl class="mt-3 grid gap-3 sm:grid-cols-3">
+                    <div v-for="row in [{label:'Total bultos', value:formatHouseBillTotal(ownHbl.totals.packages)},{label:'Peso bruto total',value:formatHouseBillTotal(ownHbl.totals.grossWeightKg,'kg')},{label:'Volumen total',value:formatHouseBillTotal(ownHbl.totals.measurementCbm,'CBM')}]" :key="row.label">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
+                      <dd class="font-semibold tabular-nums">{{ row.value }}</dd>
+                    </div>
+                  </dl>
+                  <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Los valores pendientes deben completarse en el módulo propietario. No se distribuyen totales entre contenedores.</p>
+                </DhCard>
+              </template>
+            </div>
           </DhCard>
           <DhCard v-if="roadDocumentVisible" title="Documentación terrestre" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Carta de Porte y manifiesto · preparación por carga">
             <div class="space-y-4">
