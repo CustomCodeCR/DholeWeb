@@ -633,8 +633,13 @@ export const operationsApi = {
   retryQuoteReviewDelivery: (id: string, reviewId: string) =>
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review/${reviewId}/retry`, 'POST'),
   caseQuoteComparison: (id: string, costOnly = false) => request<OperationsQuoteComparison>(`/api/operations/cases/${id}/commercial/comparison${costOnly ? '?costOnly=true' : ''}`),
-  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string; costOnly?: boolean }) =>
-    request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review`, 'POST', input),
+  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string; costOnly?: boolean }, rateId: string | null) => {
+    if (!rateId) return Promise.reject(new ApiError('El trámite no tiene una opción de QUO aceptada vinculada.', '/api/pricing/seller-rates', 'POST', 409, 'OPERATIONS_REVIEW_QUOTE_MISMATCH'))
+    const path = '/api/pricing/seller-rates/' + encodeURIComponent(rateId) + '/modification-requests'
+    return request<{ reviewId: string; status: string; duplicate: boolean }>(path, 'POST', {
+      priority: 'Green', payload: {}, operations: { caseId: id, ...input },
+    })
+  },
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
   proposeQuoteServices: (id: string, input: { idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string }>; reason: string; expectedVersion: number }) =>

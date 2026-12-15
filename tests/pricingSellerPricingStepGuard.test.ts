@@ -108,8 +108,7 @@ test('valid Hacienda decimal amounts are not rejected by the native step base', 
   }
 })
 
-
-test('Operations commercial review shares the Pricing navigation floor and shared DH stepper', () => {
+test('Operations commercial review shares the Pricing navigation floor and filters the actual DH stepper', () => {
   const source = read('build/pricingSellerPricingStepGuard.ts')
   assert.ok(source.includes('props.rateRequestId || props.modificationRequestId || props.operationsReviewId'))
   assert.ok(source.includes('() => props.operationsReviewId'))

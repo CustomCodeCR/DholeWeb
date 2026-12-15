@@ -129,6 +129,14 @@ function patchWizard(source: string) {
   }
   code = code.slice(0, runtimeStart) + CARGO_RUNTIME + '\n' + code.slice(runtimeEnd)
 
+  // vue-tsc checks the original SFC; the consolidated-cargo runtime is injected here.
+  const operationsMeasurementFallback = "function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChange, checkOnly: boolean): boolean {\n  // The shared consolidated-cargo build plugin supplies the actual implementation.\n  // An untransformed wizard must never accept an unverified measurement.\n  void change\n  void checkOnly\n  return false\n}"
+  if (code.includes('function applyOperationsConsolidatedMeasurement(')) {
+    if (code.split(operationsMeasurementFallback).length !== 2)
+      throw new Error('[pricingConsolidatedCargo20261001] Operations measurement adapter anchor not found.')
+    code = code.replace(operationsMeasurementFallback, "function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChange, checkOnly: boolean): boolean {\n  if (change.field === 'cargoLengthCm' || change.field === 'cargoWidthCm' || change.field === 'cargoHeightCm') {\n    if (!consolidatedCargoMode.value || consolidatedCargoLines.value.length !== 1) return false\n    const line = consolidatedCargoLines.value[0]!\n    const key = change.field === 'cargoLengthCm' ? 'length' : change.field === 'cargoWidthCm' ? 'width' : 'height'\n    const parse = (value: string) => /^\\d+(?:\\.\\d+)? cm$/i.test(value) ? Number.parseFloat(value) : NaN\n    const requested = parse(change.requested)\n    if (!Number.isFinite(requested) || requested <= 0) return false\n    const current = cargoDimensionToCm(line[key])\n    if (Math.abs(current - requested) <= 0.00005) return true\n    if (checkOnly || !(Math.abs(current - parse(change.original)) <= 0.00005)) return false\n    line[key] = cargoDimensionFromCm(requested)\n    syncConsolidatedCargoForm()\n    return true\n  }\n  if (change.field === 'volumeValue') {\n    // Reuse the Sales cargo calculator; never invent dimensions from CBM.\n    const requested = /^\\d+(?:\\.\\d+)? CBM$/i.test(change.requested) ? Number.parseFloat(change.requested) : NaN\n    return consolidatedCargoMode.value && Number.isFinite(requested) &&\n      Math.abs(lclPhysicalCbm.value - requested) <= 0.00005\n  }\n  return false\n}")
+  }
+
   const templateStart = code.indexOf('            <div v-if="consolidatedCargoMode"')
   const templateEnd = code.indexOf('            <DhTextarea v-model="form.cargoObservations"', templateStart)
   if (templateStart < 0 || templateEnd < 0) {

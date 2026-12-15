@@ -686,7 +686,7 @@ onMounted(() => {
       </p>
       <p v-if="operationsFieldPending.length || operationsExtraPending.length" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Pendientes de verificar: {{ [...operationsFieldPending, ...operationsExtraPending].join(', ') }}</p>
       <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
-        Campos adicionales que requieren revisión manual: {{ props.operationsOtherChanges.join(', ') }}
+        Datos pendientes de Operations (pantallas 1–4). Solicite una actualización del trámite antes de guardar: {{ props.operationsOtherChanges.join(', ') }}
       </p>
     </section>
     <section v-if="pricingModificationWorkItem" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">

@@ -5535,6 +5535,13 @@ const operationsFieldKeys = {
   pol: ['originId', 'pol'], poe: ['destinationId', 'poe'], pod: ['podId', 'pod'],
   warehouseId: ['warehouseId', 'warehouses'], carrierReference: ['carrierId', 'carriers'], agentReference: ['agentId', 'agents'],
 } as const
+function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChange, checkOnly: boolean): boolean {
+  // The shared consolidated-cargo build plugin supplies the actual implementation.
+  // An untransformed wizard must never accept an unverified measurement.
+  void change
+  void checkOnly
+  return false
+}
 function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
   if (change.field.startsWith('service:')) {
@@ -5568,6 +5575,18 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
     form.incotermId = options[0]!.id
     return true
   }
+  if (change.field === 'destinationAddress') {
+    if (!inlandDeliveryServiceSelected.value || form.inlandDeliveryLocations.length !== 1) return false
+    const point = form.inlandDeliveryLocations[0]!
+    if (same(point.address, change.requested) && same(form.inlandDeliveryLocation.address, change.requested)) return true
+    if (checkOnly || !same(point.address, change.original)) return false
+    const next = { ...point, address: change.requested.trim(), latitude: null, longitude: null }
+    form.inlandDeliveryLocations = [next]
+    form.inlandDeliveryLocation = { address: next.address, latitude: null, longitude: null }
+    return true
+  }
+  if (['cargoLengthCm', 'cargoWidthCm', 'cargoHeightCm', 'volumeValue'].includes(change.field))
+    return applyOperationsConsolidatedMeasurement(change, checkOnly)
   if (change.field === 'cargoDescription') {
     if (same(form.cargoDescription, change.requested)) return true
     if (checkOnly || consolidatedCargoMode.value || !same(form.cargoDescription, change.original)) return false
@@ -5679,7 +5698,8 @@ async function applyOperationsCostDraft() {
   const reviewId = props.operationsReviewId
   operationsDraftApplying.value = true
   try {
-  operationsFieldPending.value = props.operationsFieldDraft.filter(change => !applyOperationsField(change)).map(change => change.field)
+  const fields = [...props.operationsFieldDraft].sort((a, b) => Number(a.field === 'volumeValue') - Number(b.field === 'volumeValue'))
+  operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
   let unresolved = props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
@@ -5729,6 +5749,10 @@ async function applyOperationsCostDraft() {
 watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
+  // Pricing cannot edit screens 1–4. An unrepresented difference must not
+  // disappear merely because the remaining cost lines happen to match.
+  if (props.operationsOtherChanges.length ||
+      props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) return false
   if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
       Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
@@ -6596,7 +6620,7 @@ async function saveRate() {
     return
   }
   if (!operationsKnownChangesMatch()) {
-    toastStore.warning('Cambios solicitados pendientes', 'El peso o los costos verificados no coinciden con la solicitud de Operations. Revise el borrador antes de guardar.')
+    toastStore.warning('Cambios solicitados pendientes', 'Hay datos o costos de Operations sin conciliar. Revise el comparativo; si faltan datos de las pantallas 1–4, solicite al operativo completar o actualizar la solicitud. No se guardó la QUO.')
     return
   }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
@@ -6609,6 +6633,10 @@ async function saveRate() {
     return
   }
   if (form.clientId && !direction.value) {
+    if (props.operationsReviewId) {
+      toastStore.warning('Ruta operativa incompleta', 'Operations debe verificar los países del cliente y de la ruta POL/POE/POD en el trámite y actualizar la misma solicitud. No se guardó la QUO.')
+      return
+    }
     if (props.rateRequestId) {
       step.value = 3
       toastStore.warning('País necesario para guardar',
