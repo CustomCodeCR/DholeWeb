@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.13",
-  "ecosystemVersion": "7.5.13",
-  "releaseId": "DH-20261215-OPERATIONS-DESTINATION-STAGE-HEADER-7513",
+  "version": "7.6.0",
+  "ecosystemVersion": "7.6.0",
+  "releaseId": "DH-20261215-OPERATIONS-QUO-SERVICE-PROPOSALS-760",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-OPERATIONS-DESTINATION-STAGE-HEADER-7513"
+  "businessReleaseId": "DH-20261215-OPERATIONS-QUO-SERVICE-PROPOSALS-760"
 }

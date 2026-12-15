@@ -1,3 +1,7 @@
+## [7.6.0] - 2026-12-15
+
+- Add catalog service proposals in Operations QUO and preselect them in the shared Pricing modification wizard. Preserve concurrent 7.5.13 destination-stage header improvements.
+
 ## [7.5.13] - 2026-12-15
 
 - PATCH: restore the Origin-style destination stage header immediately after the route, using authorized stage identity, team, start date and read-only/editable state. Preserve existing scope-specific actions and realtime refresh. Read-only preview does not create or activate stages. CI and authenticated staging acceptance pending.

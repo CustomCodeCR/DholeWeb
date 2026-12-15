@@ -233,7 +233,7 @@ export function buildVerifiedOperationsCostDraft(
 }
 
 export type OperationsFieldDraftChange = {
-  field: 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight'
+  field: 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | `service:${string}`
   original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }
 }
 export function buildOperationsFieldDraft(
@@ -246,6 +246,15 @@ export function buildOperationsFieldDraft(
   const originalSnapshot = record(JSON.parse(revisions.find(item => item.revisionNumber === revision)!.snapshotJson))
   const snapshotKeys: Record<string, string> = { pol:'PolId', poe:'PoeId', pod:'PodId', warehouseId:'WarehouseId', carrierReference:'CarrierId', agentReference:'AgentId' }
   return rows.flatMap(row => {
+    if (row.field.startsWith('service:')) {
+      const id = row.field.slice(8)
+      if (row.action !== 'Agregar' || !isUuid(id) || !row.requested.trim() ||
+          rows.filter(other => other.field.toLowerCase() === row.field.toLowerCase()).length !== 1 ||
+          !Array.isArray(originalSnapshot.Services)) return []
+      const existing = originalSnapshot.Services.map(record)
+      if (existing.some(item => !isUuid(text(item.ServiceId)) || text(item.ServiceId).toLowerCase() === id.toLowerCase())) return []
+      return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested }]
+    }
     if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []
     if (catalogFields.has(row.field)) {
       if (!row.catalogChange || text(originalSnapshot[snapshotKeys[row.field]!]).toLowerCase() !== row.catalogChange.originalId.toLowerCase()) return []

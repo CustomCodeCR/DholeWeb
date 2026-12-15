@@ -368,7 +368,7 @@ export interface OperationsOriginProgress {
 }
 export interface OperationsServiceReviewDashboard {
   services: Array<{
-    id: string; serviceCode: string; serviceName: string; source: 'QUOTED' | 'OPERATIONS_ADDED'
+    id: string; serviceCode: string; serviceName: string; source: 'QUOTED' | 'OPERATIONS_ADDED' | 'QUOTE_PROPOSAL'
     requiresPricingReview: boolean; reviewStatus: string; pricingServiceId?: string | null
   }>
   alerts: Array<{
@@ -635,6 +635,9 @@ export const operationsApi = {
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review`, 'POST', input),
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
+  proposeQuoteService: (id: string, input: { idempotencyKey: string; catalogServiceId: string; reason: string; expectedVersion: number }) =>
+    request<{ serviceId: string; version: number; duplicate: boolean }>(
+      `/api/operations/cases/${id}/services`, 'POST', { ...input, serviceCode: '', serviceName: '', quoteProposal: true }),
   addCaseService: (id: string, input: { idempotencyKey: string; serviceCode: string;
     serviceName: string; reason: string; catalogServiceId?: string; expectedVersion?: number }) =>
     request<{ serviceId: string; reviewId: string; alertId: string;
