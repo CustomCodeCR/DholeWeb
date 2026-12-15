@@ -1,3 +1,7 @@
+## [7.5.10] - 2026-12-15
+
+- Partial candidate: hydrate independently verified existing Operations cost changes and EXW/weight proposals without discarding them when additional charges require reconciliation. Preserve sales and quote revision safeguards. Full structured P1–4 and new charge handoff remains pending; do not merge this candidate independently.
+
 ## [7.5.9] - 2026-12-14
 
 - Open the existing Sales/Pricing quote wizard immediately for reserved linked Operations EXW modification requests. Expose Editar QUO above the shared summary. Recover canonical evidence in place without remounting the draft; retain lease, immutable evidence and server commercial revision validation before saving. Authenticated staging acceptance remains required.

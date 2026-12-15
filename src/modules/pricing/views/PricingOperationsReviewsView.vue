@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { PricingService } from '@/core/services/pricingService'
@@ -199,7 +199,7 @@ const recoveredEvidence = computed(() => recoverLegacyCostEvidence(legacyRows.va
 const comparisonChanges = computed(() => evidence.value.structured ? evidence.value.rows : recoveredEvidence.value.rows)
 const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
 const requestedCostRows = computed(() => comparisonChanges.value.filter(row => row.field.startsWith('cost:')))
-const operationsCostDraft = computed(() => buildOperationsCostDraft(requestedCostRows.value,
+const operationsCostDraft = computed(() => buildVerifiedOperationsCostDraft(requestedCostRows.value,
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId, currencyLabels.value))
 const operationsHasWeightChange = computed(() => comparisonChanges.value.some(row => row.field === 'weightValue'))
 const operationsWeightDraft = computed(() => evidence.value.structured ? buildOperationsWeightDraft(

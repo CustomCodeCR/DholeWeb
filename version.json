@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.9",
-  "ecosystemVersion": "7.5.9",
-  "releaseId": "DH-20261214-OPERATIONS-DIRECT-QUOTE-WIZARD-759",
+  "version": "7.5.10",
+  "ecosystemVersion": "7.5.10",
+  "releaseId": "DH-20261215-OPERATIONS-MIXED-HANDOFF-7510",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261214-OPERATIONS-DIRECT-QUOTE-WIZARD-759"
+  "businessReleaseId": "DH-20261215-OPERATIONS-MIXED-HANDOFF-7510"
 }

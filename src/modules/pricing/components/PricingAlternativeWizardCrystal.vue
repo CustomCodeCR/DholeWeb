@@ -5554,17 +5554,18 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
 }
 function applyOperationsCostDraft() {
   if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value) return
+  let unresolved = props.operationsOtherChanges.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
-    toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 2.')
-    return
+    toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
+    unresolved = true
   }
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft || !applyOperationsRequestedWeight(props.operationsWeightDraft))) {
     toastStore.warning('Peso pendiente de verificar', 'Indique los pesos individuales reales de la solicitud. No se distribuirá automáticamente un peso total entre varias unidades.')
-    return
+    unresolved = true
   }
   if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length) {
-    toastStore.warning('Costos pendientes de verificar', 'Revise los rubros solicitados que no tienen una referencia histórica verificable.')
-    return
+    toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
+    unresolved = true
   }
   const simpleBases = ['PerShipment', 'PerContainer', 'PerTruck', 'PerService', 'PerDocument']
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
@@ -5581,16 +5582,17 @@ function applyOperationsCostDraft() {
         !same(persisted.commercialQuantity ?? persisted.quantity, change.quantity) ||
         !same(persisted.commercialUnitCost ?? persisted.costAmount, persisted.costAmount) ||
         (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, change.requestedUnitCost))) {
-      toastStore.warning('Cambios pendientes de verificar', 'No se cargaron costos automáticamente. Revise los rubros y cantidades solicitados en la comparación.')
-      return
+      toastStore.warning('Cambios pendientes de verificar', 'Este rubro no se modificó automáticamente. Revise su identidad, cantidad y moneda en la comparación.')
+      unresolved = true
+      continue
     }
     matches.push({ line, requested: change.requestedUnitCost })
   }
-  // All rows verified before touching the draft. Preserve sale prices and IDs.
+  // Only independently verified rows are applied. Preserve sale prices and IDs.
   for (const match of matches) match.line.costAmount = match.requested
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
-  operationsDraftApplied.value = true
+  operationsDraftApplied.value = !unresolved
 }
 watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {

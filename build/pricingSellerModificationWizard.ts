@@ -505,8 +505,6 @@ onMounted(() => {
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value ||
-        (props.operationsHasWeightChange && !props.operationsWeightDraft) ||
-        props.operationsExpectedCostChanges !== props.operationsCostDraft.length ||
         (!props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft)) return
     const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft])
     if (signature === lastOperationsProposal) return
@@ -671,7 +669,7 @@ onMounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-sm font-black">Preparar la modificación solicitada</p>
-          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los cambios verificados se cargan en el borrador, incluidos Incoterm, recolección, peso y costos. Revise los campos pendientes y los rubros recalculados.</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los cambios verificables se cargan en el borrador. Los cargos nuevos y los datos sin verificar permanecen pendientes.</p>
         </div>
         <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft)" @click="applyOperationsCostDraft">
           {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
@@ -679,7 +677,7 @@ onMounted(() => {
       </div>
       <p v-if="!props.operationsEvidenceReady" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Puede editar la QUO ahora. El guardado de la revisión comercial queda pendiente de la comparación verificada.</p>
       <p class="text-xs text-[var(--dh-text-muted)]">
-        {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft ? 'La carga no guarda la QUO ni modifica automáticamente los precios de venta existentes.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
+        {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft ? 'La carga de datos verificados no guarda la QUO ni modifica los precios de venta existentes. Revise las diferencias pendientes antes de guardar.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
       </p>
       <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
         Campos adicionales que requieren revisión manual: {{ props.operationsOtherChanges.join(', ') }}

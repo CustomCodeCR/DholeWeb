@@ -204,6 +204,23 @@ export function buildOperationsCostDraft(
   } catch { return [] }
 }
 
+// Each existing line can be verified independently in a mixed request. Do not
+// discard a valid amendment just because a different line is a new charge.
+// Ambiguous duplicate IDs are never applied. Unresolved rows remain in the
+// original request and still require commercial reconciliation.
+export function buildVerifiedOperationsCostDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined, labels: Record<string, string>,
+): OperationsCostDraftChange[] {
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    const key = row.field.toLowerCase()
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return rows.flatMap(row => counts.get(row.field.toLowerCase()) === 1 && row.action === 'Modificar'
+    ? buildOperationsCostDraft([row], revisions, revision, rateId, labels) : [])
+}
+
 export type OperationsWeightDraftChange = { originalWeightKg: number; requestedWeightKg: number }
 export function buildOperationsWeightDraft(
   rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
