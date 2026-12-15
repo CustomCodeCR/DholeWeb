@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "3.43.1",
-  "ecosystemVersion": "3.43.1",
-  "releaseId": "DH-20261211-PRICING-AIR-STACKABILITY-3431",
+  "version": "7.7.5",
+  "ecosystemVersion": "7.7.5",
+  "releaseId": "DH-20261215-PRICING-SAVE-VERIFIED-CONTEXT-775",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261211-PRICING-AIR-STACKABILITY-3431"
+  "businessReleaseId": "DH-20261215-PRICING-SAVE-VERIFIED-CONTEXT-775"
 }
