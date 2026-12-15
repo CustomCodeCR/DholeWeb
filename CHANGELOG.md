@@ -1,3 +1,7 @@
+## [7.5.13] - 2026-12-15
+
+- PATCH: restore the Origin-style destination stage header immediately after the route, using authorized stage identity, team, start date and read-only/editable state. Preserve existing scope-specific actions and realtime refresh. Read-only preview does not create or activate stages. CI and authenticated staging acceptance pending.
+
 ## [7.5.12] - 2026-12-15
 
 - Reconcile Destination shared operational workspace onto the integrated quote handoff release 7.5.11. Preserve existing authorization and checklist guards, in-place protected document registration, and common stage editing and closure. Update the destination preview regression to assert the new shared structure without relaxing access checks. CI and authenticated visual acceptance pending.
