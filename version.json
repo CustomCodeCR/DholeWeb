@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.10",
-  "ecosystemVersion": "7.5.10",
-  "releaseId": "DH-20261215-OPERATIONS-ORIGIN-PARITY-7510",
+  "version": "7.5.11",
+  "ecosystemVersion": "7.5.11",
+  "releaseId": "DH-20261215-OPERATIONS-QUOTE-HANDOFF-7511",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-OPERATIONS-ORIGIN-PARITY-7510"
+  "businessReleaseId": "DH-20261215-OPERATIONS-QUOTE-HANDOFF-7511"
 }
