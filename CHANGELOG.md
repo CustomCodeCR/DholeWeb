@@ -1,6 +1,10 @@
-## [7.7.6] - 2026-12-15
+## [7.8.1] - 2026-12-15
 
-- Candidate: restrict the existing Operations and Sales Pricing completion wizard to screens 5–8, including the shared stepper and back navigation. Full common API, data capture and staging validation are still pending; do not integrate this partial change independently.
+- Candidate: apply the shared Pricing navigation guard to Operations commercial reviews; only screens 5–8 are visible. Rebased on the current 7.8.0 release. Common API, Operations data capture, CI and staging remain pending.
+
+## [7.8.0] - 2026-12-15
+
+- Own HBL draft preparation, save and version-checked original-layout Word/PDF downloads using DH components; official issuance remains disabled.
 
 ## [7.7.5] - 2026-12-15
 

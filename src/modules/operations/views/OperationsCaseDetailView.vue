@@ -53,6 +53,7 @@ import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vu
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
 import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
+import { formatHouseBillTotal, houseBillCanPreview, type HouseBillSnapshot, type HouseBillCargoLine, type HouseBillDocumentInputs } from '../utils/operationsHouseBillDraft'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
@@ -3363,6 +3364,163 @@ const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTy
 })))
 const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
   protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
+const ownHblVisible = computed(() => {
+  if (selectedTab.value !== 'DOCUMENTACION' || !record.value || !canUploadCaseDocuments.value || !['FCL','LCL'].includes(record.value.modalityCode)) return false
+  try {
+    const raw = JSON.parse(record.value.openingDataJson || '{}')
+    return typeof raw?.transportType === 'string' && ['MARITIME','SEA','OCEAN'].includes(raw.transportType.trim().toUpperCase())
+  } catch { return false }
+})
+const ownHbl = ref<HouseBillSnapshot | null>(null)
+const ownHblForm = ref<HouseBillDocumentInputs | null>(null)
+const ownHblBase = ref('')
+const ownHblLoading = ref(false)
+const ownHblSaving = ref(false)
+const ownHblPreviewBusy = ref<'docx' | 'pdf' | null>(null)
+const ownHblStale = ref(false)
+const ownHblError = ref('')
+const ownHblMessage = ref('')
+const ownHblDirty = computed(() => !!ownHblForm.value && JSON.stringify(ownHblForm.value) !== ownHblBase.value)
+const ownHblDisabled = computed(() => !ownHbl.value?.canEdit || ownHblLoading.value || ownHblSaving.value || !!ownHblPreviewBusy.value || ownHblStale.value)
+const ownHblInputFields = [
+  { key: 'forwardingAgent', label: 'Forwarding agent' },
+  { key: 'deliveryAgent', label: 'Delivery agent' },
+  { key: 'initialCarriage', label: 'Initial carriage' },
+  { key: 'freightPayableAt', label: 'Freight payable at' },
+  { key: 'movementType', label: 'Movement type' },
+] as const
+let ownHblSequence = 0
+function resetOwnHbl() {
+  ++ownHblSequence
+  ownHbl.value = null; ownHblForm.value = null; ownHblBase.value = ''
+  ownHblLoading.value = false; ownHblSaving.value = false; ownHblStale.value = false; ownHblPreviewBusy.value = null
+  ownHblError.value = ''; ownHblMessage.value = ''
+}
+async function loadOwnHbl(force = false) {
+  if (!ownHblVisible.value || !record.value || ownHblSaving.value || ownHblPreviewBusy.value) return
+  if (ownHblDirty.value && !force) {
+    if (ownHbl.value?.caseVersion !== record.value.version) ownHblStale.value = true
+    return
+  }
+  const seq = ++ownHblSequence
+  const id = caseId.value, actor = auth.userId, version = record.value.version
+  const current = () => ownHblSequence === seq && ownHblVisible.value && caseId.value === id && auth.userId === actor && record.value?.version === version
+  ownHblLoading.value = true; ownHblError.value = ''
+  try {
+    const next = await operationsApi.ownHblPreparation(id)
+    if (!current()) return
+    if (next.caseId !== id || next.caseVersion !== version || !next.draft || !next.totals || !next.inputs) throw new Error('La versión del expediente cambió o el servicio de borradores no está disponible.')
+    ownHbl.value = next
+    ownHblForm.value = { ...next.inputs }
+    ownHblBase.value = JSON.stringify(ownHblForm.value)
+    ownHblStale.value = false
+  } catch (cause) {
+    if (current()) {
+      ownHblStale.value = true
+      ownHblError.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los datos del BL.'
+    }
+  } finally { if (ownHblSequence === seq) ownHblLoading.value = false }
+}
+async function saveOwnHbl() {
+  const form = ownHblForm.value, snapshot = ownHbl.value
+  if (!form || !snapshot || ownHblDisabled.value || ownHblPreviewBusy.value || (!ownHblDirty.value && snapshot.draftVersion > 0)) return
+  const id = caseId.value, actor = auth.userId, seq = ++ownHblSequence
+  const current = () => seq === ownHblSequence && id === caseId.value && actor === auth.userId
+  const inputs = { ...form }
+  if (ownHblInputFields.some(({key}) => (inputs[key]?.length ?? 0) > 1000)) {
+    ownHblError.value = 'Los campos documentales admiten hasta 1000 caracteres.'
+    return
+  }
+  ownHblSaving.value = true; ownHblError.value = ''; ownHblMessage.value = ''
+  try {
+    const saved = await operationsApi.saveOwnHblDraft(id, {
+      expectedCaseVersion: snapshot.caseVersion, expectedDraftVersion: snapshot.draftVersion, inputs
+    })
+    if (!current()) return
+    if (saved.caseId !== id) throw new Error('Respuesta de otro expediente.')
+    ownHblBase.value = JSON.stringify(form)
+    ownHblStale.value = true
+    ownHblMessage.value = 'Borrador guardado.'
+    await load(true)
+  } catch (cause) {
+    if (current()) {
+      ownHblError.value = cause instanceof Error ? cause.message : 'No se pudo guardar el borrador.'
+      ownHblStale.value = true
+    }
+  } finally {
+    if (current()) {
+      ownHblSaving.value = false
+      if (!ownHblDirty.value) void loadOwnHbl()
+    }
+  }
+}
+watch([caseId, () => auth.userId], resetOwnHbl)
+watch([ownHblVisible, caseId, () => record.value?.version, () => auth.userId], () => { void loadOwnHbl() }, { immediate: true })
+onBeforeUnmount(resetOwnHbl)
+const ownHblCanDownload = computed(() => ownHblVisible.value && !ownHblLoading.value && !ownHblSaving.value &&
+  !ownHblPreviewBusy.value && ownHbl.value?.caseVersion === record.value?.version &&
+  houseBillCanPreview(ownHbl.value, ownHblDirty.value, ownHblStale.value))
+async function downloadOwnHbl(format: 'docx' | 'pdf') {
+  const snapshot = ownHbl.value
+  if (!snapshot || !ownHblCanDownload.value) return
+  const id = caseId.value, actor = auth.userId, seq = ownHblSequence
+  const idtra = record.value?.idtra || id
+  const current = () => seq === ownHblSequence && id === caseId.value && actor === auth.userId &&
+    ownHblVisible.value && ownHbl.value?.draftVersion === snapshot.draftVersion &&
+    record.value?.version === snapshot.caseVersion && !ownHblDirty.value
+  ownHblPreviewBusy.value = format; ownHblError.value = ''; ownHblMessage.value = ''
+  try {
+    const blob = await operationsApi.downloadOwnHblDraft(id, snapshot.caseVersion, snapshot.draftVersion, format)
+    if (!current()) return
+    if (!blob.size || !blob.type.startsWith(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      throw new Error('El servidor no devolvió un documento válido.')
+    const url = URL.createObjectURL(blob)
+    try {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'BORRADOR-HBL-' + idtra.replace(/[^a-zA-Z0-9_.-]/g, '_') + '-v' + snapshot.draftVersion + '.' + format
+      document.body.appendChild(link)
+      try { link.click() } finally { link.remove() }
+      ownHblMessage.value = 'Borrador generado. No es un BL emitido.'
+    } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
+  } catch (cause) {
+    if (current()) {
+      const code = cause instanceof ApiError ? cause.code : ''
+      ownHblError.value = code === 'OPERATIONS_HBL_PREVIEW_LAYOUT_OR_DATA' ? 'Revise los datos: uno o más campos no caben en la plantilla original.' :
+        code === 'OPERATIONS_HBL_DRAFT_VERSION_CONFLICT' ? 'El expediente cambió. Actualice el borrador.' :
+        code === 'OPERATIONS_HBL_PDF_UNAVAILABLE' ? 'El conversor PDF no está disponible. Puede descargar Word.' :
+        cause instanceof Error ? cause.message : 'No se pudo generar el borrador.'
+    }
+  } finally {
+    if (seq === ownHblSequence) {
+      ownHblPreviewBusy.value = null
+      if (record.value?.version !== snapshot.caseVersion) void loadOwnHbl()
+    }
+  }
+}
+const ownHblPartyRows = computed(() => {
+  const draft = ownHbl.value?.draft
+  return draft ? [
+    { label: 'Shipper / Exporter', party: draft.shipper },
+    { label: 'Consignee', party: draft.consignee },
+    { label: 'Notify Party', party: draft.notifyParty },
+  ] : []
+})
+const ownHblHeaderRows = computed(() => {
+  const d = ownHbl.value?.draft
+  return d ? [
+    { label: 'Booking', value: d.bookingNumber }, { label: 'Export references', value: d.exportReferences },
+    { label: 'País de origen', value: d.originCountry }, { label: 'Buque', value: d.vessel },
+    { label: 'Viaje', value: d.voyage }, { label: 'Port of loading', value: d.portOfLoading },
+    { label: 'Port of discharge', value: d.portOfDischarge }, { label: 'Place of delivery', value: d.placeOfDelivery },
+    { label: 'Flete internacional (venta autorizada)', value: d.internationalFreight === null ? null : formatHouseBillTotal(d.internationalFreight, d.currency || '') },
+  ] : []
+})
+const ownHblColumns: DhTableColumn<HouseBillCargoLine>[] = [
+  { key: 'containerNumber', label: 'Contenedor' }, { key: 'sealNumber', label: 'Marchamo' },
+  { key: 'packages', label: 'Bultos' }, { key: 'description', label: 'Descripción' },
+  { key: 'grossWeightKg', label: 'Peso bruto (kg)' }, { key: 'measurementCbm', label: 'Volumen (CBM)' },
+]
 const originDepartureDate = ref('')
 const originDepartureEventId = ref('')
 const originDepartureBusy = ref(false)
@@ -5704,6 +5862,61 @@ watch(() => route.query.commercialReview, value => {
               <DhButton v-if="entry.item.storageId" size="sm" variant="secondary" label="Descargar" @click="entry.source === 'Apertura' ? downloadDocument(entry.item) : downloadQuoteDocument(entry.item)" />
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
+          </DhCard>
+          <DhCard v-if="ownHblVisible" title="BL propio · preparación de datos" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Preparación y descarga de borradores con la plantilla marítima original. No constituye emisión oficial.">
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <DhButton :icon="RefreshCw" size="sm" variant="secondary" label="Actualizar datos" :loading="ownHblLoading" :disabled="ownHblLoading || ownHblSaving || ownHblDirty" @click="loadOwnHbl()" />
+                <DhButton v-if="ownHblDirty" size="sm" variant="secondary" label="Descartar cambios y actualizar" :disabled="ownHblLoading || ownHblSaving" @click="loadOwnHbl(true)" />
+                <DhButton :icon="Save" size="sm" label="Guardar borrador" :loading="ownHblSaving" :disabled="ownHblDisabled || !!ownHblPreviewBusy || (!ownHblDirty && !!ownHbl?.draftVersion)" @click="saveOwnHbl" />
+                <DhButton size="sm" variant="secondary" label="Descargar Word" :loading="ownHblPreviewBusy === 'docx'" :disabled="!ownHblCanDownload" @click="downloadOwnHbl('docx')" />
+                <DhButton size="sm" variant="secondary" label="Descargar PDF" :loading="ownHblPreviewBusy === 'pdf'" :disabled="!ownHblCanDownload" @click="downloadOwnHbl('pdf')" />
+                <DhBadge variant="neutral">Sin emisión</DhBadge>
+              </div>
+              <p v-if="ownHblError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ ownHblError }}</p>
+              <p v-if="ownHblMessage" role="status" class="text-sm">{{ ownHblMessage }}</p>
+              <p v-if="ownHblStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">Los datos cambiaron o no pudieron verificarse. Actualice el borrador antes de continuar.</p>
+              <template v-if="ownHbl">
+                <DhCard title="Participantes · CRM" padding="sm">
+                  <dl class="grid gap-3 sm:grid-cols-3">
+                    <div v-for="row in ownHblPartyRows" :key="row.label" class="min-w-0">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
+                      <dd class="break-words text-sm font-semibold">{{ row.party?.name || 'Pendiente' }}</dd>
+                      <dd class="break-words text-sm">{{ row.party?.taxId || 'Identificación pendiente' }}</dd>
+                      <dd class="break-words text-sm">{{ row.party?.address || 'Dirección pendiente' }}</dd>
+                    </div>
+                  </dl>
+                </DhCard>
+                <DhCard title="Transporte y referencias" padding="sm">
+                  <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div v-for="row in ownHblHeaderRows" :key="row.label" class="min-w-0">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
+                      <dd class="break-words text-sm font-semibold">{{ row.value || 'Pendiente' }}</dd>
+                    </div>
+                  </dl>
+                </DhCard>
+                <DhCard v-if="ownHblForm" title="Datos propios del BL" padding="sm">
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <DhInput v-for="field in ownHblInputFields" :key="field.key" :label="field.label" :model-value="ownHblForm[field.key] ?? ''" :disabled="ownHblDisabled" @update:model-value="value => { if (ownHblForm) ownHblForm[field.key] = String(value ?? '') || null }" />
+                    <DhSelect label="Freight payment" :model-value="ownHblForm.freightPayment ?? ''" :options="[{value:'Prepaid',label:'Prepaid'},{value:'Collect',label:'Collect'}]" :disabled="ownHblDisabled" @update:model-value="value => { if (ownHblForm) ownHblForm.freightPayment = value === 'Prepaid' || value === 'Collect' ? value : null }" />
+                  </div>
+                </DhCard>
+                <DhCard title="Mercancías y contenedores" padding="sm">
+                  <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
+                    <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}</template>
+                    <template #cell-grossWeightKg="{ row }">{{ formatHouseBillTotal(row.grossWeightKg) }}</template>
+                    <template #cell-measurementCbm="{ row }">{{ formatHouseBillTotal(row.measurementCbm) }}</template>
+                  </DhDataTable>
+                  <dl class="mt-3 grid gap-3 sm:grid-cols-3">
+                    <div v-for="row in [{label:'Total bultos', value:formatHouseBillTotal(ownHbl.totals.packages)},{label:'Peso bruto total',value:formatHouseBillTotal(ownHbl.totals.grossWeightKg,'kg')},{label:'Volumen total',value:formatHouseBillTotal(ownHbl.totals.measurementCbm,'CBM')}]" :key="row.label">
+                      <dt class="text-xs text-[var(--dh-text-muted)]">{{ row.label }}</dt>
+                      <dd class="font-semibold tabular-nums">{{ row.value }}</dd>
+                    </div>
+                  </dl>
+                  <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Los valores pendientes deben completarse en el módulo propietario. No se distribuyen totales entre contenedores.</p>
+                </DhCard>
+              </template>
+            </div>
           </DhCard>
           <DhCard v-if="roadDocumentVisible" title="Documentación terrestre" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Carta de Porte y manifiesto · preparación por carga">
             <div class="space-y-4">

@@ -53,7 +53,7 @@ watch([step, () => props.rateRequestId, () => props.modificationRequestId, () =>
     'forward navigation floor',
   )
 
-  // The shared stepper uses stable numeric IDs: never renumber screens 5–8.
+  // Preserve the shared stepper's original step IDs.
   code = code.replace(
     ':steps="pricingNavigationSteps"',
     ':steps="pricingNavigationSteps.filter(item => !pricingSellerScreensLocked || item.id >= 5).filter(item => !sellerRequestScreensLocked || item.id <= 4)"',
