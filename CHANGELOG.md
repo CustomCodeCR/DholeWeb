@@ -1,3 +1,7 @@
+## [7.7.5] - 2026-12-15
+
+- Preserve the verified edit context when optional historical recovery fails, without approving unverified changes. Regression covers Air Incoterm, service and pickup edits. Candidate pending CI and staging.
+
 ## [7.7.4] - 2026-12-15
 
 - Metadata-only alignment with DholeSystem for Pricing CI/CD isolation. No Web behavior or UI changes. CI and staging pending.
