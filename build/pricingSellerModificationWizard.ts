@@ -500,16 +500,21 @@ onMounted(() => {
   // Same hydration/draft readiness gate as the seller modification. Wait for
   // historical evidence and catalog verification before applying it once.
   let lastOperationsProposal = ''
-  watch(() => [props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
+  let initialOperationsCostStepSet = false
+  watch(() => [props.operationsReviewId, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
     props.operationsHasWeightChange, props.operationsExpectedCostChanges, props.operationsFieldDraft, props.operationsAdditionalCostDraft, editingRate.value?.id,
-    loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, () => {
+    loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, async () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value ||
-        (!props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)) return
-    const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft])
+        (!props.operationsCostOnly && !props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)) return
+    const signature = JSON.stringify([props.operationsReviewId, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft])
     if (signature === lastOperationsProposal) return
     lastOperationsProposal = signature
-    applyOperationsCostDraft()
+    await applyOperationsCostDraft()
+    if (props.operationsCostOnly && !initialOperationsCostStepSet) {
+      initialOperationsCostStepSet = true
+      step.value = 7
+    }
   }, { immediate: true, flush: 'post' })
 })
 `
@@ -590,7 +595,7 @@ onMounted(() => {
   } else if (props.operationsReviewId && editingRate.value) {
     updateReason.value = automaticModificationReason.value
     editReasonConfirmed.value = true
-    step.value = 5
+    step.value = props.operationsCostOnly ? 7 : 5
   }`,
     'start modification at pricing handoff')
 
