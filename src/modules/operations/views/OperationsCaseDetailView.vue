@@ -4110,7 +4110,7 @@ async function refreshCommercialReview() {
     const result = await operationsApi.requestQuoteReview(id, {
       reviewId: open.id, expectedVersion: latest.version, fingerprint,
       comment: reviewComment.value.trim(), costOnly: scoped,
-    })
+    }, record.value?.sourceQuoteOptionId ?? null)
     if (!active()) return
     if (result.reviewId !== open.id) throw new Error('Unexpected review identity')
     reviewComment.value = ''
@@ -4150,7 +4150,7 @@ async function requestCommercialReview(costOnly = false) {
       read: () => operationsApi.caseQuoteComparison(id, costOnly),
       send: selected => operationsApi.requestQuoteReview(id, {
         expectedVersion: selected.version, fingerprint: selected.fingerprint, comment, costOnly,
-      }),
+      }, record.value?.sourceQuoteOptionId ?? null),
       isAlreadyOpen: cause => cause instanceof ApiError && cause.code === 'OPERATIONS_PRICING_REVIEW_ALREADY_OPEN',
       isConflict: cause => cause instanceof ApiError &&
         ['OPERATIONS_CASE_VERSION_CONFLICT', 'OPERATIONS_DISCREPANCY_CHANGED'].includes(cause.code ?? ''),

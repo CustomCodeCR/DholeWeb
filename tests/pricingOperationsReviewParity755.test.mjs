@@ -108,3 +108,14 @@ test('Operations uses the same completion route, exact accepted revision and a s
   assert.match(detail, /@click="requestCommercialReview\(true\)"/)
   assert.match(detail, /costReviewRows/)
 })
+
+test('Operations full and cost-only review use the existing seller modification API and exact accepted option', () => {
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  assert.ok(api.includes("'/api/pricing/seller-rates/' + encodeURIComponent(rateId) + '/modification-requests'"))
+  assert.ok(api.includes('operations: { caseId: id, ...input }'))
+  assert.ok(api.includes('OPERATIONS_REVIEW_QUOTE_MISMATCH'))
+  assert.ok(detail.includes('}, record.value?.sourceQuoteOptionId ?? null)'))
+  assert.ok(wizard.includes('props.operationsOtherChanges.length ||'))
+  assert.ok(wizard.includes('props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length'))
+  assert.ok(wizard.includes('Ruta operativa incompleta'))
+})

@@ -5729,6 +5729,10 @@ async function applyOperationsCostDraft() {
 watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
+  // Pricing cannot edit screens 1–4. An unrepresented difference must not
+  // disappear merely because the remaining cost lines happen to match.
+  if (props.operationsOtherChanges.length ||
+      props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) return false
   if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
       Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
@@ -6596,7 +6600,7 @@ async function saveRate() {
     return
   }
   if (!operationsKnownChangesMatch()) {
-    toastStore.warning('Cambios solicitados pendientes', 'El peso o los costos verificados no coinciden con la solicitud de Operations. Revise el borrador antes de guardar.')
+    toastStore.warning('Cambios solicitados pendientes', 'Hay datos o costos de Operations sin conciliar. Revise el comparativo; si faltan datos de las pantallas 1–4, solicite al operativo completar o actualizar la solicitud. No se guardó la QUO.')
     return
   }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
@@ -6609,6 +6613,10 @@ async function saveRate() {
     return
   }
   if (form.clientId && !direction.value) {
+    if (props.operationsReviewId) {
+      toastStore.warning('Ruta operativa incompleta', 'Operations debe verificar los países del cliente y de la ruta POL/POE/POD en el trámite y actualizar la misma solicitud. No se guardó la QUO.')
+      return
+    }
     if (props.rateRequestId) {
       step.value = 3
       toastStore.warning('País necesario para guardar',
