@@ -855,3 +855,32 @@ test('air stackability plus cargo corrections preserve reviewed amounts and reac
     assert.equal(queries, 2)
   }
 })
+
+test('P8 preserves verified Incoterm/service/pickup edit after a failed P7 historical recovery', async () => {
+  const q = fixture()
+  q.root.form.modality = 'Air'
+  q.root.shipmentModeForApi.value = 'Air'
+  q.root.pickupLocations = { value: [{ cargoCondition: 'Loose' }] }
+  q.original.value = q.snapshot()
+  q.root.form.incotermId = 'EXW'
+  q.root.form.serviceIds.push('ADUANAS')
+  q.root.pickupLocations.value[0].cargoCondition = 'Palletized'
+  assert.equal(await q.apply(), true)
+  q.root.rateLines.value[0].saleAmount = 6123
+  const reviewed = JSON.stringify(q.root.rateLines.value)
+  let complete!: (result: boolean) => void
+  let calls = 0
+  q.root.loadApplicableCosts = () => ++calls === 1
+    ? new Promise<boolean>(resolve => { complete = resolve })
+    : Promise.resolve(false)
+  const recovery = q.recover()
+  const saving = q.verify()
+  complete(false)
+  assert.equal(await recovery, false)
+  assert.equal(await saving, true)
+  assert.equal(await q.verify(), true)
+  assert.equal(calls, 2)
+  assert.equal(JSON.stringify(q.root.rateLines.value), reviewed)
+  q.root.form.serviceIds.push('SEGURO')
+  assert.equal(await q.verify(), false, 'an unverified new context must still be rejected')
+})
