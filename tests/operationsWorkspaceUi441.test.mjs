@@ -75,7 +75,7 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /2xl:grid-cols-\[minmax\(0,2fr\)_minmax\(320px,1fr\)\]/)
   assert.match(detail, /title: 'Información real de mercancía', padding: 'sm'/)
   assert.match(detail, /originInlineWeight && originCargoGroup\(group.title\)/)
-  assert.match(detail, /order-\[70\] 2xl:col-span-2/)
+  assert.match(detail, /title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-\[15\] 2xl:col-span-2/)
   assert.match(detail, /amountLabel\(confirmedWeightKg\)/)
   assert.match(detail, /amountLabel\(estimatedWeightKg\)/)
   assert.doesNotMatch(detail, /title="Perfil operativo y tránsito estimado"/)

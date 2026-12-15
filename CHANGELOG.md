@@ -1,3 +1,7 @@
+## [7.5.10] - 2026-12-15
+
+- Reconcile the Operations checklist-order candidate with the integrated 7.5.9 direct quote wizard. Reuse route and equipment displays, show read-only planned activities, and align destination and Origin ordering. Update the stale cargo-card order regression without removing assertions. Full cross-stage field/action parity and authenticated staging acceptance remain pending.
+
 ## [7.5.9] - 2026-12-14
 
 - Open the existing Sales/Pricing quote wizard immediately for reserved linked Operations EXW modification requests. Expose Editar QUO above the shared summary. Recover canonical evidence in place without remounting the draft; retain lease, immutable evidence and server commercial revision validation before saving. Authenticated staging acceptance remains required.
