@@ -43,6 +43,7 @@ interface PricingOperationsReview {
   rateStatus?: string | null
   version: number
   workVersion?: number
+  preferredPricingStep?: 5 | 7 | null
 }
 interface PagedReview { items: PricingOperationsReview[]; total: number; page: number; pageSize: number }
 
@@ -229,6 +230,10 @@ watch(() => selected.value?.id, async () => {
 const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
 const originalReference = computed(() => operationsHandoffReference(
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId))
+// Only structured, revision-bound cost differences qualify for the direct P7 handoff.
+const operationsCostOnly = computed(() => Boolean(evidence.value.structured && originalReference.value &&
+  comparisonChanges.value.length > 0 && comparisonChanges.value.every(row => row.field.startsWith('cost:')) &&
+  (selected.value?.preferredPricingStep == null || selected.value.preferredPricingStep === 7)))
 const resolveWarehouse = usePricingWarehouseLabels(computed(() => comparisonChanges.value
   .filter(row => isWarehouseField(row.field) || isWarehouseField(row.label))
   .flatMap(row => [row.original, row.requested])
@@ -683,7 +688,7 @@ watch(selected, (current, previous) => {
       </section>
       <div v-if="showWizard && selected.acceptedOptionId" ref="wizardAnchor" class="scroll-mt-4">
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
