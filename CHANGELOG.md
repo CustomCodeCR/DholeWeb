@@ -1,3 +1,7 @@
+## [7.7.1] - 2026-12-15
+
+- Open cost-only Operations requests on Pricing Screen 7 using verified immutable evidence; preserve accepted quote lines and sale amounts. Coordinated candidate; CI and authenticated staging pending.
+
 ## [7.7.0] - 2026-12-15
 
 - Reuse DhMultiSelect to register multiple QUO service proposals in one atomic request. Keep stable retry keys, show selected count and preserve consolidated Pricing workflow.
