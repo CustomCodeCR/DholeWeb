@@ -1,3 +1,7 @@
+# 7.8.4 — 2026-12-15
+
+- Own HBL: read-only operational IDTRA/GCF, route, Incoterm terms, agents and equipment; existing DH components and audited draft flow preserved.
+
 ## [7.8.3] - 2026-12-15
 
 - PATCH: allow existing air quote with unchanged route/services and reviewed priced freight/pickup to save when the contextual cost lookup fails after an Incoterm/physical cargo correction. Retain required pickup/insurance, new-context and backend validations. CI and staging pending.
