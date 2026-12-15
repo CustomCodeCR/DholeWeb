@@ -1,3 +1,7 @@
+## [7.7.5] - 2026-12-15
+
+- Backport the isolated Pricing save fix from develop 7.7.5: keep successful exact-context verification during failed optional recovery. Preserve new-context validation. Candidate pending staging and production CI.
+
 ## [3.43.1] - 2026-12-11 (candidate)
 
 - PATCH: preserve negotiated air quotation lines when correcting stackability, weight, packages or pallets; cancel stale catalog reconciliation and retain validation for new services or transport changes. Regression coverage for both stackability directions. CI and authenticated staging pending.
