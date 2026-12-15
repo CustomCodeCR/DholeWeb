@@ -18,6 +18,7 @@ export type HouseBillCargoLine = {
   grossWeightKg: number | null
   measurementCbm: number | null
 }
+export type HouseBillChargeAmount = { currency: string; amount: number }
 export type HouseBillDraft = {
   bookingNumber: string | null
   billNumber: string | null
@@ -42,13 +43,24 @@ export type HouseBillDraft = {
   internationalFreight: number | null
   issueDate: string | null
   lines: HouseBillCargoLine[]
+  originCharges?: HouseBillChargeAmount | null
+  thcCharges?: HouseBillChargeAmount | null
+  landFreight?: HouseBillChargeAmount | null
+  includeExw?: boolean
+  includeThc?: boolean
+  panamaCostaRica?: boolean
 }
 export type HouseBillTotals = {
   packages: number | null
   grossWeightKg: number | null
   measurementCbm: number | null
 }
-export type HouseBillDocumentInputs = Pick<HouseBillDraft, 'forwardingAgent' | 'deliveryAgent' | 'initialCarriage' | 'freightPayableAt' | 'movementType' | 'freightPayment'>
+export type HouseBillDocumentInputs = Pick<HouseBillDraft, 'forwardingAgent' | 'deliveryAgent' | 'initialCarriage' | 'freightPayableAt' | 'movementType' | 'freightPayment'> & {
+  includeExw?: boolean
+  includeThc?: boolean
+  thcAmount?: number | null
+  thcCurrency?: string | null
+}
 export type HouseBillSnapshot = {
   caseId: string
   caseVersion: number
@@ -76,4 +88,18 @@ export function formatHouseBillTotal(value: number | null, unit = '', kind: 'pac
 }
 export function houseBillCanPreview(snapshot: HouseBillSnapshot | null, dirty: boolean, stale: boolean): boolean {
   return snapshot !== null && snapshot.draftVersion > 0 && !dirty && !stale
+}
+
+export function houseBillSupportsPreparation(modality: string, openingJson: string | null | undefined, destinationCountryCode?: string | null): boolean {
+  if (!['FCL','LCL'].includes(modality)) return false
+  try {
+    const raw = JSON.parse(openingJson || '{}')
+    const mode = typeof raw?.transportType === 'string' ? raw.transportType.trim().toUpperCase() : ''
+    return ['MARITIME','SEA','OCEAN'].includes(mode) ||
+      (mode === 'MULTIMODAL' && destinationCountryCode?.trim().toUpperCase() === 'CR')
+  } catch { return false }
+}
+
+export function houseBillChargeText(charge?: HouseBillChargeAmount | null): string {
+  return charge ? formatHouseBillTotal(charge.amount, charge.currency, 'money') : 'Pendiente'
 }

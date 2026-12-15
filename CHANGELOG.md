@@ -1,3 +1,7 @@
+## [7.9.0] - 2026-12-15
+
+- Add optional EXW and manual THC/D controls using shared DH components in Documentation, and show verified Panama–Costa Rica land freight separately from maritime freight.
+
 ## [7.8.13] - 2026-12-15
 
 - Show the actual authorized Operations comparison while historical evidence is pending; recover the same request through the shared modification API with the active Pricing lease or open the existing canonical review. Keep unverified data separate from commercial save.
