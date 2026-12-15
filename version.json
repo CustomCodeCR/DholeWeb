@@ -4,7 +4,7 @@
   "component": "DholeWeb",
   "version": "7.8.4",
   "ecosystemVersion": "7.8.4",
-  "releaseId": "DH-20261215-PRICING-AIR-REVIEWED-SAVE-783",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-PRICING-AIR-REVIEWED-SAVE-783"
+  "releaseId": "DH-20261215-COMMERCIAL-REVIEW-HISTORY-784",
+  "releaseStatus": "partial-candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261215-COMMERCIAL-REVIEW-HISTORY-784"
 }
