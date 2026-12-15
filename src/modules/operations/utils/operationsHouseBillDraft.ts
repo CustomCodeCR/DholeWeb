@@ -48,6 +48,7 @@ export type HouseBillTotals = {
   grossWeightKg: number | null
   measurementCbm: number | null
 }
+export type HouseBillDocumentInputs = Pick<HouseBillDraft, 'forwardingAgent' | 'deliveryAgent' | 'initialCarriage' | 'freightPayableAt' | 'movementType' | 'freightPayment'>
 export type HouseBillSnapshot = {
   caseId: string
   caseVersion: number
@@ -55,13 +56,14 @@ export type HouseBillSnapshot = {
   canEdit: boolean
   issuanceEnabled: boolean
   draft: HouseBillDraft
+  inputs?: HouseBillDocumentInputs
   totals: HouseBillTotals
   blockers: string[]
 }
 export type SaveHouseBillDraft = {
   expectedCaseVersion: number
   expectedDraftVersion: number
-  draft: HouseBillDraft
+  inputs: HouseBillDocumentInputs
 }
 
 // No client arithmetic or substitution of a missing value with zero.
