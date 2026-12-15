@@ -53,7 +53,7 @@ import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vu
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
 import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
-import { formatHouseBillTotal, type HouseBillSnapshot, type HouseBillCargoLine, type HouseBillDocumentInputs } from '../utils/operationsHouseBillDraft'
+import { formatHouseBillTotal, houseBillCanPreview, type HouseBillSnapshot, type HouseBillCargoLine, type HouseBillDocumentInputs } from '../utils/operationsHouseBillDraft'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
@@ -3375,11 +3375,12 @@ const ownHblForm = ref<HouseBillDocumentInputs | null>(null)
 const ownHblBase = ref('')
 const ownHblLoading = ref(false)
 const ownHblSaving = ref(false)
+const ownHblPreviewBusy = ref<'docx' | 'pdf' | null>(null)
 const ownHblStale = ref(false)
 const ownHblError = ref('')
 const ownHblMessage = ref('')
 const ownHblDirty = computed(() => !!ownHblForm.value && JSON.stringify(ownHblForm.value) !== ownHblBase.value)
-const ownHblDisabled = computed(() => !ownHbl.value?.canEdit || ownHblLoading.value || ownHblSaving.value || ownHblStale.value)
+const ownHblDisabled = computed(() => !ownHbl.value?.canEdit || ownHblLoading.value || ownHblSaving.value || !!ownHblPreviewBusy.value || ownHblStale.value)
 const ownHblInputFields = [
   { key: 'forwardingAgent', label: 'Forwarding agent' },
   { key: 'deliveryAgent', label: 'Delivery agent' },
@@ -3391,11 +3392,11 @@ let ownHblSequence = 0
 function resetOwnHbl() {
   ++ownHblSequence
   ownHbl.value = null; ownHblForm.value = null; ownHblBase.value = ''
-  ownHblLoading.value = false; ownHblSaving.value = false; ownHblStale.value = false
+  ownHblLoading.value = false; ownHblSaving.value = false; ownHblStale.value = false; ownHblPreviewBusy.value = null
   ownHblError.value = ''; ownHblMessage.value = ''
 }
 async function loadOwnHbl(force = false) {
-  if (!ownHblVisible.value || !record.value || ownHblSaving.value) return
+  if (!ownHblVisible.value || !record.value || ownHblSaving.value || ownHblPreviewBusy.value) return
   if (ownHblDirty.value && !force) {
     if (ownHbl.value?.caseVersion !== record.value.version) ownHblStale.value = true
     return
@@ -3421,7 +3422,7 @@ async function loadOwnHbl(force = false) {
 }
 async function saveOwnHbl() {
   const form = ownHblForm.value, snapshot = ownHbl.value
-  if (!form || !snapshot || ownHblDisabled.value || !ownHblDirty.value) return
+  if (!form || !snapshot || ownHblDisabled.value || ownHblPreviewBusy.value || (!ownHblDirty.value && snapshot.draftVersion > 0)) return
   const id = caseId.value, actor = auth.userId, seq = ++ownHblSequence
   const current = () => seq === ownHblSequence && id === caseId.value && actor === auth.userId
   const inputs = { ...form }
@@ -3455,6 +3456,47 @@ async function saveOwnHbl() {
 watch([caseId, () => auth.userId], resetOwnHbl)
 watch([ownHblVisible, caseId, () => record.value?.version, () => auth.userId], () => { void loadOwnHbl() }, { immediate: true })
 onBeforeUnmount(resetOwnHbl)
+const ownHblCanDownload = computed(() => ownHblVisible.value && !ownHblLoading.value && !ownHblSaving.value &&
+  !ownHblPreviewBusy.value && ownHbl.value?.caseVersion === record.value?.version &&
+  houseBillCanPreview(ownHbl.value, ownHblDirty.value, ownHblStale.value))
+async function downloadOwnHbl(format: 'docx' | 'pdf') {
+  const snapshot = ownHbl.value
+  if (!snapshot || !ownHblCanDownload.value) return
+  const id = caseId.value, actor = auth.userId, seq = ownHblSequence
+  const idtra = record.value?.idtra || id
+  const current = () => seq === ownHblSequence && id === caseId.value && actor === auth.userId &&
+    ownHblVisible.value && ownHbl.value?.draftVersion === snapshot.draftVersion &&
+    record.value?.version === snapshot.caseVersion && !ownHblDirty.value
+  ownHblPreviewBusy.value = format; ownHblError.value = ''; ownHblMessage.value = ''
+  try {
+    const blob = await operationsApi.downloadOwnHblDraft(id, snapshot.caseVersion, snapshot.draftVersion, format)
+    if (!current()) return
+    if (!blob.size || !blob.type.startsWith(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      throw new Error('El servidor no devolvió un documento válido.')
+    const url = URL.createObjectURL(blob)
+    try {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'BORRADOR-HBL-' + idtra.replace(/[^a-zA-Z0-9_.-]/g, '_') + '-v' + snapshot.draftVersion + '.' + format
+      document.body.appendChild(link)
+      try { link.click() } finally { link.remove() }
+      ownHblMessage.value = 'Borrador generado. No es un BL emitido.'
+    } finally { window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
+  } catch (cause) {
+    if (current()) {
+      const code = cause instanceof ApiError ? cause.code : ''
+      ownHblError.value = code === 'OPERATIONS_HBL_PREVIEW_LAYOUT_OR_DATA' ? 'Revise los datos: uno o más campos no caben en la plantilla original.' :
+        code === 'OPERATIONS_HBL_DRAFT_VERSION_CONFLICT' ? 'El expediente cambió. Actualice el borrador.' :
+        code === 'OPERATIONS_HBL_PDF_UNAVAILABLE' ? 'El conversor PDF no está disponible. Puede descargar Word.' :
+        cause instanceof Error ? cause.message : 'No se pudo generar el borrador.'
+    }
+  } finally {
+    if (seq === ownHblSequence) {
+      ownHblPreviewBusy.value = null
+      if (record.value?.version !== snapshot.caseVersion) void loadOwnHbl()
+    }
+  }
+}
 const ownHblPartyRows = computed(() => {
   const draft = ownHbl.value?.draft
   return draft ? [
@@ -5796,12 +5838,14 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
           </DhCard>
-          <DhCard v-if="ownHblVisible" title="BL propio · preparación de datos" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Datos vigentes del expediente marítimo. Consulta de preparación, no emisión de un original.">
+          <DhCard v-if="ownHblVisible" title="BL propio · preparación de datos" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Preparación y descarga de borradores con la plantilla marítima original. No constituye emisión oficial.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center gap-2">
                 <DhButton :icon="RefreshCw" size="sm" variant="secondary" label="Actualizar datos" :loading="ownHblLoading" :disabled="ownHblLoading || ownHblSaving || ownHblDirty" @click="loadOwnHbl()" />
                 <DhButton v-if="ownHblDirty" size="sm" variant="secondary" label="Descartar cambios y actualizar" :disabled="ownHblLoading || ownHblSaving" @click="loadOwnHbl(true)" />
-                <DhButton :icon="Save" size="sm" label="Guardar borrador" :loading="ownHblSaving" :disabled="ownHblDisabled || !ownHblDirty" @click="saveOwnHbl" />
+                <DhButton :icon="Save" size="sm" label="Guardar borrador" :loading="ownHblSaving" :disabled="ownHblDisabled || !!ownHblPreviewBusy || (!ownHblDirty && !!ownHbl?.draftVersion)" @click="saveOwnHbl" />
+                <DhButton size="sm" variant="secondary" label="Descargar Word" :loading="ownHblPreviewBusy === 'docx'" :disabled="!ownHblCanDownload" @click="downloadOwnHbl('docx')" />
+                <DhButton size="sm" variant="secondary" label="Descargar PDF" :loading="ownHblPreviewBusy === 'pdf'" :disabled="!ownHblCanDownload" @click="downloadOwnHbl('pdf')" />
                 <DhBadge variant="neutral">Sin emisión</DhBadge>
               </div>
               <p v-if="ownHblError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ ownHblError }}</p>
