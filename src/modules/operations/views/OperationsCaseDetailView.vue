@@ -1266,7 +1266,7 @@ const originGcfOptions = [{ value: 'AUTO', label: 'Generar automáticamente' }, 
 const originContainerPage = ref(1)
 const originContainerPageSize = ref(10)
 const originContainerRows = computed(() => originDetailsDraft.value.equipment.map((equipment,index) => ({ id: String(index), index, type: originEquipmentTypes.value?.[index] || 'Por conciliar', container: equipment.containerNumber || 'Pendiente', seal: equipment.sealNumber || 'Pendiente', loaded: equipment.equipmentLoadedDate || 'Pendiente', weight: equipment.weightValue ? equipment.weightValue + ' ' + (equipment.weightUnit || '') : 'Pendiente', volume: equipment.volumeValue ? equipment.volumeValue + ' ' + (equipment.volumeUnit || '') : 'Pendiente' })))
-const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...((record.value?.modalityCode === 'FCL' || (!originBento.value && originFtlProfile.value)) ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : [])])
+const originContainerColumns = computed<DhTableColumn<(typeof originContainerRows.value)[number]>[]>(() => [{key:'type',label:'Unidad / tipo',width:'18%'},{key:'container',label:originFtlProfile.value ? 'Furgón' : 'Contenedor',width:'29%'},{key:'seal',label:'Marchamo',width:'25%'},{key:'loaded',label:'Fecha de cargue',width:'28%'}, ...((originFclBento.value || !originBento.value) ? [{key:'weight',label:'Peso real'},{key:'volume',label:'Volumen real'}] : [])])
 const originContainerCurrentPage = computed(() => Math.min(originContainerPage.value, Math.max(1, Math.ceil(originContainerRows.value.length / originContainerPageSize.value))))
 const originContainerPageRows = computed(() => originContainerRows.value.slice((originContainerCurrentPage.value-1)*originContainerPageSize.value, originContainerCurrentPage.value*originContainerPageSize.value))
 const originContainersComplete = computed(() => originDetailsDraft.value.equipment.filter(e=>e.containerNumber.trim() && e.sealNumber.trim() && e.equipmentLoadedDate).length)
@@ -4870,7 +4870,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
         </DhCard>
-        <DhCard v-if="originContainerRows.length" :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
+        <DhCard v-if="originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
           <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
           </DhDataTable>
