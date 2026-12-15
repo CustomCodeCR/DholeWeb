@@ -1,3 +1,7 @@
+## [7.8.10] - 2026-12-15
+
+- Synchronize version metadata with coordinated HBL freight recovery; no frontend or template changes.
+
 ## [7.8.9] - 2026-12-15
 
 - Render requested Operations fields using the existing Sales handoff and exact original quote revision, including equipment, shipment, cargo and addresses. Remove divergent EXW header for commercial modifications. Preserve immutable evidence and existing save guards. Full sender and API parity still pending.
