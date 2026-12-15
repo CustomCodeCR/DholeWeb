@@ -1,3 +1,7 @@
+## [7.6.1] - 2026-12-15
+
+- Coordinate the Operations PostgreSQL service proposal schema hotfix. Web version synchronization only; preserve the QUO services interface.
+
 ## [7.6.0] - 2026-12-15
 
 - Add catalog service proposals in Operations QUO and preselect them in the shared Pricing modification wizard. Preserve concurrent 7.5.13 destination-stage header improvements.
