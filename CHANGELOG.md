@@ -1,6 +1,6 @@
 ## [7.5.10] - 2026-12-15
 
-- Partial candidate: hydrate independently verified existing Operations cost changes and EXW/weight proposals without discarding them when additional charges require reconciliation. Preserve sales and quote revision safeguards. Full structured P1–4 and new charge handoff remains pending; do not merge this candidate independently.
+- Hydrate verified existing costs, EXW, changed catalog references and supported cargo fields; load exact source-catalog additional charges with operational unit costs and preserve sales. Display cost confirmation evidence in existing lines. Coordinated Operations 1.7.8; equipment/transport changes and legacy missing evidence still require verification; CI and staging pending.
 
 ## [7.5.9] - 2026-12-14
 

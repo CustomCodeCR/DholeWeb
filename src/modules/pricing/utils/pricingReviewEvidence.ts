@@ -12,6 +12,9 @@ export type ReviewChange = {
   unit: string
   quantity: number | null
   supplier: string
+  catalogChange?: { originalId: string; requestedId: string }
+  additionalCost?: { sourceCostId: string; description: string; unitCost: number; area: string }
+  confirmedCostIds?: string[]
 }
 export interface ReviewEvidence { revision: number | null; rows: ReviewChange[]; structured: boolean }
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -28,7 +31,15 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const field = text(raw.Field), label = text(raw.Label)
   const original = text(raw.Quoted), current = text(raw.Current)
   const detail = field.startsWith('cost:') ? /^(.*) \(diferencia ([+-]?[\d.]+); motivo: ([\s\S]*)\)$/.exec(current) : null
-  return { field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
+  const catalog = record(raw.CatalogChange)
+  const originalId = text(catalog.OriginalId), requestedId = text(catalog.RequestedId)
+  const sourceCostId = text(raw.SourceCostId), description = text(cost.Description)
+  const confirmedCostIds = Array.isArray(raw.ConfirmedCostIds) ? raw.ConfirmedCostIds.map(text).filter(isUuid) : []
+  return { ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
+    ...(raw.AdditionalCost && isUuid(sourceCostId) && description && typeof cost.UnitCost === 'number'
+      ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
+    ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
+    field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
     original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
     unit: text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }
@@ -219,6 +230,51 @@ export function buildVerifiedOperationsCostDraft(
   }
   return rows.flatMap(row => counts.get(row.field.toLowerCase()) === 1 && row.action === 'Modificar'
     ? buildOperationsCostDraft([row], revisions, revision, rateId, labels) : [])
+}
+
+export type OperationsFieldDraftChange = {
+  field: 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight'
+  original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }
+}
+export function buildOperationsFieldDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined,
+): OperationsFieldDraftChange[] {
+  if (!operationsHandoffReference(revisions, revision, rateId)) return []
+  const catalogFields = new Set(['pol','poe','pod','warehouseId','carrierReference','agentReference'])
+  const simpleFields = new Set(['incoterm','cargoDescription','packageCount','overweight'])
+  const originalSnapshot = record(JSON.parse(revisions.find(item => item.revisionNumber === revision)!.snapshotJson))
+  const snapshotKeys: Record<string, string> = { pol:'PolId', poe:'PoeId', pod:'PodId', warehouseId:'WarehouseId', carrierReference:'CarrierId', agentReference:'AgentId' }
+  return rows.flatMap(row => {
+    if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []
+    if (catalogFields.has(row.field)) {
+      if (!row.catalogChange || text(originalSnapshot[snapshotKeys[row.field]!]).toLowerCase() !== row.catalogChange.originalId.toLowerCase()) return []
+    } else if (!simpleFields.has(row.field) || (row.field === 'incoterm' && row.requested === 'EXW')) return []
+    return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested,
+      ...(row.catalogChange ? { catalogChange: row.catalogChange } : {}) }]
+  })
+}
+export type OperationsAdditionalCostDraft = {
+  lineId: string; sourceCostId: string; name: string; supplier: string; category: string; basis: string;
+  currencyCode: string; quantity: number; unitCost: number; area: string; reason: string
+}
+export function buildOperationsAdditionalCostDraft(
+  rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number | null, rateId: string | null | undefined,
+): OperationsAdditionalCostDraft[] {
+  if (!operationsHandoffReference(revisions, revision, rateId)) return []
+  return rows.flatMap(row => {
+    const extra = row.additionalCost, lineId = row.field.slice(5)
+    const total = /(?:^|\s)(\d+(?:\.\d+)?)$/.exec(row.requested)?.[1]
+    if (!row.field.startsWith('cost:') || row.action !== 'Agregar' || !isUuid(lineId) || !extra ||
+        rows.filter(other => other.field === row.field || other.additionalCost?.sourceCostId === extra.sourceCostId).length !== 1 ||
+        !row.quantity || !Number.isFinite(row.quantity) || row.quantity <= 0 || !Number.isFinite(extra.unitCost) || extra.unitCost <= 0 ||
+        !/^[A-Z]{3}$/.test(row.currencyCode) || !row.supplier || !row.category || !row.unit || !row.reason ||
+        !['ORIGIN','TRANSIT','DESTINATION'].includes(extra.area) || !total ||
+        Math.abs(Number(total) - row.quantity * extra.unitCost) > 0.0001 || Math.abs(Number(row.difference) - Number(total)) > 0.0001) return []
+    return [{ lineId, sourceCostId: extra.sourceCostId, name: extra.description, supplier: row.supplier, category: row.category,
+      basis: row.unit, currencyCode: row.currencyCode, quantity: row.quantity, unitCost: extra.unitCost, area: extra.area, reason: row.reason }]
+  })
 }
 
 export type OperationsWeightDraftChange = { originalWeightKg: number; requestedWeightKg: number }

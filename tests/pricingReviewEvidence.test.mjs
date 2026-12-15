@@ -168,3 +168,26 @@ test('mixed proposal hydration does not suppress independent verified fields', (
   const watch = transform.slice(transform.indexOf('let lastOperationsProposal'), transform.indexOf('applyOperationsCostDraft()', transform.indexOf('let lastOperationsProposal')))
   assert.doesNotMatch(watch, /operationsExpectedCostChanges !== props.operationsCostDraft.length/)
 })
+
+
+test('structured field and additional charge evidence preserve exact catalog identities', async () => {
+  const { buildOperationsFieldDraft, buildOperationsAdditionalCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const sourceCostId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const requestedId = 'c7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, PolId: sourceCostId }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field:'pol', Label:'POL', Quoted:'Puerto', Current:'Puerto (referencia diferente)', Status:'CHANGED', CatalogChange:{ OriginalId:sourceCostId, RequestedId:requestedId }, ConfirmedCostIds:[lineId] },
+    { Field:'cost:'+lineId, Label:'Cargo adicional · Recolecta', Quoted:null, Current:'USD 700 (diferencia +700; motivo: recolecta)', Status:'CHANGED', SourceCostId:sourceCostId,
+      AdditionalCost:{Description:'Recolecta', SupplierName:'Proveedor A', Area:'ORIGIN', CurrencyCode:'USD', CostDetailType:'InlandTransport', ChargeBasis:'PerContainer', Quantity:2, UnitCost:350} }
+  ] })).rows
+  assert.equal(buildOperationsFieldDraft(rows, revisions, 2, rateId)[0].catalogChange.requestedId, requestedId)
+  assert.deepEqual(rows[0].confirmedCostIds, [lineId])
+  const extra = buildOperationsAdditionalCostDraft(rows, revisions, 2, rateId)
+  assert.equal(extra[0].sourceCostId, sourceCostId)
+  assert.equal(extra[0].unitCost, 350)
+  assert.equal(extra[0].quantity, 2)
+  assert.deepEqual(buildOperationsAdditionalCostDraft(rows, revisions, 1, rateId), [])
+  assert.deepEqual(buildOperationsAdditionalCostDraft([rows[0], {...rows[1], difference:'+100'}], revisions, 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], catalogChange:{originalId:requestedId, requestedId:sourceCostId}}], revisions, 2, rateId), [])
+})

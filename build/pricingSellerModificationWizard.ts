@@ -501,12 +501,12 @@ onMounted(() => {
   // historical evidence and catalog verification before applying it once.
   let lastOperationsProposal = ''
   watch(() => [props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
-    props.operationsHasWeightChange, props.operationsExpectedCostChanges, editingRate.value?.id,
+    props.operationsHasWeightChange, props.operationsExpectedCostChanges, props.operationsFieldDraft, props.operationsAdditionalCostDraft, editingRate.value?.id,
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value ||
-        (!props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft)) return
-    const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft])
+        (!props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)) return
+    const signature = JSON.stringify([props.operationsReviewId, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft])
     if (signature === lastOperationsProposal) return
     lastOperationsProposal = signature
     applyOperationsCostDraft()
@@ -669,16 +669,17 @@ onMounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-sm font-black">Preparar la modificación solicitada</p>
-          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los cambios verificables se cargan en el borrador. Los cargos nuevos y los datos sin verificar permanecen pendientes.</p>
+          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los datos y costos verificados de Operations se cargan directamente en el wizard. La venta se conserva o queda pendiente para cargos nuevos.</p>
         </div>
-        <DhButton variant="secondary" :disabled="operationsDraftApplied || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft)" @click="applyOperationsCostDraft">
+        <DhButton variant="secondary" :disabled="operationsDraftApplied || operationsDraftApplying || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)" @click="applyOperationsCostDraft">
           {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
         </DhButton>
       </div>
       <p v-if="!props.operationsEvidenceReady" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Puede editar la QUO ahora. El guardado de la revisión comercial queda pendiente de la comparación verificada.</p>
       <p class="text-xs text-[var(--dh-text-muted)]">
-        {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft ? 'La carga de datos verificados no guarda la QUO ni modifica los precios de venta existentes. Revise las diferencias pendientes antes de guardar.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
+        {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft || props.operationsFieldDraft.length || props.operationsAdditionalCostDraft.length ? 'La carga de datos verificados no guarda la QUO ni modifica los precios de venta existentes. Revise las diferencias pendientes antes de guardar.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
       </p>
+      <p v-if="operationsFieldPending.length || operationsExtraPending.length" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Pendientes de verificar: {{ [...operationsFieldPending, ...operationsExtraPending].join(', ') }}</p>
       <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
         Campos adicionales que requieren revisión manual: {{ props.operationsOtherChanges.join(', ') }}
       </p>

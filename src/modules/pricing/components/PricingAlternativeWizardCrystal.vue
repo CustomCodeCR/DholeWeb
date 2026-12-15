@@ -3,7 +3,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
-import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange } from '@/modules/pricing/utils/pricingReviewEvidence'
+import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -245,6 +245,9 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
   operationsCostDraft?: OperationsCostDraftChange[]
+  operationsFieldDraft?: OperationsFieldDraftChange[]
+  operationsAdditionalCostDraft?: OperationsAdditionalCostDraft[]
+  operationsConfirmedCostIds?: string[]
   operationsWeightDraft?: OperationsWeightDraftChange | null
   operationsExwDraft?: OperationsExwDraftChange | null
   operationsHasWeightChange?: boolean
@@ -262,6 +265,9 @@ const props = withDefaults(defineProps<{
   sellerEditRequestId: null,
   operationsReviewId: null,
   operationsCostDraft: () => [],
+  operationsFieldDraft: () => [],
+  operationsAdditionalCostDraft: () => [],
+  operationsConfirmedCostIds: () => [],
   operationsWeightDraft: null,
   operationsExwDraft: null,
   operationsHasWeightChange: false,
@@ -5517,6 +5523,108 @@ async function hydrateExistingRate() {
 }
 
 const operationsDraftApplied = ref(false)
+const operationsDraftApplying = ref(false)
+const operationsFieldPending = ref<string[]>([])
+const operationsExtraPending = ref<string[]>([])
+const operationsFieldKeys = {
+  pol: ['originId', 'pol'], poe: ['destinationId', 'poe'], pod: ['podId', 'pod'],
+  warehouseId: ['warehouseId', 'warehouses'], carrierReference: ['carrierId', 'carriers'], agentReference: ['agentId', 'agents'],
+} as const
+function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
+  const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
+  if (change.field in operationsFieldKeys) {
+    const [key, catalog] = operationsFieldKeys[change.field as keyof typeof operationsFieldKeys]
+    const ids = change.catalogChange
+    if (!ids || !catalogs[catalog].some(item => same(item.id, ids.requestedId))) return false
+    if (same(form[key], ids.requestedId)) return true
+    if (checkOnly || !same(form[key], ids.originalId)) return false
+    // Multi-QUO route edits require its existing alternative selection flow.
+    if (savedQuoteGroup.value && ['pol','poe','pod','carrierReference'].includes(change.field)) return false
+    form[key] = ids.requestedId
+    if (key === 'destinationId') selectedPoeIds.value = [ids.requestedId]
+    return same(form[key], ids.requestedId)
+  }
+  if (change.field === 'incoterm') {
+    const term = (value: string) => value.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] || ''
+    const requested = term(change.requested)
+    const options = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === requested)
+    if (!requested || requested === 'EXW' || options.length !== 1) return false
+    if (selectedIncotermCode.value === requested) return true
+    if (checkOnly || selectedIncotermCode.value !== term(change.original)) return false
+    form.incotermId = options[0]!.id
+    return true
+  }
+  if (change.field === 'cargoDescription') {
+    if (same(form.cargoDescription, change.requested)) return true
+    if (checkOnly || consolidatedCargoMode.value || !same(form.cargoDescription, change.original)) return false
+    form.cargoDescription = change.requested
+    return true
+  }
+  if (change.field === 'packageCount') {
+    const parse = (value: string) => /^\d+ bultos$/i.test(value) ? Number.parseInt(value, 10) : NaN
+    const requested = parse(change.requested)
+    if (!Number.isSafeInteger(requested) || consolidatedCargoMode.value) return false
+    if (number(form.cargoPackages) === requested) return true
+    if (checkOnly || number(form.cargoPackages) !== parse(change.original)) return false
+    form.cargoPackages = requested
+    return true
+  }
+  if (change.field === 'overweight') {
+    const parse = (value: string) => same(value, 'Sí') ? true : same(value, 'No') ? false : null
+    const requested = parse(change.requested)
+    if (requested === null) return false
+    if (form.overweight === requested) return true
+    if (checkOnly || form.overweight !== parse(change.original)) return false
+    // FCL/FTL overweight follows measured individual weights.
+    if (['Fcl','Ftl'].includes(shipmentModeForApi.value)) return false
+    form.overweight = requested
+    return true
+  }
+  return false
+}
+function operationsExtraMatches(change: OperationsAdditionalCostDraft, line: RateLine) {
+  const currency = findById(catalogs.currencies, line.currencyId)
+  return line.included && !line.detailId && line.costId === change.sourceCostId &&
+    line.name === change.name && line.costDetailType === change.category &&
+    effectiveChargeBasisForLine(line) === change.basis &&
+    displayValue(currency).toUpperCase() === change.currencyCode &&
+    Math.abs(quantityForRateLine(line) - change.quantity) <= 0.0001 &&
+    Math.abs(line.costAmount - change.unitCost) <= 0.0001
+}
+async function applyOperationsExtra(change: OperationsAdditionalCostDraft, reviewId: string): Promise<boolean> {
+  const key = 'operations-extra:' + change.lineId
+  const current = rateLines.value.find(line => line.key === key)
+  if (current) return operationsExtraMatches(change, current)
+  const context = activeCostContextKey()
+  const cost = await PricingService.getCost(change.sourceCostId).catch(() => null)
+  if (props.operationsReviewId !== reviewId || context !== activeCostContextKey() ||
+      !props.operationsAdditionalCostDraft.some(item => JSON.stringify(item) === JSON.stringify(change))) return false
+  if (!cost || cost.id !== change.sourceCostId || cost.isActive === false || cost.name !== change.name ||
+      cost.costDetailType !== change.category || cost.chargeBasis !== change.basis || cost.costDetailType === 'Insurance') return false
+  const currency = findById(catalogs.currencies, cost.currencyId)
+  if (!currency || displayValue(currency).toUpperCase() !== change.currencyCode) return false
+  const sameCost = rateLines.value.filter(line => line.costId === cost.id)
+  if (sameCost.length > 1 || sameCost.some(line => line.detailId || line.included)) return false
+  const line: RateLine = {
+    key, section: sectionForCost(cost), name: change.name, costDetailType: cost.costDetailType,
+    costType: cost.costType, chargeBasis: cost.chargeBasis, costId: cost.id,
+    currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: 0,
+    contextLabel: 'Costo informado por Operations · ' + change.supplier,
+    notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
+    included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
+  }
+  if (!operationsExtraMatches(change, line)) return false
+  rateLines.value = [...rateLines.value.filter(item => !sameCost.includes(item)), line]
+  return true
+}
+function operationsCostStatus(line: RateLine): string {
+  if (!props.operationsReviewId) return ''
+  if (line.key.startsWith('operations-extra:')) return 'Cargo adicional de Operations'
+  if (!line.detailId) return ''
+  if (props.operationsCostDraft.some(change => change.detailId === line.detailId)) return 'Costo modificado por Operations'
+  return props.operationsConfirmedCostIds.includes(line.detailId) ? 'Costo confirmado por Operations' : ''
+}
 function applyOperationsRequestedWeight(change: OperationsWeightDraftChange): boolean {
   if (Math.abs(number(form.cargoWeightKg) - change.requestedWeightKg) <= 0.0001) return true
   if (Math.abs(number(form.cargoWeightKg) - change.originalWeightKg) > 0.0001) return false
@@ -5552,9 +5660,13 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   syncExwPickupFromService([point])
   return operationsExwMatches(change)
 }
-function applyOperationsCostDraft() {
-  if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value) return
-  let unresolved = props.operationsOtherChanges.length > 0
+async function applyOperationsCostDraft() {
+  if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value || operationsDraftApplying.value) return
+  const reviewId = props.operationsReviewId
+  operationsDraftApplying.value = true
+  try {
+  operationsFieldPending.value = props.operationsFieldDraft.filter(change => !applyOperationsField(change)).map(change => change.field)
+  let unresolved = props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
     unresolved = true
@@ -5563,7 +5675,7 @@ function applyOperationsCostDraft() {
     toastStore.warning('Peso pendiente de verificar', 'Indique los pesos individuales reales de la solicitud. No se distribuirá automáticamente un peso total entre varias unidades.')
     unresolved = true
   }
-  if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length) {
+  if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) {
     toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
     unresolved = true
   }
@@ -5592,14 +5704,25 @@ function applyOperationsCostDraft() {
   for (const match of matches) match.line.costAmount = match.requested
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
+  operationsExtraPending.value = []
+  for (const change of props.operationsAdditionalCostDraft) {
+    if (!await applyOperationsExtra(change, reviewId)) operationsExtraPending.value.push(change.name)
+  }
+  unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
+  } finally { operationsDraftApplying.value = false }
 }
-watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft], () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
   if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
       Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
+  if (!props.operationsFieldDraft.every(change => applyOperationsField(change, true))) return false
+  if (!props.operationsAdditionalCostDraft.every(change => {
+    const lines = rateLines.value.filter(line => line.key === 'operations-extra:' + change.lineId)
+    return lines.length === 1 && operationsExtraMatches(change, lines[0]!)
+  })) return false
   return props.operationsCostDraft.every(change => {
     const matches = rateLines.value.filter(line => line.detailId?.toLowerCase() === change.detailId.toLowerCase() && line.included)
     return matches.length === 1 && matches[0]!.currencyId.toLowerCase() === change.currencyId.toLowerCase() &&
@@ -9061,6 +9184,7 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="font-bold">{{ line.name }}</p>
+                  <DhBadge v-if="operationsCostStatus(line)" variant="success">{{ operationsCostStatus(line) }}</DhBadge>
                   <DhBadge v-if="line.optional" variant="neutral">Opcional</DhBadge>
                   <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
                 </div>
@@ -9147,6 +9271,7 @@ onMounted(async () => {
                 <div>
                   <div class="flex flex-wrap items-center gap-2">
                     <p class="font-bold">{{ line.name }}</p>
+                  <DhBadge v-if="operationsCostStatus(line)" variant="success">{{ operationsCostStatus(line) }}</DhBadge>
                     <DhBadge v-if="line.optional" variant="neutral">Opcional</DhBadge>
                     <DhBadge v-if="line.manual" variant="primary">Manual</DhBadge>
                     <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
