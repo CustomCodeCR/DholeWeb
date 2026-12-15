@@ -138,7 +138,8 @@ test('Unstaffed workflow stages are filtered by the server, not just the current
   const overview = read('src/modules/operations/utils/caseOverview.ts')
   assert.match(overview, /destination\(s\) && \(arrived \|\| stages\.some/)
   assert.match(overview, /workspace\.currentStageId !== undefined/)
-  assert.match(detail, /Destino previsto\. El checklist se habilita/)
+  assert.match(detail, /Destino previsto\. La ejecución se habilita/)
+  assert.match(detail, /checklistSummary\?\.plannedActivities/)
 })
 
 
