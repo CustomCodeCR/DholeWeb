@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, RefreshCw, ClipboardCheck } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
@@ -67,6 +67,7 @@ const rows = ref<PricingOperationsReview[]>([])
 const selected = ref<PricingOperationsReview | null>(null)
 const decision = ref('')
 const showWizard = ref(false)
+const wizardAnchor = ref<HTMLElement | null>(null)
 const recoveringLegacy = ref(false)
 const recoveryTimedOut = ref(false)
 let recoveryStartedAt = 0
@@ -120,7 +121,7 @@ async function claimReview() {
       if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
       return
     }
-    if (result.version !== review.version) {
+    if (!legacy && result.version !== review.version) {
       await fetchClient('/api/pricing/operations-reviews/' + review.id + '/release',
         { method: 'POST', body: { token: result.token } }).catch(() => undefined)
       sessionStorage.removeItem(key)
@@ -135,10 +136,16 @@ async function claimReview() {
     leaseClock.value = Date.now()
     const currentReview = selected.value!
     selected.value = { ...currentReview, lockedByUserId: user, lockedByName: result.ownerName, lockExpiresAtUtc: result.expiresAtUtc, workStatus: result.workStatus,
-      version: Math.max(currentReview.version, result.version), workVersion: Math.max(currentReview.workVersion ?? 0, result.workVersion) }
+      // A recovery may commit between claim and refresh. Preserve the loaded
+      // evidence version until the canonical response is actually read.
+      version: legacy ? currentReview.version : Math.max(currentReview.version, result.version), workVersion: Math.max(currentReview.workVersion ?? 0, result.workVersion) }
     if (legacy && !isQuoteModification(selected.value)) {
       recoveringLegacy.value = result.recoveryPending === true
       if (!recoveringLegacy.value) recoveryTimedOut.value = true
+      // The lease and linked rate are enough to edit a local draft, not to
+      // publish a commercial revision. Do not wait for the worker to mount it.
+      showWizard.value = true
+      if (result.version !== review.version || !recoveringLegacy.value) void load()
       return
     }
     recoveringLegacy.value = false
@@ -318,12 +325,15 @@ async function loadCurrencies() {
     }))
   } catch { if (user === auth.userId) currencyLabels.value = {} }
 }
-function openWizard() {
+async function openWizard() {
   const review = selected.value
-  if (!review || !canEditReview(review)) return
+  if (!review || (!canEditReview(review) && !canRecoverLegacyExw(review))) return
   if (isAwaitingCommercialDecision(review)) { openPreparedRevision(review); return }
-  if (!validLease.value) { void claimReview(); return }
+  if (!validLease.value) await claimReview()
+  if (selected.value?.id !== review.id || !validLease.value) return
   showWizard.value = true
+  await nextTick()
+  wizardAnchor.value?.scrollIntoView({ block: 'start' })
 }
 const reason = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
@@ -375,7 +385,9 @@ async function load() {
     total.value = data.total || 0
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
-      if (updated && (updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && !showWizard.value) {
+      // Only the legacy-to-canonical handoff may update an open editor. The
+      // same keyed wizard stays mounted, retaining the user's local draft.
+      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && (!showWizard.value || isLegacyExwPickup(selected.value))) {
         const recovered = isLegacyExwPickup(selected.value) && isQuoteModification(updated)
         selected.value = updated; decision.value = ''; reason.value = ''
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
@@ -499,8 +511,8 @@ async function changePage(next: number) {
 }
 watch(showWizard, (current, previous) => { if (!current && previous) void load() })
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
-  isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
-function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
+  isEditing: () => (showWizard.value && !isLegacyExwPickup(selected.value)) || Boolean(reason.value.trim()) || saving.value })
+function recoverReviews() { if ((!showWizard.value || isLegacyExwPickup(selected.value)) && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
   leaseTimer = window.setInterval(() => { void renewReviewLease() }, 30000)
   // Realtime is authoritative; polling only covers a missed invalidation while
@@ -621,7 +633,10 @@ watch(selected, (current, previous) => {
         <template #request-details>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : ['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status) ? 'success' : 'warning'">{{ reviewStatus(selected) }}</DhBadge>
-            <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
+            <div class="flex flex-wrap gap-2">
+              <DhButton v-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !pendingSavedRevision && !isAwaitingCommercialDecision(selected)" label="Editar QUO" :loading="claiming" @click="openWizard" />
+              <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
+            </div>
           </div>
           <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div><p class="text-xs text-[var(--dh-text-muted)]">IDTRA</p><RouterLink :to="`/operations/cases/${selected.caseId}`" class="font-bold text-[var(--dh-primary)] hover:underline">{{ selected.idtra }}</RouterLink></div>
@@ -634,33 +649,35 @@ watch(selected, (current, previous) => {
           </div>
   
           <div v-if="isLegacyExwPickup(selected)" class="mt-3 space-y-2">
-            <p role="status" class="text-sm text-[var(--dh-text-muted)]">{{ recoveringLegacy || claiming ? 'Verificando la comparación comercial para abrir la modificación.' : recoveryTimedOut ? 'No se recibió una comparación verificada. La solicitud se conserva; todavía no es posible modificar la QUO con seguridad.' : 'La solicitud requiere una comparación comercial verificada.' }}</p>
+            <p role="status" class="text-sm text-[var(--dh-text-muted)]">{{ recoveringLegacy || claiming ? 'Puede editar la QUO en el wizard. La comparación se está verificando para habilitar el guardado de la revisión.' : recoveryTimedOut ? 'Puede seguir editando el borrador. No se recibió la comparación verificada necesaria para guardar la revisión comercial.' : 'Puede editar el borrador; el guardado requiere la comparación comercial verificada.' }}</p>
             <div v-if="!recoveringLegacy && !claiming" class="flex flex-wrap gap-2">
-              <DhButton v-if="canRecoverLegacyExw(selected)" size="sm" label="Reintentar modificación" @click="claimReview" />
+              <DhButton v-if="canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
               <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
             </div>
           </div>
           <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
         </template>
       </PricingSellerHandoffPreview>
-      <section v-if="isQuoteModification(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
+      <section v-if="isQuoteModification(selected) || isLegacyExwPickup(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
         <div class="min-w-0">
           <p class="text-sm font-black">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Continuar modificación · ' + (selected.quoNumber || 'QUO vinculada') }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : isLegacyExwPickup(selected) ? 'Edite el borrador con el wizard de Pricing. El guardado se habilita al verificar la comparación.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
           <p v-if="hasSavedRevision(selected) && selected.decisionReason && !pendingSavedRevision" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.decisionReason }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Verificar revisión preparada" @click="handoffSavedRevision" />
           <DhButton v-else-if="validLease && hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Verificar revisión preparada" @click="recoverExistingRevision" />
           <DhButton v-if="isAwaitingCommercialDecision(selected) && selected.acceptedOptionId" variant="primary" label="Abrir revisión para envío / reaprobación" @click="openPreparedRevision(selected)" />
-          <DhButton v-else-if="canEditReview(selected) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Continuar modificación" @click="openWizard" />
+          <DhButton v-else-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Continuar modificación" @click="openWizard" />
           <DhButton v-if="showWizard" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
           <DhButton variant="secondary" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
+      <div v-if="showWizard && selected.acceptedOptionId" ref="wizardAnchor" class="scroll-mt-4">
       <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId"
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-draft="operationsCostDraft" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+      </div>
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
           <DhSelect v-model="decision" label="Decisión de Pricing" :options="decisions" placeholder="Seleccione una decisión" />
