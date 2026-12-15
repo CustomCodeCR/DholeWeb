@@ -49,3 +49,13 @@ test('own HBL preparation consumes protected registry and existing DH workspace'
   assert.ok(view.includes("auth.userId === actor"))
   assert.ok(view.includes('Sin emisión'))
 })
+
+
+test('own HBL shows authoritative GCF and route/payment data rather than manual HBL overrides', async () => {
+  const { readFileSync } = await import('node:fs')
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  assert.ok(view.includes('Bill of lading no. (GCF)'))
+  assert.ok(view.includes('Port of discharge (POE)'))
+  assert.ok(view.includes('Place of delivery by carrier (POD)'))
+  assert.ok(!view.includes('<DhCard v-if="ownHblForm" title="Datos propios del BL"'))
+})
