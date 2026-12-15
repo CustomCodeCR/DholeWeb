@@ -6120,6 +6120,12 @@ watch(() => route.query.commercialReview, value => {
                   <template v-if="selectedTab === 'DESTINO'">
           <DhCard v-for="section in destinationCommonRows.filter(row=>row.canEdit && !commonEditing(row))" :key="'closure:'+commonIdentity(section)" data-destination-close-card :title="'Cierre de Destino · ' + destinationCountryName(section.scope.country)" padding="sm" class="min-w-0 order-[95] 2xl:col-span-2 [&>header]:mb-3">
             <p class="text-sm text-[var(--dh-text-muted)]">Completa las actividades del checklist antes de cerrar la etapa. Guardar datos no cierra Destino.</p>
+            <details v-if="section.checks.some(c=>!c.complete && c.code!=='DES-12')" class="mt-2 text-sm text-[var(--dh-text-muted)]">
+              <summary class="cursor-pointer">Requisitos pendientes según los datos guardados</summary>
+              <ul class="mt-2 list-disc space-y-1 pl-5">
+                <li v-for="check in section.checks.filter(c=>!c.complete && c.code!=='DES-12')" :key="check.code">{{ check.title }}</li>
+              </ul>
+            </details>
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
               <DhBadge :variant="section.checks.every(c=>c.complete) ? 'success' : 'warning'">{{ section.checks.every(c=>c.complete) ? 'Verificaciones completas' : 'Checklist pendiente' }}</DhBadge>
               <div class="flex flex-wrap gap-2">
