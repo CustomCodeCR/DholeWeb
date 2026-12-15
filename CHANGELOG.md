@@ -2,6 +2,10 @@
 
 - Candidate: shared Sales/Operations work-state UI and verified EXW pickup draft in the existing commercial wizard. No automatic commercial save. Pending linked legacy EXW requests recover the same commercial work item through the existing lease and realtime refresh before mounting the wizard. Coordinated manifest/staging validation pending.
 
+## [7.5.6] - 2026-12-14
+
+- Restore authorized destination start/edit/save and completion controls using Origin-style DH cards, existing document registry, country-specific customs references and conditional reexport fields. Preserve release 7.5.5 Pricing review changes. Full parity and authenticated staging acceptance pending.
+
 ## [7.5.5] - 2026-12-14
 
 - Align the Operations review work header with Sales, keep verified requested fields in the shared read-only preview, and provide a safe link to the authorized QUO comparison for legacy additional-service requests. No automatic reclassification or historical evidence reconstruction. Candidate; CI, end-to-end backend conversion and staging pending.
