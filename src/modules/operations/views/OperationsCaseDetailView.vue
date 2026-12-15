@@ -2668,7 +2668,7 @@ const sharedRoadReferenceIdentity = computed(() => [caseId.value, auth.userId, r
 async function loadSharedRoadReference() {
   const generation = ++sharedRoadReferenceGeneration, identity = sharedRoadReferenceIdentity.value
   sharedRoadReference.value = null
-  if (!roadDocumentApplicable.value || !['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab.value)) return
+  if (!roadDocumentApplicable.value || !['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab.value)) return
   try {
     const result = await operationsApi.roadDocumentReference(caseId.value)
     if (generation === sharedRoadReferenceGeneration && identity === sharedRoadReferenceIdentity.value &&
@@ -4850,7 +4850,7 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
       </div>
 
-      <div v-else :class="selectedTab === 'DESTINO' || selectedTab === 'TRANSITO' || originBento ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : 'space-y-3'">
+      <div v-else data-operational-workspace :class="selectedTab === 'DESTINO' || selectedTab === 'TRANSITO' || originBento ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : 'space-y-3'">
       <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
         <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
           <template v-if="auth.hasScope('operations.inventory.read')" #actions>
@@ -5062,7 +5062,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           </section>
         </template>
-        <DhCard v-for="stage in destinationStageSections.filter(stage=>!destinationCommonRows.some(row=>row.scope.stageId===stage.stageId))" :key="stage.stageId" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(stage.countryCode)" subtitle="Etapa de destino autorizada.">
+        <DhCard v-for="stage in destinationStageSections.filter(stage=>!destinationCommonRows.some(row=>row.scope.stageId===stage.stageId))" :key="stage.stageId" padding="sm" class="min-w-0 order-[20] 2xl:col-span-2 [&>header]:mb-3" :title="destinationCountryName(stage.countryCode)" subtitle="Etapa de destino autorizada.">
           <DhBadge variant="neutral">{{ statusLabel(stage.stageStatus) }}</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
@@ -5141,7 +5141,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="!destinationMilestones.length" class="text-sm text-[var(--dh-text-muted)]">No hay hitos registrados en las etapas autorizadas.</p>
           </DhCard>
        </div>
-        <p v-if="destinationNavigationError || itineraryError" role="alert" class="2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
+        <p v-if="destinationNavigationError || itineraryError" role="alert" class="order-[90] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
       <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' || originBento ? 'contents' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
         <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' ? 'contents' : 'space-y-4'">
