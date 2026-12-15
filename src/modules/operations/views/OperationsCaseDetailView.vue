@@ -53,7 +53,7 @@ import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vu
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
 import { ReportsService } from '@/core/services/reportsService'
 import { buildOperationsDocument, documentCaseFields, generatedDocumentDepartment, draftDocumentTypes } from '../utils/operationsDocumentDrafts'
-import { formatHouseBillTotal, houseBillCanPreview, type HouseBillSnapshot, type HouseBillCargoLine, type HouseBillDocumentInputs } from '../utils/operationsHouseBillDraft'
+import { formatHouseBillTotal, houseBillChargeText, houseBillSupportsPreparation, houseBillCanPreview, type HouseBillSnapshot, type HouseBillCargoLine, type HouseBillDocumentInputs } from '../utils/operationsHouseBillDraft'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import PricingCrmClientSelect from '@/modules/pricing/components/PricingCrmClientSelect.vue'
@@ -3370,11 +3370,8 @@ const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTy
 const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
   protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
 const ownHblVisible = computed(() => {
-  if (selectedTab.value !== 'DOCUMENTACION' || !record.value || !canUploadCaseDocuments.value || !['FCL','LCL'].includes(record.value.modalityCode)) return false
-  try {
-    const raw = JSON.parse(record.value.openingDataJson || '{}')
-    return typeof raw?.transportType === 'string' && ['MARITIME','SEA','OCEAN'].includes(raw.transportType.trim().toUpperCase())
-  } catch { return false }
+  if (selectedTab.value !== 'DOCUMENTACION' || !record.value || !canUploadCaseDocuments.value) return false
+  return houseBillSupportsPreparation(record.value.modalityCode, record.value.openingDataJson, record.value.destinationCountryCode)
 })
 const ownHbl = ref<HouseBillSnapshot | null>(null)
 const ownHblForm = ref<HouseBillDocumentInputs | null>(null)
@@ -3387,6 +3384,17 @@ const ownHblError = ref('')
 const ownHblMessage = ref('')
 const ownHblDirty = computed(() => !!ownHblForm.value && JSON.stringify(ownHblForm.value) !== ownHblBase.value)
 const ownHblDisabled = computed(() => !ownHbl.value?.canEdit || ownHblLoading.value || ownHblSaving.value || !!ownHblPreviewBusy.value || ownHblStale.value)
+const documentCurrencyOptions = ['USD','CRC','EUR','PAB','GTQ','HNL','NIO','SVC'].map(value => ({ value, label: value }))
+const ownHblThcCurrencyOptions = computed(() => {
+  const value = ownHblForm.value?.thcCurrency || ownHbl.value?.draft.currency
+  return value && !documentCurrencyOptions.some(option => option.value === value)
+    ? [...documentCurrencyOptions, { value, label: value }] : documentCurrencyOptions
+})
+function setOwnHblThc(checked: boolean) {
+  if (!ownHblForm.value) return
+  ownHblForm.value.includeThc = checked
+  if (checked && !ownHblForm.value.thcCurrency) ownHblForm.value.thcCurrency = ownHbl.value?.draft.currency ?? null
+}
 const ownHblInputFields = [
   { key: 'forwardingAgent', label: 'Forwarding agent' },
   { key: 'deliveryAgent', label: 'Delivery agent' },
@@ -3434,6 +3442,13 @@ async function saveOwnHbl() {
   const inputs = { ...form }
   if (ownHblInputFields.some(({key}) => (inputs[key]?.length ?? 0) > 1000)) {
     ownHblError.value = 'Los campos documentales admiten hasta 1000 caracteres.'
+    return
+  }
+  if (inputs.includeThc && inputs.thcAmount != null &&
+    (!Number.isFinite(inputs.thcAmount) || inputs.thcAmount < 0 || inputs.thcAmount > 1000000000 ||
+     Math.abs(Math.round(inputs.thcAmount * 100) - inputs.thcAmount * 100) > 0.000001 ||
+     !/^[A-Z]{3}$/.test(inputs.thcCurrency || ''))) {
+    ownHblError.value = 'THC/D: indique una moneda y un importe válido con hasta dos decimales.'
     return
   }
   ownHblSaving.value = true; ownHblError.value = ''; ownHblMessage.value = ''
@@ -3522,7 +3537,6 @@ const ownHblHeaderRows = computed(() => {
     { label: 'Type of movement', value: d.movementType }, { label: 'Freight payable at', value: d.freightPayableAt },
     { label: 'Freight payment', value: d.freightPayment?.toUpperCase() },
     { label: 'Forwarding agent / FMC no.', value: d.forwardingAgent }, { label: 'For delivery of goods please present documents to', value: d.deliveryAgent },
-    { label: 'Flete internacional (venta autorizada)', value: d.internationalFreight === null ? null : formatHouseBillTotal(d.internationalFreight, d.currency || '', 'money') },
   ] : []
 })
 const ownHblColumns: DhTableColumn<HouseBillCargoLine>[] = [
@@ -5918,6 +5932,29 @@ watch(() => route.query.commercialReview, value => {
                   </dl>
                 </DhCard>
                 
+                <DhCard v-if="ownHblForm" title="Montos y cargos del BL" padding="sm">
+                  <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-sm font-semibold">Flete internacional marítimo</span>
+                      <span class="text-sm tabular-nums">{{ formatHouseBillTotal(ownHbl.draft.internationalFreight, ownHbl.draft.currency || '', 'money') }}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <DhCheckbox :model-value="!!ownHblForm.includeExw" label="Cargos EXW" :disabled="ownHblDisabled" @update:model-value="ownHblForm.includeExw = $event" />
+                      <span v-if="ownHblForm.includeExw" class="text-sm tabular-nums">{{ houseBillChargeText(ownHbl.draft.originCharges) }}</span>
+                    </div>
+                    <p v-if="ownHblForm.includeExw" class="text-xs text-[var(--dh-text-muted)]">Cargos de origen de la QUO vinculada. No editables desde Documentación.</p>
+                    <DhCheckbox :model-value="!!ownHblForm.includeThc" label="Cargos THC/D" :disabled="ownHblDisabled" @update:model-value="setOwnHblThc($event)" />
+                    <div v-if="ownHblForm.includeThc" class="grid gap-3 sm:grid-cols-2">
+                      <DhInput :model-value="ownHblForm.thcAmount ?? ''" label="Monto THC/D" type="number" :min="0" :max="1000000000" :step="0.01" :disabled="ownHblDisabled" @update:model-value="ownHblForm.thcAmount = $event == null || $event === '' ? null : Number($event)" />
+                      <DhSelect :model-value="ownHblForm.thcCurrency ?? ''" label="Moneda" :options="ownHblThcCurrencyOptions" :disabled="ownHblDisabled" @update:model-value="ownHblForm.thcCurrency = String($event ?? '') || null" />
+                    </div>
+                    <div v-if="ownHbl.draft.panamaCostaRica" class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-sm font-semibold">Flete Internacional Terrestre PTY - CRC</span>
+                      <span class="text-sm tabular-nums">{{ houseBillChargeText(ownHbl.draft.landFreight) }}</span>
+                    </div>
+                    <p v-if="ownHbl.draft.panamaCostaRica" class="text-xs text-[var(--dh-text-muted)]">Solo el flete terrestre de la QUO, sin bunker ni otros recargos.</p>
+                  </div>
+                </DhCard>
                 <DhCard title="Mercancías y contenedores" padding="sm">
                   <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
                     <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}<span v-if="row.packageType" class="block">{{ row.packageType }}</span><span v-else-if="row.containerNumber || row.equipmentType" class="block text-[var(--dh-text-muted)]">Tipo pendiente</span></template>
@@ -6048,7 +6085,7 @@ watch(() => route.query.commercialReview, value => {
                     <DhButton variant="secondary" size="sm" label="Usar importes de la QUO" :disabled="!canUseRoadCommercial" @click="useRoadCommercial" />
                   </div>
                   <DhSelect v-model="roadDocumentForm.payment" label="Condición de flete" :options="[{value:'Collect',label:'Collect'},{value:'Prepaid',label:'Prepaid'}]" :disabled="roadDocumentDisabled" />
-                  <DhSelect v-model="roadDocumentForm.currency" label="Moneda" :options="['USD','CRC','EUR','PAB','GTQ','HNL','NIO','SVC'].map(value=>({value,label:value}))" :disabled="roadDocumentDisabled" />
+                  <DhSelect v-model="roadDocumentForm.currency" label="Moneda" :options="documentCurrencyOptions" :disabled="roadDocumentDisabled" />
                   <DhInput v-model="roadDocumentForm.internationalFreight" type="number" :min="0" :step="0.01" label="Flete internacional" :disabled="roadDocumentDisabled" />
                   <DhInput v-model="roadDocumentForm.insurance" type="number" :min="0" :step="0.01" label="Seguro (solo si aplica)" placeholder="Dejar vacío si no aplica" :disabled="roadDocumentDisabled" />
                 </div>

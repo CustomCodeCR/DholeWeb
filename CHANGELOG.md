@@ -1,3 +1,7 @@
+## [7.9.0] - 2026-12-15
+
+- Add optional EXW and manual THC/D controls using shared DH components in Documentation, and show verified Panama–Costa Rica land freight separately from maritime freight. Preserve the 7.8.14 auto-continue workflow.
+
 ## [7.8.14] - 2026-12-15
 
 - Automatically continue the exact existing Operations commercial review from legacy EXW notifications on the shared Sales/Pricing completion route. Bounded replay of the existing request, canonical lease acquisition, and verified shared wizard; no duplicate quote, amendment or unverified save.

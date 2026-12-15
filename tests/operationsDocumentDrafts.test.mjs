@@ -90,3 +90,20 @@ test('FCL package type is selected per physical container and survives hydration
   assert.equal(hydrateOriginDetails({equipment:patch.equipment},2).equipment[1].packageType,'Pallets')
   assert.ok(packageTypeChoices('CTNS').some(x => x.value === 'CTNS'))
 })
+
+
+test('own HBL has optional EXW and manual THC/D with verified server-side Panama road freight', async () => {
+  const { houseBillSupportsPreparation, houseBillChargeText } = await import('../src/modules/operations/utils/operationsHouseBillDraft.ts')
+  assert.equal(houseBillSupportsPreparation('FCL','{"transportType":"MARITIME"}','CR'),true)
+  assert.equal(houseBillSupportsPreparation('FCL','{"transportType":"MULTIMODAL"}','CR'),true)
+  assert.equal(houseBillSupportsPreparation('FCL','{"transportType":"MULTIMODAL"}','HN'),false)
+  assert.equal(houseBillSupportsPreparation('FTL','{"transportType":"MULTIMODAL"}','CR'),false)
+  assert.equal(houseBillChargeText({currency:'USD',amount:280}),'280,00 USD')
+  assert.equal(houseBillChargeText(null),'Pendiente')
+  const { readFileSync } = await import('node:fs')
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  assert.ok(view.includes('label="Cargos EXW"'))
+  assert.ok(view.includes('label="Cargos THC/D"'))
+  assert.ok(view.includes('label="Monto THC/D"'))
+  assert.ok(view.includes('v-if="ownHbl.draft.panamaCostaRica"'))
+})
