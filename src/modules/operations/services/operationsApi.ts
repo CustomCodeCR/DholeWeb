@@ -635,6 +635,9 @@ export const operationsApi = {
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review`, 'POST', input),
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
+  proposeQuoteServices: (id: string, input: { idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string }>; reason: string; expectedVersion: number }) =>
+    request<{ serviceId: string; serviceIds: string[]; version: number; duplicate: boolean }>(
+      `/api/operations/cases/${id}/services`, 'POST', { ...input, serviceCode: '', serviceName: '', quoteProposal: true }),
   proposeQuoteService: (id: string, input: { idempotencyKey: string; catalogServiceId: string; reason: string; expectedVersion: number }) =>
     request<{ serviceId: string; version: number; duplicate: boolean }>(
       `/api/operations/cases/${id}/services`, 'POST', { ...input, serviceCode: '', serviceName: '', quoteProposal: true }),

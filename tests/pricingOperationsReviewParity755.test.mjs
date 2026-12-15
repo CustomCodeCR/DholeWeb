@@ -66,3 +66,13 @@ test('reserved historical EXW opens the existing editable quote wizard before ev
   assert.match(wizard, /async function saveRate\(\) \{\s+if \(props.operationsReviewId && !props.operationsEvidenceReady\) \{[\s\S]*?return/)
   assert.match(wizard, /props.operationsReviewId && !props.operationsLeaseValid/)
 })
+
+test('QUO uses shared multi-select and one atomic request for all catalog services', () => {
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  assert.match(detail, /<DhMultiSelect v-model="quoteServiceDraft\.catalogServiceIds"/)
+  assert.doesNotMatch(detail, /<DhSelect v-model="quoteServiceDraft\.catalogServiceId"/)
+  assert.match(detail, /catalogServiceIds\.every\(id => quoteServiceOptions\.value\.some/)
+  assert.match(detail, /draft\.retryKeys\[catalogServiceId\] \?\?= crypto\.randomUUID\(\)/)
+  assert.match(detail, /await operationsApi\.proposeQuoteServices\(draft\.caseId/)
+  assert.match(api, /quoteProposalItems: Array<\{ catalogServiceId: string; idempotencyKey: string \}>/)
+})

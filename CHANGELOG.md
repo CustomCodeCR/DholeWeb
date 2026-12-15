@@ -1,3 +1,7 @@
+## [7.7.0] - 2026-12-15
+
+- Reuse DhMultiSelect to register multiple QUO service proposals in one atomic request. Keep stable retry keys, show selected count and preserve consolidated Pricing workflow.
+
 ## [7.6.1] - 2026-12-15
 
 - Coordinate the Operations PostgreSQL service proposal schema hotfix. Web version synchronization only; preserve the QUO services interface.

@@ -963,7 +963,7 @@ const quoteRouteFields = computed(() => [['POL · Origen', 'pol'], ['POE · Entr
 const quoteServices = computed(() => serviceLabels(quoteData.value))
 const quoteServiceProposals = computed(() => (commercialReviews.value?.services ?? []).filter(service => service.source === 'QUOTE_PROPOSAL'))
 const canProposeQuoteService = computed(() => !!record.value?.sourceQuoteId && !!comparison.value?.hasSnapshot && !!comparison.value?.canRequest && auth.hasScope('operations.cost.read') && commercialReviews.value !== null)
-const quoteServiceDraft = ref<{ caseId: string; expectedVersion: number; idempotencyKey: string; catalogServiceId: string; reason: string } | null>(null)
+const quoteServiceDraft = ref<{ caseId: string; expectedVersion: number; idempotencyKey: string; catalogServiceIds: string[]; retryKeys: Record<string, string>; reason: string } | null>(null)
 const quoteServiceCatalog = ref<CatalogItemSelectDto[]>([])
 const quoteServiceLoading = ref(false)
 const quoteServiceBusy = ref(false)
@@ -977,7 +977,9 @@ const quoteServiceOptions = computed(() => {
 })
 const quoteServiceStale = computed(() => !!quoteServiceDraft.value && record.value?.version !== quoteServiceDraft.value.expectedVersion)
 const quoteServiceValid = computed(() => !!quoteServiceDraft.value && canProposeQuoteService.value && !quoteServiceStale.value &&
-  quoteServiceOptions.value.some(item => item.value === quoteServiceDraft.value?.catalogServiceId) &&
+  quoteServiceDraft.value.catalogServiceIds.length > 0 && quoteServiceDraft.value.catalogServiceIds.length <= 50 &&
+  new Set(quoteServiceDraft.value.catalogServiceIds).size === quoteServiceDraft.value.catalogServiceIds.length &&
+  quoteServiceDraft.value.catalogServiceIds.every(id => quoteServiceOptions.value.some(item => item.value === id)) &&
   quoteServiceDraft.value.reason.trim().length >= 10 && quoteServiceDraft.value.reason.trim().length <= 300)
 function resetQuoteServiceProposal() {
   quoteServiceDraft.value = null; quoteServiceCatalog.value = []; quoteServiceLoading.value = false
@@ -989,7 +991,7 @@ async function openQuoteServiceProposal() {
   if (!detail || !canProposeQuoteService.value || quoteServiceBusy.value) return
   resetQuoteServiceProposal()
   const idempotencyKey = crypto.randomUUID()
-  quoteServiceDraft.value = { caseId: detail.id, expectedVersion: detail.version, idempotencyKey, catalogServiceId: '', reason: '' }
+  quoteServiceDraft.value = { caseId: detail.id, expectedVersion: detail.version, idempotencyKey, catalogServiceIds: [], retryKeys: {}, reason: '' }
   quoteServiceLoading.value = true
   const active = () => quoteServiceDraft.value?.idempotencyKey === idempotencyKey
   try {
@@ -1008,14 +1010,18 @@ async function saveQuoteServiceProposal() {
   const active = () => caseId.value === draft.caseId && auth.userId === actor && quoteServiceDraft.value?.idempotencyKey === draft.idempotencyKey
   quoteServiceBusy.value = true; quoteServiceError.value = ''
   try {
-    await operationsApi.proposeQuoteService(draft.caseId, { expectedVersion: draft.expectedVersion, idempotencyKey: draft.idempotencyKey, catalogServiceId: draft.catalogServiceId, reason: draft.reason.trim() })
+    const quoteProposalItems = draft.catalogServiceIds.map(catalogServiceId => ({
+      catalogServiceId, idempotencyKey: (draft.retryKeys[catalogServiceId] ??= crypto.randomUUID()),
+    }))
+    await operationsApi.proposeQuoteServices(draft.caseId, { expectedVersion: draft.expectedVersion,
+      idempotencyKey: draft.idempotencyKey, quoteProposalItems, reason: draft.reason.trim() })
     if (active()) {
       if (!reviewComment.value.trim()) reviewComment.value = draft.reason.trim()
       resetQuoteServiceProposal()
       await load(true)
     }
   } catch (cause) {
-    if (active()) quoteServiceError.value = cause instanceof Error ? cause.message : 'No se pudo registrar el servicio.'
+    if (active()) quoteServiceError.value = cause instanceof Error ? cause.message : 'No se pudieron registrar los servicios.'
   } finally {
     if (active()) quoteServiceBusy.value = false
   }
@@ -4173,16 +4179,17 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="transitBusy" :disabled="transitFormStale || !transitHandoffReady" label="Confirmar transferencia" @click="submitTransitForm" /></template>
     </DhModal>
-    <DhModal :open="!!quoteServiceDraft" title="Añadir servicio para cotizar" @close="!quoteServiceBusy && resetQuoteServiceProposal()">
+    <DhModal :open="!!quoteServiceDraft" title="Añadir servicios para cotizar" @close="!quoteServiceBusy && resetQuoteServiceProposal()">
       <div v-if="quoteServiceDraft" class="space-y-3">
-        <DhSelect v-model="quoteServiceDraft.catalogServiceId" searchable label="Servicio" :options="quoteServiceOptions" placeholder="Seleccione un servicio del catálogo" :disabled="quoteServiceLoading || quoteServiceBusy || !quoteServiceOptions.length" />
+        <DhMultiSelect v-model="quoteServiceDraft.catalogServiceIds" label="Servicios" :options="quoteServiceOptions" placeholder="Seleccione uno o varios servicios del catálogo" :show-selected-labels="true" :disabled="quoteServiceLoading || quoteServiceBusy || !quoteServiceOptions.length" />
+        <p class="text-xs text-[var(--dh-text-muted)]">{{ quoteServiceDraft.catalogServiceIds.length }} servicio(s) seleccionado(s) · Máximo 50 por solicitud.</p>
         <p v-if="!quoteServiceLoading && !quoteServiceOptions.length && !quoteServiceError" class="text-xs text-[var(--dh-text-muted)]">No hay servicios adicionales disponibles en el catálogo.</p>
         <DhTextarea v-model="quoteServiceDraft.reason" label="Motivo de la solicitud" :rows="3" :disabled="quoteServiceBusy" />
-        <p class="text-xs text-[var(--dh-text-muted)]">{{ quoteServiceDraft.reason.trim().length }} / 300 caracteres · Mínimo 10. El servicio se incorpora a las diferencias para enviar a Pricing sin modificar la QUO aceptada.</p>
+        <p class="text-xs text-[var(--dh-text-muted)]">{{ quoteServiceDraft.reason.trim().length }} / 300 caracteres · Mínimo 10. Los servicios seleccionados se guardan juntos y se incorporan a las diferencias para enviar a Pricing sin modificar la QUO aceptada.</p>
         <p v-if="quoteServiceStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cierra y vuelve a abrir el registro.</p>
         <p v-if="quoteServiceError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ quoteServiceError }}</p>
       </div>
-      <template #footer><DhButton label="Guardar servicio" :loading="quoteServiceBusy" :disabled="!quoteServiceValid" @click="saveQuoteServiceProposal" /></template>
+      <template #footer><DhButton :label="'Guardar servicios (' + (quoteServiceDraft?.catalogServiceIds.length || 0) + ')'" :loading="quoteServiceBusy" :disabled="!quoteServiceValid" @click="saveQuoteServiceProposal" /></template>
     </DhModal>
     <DhModal :open="!!extraDraft" :title="extraDraft?.editing ? 'Editar cargo adicional' : 'Registrar cargos adicionales'" :size="extraDraft?.editing ? 'md' : 'lg'" @close="!extraBusy && resetExtraDraft()">
       <div v-if="extraDraft" class="space-y-3">
@@ -4747,7 +4754,7 @@ watch(() => route.query.commercialReview, value => {
         <DhCard v-if="quoSection === 'services'" title="Servicios de la QUO" subtitle="Servicios aceptados y nuevas solicitudes de cotización." padding="sm" class="col-span-full min-w-0">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p class="text-sm font-semibold">Servicios cotizados</p>
-            <DhButton v-if="canProposeQuoteService" :icon="Plus" label="Añadir servicio para cotizar" :disabled="requestingReview || quoteServiceBusy" @click="openQuoteServiceProposal" />
+            <DhButton v-if="canProposeQuoteService" :icon="Plus" label="Añadir servicios para cotizar" :disabled="requestingReview || quoteServiceBusy" @click="openQuoteServiceProposal" />
           </div>
           <div v-if="quoteServices.length" class="flex flex-wrap gap-2"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
           <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin servicios en el snapshot.</p>
