@@ -1,6 +1,10 @@
-## [7.8.1] - 2026-12-15
+## [7.8.2] - 2026-12-15
 
 - Candidate: preserve the HBL release and apply the shared Pricing navigation guard to Operations commercial reviews. Pricing screens 5–8 only; route new and amended Operations requests to the existing seller modification POST, using the linked accepted option, server-verified case differences and costs. Reject unresolved evidence instead of silently dropping changes. Verify single-line consolidated dimensions, physical volume and an existing single delivery address against the accepted quote. Keep the measurement adapter in the shared build transform so raw Vue type-checking and the compiled calculator use the correct runtime. Full operational form parity and authenticated staging remain pending.
+
+## [7.8.1] - 2026-12-15
+
+- Candidate: apply the shared Pricing navigation guard to Operations commercial reviews; only screens 5–8 are visible. Rebased on the current 7.8.0 release. Common API, Operations data capture, CI and staging remain pending.
 
 ## [7.8.0] - 2026-12-15
 
