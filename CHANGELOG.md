@@ -1,3 +1,7 @@
+## [7.8.0] - 2026-12-15
+
+- Candidate: own HBL data preparation with protected document registry and DH workspace; full rendering and issuance pending.
+
 ## [7.7.2] - 2026-12-15
 
 - Metadata-only ecosystem version synchronization; no UI changes. CI/staging pending.
