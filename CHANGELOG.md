@@ -1,4 +1,4 @@
-## 7.8.4 — 2026-12-15
+## [7.8.4] - 2026-12-15
 
 - Recuperación de evidencia histórica de modificaciones operativas en el wizard compartido; no permite guardar sin diferencias verificadas.
 - Candidato parcial; pendiente CI y validación integral en staging.
