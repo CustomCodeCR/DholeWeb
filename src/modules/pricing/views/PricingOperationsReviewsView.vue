@@ -12,6 +12,7 @@ import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
+import { operationsApi, type OperationsQuoteComparison, type OperationsQuoteComparisonRow } from '@/modules/operations/services/operationsApi'
 import { PricingService } from '@/core/services/pricingService'
 import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -284,6 +285,115 @@ const handoffSnapshot = computed(() => {
   return { ...snapshot, priority: selected.value?.priority || snapshot.priority,
     form: { ...snapshot.form, ...(warehouseName ? { warehouseName: resolveWarehouse(warehouseName) } : {}) } }
 })
+// A missing historical handoff must not hide the authoritative comparison
+// which already exists in Operations. Current values are deliberately separate
+// from the immutable submitted evidence and cannot unlock the commercial save.
+const liveComparison = ref<OperationsQuoteComparison | null>(null)
+const liveComparisonLoading = ref(false)
+const liveComparisonError = ref('')
+const liveRecoveryBusy = ref(false)
+let liveComparisonGeneration = 0
+const liveColumns: DhTableColumn<OperationsQuoteComparisonRow>[] = [
+  { key: 'label', label: 'Dato comercial' },
+  { key: 'quoted', label: 'QUO aceptada' },
+  { key: 'current', label: 'Trámite actual' },
+  { key: 'status', label: 'Comparación' },
+]
+const liveRows = computed(() => (liveComparison.value?.rows ?? []).map(row => ({ ...row, id: row.field })))
+const otherOpenReview = computed(() => {
+  const open = liveComparison.value?.openReview
+  return open && open.id !== selected.value?.operationsRequestId ? open : null
+})
+async function loadLiveComparison() {
+  const generation = ++liveComparisonGeneration
+  const review = selected.value
+  liveComparison.value = null
+  liveComparisonError.value = ''
+  liveComparisonLoading.value = false
+  if (!review || !needsHistoricalEvidence(review)) return
+  const user = auth.userId
+  liveComparisonLoading.value = true
+  try {
+    const comparison = await operationsApi.caseQuoteComparison(review.caseId)
+    if (generation === liveComparisonGeneration && selected.value?.id === review.id && auth.userId === user)
+      liveComparison.value = comparison
+  } catch {
+    if (generation === liveComparisonGeneration)
+      liveComparisonError.value = 'No se pudo consultar la comparación vigente de Operations. Verifique el acceso al trámite y reintente.'
+  } finally {
+    if (generation === liveComparisonGeneration) liveComparisonLoading.value = false
+  }
+}
+watch([() => selected.value?.id, () => needsHistoricalEvidence(selected.value)], () => { void loadLiveComparison() })
+async function continueExistingComparison() {
+  const review = selected.value
+  const open = otherOpenReview.value
+  if (!review?.acceptedOptionId || !open || liveRecoveryBusy.value) return
+  liveRecoveryBusy.value = true
+  const user = auth.userId
+  try {
+    const params = new URLSearchParams({ operationsRequestId: open.id, caseId: review.caseId,
+      acceptedOptionId: review.acceptedOptionId, activeOnly: 'true', pageSize: '2' })
+    const data = await fetchClient<PagedReview>('/api/pricing/operations-reviews?' + params.toString(), { method: 'GET' })
+    if (selected.value?.id !== review.id || auth.userId !== user) return
+    if (data.total !== 1 || data.items.length !== 1)
+      throw new Error('La revisión canónica aún no está disponible en Pricing. Reenvíe la solicitud existente desde el trámite.')
+    const target = data.items[0]!
+    if (target.operationsRequestId !== open.id || target.caseId !== review.caseId || target.acceptedOptionId !== review.acceptedOptionId ||
+        !isQuoteModification(target)) throw new Error('La referencia comercial no coincide.')
+    clearLocalLease()
+    void router.push({ path: '/pricing/rate-requests/' + target.id + '/wizard', query: { source: 'operations' } })
+  } catch (cause) {
+    if (selected.value?.id === review.id && auth.userId === user)
+      liveComparisonError.value = cause instanceof Error ? cause.message : 'No se pudo abrir la revisión existente.'
+  } finally { liveRecoveryBusy.value = false }
+}
+async function recoverFromCurrentComparison() {
+  const review = selected.value
+  const comparison = liveComparison.value
+  const reservation = lease.value
+  if (!review?.acceptedOptionId || !comparison?.hasSnapshot || !comparison.canRequest ||
+      !reservation || !validLease.value || !isLegacyExwPickup(review) || otherOpenReview.value || liveRecoveryBusy.value) return
+  liveRecoveryBusy.value = true
+  liveComparisonError.value = ''
+  const user = auth.userId
+  try {
+    await fetchClient('/api/pricing/seller-rates/' + encodeURIComponent(review.acceptedOptionId) + '/modification-requests', {
+      method: 'POST', body: { priority: 'Green', payload: {}, operations: {
+        caseId: review.caseId, expectedVersion: comparison.version, fingerprint: comparison.fingerprint,
+        reviewId: review.operationsRequestId, costOnly: false,
+        legacyPricingReviewId: review.id, legacyLeaseToken: reservation.token,
+      } },
+    })
+    if (selected.value?.id !== review.id || auth.userId !== user) return
+    recoveringLegacy.value = true
+    recoveryStartedAt = Date.now()
+    recoveryRetried = false
+    recoveryTimedOut.value = false
+    showWizard.value = true
+    await load()
+  } catch (cause) {
+    if (selected.value?.id !== review.id || auth.userId !== user) return
+    await load()
+    await loadLiveComparison()
+    liveComparisonError.value = cause instanceof Error ? cause.message : 'No se pudo recuperar la solicitud existente.'
+    toast.backendError(cause, 'No se pudo recuperar la solicitud existente.')
+  } finally { liveRecoveryBusy.value = false }
+}
+async function retryCurrentReviewDelivery() {
+  const review = selected.value
+  if (!review || !liveComparison.value?.canRequest || liveRecoveryBusy.value || !isQuoteModification(review)) return
+  liveRecoveryBusy.value = true
+  try {
+    await operationsApi.retryQuoteReviewDelivery(review.caseId, review.operationsRequestId)
+    if (selected.value?.id !== review.id) return
+    recoveringLegacy.value = true
+    recoveryStartedAt = Date.now()
+    recoveryTimedOut.value = false
+    await load()
+  } catch (cause) { toast.backendError(cause, 'No se pudo reenviar la solicitud existente.') }
+  finally { liveRecoveryBusy.value = false }
+}
 function openCommercialComparison(review: PricingOperationsReview) {
   // Go to the real comparison; never claim or save a legacy service as a quote discrepancy.
   void router.push({ path: '/operations/cases/' + review.caseId, query: { commercialReview: '1' } })
@@ -561,6 +671,7 @@ onBeforeUnmount(() => {
   if (recoveryTimer) window.clearInterval(recoveryTimer)
   ++loadSequence
   ++referenceGeneration
+  ++liveComparisonGeneration
   window.removeEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.removeEventListener('focus', recoverReviews)
 })
@@ -635,6 +746,7 @@ watch(selected, (current, previous) => {
         </div>
       </DhCard>
       <PricingSellerHandoffPreview
+        v-if="!needsHistoricalEvidence(selected) || comparisonChanges.length > 0"
         :snapshot="handoffSnapshot"
         :equipment-label="requestedReference?.equipmentLabel || ''"
         :service-labels="requestedReference?.serviceLabels || ''"
@@ -678,10 +790,33 @@ watch(selected, (current, previous) => {
           </template>
         </template>
       </PricingSellerHandoffPreview>
+      <DhCard v-if="needsHistoricalEvidence(selected)" title="Comparación vigente del trámite" subtitle="QUO aceptada y datos actuales de Operations · solo lectura">
+        <p class="text-sm text-[var(--dh-text-muted)]">Estos datos provienen del expediente vinculado. La solicitud histórica aún no contiene la evidencia original; confirme expresamente la comparación vigente para recuperar la misma solicitud. No se modifica la venta ni se crea otra QUO.</p>
+        <p v-if="liveComparisonLoading" role="status" class="mt-3 text-sm">Consultando datos actuales de Operations…</p>
+        <p v-if="liveComparisonError" role="alert" class="mt-3 text-sm">{{ liveComparisonError }}</p>
+        <template v-if="liveComparison?.hasSnapshot">
+          <p class="mt-3 text-sm font-semibold">Revisión comercial de referencia: {{ liveComparison.costReferenceRevision ?? 'No registrada' }}</p>
+          <DhDataTable :columns="liveColumns" :rows="liveRows" empty-text="No hay datos comparables registrados." class="mt-3">
+            <template #cell-quoted="{ row }">{{ row.quoted ?? 'Por confirmar' }}</template>
+            <template #cell-current="{ row }">{{ row.current ?? 'Por confirmar' }}</template>
+            <template #cell-status="{ row }">
+              <DhBadge :variant="row.status === 'CHANGED' ? 'danger' : row.status === 'MATCH' ? 'success' : 'warning'">{{ row.status === 'CHANGED' ? 'Cambió' : row.status === 'MATCH' ? 'Coincide' : 'Por confirmar' }}</DhBadge>
+            </template>
+          </DhDataTable>
+        </template>
+        <p v-else-if="liveComparison && !liveComparison.hasSnapshot" class="mt-3 text-sm">No hay una revisión aceptada comparable en el expediente.</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <DhButton v-if="otherOpenReview" label="Continuar solicitud comercial existente" :loading="liveRecoveryBusy" @click="continueExistingComparison" />
+          <DhButton v-else-if="isLegacyExwPickup(selected) && liveComparison?.hasSnapshot && liveComparison.canRequest && validLease && liveRows.some(row => row.status === 'CHANGED')" label="Confirmar cambios y recuperar solicitud" :loading="liveRecoveryBusy" @click="recoverFromCurrentComparison" />
+          <DhButton v-else-if="isQuoteModification(selected) && liveComparison?.canRequest" label="Reenviar evidencia de la solicitud" :loading="liveRecoveryBusy" @click="retryCurrentReviewDelivery" />
+          <DhButton variant="secondary" label="Actualizar comparación" :loading="liveComparisonLoading" @click="loadLiveComparison" />
+          <DhButton variant="secondary" label="Abrir trámite" @click="openCommercialComparison(selected)" />
+        </div>
+      </DhCard>
       <section v-if="isQuoteModification(selected) || isLegacyExwPickup(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
         <div class="min-w-0">
           <p class="text-sm font-black">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Continuar modificación · ' + (selected.quoNumber || 'QUO vinculada') }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : isLegacyExwPickup(selected) ? 'Recuperando los cambios de Operations antes de abrir el wizard de Pricing.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : isLegacyExwPickup(selected) ? 'Confirme la comparación vigente para recuperar la solicitud y abrir el wizard de Pricing.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
           <p v-if="hasSavedRevision(selected) && selected.decisionReason && !pendingSavedRevision" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.decisionReason }}</p>
         </div>
         <div class="flex flex-wrap gap-2">

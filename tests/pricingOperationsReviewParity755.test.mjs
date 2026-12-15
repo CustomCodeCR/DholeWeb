@@ -144,3 +144,14 @@ test('historical wizard never presents the unchanged quote as a recovered modifi
   assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && comparisonChanges\.length > 0 && originalReference"/)
   assert.doesNotMatch(operations, /v-show="!evidence\.structured \|\| Boolean\(originalReference\)"/)
 })
+
+
+test('unrecovered historical review displays authoritative live case comparison without enabling unverified save', () => {
+  assert.match(operations, /await operationsApi\.caseQuoteComparison\(review\.caseId\)/)
+  assert.match(operations, /title="Comparación vigente del trámite"/)
+  assert.match(operations, /:rows="liveRows"/)
+  assert.match(operations, /legacyPricingReviewId: review\.id, legacyLeaseToken: reservation\.token/)
+  assert.match(operations, /reviewId: review\.operationsRequestId/)
+  assert.match(operations, /operationsRequestId: open\.id, caseId: review\.caseId/)
+  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured/)
+})

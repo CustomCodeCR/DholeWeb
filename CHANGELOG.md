@@ -1,3 +1,7 @@
+## [7.8.13] - 2026-12-15
+
+- Show the actual authorized Operations comparison while historical evidence is pending; recover the same request through the shared modification API with the active Pricing lease or open the existing canonical review. Keep unverified data separate from commercial save.
+
 ## [7.8.12] - 2026-12-15
 
 - Reuse Opening package types and DH select in FCL Origin, display per-container package type in own HBL preview; no template changes.
