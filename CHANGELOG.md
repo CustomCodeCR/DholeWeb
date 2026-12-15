@@ -1,3 +1,7 @@
+## [7.8.5] - 2026-12-15
+
+- PATCH: reconcile excluded FCA pickup against the actual immutable update snapshot, independent of legacy EXW metadata. Show the excluded historical pickup with a restore action; retain independent pickup and unrelated charge guards.
+
 ## [7.8.4] - 2026-12-15
 
 - PATCH: reconcile only excluded historical EXW pickup IDs when explicitly changing to FCA without a separate pickup service; keep included negotiated pickup and all other persisted charges. Do not require stale EXW pickup conditions in FCA. CI and authenticated staging pending.
