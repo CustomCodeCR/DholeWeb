@@ -1,3 +1,8 @@
+## [7.8.9] - 2026-12-15
+
+- Render requested Operations fields using the existing Sales handoff and exact original quote revision, including equipment, shipment, cargo and addresses. Remove divergent EXW header for commercial modifications. Preserve immutable evidence and existing save guards. Full sender and API parity still pending.
+- Align the exact request-heading regression assertions with the shared preview.
+
 ## [7.8.8] - 2026-12-15
 
 - Fix FCL cargo entry by physical container and display HBL quantities and commercial freight with document number formatting.

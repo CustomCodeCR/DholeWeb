@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { PricingService } from '@/core/services/pricingService'
@@ -244,7 +244,6 @@ async function loadOriginalReference() {
   }
 }
 watch([() => selected.value?.id, () => selected.value?.acceptedOptionId, () => evidence.value.revision], () => { void loadOriginalReference() })
-const fullRequote = computed(() => selected.value?.reason.startsWith('Recotización integral requerida:') === true)
 const originalReference = computed(() => operationsHandoffReference(
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId))
 // Only structured, revision-bound cost differences qualify for the direct P7 handoff.
@@ -270,41 +269,20 @@ const handoffComparisonRows = computed(() => comparisonChanges.value.map((row, i
       row.quantity == null ? '' : 'Cant. ' + row.quantity, row.supplier].filter(Boolean).join(' · ') : '',
   }
 }))
-// Only the immutable structured evidence can populate requested preview values.
-// Legacy reasons and current quotedContext must never be treated as historical evidence.
-const requestedFields = computed(() => new Map(evidence.value.structured
-  ? comparisonChanges.value.map(row => [row.field, row.requested] as const)
-  : []))
-const requestedServiceLabels = computed(() => [...new Set([...(originalReference.value?.serviceLabels || '').split(',').map(label => label.trim()).filter(Boolean), ...comparisonChanges.value.filter(row => row.field.startsWith('service:') && row.action === 'Agregar').map(row => row.requested)])].join(', '))
-const requestedIncotermLabel = computed(() => requestedFields.value.has('incoterm')
-  ? requestedFields.value.get('incoterm') || '' : originalReference.value?.incotermLabel || '')
-// Same four-screen renderer as Sales. Original evidence remains immutable.
+// Display exactly the verified requested projection, not a mixture of old and new values.
+const requestedReference = computed(() => originalReference.value && evidence.value.structured
+  ? projectOperationsHandoff(originalReference.value, comparisonChanges.value) : null)
 const handoffSnapshot = computed(() => {
-  const original = originalReference.value?.snapshot
-  if (!original) return {
+  const snapshot = requestedReference.value?.snapshot
+  if (!snapshot) return {
     form: {} as Record<string, unknown>, context: {}, sellerContext: {}, pickupLocations: [], documents: [],
     clientName: '', executiveName: '', originName: '', destinationName: '', poeName: '', podName: '', priority: '',
   }
-  const requested = requestedFields.value
-  const warehouseId = original.form.warehouseId
-  const route = (field: string, fallback: string) => requested.has(field) ? requested.get(field) || '' : fallback
-  return { ...original,
-    originName: route('pol', original.originName),
-    destinationName: route('poe', original.destinationName),
-    poeName: route('poe', original.poeName),
-    podName: route('pod', original.podName),
-    // A historical address array cannot represent a newly requested address.
-    pickupLocations: requested.has('pickupAddress') ? [] : original.pickupLocations,
-    form: { ...original.form,
-      serviceIds: [...new Set([...(Array.isArray(original.form.serviceIds) ? original.form.serviceIds : []),
-        ...comparisonChanges.value.filter(row => row.field.startsWith('service:') && row.action === 'Agregar').map(row => row.field.slice(8))])],
-      serviceNames: requestedServiceLabels.value.split(',').map(label => label.trim()).filter(Boolean),
-      ...(requested.has('incoterm') ? { incotermCode: requestedIncotermLabel.value } : {}),
-      ...(requested.has('pickupAddress') ? { pickupAddress: requested.get('pickupAddress') } : {}),
-      ...(requested.has('cargoDescription') ? { cargoDescription: requested.get('cargoDescription') } : {}),
-      ...(operationsWeightDraft.value ? { cargoWeightKg: operationsWeightDraft.value.requestedWeightKg } : {}),
-      ...(requested.has('warehouseId') ? { warehouseId: undefined, warehouseName: resolveWarehouse(requested.get('warehouseId') || '') } :
-        typeof warehouseId === 'string' && warehouseId ? { warehouseName: resolveWarehouse(warehouseId) } : {}) } }
+  const warehouseId = snapshot.form.warehouseId
+  const warehouseName = typeof snapshot.form.warehouseName === 'string' ? snapshot.form.warehouseName :
+    typeof warehouseId === 'string' ? warehouseId : ''
+  return { ...snapshot, priority: selected.value?.priority || snapshot.priority,
+    form: { ...snapshot.form, ...(warehouseName ? { warehouseName: resolveWarehouse(warehouseName) } : {}) } }
 })
 function openCommercialComparison(review: PricingOperationsReview) {
   // Go to the real comparison; never claim or save a legacy service as a quote discrepancy.
@@ -658,27 +636,27 @@ watch(selected, (current, previous) => {
       </DhCard>
       <PricingSellerHandoffPreview
         :snapshot="handoffSnapshot"
-        :equipment-label="originalReference?.equipmentLabel || ''"
-        :service-labels="requestedServiceLabels"
+        :equipment-label="requestedReference?.equipmentLabel || ''"
+        :service-labels="requestedReference?.serviceLabels || ''"
         :origin-label="handoffSnapshot.originName" :destination-label="handoffSnapshot.poeName" :pod-label="handoffSnapshot.podName"
-        :incoterm-label="requestedIncotermLabel"
-        :is-land="originalReference?.isLand || false"
+        :incoterm-label="requestedReference?.incotermLabel || ''"
+        :is-land="requestedReference?.isLand || false"
         source-label="Operations"
         :attachments-known="false"
-        :comparison-only="!originalReference"
-        :context-notice="originalReference ? 'Referencia histórica de la QUO con los cambios explícitos que se pueden representar. El comparativo conserva todos los valores originales y solicitados; no es una revisión aprobada.' : 'No se pudo recuperar la revisión histórica exacta.'"
-        :request-notes="selected.reason"
+        :comparison-only="!requestedReference"
+        :context-notice="requestedReference ? undefined : 'No se pudo recuperar la revisión histórica exacta.'"
+        :request-notes="evidence.structured ? undefined : selected.reason"
         :comparison-rows="handoffComparisonRows"
-        request-heading="Qué solicitó modificar Operations"
+        request-heading="Qué solicitó modificar el operativo"
         :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (originalRevision ?? 'No registrada')"
         request-description="Compare la QUO original con los cambios solicitados. La tarifa original no cambia hasta guardar una revisión."
-        :request-badge="isLegacyExwPickup(selected) ? 'Solicitud de modificación · EXW' : !isQuoteModification(selected) ? 'Servicio adicional' : fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
+        :request-badge="isQuoteModification(selected) || isLegacyExwPickup(selected) ? 'Solicitud de modificación' : 'Servicio adicional'"
         :comparison-unavailable="needsHistoricalEvidence(selected) ? (recoveringLegacy || claiming ? 'Recuperando las diferencias originales de la solicitud…' : 'Comparación pendiente de verificación. Si no existe evidencia original, confirme los datos desde el trámite.') : !isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
         :subtitle="operationsCostOnly ? 'Antes y después · costos de la pantalla 7 · solo lectura' : 'Antes y después · datos solicitados de las pantallas 1–4 y costos · solo lectura'"
       >
         <template #request-details>
-          <template v-if="!isQuoteModification(selected)">
+          <template v-if="!isQuoteModification(selected) && !isLegacyExwPickup(selected)">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : ['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status) ? 'success' : 'warning'">{{ reviewStatus(selected) }}</DhBadge>
             <div class="flex flex-wrap gap-2">
@@ -696,13 +674,6 @@ watch(selected, (current, previous) => {
             <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
           </div>
   
-          <div v-if="isLegacyExwPickup(selected)" class="mt-3 space-y-2">
-            <p role="status" class="text-sm text-[var(--dh-text-muted)]">{{ recoveringLegacy || claiming ? 'Puede editar la QUO en el wizard. La comparación se está verificando para habilitar el guardado de la revisión.' : recoveryTimedOut ? 'Puede seguir editando el borrador. No se recibió la comparación verificada necesaria para guardar la revisión comercial.' : 'Puede editar el borrador; el guardado requiere la comparación comercial verificada.' }}</p>
-            <div v-if="!recoveringLegacy && !claiming" class="flex flex-wrap gap-2">
-              <DhButton v-if="canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
-              <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
-            </div>
-          </div>
           <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
           </template>
         </template>
@@ -717,16 +688,16 @@ watch(selected, (current, previous) => {
           <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Verificar revisión preparada" @click="handoffSavedRevision" />
           <DhButton v-else-if="validLease && hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Verificar revisión preparada" @click="recoverExistingRevision" />
           <DhButton v-if="isAwaitingCommercialDecision(selected) && selected.acceptedOptionId" variant="primary" label="Abrir revisión para envío / reaprobación" @click="openPreparedRevision(selected)" />
-          <DhButton v-else-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Continuar modificación" @click="openWizard" />
+          <DhButton v-else-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Editar QUO" @click="openWizard" />
           <DhButton v-if="showWizard" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
           <DhButton variant="secondary" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
-      <section v-if="isQuoteModification(selected) && needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
+      <section v-if="needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
         <p>{{ recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
         <div v-if="!recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
-          <DhButton v-if="canEditReview(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
+          <DhButton v-if="canEditReview(selected) || canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
           <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
         </div>
       </section>

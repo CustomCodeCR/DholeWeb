@@ -142,7 +142,7 @@ export function operationsHandoffReference(
     const snapshot = record(JSON.parse(matching[0]!.snapshotJson))
     if (text(snapshot.Id).toLowerCase() !== rateId.toLowerCase() || snapshot.RevisionNumber !== revision) return null
     const modes: Record<string, string> = { '1': 'FCL', '2': 'LCL', '3': 'FTL', '4': 'LTL', '5': 'Air', '6': 'AirConsol' }
-    const shipmentMode = modes[String(snapshot.ShipmentMode)] || text(snapshot.ShipmentMode).toUpperCase()
+    const shipmentMode = (modes[String(snapshot.ShipmentMode)] || text(snapshot.ShipmentMode)).toUpperCase()
     const parseArray = (value: unknown): unknown[] => {
       try {
         const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value
@@ -150,19 +150,52 @@ export function operationsHandoffReference(
       } catch { return [] }
     }
     const pick = (key: string) => snapshot[key] ?? undefined
+    const containers = parseArray(snapshot.Containers).map(record).map(row => ({
+      containerTypeId: row.ContainerTypeId, containerTypeCode: row.ContainerTypeCode,
+      containerTypeName: row.ContainerTypeName, quantity: row.Quantity, unitWeightsKg: row.UnitWeightsKg,
+    }))
+    const cargo = parseArray(snapshot.CargoLinesJson).map(record)
+    const first = cargo.length === 1 ? cargo[0]! : {}
+    const value = (row: Record<string, unknown>, key: string) => row[key] ?? row[key[0]!.toUpperCase() + key.slice(1)]
+    const cargoLines = cargo.flatMap(row => {
+      const quantity = Number(value(row, 'packages') ?? value(row, 'pallets'))
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) return []
+      return [{ quantity, description: value(row, 'description'), weightKg: value(row, 'weightKg'),
+        length: value(row, 'lengthCm'), width: value(row, 'widthCm'), height: value(row, 'heightCm'),
+        isStackable: value(row, 'isStackable') }]
+    })
+    const inland = (() => { try { return record(typeof snapshot.InlandServiceLocationsJson === 'string'
+      ? JSON.parse(snapshot.InlandServiceLocationsJson) : snapshot.InlandServiceLocationsJson) } catch { return {} } })()
+    const locations = (kind: 'pickup' | 'delivery') => {
+      const plural = value(inland, kind === 'pickup' ? 'pickups' : 'deliveries')
+      const single = value(inland, kind)
+      return (Array.isArray(plural) ? plural : single ? [single] : []).map(record).map(row => ({
+        address: value(row, 'address'), latitude: value(row, 'latitude'), longitude: value(row, 'longitude'),
+        cargoCondition: value(row, 'cargoCondition'), billingParty: value(row, 'billingParty'),
+      })).filter(row => text(row.address))
+    }
+    const pickup = locations('pickup'), delivery = locations('delivery')
     return {
       snapshot: {
         form: {
           shipmentMode, modality: ['FTL', 'LTL'].includes(shipmentMode) ? 'Land' : ['AIR', 'AIRCONSOL'].includes(shipmentMode) ? 'Air' : ['FCL', 'LCL'].includes(shipmentMode) ? 'Maritime' : undefined,
           equipmentType: pick('ContainerTypeName'), equipmentQuantity: pick('ContainerQuantity'),
-          incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: pick('PickupAddress'), warehouseId: pick('WarehouseId'),
+          incotermCode: text(snapshot.IncotermName) || pick('IncotermCode'), pickupAddress: text(snapshot.PickupAddress) || (pickup.length === 1 ? pickup[0]?.address : undefined), warehouseId: pick('WarehouseId'),
           cargoPackages: pick('TotalPackages'), cargoPallets: pick('TotalPallets'), cargoWeightKg: pick('TotalWeightKg'),
           cargoValue: pick('CargoValue'), storageDays: pick('StorageDays'),
+          cargoLengthCm: value(first, 'lengthCm'), cargoWidthCm: value(first, 'widthCm'), cargoHeightCm: value(first, 'heightCm'),
+          inlandPickupLocation: pickup[0], inlandPickupLocations: pickup,
+          inlandDeliveryLocation: delivery[0], inlandDeliveryLocations: delivery,
+          loadDate: text(snapshot.ValidFrom).slice(0, 10),
+          overweight: value(first, 'overweight'), dangerousCargo: value(first, 'dangerousCargo'),
           cargoDescription: parseArray(snapshot.CargoLinesJson).map(item => text(record(item).description) || text(record(item).Description)).filter(Boolean).join(' · '),
           serviceIds: parseArray(snapshot.Services).map(item => text(record(item).ServiceId)).filter(isUuid),
           serviceNames: parseArray(snapshot.Services).map(item => text(record(item).ServiceName)).filter(Boolean),
         } as Record<string, unknown>,
-        context: {}, sellerContext: {}, pickupLocations: parseArray(snapshot.PickupLocationsJson),
+        context: { containers } as Record<string, unknown>,
+        sellerContext: { cargoDimensionStorageUnit: 'cm', cargoVolumeUnit: 'CBM',
+          physicalVolumeCbm: pick('TotalVolumeCbm'), consolidatedCargoLines: cargoLines.length === cargo.length ? cargoLines : [] } as Record<string, unknown>,
+        pickupLocations: parseArray(snapshot.PickupLocationsJson),
         documents: [] as { id: string; categoryLabel: string; fileName: string; sizeInBytes: number }[],
         clientName: text(snapshot.ClientName), executiveName: text(snapshot.ExecutiveName),
         originName: text(snapshot.PolName), destinationName: text(snapshot.PoeName),
@@ -173,6 +206,81 @@ export function operationsHandoffReference(
       isLand: ['FTL', 'LTL'].includes(shipmentMode),
     }
   } catch { return null }
+}
+
+// Read-only projection of the requested values, shared with the Sales handoff.
+// Never persist these display values or infer catalog IDs from their labels.
+export function projectOperationsHandoff(reference: NonNullable<ReturnType<typeof operationsHandoffReference>>, rows: ReviewChange[]) {
+  const source = reference.snapshot
+  const form = { ...source.form }, context = { ...source.context }, sellerContext = { ...source.sellerContext }
+  const changes = new Map(rows.map(row => [row.field, row]))
+  const requested = (field: string) => changes.get(field)?.requested
+  const shipment = requested('shipmentType')?.trim().toUpperCase()
+  if (shipment) {
+    form.shipmentMode = shipment
+    form.modality = ['FCL', 'LCL'].includes(shipment) ? 'Maritime' : ['FTL', 'LTL'].includes(shipment) ? 'Land' : ['AIR', 'AIRCONSOL'].includes(shipment) ? 'Air' : undefined
+  }
+  const transport = requested('transportType')?.toUpperCase()
+  if (transport) form.modality = /^(MARITIME|OCEAN|SEA|MARITIMO|MARÍTIMO)$/.test(transport) ? 'Maritime'
+    : /^(LAND|ROAD|GROUND|TERRESTRE)$/.test(transport) ? 'Land' : /^(AIR|AEREO|AÉREO)$/.test(transport) ? 'Air'
+      : form.modality
+  const equipmentLabel = requested('equipment') ?? reference.equipmentLabel
+  if (changes.has('equipment') || shipment && shipment !== source.form.shipmentMode) {
+    context.containers = []
+    form.fclContainers = []
+    form.equipmentType = changes.has('equipment') ? equipmentLabel : undefined
+    const parts = equipmentLabel.split(',').map(part => /^(\d+)\s*×\s*\S/.exec(part.trim()))
+    form.equipmentQuantity = changes.has('equipment') && parts.length && parts.every(Boolean)
+      ? parts.reduce((sum, part) => sum + Number(part![1]), 0) : undefined
+  }
+  const measures: Record<string, [string, string]> = {
+    packageCount: ['cargoPackages', 'bultos'], weightValue: ['cargoWeightKg', 'kg'],
+    volumeValue: ['physicalVolumeCbm', 'CBM'], cargoLengthCm: ['cargoLengthCm', 'cm'],
+    cargoWidthCm: ['cargoWidthCm', 'cm'], cargoHeightCm: ['cargoHeightCm', 'cm'],
+  }
+  for (const [key, [target, unit]] of Object.entries(measures)) {
+    if (!changes.has(key)) continue
+    const match = new RegExp('^([0-9]+(?:[.][0-9]+)?) ' + unit + '$', 'i').exec(requested(key) ?? '')
+    const amount = match ? Number(match[1]) : undefined
+    if (target === 'physicalVolumeCbm') sellerContext[target] = amount
+    else form[target] = amount
+  }
+  // An aggregate change does not identify a particular package. Do not show
+  // the old line breakdown as if it were the requested distribution.
+  if (Object.keys(measures).some(key => changes.has(key))) {
+    sellerContext.consolidatedCargoLines = []
+    sellerContext.billableVolumeCbm = undefined
+    sellerContext.chargeableVolumeCbm = undefined
+    if (!changes.has('volumeValue') && ['cargoLengthCm','cargoWidthCm','cargoHeightCm','packageCount'].some(key => changes.has(key)))
+      sellerContext.physicalVolumeCbm = undefined
+  }
+  if (changes.has('cargoDescription')) form.cargoDescription = requested('cargoDescription')
+  if (changes.has('incoterm')) form.incotermCode = requested('incoterm')
+  if (changes.has('overweight')) form.overweight = requested('overweight') === 'Sí' ? true : requested('overweight') === 'No' ? false : undefined
+  if (changes.has('warehouseId')) { form.warehouseId = undefined; form.warehouseName = requested('warehouseId') }
+  const services = Array.isArray(form.serviceIds) ? [...form.serviceIds] : []
+  const labels = Array.isArray(form.serviceNames) ? form.serviceNames.map(String) : []
+  for (const row of rows.filter(row => row.field.startsWith('service:'))) {
+    const id = row.field.slice(8)
+    if (row.action === 'Agregar') { if (!services.includes(id)) services.push(id); if (!labels.includes(row.requested)) labels.push(row.requested) }
+    if (row.action === 'Eliminar') { const i = services.indexOf(id); if (i >= 0) services.splice(i, 1); const j = labels.indexOf(row.original); if (j >= 0) labels.splice(j, 1) }
+  }
+  form.serviceIds = services; form.serviceNames = labels
+  for (const [field, kind] of [['pickupAddress','Pickup'], ['destinationAddress','Delivery']] as const) {
+    if (!changes.has(field)) continue
+    const address = requested(field)
+    const point = address ? { address } : undefined
+    form['inland' + kind + 'Location'] = point
+    form['inland' + kind + 'Locations'] = point ? [point] : []
+    if (kind === 'Pickup') form.pickupAddress = address
+  }
+  return { equipmentLabel: changes.has('equipment') || !shipment || shipment === source.form.shipmentMode ? equipmentLabel : '',
+    serviceLabels: labels.join(', '), incotermLabel: requested('incoterm') ?? reference.incotermLabel,
+    isLand: form.modality === 'Land',
+    snapshot: { ...source, form, context, sellerContext,
+      originName: requested('pol') ?? source.originName, destinationName: requested('poe') ?? source.destinationName,
+      poeName: requested('poe') ?? source.poeName, podName: requested('pod') ?? source.podName,
+      pickupLocations: changes.has('pickupAddress') ? [] : source.pickupLocations } }
 }
 
 export type OperationsCostDraftChange = {

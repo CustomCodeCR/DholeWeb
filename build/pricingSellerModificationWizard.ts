@@ -670,40 +670,31 @@ onMounted(() => {
       subtitle="Comparación en tiempo real · borrador de Ventas"
       comparison-unavailable="Todavía no hay diferencias en los campos comparados."
     />
-    <section v-if="props.operationsReviewId" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p class="text-sm font-black">Preparar la modificación solicitada</p>
-          <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Los datos y costos verificados de Operations se cargan directamente en el wizard. La venta se conserva o queda pendiente para cargos nuevos.</p>
-        </div>
-        <DhButton variant="secondary" :disabled="operationsDraftApplied || operationsDraftApplying || !editingRate || loadingExistingRate || (!props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)" @click="applyOperationsCostDraft">
-          {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
-        </DhButton>
-      </div>
-      <p v-if="!props.operationsEvidenceReady" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Puede editar la QUO ahora. El guardado de la revisión comercial queda pendiente de la comparación verificada.</p>
-      <p class="text-xs text-[var(--dh-text-muted)]">
-        {{ props.operationsCostDraft.length || props.operationsWeightDraft || props.operationsExwDraft || props.operationsFieldDraft.length || props.operationsAdditionalCostDraft.length ? 'La carga de datos verificados no guarda la QUO ni modifica los precios de venta existentes. Revise las diferencias pendientes antes de guardar.' : 'No hay evidencia suficiente para precargar los cambios. Revise la solicitud.' }}
-      </p>
-      <p v-if="operationsFieldPending.length || operationsExtraPending.length" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Pendientes de verificar: {{ [...operationsFieldPending, ...operationsExtraPending].join(', ') }}</p>
-      <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
-        Datos pendientes de Operations (pantallas 1–4). Solicite una actualización del trámite antes de guardar: {{ props.operationsOtherChanges.join(', ') }}
-      </p>
-    </section>
-    <section v-if="pricingModificationWorkItem" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">
+    <section v-if="pricingModificationWorkItem || props.operationsReviewId" class="crystal-soft space-y-3 border border-amber-400/30 p-4 md:p-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-sm font-black">Preparar la modificación solicitada</p>
           <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-            {{ pricingModificationChanges.length }} diferencias de Ventas. El resumen completo de las pantallas 1–4 y el comparativo original/solicitado están encima del wizard.
+            {{ props.operationsReviewId ? 'El resumen completo de la solicitud de Operations y el comparativo original/solicitado están encima del wizard.' : pricingModificationChanges.length + ' diferencias de Ventas. El resumen completo de las pantallas 1–4 y el comparativo original/solicitado están encima del wizard.' }}
           </p>
         </div>
-        <DhButton variant="secondary" :disabled="pricingModificationApplied || !editingRate || loadingExistingRate" @click="applyPricingModification">
+        <DhButton v-if="props.operationsReviewId" variant="secondary" :disabled="operationsDraftApplied || operationsDraftApplying || !editingRate || loadingExistingRate || !props.operationsEvidenceReady || (!props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)" @click="applyOperationsCostDraft">
+          {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
+        </DhButton>
+        <DhButton v-else variant="secondary" :disabled="pricingModificationApplied || !editingRate || loadingExistingRate" @click="applyPricingModification">
           {{ pricingModificationApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados y continuar en Pantalla 5' }}
         </DhButton>
       </div>
       <p class="text-xs text-amber-700 dark:text-amber-300">
-        Cargar los valores no guarda ni envía la cotización. Revise los cargos y guarde una nueva revisión antes de enviar al vendedor.
+        {{ props.operationsReviewId ? 'Cargar los valores no guarda ni envía la cotización. Los precios de venta existentes se conservan hasta que Pricing los modifique.' : 'Cargar los valores no guarda ni envía la cotización. Revise los cargos y guarde una nueva revisión antes de enviar al vendedor.' }}
       </p>
+      <template v-if="props.operationsReviewId">
+        <p v-if="!props.operationsEvidenceReady" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">La comparación original todavía no está verificada. El guardado de la revisión permanece bloqueado.</p>
+        <p v-if="operationsFieldPending.length || operationsExtraPending.length" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Pendientes de verificar: {{ [...operationsFieldPending, ...operationsExtraPending].join(', ') }}</p>
+        <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
+          Datos pendientes de Operations (pantallas 1–4). Solicite una actualización del trámite antes de guardar: {{ props.operationsOtherChanges.join(', ') }}
+        </p>
+      </template>
     </section>
 `
   code = once(code,

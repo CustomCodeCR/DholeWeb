@@ -30,10 +30,10 @@ test('EXW proposal is wired into the existing wizard and save guard', () => {
   assert.match(transform, /props.operationsExwDraft/)
 })
 test('legacy service requests link to the authorized commercial comparison without fabricating historical evidence or opening an invalid lease', () => {
-  assert.match(operations, /:comparison-only="!originalReference"/)
+  assert.match(operations, /:comparison-only="!requestedReference"/)
   assert.match(operations, /query: \{ commercialReview: '1' \}/)
   assert.match(operations, /review\?\.serviceCode === 'QUOTE_DISCREPANCY'/)
-  assert.match(operations, /requestedFields = computed\(\(\) => new Map\(evidence.value.structured/)
+  assert.match(operations, /projectOperationsHandoff\(originalReference.value, comparisonChanges.value\)/)
   assert.match(detail, /route.query.commercialReview === '1' \? 'QUO'/)
 })
 
