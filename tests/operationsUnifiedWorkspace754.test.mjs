@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('Destination uses full-width Origin-style cards for every authorized country and profile', () => {
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
-  assert.ok(destination.indexOf('Ruta y datos de destino') < destination.indexOf('Consultar inventario regional'))
+  assert.ok(destination.indexOf('Ruta y datos del embarque') < destination.indexOf('Consultar inventario regional'))
   assert.ok(!destination.includes('title="Inventario transversal"'))
   assert.match(destination, /data-destination-scope :data-destination-country="section.scope.country"/)
   assert.match(destination, /data-destination-profile :data-destination-country="section.countryCode"/)
@@ -40,4 +40,18 @@ test('Destination uses the existing protected upload flow and conditional reexpo
   assert.ok(view.includes('label="Registrar documentos"'))
   assert.ok(view.includes("values?.PA_EXIT_REEXPORT_APPLIES==='YES'"))
   for (const code of ['PA_DMC_EXIT','DUCA_T','DUCA_F','REEXPORT_CERTIFICATE','CR_DUA_ANTICIPATED','CR_DUA_REDESTINATION']) assert.ok(view.includes(code+':'))
+})
+
+test('Future Transit and Destination checklists reuse generic read-only summary rules', () => {
+  assert.ok(view.includes('snapshot.checklistSummary?.plannedActivities'))
+  assert.ok(view.includes("stageId: 'reference:' + plan.departmentCode, teamId: ''"))
+  assert.ok(view.includes("if (checklistTeam.value || !['TRANSITO','DESTINO'].includes(selectedTab.value)) return teamPlans"))
+  assert.ok(view.includes('row.task && canCompleteTask(row.task)'))
+  assert.ok(view.includes('plan:reference:'))
+  assert.match(view, /data-transit-arrival-card[^\n]*order-\[95\]/)
+  assert.match(view, /data-operations-tracking-card[^\n]*order-\[2\]/)
+  assert.match(view, /data-destination-route-card[^\n]*padding="compact"/)
+  const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
+  assert.ok(destination.includes('v-for="field in originRouteFields"'))
+  assert.ok(destination.includes(':columns="originContainerColumns"'))
 })

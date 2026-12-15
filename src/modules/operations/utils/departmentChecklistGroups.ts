@@ -57,7 +57,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   ],
 }
 export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
-  const phaseDepartment = /^DESTINO_(GT|SV|HN|NI|CO|CW)$/.test(department) ? 'REGIONAL' : department.startsWith('DESTINO_') ? 'DESTINO' : department
+  const phaseDepartment = department === 'DESTINO_PA' ? 'PANAMA' : department === 'DESTINO_CR' ? (rows.some(row => row.code?.startsWith('REG-')) ? 'REGIONAL' : 'COSTA_RICA') : /^DESTINO_(GT|SV|HN|NI|CO|CW)$/.test(department) ? 'REGIONAL' : department.startsWith('DESTINO_') ? 'DESTINO' : department
   const definitions = [...(phases[phaseDepartment] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
   const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
   for (const row of rows) {

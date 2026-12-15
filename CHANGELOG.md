@@ -1,3 +1,7 @@
+## [7.5.8] - 2026-12-14
+
+- Partial candidate: reuse Origin route/equipment presentation in Transit and Destination; expose server-projected generic future checklist descriptions without creating tasks or granting write permissions. Align Transit state/closure ordering and reuse protected document registry in Transit. Full destination field previews, uniform editing/document placement, functional tests and staging remain pending; do not merge independently.
+
 ## [7.5.7] - 2026-12-14
 
 - Candidate: shared Sales/Operations work-state UI and verified EXW pickup draft in the existing commercial wizard. No automatic commercial save. Pending linked legacy EXW requests recover the same commercial work item through the existing lease and realtime refresh before mounting the wizard. Coordinated manifest/staging validation pending.
