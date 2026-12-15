@@ -884,3 +884,33 @@ test('P8 preserves verified Incoterm/service/pickup edit after a failed P7 histo
   q.root.form.serviceIds.push('SEGURO')
   assert.equal(await q.verify(), false, 'an unverified new context must still be rejected')
 })
+
+test('P8 air EXW amendment saves reviewed freight and pickup after catalog failure without repricing', async () => {
+  const q = fixture()
+  Object.assign(q.root.form, { modality: 'Air', cargoWeightKg: 100, cargoPackages: 1, cargoPallets: 1 })
+  q.root.shipmentModeForApi.value = 'AirConsol'
+  q.root.pickupLocations = { value: [{ cargoCondition: 'Loose' }] }
+  q.original.value = q.snapshot()
+  q.root.form.incotermId = 'EXW'
+  q.root.selectedIncotermCode.value = 'EXW'
+  q.root.form.nonStackable = true
+  q.root.form.cargoWeightKg = 777.44
+  q.root.form.cargoPackages = 2
+  q.root.form.cargoPallets = 2
+  q.root.pickupLocations.value[0].cargoCondition = 'Palletized'
+  q.root.rateLines.value.push({ key: 'manual:pickup', name: 'Recolecta', section: 'pickup_origin',
+    costDetailType: 'InlandTransport', included: true, manual: true, costAmount: 100, saleAmount: 150 })
+  q.root.loadApplicableCosts = async () => false
+  const reviewed = JSON.stringify(q.root.rateLines.value)
+  assert.equal(await q.apply(), false, 'catalog must not be marked verified')
+  assert.equal(await q.verify(), true, 'save uses reviewed line amounts')
+  assert.equal(JSON.stringify(q.root.rateLines.value), reviewed)
+  q.root.form.destinationId = 'NEW-ROUTE'
+  assert.equal(await q.verify(), false, 'new route still needs verification')
+  q.root.form.destinationId = 'BALBOA'
+  q.root.form.serviceIds.push('ADUANAS')
+  assert.equal(await q.verify(), false, 'new service still needs verification')
+  q.root.form.serviceIds.pop()
+  q.root.rateLines.value.pop()
+  assert.equal(await q.verify(), false, 'EXW without reviewed pickup cannot be saved')
+})
