@@ -56,8 +56,24 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'record', title: 'Expediente y coordinación', codes: ['DOC_2027_DIGITAL_FILE','DOC_2027_COORDINATION','DOC_2027_STATUS'] },
   ],
 }
+// Destination form phases use the checklist's own group order. The API still
+// decides which fields, services and checks apply; this only sorts visible cards.
+const destinationFormChecklistPhases: Record<string, readonly number[]> = {
+  coordination: [15], border: [16], arrival: [1,9], warehouse: [6,7,17],
+  customs: [3,10,11,19], delivery: [4,12], connection: [13,18],
+  'free-days': [2], closure: [5,14,8],
+}
+export function orderDestinationFormPhases(department: string, visible: readonly number[]): number[] {
+  const order = (phases[department] ?? phases.DESTINO!).flatMap(item => destinationFormChecklistPhases[item.key] ?? [])
+  const rank = (phase: number) => {
+    const index = order.indexOf(phase)
+    return index < 0 ? order.length : index
+  }
+  return [...visible].sort((a, b) => rank(a) - rank(b))
+}
+
 export function checklistPhaseGroups<T extends { code: string | null }>(department: string, rows: readonly T[]) {
-  const phaseDepartment = /^DESTINO_(GT|SV|HN|NI|CO|CW)$/.test(department) ? 'REGIONAL' : department.startsWith('DESTINO_') ? 'DESTINO' : department
+  const phaseDepartment = department === 'DESTINO_PA' ? 'PANAMA' : department === 'DESTINO_CR' ? (rows.some(row => row.code?.startsWith('REG-')) ? 'REGIONAL' : 'COSTA_RICA') : /^DESTINO_(GT|SV|HN|NI|CO|CW)$/.test(department) ? 'REGIONAL' : department.startsWith('DESTINO_') ? 'DESTINO' : department
   const definitions = [...(phases[phaseDepartment] ?? []), { key: 'other', title: 'Otras actividades', codes: [] }]
   const buckets = new Map(definitions.map(phase => [phase.key, [] as T[]]))
   for (const row of rows) {

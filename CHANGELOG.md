@@ -1,3 +1,7 @@
+## [7.5.9] - 2026-12-14
+
+- Reconcile the unreleased Operations parity and checklist-driven ordering candidate with current develop 7.5.8, preserving the integrated EXW recovery routing release. Reuse Origin route and equipment cards, existing protected document registry for Transit, and generic read-only future checklist descriptions. Sort visible destination form sections by country-specific checklist phases and move Transit closure after tracking. Full field-to-rule navigation, cross-stage editing/document parity, complete future destination form previews, CI and staging remain pending; do not merge incomplete work.
+
 ## [7.5.8] - 2026-12-14
 
 - Keep the existing Sales/Operations commercial preview visible during historical EXW recovery; retry automatically once, bound fallback polling and report unverified evidence without opening an unsafe editor. Coordinate with Pricing 4.1.3 recovery stream routing. CI and authenticated staging acceptance required.
