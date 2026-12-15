@@ -84,7 +84,7 @@ watch([step, () => props.rateRequestId, () => props.modificationRequestId, () =>
 
   // Other plugins may have replaced the footer, or moved @click to a
   // handler. The previous() function already clamps the minimum step.
-  const backButton = code.match(/<DhButton[^>]*@click="[^"]*\\bprevious\\(\\)[^"]*"[^>]*>/) ?? code.match(/<DhButton[^>]*@click="previous"[^>]*>/)
+  const backButton = code.match(/<DhButton[^>]*@click="[^"]*\bprevious\(\)[^"]*"[^>]*>/) ?? code.match(/<DhButton[^>]*@click="previous"[^>]*>/)
   if (backButton && backButton[0].includes(':disabled="')
       && !backButton[0].includes('pricingSellerScreensLocked')) {
     code = code.replace(backButton[0], backButton[0].replace(
