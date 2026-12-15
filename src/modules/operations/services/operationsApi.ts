@@ -509,6 +509,7 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/completion\/?$/, OPERATIONS_SCOPES.granular.collaborationCompleteTask],
   ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsView],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
+  ['PUT', /^\/api\/operations\/cases\/[^/]+\/house-bill-draft\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/review\/?$/, OPERATIONS_SCOPES.granular.documentsReview],
   ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-reference\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewReference],
   ['GET', /^\/api\/operations\/cases\/[^\/]+\/road-document-draft\/?$/, OPERATIONS_SCOPES.granular.roadDocumentsViewDraft],
@@ -664,6 +665,7 @@ export const operationsApi = {
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),
   ownHblPreparation: (id: string) => request<import('../utils/operationsHouseBillDraft').HouseBillSnapshot>(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true`),
+  saveOwnHblDraft: (id: string, input: import('../utils/operationsHouseBillDraft').SaveHouseBillDraft) => request<{ caseId: string; caseVersion: number; draftVersion: number; duplicate: boolean }>(`/api/operations/cases/${encodeURIComponent(id)}/house-bill-draft`, 'PUT', input),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
   registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null }) =>
