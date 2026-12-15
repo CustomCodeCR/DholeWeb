@@ -1,3 +1,7 @@
+## [7.7.4] - 2026-12-15
+
+- Metadata-only alignment with DholeSystem for Pricing CI/CD isolation. No Web behavior or UI changes. CI and staging pending.
+
 ## [7.7.3] - 2026-12-15
 
 - Use Completar solicitud for Operations; load exact current accepted revision before applying changes; explicit cost-only submission and before/after cost preview. Coordinated CI and authenticated staging acceptance pending.
