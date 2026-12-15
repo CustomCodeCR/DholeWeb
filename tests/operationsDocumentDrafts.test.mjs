@@ -36,3 +36,16 @@ test('destination documents follow POD country rather than a fixed country list'
   assert.equal(generatedDocumentDepartment('DELIVERY_ORDER','PA'),'PANAMA')
   assert.equal(generatedDocumentDepartment('DELIVERY_ORDER',null),'DOCUMENTACION')
 })
+
+test('own HBL preparation consumes protected registry and existing DH workspace', async () => {
+  const { readFileSync } = await import('node:fs')
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
+  assert.ok(api.includes('/documents/v2?prepareOwnHbl=true'))
+  assert.ok(view.includes('<DhCard v-if="ownHblVisible"'))
+  assert.ok(view.includes(':columns="ownHblColumns" :rows="ownHbl.draft.lines"'))
+  assert.ok(view.includes('next.caseVersion !== version'))
+  assert.ok(view.includes('ownHblSequence === seq'))
+  assert.ok(view.includes("auth.userId === actor"))
+  assert.ok(view.includes('Sin emisión'))
+})
