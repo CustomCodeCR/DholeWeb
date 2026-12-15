@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.12",
-  "ecosystemVersion": "7.5.12",
-  "releaseId": "DH-20261215-OPERATIONS-DESTINATION-WORKSPACE-7512",
+  "version": "7.6.0",
+  "ecosystemVersion": "7.6.0",
+  "releaseId": "DH-20261215-OPERATIONS-QUO-SERVICE-PROPOSALS-760",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-OPERATIONS-DESTINATION-WORKSPACE-7512"
+  "businessReleaseId": "DH-20261215-OPERATIONS-QUO-SERVICE-PROPOSALS-760"
 }

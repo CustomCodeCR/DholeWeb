@@ -191,3 +191,18 @@ test('structured field and additional charge evidence preserve exact catalog ide
   assert.deepEqual(buildOperationsAdditionalCostDraft([rows[0], {...rows[1], difference:'+100'}], revisions, 2, rateId), [])
   assert.deepEqual(buildOperationsFieldDraft([{...rows[0], catalogChange:{originalId:requestedId, requestedId:sourceCostId}}], revisions, 2, rateId), [])
 })
+
+test('operations service proposal uses exact catalog identity and accepted revision', async () => {
+  const { buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const existingId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const requestedId = 'c7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, Services: [{ ServiceId: existingId, ServiceName: 'Flete' }] }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field:'service:'+requestedId, Label:'Servicio · Seguro', Quoted:null, Current:'Seguro', Status:'CHANGED' }
+  ] })).rows
+  assert.equal(buildOperationsFieldDraft(rows, revisions, 2, rateId)[0]?.field, 'service:'+requestedId)
+  assert.deepEqual(buildOperationsFieldDraft(rows, revisions, 1, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([...rows, ...rows], revisions, 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], field:'service:'+existingId}], revisions, 2, rateId), [])
+})

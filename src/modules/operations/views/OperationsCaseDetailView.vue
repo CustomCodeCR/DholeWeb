@@ -928,6 +928,7 @@ const quoSection = ref('summary')
 const quoSections = computed(() => [
   { key: 'summary', label: 'Resumen y diferencias' },
   ...(auth.hasScope('operations.cost.read') ? [{ key: 'costs', label: 'Validación de costos' }] : []),
+  { key: 'services', label: 'Servicios' },
   { key: 'detail', label: 'Detalle de la QUO' },
 ])
 const comparisonFilters = computed(() => [
@@ -960,6 +961,65 @@ const quoteOverviewFields = computed(() => [
 ].filter(field => field.value !== ''))
 const quoteRouteFields = computed(() => [['POL · Origen', 'pol'], ['POE · Entrada', 'poe'], ['POD · Destino', 'pod']].map(([label, key]) => ({ label: label!, value: openingField(key!, quoteData.value) })).filter(field => field.value !== ''))
 const quoteServices = computed(() => serviceLabels(quoteData.value))
+const quoteServiceProposals = computed(() => (commercialReviews.value?.services ?? []).filter(service => service.source === 'QUOTE_PROPOSAL'))
+const canProposeQuoteService = computed(() => !!record.value?.sourceQuoteId && !!comparison.value?.hasSnapshot && !!comparison.value?.canRequest && auth.hasScope('operations.cost.read') && commercialReviews.value !== null)
+const quoteServiceDraft = ref<{ caseId: string; expectedVersion: number; idempotencyKey: string; catalogServiceId: string; reason: string } | null>(null)
+const quoteServiceCatalog = ref<CatalogItemSelectDto[]>([])
+const quoteServiceLoading = ref(false)
+const quoteServiceBusy = ref(false)
+const quoteServiceError = ref('')
+const quoteServiceOptions = computed(() => {
+  const registered = commercialReviews.value?.services ?? []
+  return quoteServiceCatalog.value.filter(item => item.isActive && !registered.some(service =>
+    service.pricingServiceId?.toLowerCase() === item.id.toLowerCase() ||
+    service.serviceCode?.toLowerCase() === item.code.toLowerCase()))
+    .map(item => ({ value: item.id, label: item.label || item.value }))
+})
+const quoteServiceStale = computed(() => !!quoteServiceDraft.value && record.value?.version !== quoteServiceDraft.value.expectedVersion)
+const quoteServiceValid = computed(() => !!quoteServiceDraft.value && canProposeQuoteService.value && !quoteServiceStale.value &&
+  quoteServiceOptions.value.some(item => item.value === quoteServiceDraft.value?.catalogServiceId) &&
+  quoteServiceDraft.value.reason.trim().length >= 10 && quoteServiceDraft.value.reason.trim().length <= 300)
+function resetQuoteServiceProposal() {
+  quoteServiceDraft.value = null; quoteServiceCatalog.value = []; quoteServiceLoading.value = false
+  quoteServiceBusy.value = false; quoteServiceError.value = ''
+}
+watch([caseId, () => auth.userId], resetQuoteServiceProposal)
+async function openQuoteServiceProposal() {
+  const detail = record.value
+  if (!detail || !canProposeQuoteService.value || quoteServiceBusy.value) return
+  resetQuoteServiceProposal()
+  const idempotencyKey = crypto.randomUUID()
+  quoteServiceDraft.value = { caseId: detail.id, expectedVersion: detail.version, idempotencyKey, catalogServiceId: '', reason: '' }
+  quoteServiceLoading.value = true
+  const active = () => quoteServiceDraft.value?.idempotencyKey === idempotencyKey
+  try {
+    const items = await CatalogItemsService.select({ catalogGroupSlug: 'pricing-services' })
+    if (active()) quoteServiceCatalog.value = items
+  } catch {
+    if (active()) quoteServiceError.value = 'No se pudo consultar el catálogo de servicios.'
+  } finally {
+    if (active()) quoteServiceLoading.value = false
+  }
+}
+async function saveQuoteServiceProposal() {
+  const draft = quoteServiceDraft.value
+  if (!draft || !quoteServiceValid.value || quoteServiceBusy.value) return
+  const actor = auth.userId
+  const active = () => caseId.value === draft.caseId && auth.userId === actor && quoteServiceDraft.value?.idempotencyKey === draft.idempotencyKey
+  quoteServiceBusy.value = true; quoteServiceError.value = ''
+  try {
+    await operationsApi.proposeQuoteService(draft.caseId, { expectedVersion: draft.expectedVersion, idempotencyKey: draft.idempotencyKey, catalogServiceId: draft.catalogServiceId, reason: draft.reason.trim() })
+    if (active()) {
+      if (!reviewComment.value.trim()) reviewComment.value = draft.reason.trim()
+      resetQuoteServiceProposal()
+      await load(true)
+    }
+  } catch (cause) {
+    if (active()) quoteServiceError.value = cause instanceof Error ? cause.message : 'No se pudo registrar el servicio.'
+  } finally {
+    if (active()) quoteServiceBusy.value = false
+  }
+}
 const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
   ? quoteData.value.equipment.map(x => {
       const item = x as Record<string, unknown>
@@ -4092,6 +4152,17 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="transitBusy" :disabled="transitFormStale || !transitHandoffReady" label="Confirmar transferencia" @click="submitTransitForm" /></template>
     </DhModal>
+    <DhModal :open="!!quoteServiceDraft" title="Añadir servicio para cotizar" @close="!quoteServiceBusy && resetQuoteServiceProposal()">
+      <div v-if="quoteServiceDraft" class="space-y-3">
+        <DhSelect v-model="quoteServiceDraft.catalogServiceId" searchable label="Servicio" :options="quoteServiceOptions" placeholder="Seleccione un servicio del catálogo" :disabled="quoteServiceLoading || quoteServiceBusy || !quoteServiceOptions.length" />
+        <p v-if="!quoteServiceLoading && !quoteServiceOptions.length && !quoteServiceError" class="text-xs text-[var(--dh-text-muted)]">No hay servicios adicionales disponibles en el catálogo.</p>
+        <DhTextarea v-model="quoteServiceDraft.reason" label="Motivo de la solicitud" :rows="3" :disabled="quoteServiceBusy" />
+        <p class="text-xs text-[var(--dh-text-muted)]">{{ quoteServiceDraft.reason.trim().length }} / 300 caracteres · Mínimo 10. El servicio se incorpora a las diferencias para enviar a Pricing sin modificar la QUO aceptada.</p>
+        <p v-if="quoteServiceStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cierra y vuelve a abrir el registro.</p>
+        <p v-if="quoteServiceError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ quoteServiceError }}</p>
+      </div>
+      <template #footer><DhButton label="Guardar servicio" :loading="quoteServiceBusy" :disabled="!quoteServiceValid" @click="saveQuoteServiceProposal" /></template>
+    </DhModal>
     <DhModal :open="!!extraDraft" :title="extraDraft?.editing ? 'Editar cargo adicional' : 'Registrar cargos adicionales'" :size="extraDraft?.editing ? 'md' : 'lg'" @close="!extraBusy && resetExtraDraft()">
       <div v-if="extraDraft" class="space-y-3">
         <p v-if="extraLoading" class="text-sm text-[var(--dh-text-muted)]">Consultando costos y recargos aplicables al trámite…</p>
@@ -4652,6 +4723,24 @@ watch(() => route.query.commercialReview, value => {
           </template>
         </DhCard>
         <DhTabs v-model="quoSection" :items="quoSections" aria-label="Secciones de la cotización" class="col-span-full" />
+        <DhCard v-if="quoSection === 'services'" title="Servicios de la QUO" subtitle="Servicios aceptados y nuevas solicitudes de cotización." padding="sm" class="col-span-full min-w-0">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-semibold">Servicios cotizados</p>
+            <DhButton v-if="canProposeQuoteService" :icon="Plus" label="Añadir servicio para cotizar" :disabled="requestingReview || quoteServiceBusy" @click="openQuoteServiceProposal" />
+          </div>
+          <div v-if="quoteServices.length" class="flex flex-wrap gap-2"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
+          <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin servicios en el snapshot.</p>
+          <div class="mt-4 space-y-2">
+            <p class="text-sm font-semibold">Servicios adicionales solicitados</p>
+            <p v-if="commercialReviews === null" class="text-xs text-[var(--dh-text-muted)]">No se pudo consultar el registro de servicios.</p>
+            <p v-else-if="!quoteServiceProposals.length" class="text-xs text-[var(--dh-text-muted)]">No hay solicitudes de nuevos servicios.</p>
+            <div v-for="service in quoteServiceProposals" :key="service.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3">
+              <p class="text-sm font-semibold">{{ service.serviceName }}</p>
+              <DhBadge :variant="service.requiresPricingReview ? 'warning' : 'success'">{{ !service.requiresPricingReview ? 'Conciliado' : openCommercialReview?.matchesCurrentComparison ? 'Pendiente de Pricing' : 'Pendiente de envío' }}</DhBadge>
+            </div>
+            <p class="text-xs text-[var(--dh-text-muted)]">Los nuevos servicios se incluyen en la solicitud de modificación junto con las demás diferencias. Pricing cotiza sus costos y venta.</p>
+          </div>
+        </DhCard>
         <template v-if="workspace.commercialData && quoSection === 'summary'">
           <DhCard title="Ruta cotizada" padding="compact" class="col-span-full min-w-0 [&>header]:mb-3"><dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="field in quoteRouteFields" :key="field.label"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="text-sm font-semibold break-words">{{ field.value }}</dd></div></dl><p v-if="!quoteRouteFields.length" class="text-sm text-[var(--dh-text-muted)]">Ruta no disponible</p></DhCard>
           <DhCard title="Condiciones operativas" padding="sm" class="col-span-full min-w-0 [&>header]:mb-3"><dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="field in quoteOverviewFields" :key="field.label"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="text-sm font-semibold break-words">{{ field.value }}</dd></div></dl><p v-if="!quoteOverviewFields.length" class="text-sm text-[var(--dh-text-muted)]">Sin datos disponibles</p></DhCard>
@@ -4696,7 +4785,7 @@ watch(() => route.query.commercialReview, value => {
               <DhDataTable :columns="quoteCargoColumns" :rows="quoteCargoRows" />
         </DhCard>
         </template>
-        <DhCard v-if="record.sourceQuoteId && (quoSection === 'summary' || (quoSection === 'costs' && auth.hasScope('operations.cost.read')))" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" :class="quoSection === 'costs' ? 'order-last' : ''" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
+        <DhCard v-if="record.sourceQuoteId && (quoSection === 'summary' || quoSection === 'services' || (quoSection === 'costs' && auth.hasScope('operations.cost.read')))" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" :class="quoSection === 'costs' ? 'order-last' : ''" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
             <p v-if="comparison?.hasSnapshot" class="text-sm text-[var(--dh-text-muted)]">{{ discrepancyCount }} diferencias · {{ unconfirmedCount }} datos por confirmar</p>
@@ -4706,6 +4795,7 @@ watch(() => route.query.commercialReview, value => {
           <template v-else>
             <p v-if="!confirmedHold && (discrepancyCount || unconfirmedCount)" class="mb-3 text-sm text-[var(--dh-text-muted)]" role="status">Revisa las discrepancias y los datos pendientes. Estos indicadores no confirman un bloqueo HOLD; el estado operativo lo determina Operations.</p>
             <div v-if="quoSection === 'summary' && auth.hasScope('operations.cost.read')" class="mb-3 flex justify-end">
+              <DhButton variant="secondary" label="Ver y añadir servicios" @click="quoSection = 'services'" />
               <DhButton variant="secondary" label="Validar costos y registrar cargos adicionales" @click="quoSection = 'costs'" />
             </div>
             <template v-if="quoSection === 'summary'">
@@ -4740,7 +4830,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <div v-else-if="comparison.canRequest && discrepancyCount && !openCommercialReview" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <p class="text-sm font-semibold">Solicitud de modificación a Pricing · {{ record.idtra }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán juntas {{ discrepancyCount }} diferencias confirmadas, incluyendo los costos conciliados autorizados y los cambios de operación. La QUO aceptada no se modificará automáticamente.</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Se enviarán juntas {{ discrepancyCount }} diferencias confirmadas, incluyendo los servicios adicionales, los costos conciliados autorizados y los cambios de operación. La QUO aceptada no se modificará automáticamente.</p>
               <DhTextarea v-model="reviewComment" :disabled="requestingReview" label="Justificación de la revisión comercial" placeholder="Explique por qué cambian las condiciones de la operación." :rows="3" />
               <p class="text-xs text-[var(--dh-text-muted)]">{{ reviewComment.trim().length }} / 300 caracteres</p>
               <p v-if="reviewFeedback" class="text-sm text-[var(--dh-text-muted)]" role="alert">{{ reviewFeedback }}</p>

@@ -5532,6 +5532,15 @@ const operationsFieldKeys = {
 } as const
 function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
+  if (change.field.startsWith('service:')) {
+    const id = change.field.slice(8)
+    const service = catalogs.services.find(item => same(item.id, id))
+    if (!service) return false
+    if (form.serviceIds.some(value => same(value, id))) return true
+    if (checkOnly) return false
+    form.serviceIds = [...form.serviceIds, service.id]
+    return true
+  }
   if (change.field in operationsFieldKeys) {
     const [key, catalog] = operationsFieldKeys[change.field as keyof typeof operationsFieldKeys]
     const ids = change.catalogChange

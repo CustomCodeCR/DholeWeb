@@ -1,3 +1,7 @@
+## [7.6.0] - 2026-12-15
+
+- Add catalog service proposals in Operations QUO and preselect them in the shared Pricing modification wizard.
+
 ## [7.5.12] - 2026-12-15
 
 - Reconcile Destination shared operational workspace onto the integrated quote handoff release 7.5.11. Preserve existing authorization and checklist guards, in-place protected document registration, and common stage editing and closure. Update the destination preview regression to assert the new shared structure without relaxing access checks. CI and authenticated visual acceptance pending.
