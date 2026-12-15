@@ -15,6 +15,7 @@ export type ReviewChange = {
   catalogChange?: { originalId: string; requestedId: string }
   additionalCost?: { sourceCostId: string; description: string; unitCost: number; area: string }
   confirmedCostIds?: string[]
+  confirmedPickupAddress?: string
 }
 export interface ReviewEvidence { revision: number | null; rows: ReviewChange[]; structured: boolean }
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -39,6 +40,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
     ...(raw.AdditionalCost && isUuid(sourceCostId) && description && typeof cost.UnitCost === 'number'
       ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
+    ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
     field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
     original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
@@ -341,14 +343,15 @@ export function buildOperationsExwDraft(
   if (!reference) return null
   const terms = rows.filter(row => row.field === 'incoterm')
   const pickups = rows.filter(row => row.field === 'pickupAddress')
-  if (terms.length !== 1 || pickups.length !== 1) return null
-  const term = terms[0]!, pickup = pickups[0]!
+  if (terms.length !== 1 || pickups.length > 1) return null
+  const term = terms[0]!, pickup = pickups[0]
   const code = (value: string) => value.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] || ''
   const originalIncoterm = code(reference.incotermLabel)
   const originalAddress = text(reference.snapshot.form.pickupAddress)
-  const requestedAddress = pickup.requested.trim()
+  const requestedAddress = pickup ? pickup.requested.trim() : text(term.confirmedPickupAddress)
   if (!originalIncoterm || originalIncoterm === 'EXW' || code(term.original) !== originalIncoterm ||
       code(term.requested) !== 'EXW' || !requestedAddress || requestedAddress === '—' ||
-      (!empty(pickup.original) ? pickup.original.trim() !== originalAddress : Boolean(originalAddress))) return null
+      (pickup ? (!empty(pickup.original) ? pickup.original.trim() !== originalAddress : Boolean(originalAddress)) :
+        !originalAddress || requestedAddress.toLowerCase() !== originalAddress.toLowerCase())) return null
   return { originalIncoterm, originalAddress, requestedAddress }
 }
