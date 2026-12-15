@@ -251,6 +251,7 @@ const props = withDefaults(defineProps<{
   operationsExpectedCostChanges?: number
   operationsOtherChanges?: string[]
   operationsLeaseValid?: boolean
+  operationsEvidenceReady?: boolean
   operationsLeaseToken?: string | null
 }>(), {
   rateId: null,
@@ -267,6 +268,7 @@ const props = withDefaults(defineProps<{
   operationsExpectedCostChanges: 0,
   operationsOtherChanges: () => [],
   operationsLeaseValid: false,
+  operationsEvidenceReady: false,
   operationsLeaseToken: null,
 })
 
@@ -6450,6 +6452,10 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
+  if (props.operationsReviewId && !props.operationsEvidenceReady) {
+    toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
+    return
+  }
   if (!operationsKnownChangesMatch()) {
     toastStore.warning('Cambios solicitados pendientes', 'El peso o los costos verificados no coinciden con la solicitud de Operations. Revise el borrador antes de guardar.')
     return
