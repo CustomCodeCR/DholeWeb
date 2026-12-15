@@ -237,7 +237,7 @@ export function buildVerifiedOperationsCostDraft(
 }
 
 export type OperationsFieldDraftChange = {
-  field: 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | `service:${string}`
+  field: 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
   original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }
 }
 export function buildOperationsFieldDraft(
@@ -248,6 +248,15 @@ export function buildOperationsFieldDraft(
   const catalogFields = new Set(['pol','poe','pod','warehouseId','carrierReference','agentReference'])
   const simpleFields = new Set(['incoterm','cargoDescription','packageCount','overweight'])
   const originalSnapshot = record(JSON.parse(revisions.find(item => item.revisionNumber === revision)!.snapshotJson))
+  const parseStored = (value: unknown): unknown => {
+    try { return typeof value === 'string' ? JSON.parse(value) : value } catch { return null }
+  }
+  const cargoRows = parseStored(originalSnapshot.CargoLinesJson)
+  const dimensions: Record<string, string> = { cargoLengthCm: 'LengthCm', cargoWidthCm: 'WidthCm', cargoHeightCm: 'HeightCm' }
+  const measurement = (value: string, unit: 'cm' | 'CBM') => {
+    const match = new RegExp('^([0-9]+(?:[.][0-9]+)?) ' + unit + '$', 'i').exec(value)
+    return match ? Number(match[1]) : NaN
+  }
   const snapshotKeys: Record<string, string> = { pol:'PolId', poe:'PoeId', pod:'PodId', warehouseId:'WarehouseId', carrierReference:'CarrierId', agentReference:'AgentId' }
   return rows.flatMap(row => {
     if (row.field.startsWith('service:')) {
@@ -262,6 +271,23 @@ export function buildOperationsFieldDraft(
     if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []
     if (catalogFields.has(row.field)) {
       if (!row.catalogChange || text(originalSnapshot[snapshotKeys[row.field]!]).toLowerCase() !== row.catalogChange.originalId.toLowerCase()) return []
+    } else if (row.field in dimensions) {
+      if (!Array.isArray(cargoRows) || cargoRows.length !== 1) return []
+      const line = record(cargoRows[0])
+      const key = dimensions[row.field]!
+      const original = Number(line[key] ?? line[key[0]!.toLowerCase() + key.slice(1)])
+      const requested = measurement(row.requested, 'cm'), before = measurement(row.original, 'cm')
+      if (!(requested > 0) || !Number.isFinite(requested) || !Number.isFinite(original) ||
+          !Number.isFinite(before) || Math.abs(original - before) > 0.00005) return []
+    } else if (row.field === 'volumeValue') {
+      const before = measurement(row.original, 'CBM'), after = measurement(row.requested, 'CBM')
+      if (!Number.isFinite(before) || !Number.isFinite(after) || !Number.isFinite(Number(originalSnapshot.TotalVolumeCbm)) ||
+          Math.abs(Number(originalSnapshot.TotalVolumeCbm) - before) > 0.00005) return []
+    } else if (row.field === 'destinationAddress') {
+      const inland = record(parseStored(originalSnapshot.InlandServiceLocationsJson))
+      const deliveries = inland.deliveries ?? inland.Deliveries
+      const point = Array.isArray(deliveries) ? (deliveries.length === 1 ? record(deliveries[0]) : {}) : record(inland.delivery ?? inland.Delivery)
+      if (text(point.address ?? point.Address) !== row.original.trim() || !row.requested.trim()) return []
     } else if (!simpleFields.has(row.field) || (row.field === 'incoterm' && row.requested === 'EXW')) return []
     return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested,
       ...(row.catalogChange ? { catalogChange: row.catalogChange } : {}) }]

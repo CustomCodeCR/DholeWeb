@@ -206,3 +206,21 @@ test('operations service proposal uses exact catalog identity and accepted revis
   assert.deepEqual(buildOperationsFieldDraft([...rows, ...rows], revisions, 2, rateId), [])
   assert.deepEqual(buildOperationsFieldDraft([{...rows[0], field:'service:'+existingId}], revisions, 2, rateId), [])
 })
+
+test('dimensions and delivery are verified against the original accepted quote', async () => {
+  const { buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = 'abcdef12-1234-1234-1234-123456789012'
+  const revision = { revisionNumber: 3, snapshotJson: JSON.stringify({ Id: id, RevisionNumber: 3,
+    ShipmentMode: 'Lcl', TotalVolumeCbm: 0.72,
+    CargoLinesJson: JSON.stringify([{ LengthCm: 100, WidthCm: 80, HeightCm: 90 }]),
+    InlandServiceLocationsJson: JSON.stringify({ deliveries: [{ address: 'Bodega original' }] }) }) }
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 3, rows: [
+    { Field: 'cargoLengthCm', Label: 'Largo', Quoted: '100 cm', Current: '120 cm', Status: 'CHANGED' },
+    { Field: 'volumeValue', Label: 'Volumen', Quoted: '0.72 CBM', Current: '0.864 CBM', Status: 'CHANGED' },
+    { Field: 'destinationAddress', Label: 'Entrega', Quoted: 'Bodega original', Current: 'Bodega nueva', Status: 'CHANGED' },
+  ] })).rows
+  assert.deepEqual(buildOperationsFieldDraft(rows, [revision], 3, id).map(row => row.field),
+    ['cargoLengthCm', 'volumeValue', 'destinationAddress'])
+  assert.equal(buildOperationsFieldDraft([{ ...rows[0], original: '99 cm' }], [revision], 3, id).length, 0)
+  assert.equal(buildOperationsFieldDraft([{ ...rows[2], original: 'Otra bodega' }], [revision], 3, id).length, 0)
+})

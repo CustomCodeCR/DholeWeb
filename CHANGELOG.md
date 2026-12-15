@@ -1,6 +1,6 @@
 ## [7.8.1] - 2026-12-15
 
-- Candidate: preserve the HBL release and apply the shared Pricing navigation guard to Operations commercial reviews. Pricing screens 5–8 only; route new and amended Operations requests to the existing seller modification POST, using the linked accepted option, server-verified case differences and costs. Reject unresolved evidence instead of silently dropping changes. Full operational form parity and authenticated staging remain pending.
+- Candidate: preserve the HBL release and apply the shared Pricing navigation guard to Operations commercial reviews. Pricing screens 5–8 only; route new and amended Operations requests to the existing seller modification POST, using the linked accepted option, server-verified case differences and costs. Reject unresolved evidence instead of silently dropping changes. Verify single-line consolidated dimensions, physical volume and an existing single delivery address against the accepted quote. Full operational form parity and authenticated staging remain pending.
 
 ## [7.8.0] - 2026-12-15
 

@@ -5568,6 +5568,36 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
     form.incotermId = options[0]!.id
     return true
   }
+  if (change.field === 'destinationAddress') {
+    if (!inlandDeliveryServiceSelected.value || form.inlandDeliveryLocations.length !== 1) return false
+    const point = form.inlandDeliveryLocations[0]!
+    if (same(point.address, change.requested) && same(form.inlandDeliveryLocation.address, change.requested)) return true
+    if (checkOnly || !same(point.address, change.original)) return false
+    const next = { ...point, address: change.requested.trim(), latitude: null, longitude: null }
+    form.inlandDeliveryLocations = [next]
+    form.inlandDeliveryLocation = { address: next.address, latitude: null, longitude: null }
+    return true
+  }
+  if (change.field === 'cargoLengthCm' || change.field === 'cargoWidthCm' || change.field === 'cargoHeightCm') {
+    if (!consolidatedCargoMode.value || consolidatedCargoLines.value.length !== 1) return false
+    const line = consolidatedCargoLines.value[0]!
+    const key = change.field === 'cargoLengthCm' ? 'length' : change.field === 'cargoWidthCm' ? 'width' : 'height'
+    const parse = (value: string) => /^\d+(?:\.\d+)? cm$/i.test(value) ? Number.parseFloat(value) : NaN
+    const requested = parse(change.requested)
+    if (!Number.isFinite(requested) || requested <= 0) return false
+    const current = cargoDimensionToCm(line[key])
+    if (Math.abs(current - requested) <= 0.00005) return true
+    if (checkOnly || !(Math.abs(current - parse(change.original)) <= 0.00005)) return false
+    line[key] = cargoDimensionFromCm(requested)
+    syncConsolidatedCargoForm()
+    return true
+  }
+  if (change.field === 'volumeValue') {
+    // Reuse the Sales cargo calculator; never invent dimensions from CBM.
+    const requested = /^\d+(?:\.\d+)? CBM$/i.test(change.requested) ? Number.parseFloat(change.requested) : NaN
+    return consolidatedCargoMode.value && Number.isFinite(requested) &&
+      Math.abs(lclPhysicalCbm.value - requested) <= 0.00005
+  }
   if (change.field === 'cargoDescription') {
     if (same(form.cargoDescription, change.requested)) return true
     if (checkOnly || consolidatedCargoMode.value || !same(form.cargoDescription, change.original)) return false
@@ -5679,7 +5709,8 @@ async function applyOperationsCostDraft() {
   const reviewId = props.operationsReviewId
   operationsDraftApplying.value = true
   try {
-  operationsFieldPending.value = props.operationsFieldDraft.filter(change => !applyOperationsField(change)).map(change => change.field)
+  const fields = [...props.operationsFieldDraft].sort((a, b) => Number(a.field === 'volumeValue') - Number(b.field === 'volumeValue'))
+  operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
   let unresolved = props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
