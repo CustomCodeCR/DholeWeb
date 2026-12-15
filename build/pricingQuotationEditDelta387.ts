@@ -501,6 +501,37 @@ function quoteEditCostFailureMessage387(): string {
     + (changes.length ? 'los cambios en: ' + changes.join(', ') : 'el contexto de esta tarifa')
     + '. Se conservaron las líneas editadas; revise la consulta de costos y reintente.'
 }
+// A persisted air quote has explicitly reviewed P7 prices. If the catalog
+// lookup fails, a same-route/same-service commercial correction may still be
+// saved using its reviewed lines. Never treat a new route or service as verified.
+function quoteEditAirManualSave387(): boolean {
+  if (!props.rateId || !editingRate.value || props.viewOnly || props.sellerRequestMode
+      || hydratingExistingRate.value || String(form.modality) !== 'Air'
+      || !quoteEditOriginalContext387.value) return false
+  const changed = quoteEditChangedKeys387()
+  const allowed = new Set(['incotermId', 'pickupConditions', 'nonStackable',
+    'cargoWeightKg', 'cargoPackages', 'cargoPallets'])
+  if ((!changed.has('incotermId') && !changed.has('pickupConditions'))
+      || [...changed].some(key => !allowed.has(key))) return false
+  if (![form.cargoWeightKg, form.cargoPackages, form.cargoPallets]
+      .every(value => value == null || value === '' || (Number.isFinite(Number(value)) && Number(value) >= 0))) return false
+  const term = String(selectedIncotermCode.value ?? '').toUpperCase()
+  // DDP may require additional duty/tax verification; do not bypass its lookup.
+  if (!['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU'].includes(term)) return false
+  const lines = rateLines.value.filter(line => line.included)
+  if (!lines.some(line => line.detailId) || !lines.every(line => line.name.trim()
+      && line.costAmount != null && line.saleAmount != null
+      && Number.isFinite(Number(line.costAmount)) && Number(line.costAmount) >= 0
+      && Number.isFinite(Number(line.saleAmount)) && Number(line.saleAmount) >= 0)) return false
+  if (!lines.some(line => line.costDetailType === 'Freight' && Number(line.saleAmount) > 0)) return false
+  if ((term === 'EXW' || (changed.has('pickupConditions') && quoteEditContext387().pickupConditions.length > 0))
+      && !lines.some(line => (line.section === 'pickup_origin'
+          || /recolecta|pickup|pick up/.test(normalizeCatalogValue(line.name)))
+        && Number(line.saleAmount) > 0)) return false
+  if (term === 'CIP' && !lines.some(line => line.costDetailType === 'Insurance'
+      && Number(line.saleAmount) > 0 && Number(line.costAmount) > 0)) return false
+  return true
+}
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     await nextTickForPoe()
@@ -508,7 +539,18 @@ async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
     const ok = await quoteEditApplyDelta387()
     await nextTickForPoe()
     if (ok) quoteEditRestoreOwnLclInsurance388()
-    if (before === JSON.stringify([props.rateId, quoteEditContext387()])) return ok
+    if (before === JSON.stringify([props.rateId, quoteEditContext387()])) {
+      if (ok) return true
+      // This is a save-only fallback. Cancel stale work and preserve the exact
+      // reviewed rows; the existing PUT and commercial validation still run.
+      if (quoteEditAirManualSave387()) {
+        quoteEditRequest387++
+        quoteEditPending387 = null
+        quoteEditCatalogRecoveryBusy387.value = false
+        return true
+      }
+      return false
+    }
   }
   return false
 }

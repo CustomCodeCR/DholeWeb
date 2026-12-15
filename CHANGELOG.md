@@ -1,3 +1,7 @@
+## [7.8.3] - 2026-12-15
+
+- Isolated backport of the reviewed Air quotation P8 save correction; no unrelated develop code. Keep the same route/service and reviewed-price safeguards. Pending staging and production CI.
+
 ## [7.7.5] - 2026-12-15
 
 - Backport the isolated Pricing save fix from develop 7.7.5: keep successful exact-context verification during failed optional recovery. Preserve new-context validation. Candidate pending staging and production CI.
