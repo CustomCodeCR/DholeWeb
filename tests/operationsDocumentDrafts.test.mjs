@@ -76,3 +76,17 @@ test('FCL origin saves individual cargo and HBL formats weight using decimal com
   assert.equal(formatHouseBillTotal(57.408,'CBM','volume'),'57,408 CBM')
   assert.equal(formatHouseBillTotal(155),'155')
 })
+
+
+test('FCL package type is selected per physical container and survives hydration and patch', async () => {
+  const { hydrateOriginDetails, buildOriginDetailsPatch, packageTypeChoices } = await import('../src/modules/operations/utils/originOperationalFields.ts')
+  const base = hydrateOriginDetails({equipment:[{containerNumber:'A',packageCount:'66'},{containerNumber:'B',packageCount:'89'}]},2)
+  const draft = structuredClone(base)
+  draft.equipment[0].packageType = 'Cajas'
+  draft.equipment[1].packageType = 'Pallets'
+  const patch = buildOriginDetailsPatch(draft,base,[],true)
+  assert.equal(patch.equipment[0].packageType,'Cajas')
+  assert.equal(patch.equipment[1].packageType,'Pallets')
+  assert.equal(hydrateOriginDetails({equipment:patch.equipment},2).equipment[1].packageType,'Pallets')
+  assert.ok(packageTypeChoices('CTNS').some(x => x.value === 'CTNS'))
+})

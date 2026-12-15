@@ -1,3 +1,7 @@
+## [7.8.12] - 2026-12-15
+
+- Reuse Opening package types and DH select in FCL Origin, display per-container package type in own HBL preview; no template changes.
+
 ## [7.8.11] - 2026-12-15
 
 - Resolve historical Operations Incoterm from the exact Pricing reference and mount the existing shared wizard only once verified structured changes are available. Preserve the accepted quote snapshot, existing sales and the request lease.

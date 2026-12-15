@@ -1,5 +1,5 @@
 export type OriginField = { key: string; label: string; type: 'text' | 'date' | 'number' | 'flag' | 'unit' | 'currency' | 'catalog' | 'consolidationType' }
-export type OriginEquipment = { containerNumber: string; sealNumber: string; equipmentLoadedDate: string; vehiclePlate?: string; weightValue?: string; weightUnit?: string; volumeValue?: string; volumeUnit?: string; packageCount?: string; cargoDescription?: string; dangerousGoods?: string; overweight?: string }
+export type OriginEquipment = { containerNumber: string; sealNumber: string; equipmentLoadedDate: string; vehiclePlate?: string; weightValue?: string; weightUnit?: string; volumeValue?: string; volumeUnit?: string; packageCount?: string; packageType?: string; cargoDescription?: string; dangerousGoods?: string; overweight?: string }
 export const originPartyRoles = [
   { key: 'shippers', role: 'shipper', label: 'Shipper (múltiple)' },
   { key: 'consignee', role: 'consignee', label: 'Consignatario' },
@@ -175,7 +175,7 @@ export function hydrateOriginDetails(raw: unknown, expectedCount?: number): Orig
   for (const [key, value] of Object.entries(source)) if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') values[key] = String(value)
   const equipment = Array.isArray(source.equipment) ? source.equipment.filter(row => row && typeof row === 'object').map(row => ({
     containerNumber: String(row.containerNumber ?? ''), sealNumber: String(row.sealNumber ?? ''), equipmentLoadedDate: String(row.equipmentLoadedDate ?? ''),
-    ...Object.fromEntries(['vehiclePlate','weightValue','weightUnit','volumeValue','volumeUnit','packageCount','cargoDescription','dangerousGoods','overweight']
+    ...Object.fromEntries(['vehiclePlate','weightValue','weightUnit','volumeValue','volumeUnit','packageCount','packageType','cargoDescription','dangerousGoods','overweight']
       .filter(key => Object.hasOwn(row, key)).map(key => [key, String(row[key] ?? '')])),
   })) : []
   const parties: OriginDetailsDraft['parties'] = {
@@ -222,7 +222,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     patch.equipment = current.equipment.map(row => {
       const common = { containerNumber: row.containerNumber.trim(), sealNumber: row.sealNumber.trim(), equipmentLoadedDate: row.equipmentLoadedDate }
       const measurementKeys = ['weightValue','weightUnit','volumeValue','volumeUnit','packageCount','cargoDescription']
-      const keys = ftl ? [...measurementKeys,'vehiclePlate','dangerousGoods','overweight'] : measurementKeys.filter(key => row[key as keyof OriginEquipment] !== undefined)
+      const keys = ftl ? [...measurementKeys,'vehiclePlate','dangerousGoods','overweight'] : [...measurementKeys,'packageType'].filter(key => row[key as keyof OriginEquipment] !== undefined)
       return { ...common, ...Object.fromEntries(keys.map(key => [key, String(row[key as keyof OriginEquipment] ?? '').trim()])) }
     })
   }
@@ -395,4 +395,18 @@ export function seedSingleFtlCargoDescription(draft: OriginDetailsDraft): void {
   const description = draft.values.cargoDescription?.trim()
   const unit = draft.equipment.length === 1 ? draft.equipment[0] : undefined
   if (description && unit && !unit.cargoDescription?.trim()) unit.cargoDescription = description
+}
+
+// Shared package vocabulary used in Opening and physical FCL Origin rows.
+export const packageTypeOptions = [
+  { label: 'Cajas', value: 'Cajas' }, { label: 'Pallets / tarimas', value: 'Pallets' },
+  { label: 'Bultos', value: 'Bultos' }, { label: 'Sacos', value: 'Sacos' },
+  { label: 'Fardos', value: 'Fardos' }, { label: 'Rollos', value: 'Rollos' },
+  { label: 'Tambores', value: 'Tambores' }, { label: 'Piezas', value: 'Piezas' },
+  { label: 'Granel', value: 'Granel' }, { label: 'Otros', value: 'Otros' },
+]
+export function packageTypeChoices(value?: string) {
+  return value && !packageTypeOptions.some(x => x.value === value)
+    ? [...packageTypeOptions, { label: value + ' (registrado)', value }]
+    : packageTypeOptions
 }

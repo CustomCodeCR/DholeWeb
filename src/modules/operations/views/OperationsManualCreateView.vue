@@ -9,6 +9,7 @@ import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
+import { packageTypeChoices } from '../utils/originOperationalFields'
 import { collaborationTaskTeam } from '../utils/caseOverview'
 import { checklistDisplayTitle } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
@@ -544,13 +545,6 @@ const supportCategories = [
   {key:'NOMINATION',label:'Nominación'}, {key:'INSTRUCTIONS',label:'Instrucciones especiales'}, {key:'SUPPORT',label:'Documentación de soporte'},
 ]
 const supportAccept = '.pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp'
-const packageTypeOptions = [
-  { label: 'Cajas', value: 'Cajas' }, { label: 'Pallets / tarimas', value: 'Pallets' },
-  { label: 'Bultos', value: 'Bultos' }, { label: 'Sacos', value: 'Sacos' },
-  { label: 'Fardos', value: 'Fardos' }, { label: 'Rollos', value: 'Rollos' },
-  { label: 'Tambores', value: 'Tambores' }, { label: 'Piezas', value: 'Piezas' },
-  { label: 'Granel', value: 'Granel' }, { label: 'Otros', value: 'Otros' },
-]
 const cargoNatureOptions = [
   { label: 'Carga general', value: 'Carga general' },
   { label: 'Perecedera', value: 'Perecedera' },
@@ -560,10 +554,7 @@ const cargoNatureOptions = [
   { label: 'Sobredimensionada', value: 'Sobredimensionada' },
   { label: 'Otro', value: 'Otro' },
 ]
-const packageTypeChoiceOptions = computed(() => form.value.packageType &&
-  !packageTypeOptions.some(x => x.value === form.value.packageType)
-  ? [...packageTypeOptions, { label: form.value.packageType + ' (registrado)', value: form.value.packageType }]
-  : packageTypeOptions)
+const packageTypeChoiceOptions = computed(() => packageTypeChoices(form.value.packageType))
 const cargoNatureChoiceOptions = computed(() => form.value.cargoNature &&
   !cargoNatureOptions.some(x => x.value === form.value.cargoNature)
   ? [...cargoNatureOptions, { label: form.value.cargoNature + ' (registrado)', value: form.value.cargoNature }]
