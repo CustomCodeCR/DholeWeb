@@ -72,7 +72,7 @@ function fixture() {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const ctx = vm.createContext(root)
-  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, recover: () => quoteEditApplyDeltaWithRecovery387(true), verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387 })', ctx) as any
+  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, recover: () => quoteEditApplyDeltaWithRecovery387(true), verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387, recordFcaPickup: quoteEditRecordExcludedFcaPickup784 })', ctx) as any
   operations.original.value = operations.snapshot()
   return { root, ...operations }
 }
@@ -913,4 +913,40 @@ test('P8 air EXW amendment saves reviewed freight and pickup after catalog failu
   q.root.form.serviceIds.pop()
   q.root.rateLines.value.pop()
   assert.equal(await q.verify(), false, 'EXW without reviewed pickup cannot be saved')
+})
+
+test('P8 EXW to FCA without pickup sends only the excluded historical pickup ID for removal', async () => {
+  const q = fixture()
+  Object.assign(q.root.form, { modality: 'Air', incotermId: 'EXW', cargoWeightKg: 100, cargoPackages: 1, cargoPallets: 1 })
+  q.root.shipmentModeForApi.value = 'AirConsol'
+  q.root.editingRate.value.incotermCode = 'EXW'
+  q.root.selectedIncotermCode.value = 'FCA'
+  q.root.inlandPickupServiceSelected = { value: false }
+  q.root.pickupLocations = { value: [{ cargoCondition: 'Loose' }] }
+  const pickup = { id: 'PICK', detailId: 'PICK', name: 'Recolecta', costDetailType: 'InlandTransport',
+    costAmount: 100, saleAmount: 150, included: true }
+  q.root.editingRate.value.rateDetails.push(pickup)
+  q.root.rateLines.value.push({ ...pickup, included: false })
+  q.original.value = q.snapshot()
+  q.root.form.incotermId = 'FCA'
+  q.root.pickupLocations.value[0].cargoCondition = 'Palletized'
+  q.root.loadApplicableCosts = async () => false
+  assert.equal(await q.verify(), true, 'FCA does not require a priced EXW pickup')
+  q.recordFcaPickup()
+  assert.deepEqual([...q.root.explicitlyRemovedPersistedDetailIds.value], ['PICK'])
+  assert.equal(q.root.rateLines.value[0].saleAmount, 5800)
+  q.root.inlandPickupServiceSelected.value = true
+  q.recordFcaPickup()
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0, 'separately contracted pickup must not be removed')
+  q.root.inlandPickupServiceSelected.value = false
+  q.root.rateLines.value.find((line: any) => line.detailId === 'PICK').included = true
+  q.recordFcaPickup()
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0, 'included negotiated pickup is preserved')
+  q.root.rateLines.value = q.root.rateLines.value.filter((line: any) => line.detailId !== 'PICK')
+  q.recordFcaPickup()
+  assert.deepEqual([...q.root.explicitlyRemovedPersistedDetailIds.value], ['PICK'], 'hidden pickup also reconciles')
+  q.root.form.incotermId = 'EXW'
+  q.root.selectedIncotermCode.value = 'EXW'
+  q.recordFcaPickup()
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0, 'reverting Incoterm revokes automatic removal')
 })

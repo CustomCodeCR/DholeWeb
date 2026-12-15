@@ -1,3 +1,7 @@
+## [7.8.4] - 2026-12-15
+
+- PATCH: reconcile only excluded historical EXW pickup IDs when explicitly changing to FCA without a separate pickup service; keep included negotiated pickup and all other persisted charges. Do not require stale EXW pickup conditions in FCA. CI and authenticated staging pending.
+
 ## [7.8.3] - 2026-12-15
 
 - PATCH: allow existing air quote with unchanged route/services and reviewed priced freight/pickup to save when the contextual cost lookup fails after an Incoterm/physical cargo correction. Retain required pickup/insurance, new-context and backend validations. CI and staging pending.
