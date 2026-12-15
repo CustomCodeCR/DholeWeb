@@ -491,7 +491,7 @@ function fileKind(fileName: string): string {
             <h3 class="text-sm font-black">Antes y después de la solicitud</h3>
             <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ comparisonDraft ? 'La columna Después muestra los cambios actuales del borrador; todavía no se han enviado a Pricing.' : 'La columna Después muestra lo solicitado, no una revisión aprobada o guardada. Los valores sin evidencia no se inventan.' }}</p>
           </div>
-          <DhBadge variant="neutral">{{ comparisonRows.length }} cambios registrados</DhBadge>
+          <DhBadge variant="neutral">{{ comparisonRows.length ? comparisonRows.length + ' cambios registrados' : comparisonUnavailable ? 'Comparación no disponible' : '0 cambios registrados' }}</DhBadge>
         </div>
         <DhDataTable v-if="comparisonRows.length" :columns="comparisonColumns" :rows="comparisonRows">
           <template #cell-field="{ row }">

@@ -1,3 +1,8 @@
+## [7.8.4] - 2026-12-15
+
+- Recuperación de evidencia histórica de modificaciones operativas en el wizard compartido; no permite guardar sin diferencias verificadas.
+- Candidato parcial; pendiente CI y validación integral en staging.
+
 ## [7.8.3] - 2026-12-15
 
 - PATCH: allow existing air quote with unchanged route/services and reviewed priced freight/pickup to save when the contextual cost lookup fails after an Incoterm/physical cargo correction. Retain required pickup/insurance, new-context and backend validations. CI and staging pending.
