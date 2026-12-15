@@ -960,7 +960,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
 
   // Reconcile against the exact payload snapshot directly at the omission guard.
   const omission785 = '      const missingPersistedDetailIds = '
-  s = replaceSingle(s, omission785, '      quoteEditRecordExcludedFcaPickup784(currentDetailIds)\\n' + omission785, 'final snapshot pickup reconciliation')
+  s = replaceSingle(s, omission785, '      quoteEditRecordExcludedFcaPickup784(currentDetailIds)\n' + omission785, 'final snapshot pickup reconciliation')
 
   const freight = 'function syncPersistedFreightLineForEdit() {'
   s = replaceSingle(s, freight,
