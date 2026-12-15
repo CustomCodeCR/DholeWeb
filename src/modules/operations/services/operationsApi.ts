@@ -660,6 +660,7 @@ export const operationsApi = {
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/pickup`, 'PUT', body),
   caseOriginCostsV2: (id: string) => request<OperationsOriginCostsV2>(
     `/api/operations/cases/${id}/commercial/costs/v2`),
+  ownHblPreparation: (id: string) => request<import('../utils/operationsHouseBillDraft').HouseBillSnapshot>(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true`),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
   registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null }) =>
