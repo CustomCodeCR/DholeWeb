@@ -75,7 +75,7 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
 
 test('Transit matches Origin cards in process order, with separate arrival and same server guards', () => {
   const markers = ['data-transit-route-card', 'data-transit-reference-card', 'data-transit-road-card', 'data-transit-equipment-card', 'data-transit-review-card', 'data-transit-itinerary-card', 'data-operations-tracking-card', 'data-operations-milestones', 'data-transit-communications-card', 'data-transit-arrival-card']
-  const orders = [0, 5, 6, 7, 8, 10, 20, 30, 40, 1]
+  const orders = [0, 5, 6, 7, 8, 10, 20, 30, 40, 95]
   let previous = -1
   for (const [index, marker] of markers.entries()) {
     const position = view.indexOf(marker)
@@ -102,7 +102,7 @@ test('Destination shares the Origin responsive card grid and the existing sticky
   assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start"))
   assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' ? 'xl:sticky"))
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
-  for (const marker of ['grid min-w-0 items-start gap-3 2xl:grid-cols-2', 'Ruta y datos de destino', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
+  for (const marker of ['grid min-w-0 items-start gap-3 2xl:grid-cols-2', 'Ruta y datos del embarque', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
   assert.ok(view.includes('v-if="selectedTab === \'DESTINO\' && showDepartmentChecklist"'))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
 })
@@ -158,7 +158,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
 
 test('Destination handoff remains visible and uses the server-authorized Panama recovery action', () => {
   const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
-  assert.ok(arrival.includes('order-[1]'))
+  assert.ok(arrival.includes('order-[95]'))
   assert.ok(view.includes('Cerrar Tránsito y transferir a Panamá'))
   assert.ok(arrival.includes('transitHandoffLabel'))
   assert.ok(arrival.includes('panamaHandoffPending'))

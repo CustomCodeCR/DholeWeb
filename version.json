@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.5.8",
-  "ecosystemVersion": "7.5.8",
-  "releaseId": "DH-20261214-EXW-RECOVERY-ROUTING-758",
+  "version": "7.5.9",
+  "ecosystemVersion": "7.5.9",
+  "releaseId": "DH-20261214-OPERATIONS-ORIGIN-PARITY-759",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261214-EXW-RECOVERY-ROUTING-758"
+  "businessReleaseId": "DH-20261214-OPERATIONS-ORIGIN-PARITY-759"
 }
