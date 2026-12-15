@@ -14,7 +14,7 @@ test('Pricing Operations review queue uses shared DH UI and backend permission r
   assert.match(view, /<DhDataTable/)
   assert.doesNotMatch(view, /<DhModal :open="Boolean\(selected\)"/)
   assert.match(view, /<PricingAlternativeWizardCrystal/)
-  assert.match(view, /Qué solicitó modificar Operations/)
+  assert.match(view, /Qué solicitó modificar el operativo/)
   assert.match(view, /<DhSelect v-model="decision"/)
   assert.match(view, /<DhTextarea v-model="reason"/)
 })
