@@ -533,33 +533,49 @@ function quoteEditAirManualSave387(): boolean {
       && Number(line.saleAmount) > 0 && Number(line.costAmount) > 0)) return false
   return true
 }
-// Switching EXW to FCA with no separate pickup service authorizes removal of
-// the old EXW pickup only if it is already excluded from the reviewed P7 rows.
-// Keep an included pickup (independently negotiated), every other historic ID,
-// and the existing explicit deletion guard. Do not infer removal on hydration.
+// FCA with no independently contracted pickup makes an already excluded
+// historical pickup non-billable, even if the legacy quote was saved as FCA
+// or the hydrated baseline no longer represents the original Incoterm.
+// Use the immutable outbound detail IDs, not transient watcher state.
 const quoteEditFcaPickupRemovalIds784 = new Set<string>()
-function quoteEditRecordExcludedFcaPickup784() {
+function quoteEditIsPickup785(detail: { name: string; costDetailType: string }) {
+  return detail.costDetailType !== 'Freight' && detail.costDetailType !== 'Insurance'
+    && /^(recolecta|pick up|pickup|transporte (de )?recoleccion)$/.test(normalizeCatalogValue(detail.name))
+}
+function quoteEditFcaWithoutPickup785() {
+  return selectedIncotermCode.value === 'FCA'
+    && typeof inlandPickupServiceSelected !== 'undefined' && !inlandPickupServiceSelected.value
+    && form.serviceIds.every(id => catalogs.services.some(service => quoteEditId387(service.id) === quoteEditId387(id)))
+}
+function quoteEditRecordExcludedFcaPickup784(currentDetailIds: ReadonlySet<string> = new Set(rateLines.value.filter(line => line.included && line.detailId).map(line => line.detailId!))) {
   for (const id of quoteEditFcaPickupRemovalIds784)
     explicitlyRemovedPersistedDetailIds.value.delete(id)
   quoteEditFcaPickupRemovalIds784.clear()
-  const original = quoteEditOriginalContext387.value
   const rate = editingRate.value
-  if (!props.rateId || !rate || !original || props.viewOnly || props.sellerRequestMode
-      || hydratingExistingRate.value || !quoteEditChangedKeys387().has('incotermId')
-      || String(rate.incotermCode ?? '').trim().toUpperCase() !== 'EXW'
-      || selectedIncotermCode.value !== 'FCA'
-      || typeof inlandPickupServiceSelected === 'undefined'
-      || inlandPickupServiceSelected.value) return
-  // No automatic deletion for an unresolved service or a newly selected service.
-  if (form.serviceIds.some(id => !catalogs.services.some(service => quoteEditId387(service.id) === quoteEditId387(id)))) return
+  if (!props.rateId || !rate || props.viewOnly || props.sellerRequestMode
+      || hydratingExistingRate.value || !quoteEditFcaWithoutPickup785()) return
   for (const detail of rate.rateDetails) {
     if (!detail.id || explicitlyRemovedPersistedDetailIds.value.has(detail.id)
-        || detail.costDetailType === 'Freight' || detail.costDetailType === 'Insurance'
-        || !/^(recolecta|pick up|pickup|transporte (de )?recoleccion)$/.test(normalizeCatalogValue(detail.name))
-        || rateLines.value.some(line => line.detailId === detail.id && line.included)) continue
+        || !quoteEditIsPickup785(detail) || currentDetailIds.has(detail.id)) continue
     quoteEditFcaPickupRemovalIds784.add(detail.id)
     explicitlyRemovedPersistedDetailIds.value.add(detail.id)
   }
+}
+// Expose the exact historical charge which would otherwise only appear in a
+// toast. Restoring it is an explicit operator action, never a catalog reprice.
+function quoteEditMissingPickup785() {
+  if (!props.rateId || props.viewOnly || props.sellerRequestMode || hydratingExistingRate.value) return []
+  const included = new Set(includedLines.value.map(line => line.detailId))
+  return (editingRate.value?.rateDetails ?? []).filter(detail =>
+    quoteEditIsPickup785(detail) && !included.has(detail.id) && !explicitlyRemovedPersistedDetailIds.value.has(detail.id))
+}
+function quoteEditRestorePickup785(detail: RateDto['rateDetails'][number]) {
+  if (props.viewOnly || !editingRate.value?.rateDetails.some(item => item.id === detail.id)) return
+  quoteEditFcaPickupRemovalIds784.delete(detail.id)
+  explicitlyRemovedPersistedDetailIds.value.delete(detail.id)
+  const existing = rateLines.value.find(line => line.detailId === detail.id)
+  if (existing) existing.included = true
+  else rateLines.value.push(persistedRateLineForEdit(detail))
 }
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -921,7 +937,6 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '    toastStore.warning("Costos pendientes", contextFailure)\n'
       + '    return\n  }\n'
       + (s.includes('function syncPanamaOverweightLines() {') ? '  syncPanamaOverweightLines()\n' : '')
-      + '  quoteEditRecordExcludedFcaPickup784()\n'
       + '\n' + snapshotAnchor,
     'save-side request delta before immutable snapshot')
 
@@ -943,6 +958,10 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       'validate immutable persisted detail snapshot')
   }
 
+  // Reconcile against the exact payload snapshot directly at the omission guard.
+  const omission785 = '      const missingPersistedDetailIds = '
+  s = replaceSingle(s, omission785, '      quoteEditRecordExcludedFcaPickup784(currentDetailIds)\n' + omission785, 'final snapshot pickup reconciliation')
+
   const freight = 'function syncPersistedFreightLineForEdit() {'
   s = replaceSingle(s, freight,
     freight + '\n  if (props.rateId && !quoteEditTransportChanged387()) return',
@@ -955,6 +974,10 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '<span v-if="quoteEditCatalogRecoveryBusy387" role="status" class="text-xs text-[var(--dh-text-muted)]">Consultando cargos de servicios contratados…</span>'
       + '<span v-else-if="quoteEditCatalogRecoveryFailed387" role="status" class="text-xs text-[var(--dh-text-muted)]">No se pudieron verificar los cargos faltantes. Los importes anteriores se conservaron.</span>'
       + '<DhButton v-if="quoteEditCatalogRecoveryFailed387" variant="secondary" size="sm" @click="quoteEditApplyDeltaWithRecovery387(true)">Reintentar consulta</DhButton>'
+      + '</div>'
+      + '<div v-for="detail in quoteEditMissingPickup785()" :key="detail.id" class="mt-2 flex flex-wrap items-center gap-2 text-sm">'
+      + '<span>Cargo histórico excluido: {{ detail.name }}. {{ quoteEditFcaWithoutPickup785() ? \'Se excluirá al guardar FCA sin recolecta.\' : \'Revise si corresponde conservarlo.\' }}</span>'
+      + '<DhButton variant="secondary" size="sm" @click="quoteEditRestorePickup785(detail)">Restaurar cargo</DhButton>'
       + '</div>', 'contracted charges feedback')
   }
   s = replaceSingle(s, '\n</script>', '\n' + pricingQuotationEditDelta387Runtime + '\n</script>', 'inject delta runtime')

@@ -950,3 +950,24 @@ test('P8 EXW to FCA without pickup sends only the excluded historical pickup ID 
   q.recordFcaPickup()
   assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0, 'reverting Incoterm revokes automatic removal')
 })
+
+test('P8 final payload reconciles legacy FCA pickup even without an EXW baseline', () => {
+  const q = fixture()
+  q.root.form.incotermId = 'FCA'
+  q.root.selectedIncotermCode.value = 'FCA'
+  q.root.editingRate.value.incotermCode = 'FCA'
+  q.root.inlandPickupServiceSelected = { value: false }
+  q.original.value = q.snapshot()
+  const pickup = { id: 'PICK', detailId: 'PICK', name: 'Recolecta', costDetailType: 'InlandTransport', included: true }
+  q.root.editingRate.value.rateDetails.push(pickup)
+  q.root.rateLines.value.push(pickup)
+  q.recordFcaPickup(new Set(['F', 'D']))
+  assert.deepEqual([...q.root.explicitlyRemovedPersistedDetailIds.value], ['PICK'], 'outbound snapshot is authoritative even when a live watcher marks included')
+  q.recordFcaPickup(new Set(['F','D','PICK']))
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0, 'included snapshot wins')
+  q.recordFcaPickup(new Set(['F']))
+  assert.deepEqual([...q.root.explicitlyRemovedPersistedDetailIds.value], ['PICK'], 'unrelated missing destination remains blocked')
+  q.root.inlandPickupServiceSelected.value = true
+  q.recordFcaPickup(new Set(['F','D']))
+  assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0)
+})
