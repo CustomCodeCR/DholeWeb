@@ -2,6 +2,14 @@
 
 - Own HBL draft preparation, save and version-checked original-layout Word/PDF downloads using DH components; official issuance remains disabled.
 
+## [7.7.5] - 2026-12-15
+
+- Preserve the verified edit context when optional historical recovery fails, without approving unverified changes. Regression covers Air Incoterm, service and pickup edits. Candidate pending CI and staging.
+
+## [7.7.4] - 2026-12-15
+
+- Metadata-only alignment with DholeSystem for Pricing CI/CD isolation. No Web behavior or UI changes. CI and staging pending.
+
 ## [7.7.3] - 2026-12-15
 
 - Use Completar solicitud for Operations; load exact current accepted revision before applying changes; explicit cost-only submission and before/after cost preview. Coordinated CI and authenticated staging acceptance pending.
