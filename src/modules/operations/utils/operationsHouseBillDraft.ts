@@ -67,7 +67,7 @@ export type SaveHouseBillDraft = {
 }
 
 // No client arithmetic or substitution of a missing value with zero.
-export function formatHouseBillTotal(value: number | null, unit = '', kind: 'packages' | 'weight' | 'volume' | 'money' = 'packages'): string {
+export function formatHouseBillTotal(value: number | null, unit = '', kind: 'packages' | 'weight' | 'volume' | 'money' = unit.toUpperCase() === 'CBM' ? 'volume' : ['KG', 'KGS'].includes(unit.toUpperCase()) ? 'weight' : 'packages'): string {
   if (value === null || !Number.isFinite(value)) return 'Pendiente'
   const digits = kind === 'packages' ? 0 : 2
   // Explicit dot grouping and decimal comma, matching the printed HBL.
