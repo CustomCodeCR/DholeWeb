@@ -296,6 +296,9 @@ const handoffSnapshot = computed(() => {
     // A historical address array cannot represent a newly requested address.
     pickupLocations: requested.has('pickupAddress') ? [] : original.pickupLocations,
     form: { ...original.form,
+      serviceIds: [...new Set([...(Array.isArray(original.form.serviceIds) ? original.form.serviceIds : []),
+        ...comparisonChanges.value.filter(row => row.field.startsWith('service:') && row.action === 'Agregar').map(row => row.field.slice(8))])],
+      serviceNames: requestedServiceLabels.value.split(',').map(label => label.trim()).filter(Boolean),
       ...(requested.has('incoterm') ? { incotermCode: requestedIncotermLabel.value } : {}),
       ...(requested.has('pickupAddress') ? { pickupAddress: requested.get('pickupAddress') } : {}),
       ...(requested.has('cargoDescription') ? { cargoDescription: requested.get('cargoDescription') } : {}),
