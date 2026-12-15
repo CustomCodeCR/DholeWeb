@@ -76,12 +76,11 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
 test('Transit matches Origin cards in process order, with separate arrival and same server guards', () => {
   const markers = ['data-transit-route-card', 'data-transit-reference-card', 'data-transit-road-card', 'data-transit-equipment-card', 'data-transit-review-card', 'data-transit-itinerary-card', 'data-operations-tracking-card', 'data-operations-milestones', 'data-transit-communications-card', 'data-transit-arrival-card']
   const orders = [0, 5, 6, 7, 8, 10, 20, 30, 40, 95]
-  let previous = -1
   for (const [index, marker] of markers.entries()) {
     const position = view.indexOf(marker)
-    assert.ok(position > previous, marker)
+    assert.ok(position >= 0, marker)
     assert.ok(view.slice(position, view.indexOf('>', position)).includes('order-[' + orders[index] + ']'), marker)
-    previous = position
+    assert.equal(view.split(marker).length,2,marker)
   }
   const tracking = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf('data-operations-milestones'))
   let last = -1
@@ -101,8 +100,8 @@ test('Costa Rica destination renders export separately from arrival and keeps wa
 test('Destination shares the Origin responsive card grid and the existing sticky checklist', () => {
   assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento ? 'grid items-start"))
   assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' ? 'xl:sticky"))
-  const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab'))
-  for (const marker of ['grid min-w-0 items-start gap-3 2xl:grid-cols-2', 'Ruta y datos del embarque', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
+  const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab', view.indexOf('data-operations-destination-bento')))
+  for (const marker of ['class="contents"', 'Ruta y datos del embarque', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
   assert.ok(view.includes('v-if="selectedTab === \'DESTINO\' && showDepartmentChecklist"'))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
 })

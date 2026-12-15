@@ -1,3 +1,7 @@
+## [7.5.11] - 2026-12-15
+
+- Unify Destination with the Origin/Transit operational grid, shared inherited itinerary and road references, cargo summary and protected document register. Save or discard the stage draft using the existing edit pattern; separate closure from editing and avoid repeated completion actions. Destination document registration stays in the same tab. Preserve authorization, version checks and server-side checklist validation. CI and authenticated staging acceptance pending.
+
 ## [7.5.10] - 2026-12-15
 
 - Reconcile the Operations checklist-order candidate with the integrated 7.5.9 direct quote wizard. Reuse route and equipment displays, show read-only planned activities, and align destination and Origin ordering. Update the stale cargo-card order regression without removing assertions. Full cross-stage field/action parity and authenticated staging acceptance remain pending.
