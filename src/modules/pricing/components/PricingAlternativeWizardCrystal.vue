@@ -4141,11 +4141,11 @@ async function loadApplicableCosts(): Promise<boolean> {
 }
 
 function rebuildRateLines() {
+  const currentContext = activeCostContextKey()
+  const routeKey = currentRateLineRouteKey()
   // A cost-only review edits the accepted line identities in place; catalog
   // reconstruction would discard the operative's verified costs and sales.
   if (props.operationsReviewId && props.operationsCostOnly) return
-  const currentContext = activeCostContextKey()
-  const routeKey = currentRateLineRouteKey()
   const sameContext = lastIncotermRateLinesContextKey.value === currentContext
   const tierPricingInputKey = JSON.stringify([
     form.equipmentId, form.equipmentQuantity, form.cargoWeightKg,
