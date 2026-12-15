@@ -1,3 +1,7 @@
+## [7.8.6] - 2026-12-15
+
+- Own HBL: operational IDTRA/GCF, route, Incoterm, agents, equipment and cargo totals; existing DH components and audited draft flow preserved.
+
 ## [7.8.5] - 2026-12-15
 
 - PATCH: reconcile excluded FCA pickup against the actual immutable update snapshot, independent of legacy EXW metadata. Show the excluded historical pickup with a restore action; retain independent pickup and unrelated charge guards.

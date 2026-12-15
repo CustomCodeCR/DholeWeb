@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.8.5",
-  "ecosystemVersion": "7.8.5",
-  "releaseId": "DH-20261215-PRICING-PICKUP-FINAL-SNAPSHOT-785",
+  "version": "7.8.6",
+  "ecosystemVersion": "7.8.6",
+  "releaseId": "DH-20261215-OWN-HBL-FIELDS-786",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-PRICING-PICKUP-FINAL-SNAPSHOT-785"
+  "businessReleaseId": "DH-20261215-OWN-HBL-FIELDS-786"
 }
