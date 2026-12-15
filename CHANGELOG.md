@@ -1,3 +1,7 @@
+## [7.5.8] - 2026-12-14
+
+- Keep the existing Sales/Operations commercial preview visible during historical EXW recovery; retry automatically once, bound fallback polling and report unverified evidence without opening an unsafe editor. Coordinate with Pricing 4.1.3 recovery stream routing. CI and authenticated staging acceptance required.
+
 ## [7.5.7] - 2026-12-14
 
 - Candidate: shared Sales/Operations work-state UI and verified EXW pickup draft in the existing commercial wizard. No automatic commercial save. Pending linked legacy EXW requests recover the same commercial work item through the existing lease and realtime refresh before mounting the wizard. Coordinated manifest/staging validation pending.

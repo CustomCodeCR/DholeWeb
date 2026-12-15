@@ -44,3 +44,13 @@ test('legacy linked EXW uses the same request lease, waits for verified evidence
   assert.match(operations, /if \(canEditReview\(updated\) && validLease.value\) showWizard.value = true/)
   assert.match(operations, /!pendingSavedRevision && !isLegacyExwPickup\(selected\)/)
 })
+
+ test('EXW recovery retains the commercial preview and bounds fallback retries without bypassing evidence', () => {
+  assert.doesNotMatch(operations, /<DhCard v-if="isLegacyExwPickup\(selected\)" title="Solicitud de modificación · EXW"/)
+  assert.doesNotMatch(operations, /<PricingSellerHandoffPreview\s+v-if="!isLegacyExwPickup\(selected\)"/)
+  assert.match(operations, /elapsed >= 60000/)
+  assert.match(operations, /elapsed >= 20000 && !recoveryRetried && validLease.value/)
+  assert.match(operations, /recoveryRetried = true/)
+  assert.match(operations, /if \(recoveryTimer\) window.clearInterval\(recoveryTimer\)/)
+  assert.match(operations, /if \(canEditReview\(updated\) && validLease.value\) showWizard.value = true/)
+})

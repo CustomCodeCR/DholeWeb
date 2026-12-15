@@ -68,6 +68,10 @@ const selected = ref<PricingOperationsReview | null>(null)
 const decision = ref('')
 const showWizard = ref(false)
 const recoveringLegacy = ref(false)
+const recoveryTimedOut = ref(false)
+let recoveryStartedAt = 0
+let recoveryRetried = false
+let recoveryTimer: number | undefined
 const lease = ref<{ reviewId: string; token: string; ownerName: string; expiresAtUtc: string } | null>(null)
 const leaseWarning = ref('')
 const claiming = ref(false)
@@ -84,6 +88,9 @@ function clearLocalLease() {
   claiming.value = false
   const previous = lease.value
   recoveringLegacy.value = false
+  recoveryTimedOut.value = false
+  recoveryStartedAt = 0
+  recoveryRetried = false
   lease.value = null
   leaseWarning.value = ''
   if (previous) void fetchClient('/api/pricing/operations-reviews/' + previous.reviewId + '/release',
@@ -98,6 +105,11 @@ async function claimReview() {
   const generation = ++claimGeneration
   const user = auth.userId
   const legacy = canRecoverLegacyExw(review)
+  if (legacy && !recoveringLegacy.value) {
+    recoveryStartedAt = Date.now()
+    recoveryRetried = false
+    recoveryTimedOut.value = false
+  }
   const key = leaseKey(review.id)
   claiming.value = true
   leaseWarning.value = ''
@@ -126,7 +138,7 @@ async function claimReview() {
       version: Math.max(currentReview.version, result.version), workVersion: Math.max(currentReview.workVersion ?? 0, result.workVersion) }
     if (legacy && !isQuoteModification(selected.value)) {
       recoveringLegacy.value = result.recoveryPending === true
-      if (!recoveringLegacy.value) leaseWarning.value = 'La recuperación no está disponible. Revise el expediente.'
+      if (!recoveringLegacy.value) recoveryTimedOut.value = true
       return
     }
     recoveringLegacy.value = false
@@ -138,7 +150,10 @@ async function claimReview() {
       void recoverExistingRevision()
     } else if (!pendingSavedRevision.value) showWizard.value = true
   } catch (cause) {
-    if (generation === claimGeneration) leaseWarning.value = cause instanceof Error ? cause.message : 'No se pudo reservar la solicitud.'
+    if (generation === claimGeneration) {
+      recoveringLegacy.value = false
+      leaseWarning.value = cause instanceof Error ? cause.message : 'No se pudo reservar la solicitud.'
+    }
   } finally {
     if (generation === claimGeneration) claiming.value = false
   }
@@ -146,7 +161,7 @@ async function claimReview() {
 async function renewReviewLease() {
   leaseClock.value = Date.now()
   const current = lease.value
-  if (!current || renewing || leaseWarning.value) return
+  if (!current || renewing || claiming.value || leaseWarning.value) return
   renewing = true
   try {
     const result = await fetchClient<{ expiresAtUtc: string }>('/api/pricing/operations-reviews/' + current.reviewId + '/heartbeat',
@@ -366,6 +381,7 @@ async function load() {
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
         if (recovered) {
           recoveringLegacy.value = false
+          recoveryTimedOut.value = false
           if (canEditReview(updated) && validLease.value) showWizard.value = true
           else if (canEditReview(updated) && !claiming.value) void claimReview()
         }
@@ -486,16 +502,31 @@ useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refre
   isEditing: () => showWizard.value || Boolean(reason.value.trim()) || saving.value })
 function recoverReviews() { if (!showWizard.value && !reason.value.trim() && !saving.value) void load() }
 onMounted(() => {
-  leaseTimer = window.setInterval(() => {
-    void renewReviewLease()
-    if (isLegacyExwPickup(selected.value) && !claiming.value && !loading.value) void load()
-  }, 30000)
+  leaseTimer = window.setInterval(() => { void renewReviewLease() }, 30000)
+  // Realtime is authoritative; polling only covers a missed invalidation while
+  // the same historical request is being recovered. Retry once, then stop waiting.
+  recoveryTimer = window.setInterval(() => {
+    if (!recoveringLegacy.value || !isLegacyExwPickup(selected.value) || claiming.value || loading.value || renewing || workStatusSaving.value) return
+    const elapsed = Date.now() - recoveryStartedAt
+    if (elapsed >= 60000) {
+      recoveringLegacy.value = false
+      recoveryTimedOut.value = true
+      return
+    }
+    if (elapsed >= 20000 && !recoveryRetried && validLease.value) {
+      recoveryRetried = true
+      void claimReview()
+      return
+    }
+    void load()
+  }, 5000)
   window.addEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.addEventListener('focus', recoverReviews)
 })
 onBeforeUnmount(() => {
   clearLocalLease()
   if (leaseTimer) window.clearInterval(leaseTimer)
+  if (recoveryTimer) window.clearInterval(recoveryTimer)
   ++loadSequence
   window.removeEventListener('dhole:notification:realtime-connected', recoverReviews)
   window.removeEventListener('focus', recoverReviews)
@@ -560,16 +591,6 @@ watch(selected, (current, previous) => {
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
         @work-status="setOperationsWorkStatus" @claim="claimReview"
       />
-      <DhCard v-if="isLegacyExwPickup(selected)" title="Solicitud de modificación · EXW" padding="sm">
-        <p class="text-sm font-semibold">{{ selected.quoNumber || 'QUO vinculada' }} · {{ selected.idtra }}</p>
-        <p class="mt-2 text-sm text-[var(--dh-text-muted)]" role="status">{{ recoveringLegacy || claiming ? 'Verificando las diferencias entre la QUO aceptada y el trámite. Se conservará la misma solicitud y se abrirá el wizard al recibir la evidencia.' : 'La modificación requiere recuperar las diferencias verificadas del expediente.' }}</p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <DhButton v-if="canRecoverLegacyExw(selected)" label="Reintentar recuperación" :loading="claiming" @click="claimReview" />
-          <DhButton variant="secondary" label="Actualizar solicitud" :loading="loading" @click="load" />
-          <DhButton variant="secondary" label="Abrir comparación QUO / trámite" @click="openCommercialComparison(selected)" />
-          <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
-        </div>
-      </DhCard>
       <DhCard v-if="!isQuoteModification(selected) && selected.acceptedOptionId && !isLegacyExwPickup(selected)" title="Servicio adicional vinculado a una QUO" padding="sm">
         <p class="text-sm text-[var(--dh-text-muted)]">Esta solicitud no contiene una modificación comercial estructurada. Si requiere cambiar la QUO, abra la comparación del IDTRA y solicite o actualice una revisión con las diferencias verificadas. La decisión de servicio adicional no modifica la tarifa.</p>
         <div class="mt-3 flex flex-wrap gap-2">
@@ -577,7 +598,6 @@ watch(selected, (current, previous) => {
         </div>
       </DhCard>
       <PricingSellerHandoffPreview
-        v-if="!isLegacyExwPickup(selected)"
         :snapshot="handoffSnapshot"
         :equipment-label="originalReference?.equipmentLabel || ''"
         :service-labels="originalReference?.serviceLabels || ''"
@@ -593,8 +613,8 @@ watch(selected, (current, previous) => {
         request-heading="Qué solicitó modificar Operations"
         :request-reference="(selected.quoNumber || 'QUO vinculada') + ' · ' + selected.idtra + ' · REV ' + (originalRevision ?? 'No registrada')"
         request-description="Compare la QUO original con los cambios solicitados. La tarifa original no cambia hasta guardar una revisión."
-        :request-badge="!isQuoteModification(selected) ? 'Servicio adicional' : fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
-        :comparison-unavailable="!isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
+        :request-badge="isLegacyExwPickup(selected) ? 'Solicitud de modificación · EXW' : !isQuoteModification(selected) ? 'Servicio adicional' : fullRequote ? 'Recotización integral' : 'Solicitud de modificación'"
+        :comparison-unavailable="isLegacyExwPickup(selected) ? 'La comparación aún no está verificada. Los datos de la QUO vinculada se muestran como referencia actual.' : !isQuoteModification(selected) ? 'Esta solicitud de servicio adicional no contiene una comparación comercial registrada.' : evidence.structured ? 'Sin cambios detallados registrados.' : 'Solicitud histórica sin evidencia estructurada. Reintente el envío desde el IDTRA para recuperar los valores originales; no se inferirán del texto.'"
         title="Información solicitada por Operations"
         subtitle="Antes y después · datos de las pantallas 1–4 · solo lectura"
       >
@@ -613,6 +633,13 @@ watch(selected, (current, previous) => {
             <div class="sm:col-span-2"><p class="text-xs text-[var(--dh-text-muted)]">Ruta de la QUO vinculada (referencia actual)</p><p class="font-semibold">{{ [selected.quotedContext?.polName, selected.quotedContext?.poeName, selected.quotedContext?.podName].filter(Boolean).join(' → ') || '—' }}</p></div>
           </div>
   
+          <div v-if="isLegacyExwPickup(selected)" class="mt-3 space-y-2">
+            <p role="status" class="text-sm text-[var(--dh-text-muted)]">{{ recoveringLegacy || claiming ? 'Verificando la comparación comercial para abrir la modificación.' : recoveryTimedOut ? 'No se recibió una comparación verificada. La solicitud se conserva; todavía no es posible modificar la QUO con seguridad.' : 'La solicitud requiere una comparación comercial verificada.' }}</p>
+            <div v-if="!recoveringLegacy && !claiming" class="flex flex-wrap gap-2">
+              <DhButton v-if="canRecoverLegacyExw(selected)" size="sm" label="Reintentar modificación" @click="claimReview" />
+              <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
+            </div>
+          </div>
           <p v-if="legacyRows.length" role="status" class="text-xs text-[var(--dh-text-muted)]">Comparación recuperada del resumen histórico registrado. Consulte la evidencia original antes de guardar.</p>
         </template>
       </PricingSellerHandoffPreview>
