@@ -138,3 +138,56 @@ test('verified EXW proposal requires exact accepted option, original term and pi
   assert.equal(buildOperationsExwDraft(data.rows.slice(0, 1), revisions, 3, id), null)
   assert.equal(buildOperationsExwDraft([{ ...data.rows[0], original: 'CIF' }, data.rows[1]], revisions, 3, id), null)
 })
+
+test('mixed Operations requests preserve verified existing lines without inventing additional charges', async () => {
+  const { buildVerifiedOperationsCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const currencyId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const additionalId = 'c7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 1, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 1,
+    Details: [{ Id: lineId, CurrencyId: currencyId, CurrencyCode: 'USD', CostAmount: 125, Quantity: 2 }] }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 1, rows: [
+    { Field: 'cost:' + lineId, Label: 'Carrusel', Quoted: 'USD 250', Current: 'USD 150 (diferencia -100; motivo: ajuste)', Status: 'CHANGED' },
+    { Field: 'cost:' + additionalId, Label: 'Recolecta', Quoted: null, Current: 'USD 100 (diferencia +100; motivo: recolecta)', Status: 'CHANGED',
+      AdditionalCost: { CurrencyCode: 'USD', Quantity: 1, UnitCost: 100 } },
+  ], costs: [{ lineId, CurrencyCode: 'USD', Quantity: 2 }] })).rows
+  const draft = buildVerifiedOperationsCostDraft(rows, revisions, 1, rateId, {})
+  assert.deepEqual(draft, [{ detailId: lineId, currencyId, quantity: 2, originalUnitCost: 125, requestedUnitCost: 75 }])
+  assert.deepEqual(buildVerifiedOperationsCostDraft([...rows, rows[0]], revisions, 1, rateId, {}), [])
+  assert.deepEqual(buildVerifiedOperationsCostDraft(rows, revisions, 2, rateId, {}), [])
+  assert.deepEqual(buildVerifiedOperationsCostDraft([{ ...rows[0], currencyCode: 'CRC' }, rows[1]], revisions, 1, rateId, {}), [])
+})
+test('mixed proposal hydration does not suppress independent verified fields', () => {
+  const wizard = readFileSync(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
+  const transform = readFileSync(new URL('../build/pricingSellerModificationWizard.ts', import.meta.url), 'utf8')
+  const apply = wizard.slice(wizard.indexOf('function applyOperationsCostDraft()'), wizard.indexOf('watch(() => [props.operationsCostDraft'))
+  assert.match(apply, /unresolved = true/)
+  assert.match(apply, /operationsDraftApplied.value = !unresolved/)
+  assert.match(apply, /match.line.costAmount = match.requested/)
+  assert.doesNotMatch(apply, /match.line.saleAmount =/)
+  const watch = transform.slice(transform.indexOf('let lastOperationsProposal'), transform.indexOf('applyOperationsCostDraft()', transform.indexOf('let lastOperationsProposal')))
+  assert.doesNotMatch(watch, /operationsExpectedCostChanges !== props.operationsCostDraft.length/)
+})
+
+
+test('structured field and additional charge evidence preserve exact catalog identities', async () => {
+  const { buildOperationsFieldDraft, buildOperationsAdditionalCostDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const sourceCostId = 'b7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const requestedId = 'c7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, PolId: sourceCostId }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field:'pol', Label:'POL', Quoted:'Puerto', Current:'Puerto (referencia diferente)', Status:'CHANGED', CatalogChange:{ OriginalId:sourceCostId, RequestedId:requestedId }, ConfirmedCostIds:[lineId] },
+    { Field:'cost:'+lineId, Label:'Cargo adicional · Recolecta', Quoted:null, Current:'USD 700 (diferencia +700; motivo: recolecta)', Status:'CHANGED', SourceCostId:sourceCostId,
+      AdditionalCost:{Description:'Recolecta', SupplierName:'Proveedor A', Area:'ORIGIN', CurrencyCode:'USD', CostDetailType:'InlandTransport', ChargeBasis:'PerContainer', Quantity:2, UnitCost:350} }
+  ] })).rows
+  assert.equal(buildOperationsFieldDraft(rows, revisions, 2, rateId)[0].catalogChange.requestedId, requestedId)
+  assert.deepEqual(rows[0].confirmedCostIds, [lineId])
+  const extra = buildOperationsAdditionalCostDraft(rows, revisions, 2, rateId)
+  assert.equal(extra[0].sourceCostId, sourceCostId)
+  assert.equal(extra[0].unitCost, 350)
+  assert.equal(extra[0].quantity, 2)
+  assert.deepEqual(buildOperationsAdditionalCostDraft(rows, revisions, 1, rateId), [])
+  assert.deepEqual(buildOperationsAdditionalCostDraft([rows[0], {...rows[1], difference:'+100'}], revisions, 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], catalogChange:{originalId:requestedId, requestedId:sourceCostId}}], revisions, 2, rateId), [])
+})

@@ -1,3 +1,7 @@
+## [7.5.11] - 2026-12-15
+
+- Rebase the structured Operations quote handoff candidate onto the published 7.5.10 checklist release. Hydrate supported verified field amendments, existing costs and catalog-linked additional charges; display confirmed costs and retain sales and revision safeguards. Full Operations-side wizard parity, remaining modality/equipment coverage, legacy recovery and staging acceptance remain pending.
+
 ## [7.5.10] - 2026-12-15
 
 - Reconcile the Operations checklist-order candidate with the integrated 7.5.9 direct quote wizard. Reuse route and equipment displays, show read-only planned activities, and align destination and Origin ordering. Update the stale cargo-card order regression without removing assertions. Full cross-stage field/action parity and authenticated staging acceptance remain pending.
