@@ -83,9 +83,23 @@ function quoteEditContext387(): QuoteEditContext387 {
       ? pickupLocations.value.map(point => String(point.cargoCondition ?? '')).sort() : [],
   }
 }
+// Operations supplies an independently verified service-addition delta. A
+// restored wizard draft may already contain the ID when its baseline is taken;
+// that must not suppress the shared catalog lookup for the requested service.
+function quoteEditOperationsAddedServices387(): Set<string> {
+  if (!props.operationsReviewId || !props.operationsEvidenceReady || props.operationsCostOnly) return new Set()
+  const requested = new Set((props.operationsFieldDraft ?? [])
+    .filter(change => change.field.startsWith('service:'))
+    .map(change => quoteEditId387(change.field.slice(8))))
+  return new Set(form.serviceIds.filter(id => requested.has(quoteEditId387(id))))
+}
 function quoteEditAddedServices387() {
   const original = new Set(quoteEditOriginalContext387.value?.services ?? [])
-  return new Set(form.serviceIds.filter(id => !original.has(quoteEditId387(id))))
+  const requested = quoteEditOperationsAddedServices387()
+  return new Set(form.serviceIds.filter(id => requested.has(id) || !original.has(quoteEditId387(id))))
+}
+function quoteEditOperationsDraftBusy387() {
+  return Boolean(props.operationsReviewId && typeof operationsDraftApplying !== 'undefined' && operationsDraftApplying.value)
 }
 function quoteEditChangedKeys387() {
   const original = quoteEditOriginalContext387.value
@@ -95,6 +109,7 @@ function quoteEditChangedKeys387() {
   for (const key of Object.keys(current) as Array<keyof QuoteEditContext387>) {
     if (JSON.stringify(original[key]) !== JSON.stringify(current[key])) changed.add(key)
   }
+  if (quoteEditOperationsAddedServices387().size) changed.add('services')
   return changed
 }
 // Persisted air RateDetails carry negotiated unit prices. A change to the
@@ -321,7 +336,7 @@ function quoteEditRequestedCosts387(): CostSelectDto[] {
       && (cost.costDetailType === 'InlandTransport' || /inland|haulage/.test(name))
       && dholeHaulageOptionalAssociation(cost) === selectedHaulage
     if (newlySelectedInland) return true
-    const associatedNewService = cost.services?.some(service => added.has(service.id)) ?? false
+    const associatedNewService = cost.services?.some(service => [...added].some(id => quoteEditId387(id) === quoteEditId387(service.id))) ?? false
     const newlyRequestedInsurance = cost.costDetailType === 'Insurance'
       && quoteEditRequestedInsuranceIds387().length > 0
       && !rateLines.value.some(line => line.costDetailType === 'Insurance')
@@ -580,11 +595,11 @@ function quoteEditRestorePickup785(detail: RateDto['rateDetails'][number]) {
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     await nextTickForPoe()
-    const before = JSON.stringify([props.rateId, quoteEditContext387()])
+    const before = JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])
     const ok = await quoteEditApplyDelta387()
     await nextTickForPoe()
     if (ok) quoteEditRestoreOwnLclInsurance388()
-    if (before === JSON.stringify([props.rateId, quoteEditContext387()])) {
+    if (before === JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])) {
       if (ok) return true
       // This is a save-only fallback. Cancel stale work and preserve the exact
       // reviewed rows; the existing PUT and commercial validation still run.
@@ -685,7 +700,7 @@ async function quoteEditApplyDelta387(): Promise<boolean> {
 }
 async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Promise<boolean> {
   if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value) return true
-  if (!quoteEditOriginalContext387.value) return false
+  if (!quoteEditOriginalContext387.value || quoteEditOperationsDraftBusy387()) return false
   if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()
       && quoteEditChangedKeys387().has('incotermId')) {
     // A changed Incoterm requires the server-calculated own matrix before save.
@@ -717,13 +732,13 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     quoteEditRestoreUnchangedRequiredDetails()
     return true
   }
-  const signature = JSON.stringify([props.rateId, quoteEditContext387()])
+  const signature = JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])
   if (quoteEditPending387?.signature === signature) {
     const pending = await quoteEditPending387.promise
     // P7 recovery is additional to the already verified explicit edit delta.
     // A failed recovery must not invalidate that exact verified context at P8.
     if (!pending) return !recoverMissing && quoteEditVerifiedSignature387 === signature
-      && signature === JSON.stringify([props.rateId, quoteEditContext387()])
+      && signature === JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])
     if (!recoverMissing || quoteEditRecoveredSignature387 === signature) return true
     return quoteEditApplyDeltaWithRecovery387(true)
   }
@@ -756,11 +771,11 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     // only while this exact edit still owns the reconciliation; never bypass
     // validation for genuinely changed transport/services.
     if (!loaded && sequence === quoteEditRequest387
-        && signature === JSON.stringify([props.rateId, quoteEditContext387()])) {
+        && signature === JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])) {
       loaded = await loadApplicableCosts(true)
     }
     if (!loaded || sequence !== quoteEditRequest387
-        || signature !== JSON.stringify([props.rateId, quoteEditContext387()])) return false
+        || signature !== JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])) return false
     quoteEditRemoveInvalidDetails387()
     quoteEditRestorePersistedInland()
     quoteEditRequestedCosts387().forEach(cost => {
@@ -799,9 +814,11 @@ watch(
     form.overweight, form.dangerousCargo, form.nonStackable, form.equipmentId, form.portHandlingMode,
     form.cargoWeightKg, form.cargoPackages, form.cargoPallets, form.equipmentQuantity, form.cargoValue,
     form.storageDays, operationType.value, JSON.stringify(pickupLocations.value.map(point => point.cargoCondition ?? '')),
-    catalogs.services.length, catalogs.currencies.length] as const,
+    catalogs.services.length, catalogs.currencies.length, quoteEditOperationsDraftBusy387(),
+    JSON.stringify([...quoteEditOperationsAddedServices387()].sort())] as const,
   () => {
-    if (step.value !== 7 || !props.rateId || props.viewOnly || hydratingExistingRate.value) return
+    if (step.value !== 7 || !props.rateId || props.viewOnly || hydratingExistingRate.value
+        || quoteEditOperationsDraftBusy387()) return
     void quoteEditApplyDeltaWithRecovery387(!quoteEditCargoOnlyReviewed387() && !quoteEditAirReviewedAmounts387())
   },
   { flush: 'post' },

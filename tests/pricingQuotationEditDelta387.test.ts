@@ -971,3 +971,38 @@ test('P8 final payload reconciles legacy FCA pickup even without an EXW baseline
   q.recordFcaPickup(new Set(['F','D']))
   assert.equal(q.root.explicitlyRemovedPersistedDetailIds.value.size, 0)
 })
+
+test('Operations: restored CRC service request loads tier-priced rows with revised cargo and preserves original sales', async () => {
+  const q = fixture()
+  q.root.form.serviceIds.push('ADUANAS')
+  q.root.form.cargoWeightKg = 38000
+  q.root.form.cargoPackages = 2506
+  q.original.value = q.snapshot() // restored draft already contains the new service
+  q.root.props.operationsReviewId = 'review-crc'
+  q.root.props.operationsEvidenceReady = true
+  q.root.props.operationsFieldDraft = [{ field: 'service:ADUANAS' }]
+  q.root.operationsDraftApplying = { value: true }
+  let queries = 0
+  q.root.loadApplicableCosts = async (explicit: boolean) => {
+    assert.equal(explicit, true)
+    assert.equal(q.root.form.cargoWeightKg, 38000)
+    assert.equal(q.root.form.cargoPackages, 2506)
+    queries++
+    q.root.costs.value = [
+      { id: 'AGENCY', name: 'Servicio de agencia', costDetailType: 'CustomsCharge', costType: 'Fixed', costAmount: 180, saleAmount: 240, services: [{ id: 'ADUANAS' }] },
+      { id: 'CUSTOMS-DOC', name: 'Documentación aduanal', costDetailType: 'DestinationCharge', costType: 'Fixed', costAmount: 20, saleAmount: 30, services: [{ id: 'ADUANAS' }] },
+      { id: 'UNRELATED', name: 'Cargo no solicitado', costDetailType: 'DestinationCharge', costType: 'Optional', costAmount: 100, saleAmount: 200, services: [{ id: 'SEGURO' }] },
+    ]
+    return true
+  }
+  assert.equal(await q.apply(), false, 'do not query while Operations is still applying fields')
+  assert.equal(queries, 0)
+  q.root.operationsDraftApplying.value = false
+  q.root.rateLines.value[0].costAmount = 5400 // confirmed by Operations
+  assert.equal(await q.apply(), true)
+  assert.equal(queries, 1)
+  assert.deepEqual(q.root.rateLines.value.map((line: any) => [line.costId, line.costAmount, line.saleAmount]),
+    [[null, 5400, 5800], ['OLD', 225, 290], ['AGENCY', 180, 240], ['CUSTOMS-DOC', 20, 30]])
+  await q.apply()
+  assert.equal(q.root.rateLines.value.length, 4)
+})

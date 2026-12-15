@@ -1,3 +1,7 @@
+## [7.9.1] - 2026-12-15
+
+- Reconcile independently verified Operations service additions using the existing Pricing wizard-bundle and tier calculation, even when an existing quotation draft already includes the requested service. Wait until Operations fields have been applied and preserve historical detail IDs and negotiated sales.
+
 ## [7.9.0] - 2026-12-15
 
 - Add optional EXW and manual THC/D controls using shared DH components in Documentation, and show verified Panama–Costa Rica land freight separately from maritime freight. Preserve the 7.8.14 auto-continue workflow.
