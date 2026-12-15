@@ -282,3 +282,19 @@ test('verified EXW unchanged pickup uses the historical inland location instead 
     originalIncoterm: 'FOB', originalAddress: 'Fábrica A', requestedAddress: 'Fábrica A'
   })
 })
+
+
+test('historical catalog Incoterm is resolved from the exact Pricing revision without changing the snapshot', async () => {
+  const { operationsHandoffReference, buildOperationsExwDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const id = 'abcdef12-1234-1234-1234-123456789012'
+  const snapshotJson = JSON.stringify({ Id: id, RevisionNumber: 3, IncotermCode: 'INC-2026-004', IncotermName: null })
+  const revisions = [{ revisionNumber: 3, snapshotJson, resolvedIncotermCode: 'FOB' }]
+  const data = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 3, rows: [
+    { Field: 'incoterm', Label: 'Incoterm', Quoted: 'FOB', Current: 'EXW', Status: 'CHANGED' },
+    { Field: 'pickupAddress', Label: 'Recolecta', Quoted: null, Current: 'Ningbo', Status: 'CHANGED' },
+  ] }))
+  assert.equal(operationsHandoffReference(revisions, 3, id).incotermLabel, 'FOB')
+  assert.deepEqual(buildOperationsExwDraft(data.rows, revisions, 3, id), { originalIncoterm: 'FOB', originalAddress: '', requestedAddress: 'Ningbo' })
+  assert.equal(operationsHandoffReference(revisions, 4, id), null)
+  assert.equal(revisions[0].snapshotJson, snapshotJson)
+})

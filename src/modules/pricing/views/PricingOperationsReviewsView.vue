@@ -144,8 +144,8 @@ async function claimReview() {
     if (legacy && needsHistoricalEvidence(selected.value)) {
       recoveringLegacy.value = result.recoveryPending === true
       if (!recoveringLegacy.value) recoveryTimedOut.value = true
-      // The lease and linked rate are enough to edit a local draft, not to
-      // publish a commercial revision. Do not wait for the worker to mount it.
+      // Reserve the same request now; mount the editor only after its actual
+      // structured changes and exact accepted reference are available.
       showWizard.value = true
       if (result.version !== review.version || !recoveringLegacy.value) void load()
       return
@@ -401,8 +401,8 @@ async function load() {
     total.value = data.total || 0
     if (selected.value) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
-      // Only the historical evidence handoff may update an open editor. The
-      // same keyed wizard stays mounted, retaining the user's local draft.
+      // A historical reservation may receive its evidence through realtime.
+      // Do not replace an already verified, actively edited commercial draft.
       if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && (!showWizard.value || needsHistoricalEvidence(selected.value))) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         selected.value = updated; decision.value = ''; reason.value = ''
@@ -681,7 +681,7 @@ watch(selected, (current, previous) => {
       <section v-if="isQuoteModification(selected) || isLegacyExwPickup(selected)" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-4 py-3">
         <div class="min-w-0">
           <p class="text-sm font-black">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Tarifa modificada y conciliada' : 'Continuar modificación · ' + (selected.quoNumber || 'QUO vinculada') }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : isLegacyExwPickup(selected) ? 'Edite el borrador con el wizard de Pricing. El guardado se habilita al verificar la comparación.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.status === 'RESOLVED_MODIFIED' ? 'Operations confirmó los cambios de la revisión reaprobada.' : isAwaitingCommercialDecision(selected) ? reviewStatus(selected) + ' · REV ' + selected.preparedRevisionNumber + '. El trámite conserva las discrepancias hasta verificar la aceptación.' : pendingSavedRevision ? 'No vuelva a guardar la QUO. Verifique la revisión preparada.' : isLegacyExwPickup(selected) ? 'Recuperando los cambios de Operations antes de abrir el wizard de Pricing.' : 'Revise los cambios, guarde, envíe y registre la nueva aceptación comercial.' }}</p>
           <p v-if="hasSavedRevision(selected) && selected.decisionReason && !pendingSavedRevision" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.decisionReason }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -705,8 +705,8 @@ watch(selected, (current, previous) => {
         <p>{{ referenceLoading ? 'Cargando revisión aceptada y cambios solicitados…' : referenceError || 'No se encontró la revisión aceptada exacta. No se sustituirá por otra revisión.' }}</p>
         <DhButton v-if="!referenceLoading" class="mt-2" variant="secondary" label="Reintentar" @click="loadOriginalReference" />
       </section>
-      <div v-if="showWizard && selected.acceptedOptionId" v-show="!evidence.structured || Boolean(originalReference)" ref="wizardAnchor" class="scroll-mt-4">
-      <PricingAlternativeWizardCrystal v-if="showWizard && selected.acceptedOptionId && (!evidence.structured || originalReference)"
+      <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && comparisonChanges.length > 0 && originalReference" ref="wizardAnchor" class="scroll-mt-4">
+      <PricingAlternativeWizardCrystal
         :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && comparisonChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
