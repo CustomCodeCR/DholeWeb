@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus } from '../src/modules/operations/utils/operationalDocumentRows.ts'
+import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus, unifiedDocumentRows, filterDocumentRegistry } from '../src/modules/operations/utils/operationalDocumentRows.ts'
 
 const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
@@ -91,4 +91,29 @@ test('removed documents are historical in Documentation and excluded from operat
   assert.equal(all[0].documentVersion, 2)
   assert.equal(all[0].canRemove, false)
   assert.deepEqual(operationalDocumentRows(current, 'case-1', 'COORDINACION_ORIGEN'), [])
+})
+
+
+test('linked and uploaded invoices share one canonical type filter and preserve provenance', () => {
+  const stored = operationalDocumentRows({...response, items: [{...origin, documentTypeCode:'COMMERCIAL_INVOICE'}]}, 'case-1')
+  const linked = [
+    {source:'QUO',item:{id:'a',storageId:'A',fileName:'factura.xls',label:'Invoice',storageVerified:true}},
+    {source:'Apertura',item:{id:'a',storageId:'a',fileName:'factura.xls',label:'Invoice',storageVerified:true}},
+    {source:'QUO',item:{id:'b',storageId:'FILE-1',fileName:'duplicate.pdf',label:'Invoice',storageVerified:true}},
+    {source:'Apertura',item:{id:'c',storageId:'c',fileName:'packing.pdf',label:'Packing List (PL)',storageVerified:false}},
+  ]
+  const label = code => ({COMMERCIAL_INVOICE:'Factura comercial',PACKING_LIST:'Lista de empaque'})[code] || code
+  const rows = unifiedDocumentRows(stored, linked, label)
+  assert.equal(rows.length, 3)
+  assert.equal(filterDocumentRegistry(rows,'Factura comercial','').length, 2)
+  assert.equal(filterDocumentRegistry(rows,'Factura comercial','invoice').length, 1)
+  assert.equal(filterDocumentRegistry(rows,'ALL','quo')[0].linked.source,'QUO')
+  assert.equal(rows[1].operational,null)
+  assert.equal(rows[1].linked.item.storageVerified,true)
+  assert.equal(rows[2].linked.item.storageVerified,false)
+  assert.equal(filterDocumentRegistry(rows,'Lista de empaque','packing').length,1)
+})
+test('linked-only records appear even if the protected registry is unavailable', () => {
+  const rows = unifiedDocumentRows([], [{source:'QUO',item:{id:'a',storageId:'a',fileName:'test.pdf',label:'Invoice',storageVerified:true}}], ()=>'Factura comercial')
+  assert.equal(filterDocumentRegistry(rows,'Factura comercial','test').length,1)
 })
