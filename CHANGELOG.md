@@ -1,3 +1,7 @@
+## [7.9.16] - 2026-12-16
+
+- Align frontend SemVer with DholeSystem's Dynamics Pricing QUO authorization hotfix. No UI behavior change.
+
 ## [7.9.15] - 2026-12-16
 
 - Unify the Operations documentation table for uploaded, generated and inherited quote/opening files; normalize invoice, packing list and loading order filters, preserve Storage permissions and actual history, show compact DH actions and avoid duplicate references. 11 focused projection tests passed; full CI and staging pending.
