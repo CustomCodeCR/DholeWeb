@@ -1,3 +1,7 @@
+## [7.9.13] - 2026-12-16
+
+- Distinguish Storage-verified QUO receipts from document approval, and recognize pending registered evidence. CI and staging pending.
+
 ## [7.9.12] - 2026-12-16
 
 - Correct protected-document visibility regression test without dropping empty-register upload or inline preview conditions.

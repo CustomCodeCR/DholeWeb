@@ -47,7 +47,7 @@ import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, origin
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
-import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
+import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
 import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
@@ -2816,10 +2816,17 @@ const roadDocumentTotals = computed(() => {
     freight: Number(roadDocumentForm.value?.internationalFreight || 0) + Number(roadDocumentForm.value?.insurance || 0) }
 })
 const roadEvidence = computed(() => [
-  { label: 'Factura comercial', ok: roadDocumentSnapshot.value?.documents.commercialInvoiceVerified },
-  { label: 'Packing List', ok: roadDocumentSnapshot.value?.documents.packingListVerified },
-  { label: 'Orden de carga', ok: roadDocumentSnapshot.value?.documents.loadingOrderVerified },
-])
+  { type: 'COMMERCIAL_INVOICE', label: 'Factura comercial', ok: roadDocumentSnapshot.value?.documents.commercialInvoiceVerified },
+  { type: 'PACKING_LIST', label: 'Packing List', ok: roadDocumentSnapshot.value?.documents.packingListVerified },
+  { type: 'LOADING_ORDER', label: 'Orden de carga', ok: roadDocumentSnapshot.value?.documents.loadingOrderVerified },
+].map(evidence => ({
+  ...evidence,
+  status: roadEvidenceStatus(evidence.type, !!evidence.ok,
+    protectedDocuments.value?.caseId === caseId.value && protectedDocuments.value.items.some(doc =>
+      doc.documentTypeCode === evidence.type && doc.status !== 'REJECTED' &&
+      [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]?.reviewStatus !== 'REJECTED' && doc.versions.length > 0),
+    linkedCaseDocuments.value),
+})))
 const roadDocumentBlockerLabels: Record<string, string> = {
   GCF_REQUIRED: 'GCF no asignado al expediente', DESTINATION_COUNTRY_REQUIRED: 'País de destino pendiente',
   CP_NUMBER_REQUIRED: 'Número de Carta de Porte pendiente', FREIGHT_PAYMENT_REQUIRED: 'Seleccione Collect o Prepaid',
@@ -5986,7 +5993,7 @@ watch(() => route.query.commercialReview, value => {
                 <p v-if="!roadDocumentSnapshot.canEdit" role="status" class="text-sm text-[var(--dh-text-muted)]">Consulta de solo lectura. Para preparar mercancías o analizar adjuntos con OCR se requiere permiso documental y una etapa operativa activa autorizada.</p>
                 <div class="grid gap-2 sm:grid-cols-3">
                   <div v-for="evidence in roadEvidence" :key="evidence.label" class="flex items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] p-3">
-                    <span class="text-sm">{{ evidence.label }}</span><DhBadge :variant="evidence.ok ? 'success' : 'neutral'">{{ evidence.ok ? 'Aprobado' : 'Pendiente' }}</DhBadge>
+                    <span class="text-sm">{{ evidence.label }}</span><DhBadge :variant="evidence.ok ? 'success' : 'neutral'">{{ evidence.status }}</DhBadge>
                   </div>
                 </div>
                 <div class="space-y-3 rounded-xl border border-[var(--dh-border)] p-3">
@@ -6480,7 +6487,7 @@ watch(() => route.query.commercialReview, value => {
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Documentos generados</p><p class="text-xl font-black">{{ protectedDocumentRows.filter(row => row.documentTypeCode.startsWith('GENERATED_')).length }}</p></div>
               </div>
               <p v-if="protectedDocuments && !protectedDocuments.enabled" class="text-sm text-[var(--dh-text-muted)]">El registro protegido no está habilitado en este entorno.</p>
-              <p v-else-if="protectedDocuments?.enabled && !canUploadCaseDocuments" class="text-sm text-[var(--dh-text-muted)]">Consulta disponible. La carga requiere permiso documental y una etapa asignada autorizada.</p>
+              <p v-else-if="protectedDocuments?.enabled && !canUploadCaseDocuments" class="text-sm text-[var(--dh-text-muted)]">Consulta disponible. La carga requiere permiso documental y un expediente abierto con una etapa operativa habilitada.</p>
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
               <div class="grid gap-3 sm:grid-cols-2">
                 <DhInput v-model="documentSearch" label="Buscar documentos" placeholder="Nombre, tipo, departamento o comentario" />
