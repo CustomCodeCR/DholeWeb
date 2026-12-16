@@ -5,6 +5,9 @@ export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Rec
   documentTypeCode: string
   ownerStageId: string
   departmentCode: string
+  documentStatus: string
+  documentVersion: number
+  canRemove: boolean
 }
 
 /** The same registry supplies Documentation and Origin. Never substitute a
@@ -16,15 +19,23 @@ export function operationalDocumentRows(
   const seen = new Set<string>()
   const rows: OperationalDocumentRow[] = []
   for (const doc of response.items) {
-    if (department && doc.departmentCode !== department) continue
+    if (department && (doc.departmentCode !== department || doc.status === 'REMOVED')) continue
     for (const version of doc.versions) {
       if (seen.has(version.id)) continue
       seen.add(version.id)
       rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode,
-        ownerStageId: doc.ownerStageId, departmentCode: doc.departmentCode })
+        ownerStageId: doc.ownerStageId, departmentCode: doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true })
     }
   }
   return rows
+}
+
+/** The current revision must belong to the active case projection. */
+export function isLatestOperationalDocumentVersion(response: OperationsDocumentsV2 | null, caseId: string, row: OperationalDocumentRow): boolean {
+  if (!response?.enabled || response.caseId !== caseId) return false
+  return response.items.some(doc => doc.id === row.documentId && doc.ownerStageId === row.ownerStageId &&
+    doc.versions.some(v => v.id === row.id && v.versionNumber === row.versionNumber) &&
+    doc.versions.every(v => v.versionNumber <= row.versionNumber))
 }
 
 /** Group only already-authorized, deduplicated operational rows by owning area. */

@@ -635,6 +635,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function hasScope(scope: string): boolean {
     if (hasRole('SuperUsuario') || hasRole('SuperUser')) return true
+    if (hasRole('SuperAdmin')) return true // Match the server's authenticated administrative role aliases.
 
     const normalizedScope = scope.trim().toLowerCase()
 
