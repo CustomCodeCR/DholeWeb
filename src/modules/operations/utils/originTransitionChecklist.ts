@@ -44,6 +44,8 @@ export function transitionReasonLabel(reason: string): string {
     ACTUAL_DEPARTURE_EVIDENCE_REQUIRED: 'Falta salida real con evidencia aprobada',
     APPROVED_DOCUMENT: 'Documento aprobado',
     APPROVED_DOCUMENT_REQUIRED: 'Falta un documento aprobado',
+    ACCEPTED_QUOTE_RECONCILED: 'Cotización aceptada y conciliada',
+    ACCEPTED_QUOTE_REQUIRED_OR_UNRESOLVED: 'Falta cotización aceptada o conciliación comercial',
     REGISTERED_REVIEW_OUTSTANDING: 'Existe una revisión comercial registrada pendiente',
     NO_OUTSTANDING_REGISTERED_REVIEW: 'Sin revisiones comerciales registradas pendientes; no confirma conciliación de costos',
     SOURCE_NOT_IMPLEMENTED: 'Fuente aún no verificable',

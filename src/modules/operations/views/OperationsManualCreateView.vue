@@ -952,7 +952,6 @@ const blockers = computed(() => {
     if (suppliedMeasurement(form.value.estimatedWeightValue) && (!positive(form.value.estimatedWeightValue) || !['KG', 'LB'].includes(form.value.estimatedWeightUnit))) result.push('Peso estimado inválido')
     if (suppliedMeasurement(form.value.volumeValue) && (!positive(form.value.volumeValue) || !['CBM','CFT'].includes(form.value.volumeUnit))) result.push('Volumen inválido')
     if (suppliedMeasurement(form.value.packageCount) && (!positive(form.value.packageCount) || !Number.isInteger(Number(form.value.packageCount)))) result.push('Cantidad de bultos inválida')
-    if (showCarrier.value && !form.value.carrierId) result.push('Naviera')
   }
   if (!incoterms.includes(selectedIncoterm.value) || (!isMaritime.value && ['FAS','FOB','CFR','CIF'].includes(selectedIncoterm.value))) result.push('Incoterm aplicable al transporte')
   if (editingId.value && pickupRequired.value) {
@@ -967,10 +966,8 @@ const blockers = computed(() => {
   }
   if (requiresWarehouse.value && !(warehouse.value || (!warehouseOptions.value.length && form.value.warehouseAddress.trim()))) result.push('WHS global o dirección del WHS')
   if (fclConditions.value) {
-    if (plannedConditions.value.some(row => row.isImo === true && (!row.imoClass.trim() || !row.unNumber.trim()))) result.push('Clase IMO / número UN por contenedor')
     if (plannedConditions.value.some(row => row.overweight === true && !row.overweightNotes.trim())) result.push('Observaciones de sobrepeso por contenedor')
   } else {
-    if (editingId.value && form.value.isImo && (!form.value.imoClass || !form.value.unNumber)) result.push('Clase IMO / número UN')
     if (editingId.value && form.value.overweight && !form.value.overweightNotes.trim()) result.push('Observaciones de sobrepeso')
   }
   return [...new Set(result)]
@@ -2137,7 +2134,7 @@ onMounted(async () => {
                 </div>
               </div>
               <DhSelect v-model="form.provenance" label="Asignación recibida desde" :options="originOptions" />
-              <DhInput v-model="form.clientPoReference" label="Orden de compra / referencia (opcional)" />
+              <DhInput v-model="form.clientPoReference" label="Orden de compra / referencia (opcional)" maxlength="250" />
               <!-- Flat form layout: no nested glass cards, duplicate summaries or oversized choices. -->
               <section class="min-w-0 border-t border-[var(--dh-border)] pt-4 md:col-span-2"
                 data-testid="opening-division-workspace" :aria-busy="operationalContactsLoading">
