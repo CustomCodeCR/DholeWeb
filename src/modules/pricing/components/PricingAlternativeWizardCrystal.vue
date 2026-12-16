@@ -470,7 +470,7 @@ const linkedOperationsCountLabel = computed(() => linkedOperationsCases.value.le
 const showAllLinkedIdtras = ref(false)
 const visibleLinkedIdtras = computed(() => showAllLinkedIdtras.value ? linkedOperationsCases.value : linkedOperationsCases.value.slice(0, 3))
 const manualIdtraSearch = ref('')
-const manualIdtraCandidates = ref<OperationsCaseRow[]>([])
+const manualIdtraCandidates = ref<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>([])
 const manualIdtraSelection = ref('')
 const manualLinkBusy = ref(false)
 const manualLinkMessage = ref('')
@@ -548,8 +548,7 @@ useRealtimeListRefresh({
   refresh: refreshOperationsIdtra,
 })
 
-const canLinkManualIdtra = computed(() => !!operationsIdentity.value && authStore.hasScope('pricing.rate.update') &&
-  authStore.hasScope('operations.case.read') && ['operations.case.update','operations.origin.update','operations.aperture.update'].some(scope => authStore.hasScope(scope)))
+const canLinkManualIdtra = computed(() => !!operationsIdentity.value && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
 watch(() => operationsIdentity.value?.option, () => {
   manualIdtraSearch.value = ''; manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualLinkMessage.value = ''; manualLinkError.value = ''
 })
@@ -558,10 +557,9 @@ async function searchManualIdtras() {
   if (!rate?.clientAccountId || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''; manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
   try {
-    const result = await operationsApi.cases(1, { q: manualIdtraSearch.value.trim(), apertureType: 'MANUAL', accountId: rate.clientAccountId }, 50)
+    const result = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim())
     if (editingRate.value?.id !== rate.id) return
-    manualIdtraCandidates.value = result.items.filter(row => !row.sourceQuoteId && !['CANCELLED','COMPLETED'].includes(row.status) &&
-      row.accountId === rate.clientAccountId && row.modalityCode.toUpperCase() === rate.shipmentMode.toUpperCase())
+    manualIdtraCandidates.value = result
     if (!manualIdtraCandidates.value.length) manualLinkMessage.value = 'No hay IDTRA manuales disponibles para este cliente y modalidad.'
   } catch { manualLinkError.value = 'No se pudieron consultar los IDTRA autorizados.' }
   finally { manualLinkBusy.value = false }
@@ -571,7 +569,8 @@ async function linkExistingManualIdtra() {
   if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value) return
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''
   try {
-    const target = await operationsApi.caseDetail(manualIdtraSelection.value)
+    const target = manualIdtraCandidates.value.find(row => row.id === manualIdtraSelection.value)
+    if (!target) return
     if (operationsIdentity.value?.option !== identity.option) return
     const result = await operationsApi.linkQuote(target.id, identity.option, target.version)
     manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada. La vinculación se confirmará mediante la sincronización de Operations.'
@@ -10021,8 +10020,8 @@ onMounted(async () => {
                   <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="!manualIdtraSearch.trim()" @click="searchManualIdtras" />
                 </div>
                 <div v-if="manualIdtraCandidates.length" class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhSelect searchable v-model="manualIdtraSelection" label="Trámite manual" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" /></div>
-                  <DhButton size="sm" label="Vincular" :loading="manualLinkBusy" :disabled="!manualIdtraSelection" @click="linkExistingManualIdtra" />
+                  <div class="min-w-0 flex-1"><DhSelect searchable v-model="manualIdtraSelection" :disabled="manualLinkBusy" @update:model-value="linkExistingManualIdtra" label="Trámite manual" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" /></div>
+
                 </div>
                 <p v-if="manualLinkMessage" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkMessage }}</p>
                 <p v-if="manualLinkError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkError }}</p>

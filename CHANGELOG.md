@@ -1,3 +1,7 @@
+## [7.10.0] - 2026-12-16
+
+- Candidate: use dedicated IDTRA search and immediately request existing case link from the accepted quote wizard. Pre-acceptance and unlink/replace pending. CI and staging pending.
+
 ## [7.9.18] - 2026-12-16
 
 - Align SemVer with DholeSystem readiness hotfix; no UI or application changes.
