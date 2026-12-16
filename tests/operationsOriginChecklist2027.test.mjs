@@ -211,7 +211,12 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
   assert.match(view, /if \(originFtlWeightFromEquipment.value\) \{\s*patch.actualWeightValue = pendingWeightKg.value\s*patch.actualWeightUnit = 'KG'/)
   assert.match(view, /<template v-if="!originFtlWeightFromEquipment">/)
   assert.match(view, /!originBento \|\| originProfileError \|\| originProfileCurrent\?\.profile.isProvisional/)
-  assert.match(view, /v-show="\['DOCUMENTACION','DESTINO'\]\.includes\(selectedTab\) \|\| protectedDocumentsError \|\| protectedDocumentGroups.length \|\| documentAction/)
+  const documentVisibility = view.match(/v-show="(\['DOCUMENTACION','DESTINO'\]\.includes\(selectedTab\)[^"]*)"/)?.[1]
+  assert.ok(documentVisibility, 'protected document card must have a visibility guard')
+  const visibilityConditions = documentVisibility.split(' || ')
+  for (const condition of ["['DOCUMENTACION','DESTINO'].includes(selectedTab)", 'protectedDocumentsError', 'protectedDocumentGroups.length', 'canUploadCaseDocuments', 'documentAction', 'previewFile', 'protectedDownloadError']) {
+    assert.ok(visibilityConditions.includes(condition), `protected document card must stay visible for ${condition}`)
+  }
 })
 
 
