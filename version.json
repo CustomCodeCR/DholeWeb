@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.9.16",
-  "ecosystemVersion": "7.9.16",
-  "releaseId": "DH-20261216-DYNAMICS-PRICING-QUOTE-GRANTS-7916",
+  "version": "7.9.17",
+  "ecosystemVersion": "7.9.17",
+  "releaseId": "DH-20261216-DYNAMICS-QUOTE-DELIVERY-RECOVERY-7917",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261216-DYNAMICS-PRICING-QUOTE-GRANTS-7916"
+  "businessReleaseId": "DH-20261216-DYNAMICS-QUOTE-DELIVERY-RECOVERY-7917"
 }
