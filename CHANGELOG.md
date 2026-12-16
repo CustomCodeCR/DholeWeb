@@ -1,3 +1,7 @@
+## [7.9.18] - 2026-12-16
+
+- Align SemVer with DholeSystem readiness hotfix; no UI or application changes.
+
 ## [7.9.17] - 2026-12-16
 
 - Align frontend SemVer with DholeSystem's Dynamics quote delivery recovery candidate; no UI or application behavior changes. CI and staging pending.
