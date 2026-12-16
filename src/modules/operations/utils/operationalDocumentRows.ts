@@ -103,3 +103,41 @@ export function roadEvidenceStatus(type: string, approved: boolean, registered: 
   const link = links.find(({ item }) => item.storageVerified && linkedRoadDocumentType(item.label) === type)
   return link ? 'Recibido · ' + link.source : 'Pendiente'
 }
+
+
+export interface LinkedRegistryEntry {
+  source: 'QUO' | 'Apertura'
+  item: { id: string; storageId: string | null; fileName: string; label: string; storageVerified: boolean }
+}
+export interface DocumentRegistryRow extends Record<string, unknown> {
+  id: string
+  area: string
+  type: string
+  fileName: string
+  operational: OperationalDocumentRow | null
+  linked: LinkedRegistryEntry | null
+}
+/** Unified display without inventing a protected version or permission for inherited files. */
+export function unifiedDocumentRows(
+  operational: OperationalDocumentRow[], linked: LinkedRegistryEntry[], label: (code: string) => string,
+): DocumentRegistryRow[] {
+  const seen = new Set(operational.map(row => row.storageFileId.toLowerCase()))
+  const rows: DocumentRegistryRow[] = operational.map(row => ({
+    id: 'operational:' + row.id, area: operationalDepartmentLabel(row.departmentCode),
+    type: label(row.documentTypeCode), fileName: row.fileName, operational: row, linked: null,
+  }))
+  for (const entry of linked) {
+    const key = (entry.item.storageId || entry.item.id).toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    const code = linkedRoadDocumentType(entry.item.label)
+    rows.push({ id: 'linked:' + key, area: entry.source === 'QUO' ? 'QUO' : 'Aperturas',
+      type: code ? label(code) : entry.item.label, fileName: entry.item.fileName, operational: null, linked: entry })
+  }
+  return rows
+}
+export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string): DocumentRegistryRow[] {
+  return rows.filter(row => matchesDocumentFilter(row.type, [
+    row.fileName, row.area, row.operational?.comment || '', row.linked?.item.label || '', row.linked?.source || '',
+  ], selected, search))
+}
