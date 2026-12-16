@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.9.6",
-  "ecosystemVersion": "7.9.6",
-  "releaseId": "DH-20261215-IDTRA-NUMERIC-796",
+  "version": "7.9.7",
+  "ecosystemVersion": "7.9.7",
+  "releaseId": "DH-20261216-IDTRA-RECONCILIATION-797",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-IDTRA-NUMERIC-796"
+  "businessReleaseId": "DH-20261216-IDTRA-RECONCILIATION-797"
 }
