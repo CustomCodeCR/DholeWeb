@@ -1,3 +1,7 @@
+## [7.9.7] - 2026-12-16
+
+- Align Web build metadata with DholeSystem 7.9.7; no user interface change. Historical IDTRA reconciliation is implemented in Pricing and Operations.
+
 ## [7.9.6] - 2026-12-15
 
 - Fix consecutive IDTRA/GCF entry by allowing intermediate numeric prefixes; retain authoritative non-decrease and reason validation. Clarify the mandatory audit reason.
