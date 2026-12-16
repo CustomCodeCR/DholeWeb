@@ -61,7 +61,7 @@ export function mergeCommercialOpening(opening: Record<string, unknown>, summary
 }
 // Existing Storage API remains the authority for file metadata and downloads.
 export function useOpeningDocuments(source: () => unknown) {
-  const names = ref<Record<string, string>>({})
+  const names = ref<Record<string, { fileName: string; categoryLabel?: string }>>({})
   const documentError = ref('')
   let sequence = 0
   const references = computed(() => {
@@ -84,13 +84,19 @@ export function useOpeningDocuments(source: () => unknown) {
       if (!doc.storageId) return null
       try {
         const file = await StorageService.getFile(doc.storageId)
-        return [doc.storageId, file.originalFileName] as const
+        let categoryLabel: string | undefined
+        try {
+          const raw = JSON.parse(file.metadataJson || file.metadatJson || '{}') as Record<string, unknown>
+          if (typeof raw.categoryLabel === 'string' && raw.categoryLabel.trim()) categoryLabel = raw.categoryLabel.trim()
+        } catch { /* preserve original category when historical metadata is invalid */ }
+        return [doc.storageId, { fileName: file.originalFileName, categoryLabel }] as const
       } catch { return null }
     }))
     if (current === sequence) names.value = Object.fromEntries(resolved.filter(x => x !== null))
   }, { immediate: true })
   const openingDocuments = computed(() => references.value.map(doc => ({
-    ...doc, fileName: (doc.storageId && names.value[doc.storageId]) || doc.fileName,
+    ...doc, fileName: (doc.storageId && names.value[doc.storageId]?.fileName) || doc.fileName,
+    label: (doc.storageId && names.value[doc.storageId]?.categoryLabel) || doc.label,
   })))
   async function downloadDocument(doc: (typeof openingDocuments.value)[number]) {
     if (!doc.storageId) return
