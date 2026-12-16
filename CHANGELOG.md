@@ -1,3 +1,7 @@
+## [7.9.12] - 2026-12-16
+
+- Correct protected-document visibility regression test without dropping empty-register upload or inline preview conditions.
+
 ## [7.9.11] - 2026-12-16
 
 - Aperturas optional IMO, UN and carrier; commercial reference, observations, linked file previews and original Storage category, invoice display and transit gate status. CI and staging pending.
