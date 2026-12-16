@@ -242,7 +242,7 @@ export interface OperationsDocumentVersionV2 {
 }
 export interface OperationsDocumentV2 {
   id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string
-  status: string; version: number; createdAtUtc: string; versions: OperationsDocumentVersionV2[]
+  status: string; version: number; createdAtUtc: string; canRemove?: boolean; versions: OperationsDocumentVersionV2[]
 }
 export interface OperationsDocumentsV2 {
   caseId: string; enabled: boolean; items: OperationsDocumentV2[]
@@ -676,8 +676,10 @@ export const operationsApi = {
     (assertOperationsScope(OPERATIONS_SCOPES.granular.documentsView, '/api/operations/cases/' + id + '/documents/v2'), fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true&caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`)),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
-  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null }) =>
+  registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null; documentId?: string; expectedLatestVersionId?: string }) =>
     request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
+  reviewCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; decision: 'REMOVED'; reason: string }) =>
+    request<{ documentId: string; status: string; version: number }>(`/api/operations/cases/${id}/documents/v2/${documentId}/review`, 'POST', input),
   originTransitionChecklist: (id: string) => request<OperationsOriginTransitionChecklist>(
     `/api/operations/cases/${id}/origin/transition-checklist`),
   transferOrigin: (id: string, input: OperationsOriginTransferRequest) =>

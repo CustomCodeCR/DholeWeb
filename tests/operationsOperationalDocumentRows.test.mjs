@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus } from '../src/modules/operations/utils/operationalDocumentRows.ts'
+import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus } from '../src/modules/operations/utils/operationalDocumentRows.ts'
 
 const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
@@ -70,4 +70,25 @@ test('linked QUO invoice and packing list are received without fabricating appro
   assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, true, []), 'Recibido · por revisar')
   assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, false, [{ source: 'QUO', item: { storageVerified: false, label: 'Invoice' } }]), 'Pendiente')
   assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, false, [{ source: 'QUO', item: { storageVerified: true, label: 'Supplier Invoice' } }]), 'Pendiente')
+})
+
+test('only the latest registered version of the current case can be replaced', () => {
+  const latest = { ...version, id: 'v2', versionNumber: 2, storageFileId: 'file-v2' }
+  const current = { ...response, items: [{ ...origin, versions: [latest, version] }] }
+  const [newest, historical] = operationalDocumentRows(current, 'case-1')
+  assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', newest), true)
+  assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', historical), false)
+  assert.equal(isLatestOperationalDocumentVersion(current, 'other-case', newest), false)
+  assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', { ...newest, id: 'forged' }), false)
+  assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', { ...newest, ownerStageId: 'other-stage' }), false)
+})
+
+test('removed documents are historical in Documentation and excluded from operational area evidence', () => {
+  const removed = { ...origin, status: 'REMOVED', version: 2, canRemove: false }
+  const current = { ...response, items: [removed, transit] }
+  const all = operationalDocumentRows(current, 'case-1')
+  assert.equal(all[0].documentStatus, 'REMOVED')
+  assert.equal(all[0].documentVersion, 2)
+  assert.equal(all[0].canRemove, false)
+  assert.deepEqual(operationalDocumentRows(current, 'case-1', 'COORDINACION_ORIGEN'), [])
 })
