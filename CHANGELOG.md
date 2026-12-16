@@ -1,3 +1,7 @@
+## [7.9.11] - 2026-12-16
+
+- Aperturas optional IMO, UN and carrier; commercial reference, observations, linked file previews and original Storage category, invoice display and transit gate status. CI and staging pending.
+
 ## [7.9.10] - 2026-12-16
 
 - Synchronize ecosystem metadata; existing DH document components consume the unchanged workspace contract. CI and staging pending.
