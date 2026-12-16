@@ -403,8 +403,8 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSeq
             <p class="text-xl font-bold tabular-nums">{{ displaySequence(sequenceCurrent) }}</p>
           </div>
         </DhCard>
-        <DhInput v-model="sequenceNext" type="number" :label="'Próximo consecutivo ' + sequenceLabel" :min="sequenceCurrent || 1" :max="999999999999" :step="1" :disabled="sequenceBusy || sequenceCurrent === null" />
-        <DhTextarea v-model="sequenceReason" label="Motivo del cambio" placeholder="Ej. nueva fecha de corte de migración" :disabled="sequenceBusy" />
+        <DhInput v-model="sequenceNext" type="number" :label="'Próximo consecutivo ' + sequenceLabel" :min="1" :max="999999999999" :step="1" :disabled="sequenceBusy || sequenceCurrent === null" />
+        <DhTextarea v-model="sequenceReason" label="Motivo del cambio (obligatorio)" placeholder="Ej. continuidad de numeración" :disabled="sequenceBusy" />
         <p v-if="validSequence" class="text-sm text-[var(--dh-text-muted)]">La próxima referencia prevista es {{ displaySequence(Number(sequenceNext)) }}.</p>
         <p v-if="sequenceError" role="alert" class="text-sm text-red-500">{{ sequenceError }}</p>
         <DhBadge v-if="sequenceSuccess" variant="success">{{ sequenceSuccess }}</DhBadge>

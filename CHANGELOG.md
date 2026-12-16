@@ -1,3 +1,7 @@
+## [7.9.6] - 2026-12-15
+
+- Fix consecutive IDTRA/GCF entry by allowing intermediate numeric prefixes; retain authoritative non-decrease and reason validation. Clarify the mandatory audit reason.
+
 ## [7.9.5] - 2026-12-15
 
 - Align component and native build metadata with coordinated Dhole 7.9.5 recovery; preserve existing application behavior and require CI/staging before production promotion.
