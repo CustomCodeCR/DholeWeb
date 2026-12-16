@@ -27,6 +27,14 @@ export function operationalDocumentRows(
   return rows
 }
 
+/** The current revision must belong to the active case projection. */
+export function isLatestOperationalDocumentVersion(response: OperationsDocumentsV2 | null, caseId: string, row: OperationalDocumentRow): boolean {
+  if (!response?.enabled || response.caseId !== caseId) return false
+  return response.items.some(doc => doc.id === row.documentId && doc.ownerStageId === row.ownerStageId &&
+    doc.versions.some(v => v.id === row.id && v.versionNumber === row.versionNumber) &&
+    doc.versions.every(v => v.versionNumber <= row.versionNumber))
+}
+
 /** Group only already-authorized, deduplicated operational rows by owning area. */
 export function operationalDocumentGroups(rows: OperationalDocumentRow[]) {
   const groups = new Map<string, OperationalDocumentRow[]>()

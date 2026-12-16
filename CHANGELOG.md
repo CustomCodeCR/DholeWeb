@@ -1,3 +1,7 @@
+## [7.9.14] - 2026-12-16
+
+- Candidate: allow SuperAdmin scope alias and explicit replacement of an eligible protected document through the existing upload flow; show current and historical version numbers. Eight local document projection tests passed; full CI/staging, checklist and deletion pending.
+
 ## [7.9.13] - 2026-12-16
 
 - Distinguish Storage-verified QUO receipts from document approval, and recognize pending registered evidence. CI and staging pending.

@@ -47,7 +47,7 @@ import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, origin
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
-import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
+import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
 import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
@@ -3194,7 +3194,8 @@ const documentUploadType = ref('')
 const documentUploadComment = ref('')
 const documentCommentError = computed(() => documentUploadComment.value.trim().length > 2000 ? 'Máximo 2000 caracteres.' : '')
 const documentUploadFiles = ref<File[]>([])
-const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null } | null>(null)
+const documentUploadTarget = ref<OperationalDocumentRow | null>(null)
+const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null; documentId?: string; expectedLatestVersionId?: string } | null>(null)
 const documentUploadBusy = ref(false)
 const documentUploadError = ref('')
 const documentUploadMessage = ref('')
@@ -3282,6 +3283,9 @@ function openDestinationDocuments(section:DestinationCommonSection) {
 }
 function closeDocumentAction() {
   if (documentUploadBusy.value || documentGenerateBusy.value || documentUploadPending.value) return
+  if (documentUploadTarget.value) {
+    documentUploadTarget.value = null; documentUploadFiles.value = []; documentUploadComment.value = ''; documentUploadOwner.value = ''; documentUploadType.value = ''
+  }
   documentAction.value = null; resetGeneratedFile()
 }
 async function generateCaseDocument() {
@@ -3631,6 +3635,7 @@ function queueCaseDocuments(files: File[]) {
   documentUploadError.value = ''
   documentUploadMessage.value = ''
   const next = [...documentUploadFiles.value, ...files]
+  if (documentUploadTarget.value && next.length !== 1) { documentUploadError.value = 'Seleccione un único archivo para la nueva versión.'; return }
   if (next.length > 10 || next.some(file => !previewableFileName(file.name) || (file.type && !previewMimes.includes(file.type)))) {
     documentUploadError.value = 'Seleccione hasta 10 archivos PDF, PNG, JPG, GIF o WebP.'
     return
@@ -3642,7 +3647,7 @@ async function uploadCaseDocuments() {
   const id = caseId.value, actor = auth.userId
   const current = () => caseId.value === id && auth.userId === actor
   const documentDepartmentCode = documentUploadPending.value?.documentDepartmentCode || documentUploadOwner.value
-  const ownerStageId = documentUploadPending.value?.ownerStageId || documentSecurityOwners.value.find(x => x.departmentCode === documentDepartmentCode)?.stageId || documentSecurityOwners.value[0]?.stageId
+  const ownerStageId = documentUploadPending.value?.ownerStageId || documentUploadTarget.value?.ownerStageId || documentSecurityOwners.value.find(x => x.departmentCode === documentDepartmentCode)?.stageId || documentSecurityOwners.value[0]?.stageId
   const documentTypeCode = documentUploadPending.value?.documentTypeCode || documentUploadType.value
   if (!ownerStageId || !documentSecurityOwners.value.some(x => x.stageId === ownerStageId) || !documentOwnerOptions.value.some(x => x.value === documentDepartmentCode) || !documentTypeOptions.value.some(x => x.value === documentTypeCode)) {
     documentUploadError.value = 'Seleccione un área autorizada y el tipo de documento.'
@@ -3659,7 +3664,7 @@ async function uploadCaseDocuments() {
         if (!file) break
         const uploaded = await StorageService.uploadProtectedOperationsDocument(ownerStageId, file)
         if (!current()) return
-        documentUploadPending.value = { ownerStageId, documentTypeCode, documentDepartmentCode, storageFileId: uploaded.id, comment: documentUploadComment.value.trim() || null }
+        documentUploadPending.value = { ownerStageId, documentTypeCode, documentDepartmentCode, storageFileId: uploaded.id, comment: documentUploadComment.value.trim() || null, ...(documentUploadTarget.value ? { documentId: documentUploadTarget.value.documentId, expectedLatestVersionId: documentUploadTarget.value.id } : {}) }
       }
       const fresh = await operationsApi.caseDetail(id)
       if (!current() || fresh.id !== id) return
@@ -3675,7 +3680,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       if (documents.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; await load(true) }
+    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null; await load(true) }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
@@ -3690,7 +3695,7 @@ async function uploadCaseDocuments() {
 }
 watch([caseId, () => auth.userId], () => {
   documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentUploadComment.value = ''
-  documentUploadPending.value = null; documentUploadBusy.value = false
+  documentUploadPending.value = null; documentUploadTarget.value = null; documentUploadBusy.value = false
   documentUploadError.value = ''; documentUploadMessage.value = ''
   documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
   documentGenerateError.value = ''; documentGenerateBusy.value = false
@@ -3698,6 +3703,19 @@ watch([caseId, () => auth.userId], () => {
 })
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
   selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
+const isLatestDocumentVersion = (row: OperationalDocumentRow) => isLatestOperationalDocumentVersion(protectedDocuments.value, caseId.value, row)
+const canReplaceDocument = (row: OperationalDocumentRow) => canUploadCaseDocuments.value && isLatestDocumentVersion(row) &&
+  documentSecurityOwners.value.some(owner => owner.stageId === row.ownerStageId) && documentOwnerOptions.value.some(owner => owner.value === row.departmentCode) &&
+  !row.documentTypeCode.startsWith('DRAFT_') && !row.documentTypeCode.startsWith('GENERATED_') &&
+  !documentUploadBusy.value && !documentGenerateBusy.value && !documentUploadPending.value && !documentUploadFiles.value.length
+function openDocumentReplacement(row: OperationalDocumentRow) {
+  if (!canReplaceDocument(row)) return
+  openDocumentAction('upload')
+  documentUploadTarget.value = row
+  documentUploadOwner.value = row.departmentCode
+  documentUploadType.value = row.documentTypeCode
+  documentUploadComment.value = ''
+}
 const documentFilterOptions = computed(() => {
   const types = new Set([...protectedDocumentRows.value.map(row => documentLabel(row.documentTypeCode)),
     ...linkedCaseDocuments.value.map(entry => entry.item.label)])
@@ -6494,13 +6512,13 @@ watch(() => route.query.commercialReview, value => {
                 <DhSelect v-model="documentTypeFilter" label="Filtrar por tipo de documento" :options="documentFilterOptions" searchable />
               </div>
             </div>
-            <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
+            <DhModal :open="documentAction === 'upload'" :title="documentUploadTarget ? 'Subir nueva versión' : 'Subir documentos al trámite'" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
-                <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
-                <DhSelect v-model="documentUploadType" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending" />
+                <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" />
+                <DhSelect v-model="documentUploadType" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" />
               </div>
-              <DhDropZone title="Arrastre los documentos aquí" description="PDF, PNG, JPG, GIF o WebP · hasta 10 archivos del mismo tipo" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp" multiple :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten PDF o imágenes PNG, JPG, GIF y WebP.'" />
+              <DhDropZone title="Arrastre los documentos aquí" :description="documentUploadTarget ? 'PDF o imagen · un archivo para reemplazar la versión vigente' : 'PDF, PNG, JPG, GIF o WebP · hasta 10 archivos del mismo tipo'" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/png,image/jpeg,image/gif,image/webp" :multiple="!documentUploadTarget" :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Solo se admiten PDF o imágenes PNG, JPG, GIF y WebP.'" />
               <div v-for="(file,index) in documentUploadFiles" :key="index" class="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="documentUploadFiles = documentUploadFiles.filter((_,i) => i !== index)" />
@@ -6540,9 +6558,10 @@ watch(() => route.query.commercialReview, value => {
                   <span>{{ row.fileName }}</span>
                   <DhButton v-if="previewMimes.includes(row.mimeType)" size="sm" variant="secondary" label="Vista previa" @click="previewProtectedDocument(row)" />
                   <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
+                  <DhButton v-if="canReplaceDocument(row)" size="sm" variant="secondary" :icon="Upload" label="Nueva versión" @click="openDocumentReplacement(row)" />
                 </div>
               </template>
-              <template #cell-versionNumber="{ row }">{{ ['COMMERCIAL_INVOICE', 'PA_SUPPLIER_INVOICE'].includes(row.documentTypeCode) ? '—' : row.versionNumber }}</template>
+              <template #cell-versionNumber="{ row }"><span>v{{ row.versionNumber }} · {{ isLatestDocumentVersion(row) ? 'Vigente' : 'Histórica' }}</span></template>
               <template #cell-comment="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.comment || '—' }}</span></template>
               <template #cell-departmentCode="{ row }">{{ operationalDepartmentLabel(row.departmentCode) }}</template>
               <template #cell-documentTypeCode="{ row }">{{ documentLabel(row.documentTypeCode) }}</template>
