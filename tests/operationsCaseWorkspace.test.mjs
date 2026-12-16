@@ -59,12 +59,15 @@ test('Operations SignalR client reconnects, joins only an authorized case and fe
   assert.match(details, /useOperationsCaseRealtime\(caseId/)
 })
 
-test('destination preview is read-only unless a server-authorized stage action is returned; never invents or grants access to stages', () => {
+test('destination is locked without its own case-scoped server ACL; never inherits summary access', () => {
   const detail = source('src/modules/operations/views/OperationsCaseDetailView.vue')
   const acl = detail.slice(detail.indexOf('const canPreviewDestination'), detail.indexOf('const caseTabItems'))
-  assert.match(acl, /tab.code === 'RESUMEN'/)
+  assert.match(acl, /destinationNavigation.value\?\.caseId === caseId.value/)
+  assert.match(acl, /tab.code === 'DESTINO'/)
+  assert.doesNotMatch(acl, /tab.code === 'RESUMEN'/)
   assert.match(acl, /tab.accessLevel === 'READ_ONLY' \|\| tab.accessLevel === 'EDITABLE'/)
-  assert.match(acl, /hasAuthorizedDestination.value \|\| canPreviewDestination.value \? 'READ_ONLY' : 'LOCKED'/)
+  assert.match(acl, /!canPreviewDestination.value \? 'LOCKED'/)
+  assert.match(acl, /if \(!allowed && selectedTab.value === 'DESTINO'\) selectedTab.value = 'RESUMEN'/)
   assert.match(detail, /selectedTab.value !== 'DESTINO' \|\| authorizedDestinationStageIds.value.has\(stage.id\)/)
   assert.match(detail, /scopedChecklistTasks\(/)
   assert.match(acl, /authorizedDestinationStageIds.value.has\(milestone.caseStageId\)/)
