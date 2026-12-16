@@ -1,3 +1,7 @@
+## [7.9.4] - 2026-12-15
+
+- Synchronize version metadata for coordinated Reports/Pricing deployment credential recovery. No frontend behavior changes.
+
 ## [7.9.3] - 2026-12-15
 
 - Synchronize ecosystem version metadata for the Courier production promotion recovery; no frontend changes.
