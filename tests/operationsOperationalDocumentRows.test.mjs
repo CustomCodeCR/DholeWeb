@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences } from '../src/modules/operations/utils/operationalDocumentRows.ts'
+import { operationalDocumentRows, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus } from '../src/modules/operations/utils/operationalDocumentRows.ts'
 
 const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
@@ -58,4 +58,16 @@ test('accepted quote storage IDs supplement existing typed attachments without d
     source[0], { storageId: 'def', categoryLabel: 'Documento de cotización' },
   ])
   assert.deepEqual(mergeQuoteDocumentReferences(undefined), [])
+})
+
+test('linked QUO invoice and packing list are received without fabricating approval', () => {
+  const links = [{ source: 'QUO', item: { storageVerified: true, label: 'Invoice' } },
+    { source: 'QUO', item: { storageVerified: true, label: 'Packing List (PL)' } }]
+  assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, false, links), 'Recibido · QUO')
+  assert.equal(roadEvidenceStatus('PACKING_LIST', false, false, links), 'Recibido · QUO')
+  assert.equal(roadEvidenceStatus('LOADING_ORDER', false, false, links), 'Pendiente')
+  assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', true, false, links), 'Aprobado')
+  assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, true, []), 'Recibido · por revisar')
+  assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, false, [{ source: 'QUO', item: { storageVerified: false, label: 'Invoice' } }]), 'Pendiente')
+  assert.equal(roadEvidenceStatus('COMMERCIAL_INVOICE', false, false, [{ source: 'QUO', item: { storageVerified: true, label: 'Supplier Invoice' } }]), 'Pendiente')
 })

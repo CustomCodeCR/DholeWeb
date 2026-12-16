@@ -97,6 +97,7 @@ export function useOpeningDocuments(source: () => unknown) {
   const openingDocuments = computed(() => references.value.map(doc => ({
     ...doc, fileName: (doc.storageId && names.value[doc.storageId]?.fileName) || doc.fileName,
     label: (doc.storageId && names.value[doc.storageId]?.categoryLabel) || doc.label,
+    storageVerified: !!(doc.storageId && names.value[doc.storageId]),
   })))
   async function downloadDocument(doc: (typeof openingDocuments.value)[number]) {
     if (!doc.storageId) return
