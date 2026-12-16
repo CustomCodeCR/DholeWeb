@@ -11,3 +11,12 @@ test('administrative sequence uses shared components and sends expected number p
   assert.match(view, /operationsApi.configureIdtraSequence\(Number\(sequenceNext.value\), sequenceCurrent.value, sequenceReason.value.trim\(\)\)/)
   assert.match(api, /'\/api\/operations\/idtra-sequence', 'PUT', \{ nextNumber, expectedNextNumber, reason \}/)
 })
+
+test('next sequence permits typing a lower prefix before validating the full number', () => {
+  const nextField = view.split('\n').find(line => line.includes('v-model="sequenceNext"'))
+  assert.ok(nextField)
+  assert.match(nextField, /:min="1"/)
+  assert.doesNotMatch(nextField, /:min="sequenceCurrent/)
+  assert.match(view, /Number\(sequenceNext.value\) >= sequenceCurrent.value/)
+  assert.match(view, /sequenceReason.value.trim\(\).length >= 3/)
+})
