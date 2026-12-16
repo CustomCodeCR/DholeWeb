@@ -1,3 +1,7 @@
+## [7.9.3] - 2026-12-15
+
+- Synchronize ecosystem version metadata for the Courier production promotion recovery; no frontend changes.
+
 ## [7.9.2] - 2026-12-16
 
 - Recover Operations QUO work reservations explicitly for the authenticated owner and restore the shared modification wizard without bypassing revision verification.
