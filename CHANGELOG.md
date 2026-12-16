@@ -1,3 +1,7 @@
+## [7.9.11] - 2026-12-16
+
+- Candidate: transversal document access, production registry configuration and/or authorized PDF/image preview. Manual linked-document classification persistence and authenticated staging acceptance remain pending. Do not promote this incomplete candidate.
+
 ## [7.9.10] - 2026-12-16
 
 - Synchronize ecosystem metadata; existing DH document components consume the unchanged workspace contract. CI and staging pending.

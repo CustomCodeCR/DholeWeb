@@ -60,6 +60,15 @@ export function mergeCommercialOpening(opening: Record<string, unknown>, summary
   return result
 }
 // Existing Storage API remains the authority for file metadata and downloads.
+// Suggested display category only. Never use filenames as evidence or authorization.
+export function linkedDocumentCategory(label: string, fileName: string): string {
+  if (!/^(documento(?: de cotizaci[oó]n)?|adjunto de pricing)$/i.test(label.trim())) return label
+  const name = fileName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_-]/g,' ')
+  if (/\b(?:factura|commercial invoice|invoice)\b/.test(name)) return 'Factura comercial (sugerida)'
+  if (/\b(?:lista de empaque|packing list)\b/.test(name)) return 'Lista de empaque (sugerida)'
+  if (/\b(?:orden de carga|loading order)\b/.test(name)) return 'Orden de carga (sugerida)'
+  return label
+}
 export function useOpeningDocuments(source: () => unknown) {
   const names = ref<Record<string, string>>({})
   const documentError = ref('')
@@ -89,9 +98,10 @@ export function useOpeningDocuments(source: () => unknown) {
     }))
     if (current === sequence) names.value = Object.fromEntries(resolved.filter(x => x !== null))
   }, { immediate: true })
-  const openingDocuments = computed(() => references.value.map(doc => ({
-    ...doc, fileName: (doc.storageId && names.value[doc.storageId]) || doc.fileName,
-  })))
+  const openingDocuments = computed(() => references.value.map(doc => {
+    const fileName = (doc.storageId && names.value[doc.storageId]) || doc.fileName
+    return { ...doc, fileName, label: linkedDocumentCategory(doc.label, fileName) }
+  }))
   async function downloadDocument(doc: (typeof openingDocuments.value)[number]) {
     if (!doc.storageId) return
     documentError.value = ''

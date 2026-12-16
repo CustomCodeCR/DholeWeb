@@ -3233,7 +3233,7 @@ function documentLabel(code: string) {
   return code.startsWith('DRAFT_') ? 'Borrador histórico · ' + (documentTypeLabels[code.slice(6)] || code.slice(6)) : documentTypeLabels[code] || code
 }
 const generationOptions = computed(() => draftDocumentTypes.filter(type => !(roadDocumentApplicable.value && type === 'CARGO_MANIFEST') && protectedDocuments.value?.documentTypes?.includes('GENERATED_' + type)).map(type => ({ value: type, label: documentLabel(type) })))
-const canGenerateCaseDocuments = computed(() => canUploadCaseDocuments.value && auth.hasScope('reports.templates.view') && generationOptions.value.length > 0)
+const canGenerateCaseDocuments = computed(() => canUploadCaseDocuments.value && (auth.hasScope('dhole.reports.templates.render-preview') || auth.hasScope('reports.templates.view')) && generationOptions.value.length > 0)
 function openDocumentAction(action: 'upload' | 'generate') {
   if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (documentUploadPending.value || documentUploadFiles.value.length))) return
   documentUploadError.value = ''; documentUploadMessage.value = ''; documentGenerateError.value = ''
@@ -4760,7 +4760,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="protectedDocumentsError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental operativo.</p>
             <h4 class="mb-2 text-sm font-semibold">Documentos vinculados de Apertura / QUO ({{ linkedCaseDocuments.length }})</h4>
             <p v-if="!linkedCaseDocuments.length" class="text-sm text-[var(--dh-text-muted)]">Sin documentos vinculados visibles.</p>
-            <div v-for="entry in linkedCaseDocuments.slice((summaryLinkedCurrentPage-1)*summaryLinkedSize,summaryLinkedCurrentPage*summaryLinkedSize)" :key="entry.item.storageId || entry.item.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2 text-sm"><span class="min-w-0 break-words">{{ entry.source }} · {{ entry.item.label }} · {{ entry.item.fileName }}</span><DhButton v-if="entry.item.storageId" size="sm" variant="secondary" label="Descargar" @click="entry.source === 'Apertura' ? downloadDocument(entry.item) : downloadQuoteDocument(entry.item)" /></div>
+            <div v-for="entry in linkedCaseDocuments.slice((summaryLinkedCurrentPage-1)*summaryLinkedSize,summaryLinkedCurrentPage*summaryLinkedSize)" :key="entry.item.storageId || entry.item.id" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2 text-sm"><span class="min-w-0 break-words">{{ entry.source }} · {{ entry.item.label }} · {{ entry.item.fileName }}</span><DhButton v-if="entry.item.storageId && previewableFileName(entry.item.fileName)" size="sm" variant="secondary" label="Vista previa" @click="previewLinkedDocument(entry.item)" /><DhButton v-if="entry.item.storageId" size="sm" variant="secondary" label="Descargar" @click="entry.source === 'Apertura' ? downloadDocument(entry.item) : downloadQuoteDocument(entry.item)" /></div>
             <DhPagination v-if="linkedCaseDocuments.length > 10" :page="summaryLinkedCurrentPage" :page-size="summaryLinkedSize" :total="linkedCaseDocuments.length" @update:page="summaryLinkedPage = $event" @update:page-size="summaryLinkedSize = $event" />
             <p v-if="documentError || quoteDocumentError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentError || quoteDocumentError }}</p>
             <h4 class="mb-2 mt-4 text-sm font-semibold">Documentación operativa autorizada ({{ protectedDocumentRows.length }})</h4>
@@ -5001,6 +5001,7 @@ watch(() => route.query.commercialReview, value => {
         <DhCard v-if="quoteDocuments.length" :title="'Documentos comerciales (' + quoteDocuments.length + ')'" padding="sm" class="col-span-full min-w-0 [&>header]:mb-3">
               <div v-for="document in quoteDocuments" :key="document.id" class="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span>{{ document.fileName }}</span>
+                <DhButton v-if="document.storageId && previewableFileName(document.fileName)" size="sm" variant="secondary" label="Vista previa" @click="previewLinkedDocument(document)" />
                 <DhButton v-if="document.storageId" size="sm" variant="secondary" label="Descargar" @click="downloadQuoteDocument(document)" />
               </div>
               <p v-if="quoteDocumentError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ quoteDocumentError }}</p>
@@ -6521,9 +6522,7 @@ watch(() => route.query.commercialReview, value => {
                 </div>
               </div>
             </DhModal>
-            <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
-              <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
-            </DhModal>
+
             <p v-if="protectedDocumentsError" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
             <p v-else-if="!protectedDocumentGroups.length" class="text-sm text-[var(--dh-text-muted)]">{{ (documentSearch.trim() || documentTypeFilter !== 'ALL') && selectedTab === 'DOCUMENTACION' ? 'No hay documentos que coincidan con la búsqueda.' : 'No hay documentos operativos verificados.' }}</p>
             <template v-else>
@@ -6681,5 +6680,8 @@ watch(() => route.query.commercialReview, value => {
       </section>
       </div>
     </template>
+    <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
+      <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
+    </DhModal>
   </div>
 </template>
