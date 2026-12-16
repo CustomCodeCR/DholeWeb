@@ -1,6 +1,6 @@
 {
   "name": "dholeweb",
-  "version": "7.9.9",
+  "version": "7.9.10",
   "private": true,
   "type": "module",
   "scripts": {

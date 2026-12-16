@@ -1,3 +1,7 @@
+## [7.9.10] - 2026-12-16
+
+- Synchronize ecosystem metadata; existing DH document components consume the unchanged workspace contract. CI and staging pending.
+
 ## [7.9.9] - 2026-12-16
 
 - Synchronize release metadata with guarded server-side IDTRA tail recovery; no UI behavior change. CI and staging pending.
