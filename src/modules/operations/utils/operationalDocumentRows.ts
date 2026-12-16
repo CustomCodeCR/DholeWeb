@@ -77,3 +77,18 @@ export function mergeQuoteDocumentReferences(source: unknown, storageIds?: strin
   }
   return [...documents.values()]
 }
+
+/** Only exact, Storage-verified categories count as received; never infer from filenames. */
+export function linkedRoadDocumentType(label: string): string | undefined {
+  const category = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[_-]/g, ' ')
+  if (['invoice', 'commercial invoice', 'factura comercial'].includes(category)) return 'COMMERCIAL_INVOICE'
+  if (['packing list', 'packing list (pl)', 'lista de empaque'].includes(category)) return 'PACKING_LIST'
+  if (['loading order', 'orden de carga'].includes(category)) return 'LOADING_ORDER'
+}
+
+export function roadEvidenceStatus(type: string, approved: boolean, registered: boolean, links: { source: string; item: { storageVerified: boolean; label: string } }[]): string {
+  if (approved) return 'Aprobado'
+  if (registered) return 'Recibido · por revisar'
+  const link = links.find(({ item }) => item.storageVerified && linkedRoadDocumentType(item.label) === type)
+  return link ? 'Recibido · ' + link.source : 'Pendiente'
+}
