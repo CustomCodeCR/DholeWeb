@@ -273,6 +273,8 @@ const checklistTeam = computed(() => checklistTeams.value.find(team => team.id =
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
   (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
+const isOperationsAdmin = computed(() => ['SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
+const adminDocumentStages = computed(() => new Set(isOperationsAdmin.value && selectedTab.value === 'DOCUMENTACION' && collaboration.value?.caseId === caseId.value ? (workspace.value?.stages || []).filter(stage => stage.departmentCode === 'DOCUMENTACION' && ['PENDING','READY','IN_PROGRESS'].includes(stage.status) && collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
 const checklistStageIds = computed(() => new Set((workspace.value?.stages || []).filter(stage =>
   stage.teamId === checklistTeam.value?.id && checklistTeam.value?.stageIds.includes(stage.id) && isActiveChecklistStage(stage.status) &&
   (selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id : selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) : stage.departmentCode === selectedOwnerDepartment.value)).map(stage => stage.id)))
@@ -284,9 +286,12 @@ const departmentCanAdvance = (department: string) => {
 }
 const checklistGatePending = computed(() => [...checklistStageIds.value].reduce((total,id) => total + (stageChecklistGate(id)?.pendingCount ?? 0),0))
 const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [...checklistStageIds.value].every(id => stageCanAdvance(id)))
-const departmentChecklistTasks = computed(() => scopedChecklistTasks(
-  collaboration.value?.caseId === caseId.value ? collaborationTasks.value : [],
-  workspace.value?.stages || [], checklistTeam.value, checklistStageIds.value))
+const departmentChecklistTasks = computed(() => {
+  const tasks = collaboration.value?.caseId === caseId.value ? collaborationTasks.value : []
+  const assigned = scopedChecklistTasks(tasks, workspace.value?.stages || [], checklistTeam.value, checklistStageIds.value)
+  const independent = tasks.filter(task => task.caseStageId && !task.ownerTeamId && adminDocumentStages.value.has(task.caseStageId))
+  return [...new Map([...assigned, ...independent].map(task => [task.id, task])).values()]
+})
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
 const showDepartmentChecklist = computed(() => ['RESUMEN','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO'].includes(selectedTab.value))
 const departmentChecklistAnchor = ref<HTMLElement | null>(null)
@@ -390,7 +395,9 @@ const canCompleteTask = (task: CollaborationTask) => {
   if (transitFactRules.includes(task.ruleCode || '')) return false
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
   const team = taskTeam(task)
-  if (!collaboration.value?.writable || !team?.canFollow || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
+  if (!collaboration.value?.writable || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
+  if (task.caseStageId && !task.ownerTeamId && adminDocumentStages.value.has(task.caseStageId)) return true
+  if (!team?.canFollow) return false
   if (team.canManage) return true
   const stages = task.caseStageId && team.stageIds.includes(task.caseStageId) ? [task.caseStageId] : team.stageIds
   return stages.some(id => collaboration.value?.editableStages.includes(id))
@@ -2822,7 +2829,7 @@ const roadEvidence = computed(() => [
 ].map(evidence => ({
   ...evidence,
   status: roadEvidenceStatus(evidence.type, !!evidence.ok,
-    protectedDocuments.value?.caseId === caseId.value && protectedDocuments.value.items.some(doc =>
+    protectedDocuments.value?.caseId === caseId.value && protectedDocuments.value.items.some(doc => doc.status !== 'REMOVED' &&
       doc.documentTypeCode === evidence.type && doc.status !== 'REJECTED' &&
       [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]?.reviewStatus !== 'REJECTED' && doc.versions.length > 0),
     linkedCaseDocuments.value),
@@ -2998,7 +3005,7 @@ const roadOcrBusy = ref(false)
 const roadOcrError = ref('')
 const roadOcrResult = ref<RoadOcrResult | null>(null)
 let roadOcrGeneration = 0
-const roadOcrDocuments = computed(() => (protectedDocuments.value?.caseId === caseId.value ? protectedDocuments.value.items : [])
+const roadOcrDocuments = computed(() => (protectedDocuments.value?.caseId === caseId.value ? protectedDocuments.value.items.filter(doc => doc.status !== 'REMOVED') : [])
   .filter(doc => ['COMMERCIAL_INVOICE','PACKING_LIST','LOADING_ORDER'].includes(doc.documentTypeCode) && doc.status !== 'REJECTED')
   .flatMap(doc => {
     const version = [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]
@@ -3195,6 +3202,9 @@ const documentUploadComment = ref('')
 const documentCommentError = computed(() => documentUploadComment.value.trim().length > 2000 ? 'Máximo 2000 caracteres.' : '')
 const documentUploadFiles = ref<File[]>([])
 const documentUploadTarget = ref<OperationalDocumentRow | null>(null)
+const documentRemovalTarget = ref<OperationalDocumentRow | null>(null)
+const documentRemovalReason = ref('')
+const documentRemovalBusy = ref(false)
 const documentUploadPending = ref<{ ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null; documentId?: string; expectedLatestVersionId?: string } | null>(null)
 const documentUploadBusy = ref(false)
 const documentUploadError = ref('')
@@ -3604,7 +3614,7 @@ const originAirDocumentTypes = [
 const originDocumentTypes = computed(() => originAirProfile.value ? [...originAirDocumentTypes, ...(originDetailsBase.value.values.dangerousGoods === 'true' ? [{code:'MSDS',label:'MSDS'}, {code:'DG_ACCEPTANCE',label:'Aceptación de mercancía peligrosa'}] : [])] : originLtlProfile.value ? [...originRoadDocumentTypes, { code: 'WAREHOUSE_RECEIPT', label: 'Warehouse receipt' }] : originFtlProfile.value ? originRoadDocumentTypes : originMaritimeDocumentTypes)
 function hasOriginDocument(type: string) {
   return protectedDocuments.value?.caseId === caseId.value && protectedDocuments.value.enabled &&
-    protectedDocuments.value.items.some(doc => (doc.departmentCode === 'COORDINACION_ORIGEN' || originAirProfile.value) &&
+    protectedDocuments.value.items.some(doc => doc.status !== 'REMOVED' && (doc.departmentCode === 'COORDINACION_ORIGEN' || originAirProfile.value) &&
       (doc.documentTypeCode === type || (type === 'SHIPPING_ORDER' && doc.documentTypeCode === 'GENERATED_SHIPPING_ORDER')) &&
       doc.status !== 'REJECTED' && doc.versions.some(version => version.reviewStatus !== 'REJECTED'))
 }
@@ -3695,7 +3705,7 @@ async function uploadCaseDocuments() {
 }
 watch([caseId, () => auth.userId], () => {
   documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentUploadComment.value = ''
-  documentUploadPending.value = null; documentUploadTarget.value = null; documentUploadBusy.value = false
+  documentUploadPending.value = null; documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; documentRemovalReason.value = ''
   documentUploadError.value = ''; documentUploadMessage.value = ''
   documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
   documentGenerateError.value = ''; documentGenerateBusy.value = false
@@ -3704,7 +3714,7 @@ watch([caseId, () => auth.userId], () => {
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value,
   selectedTab.value === 'COORDINACION_ORIGEN' ? 'COORDINACION_ORIGEN' : undefined))
 const isLatestDocumentVersion = (row: OperationalDocumentRow) => isLatestOperationalDocumentVersion(protectedDocuments.value, caseId.value, row)
-const canReplaceDocument = (row: OperationalDocumentRow) => canUploadCaseDocuments.value && isLatestDocumentVersion(row) &&
+const canReplaceDocument = (row: OperationalDocumentRow) => row.documentStatus !== 'REMOVED' && canUploadCaseDocuments.value && isLatestDocumentVersion(row) &&
   documentSecurityOwners.value.some(owner => owner.stageId === row.ownerStageId) && documentOwnerOptions.value.some(owner => owner.value === row.departmentCode) &&
   !row.documentTypeCode.startsWith('DRAFT_') && !row.documentTypeCode.startsWith('GENERATED_') &&
   !documentUploadBusy.value && !documentGenerateBusy.value && !documentUploadPending.value && !documentUploadFiles.value.length
@@ -3715,6 +3725,26 @@ function openDocumentReplacement(row: OperationalDocumentRow) {
   documentUploadOwner.value = row.departmentCode
   documentUploadType.value = row.documentTypeCode
   documentUploadComment.value = ''
+}
+const canRemoveDocument = (row: OperationalDocumentRow) => row.canRemove === true && row.documentStatus !== 'REMOVED' && isLatestDocumentVersion(row) && !documentRemovalBusy.value
+function openDocumentRemoval(row: OperationalDocumentRow) {
+  if (!canRemoveDocument(row)) return
+  documentRemovalTarget.value = row; documentRemovalReason.value = ''; protectedDownloadError.value = ''
+}
+async function removeCaseDocument() {
+  const row = documentRemovalTarget.value
+  const reason = documentRemovalReason.value.trim()
+  if (!row || !canRemoveDocument(row) || !reason || reason.length > 500) return
+  const id = caseId.value, actor = auth.userId
+  documentRemovalBusy.value = true
+  try {
+    await operationsApi.reviewCaseDocument(id, row.documentId, { expectedVersion: row.documentVersion, decision: 'REMOVED', reason })
+    if (caseId.value !== id || auth.userId !== actor) return
+    documentRemovalTarget.value = null
+    await load(true)
+  } catch {
+    if (caseId.value === id && auth.userId === actor) protectedDownloadError.value = 'No se pudo retirar el documento. Actualice el expediente y confirme los permisos.'
+  } finally { documentRemovalBusy.value = false }
 }
 const documentFilterOptions = computed(() => {
   const types = new Set([...protectedDocumentRows.value.map(row => documentLabel(row.documentTypeCode)),
@@ -3731,7 +3761,7 @@ const filteredDocumentRows = computed(() => {
 const protectedDocumentGroups = computed(() => operationalDocumentGroups(filteredDocumentRows.value))
 // Current versions only: superseded approvals must never inflate the status summary.
 const currentCaseDocumentVersions = computed(() => protectedDocuments.value?.enabled && protectedDocuments.value.caseId === caseId.value
-  ? protectedDocuments.value.items.map(doc => [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]).filter((row): row is NonNullable<typeof row> => row !== undefined)
+  ? protectedDocuments.value.items.filter(doc => doc.status !== 'REMOVED').map(doc => [...doc.versions].sort((a,b) => b.versionNumber-a.versionNumber)[0]).filter((row): row is NonNullable<typeof row> => row !== undefined)
   : [])
 const documentStatusCounts = computed(() => ({
   total: currentCaseDocumentVersions.value.length,
@@ -6512,7 +6542,7 @@ watch(() => route.query.commercialReview, value => {
                 <DhSelect v-model="documentTypeFilter" label="Filtrar por tipo de documento" :options="documentFilterOptions" searchable />
               </div>
             </div>
-            <DhModal :open="documentAction === 'upload'" :title="documentUploadTarget ? 'Subir nueva versión' : 'Subir documentos al trámite'" size="lg" surface="solid" @close="closeDocumentAction">
+            <DhModal :open="documentAction === 'upload'" title="Subir documentos al trámite" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
                 <DhSelect v-model="documentUploadOwner" label="Área documental" :options="documentOwnerOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" />
@@ -6530,6 +6560,12 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
 
               </div>
+            </DhModal>
+            <DhModal :open="!!documentRemovalTarget" title="Eliminar documento del expediente" size="md" surface="solid" @close="!documentRemovalBusy && (documentRemovalTarget = null)">
+              <p class="text-sm">{{ documentRemovalTarget?.fileName }} · Se retirará de los documentos vigentes. Las versiones y el historial se conservarán.</p>
+              <DhTextarea v-model="documentRemovalReason" label="Motivo de eliminación (obligatorio)" :rows="3" :disabled="documentRemovalBusy" />
+              <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
+              <template #footer><DhButton label="Confirmar eliminación" :loading="documentRemovalBusy" :disabled="!documentRemovalReason.trim() || documentRemovalReason.trim().length > 500" @click="removeCaseDocument" /></template>
             </DhModal>
             <DhModal :open="documentAction === 'generate'" title="Generar documento" size="lg" surface="solid" @close="closeDocumentAction">
               <div class="space-y-3">
@@ -6559,9 +6595,10 @@ watch(() => route.query.commercialReview, value => {
                   <DhButton v-if="previewMimes.includes(row.mimeType)" size="sm" variant="secondary" label="Vista previa" @click="previewProtectedDocument(row)" />
                   <DhButton size="sm" variant="secondary" label="Descargar" :loading="protectedDownloadBusy === row.id" :disabled="protectedDownloadBusy !== null" @click="downloadProtectedDocument(row)" />
                   <DhButton v-if="canReplaceDocument(row)" size="sm" variant="secondary" :icon="Upload" label="Nueva versión" @click="openDocumentReplacement(row)" />
+                  <DhButton v-if="canRemoveDocument(row)" size="sm" variant="secondary" label="Eliminar documento" @click="openDocumentRemoval(row)" />
                 </div>
               </template>
-              <template #cell-versionNumber="{ row }"><span>v{{ row.versionNumber }} · {{ isLatestDocumentVersion(row) ? 'Vigente' : 'Histórica' }}</span></template>
+              <template #cell-versionNumber="{ row }"><span>v{{ row.versionNumber }} · {{ row.documentStatus === 'REMOVED' ? 'Retirada' : isLatestDocumentVersion(row) ? 'Vigente' : 'Histórica' }}</span></template>
               <template #cell-comment="{ row }"><span class="whitespace-pre-wrap break-words">{{ row.comment || '—' }}</span></template>
               <template #cell-departmentCode="{ row }">{{ operationalDepartmentLabel(row.departmentCode) }}</template>
               <template #cell-documentTypeCode="{ row }">{{ documentLabel(row.documentTypeCode) }}</template>

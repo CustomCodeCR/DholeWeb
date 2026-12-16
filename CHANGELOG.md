@@ -1,6 +1,6 @@
 ## [7.9.14] - 2026-12-16
 
-- Candidate: allow SuperAdmin scope alias and explicit replacement of an eligible protected document through the existing upload flow; show current and historical version numbers. Eight local document projection tests passed; full CI/staging, checklist and deletion pending.
+- Enable persisted administrative documentation tasks and protected document removal with reason, history and current-evidence exclusion. Reuse DH components and preserve modal contract. Nine focused document projection tests passed; full CI and authenticated staging pending.
 
 ## [7.9.13] - 2026-12-16
 

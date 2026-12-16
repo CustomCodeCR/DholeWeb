@@ -82,3 +82,13 @@ test('only the latest registered version of the current case can be replaced', (
   assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', { ...newest, id: 'forged' }), false)
   assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', { ...newest, ownerStageId: 'other-stage' }), false)
 })
+
+test('removed documents are historical in Documentation and excluded from operational area evidence', () => {
+  const removed = { ...origin, status: 'REMOVED', version: 2, canRemove: false }
+  const current = { ...response, items: [removed, transit] }
+  const all = operationalDocumentRows(current, 'case-1')
+  assert.equal(all[0].documentStatus, 'REMOVED')
+  assert.equal(all[0].documentVersion, 2)
+  assert.equal(all[0].canRemove, false)
+  assert.deepEqual(operationalDocumentRows(current, 'case-1', 'COORDINACION_ORIGEN'), [])
+})
