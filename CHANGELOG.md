@@ -1,3 +1,7 @@
+## [7.9.4] - 2026-12-15
+
+- Synchronize version metadata for coordinated Reports/Pricing deployment credential recovery. No frontend behavior changes.
+
 ## [7.8.5] - 2026-12-15
 
 - PATCH: reconcile excluded FCA pickup against the actual immutable update snapshot, independent of legacy EXW metadata. Show the excluded historical pickup with a restore action; retain independent pickup and unrelated charge guards.
