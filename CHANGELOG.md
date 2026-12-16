@@ -1,3 +1,7 @@
+## [7.9.5] - 2026-12-15
+
+- Align component and native build metadata with coordinated Dhole 7.9.5 recovery; preserve existing application behavior and require CI/staging before production promotion.
+
 ## [7.9.4] - 2026-12-15
 
 - Synchronize version metadata for coordinated Reports/Pricing deployment credential recovery. No frontend behavior changes.
