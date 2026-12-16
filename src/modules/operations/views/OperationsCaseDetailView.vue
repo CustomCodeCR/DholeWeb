@@ -386,6 +386,7 @@ const ftlChecklistEvidence = ref('')
 const ftlChecklistEventDate = ref('')
 const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
 const canCompleteTask = (task: CollaborationTask) => {
+  if (!auth.hasScope('dhole.operations.collaboration.complete-task')) return false
   if (transitFactRules.includes(task.ruleCode || '')) return false
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
   const team = taskTeam(task)
@@ -3762,11 +3763,11 @@ const modalityOptions = [
   { label: 'FTL', value: 'FTL' }, { label: 'LTL', value: 'LTL' },
   { label: 'Aéreo', value: 'AIR' }, { label: 'Multimodal', value: 'MULTIMODAL' },
 ]
-// Preview only repeats route data already available through the summary ACL.
-// Actual destination stages and their data still require backend authorization.
-const canPreviewDestination = computed(() => !!record.value && access.value.some(tab =>
-  tab.code === 'RESUMEN' && (tab.accessLevel === 'READ_ONLY' || tab.accessLevel === 'EDITABLE')))
-const hasAuthorizedDestination = computed(() => authorizedDestinations.value.length > 0 || destinationStageSections.value.length > 0)
+// Destination is governed by its own case-scoped server ACL, never the summary ACL.
+const canPreviewDestination = computed(() => destinationNavigation.value?.caseId === caseId.value &&
+  destinationNavigation.value.tabs.some(tab => tab.code === 'DESTINO' &&
+    (tab.accessLevel === 'READ_ONLY' || tab.accessLevel === 'EDITABLE')))
+const hasAuthorizedDestination = computed(() => canPreviewDestination.value && (authorizedDestinations.value.length > 0 || destinationStageSections.value.length > 0))
 const authorizedDestinationStageIds = computed(() => new Set([
   ...authorizedDestinations.value.map(section => section.stageId),
   ...destinationStageSections.value.map(stage => stage.stageId),
@@ -3794,7 +3795,10 @@ const destinationStageHeaders = computed(() => {
 })
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : hasAuthorizedDestination.value || canPreviewDestination.value ? 'READ_ONLY' : 'LOCKED') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+  code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+watch(canPreviewDestination, allowed => {
+  if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = 'RESUMEN'
+})
 const caseTabItems = computed(() => tabs.map(tab => ({
   key: tab.code,
   label: tab.label,
