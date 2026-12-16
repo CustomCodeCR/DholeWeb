@@ -130,7 +130,7 @@ const quoteIssue = ref('')
 const quoteHydrated = ref(false)
 let quoteGeneration = 0
 let applyingQuote = false
-const canSelectQuote = computed(() => auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link'))
+const canSelectQuote = computed(() => auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
 function clearQuote() {
   ++quoteGeneration
   quoteSearch.value = ''
