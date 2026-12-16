@@ -1,3 +1,7 @@
+## [7.9.9] - 2026-12-16
+
+- Synchronize release metadata with guarded server-side IDTRA tail recovery; no UI behavior change. CI and staging pending.
+
 ## [7.9.8] - 2026-12-16
 
 - Lock Destination unless its backend stage ACL authorizes access; keep checklist actions scoped to authorized assignments.
