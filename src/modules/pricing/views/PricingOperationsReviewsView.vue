@@ -103,7 +103,7 @@ function clearLocalLease() {
         sessionStorage.removeItem(leaseKey(previous.reviewId))
     }).catch(() => undefined)
 }
-async function claimReview() {
+async function claimReview(recoverOwnLease = false) {
   const review = selected.value
   if (!review || (!canEditReview(review) && !canRecoverLegacyExw(review)) || claiming.value) return
   const generation = ++claimGeneration
@@ -119,7 +119,7 @@ async function claimReview() {
   leaseWarning.value = ''
   try {
     const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number; recoveryPending?: boolean }>(
-      '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key) } })
+      '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key), recoverOwnLease } })
     if (generation !== claimGeneration || selected.value?.id !== review.id || auth.userId !== user) {
       if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
       return
@@ -158,7 +158,13 @@ async function claimReview() {
       // An in-flight handoff is recoverable without another save. A confirmed
       // mismatch must still open the wizard so Pricing can correct the cost.
       void recoverExistingRevision()
-    } else if (!pendingSavedRevision.value) showWizard.value = true
+    } else if (!pendingSavedRevision.value) {
+      showWizard.value = true
+      if (recoverOwnLease) {
+        await nextTick()
+        wizardAnchor.value?.scrollIntoView({ block: 'start' })
+      }
+    }
   } catch (cause) {
     if (generation === claimGeneration) {
       recoveringLegacy.value = false
@@ -500,7 +506,7 @@ async function openWizard() {
   const review = selected.value
   if (!review || (!canEditReview(review) && !canRecoverLegacyExw(review))) return
   if (isAwaitingCommercialDecision(review)) { openPreparedRevision(review); return }
-  if (!validLease.value) await claimReview()
+  if (!validLease.value) await claimReview(true)
   if (selected.value?.id !== review.id || !validLease.value) return
   showWizard.value = true
   await nextTick()
@@ -788,7 +794,7 @@ watch(selected, (current, previous) => {
           status: selected.workStatus, canSetStatus: validLease,
           canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
-        @work-status="setOperationsWorkStatus" @claim="claimReview"
+        @work-status="setOperationsWorkStatus" @claim="claimReview(true)"
       />
       <DhCard v-if="!isQuoteModification(selected) && selected.acceptedOptionId && !isLegacyExwPickup(selected)" title="Servicio adicional vinculado a una QUO" padding="sm">
         <p class="text-sm text-[var(--dh-text-muted)]">Esta solicitud no contiene una modificación comercial estructurada. Si requiere cambiar la QUO, abra la comparación del IDTRA y solicite o actualice una revisión con las diferencias verificadas. La decisión de servicio adicional no modifica la tarifa.</p>
@@ -883,7 +889,7 @@ watch(selected, (current, previous) => {
       <section v-if="needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
         <p>{{ otherOpenReview ? (existingLookupPending ? 'Abriendo la solicitud comercial existente y su wizard de Pricing…' : 'No se pudo abrir la solicitud comercial existente. Reintente la apertura en la comparación.') : recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
         <div v-if="!otherOpenReview && !recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
-          <DhButton v-if="canEditReview(selected) || canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview" />
+          <DhButton v-if="canEditReview(selected) || canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview(true)" />
           <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
         </div>
       </section>
