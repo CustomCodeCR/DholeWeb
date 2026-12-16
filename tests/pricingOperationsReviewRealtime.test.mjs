@@ -198,3 +198,15 @@ test('Operations prepares the same commercial draft, opens existing send and app
   assert.match(wizard, /operationsKnownChangesMatch\(\)/)
   assert.match(weights, /setFclUnitWeight\(allocations\[0\]!\.containerTypeId, 0, change\.requestedWeightKg\)/)
 })
+
+test('explicit Operations lease recovery rotates only on user intent and opens the shared wizard', () => {
+  const view = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
+  assert.match(view, /async function claimReview\(recoverOwnLease = false\)/)
+  assert.match(view, /body: \{ token: sessionStorage.getItem\(key\), recoverOwnLease \}/)
+  assert.match(view, /@claim="claimReview\(true\)"/)
+  assert.match(view, /if \(!validLease.value\) await claimReview\(true\)/)
+  assert.match(view, /if \(selected.value\?\.id !== review.id \|\| !validLease.value\) return/)
+  assert.match(view, /if \(lease.value\?\.token === current.token\) leaseWarning.value/)
+  assert.match(view, /:operations-lease-token="lease\?\.token \?\? null"/)
+  assert.match(view, /void claimReview\(\)/)
+})

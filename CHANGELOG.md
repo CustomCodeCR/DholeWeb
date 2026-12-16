@@ -1,3 +1,7 @@
+## [7.9.2] - 2026-12-16
+
+- Recover Operations QUO work reservations explicitly for the authenticated owner and restore the shared modification wizard without bypassing revision verification.
+
 ## [7.9.1] - 2026-12-15
 
 - Reconcile independently verified Operations service additions using the existing Pricing wizard-bundle and tier calculation, even when an existing quotation draft already includes the requested service. Wait until Operations fields have been applied and preserve historical detail IDs and negotiated sales.
