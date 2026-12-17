@@ -1,3 +1,8 @@
+## [7.12.3] - 2026-12-17
+
+- Display the authoritative confirmed binding via existing Pricing access and distinguish unconfirmed openings from historical references.
+- Candidate only: CI, authenticated staging, production recovery evidence and coordinated promotion pending.
+
 ## [7.12.2] - 2026-12-17
 
 - Candidate: preserve active team filter when opening cases from dashboard and clarify documentary checklist/generation availability.
