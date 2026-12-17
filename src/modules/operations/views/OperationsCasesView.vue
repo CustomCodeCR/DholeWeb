@@ -235,7 +235,7 @@ async function load() {
   error.value = ''
   try {
     const result = await operationsApi.cases(page.value, {
-      q: search.value, status: status.value, apertureType: apertureType.value, accountId: accountId.value, unassigned: assignmentFilter.value === 'PENDING',
+      q: search.value, status: status.value, apertureType: apertureType.value, accountId: accountId.value, unassigned: assignmentFilter.value === 'PENDING', teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
     }, pageSize.value)
     if (current !== listSequence) return
     rows.value = result.items
@@ -371,6 +371,7 @@ watch(clientSearch, () => {
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
 watch(() => auth.userId, () => { closeDrawer(); rows.value = []; total.value = 0; page.value = 1; void load() })
+watch(() => route.query.teamId, () => { page.value = 1; void load() })
 watch(() => route.query.sequence, value => { if (value === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
 onMounted(() => { void load(); void loadClients(); if (route.query.sequence === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
 onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSequence++ })
