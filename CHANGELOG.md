@@ -1,3 +1,9 @@
+## [7.13.0] - 2026-12-17
+
+- Display the actual IDTRA last update in the existing DH summary drawer using Costa Rica time, seconds and authorized SignalR reconciliation.
+- Candidate only; CI, authenticated staging and promotion pending.
+- Reconciled with current 7.12.5 develop and master trees; earlier hotfixes preserved.
+
 ## [7.12.5] - 2026-12-17
 
 - Display authoritative confirmed Operations binding consistently for sellers; retain live Dynamics reconciliation.
