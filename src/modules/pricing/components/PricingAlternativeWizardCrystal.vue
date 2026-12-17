@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { historicalIdtra, unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -2485,6 +2486,16 @@ const shipmentModeForApi = computed<ShipmentMode>(() => {
   if (value === 'AIR' || value === 'AEREO' || value === 'AÉREO') return 'Air'
   return 'Fcl'
 })
+const saveIdtra = usePricingIdtraLookup(() => ({
+  accountId: form.crmClientKind === 'account' ? form.clientId : null,
+  modality: shipmentModeForApi.value,
+  allowed: !props.viewOnly && !props.sellerRequestMode && !props.sellerEditRequestId && !props.rateRequestId
+    && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value
+    && !historicalIdtra(form.idtraNumber) && !savedQuoteGroup.value
+    && !(multiCarrierSelectionMode.value && carrierRouteCount.value > 1),
+}))
+const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,
+  selection: saveIdtraSelection, chosen: saveIdtraChosen, busy: saveIdtraBusy, error: saveIdtraError } = saveIdtra
 // Use the same canonical shipment code as the actual P3 logistics UI.
 const incotermRoute = computed(() => incotermRouteVisualization(
   selectedIncotermCode.value, form.modality, shipmentModeForApi.value,
@@ -6637,6 +6648,12 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
+  if (saveIdtraBusy.value) return
+  const chosenIdtra = saveIdtraChosen.value
+  if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
+    toastStore.warning('Selección de IDTRA inválida', 'Busque y seleccione nuevamente el expediente.')
+    return
+  }
   if (props.operationsReviewId && !props.operationsEvidenceReady) {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
@@ -7398,6 +7415,14 @@ async function saveRate() {
       }
     }
     createdRateId.value = rateId
+    if (chosenIdtra) {
+      try {
+        await saveIdtra.reserve(rateId, chosenIdtra)
+        toastStore.success('Solicitud de vínculo registrada', 'Operations y Pricing confirmarán el expediente sin generar otra QUO.')
+      } catch (linkError) {
+        toastStore.backendError(linkError, 'La QUO ya fue guardada, pero el vínculo no se confirmó. Abra la QUO existente para reintentar; no cree otra.')
+      }
+    }
     if (props.rateRequestId) {
       // Pricing completes the seller request now and automatically dispatches
       // the PDF on approval, or immediately when no approval is required.
@@ -9637,6 +9662,15 @@ onMounted(async () => {
               <p class="mt-3 text-lg font-black">{{ form.clientName || 'Cliente sin definir' }}</p>
               <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">Ejecutivo: {{ form.executiveName || 'Sin asignar' }}</p>
               <div class="mt-4 space-y-3">
+                <div v-if="canSelectSaveIdtra" data-testid="pricing-save-idtra-selector" class="space-y-2">
+                  <div class="flex flex-wrap items-end gap-2">
+                    <div class="min-w-0 flex-1"><DhInput v-model="saveIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="saving || saveIdtraBusy" /></div>
+                    <DhButton type="button" variant="secondary" label="Buscar" :loading="saveIdtraBusy" :disabled="saving || saveIdtraBusy || !saveIdtraSearch.trim()" @click="saveIdtra.lookup" />
+                  </div>
+                  <DhSelect v-if="saveIdtraCandidates.length" searchable v-model="saveIdtraSelection" label="IDTRA existente (opcional)" :disabled="saving || saveIdtraBusy" :options="saveIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                  <DhButton v-if="saveIdtraSelection" type="button" variant="secondary" label="Quitar selección" :disabled="saving || saveIdtraBusy" @click="saveIdtra.clear" />
+                  <p v-if="saveIdtraError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ saveIdtraError }}</p>
+                </div>
                 <p v-if="wizardIdtraIdentifiers.length" class="text-xs font-semibold text-[var(--dh-text-muted)]">
                   IDTRA históricos asociados a Dynamics (solo lectura):
                 </p>

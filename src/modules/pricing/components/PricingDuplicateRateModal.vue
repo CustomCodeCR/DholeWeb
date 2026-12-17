@@ -2,7 +2,8 @@
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Copy, FileSearch2, RefreshCw, Route, Ship } from 'lucide-vue-next'
-import { DhButton, DhInput } from '@/shared/components/atoms'
+import { DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
+import { usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { PricingService } from '@/core/services/pricingService'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
@@ -38,6 +39,12 @@ const form = reactive({
   saving: false,
 })
 
+const duplicateIdtra = usePricingIdtraLookup(() => ({
+  accountId: props.rate.clientAccountId, modality: props.rate.shipmentMode,
+  allowed: !isMasterTariff.value && duplicationMode.value === 'identical',
+}))
+const { allowed: canSelectDuplicateIdtra, search: duplicateIdtraSearch, candidates: duplicateIdtraCandidates,
+  selection: duplicateIdtraSelection, chosen: duplicateIdtraChosen, busy: duplicateIdtraBusy, error: duplicateIdtraError } = duplicateIdtra
 const validRange = computed(() => Boolean(form.validFrom && form.validTo && form.validTo >= form.validFrom))
 const submitLabel = computed(() =>
   duplicationMode.value === 'identical'
@@ -46,6 +53,9 @@ const submitLabel = computed(() =>
 )
 
 async function submit() {
+  if (form.saving || duplicateIdtraBusy.value) return
+  const chosenIdtra = duplicateIdtraChosen.value
+  if (duplicateIdtraSelection.value && (!canSelectDuplicateIdtra.value || !chosenIdtra)) return
   form.submitted = true
   if (duplicationMode.value === 'editable' && !validRange.value) return
 
@@ -75,6 +85,16 @@ async function submit() {
       identicalCopy: duplicationMode.value === 'identical',
     })
 
+    if (chosenIdtra) {
+      try { await duplicateIdtra.reserve(duplicatedRateId, chosenIdtra) }
+      catch (linkError) {
+        toastStore.backendError(linkError, 'La copia ya existe, pero el vínculo IDTRA no se confirmó. Abra la copia existente para reintentar.')
+        modalStore.close()
+        await props.onDuplicated?.(duplicatedRateId, duplicationMode.value)
+        await router.push({ name: 'pricing-rate-wizard', params: { rateId: duplicatedRateId }, query: { mode: 'edit' } })
+        return
+      }
+    }
     toastStore.success(
       'Tarifa duplicada',
       duplicationMode.value === 'identical'
@@ -199,6 +219,15 @@ async function submit() {
       </div>
     </section>
 
+    <section v-if="canSelectDuplicateIdtra" class="space-y-2">
+      <div class="flex flex-wrap items-end gap-2">
+        <div class="min-w-0 flex-1"><DhInput v-model="duplicateIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="form.saving || duplicateIdtraBusy" /></div>
+        <DhButton type="button" variant="secondary" label="Buscar" :loading="duplicateIdtraBusy" :disabled="form.saving || duplicateIdtraBusy || !duplicateIdtraSearch.trim()" @click="duplicateIdtra.lookup" />
+      </div>
+      <DhSelect v-if="duplicateIdtraCandidates.length" searchable v-model="duplicateIdtraSelection" label="IDTRA existente (opcional)" :disabled="form.saving || duplicateIdtraBusy" :options="duplicateIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+      <DhButton v-if="duplicateIdtraSelection" type="button" variant="secondary" label="Quitar selección" :disabled="form.saving || duplicateIdtraBusy" @click="duplicateIdtra.clear" />
+      <p v-if="duplicateIdtraError" role="alert">{{ duplicateIdtraError }}</p>
+    </section>
     <div class="flex justify-end gap-2">
       <DhButton
         type="button"
@@ -212,6 +241,7 @@ async function submit() {
         :label="submitLabel"
         :icon="Copy"
         :loading="form.saving"
+        :disabled="duplicateIdtraBusy || form.saving"
       />
     </div>
   </form>
