@@ -107,6 +107,44 @@ body,
   gap: var(--dh-fluid-gap);
 }
 
+/* Only P7's financial indicators stick, not its title or explanatory controls.
+   Keep the card below DhTopbar (z-30) and above the editable charge rows. */
+.pricing-crystal-shell .crystal-lines-stage > .crystal-total-card--sticky {
+  position: sticky;
+  top: var(--dh-sticky-header-offset, 0.5rem);
+  z-index: 20;
+  background: var(--dh-card-solid);
+  flex-wrap: wrap;
+  align-items: stretch;
+  overflow: visible;
+  min-width: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Split workspace panes and DH dialog bodies already have a separate scrollport. */
+:where(.overflow-y-auto, .overflow-auto) .pricing-crystal-shell
+  .crystal-lines-stage > .crystal-total-card--sticky {
+  top: 0.5rem;
+}
+
+.pricing-crystal-shell .crystal-total-card--sticky .crystal-total-card__metric {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.pricing-crystal-shell .crystal-total-card--sticky .crystal-total-card__metric strong {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Phones: keep controls touchable, prevent toolbar overflow and use safe-area gutters. */
 @media (max-width: 639px) {
   :root {

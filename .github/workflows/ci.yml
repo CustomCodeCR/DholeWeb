@@ -34,6 +34,8 @@ jobs:
         run: pnpm run test:avatar
       - name: Agent module tests
         run: pnpm run test:agent
+      - name: P7 sticky financial summary regression
+        run: node --test tests/pricingP7StickySummary.test.mjs tests/pricingP7StickyBrowser.test.mjs
       - name: Pricing rate update regression tests
         run: pnpm run test:pricing-rate-update
       - name: Seller quotation cancellation role regression
