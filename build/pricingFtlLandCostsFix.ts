@@ -306,8 +306,12 @@ async function loadApplicableCosts() {
   if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true
   const activeContext = activeCostContextKey()
   const contextKey = currentCostContextKey()
-  const lookupKey = JSON.stringify([props.rateId ?? '', activeContext, contextKey])
-  const isCurrent = () => lookupKey === JSON.stringify([props.rateId ?? '', activeCostContextKey(), currentCostContextKey()])
+  const rateId = props.rateId ?? ''
+  const lookupKey = JSON.stringify([rateId, activeContext, contextKey])
+  const isCurrent = () => {
+    if (activeContext !== activeCostContextKey()) return false
+    return rateId === (props.rateId ?? '') && contextKey === currentCostContextKey()
+  }
   if (dholePendingCostLookup?.key === lookupKey) return dholePendingCostLookup.promise
   const serial = ++applicableCostRequestSerial
   const promise = (async () => {
