@@ -1,3 +1,8 @@
+## [7.10.0] - 2026-12-16
+
+- Allow the existing DH selector for eligible Open/Sent QUO without changing commercial acceptance; show pending reservation confirmation. CI pending.
+- Candidate: use dedicated IDTRA search and immediately request existing case link from the accepted quote wizard. Pre-acceptance and unlink/replace pending. CI and staging pending.
+
 ## [7.9.18] - 2026-12-16
 
 - Align SemVer with DholeSystem readiness hotfix; no UI or application changes.

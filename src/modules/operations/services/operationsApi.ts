@@ -626,6 +626,8 @@ export const operationsApi = {
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
   cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch> }>(
     '/api/operations/cases?' + caseQuery(page, pageSize, filters)),
+  pricingIdtraCandidates: (accountId: string, modality: string, q: string) =>
+    request<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q })),
   linkQuote: (caseId: string, rateId: string, expectedVersion: number) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion }),
   caseDetail: (id: string) => request<OperationsCaseDetail>('/api/operations/cases/' + id),
   caseContacts: (id: string) => request<OperationsContact[]>(`/api/operations/cases/${id}/operations-contacts`),
