@@ -10,9 +10,10 @@ const panelStart = wizard.indexOf('<div v-if="commercialAction === \'accept\'"')
 const panelEnd = wizard.indexOf('<div v-if="editingRate.status === \'QUOVinculada\'"', panelStart)
 const panel = wizard.slice(panelStart, panelEnd)
 
-test('accepting a QUO never sends or requests a manual IDTRA', () => {
+test('legacy acceptance delegates to existing acceptance modal and never sends raw IDTRA', () => {
   assert.ok(acceptanceStart >= 0 && acceptanceEnd > acceptanceStart)
   assert.ok(panelStart >= 0 && panelEnd > panelStart)
+  assert.match(wizard, /component: PricingAcceptRateModal/)
   assert.match(acceptance, /status: 'AcceptedByClient'/)
   assert.doesNotMatch(acceptance, /idtraNumber\s*:/)
   assert.doesNotMatch(panel, /v-model="commercialIdtra"|Números IDTRA \(separados/)

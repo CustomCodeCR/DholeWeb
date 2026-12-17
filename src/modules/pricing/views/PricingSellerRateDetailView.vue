@@ -15,6 +15,7 @@ import { formatDate, formatMoney } from '@/modules/pricing/utils/pricingFormat'
 import { canDecideSellerQuote, unpublishedSellerWorkflowLabel } from '@/modules/pricing/utils/sellerRateWorkflowStatus'
 import { canSellerRequestRateModification, isSellerRateExpired } from '@/modules/pricing/utils/sellerRateModificationPolicy'
 import PricingExpiredRateApprovalModal from '@/modules/pricing/components/PricingExpiredRateApprovalModal.vue'
+import { useAuthStore } from '@/core/stores/authStore'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 import SellerRateDecisionModal from '@/modules/dashboard/components/SellerRateDecisionModal.vue'
@@ -23,6 +24,7 @@ import SellerRateDecisionModal from '@/modules/dashboard/components/SellerRateDe
 const route = useRoute()
 const router = useRouter()
 const modal = useModalStore()
+const auth = useAuthStore()
 const toast = useToastStore()
 
 const rateId = computed(() => String(route.params.rateId || ''))
@@ -137,7 +139,7 @@ const commercialLines = computed(() => rate.value?.rateDetails?.filter(line => N
 const isSent = computed(() => ['Sent', 'RequestedByClient'].includes(rate.value?.status || ''))
 const revisionPending = computed(() => Boolean(rate.value?.revisionPending))
 const revisionWorkActive = computed(() => rate.value?.pricingModificationActive ?? activePricingModification.value)
-const canRespondToRate = computed(() => rate.value
+const canRespondToRate = computed(() => rate.value && (auth.hasScope('dhole.pricing.seller-rates.edit-status') || auth.hasScope('pricing.seller-rate.client-decision'))
   ? canDecideSellerQuote(rate.value, revisionWorkActive.value) : false)
 const isReceived = computed(() => Boolean(rate.value?.sellerReceivedAtUtc))
 const isCastroFallas = computed(() => rate.value?.executiveName?.trim().toLocaleLowerCase() === 'castro fallas')

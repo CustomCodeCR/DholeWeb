@@ -1,3 +1,7 @@
+## [7.10.1] - 2026-12-16
+
+- Move optional IDTRA reservation into Pricing acceptance; preserve Sales observations-only decision and separate references.
+
 ## [7.10.0] - 2026-12-16
 
 - Allow the existing DH selector for eligible Open/Sent QUO without changing commercial acceptance; show pending reservation confirmation. CI pending.
