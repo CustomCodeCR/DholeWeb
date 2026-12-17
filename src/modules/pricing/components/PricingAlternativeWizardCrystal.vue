@@ -5973,7 +5973,7 @@ async function submitCommercialDecision() {
         status: 'AcceptedByClient',
         otherReferences: commercialOtherReferences.value.trim(),
       })
-      toastStore.success('Tarifa aceptada', manualReservedIdtra.value || manualLinkRate.value?.idtraNumber ? 'Se reutilizará el IDTRA registrado.' : 'Operations creará el IDTRA automáticamente. Verifique la apertura en Trámites.')
+      toastStore.success('Tarifa aceptada', manualReservedIdtra.value || historicalIdtra(manualLinkRate.value?.idtraNumber) ? 'Se reutilizará el IDTRA registrado.' : 'Operations creará el IDTRA automáticamente. Verifique la apertura en Trámites.')
     } else {
       await PricingService.setRateStatus(editingRate.value.id, {
         status: 'RejectedByClient',

@@ -44,7 +44,7 @@ test('P8 displays historic IDs without modification and P9 explains the automati
 
 
 test('acceptance can reserve an existing manual IDTRA without automatic creation or direct dual write', () => {
-  assert.match(active, /operationsApi\.linkQuote\(target.id, identity.option, target.version\)/)
+  assert.match(active, /operationsApi\.linkQuote\(target.id, identity.option, target.version, true\)/)
   assert.match(active, /linkedOperationsCases\.value\.map\(item => item\.idtra\)/)
   assert.match(active, /operationsApi\.pricingIdtraCandidates\(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim\(\)\)/)
   assert.match(active, /pricing\.idtra\.search/)
