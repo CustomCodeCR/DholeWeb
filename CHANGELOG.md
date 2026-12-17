@@ -1,3 +1,8 @@
+## [7.12.4] - 2026-12-17
+
+- Show live binding and distinct failures; explicit reconciliation and SignalR reconnection refresh.
+- Reconciled with the existing 7.12.3 CRM/Pricing Inbox release in both target branches; fresh CI and real staging evidence pending. Do not merge or deploy.
+
 ## [7.12.3] - 2026-12-17
 
 - Translate missing documentary stage status and harden the existing Chrome sticky regression startup without weakening assertions.

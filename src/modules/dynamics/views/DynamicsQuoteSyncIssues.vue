@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { AlertCircle, CheckCircle2, ExternalLink, RefreshCw, SearchCheck } from 'lucide-vue-next'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { unwrapApiResponse } from '@/core/api/apiResponse'
@@ -7,6 +7,7 @@ import { ApiError, getApiErrorMessage } from '@/core/api/apiErrorHandler'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import DhButton from '@/shared/components/atoms/DhButton.vue'
 import { universalRealtimeStatus } from '@/core/realtime/universalRealtime'
 
 type LedgerEntry = {
@@ -1128,7 +1129,7 @@ async function diagnose(rateId: string) {
 }
 
 useRealtimeListRefresh({
-  prefixes: ['/api/pricing', '/api/dynamics-connector'],
+  prefixes: ['/api/pricing', '/api/dynamics-connector', '/api/operations'],
   refresh: async () => {
     await refresh()
     if (selectedRateQuery.value.trim().length >= 2 && !publishingRateId.value) {
@@ -1139,6 +1140,13 @@ useRealtimeListRefresh({
   },
 })
 
+watch(universalRealtimeStatus, (status, previous) => {
+  if (status === 'connected' && previous !== 'connected') {
+    void refresh()
+    if (selectedRateQuery.value.trim().length >= 2) void searchRatesForDynamics()
+  }
+})
+
 onMounted(() => {
   void refresh()
   void loadQuoteKeys()
@@ -1146,7 +1154,10 @@ onMounted(() => {
   // SignalR invalidations drive updates. A low-frequency REST fallback is
   // retained for readiness, missed provider events or degraded transport.
   queueRefreshTimer = setInterval(() => {
-    if (document.visibilityState === 'visible') void refresh()
+    if (document.visibilityState === 'visible' && universalRealtimeStatus.value !== 'connected') {
+      void refresh()
+      if (selectedRateQuery.value.trim().length >= 2) void searchRatesForDynamics()
+    }
   }, 30000)
   if (isAdministrator.value)
     readinessRefreshTimer = setInterval(() => {
@@ -1217,10 +1228,13 @@ onUnmounted(() => {
                 <RefreshCw :size="15" />
                 {{ publishingRateId === rate.rateId ? 'Solicitando envío...' :
                   rate.publishBlockReason || !rate.idtraNumber ? 'Requiere revisión' :
-                  rate.jobStatus === 'NotQueued' ? 'Publicar QUO' :
+                  rate.jobStatus === 'NotQueued' ? 'Publicar en Dynamics' :
                   rate.jobStatus === 'NeedsAttention' && rate.canRetry ? 'Reintentar y publicar' :
                   rate.jobStatus === 'Completed' ? 'Ya publicada' : 'Revisar estado' }}
               </button>
+              <DhButton variant="secondary" size="sm" :loading="searchingRates"
+                :disabled="Boolean(publishingRateId)" label="Reconciliar vinculación"
+                @click="searchRatesForDynamics" />
               <button type="button" class="dynamics-outline-button"
                 @click="followRate(rate.rateId)">Ver seguimiento</button>
             </div>
