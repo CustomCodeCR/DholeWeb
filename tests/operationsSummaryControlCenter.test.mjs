@@ -248,3 +248,16 @@ test('customer status and manual tasks use DH controls and the stage-scoped coll
   assert.match(api, /collaborationEditCustomerStatus/)
   assert.match(api, /expectedVersion: number; body: string/)
 })
+
+
+test('internal log is inline directly below responsibilities with existing collaboration endpoint and session draft', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const responsibilities = detail.indexOf('title="Responsables"')
+  const log = detail.indexOf('title="Bitácora interna"')
+  assert.ok(responsibilities >= 0 && log > responsibilities && log < detail.indexOf('<DhModal :open="summaryDetail !== null"'))
+  assert.match(detail.slice(log, detail.indexOf('title="Preparación de etapas operativas"', log)), /<DhTextarea[^>]*:rows="8"/)
+  assert.match(detail, /operationsApi\.collaborationNote\(id,body\)/)
+  assert.match(detail, /sessionStorage\.setItem\(key, JSON\.stringify/)
+  assert.match(detail, /clearNoteDraft\(\); collaborationRealtimePending/)
+  assert.doesNotMatch(detail, /summaryDetail = 'notas'/)
+})

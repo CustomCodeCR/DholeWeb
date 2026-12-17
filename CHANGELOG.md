@@ -1,3 +1,8 @@
+## [7.12.0] - 2026-12-17
+
+- Move existing Operations collaboration notes directly below Responsables; restore an isolated session draft, reuse DH controls and keep the existing realtime invalidation.
+- Candidate only; CI, previous release readiness, staging and production approval pending.
+
 ## [7.11.6] - 2026-12-17
 
 - Draft: display the QUO number and operational IDTRA reported by Pricing separately from the tariff code; block publication from discovery when reconciliation is required.
