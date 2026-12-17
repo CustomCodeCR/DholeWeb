@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
-import { unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { historicalIdtra, unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
@@ -469,6 +469,8 @@ const historicalOperationsReferences = computed(() => unverifiedHistoricalIdtras
 const linkedOperationsCountLabel = computed(() => linkedOperationsCases.value.length === 1 ? '1 IDTRA vinculado' : linkedOperationsCases.value.length + ' IDTRAs vinculados')
 const showAllLinkedIdtras = ref(false)
 const visibleLinkedIdtras = computed(() => showAllLinkedIdtras.value ? linkedOperationsCases.value : linkedOperationsCases.value.slice(0, 3))
+const commercialAction = ref<'accept' | 'reject' | null>(null)
+const groupedAcceptanceRateId = ref<string | null>(null)
 const manualIdtraSearch = ref('')
 const manualIdtraCandidates = ref<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>([])
 const manualIdtraSelection = ref('')
@@ -548,26 +550,30 @@ useRealtimeListRefresh({
   refresh: refreshOperationsIdtra,
 })
 
+const manualLinkRate = computed(() => groupedAcceptanceRateId.value
+  ? savedGroupRates.value.find(rate => rate.id === groupedAcceptanceRateId.value) ?? null
+  : editingRate.value)
+const manualReservedIdtra = ref('')
 const manualLinkIdentity = computed(() => {
-  if (operationsIdentity.value) return operationsIdentity.value
-  const rate = editingRate.value
-  if (!rate || rate.id !== props.rateId || !['Open', 'Sent'].includes(rate.status)) return null
+  const rate = manualLinkRate.value
+  if (!rate || commercialAction.value !== 'accept' || !['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(rate.status)) return null
   const group = savedQuoteGroup.value
   const belongs = group?.alternatives.some(option => option.rateId === rate.id)
-  if (belongs && group?.selectedRateId !== rate.id) return null
+  if (belongs && group?.selectedRateId && group.selectedRateId !== rate.id) return null
   return { parent: belongs ? group!.parentRateId : rate.id, option: rate.id }
 })
-const canLinkManualIdtra = computed(() => !!manualLinkIdentity.value && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
-watch(() => manualLinkIdentity.value?.option, () => {
+const canLinkManualIdtra = computed(() => !!manualLinkIdentity.value && !historicalIdtra(manualLinkRate.value?.idtraNumber) && !manualReservedIdtra.value && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
+watch(() => manualLinkRate.value?.id, () => {
+  manualReservedIdtra.value = ''
   manualIdtraSearch.value = ''; manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualLinkMessage.value = ''; manualLinkError.value = ''
 })
 async function searchManualIdtras() {
-  const rate = editingRate.value
-  if (!rate?.clientAccountId || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
+  const rate = manualLinkRate.value
+  if (!rate?.clientAccountId || !canLinkManualIdtra.value || manualReservedIdtra.value || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''; manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
   try {
     const result = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim())
-    if (editingRate.value?.id !== rate.id) return
+    if (manualLinkRate.value?.id !== rate.id) return
     manualIdtraCandidates.value = result
     if (!manualIdtraCandidates.value.length) manualLinkMessage.value = 'No hay IDTRA manuales disponibles para este cliente y modalidad.'
   } catch { manualLinkError.value = 'No se pudieron consultar los IDTRA autorizados.' }
@@ -575,15 +581,20 @@ async function searchManualIdtras() {
 }
 async function linkExistingManualIdtra() {
   const identity = manualLinkIdentity.value
-  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value) return
+  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value || manualReservedIdtra.value) return
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''
   try {
     const target = manualIdtraCandidates.value.find(row => row.id === manualIdtraSelection.value)
     if (!target) return
     if (manualLinkIdentity.value?.option !== identity.option) return
-    const result = await operationsApi.linkQuote(target.id, identity.option, target.version)
-    manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada. Si la QUO aún no se ha aceptado, el IDTRA queda reservado para su aceptación.'
-    manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
+    if (savedQuoteGroup.value && !savedQuoteGroup.value.selectedRateId) {
+      const selected = await PricingService.selectRateGroup(identity.option)
+      if (savedQuoteGroup.value) savedQuoteGroup.value = { ...savedQuoteGroup.value, selectedRateId: selected.selectedRateId }
+    }
+    const result = await operationsApi.linkQuote(target.id, identity.option, target.version, true)
+    manualReservedIdtra.value = target.idtra
+    manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'IDTRA reservado para esta QUO. Confirme la aceptación para completar el vínculo.'
+    manualIdtraCandidates.value = []
     await refreshOperationsIdtra()
   } catch { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.' }
   finally { manualLinkBusy.value = false }
@@ -611,7 +622,7 @@ function canAcceptSavedAlternative(rateId: string) {
   if (!group || !option || isMasterTariff.value) return false
   if (group.selectedRateId && group.selectedRateId !== rateId) return false
   const status = option.status
-  return (canUpdateRateStatus.value && ['Sent', 'RequestedByClient', 'Expired'].includes(status))
+  return (authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) && ['Sent', 'RequestedByClient', 'Expired'].includes(status))
     || (canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status))
 }
 function startGroupedAcceptance(rateId: string) {
@@ -638,8 +649,6 @@ function toggleSavedQuotePanel(rateId: string) {
 }
 const loadingExistingRate = ref(false)
 const hydratingExistingRate = ref(false)
-const commercialAction = ref<'accept' | 'reject' | null>(null)
-const groupedAcceptanceRateId = ref<string | null>(null)
 // Same CSV contract used by the acceptance and assignment modals.
 const wizardIdtraIdentifiers = computed(() => {
   const seen = new Set<string>()
@@ -1463,7 +1472,7 @@ const canAcceptOrReject = computed(() => {
 
   const status = currentCommercialStatus.value
   const regularDecision =
-    canUpdateRateStatus.value && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
+    authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
   const privilegedDecision =
     canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status)
 
@@ -5936,11 +5945,15 @@ function startAcceptedRateCancellation() {
 }
 
 async function submitCommercialDecision() {
-  if (!editingRate.value || !commercialAction.value) return
+  if (!editingRate.value || !commercialAction.value || commercialStatusSaving.value || manualLinkBusy.value) return
   const alternativeId = groupedAcceptanceRateId.value
   if (!canAcceptOrReject.value && !(commercialAction.value === 'accept' && alternativeId && canAcceptSavedAlternative(alternativeId))) return
   if (commercialAction.value === 'reject' && !commercialRejectionReason.value.trim()) {
     commercialActionError.value = 'El motivo de rechazo es obligatorio.'
+    return
+  }
+  if (commercialAction.value === 'accept' && manualLinkError.value && manualIdtraSelection.value && !manualReservedIdtra.value) {
+    commercialActionError.value = 'No se confirmó la reserva del IDTRA. Reintente la selección o elimine la selección para continuar sin IDTRA.'
     return
   }
   if (commercialAction.value === 'accept' && commercialAcceptanceInvalid.value) {
@@ -5960,7 +5973,7 @@ async function submitCommercialDecision() {
         status: 'AcceptedByClient',
         otherReferences: commercialOtherReferences.value.trim(),
       })
-      toastStore.success('Tarifa aceptada', 'Operations creará el IDTRA automáticamente. Verifique la apertura en Trámites.')
+      toastStore.success('Tarifa aceptada', manualReservedIdtra.value || manualLinkRate.value?.idtraNumber ? 'Se reutilizará el IDTRA registrado.' : 'Operations creará el IDTRA automáticamente. Verifique la apertura en Trámites.')
     } else {
       await PricingService.setRateStatus(editingRate.value.id, {
         status: 'RejectedByClient',
@@ -9906,8 +9919,20 @@ onMounted(async () => {
               <p class="text-sm font-black">Aceptar tarifa</p>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
                 Al confirmar la aceptación definitiva de esta QUO, Operations creará el trámite
-                y generará su IDTRA automáticamente. No debe ingresar ningún número manualmente.
+                y generará su IDTRA automáticamente si no tiene uno vinculado.
               </p>
+              <div v-if="manualReservedIdtra || historicalIdtra(manualLinkRate?.idtraNumber)" class="mt-3">
+                <DhBadge :label="'IDTRA: ' + (manualReservedIdtra || historicalIdtra(manualLinkRate?.idtraNumber))" variant="neutral" />
+              </div>
+              <div v-else-if="canLinkManualIdtra" data-testid="pricing-acceptance-idtra" class="mt-3 space-y-2">
+                <div class="flex flex-wrap items-end gap-2">
+                  <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="manualLinkBusy" /></div>
+                  <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="!manualIdtraSearch.trim()" @click="searchManualIdtras" />
+                </div>
+                <DhSelect v-if="manualIdtraCandidates.length" searchable v-model="manualIdtraSelection" :disabled="manualLinkBusy" @update:model-value="linkExistingManualIdtra" label="IDTRA existente (opcional)" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                <p v-if="manualLinkError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkError }}</p>
+              </div>
+              <p v-if="manualLinkMessage" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ manualLinkMessage }}</p>
               <div class="mt-3">
                 <DhTextarea
                   v-model="commercialOtherReferences"
@@ -9922,8 +9947,8 @@ onMounted(async () => {
                 y la comunicación activa entre Pricing y Operations.
               </p>
               <div class="mt-4 flex flex-wrap justify-end gap-2">
-                <DhButton variant="secondary" :disabled="commercialStatusSaving" @click="commercialAction = null">Cancelar</DhButton>
-                <DhButton :loading="commercialStatusSaving" :disabled="commercialStatusSaving || commercialAcceptanceInvalid"
+                <DhButton variant="secondary" :disabled="commercialStatusSaving || manualLinkBusy" @click="commercialAction = null">Cancelar</DhButton>
+                <DhButton :loading="commercialStatusSaving" :disabled="commercialStatusSaving || commercialAcceptanceInvalid || manualLinkBusy || (!!manualIdtraSelection && !manualReservedIdtra)"
                   @click="submitCommercialDecision">Confirmar aceptación</DhButton>
               </div>
             </div>
@@ -10022,20 +10047,7 @@ onMounted(async () => {
                 </div>
               </div>
             </DhCard>
-            <DhCard v-if="canLinkManualIdtra" title="Vincular IDTRA manual existente" subtitle="Añade un expediente sin crear otro ni eliminar los vínculos actuales." padding="sm">
-              <div class="space-y-3">
-                <div class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA" placeholder="IDTRA..." /></div>
-                  <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="!manualIdtraSearch.trim()" @click="searchManualIdtras" />
-                </div>
-                <div v-if="manualIdtraCandidates.length" class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhSelect searchable v-model="manualIdtraSelection" :disabled="manualLinkBusy" @update:model-value="linkExistingManualIdtra" label="Trámite manual" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" /></div>
 
-                </div>
-                <p v-if="manualLinkMessage" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkMessage }}</p>
-                <p v-if="manualLinkError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkError }}</p>
-              </div>
-            </DhCard>
           </div>
 
           <div class="crystal-soft p-5">

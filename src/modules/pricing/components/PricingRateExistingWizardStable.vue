@@ -60,7 +60,7 @@ import PricingRateHistory from '@/modules/pricing/components/PricingRateHistory.
 import PricingRateAttachments from '@/modules/pricing/components/PricingRateAttachments.vue'
 import PricingApplyTariffModal from '@/modules/pricing/components/PricingApplyTariffModal.vue'
 import PricingCancelAcceptedRateModal from '@/modules/pricing/components/PricingCancelAcceptedRateModal.vue'
-import PricingAssignIdtraModal from '@/modules/pricing/components/PricingAssignIdtraModal.vue'
+import PricingAcceptRateModal from '@/modules/pricing/components/PricingAcceptRateModal.vue'
 import { downloadExcelWorkbook } from '@/core/utils/excel'
 import { formatDate, formatMoney, rateDisplayName } from '@/modules/pricing/utils/pricingFormat'
 import { linkedAcceptedQuoteNumber } from '@/modules/pricing/utils/pricingLinkedAcceptedQuote'
@@ -425,10 +425,6 @@ function isIdtraPending(value: string | null | undefined): boolean {
   const normalized = String(value ?? '').trim().toLowerCase()
   return !normalized || /^(pendiente(?: de asignar)?|sin idtra|sin asignar|no asignado|n\/a)$/.test(normalized)
 }
-const showAssignIdtra = computed(() => editingRate.value?.status === 'AcceptedByClient'
-  && isIdtraPending(editingRate.value.idtraNumber))
-const canAssignIdtra = computed(() => showAssignIdtra.value
-  && (canUpdateRateStatus.value || canApproveLowMargin.value))
 const canApproveCurrentRate = computed(() =>
   canApproveLowMargin.value
   && editingRate.value?.status === 'PendingApproval'
@@ -462,7 +458,7 @@ const canAcceptOrReject = computed(() => {
 
   const status = currentCommercialStatus.value
   const regularDecision =
-    canUpdateRateStatus.value && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
+    authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
   const privilegedDecision =
     canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status)
 
@@ -3246,25 +3242,16 @@ function startLinkedQuoteDecision() {
 
 function startCommercialDecision(action: 'accept' | 'reject') {
   if (!canAcceptOrReject.value) return
+  if (action === 'accept' && editingRate.value) {
+    modalStore.open({ title: 'Aceptar tarifa por cliente', component: PricingAcceptRateModal, size: 'md', props: { rate: editingRate.value, onSaved: async () => { await hydrateExistingRate() } } })
+    return
+  }
   commercialAction.value = action
   commercialActionError.value = ''
   if (action === 'accept') {
     commercialOtherReferences.value = editingRate.value?.otherReferences ?? ''
   }
   if (action === 'reject') commercialRejectionReason.value = ''
-}
-
-function openAssignIdtra() {
-  if (!editingRate.value || !canAssignIdtra.value) return
-  modalStore.open({
-    title: 'Asignar IDTRA',
-    component: PricingAssignIdtraModal,
-    size: 'md',
-    props: {
-      rate: editingRate.value,
-      onSaved: async () => { await hydrateExistingRate() },
-    },
-  })
 }
 
 function startAcceptedRateCancellation() {
@@ -4356,7 +4343,6 @@ onMounted(async () => {
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <DhButton v-if="canAssignIdtra" size="sm" @click="openAssignIdtra">Asignar IDTRA</DhButton>
           <DhButton v-if="viewOnly" variant="secondary" @click="editCurrentRate">Editar en este wizard</DhButton>
         </div>
       </div>
@@ -5472,7 +5458,6 @@ onMounted(async () => {
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <DhButton v-if="canAssignIdtra" size="sm" @click="openAssignIdtra">Asignar IDTRA</DhButton>
                 <DhButton
                   v-if="canApproveCurrentRate"
                   size="sm"
@@ -5599,11 +5584,7 @@ onMounted(async () => {
               </div>
               <div data-testid="pricing-screen9-idtra-action" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-3 py-2.5">
                 <p class="min-w-0 break-words text-sm font-bold">IDTRA: {{ isIdtraPending(editingRate.idtraNumber) ? 'Pendiente' : editingRate.idtraNumber }}</p>
-                <DhButton v-if="showAssignIdtra" size="sm" :disabled="!canAssignIdtra" @click="openAssignIdtra">Asignar IDTRA</DhButton>
               </div>
-              <p v-if="showAssignIdtra && !canAssignIdtra" class="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
-                Para asignar el IDTRA se necesita el permiso de actualizar tarifas.
-              </p>
               <div v-if="editingRate.otherReferences?.trim()" class="mt-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] px-3 py-2">
                 <p class="text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]">Otras referencias · Solo Dhole</p>
                 <p class="mt-1 whitespace-pre-wrap break-words text-xs font-semibold text-[var(--dh-text)]">{{ editingRate.otherReferences }}</p>

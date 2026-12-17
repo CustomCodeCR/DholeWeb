@@ -20,7 +20,7 @@ test('rate wizard route uses PricingAlternativeWizardCrystal (not the legacy sta
   assert.match(entry, /<PricingAlternativeWizardCrystal/)
 })
 
-test('actual P9 acceptance does not ask for or transmit a manual IDTRA', () => {
+test('actual P9 optionally reserves an existing IDTRA without transmitting raw IDTRA', () => {
   const acceptance = region('async function submitCommercialDecision()', 'async function approveCurrentRate()')
   const panel = region('<div v-if="commercialAction === \'accept\'"', '<div v-if="commercialAction === \'reject\'"')
   assert.match(acceptance, /status: 'AcceptedByClient'/)
@@ -29,6 +29,9 @@ test('actual P9 acceptance does not ask for or transmit a manual IDTRA', () => {
   assert.doesNotMatch(panel, /v-model="commercialIdtra"/)
   assert.doesNotMatch(panel, /label="Números IDTRA/)
   assert.match(panel, /Operations creará el trámite/)
+  assert.match(panel, /data-testid="pricing-acceptance-idtra"/)
+  assert.match(panel, /manualReservedIdtra/)
+  assert.doesNotMatch(active, /title="Vincular IDTRA manual existente"/)
   assert.match(panel, /v-model="commercialOtherReferences"/)
 })
 
@@ -40,7 +43,7 @@ test('P8 displays historic IDs without modification and P9 explains the automati
 })
 
 
-test('accepted quote can link an existing manual IDTRA without automatic creation or direct dual write', () => {
+test('acceptance can reserve an existing manual IDTRA without automatic creation or direct dual write', () => {
   assert.match(active, /operationsApi\.linkQuote\(target.id, identity.option, target.version\)/)
   assert.match(active, /linkedOperationsCases\.value\.map\(item => item\.idtra\)/)
   assert.match(active, /operationsApi\.pricingIdtraCandidates\(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim\(\)\)/)

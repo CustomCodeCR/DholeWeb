@@ -102,7 +102,6 @@ async function submit() {
       {
         body: {
           status: props.decision,
-          idtraNumber: null,
           reason: isAccept.value ? null : reason,
           observations: isAccept.value ? form.observations.trim() || null : null,
         },
@@ -114,7 +113,7 @@ async function submit() {
       isAccept.value
         ? result?.openingNotificationDeferred
           ? 'Aceptación registrada sobre la última revisión enviada. La notificación con PDF para Apertura queda pendiente de validación por Pricing; no se enviará el borrador.'
-          : 'La aceptación quedó registrada y las observaciones se incluirán en el aviso de apertura de trámite cuando corresponda. El IDTRA podrá agregarse posteriormente.'
+          : 'La aceptación quedó registrada y las observaciones se incluirán en el aviso de apertura de trámite cuando corresponda. Se generará la apertura automáticamente si la QUO no tiene un IDTRA vinculado.'
         : 'El motivo de rechazo quedó registrado para seguimiento.',
     )
 
