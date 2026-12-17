@@ -343,7 +343,7 @@ const checklistTeam = computed(() => checklistTeams.value.find(team => team.id =
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
   (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
 const isOperationsAdmin = computed(() => ['SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
-const adminDocumentStages = computed(() => new Set(isOperationsAdmin.value && selectedTab.value === 'DOCUMENTACION' && collaboration.value?.caseId === caseId.value ? (workspace.value?.stages || []).filter(stage => stage.departmentCode === 'DOCUMENTACION' && ['PENDING','READY','IN_PROGRESS'].includes(stage.status) && collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
+const adminDocumentStages = computed(() => new Set(selectedTab.value === 'DOCUMENTACION' && collaboration.value?.caseId === caseId.value ? (workspace.value?.stages || []).filter(stage => stage.departmentCode === 'DOCUMENTACION' && ['PENDING','READY','IN_PROGRESS'].includes(stage.status) && collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
 const checklistStageIds = computed(() => new Set((workspace.value?.stages || []).filter(stage =>
   stage.teamId === checklistTeam.value?.id && checklistTeam.value?.stageIds.includes(stage.id) && isActiveChecklistStage(stage.status) &&
   (selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id : selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) : stage.departmentCode === selectedOwnerDepartment.value)).map(stage => stage.id)))
@@ -358,7 +358,7 @@ const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [.
 const departmentChecklistTasks = computed(() => {
   const tasks = collaboration.value?.caseId === caseId.value ? collaborationTasks.value : []
   const assigned = scopedChecklistTasks(tasks, workspace.value?.stages || [], checklistTeam.value, checklistStageIds.value)
-  const independent = tasks.filter(task => task.caseStageId && !task.ownerTeamId && adminDocumentStages.value.has(task.caseStageId))
+  const independent = tasks.filter(task => task.caseStageId && adminDocumentStages.value.has(task.caseStageId))
   return [...new Map([...assigned, ...independent].map(task => [task.id, task])).values()]
 })
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
@@ -467,7 +467,7 @@ const canCompleteTask = (task: CollaborationTask) => {
   if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
   const team = taskTeam(task)
   if (!collaboration.value?.writable || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
-  if (task.caseStageId && !task.ownerTeamId && adminDocumentStages.value.has(task.caseStageId)) return true
+  if (task.caseStageId && adminDocumentStages.value.has(task.caseStageId)) return true
   if (!team?.canFollow) return false
   if (team.canManage) return true
   const stages = task.caseStageId && team.stageIds.includes(task.caseStageId) ? [task.caseStageId] : team.stageIds
@@ -3924,11 +3924,13 @@ const destinationStageHeaders = computed(() => {
 })
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+  (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
 watch(canPreviewDestination, allowed => {
   if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = 'RESUMEN'
+  if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
-const caseTabItems = computed(() => tabs.map(tab => ({
+const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
+const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -3937,6 +3939,7 @@ const caseTabItems = computed(() => tabs.map(tab => ({
 function selectCaseTab(key: string) {
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
   const tab = tabs.find(item => item.code === key)
+  if (documentOnlyAccess.value && key !== 'DOCUMENTACION') return
   if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return
   if (transitFormOpen.value && tab.code !== selectedTab.value) {
     error.value = 'Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'; return
@@ -4039,7 +4042,8 @@ async function load(quiet = Boolean(record.value)) {
       hydrateOriginPlanning()
       captureEdit(detail)
     }
-    if (selectedTab.value !== 'DESTINO' && (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE'))
+    if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
+    else if (selectedTab.value !== 'DESTINO' && (level(selectedTab.value) === 'LOCKED' || level(selectedTab.value) === 'NOT_APPLICABLE'))
       selectedTab.value = tabs.find(tab => ['EDITABLE', 'READ_ONLY'].includes(level(tab.code)))?.code ?? 'RESUMEN'
 
     // Optional reads are scoped individually; an unauthorized panel must not
