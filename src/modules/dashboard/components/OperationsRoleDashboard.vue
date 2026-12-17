@@ -8,6 +8,7 @@ import {
 import { DhBadge, DhButton, DhSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { operationsApi, type OperationsDashboard } from '@/modules/operations/services/operationsApi'
@@ -102,6 +103,7 @@ function statusLabel(status: string): string {
     PENDING_VALIDATION: 'statusReview', COMPLETED: 'statusCompleted',
     APERTURA_VALIDADA: 'statusApproved', OPEN: 'statusOpen',
     APPROVED: 'statusApproved', REJECTED: 'statusRejected', PENDING: 'statusPending',
+    DOCUMENTATION_STAGE_MISSING: 'statusDocumentationMissing',
   }
   return keys[status] ? t('operations.validation.' + keys[status]) : status.replaceAll('_', ' ')
 }
@@ -122,9 +124,20 @@ async function loadDashboard(background: boolean) {
     const result = await operationsApi.dashboard(selectedTeamId.value || undefined)
     if (current !== requestId) return
     accessibleTeams.value = result.teams
+    if (selectedTeamId.value && !result.teams.some(team => team.id === selectedTeamId.value)) {
+      data.value = null
+      selectedTeamId.value = ''
+      return
+    }
     data.value = result
   } catch (cause) {
     if (current !== requestId) return
+    if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+      // A realtime ACL change must never leave a stale commercial dashboard visible.
+      data.value = null
+      accessibleTeams.value = []
+      if (cause.status === 403 && selectedTeamId.value) selectedTeamId.value = ''
+    }
     error.value = cause instanceof Error ? cause.message : t('operations.dashboard.loadError')
   } finally {
     if (current === requestId) loading.value = false
