@@ -555,6 +555,7 @@ function routeLabel(rate: RateDto) {
 
 function canRespondToRate(rate: RateDto) {
   return canManageRate(rate)
+    && (authStore.hasScope('dhole.pricing.seller-rates.edit-status') || authStore.hasScope('pricing.seller-rate.client-decision'))
     && (canActOnRate(rate) || rate.status !== 'Open' || Boolean(rate.revisionPending))
     && canDecideSellerQuote(rate, hasOpenPricingModification(rate))
 }

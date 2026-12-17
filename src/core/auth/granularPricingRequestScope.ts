@@ -233,7 +233,11 @@ export async function assertGranularPricingRequestScope(method: string, path: st
   if (!required) return
   const { useAuthStore } = await import('@/core/stores/authStore')
   const auth = useAuthStore()
-  if (!auth.hasScope(required) && !auth.hasRole('SuperAdmin')) {
+  // The API validates the requested state: decision-only scopes cannot authorize cancellation, sending or editing.
+  const decisionScope = required === PRICING_SCOPES.granularConditionalLcl.rateStatus
+    ? PRICING_SCOPES.granularConditionalLcl.clientDecision
+    : required === PRICING_SCOPES.granularRequests.sellerEditStatus ? PRICING_SCOPES.granularRequests.sellerClientDecision : null
+  if (!auth.hasScope(required) && !(decisionScope && auth.hasScope(decisionScope)) && !auth.hasRole('SuperAdmin')) {
     throw new ApiError('No tiene permiso para esta acción de Pricing.', path, method.toUpperCase() as 'GET' | 'POST' | 'PUT' | 'PATCH', 403, 'PRICING_SCOPE_REQUIRED')
   }
 }

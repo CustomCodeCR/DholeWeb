@@ -200,6 +200,7 @@ export const PRICING_SCOPES = {
     sellerViewDocument: 'dhole.pricing.seller-rates.view-document',
     sellerMarkReceived: 'dhole.pricing.seller-rates.mark-received',
     sellerEditStatus: 'dhole.pricing.seller-rates.edit-status',
+    sellerClientDecision: 'pricing.seller-rate.client-decision',
     sellerViewOptions: 'dhole.pricing.seller-rates.view-options',
     sellerSelectGroup: 'dhole.pricing.seller-rates.select-group',
   },
@@ -221,6 +222,7 @@ export const PRICING_SCOPES = {
   },
   granularConditionalLcl: {
     rateStatus: 'dhole.pricing.rates.edit-status',
+    clientDecision: 'pricing.rate.client-decision',
     lclSources: 'dhole.pricing.lcl.view-rate-sources',
     lclOwnCreate: 'dhole.pricing.lcl.create-own-consolidation',
     lclColoaderCreate: 'dhole.pricing.lcl.create-coloader-rate',

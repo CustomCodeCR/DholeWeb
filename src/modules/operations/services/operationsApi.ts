@@ -628,7 +628,7 @@ export const operationsApi = {
     '/api/operations/cases?' + caseQuery(page, pageSize, filters)),
   pricingIdtraCandidates: (accountId: string, modality: string, q: string) =>
     request<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q })),
-  linkQuote: (caseId: string, rateId: string, expectedVersion: number) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion }),
+  linkQuote: (caseId: string, rateId: string, expectedVersion: number, forAcceptance = false) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion, forAcceptance }),
   caseDetail: (id: string) => request<OperationsCaseDetail>('/api/operations/cases/' + id),
   caseContacts: (id: string) => request<OperationsContact[]>(`/api/operations/cases/${id}/operations-contacts`),
   caseContactDirectory: (id: string) => request<OperationsContactDirectory>(`/api/operations/cases/${id}/operations-contacts?directory=true`),

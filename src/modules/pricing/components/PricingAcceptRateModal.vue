@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { CircleCheck, FileCheck2 } from 'lucide-vue-next'
-import { DhButton, DhTextarea } from '@/shared/components/atoms'
+import { DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { PricingService } from '@/core/services/pricingService'
 import type { RateDto } from '@/core/interfaces/pricing'
+import { operationsApi } from '@/modules/operations/services/operationsApi'
+import { useAuthStore } from '@/core/stores/authStore'
+import { historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 
@@ -15,21 +18,52 @@ const props = defineProps<{
 const modalStore = useModalStore()
 const toastStore = useToastStore()
 const form = reactive({
-  idtraNumber: props.rate.idtraNumber?.trim() ?? '',
   otherReferences: props.rate.otherReferences?.trim() ?? '',
   observations: '',
   saving: false,
 })
 
+const auth = useAuthStore()
+const existingIdtra = computed(() => historicalIdtra(props.rate.idtraNumber))
+const search = ref('')
+const candidates = ref<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>([])
+const selection = ref('')
+const reserved = ref('')
+const linking = ref(false)
+const linkError = ref('')
+const canLink = computed(() => !existingIdtra.value && !reserved.value
+  && ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
+  && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
+  && auth.hasScope('operations.pricing.quote.link'))
+
+async function searchIdtra() {
+  if (!canLink.value || linking.value || !props.rate.clientAccountId || !search.value.trim()) return
+  linking.value = true; linkError.value = ''; selection.value = ''; candidates.value = []
+  try {
+    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, props.rate.shipmentMode, search.value.trim())
+    if (!candidates.value.length) linkError.value = 'No se encontraron expedientes compatibles.'
+  } catch { linkError.value = 'No se pudieron consultar los IDTRA autorizados.' }
+  finally { linking.value = false }
+}
+async function reserveIdtra() {
+  const target = candidates.value.find(row => row.id === selection.value)
+  if (!target || !canLink.value || linking.value) return
+  linking.value = true; linkError.value = ''
+  try {
+    await operationsApi.linkQuote(target.id, props.rate.id, target.version, true)
+    reserved.value = target.idtra
+  } catch { linkError.value = 'No se pudo reservar el IDTRA. Reintente la selección o borre la selección.' }
+  finally { linking.value = false }
+}
+
 async function submit() {
-  const idtras = [...new Set(form.idtraNumber.split(',').map(x => x.trim()).filter(Boolean))]
-  const idtraNumber = idtras.join(', ')
+  if (form.saving || linking.value || (selection.value && !reserved.value)) return
   if (form.observations.trim().length > 2000) {
     toastStore.warning('Observaciones demasiado extensas', 'Máximo 2000 caracteres para apertura de trámite.')
     return
   }
-  if (idtras.length > 30 || idtraNumber.length > 2000 || idtras.some(id => id.length > 100 || id.includes(';')) || form.otherReferences.length > 2000) {
-    toastStore.warning('Referencias inválidas', 'Máximo 30 IDTRA separados por comas, 100 caracteres por IDTRA y 2000 para otras referencias.')
+  if (form.otherReferences.length > 2000) {
+    toastStore.warning('Referencias inválidas', 'Máximo 2000 caracteres para otras referencias.')
     return
   }
   if (
@@ -47,11 +81,10 @@ async function submit() {
     form.saving = true
     await PricingService.setRateStatus(props.rate.id, {
       status: 'AcceptedByClient',
-      idtraNumber: idtraNumber || null,
       otherReferences: form.otherReferences.trim(),
       observations: form.observations.trim() || null,
     })
-    toastStore.success('Tarifa aceptada por el cliente', idtraNumber ? `IDTRA ${idtraNumber} registrado.` : 'El IDTRA puede asignarse posteriormente.')
+    toastStore.success('Tarifa aceptada por el cliente', reserved.value || existingIdtra.value ? 'Se reutilizará el IDTRA existente.' : 'Operations generará automáticamente la apertura.')
     modalStore.close()
     await props.onSaved?.()
   } catch (error) {
@@ -72,7 +105,7 @@ async function submit() {
         <div class="min-w-0">
           <p class="text-sm font-black text-[var(--dh-text)]">Confirmar aceptación del cliente</p>
           <p class="mt-1 text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
-            Esta acción corresponde a una QUO específica del cliente. La tarifa pasará a Aceptada y podrá registrar el IDTRA ahora o posteriormente.
+            Esta acción corresponde a una QUO específica del cliente. Si no existe un IDTRA vinculado, Operations generará la apertura automáticamente.
           </p>
         </div>
       </div>
@@ -83,15 +116,15 @@ async function submit() {
         <FileCheck2 class="h-4 w-4" />
         {{ rate.quoNumber || rate.rateCode }}
       </div>
-      <DhTextarea
-        v-model="form.idtraNumber"
-        label="IDTRA separados por comas (opcional)"
-        placeholder="IDTRA-2026-00125, IDTRA-2026-00126"
-        :rows="2"
-      />
-      <p class="mt-2 text-xs font-semibold text-[var(--dh-text-muted)]">
-        Ingrese los números separados por comas. La lista se guarda para la integración con Dynamics.
-      </p>
+      <p v-if="existingIdtra || reserved" class="text-sm font-semibold">IDTRA: {{ existingIdtra || reserved }}</p>
+      <div v-else-if="canLink" class="space-y-2">
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="min-w-0 flex-1"><DhInput v-model="search" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="linking" /></div>
+          <DhButton type="button" label="Buscar" variant="secondary" :loading="linking" :disabled="!search.trim()" @click="searchIdtra" />
+        </div>
+        <DhSelect v-if="candidates.length" searchable v-model="selection" label="IDTRA existente (opcional)" :disabled="linking" :options="candidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" @update:model-value="reserveIdtra" />
+        <p v-if="linkError" role="alert" class="text-xs font-semibold">{{ linkError }}</p>
+      </div>
       <div class="mt-4">
         <DhTextarea
           v-model="form.otherReferences"
@@ -112,13 +145,14 @@ async function submit() {
         type="button"
         label="Cancelar"
         variant="secondary"
-        :disabled="form.saving"
+        :disabled="form.saving || linking"
         @click="modalStore.close()"
       />
       <DhButton
         type="submit"
         label="Aceptar tarifa"
         :loading="form.saving"
+        :disabled="linking || (!!selection && !reserved)"
       />
     </div>
   </form>
