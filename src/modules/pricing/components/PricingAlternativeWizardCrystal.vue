@@ -548,8 +548,17 @@ useRealtimeListRefresh({
   refresh: refreshOperationsIdtra,
 })
 
-const canLinkManualIdtra = computed(() => !!operationsIdentity.value && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
-watch(() => operationsIdentity.value?.option, () => {
+const manualLinkIdentity = computed(() => {
+  if (operationsIdentity.value) return operationsIdentity.value
+  const rate = editingRate.value
+  if (!rate || rate.id !== props.rateId || !['Open', 'Sent'].includes(rate.status)) return null
+  const group = savedQuoteGroup.value
+  const belongs = group?.alternatives.some(option => option.rateId === rate.id)
+  if (belongs && group?.selectedRateId !== rate.id) return null
+  return { parent: belongs ? group!.parentRateId : rate.id, option: rate.id }
+})
+const canLinkManualIdtra = computed(() => !!manualLinkIdentity.value && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
+watch(() => manualLinkIdentity.value?.option, () => {
   manualIdtraSearch.value = ''; manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualLinkMessage.value = ''; manualLinkError.value = ''
 })
 async function searchManualIdtras() {
@@ -565,15 +574,15 @@ async function searchManualIdtras() {
   finally { manualLinkBusy.value = false }
 }
 async function linkExistingManualIdtra() {
-  const identity = operationsIdentity.value
+  const identity = manualLinkIdentity.value
   if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value) return
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''
   try {
     const target = manualIdtraCandidates.value.find(row => row.id === manualIdtraSelection.value)
     if (!target) return
-    if (operationsIdentity.value?.option !== identity.option) return
+    if (manualLinkIdentity.value?.option !== identity.option) return
     const result = await operationsApi.linkQuote(target.id, identity.option, target.version)
-    manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada. La vinculación se confirmará mediante la sincronización de Operations.'
+    manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'Solicitud registrada. Si la QUO aún no se ha aceptado, el IDTRA queda reservado para su aceptación.'
     manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
     await refreshOperationsIdtra()
   } catch { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.' }
