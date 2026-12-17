@@ -1,3 +1,8 @@
+## [7.11.4] - 2026-12-17
+
+- Restrict documentary-only navigation to the authorized Documentación tab and show real editable checklist stages.
+- Candidate; CI and staging validation pending.
+
 ## [7.11.3] - 2026-12-17
 
 - Show the existing IDTRA and authorized DH search simultaneously in P8 editing and P9 acceptance; use a shared reservation confirmation before acceptance. Keep other references independent. Preserve Sales acceptance without IDTRA editing.
