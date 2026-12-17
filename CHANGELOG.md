@@ -1,3 +1,8 @@
+## [7.12.3] - 2026-12-17
+
+- Show live binding and distinct failures; explicit reconciliation and SignalR reconnection refresh.
+- Draft only: compile, authenticated staging, real Dynamics payload, 37 job audit and production authorization pending. Do not merge or deploy.
+
 ## [7.12.2] - 2026-12-17
 
 - Candidate: preserve active team filter when opening cases from dashboard and clarify documentary checklist/generation availability.

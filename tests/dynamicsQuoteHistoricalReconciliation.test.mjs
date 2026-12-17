@@ -61,3 +61,11 @@ test('eligible rates distinguish operational and Dynamics IDTRA; keep backend pu
   assert.match(source, /rate\.bindingVerification === 'ConfirmedByOperations'/)
   assert.match(source, /if \(rate\.publishBlockReason \|\| !rate\.idtraNumber\)/)
 })
+
+test('explicit reconciliation and reconnect refresh use the existing guarded eligible-rate request', () => {
+  assert.match(source, /label="Reconciliar vinculación"/)
+  assert.match(source, /@click="searchRatesForDynamics"/)
+  assert.match(source, /watch\(universalRealtimeStatus/)
+  assert.match(source, /status === 'connected' && previous !== 'connected'/)
+  assert.match(source, /universalRealtimeStatus\.value !== 'connected'/)
+})
