@@ -32,6 +32,7 @@ import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
+import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
@@ -2103,7 +2104,7 @@ const summarySemaphore = computed(() => !completeness.value ? 'Sin consultar' :
 const summaryGeneral = computed(() => [
   {label:'Estado del expediente',value:operationsLabel(record.value?.status)},
   {label:'Tipo de operación',value:summaryOperationLabel(openingData.value) || 'Por confirmar'},
-  {label:'Última actualización',value:dateLabel(record.value?.updatedAtUtc)},
+  {label:'Última actualización',value:formatCaseLastUpdate(record.value?.updatedAtUtc)},
 ])
 const summaryCommercialFields = computed(() => [
   {label:'Ejecutivo comercial',value:clientExecutiveName.value || readable(openingData.value.executiveName) || responsibleName(record.value?.executiveUserId)},
@@ -4762,7 +4763,7 @@ watch(() => route.query.commercialReview, value => {
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado operativo</p>
           <DhBadge class="mt-1" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
-          <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Actualizado: {{ dateLabel(record.updatedAtUtc) }}</p>
+          <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Actualizado: {{ formatCaseLastUpdate(record.updatedAtUtc) }}</p>
           <p class="text-xs text-[var(--dh-text-muted)]">Versión {{ record.version }}</p>
         </div>
       </div></DhCard>
@@ -4819,7 +4820,7 @@ watch(() => route.query.commercialReview, value => {
             <div class="grid grid-cols-2 gap-2 xl:grid-cols-3">
               <div class="flex min-w-0 items-center gap-2"><div class="relative flex h-16 w-16 shrink-0 items-center justify-center" role="progressbar" aria-label="Avance operativo global" :aria-valuenow="summaryChecklist?.percent ?? undefined" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 40 40" class="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-border)" stroke-width="4" /><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-primary)" stroke-width="4" pathLength="100" stroke-linecap="round" :stroke-dasharray="Math.max(0, Math.min(100, summaryChecklist?.percent ?? 0)) + ' 100'" /></svg><span class="text-sm font-black tabular-nums">{{ summaryChecklist?.percent == null ? '—' : (summaryChecklist?.percent) + '%' }}</span></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Progreso del trámite</p><p class="text-xs font-semibold">{{ summaryChecklist ? summaryChecklist.completed + ' / ' + summaryChecklist.total + ' tareas' : 'Sin datos' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Pendientes: {{ summaryChecklist?.pending ?? '—' }}</p></div></div>
               <div class="min-w-0 xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><p class="text-xs text-[var(--dh-text-muted)]">Semáforo operativo</p><DhBadge :variant="summarySemaphore === 'Atención requerida' || summarySemaphore === 'En espera' ? 'danger' : summarySemaphore === 'Datos por confirmar' ? 'warning' : 'neutral'">{{ summarySemaphore }}</DhBadge><p class="mt-1 text-xs text-[var(--dh-text-muted)]">Estado del expediente</p><p class="break-words text-xs font-semibold">{{ operationsLabel(record.status) }}</p></div>
-              <div class="min-w-0 col-span-2 xl:col-span-1 xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Próximo hito</p><p class="break-words text-sm font-semibold">{{ summaryMilestone ? summaryMilestone.title : 'Sin hito registrado' }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">{{ summaryMilestone ? dateLabel(summaryMilestone.plannedAtUtc) : '' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Actualizado: {{ dateLabel(record.updatedAtUtc) }}</p></div>
+              <div class="min-w-0 col-span-2 xl:col-span-1 xl:border-l xl:border-[var(--dh-border)] xl:pl-2"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Próximo hito</p><p class="break-words text-sm font-semibold">{{ summaryMilestone ? summaryMilestone.title : 'Sin hito registrado' }}</p></div><p class="text-xs text-[var(--dh-text-muted)]">{{ summaryMilestone ? dateLabel(summaryMilestone.plannedAtUtc) : '' }}</p><p class="text-xs text-[var(--dh-text-muted)]">Actualizado: {{ formatCaseLastUpdate(record.updatedAtUtc) }}</p></div>
             </div>
             <DhButton v-if="showDepartmentChecklist" class="mt-1 xl:hidden" size="sm" variant="ghost" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
           </DhCard>
