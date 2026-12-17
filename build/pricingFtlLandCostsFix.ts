@@ -126,7 +126,7 @@ function currentCostContextKey() {
     form.equipmentId, form.equipmentQuantity, form.cargoWeightKg,
     form.cargoPackages, form.cargoPallets, form.storageDays,
     // Price overrides depend on CRM account identity as well as route.
-    ...(props.rateId ? ['', ''] : [form.crmClientKind, form.clientId]),
+    ...(typeof props !== 'undefined' && props.rateId ? ['', ''] : [form.crmClientKind, form.clientId]),
   ].join('|')
 }
 
