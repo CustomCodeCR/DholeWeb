@@ -1,3 +1,8 @@
+## [7.12.5] - 2026-12-17
+
+- Display authoritative confirmed Operations binding consistently for sellers; retain live Dynamics reconciliation.
+- Candidate only: fresh CI, authenticated staging and production recovery evidence pending.
+
 ## [7.12.4] - 2026-12-17
 
 - Show live binding and distinct failures; explicit reconciliation and SignalR reconnection refresh.
