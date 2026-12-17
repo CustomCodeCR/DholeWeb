@@ -6,6 +6,8 @@ import { unwrapApiResponse } from '@/core/api/apiResponse'
 import { ApiError, getApiErrorMessage } from '@/core/api/apiErrorHandler'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { useAuthStore } from '@/core/stores/authStore'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
+import { universalRealtimeStatus } from '@/core/realtime/universalRealtime'
 
 type LedgerEntry = {
   status: 'not_sent' | 'reserved' | 'rejected' | 'succeeded' | 'ambiguous' | 'reconciled'
@@ -1124,15 +1126,31 @@ async function diagnose(rateId: string) {
   }
 }
 
+useRealtimeListRefresh({
+  prefixes: ['/api/pricing', '/api/dynamics-connector'],
+  refresh: async () => {
+    await refresh()
+    if (selectedRateQuery.value.trim().length >= 2 && !publishingRateId.value) {
+      const feedback = publishingMessage.value
+      await searchRatesForDynamics()
+      if (!publishingMessage.value) publishingMessage.value = feedback
+    }
+  },
+})
+
 onMounted(() => {
   void refresh()
   void loadQuoteKeys()
   void checkWriteReadiness()
-  // Lightweight near-live queue monitoring without submitting another QUO.
-  // Clear both timers when leaving this view.
-  queueRefreshTimer = setInterval(() => { void refresh() }, 3000)
+  // SignalR invalidations drive updates. A low-frequency REST fallback is
+  // retained for readiness, missed provider events or degraded transport.
+  queueRefreshTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') void refresh()
+  }, 30000)
   if (isAdministrator.value)
-    readinessRefreshTimer = setInterval(() => { void checkWriteReadiness() }, 20000)
+    readinessRefreshTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && universalRealtimeStatus.value !== 'offline') void checkWriteReadiness()
+    }, 60000)
 })
 onUnmounted(() => {
   if (queueRefreshTimer !== null) clearInterval(queueRefreshTimer)
