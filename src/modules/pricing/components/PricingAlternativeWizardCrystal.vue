@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { historicalIdtra, unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -567,6 +568,11 @@ watch(() => manualLinkRate.value?.id, () => {
   manualReservedIdtra.value = ''
   manualIdtraSearch.value = ''; manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualLinkMessage.value = ''; manualLinkError.value = ''
 })
+watch(commercialAction, action => {
+  if (action !== 'accept' && !manualReservedIdtra.value) {
+    manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualIdtraSearch.value = ''; manualLinkError.value = ''; manualLinkMessage.value = ''
+  }
+})
 async function searchManualIdtras() {
   const rate = manualLinkRate.value
   if (!rate?.clientAccountId || !canLinkManualIdtra.value || manualReservedIdtra.value || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
@@ -581,12 +587,11 @@ async function searchManualIdtras() {
 }
 async function linkExistingManualIdtra() {
   const identity = manualLinkIdentity.value
-  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value || manualReservedIdtra.value) return
+  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value || manualReservedIdtra.value) throw new Error('Seleccione un expediente compatible.')
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''
   try {
     const target = manualIdtraCandidates.value.find(row => row.id === manualIdtraSelection.value)
-    if (!target) return
-    if (manualLinkIdentity.value?.option !== identity.option) return
+    if (!target || manualLinkIdentity.value?.option !== identity.option) throw new Error('La selección de IDTRA ya no es válida.')
     if (savedQuoteGroup.value && !savedQuoteGroup.value.selectedRateId) {
       const selected = await PricingService.selectRateGroup(identity.option)
       if (savedQuoteGroup.value) savedQuoteGroup.value = { ...savedQuoteGroup.value, selectedRateId: selected.selectedRateId }
@@ -596,7 +601,7 @@ async function linkExistingManualIdtra() {
     manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'IDTRA reservado para esta QUO. Confirme la aceptación para completar el vínculo.'
     manualIdtraCandidates.value = []
     await refreshOperationsIdtra()
-  } catch { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.' }
+  } catch (error) { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.'; throw error }
   finally { manualLinkBusy.value = false }
 }
 const expandedSavedQuotePanels = ref<Record<string, boolean>>({})
@@ -2481,6 +2486,16 @@ const shipmentModeForApi = computed<ShipmentMode>(() => {
   if (value === 'AIR' || value === 'AEREO' || value === 'AÉREO') return 'Air'
   return 'Fcl'
 })
+const saveIdtra = usePricingIdtraLookup(() => ({
+  accountId: form.crmClientKind === 'account' ? form.clientId : null,
+  modality: shipmentModeForApi.value,
+  allowed: !props.viewOnly && !props.sellerRequestMode && !props.sellerEditRequestId && !props.rateRequestId
+    && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value
+    && !historicalIdtra(form.idtraNumber) && !savedQuoteGroup.value
+    && !(multiCarrierSelectionMode.value && carrierRouteCount.value > 1),
+}))
+const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,
+  selection: saveIdtraSelection, chosen: saveIdtraChosen, busy: saveIdtraBusy, error: saveIdtraError } = saveIdtra
 // Use the same canonical shipment code as the actual P3 logistics UI.
 const incotermRoute = computed(() => incotermRouteVisualization(
   selectedIncotermCode.value, form.modality, shipmentModeForApi.value,
@@ -5952,10 +5967,6 @@ async function submitCommercialDecision() {
     commercialActionError.value = 'El motivo de rechazo es obligatorio.'
     return
   }
-  if (commercialAction.value === 'accept' && manualLinkError.value && manualIdtraSelection.value && !manualReservedIdtra.value) {
-    commercialActionError.value = 'No se confirmó la reserva del IDTRA. Reintente la selección o elimine la selección para continuar sin IDTRA.'
-    return
-  }
   if (commercialAction.value === 'accept' && commercialAcceptanceInvalid.value) {
     commercialActionError.value = commercialOtherReferencesError.value
     return
@@ -5966,6 +5977,7 @@ async function submitCommercialDecision() {
     commercialActionError.value = ''
     if (commercialAction.value === 'accept') {
       const rateId = alternativeId ?? editingRate.value.id
+      if (manualIdtraSelection.value && !manualReservedIdtra.value) await linkExistingManualIdtra()
       if (alternativeId && savedQuoteGroup.value && !savedQuoteGroup.value.selectedRateId) {
         await PricingService.selectRateGroup(rateId)
       }
@@ -6646,6 +6658,12 @@ async function saveRate() {
   }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
+    return
+  }
+  if (saveIdtraBusy.value) return
+  const chosenIdtra = saveIdtraChosen.value
+  if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
+    toastStore.warning('Selección de IDTRA inválida', 'Busque y seleccione nuevamente el expediente.')
     return
   }
   if (!props.rateId && customerPreferentialError.value) {
@@ -7397,6 +7415,14 @@ async function saveRate() {
       }
     }
     createdRateId.value = rateId
+    if (chosenIdtra) {
+      try {
+        await saveIdtra.reserve(rateId, chosenIdtra)
+        toastStore.success('Solicitud de vínculo registrada', 'Operations y Pricing confirmarán el expediente sin generar otra QUO.')
+      } catch (linkError) {
+        toastStore.backendError(linkError, 'La QUO ya fue guardada, pero el vínculo no se confirmó. Abra la QUO existente para reintentar; no cree otra.')
+      }
+    }
     if (props.rateRequestId) {
       // Pricing completes the seller request now and automatically dispatches
       // the PDF on approval, or immediately when no approval is required.
@@ -9636,6 +9662,15 @@ onMounted(async () => {
               <p class="mt-3 text-lg font-black">{{ form.clientName || 'Cliente sin definir' }}</p>
               <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">Ejecutivo: {{ form.executiveName || 'Sin asignar' }}</p>
               <div class="mt-4 space-y-3">
+                <div v-if="canSelectSaveIdtra" data-testid="pricing-save-idtra-selector" class="space-y-2">
+                  <div class="flex flex-wrap items-end gap-2">
+                    <div class="min-w-0 flex-1"><DhInput v-model="saveIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="saving || saveIdtraBusy" /></div>
+                    <DhButton type="button" variant="secondary" label="Buscar" :loading="saveIdtraBusy" :disabled="saving || saveIdtraBusy || !saveIdtraSearch.trim()" @click="saveIdtra.lookup" />
+                  </div>
+                  <DhSelect v-if="saveIdtraCandidates.length" searchable v-model="saveIdtraSelection" label="IDTRA existente (opcional)" :disabled="saving || saveIdtraBusy" :options="saveIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                  <DhButton v-if="saveIdtraSelection" type="button" variant="secondary" label="Quitar selección" :disabled="saving || saveIdtraBusy" @click="saveIdtra.clear" />
+                  <p v-if="saveIdtraError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ saveIdtraError }}</p>
+                </div>
                 <p v-if="wizardIdtraIdentifiers.length" class="text-xs font-semibold text-[var(--dh-text-muted)]">
                   IDTRA históricos asociados a Dynamics (solo lectura):
                 </p>
@@ -9926,10 +9961,11 @@ onMounted(async () => {
               </div>
               <div v-else-if="canLinkManualIdtra" data-testid="pricing-acceptance-idtra" class="mt-3 space-y-2">
                 <div class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="manualLinkBusy" /></div>
-                  <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="!manualIdtraSearch.trim()" @click="searchManualIdtras" />
+                  <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="commercialStatusSaving || manualLinkBusy" /></div>
+                  <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="commercialStatusSaving || manualLinkBusy || !manualIdtraSearch.trim()" @click="searchManualIdtras" />
                 </div>
-                <DhSelect v-if="manualIdtraCandidates.length" searchable v-model="manualIdtraSelection" :disabled="manualLinkBusy" @update:model-value="linkExistingManualIdtra" label="IDTRA existente (opcional)" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                <DhSelect v-if="manualIdtraCandidates.length" searchable v-model="manualIdtraSelection" :disabled="commercialStatusSaving || manualLinkBusy" label="IDTRA existente (opcional)" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                <DhButton v-if="manualIdtraSelection" size="sm" variant="secondary" label="Quitar selección" :disabled="commercialStatusSaving || manualLinkBusy" @click="manualIdtraSelection = ''; manualLinkError = ''" />
                 <p v-if="manualLinkError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkError }}</p>
               </div>
               <p v-if="manualLinkMessage" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ manualLinkMessage }}</p>
@@ -9948,7 +9984,7 @@ onMounted(async () => {
               </p>
               <div class="mt-4 flex flex-wrap justify-end gap-2">
                 <DhButton variant="secondary" :disabled="commercialStatusSaving || manualLinkBusy" @click="commercialAction = null">Cancelar</DhButton>
-                <DhButton :loading="commercialStatusSaving" :disabled="commercialStatusSaving || commercialAcceptanceInvalid || manualLinkBusy || (!!manualIdtraSelection && !manualReservedIdtra)"
+                <DhButton :loading="commercialStatusSaving" :disabled="commercialStatusSaving || commercialAcceptanceInvalid || manualLinkBusy"
                   @click="submitCommercialDecision">Confirmar aceptación</DhButton>
               </div>
             </div>

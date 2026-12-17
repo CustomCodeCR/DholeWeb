@@ -1,3 +1,9 @@
+## [7.11.1] - 2026-12-17
+
+- Candidate (not ready for integration): defer new IDTRA reservation until Pricing confirms acceptance, allow changing/clearing uncommitted selections, and prevent acceptance after a failed reservation.
+- Candidate: shared authorized Operations lookup for first-time IDTRA reservation after saving a single QUO or an identical copy; never copy the original IDTRA. Editable copies use the wizard.
+- Pending: replacement/unlink of persisted IDs, grouped QUO cases and end-to-end reconciliation across services.
+
 ## [7.11.0] - 2026-12-17
 
 - Add customer status autosave and revision history to Summary; expose stage-scoped manual checklist creation, assignment, deadlines, blocking and editing using existing DH controls.

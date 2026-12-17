@@ -9,7 +9,9 @@ const seller = readFileSync(new URL('../src/modules/dashboard/components/SellerR
 test('active acceptance reserves only a compatible selected IDTRA, then submits the commercial decision separately', () => {
   const panel = active.slice(active.indexOf('<div v-if="commercialAction === \'accept\'"'), active.indexOf('<div v-if="commercialAction === \'reject\'"'))
   assert.match(panel, /pricing-acceptance-idtra/)
-  assert.match(panel, /@update:model-value="linkExistingManualIdtra"/)
+  assert.doesNotMatch(panel, /@update:model-value="linkExistingManualIdtra"/)
+  assert.match(panel, /label="Quitar selección"/)
+  assert.match(active, /if \(manualIdtraSelection\.value && !manualReservedIdtra\.value\) await linkExistingManualIdtra\(\)/)
   assert.match(active, /operationsApi.linkQuote\(target.id, identity.option, target.version, true\)/)
   assert.match(panel, /manualLinkBusy/)
   assert.match(panel, /commercialOtherReferences/)
@@ -20,6 +22,9 @@ test('legacy wizard and drawer acceptance reuse the existing DH modal, without s
   assert.doesNotMatch(stable, /openAssignIdtra|showAssignIdtra|canAssignIdtra/)
   assert.match(modal, /operationsApi.linkQuote\(target.id, props.rate.id, target.version, true\)/)
   assert.match(modal, /historicalIdtra\(props.rate.idtraNumber\)/)
+  assert.doesNotMatch(modal, /@update:model-value="reserveIdtra"/)
+  assert.match(modal, /label="Quitar selección"/)
+  assert.match(modal, /if \(selection\.value && !reserved\.value\) await reserveIdtra\(\)/)
   assert.doesNotMatch(modal, /idtraNumber:\s*idtraNumber/)
 })
 test('Sales acceptance sends only the commercial decision and observations', () => {
