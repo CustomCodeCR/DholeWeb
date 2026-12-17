@@ -60,7 +60,7 @@ test('Transit review displays the persisted case-level consolidation without inv
 
 test('Direct land and air retain Transit tab and use the existing Origin assignment', () => {
   assert.ok(view.includes("ownerDepartment === 'COORDINACION_ORIGEN'"))
-  assert.ok(view.includes('const caseTabItems = computed(() => tabs.map'))
+  assert.ok(view.includes("const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map"))
   assert.ok(view.includes("selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN'"))
   assert.ok(view.includes(`v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card`))
   assert.ok(view.includes('Gestionado por el mismo equipo y operativo de Origen, sin reasignación.'))
@@ -72,6 +72,13 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
   assert.equal(view.split('data-operations-tracking-card').length, 2)
 })
 
+
+test('Documentation-only access removes every other case tab and refuses navigation', () => {
+  assert.ok(view.includes("access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION'"))
+  assert.ok(view.includes("tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')"))
+  assert.ok(view.includes("if (documentOnlyAccess.value && key !== 'DOCUMENTACION') return"))
+  assert.ok(view.includes("if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'"))
+})
 
 test('Transit matches Origin cards in process order, with separate arrival and same server guards', () => {
   const markers = ['data-transit-route-card', 'data-transit-reference-card', 'data-transit-road-card', 'data-transit-equipment-card', 'data-transit-review-card', 'data-transit-itinerary-card', 'data-operations-tracking-card', 'data-operations-milestones', 'data-transit-communications-card', 'data-transit-arrival-card']
