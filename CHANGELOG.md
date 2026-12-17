@@ -1,3 +1,8 @@
+## [7.11.6] - 2026-12-17
+
+- Draft: display the QUO number and operational IDTRA reported by Pricing separately from the tariff code; block publication from discovery when reconciliation is required.
+- Incomplete: authoritative Operations confirmation, writer verification and realtime updates still required. Do not integrate or deploy.
+
 ## [7.11.5] - 2026-12-17
 
 - Expose independent existing IDTRA bind/unbind controls in P9 and wait for both services to confirm; retain historical references and commercial fields.

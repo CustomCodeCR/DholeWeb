@@ -66,10 +66,14 @@ type MissingQueuedRate = {
 }
 type EligibleRate = {
   rateId: string
+  quoNumber?: string | null
   rateCode: string
   rateName: string | null
   clientName: string | null
-  idtraNumber: string
+  idtraNumber: string | null
+  historicalIdtraNumber?: string | null
+  publishBlockReason?: string | null
+  bindingVerification?: string
   revisionNumber: number
   totalSaleAmount: number
   currencyCode: string
@@ -206,7 +210,7 @@ async function searchRatesForDynamics() {
     const result = unwrapApiResponse<{ results: EligibleRate[] }>(response as never)
     searchedRates.value = result.results || []
     if (!searchedRates.value.length)
-      searchedRatesError.value = 'No hay tarifas aceptadas con IDTRA que coincidan con esta búsqueda.'
+      searchedRatesError.value = 'No hay cotizaciones aceptadas que coincidan con esta búsqueda.'
   } catch (error) {
     searchedRates.value = []
     searchedRatesError.value = error instanceof ApiError
@@ -219,6 +223,10 @@ async function searchRatesForDynamics() {
 
 async function publishSelectedRate(rate: EligibleRate) {
   if (!isAdministrator.value || publishingRateId.value) return
+  if (rate.publishBlockReason || !rate.idtraNumber) {
+    publishingMessage.value = rate.publishBlockReason || 'No hay IDTRA operativo en Pricing.'
+    return
+  }
   publishingRateId.value = rate.rateId
   publishingMessage.value = ''
   try {
@@ -1171,20 +1179,23 @@ onUnmounted(() => {
         <div v-if="searchedRates.length" class="quote-sync-list">
           <article v-for="rate in searchedRates" :key="rate.rateId" class="quote-sync-item">
             <div class="quote-sync-main">
-              <strong>{{ rate.rateCode }}</strong>
+              <strong>{{ rate.quoNumber || rate.rateCode }}</strong>
+              <p v-if="rate.quoNumber && rate.quoNumber !== rate.rateCode" class="quote-sync-meta">Tarifa: {{ rate.rateCode }}</p>
               <p class="quote-sync-client">{{ rate.clientName }}</p>
               <p class="quote-sync-meta">{{ rate.rateName }}</p>
-              <p class="quote-sync-meta">IDTRA: {{ rate.idtraNumber }} · REV {{ rate.revisionNumber }}
+              <p class="quote-sync-meta">IDTRA operativo (Pricing): {{ rate.idtraNumber || 'Sin vincular' }} · REV {{ rate.revisionNumber }}
                 · {{ syncStateLabel(rate.jobStatus, rate.rateId, rate.revisionNumber) }}</p>
+              <p v-if="rate.publishBlockReason" class="quote-sync-error" role="status">{{ rate.publishBlockReason }}</p>
             </div>
             <div class="quote-sync-actions">
               <button type="button" class="dynamics-primary-button"
-                :disabled="Boolean(publishingRateId) || rate.jobStatus === 'Completed' ||
+                :disabled="Boolean(publishingRateId) || Boolean(rate.publishBlockReason) || !rate.idtraNumber || rate.jobStatus === 'Completed' ||
                   (rate.jobStatus !== 'NotQueued' &&
                    !(rate.jobStatus === 'NeedsAttention' && rate.canRetry))"
                 @click="publishSelectedRate(rate)">
                 <RefreshCw :size="15" />
                 {{ publishingRateId === rate.rateId ? 'Solicitando envío...' :
+                  rate.publishBlockReason || !rate.idtraNumber ? 'Requiere revisión' :
                   rate.jobStatus === 'NotQueued' ? 'Publicar QUO' :
                   rate.jobStatus === 'NeedsAttention' && rate.canRetry ? 'Reintentar y publicar' :
                   rate.jobStatus === 'Completed' ? 'Ya publicada' : 'Revisar estado' }}
