@@ -1165,7 +1165,7 @@ const saveIdtra = usePricingIdtraLookup(() => ({
   accountId: editingRate.value?.clientAccountId,
   modality: shipmentModeForApi.value,
   previousIdtra: form.idtraNumber,
-  allowed: !props.viewOnly && !isMasterTariff.value && !!editingRate.value && !editingRate.value.acceptedAtUtc
+  allowed: !props.viewOnly && !isMasterTariff.value && !!editingRate.value
     && ['PendingApproval', 'ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'Expired'].includes(editingRate.value.status),
 }))
 const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,

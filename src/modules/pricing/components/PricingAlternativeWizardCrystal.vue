@@ -559,7 +559,7 @@ const manualLinkRate = computed(() => groupedAcceptanceRateId.value
 const manualReservedIdtra = ref('')
 const manualLinkIdentity = computed(() => {
   const rate = manualLinkRate.value
-  if (!rate || rate.acceptedAtUtc || commercialAction.value !== 'accept' || !['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(rate.status)) return null
+  if (!rate || commercialAction.value !== 'accept' || !['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(rate.status)) return null
   const group = savedQuoteGroup.value
   const belongs = group?.alternatives.some(option => option.rateId === rate.id)
   if (belongs && group?.selectedRateId && group.selectedRateId !== rate.id) return null
@@ -2494,7 +2494,7 @@ const saveIdtra = usePricingIdtraLookup(() => ({
   previousIdtra: form.idtraNumber,
   allowed: !props.viewOnly && !props.sellerRequestMode && !props.sellerEditRequestId && !props.rateRequestId
     && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value
-    && !savedQuoteGroup.value && (!editingRate.value || (!editingRate.value.acceptedAtUtc && ['PendingApproval', 'ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'Expired'].includes(editingRate.value.status)))
+    && !savedQuoteGroup.value && (!editingRate.value || (['PendingApproval', 'ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'Expired'].includes(editingRate.value.status)))
     && !(multiCarrierSelectionMode.value && carrierRouteCount.value > 1),
 }))
 const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,
