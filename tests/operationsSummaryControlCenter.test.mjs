@@ -56,8 +56,8 @@ test('checklist can target a catalog team without an assigned stage and retains 
   assert.equal(collaborationTaskTeam({caseStageId:'stage1'},teams),opening)
   assert.equal(collaborationTaskTeam({ownerTeamId:'unavailable',caseStageId:'stage1'},teams),undefined)
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /v-model="taskTeamId" :options="managerOptions"/)
-  assert.match(detail, /collaborationTask\(id,\{requestId:crypto.randomUUID\(\),teamId,title/)
+  assert.match(detail, /v-model="manualStage" :options="manualStageOptions"/)
+  assert.match(detail, /collaborationTask\(id,\{requestId:manualRequestId.value,teamId,stageId:manualStage.value/)
   assert.doesNotMatch(detail, /flatMap\(t => t.stageIds.map/)
 })
 
@@ -235,4 +235,16 @@ test('manual opening finalized before direct origin is completed in summary, not
   assert.equal(summaryLifecycleSteps([opening,origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'skipped')
   assert.equal(summaryLifecycleSteps([{...opening,completedAtUtc:null},origin], 'o', 'OPEN', 'MANUAL')[0].state, 'skipped')
   assert.equal(summaryLifecycleSteps([{...opening,status:'COMPLETED'},origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'completed')
+})
+
+test('customer status and manual tasks use DH controls and the stage-scoped collaboration contract', () => {
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const api = read('src/modules/operations/services/operationsApi.ts')
+  assert.match(detail, /Status Cliente \/ Notas para el cliente/)
+  assert.match(detail, /<DhTextarea :model-value="customerStatusDraft"/)
+  assert.match(detail, /label="Añadir tarea"/)
+  assert.match(detail, /v-model="manualAssignee"/)
+  assert.match(detail, /v-model="manualBlocking"/)
+  assert.match(api, /collaborationEditCustomerStatus/)
+  assert.match(api, /expectedVersion: number; body: string/)
 })

@@ -1,3 +1,8 @@
+## [7.11.0] - 2026-12-17
+
+- Add customer status autosave and revision history to Summary; expose stage-scoped manual checklist creation, assignment, deadlines, blocking and editing using existing DH controls.
+- Candidate; compilation, CI and staging validation pending.
+
 ## [7.10.1] - 2026-12-16
 
 - Move optional IDTRA reservation into Pricing acceptance; preserve Sales observations-only decision and separate references.
