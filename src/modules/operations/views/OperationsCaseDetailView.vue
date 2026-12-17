@@ -3926,7 +3926,8 @@ const destinationMilestones = computed(() => workspace.value?.milestones.filter(
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
   (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DOCUMENTACION' && record.value ? 'READ_ONLY' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
 watch(canPreviewDestination, allowed => {
-  if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = documentOnlyAccess.value ? 'DOCUMENTACION' : 'RESUMEN'
+  if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = 'RESUMEN'
+  if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
 const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map(tab => ({
@@ -3938,7 +3939,8 @@ const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value
 function selectCaseTab(key: string) {
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
   const tab = tabs.find(item => item.code === key)
-  if (!tab || (documentOnlyAccess.value && tab.code !== 'DOCUMENTACION') || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return
+  if (documentOnlyAccess.value && key !== 'DOCUMENTACION') return
+  if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return
   if (transitFormOpen.value && tab.code !== selectedTab.value) {
     error.value = 'Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'; return
   }
