@@ -1,3 +1,8 @@
+## [7.11.1] - 2026-12-17
+
+- Candidate (not ready for integration): defer new IDTRA reservation until Pricing confirms acceptance, allow changing/clearing uncommitted selections, and prevent acceptance after a failed reservation.
+- Pending: persisted link replacement/unlink, create/edit/duplicate selector and end-to-end reconciliation across services.
+
 ## [7.11.0] - 2026-12-17
 
 - Add customer status autosave and revision history to Summary; expose stage-scoped manual checklist creation, assignment, deadlines, blocking and editing using existing DH controls.

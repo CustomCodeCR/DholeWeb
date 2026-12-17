@@ -567,6 +567,11 @@ watch(() => manualLinkRate.value?.id, () => {
   manualReservedIdtra.value = ''
   manualIdtraSearch.value = ''; manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualLinkMessage.value = ''; manualLinkError.value = ''
 })
+watch(commercialAction, action => {
+  if (action !== 'accept' && !manualReservedIdtra.value) {
+    manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualIdtraSearch.value = ''; manualLinkError.value = ''; manualLinkMessage.value = ''
+  }
+})
 async function searchManualIdtras() {
   const rate = manualLinkRate.value
   if (!rate?.clientAccountId || !canLinkManualIdtra.value || manualReservedIdtra.value || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
@@ -581,12 +586,11 @@ async function searchManualIdtras() {
 }
 async function linkExistingManualIdtra() {
   const identity = manualLinkIdentity.value
-  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value || manualReservedIdtra.value) return
+  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value || manualReservedIdtra.value) throw new Error('Seleccione un expediente compatible.')
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''
   try {
     const target = manualIdtraCandidates.value.find(row => row.id === manualIdtraSelection.value)
-    if (!target) return
-    if (manualLinkIdentity.value?.option !== identity.option) return
+    if (!target || manualLinkIdentity.value?.option !== identity.option) throw new Error('La selección de IDTRA ya no es válida.')
     if (savedQuoteGroup.value && !savedQuoteGroup.value.selectedRateId) {
       const selected = await PricingService.selectRateGroup(identity.option)
       if (savedQuoteGroup.value) savedQuoteGroup.value = { ...savedQuoteGroup.value, selectedRateId: selected.selectedRateId }
@@ -596,7 +600,7 @@ async function linkExistingManualIdtra() {
     manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'IDTRA reservado para esta QUO. Confirme la aceptación para completar el vínculo.'
     manualIdtraCandidates.value = []
     await refreshOperationsIdtra()
-  } catch { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.' }
+  } catch (error) { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.'; throw error }
   finally { manualLinkBusy.value = false }
 }
 const expandedSavedQuotePanels = ref<Record<string, boolean>>({})
@@ -5952,10 +5956,6 @@ async function submitCommercialDecision() {
     commercialActionError.value = 'El motivo de rechazo es obligatorio.'
     return
   }
-  if (commercialAction.value === 'accept' && manualLinkError.value && manualIdtraSelection.value && !manualReservedIdtra.value) {
-    commercialActionError.value = 'No se confirmó la reserva del IDTRA. Reintente la selección o elimine la selección para continuar sin IDTRA.'
-    return
-  }
   if (commercialAction.value === 'accept' && commercialAcceptanceInvalid.value) {
     commercialActionError.value = commercialOtherReferencesError.value
     return
@@ -5966,6 +5966,7 @@ async function submitCommercialDecision() {
     commercialActionError.value = ''
     if (commercialAction.value === 'accept') {
       const rateId = alternativeId ?? editingRate.value.id
+      if (manualIdtraSelection.value && !manualReservedIdtra.value) await linkExistingManualIdtra()
       if (alternativeId && savedQuoteGroup.value && !savedQuoteGroup.value.selectedRateId) {
         await PricingService.selectRateGroup(rateId)
       }
@@ -9926,10 +9927,11 @@ onMounted(async () => {
               </div>
               <div v-else-if="canLinkManualIdtra" data-testid="pricing-acceptance-idtra" class="mt-3 space-y-2">
                 <div class="flex flex-wrap items-end gap-2">
-                  <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="manualLinkBusy" /></div>
-                  <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="!manualIdtraSearch.trim()" @click="searchManualIdtras" />
+                  <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="commercialStatusSaving || manualLinkBusy" /></div>
+                  <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="commercialStatusSaving || manualLinkBusy || !manualIdtraSearch.trim()" @click="searchManualIdtras" />
                 </div>
-                <DhSelect v-if="manualIdtraCandidates.length" searchable v-model="manualIdtraSelection" :disabled="manualLinkBusy" @update:model-value="linkExistingManualIdtra" label="IDTRA existente (opcional)" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                <DhSelect v-if="manualIdtraCandidates.length" searchable v-model="manualIdtraSelection" :disabled="commercialStatusSaving || manualLinkBusy" label="IDTRA existente (opcional)" :options="manualIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                <DhButton v-if="manualIdtraSelection" size="sm" variant="secondary" label="Quitar selección" :disabled="commercialStatusSaving || manualLinkBusy" @click="manualIdtraSelection = ''; manualLinkError = ''" />
                 <p v-if="manualLinkError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ manualLinkError }}</p>
               </div>
               <p v-if="manualLinkMessage" class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ manualLinkMessage }}</p>
@@ -9948,7 +9950,7 @@ onMounted(async () => {
               </p>
               <div class="mt-4 flex flex-wrap justify-end gap-2">
                 <DhButton variant="secondary" :disabled="commercialStatusSaving || manualLinkBusy" @click="commercialAction = null">Cancelar</DhButton>
-                <DhButton :loading="commercialStatusSaving" :disabled="commercialStatusSaving || commercialAcceptanceInvalid || manualLinkBusy || (!!manualIdtraSelection && !manualReservedIdtra)"
+                <DhButton :loading="commercialStatusSaving" :disabled="commercialStatusSaving || commercialAcceptanceInvalid || manualLinkBusy"
                   @click="submitCommercialDecision">Confirmar aceptación</DhButton>
               </div>
             </div>
