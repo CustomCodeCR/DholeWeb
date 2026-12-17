@@ -268,6 +268,7 @@ const customerStatusVersion = ref(0)
 const customerStatusDirty = ref(false)
 const customerStatusSaving = ref(false)
 const customerStatusError = ref('')
+const customerStatusHistoryOpen = ref(false)
 let customerStatusTimer: ReturnType<typeof setTimeout> | undefined
 let customerStatusCase = ''
 const statusSnapshot = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value?.customerStatus : undefined)
@@ -318,7 +319,7 @@ watch(caseId, () => {
   if (customerStatusTimer) clearTimeout(customerStatusTimer)
   void persistCustomerStatus()
   customerStatusCase = ''; customerStatusDirty.value = false; customerStatusSaving.value = false
-  customerStatusDraft.value = ''; customerStatusVersion.value = 0; customerStatusError.value = ''
+  customerStatusDraft.value = ''; customerStatusVersion.value = 0; customerStatusError.value = ''; customerStatusHistoryOpen.value = false
 })
 async function canLeaveCustomerStatus() {
   if (customerStatusSaving.value) return false
@@ -4594,6 +4595,9 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="customerBusy" :disabled="!customerContactIds.length" label="Confirmar envío" @click="sendCustomerNotification" /></template>
     </DhModal>
+    <DhModal :open="customerStatusHistoryOpen" title="Historial de Status Cliente / Notas para el cliente" @close="customerStatusHistoryOpen = false">
+      <div v-for="entry in statusSnapshot?.history || []" :key="entry.id" class="border-t border-[var(--dh-border)] py-2"><p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(entry.actorUserId) }} · {{ dateLabel(entry.occurredAtUtc) }}</p><p class="whitespace-pre-wrap break-words text-sm">{{ historyBody(entry.afterJson) }}</p></div>
+    </DhModal>
     <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
       <div class="space-y-3">
         <p class="text-sm">{{ collabTeam(taskTeamId) }}</p>
@@ -4735,9 +4739,7 @@ watch(() => route.query.commercialReview, value => {
           <p role="status" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ customerStatusSaving ? 'Guardando…' : customerStatusDirty ? 'Cambios pendientes' : 'Guardado' }}</p>
           <p v-if="customerStatusError" role="alert" class="text-sm text-red-500">{{ customerStatusError }}</p>
           <div v-if="customerStatusError" class="flex flex-wrap gap-2"><DhButton size="sm" label="Reintentar" @click="persistCustomerStatus" /><DhButton size="sm" variant="secondary" label="Descartar cambios y usar versión del servidor" @click="discardCustomerStatusDraft" /></div>
-          <details v-if="statusSnapshot.history.length" class="mt-2"><summary class="text-sm font-semibold">Historial de modificaciones ({{ statusSnapshot.history.length }})</summary>
-            <div v-for="entry in statusSnapshot.history" :key="entry.id" class="border-t border-[var(--dh-border)] py-2"><p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(entry.actorUserId) }} · {{ dateLabel(entry.occurredAtUtc) }}</p><p class="whitespace-pre-wrap break-words text-sm">{{ historyBody(entry.afterJson) }}</p></div>
-          </details>
+          <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
         </DhCard>
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
