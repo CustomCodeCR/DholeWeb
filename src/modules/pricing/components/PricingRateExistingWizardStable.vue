@@ -2,6 +2,7 @@
 import { savedRateUsesAllIn, savedAllInSummary, shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
 import {
   Check,
@@ -1159,6 +1160,16 @@ const shipmentModeForApi = computed<ShipmentMode>(() => {
   return 'Fcl'
 })
 
+
+const saveIdtra = usePricingIdtraLookup(() => ({
+  accountId: editingRate.value?.clientAccountId,
+  modality: shipmentModeForApi.value,
+  previousIdtra: form.idtraNumber,
+  allowed: !props.viewOnly && !isMasterTariff.value && !!editingRate.value
+    && ['PendingApproval', 'ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'Expired'].includes(editingRate.value.status),
+}))
+const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,
+  selection: saveIdtraSelection, chosen: saveIdtraChosen, busy: saveIdtraBusy, error: saveIdtraError } = saveIdtra
 
 const lclDimensionalCbm = computed(() => {
   const pallets = Math.max(0, number(form.cargoPallets))
@@ -3822,6 +3833,12 @@ async function saveOpenRequest() {
 }
 
 async function saveRate() {
+  if (saveIdtraBusy.value) return
+  const chosenIdtra = saveIdtraChosen.value
+  if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
+    toastStore.warning('Selección IDTRA inválida', 'Busque y seleccione nuevamente el expediente.')
+    return
+  }
   if (!validateWizardReferences()) return
   if (
     !exchangeRatePurchase.value ||
@@ -4112,6 +4129,10 @@ async function saveRate() {
       toastStore.success('Tarifa creada correctamente.')
     }
     createdRateId.value = rateId
+    if (chosenIdtra) {
+      try { await saveIdtra.reserve(rateId, chosenIdtra) }
+      catch (error) { toastStore.backendError(error, 'La QUO se guardó, pero el IDTRA no se confirmó. Reintente desde la QUO existente.') }
+    }
     await router.push({ name: 'pricing-rates' })
   } catch (error) {
     toastStore.backendError(error, isEditing.value ? 'No se pudo actualizar la tarifa.' : 'No se pudo crear la tarifa.')
@@ -5289,8 +5310,17 @@ onMounted(async () => {
               <p class="mt-3 text-lg font-black">{{ form.clientName || 'Cliente sin definir' }}</p>
               <p class="mt-1 text-sm font-semibold text-[var(--dh-text-muted)]">Ejecutivo: {{ form.executiveName || 'Sin asignar' }}</p>
               <div class="mt-4 space-y-3">
+                <div v-if="canSelectSaveIdtra" data-testid="pricing-save-idtra-selector" class="space-y-2">
+                  <div class="flex flex-wrap items-end gap-2">
+                    <div class="min-w-0 flex-1"><DhInput v-model="saveIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="saving || saveIdtraBusy" /></div>
+                    <DhButton type="button" variant="secondary" label="Buscar" :loading="saveIdtraBusy" :disabled="saving || saveIdtraBusy || !saveIdtraSearch.trim()" @click="saveIdtra.lookup" />
+                  </div>
+                  <DhSelect v-if="saveIdtraCandidates.length" searchable v-model="saveIdtraSelection" label="IDTRA a vincular (opcional)" :disabled="saving || saveIdtraBusy" :options="saveIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                  <DhButton v-if="saveIdtraSelection" type="button" variant="secondary" label="Quitar selección" :disabled="saving || saveIdtraBusy" @click="saveIdtra.clear" />
+                  <p v-if="saveIdtraError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ saveIdtraError }}</p>
+                </div>
                 <p v-if="wizardIdtraIdentifiers.length" class="text-xs font-semibold text-[var(--dh-text-muted)]">
-                  IDTRA históricos asociados a Dynamics (solo lectura):
+                  IDTRA actual (puede buscar otro expediente compatible si tiene permisos):
                 </p>
                 <div v-if="wizardIdtraIdentifiers.length" class="flex flex-wrap gap-1.5">
                   <span

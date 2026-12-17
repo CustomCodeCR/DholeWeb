@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
-import { usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
+import { reservePricingIdtra, usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { historicalIdtra, unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -565,7 +565,7 @@ const manualLinkIdentity = computed(() => {
   if (belongs && group?.selectedRateId && group.selectedRateId !== rate.id) return null
   return { parent: belongs ? group!.parentRateId : rate.id, option: rate.id }
 })
-const canLinkManualIdtra = computed(() => !!manualLinkIdentity.value && !historicalIdtra(manualLinkRate.value?.idtraNumber) && !manualReservedIdtra.value && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
+const canLinkManualIdtra = computed(() => !!manualLinkIdentity.value && !historicalIdtra(manualReservedIdtra.value || manualLinkRate.value?.idtraNumber).includes(',') && authStore.hasScope('pricing.idtra.search') && authStore.hasScope('pricing.idtra.link') && authStore.hasScope('operations.pricing.quote.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => authStore.hasRole(role)))
 watch(() => manualLinkRate.value?.id, () => {
   manualReservedIdtra.value = ''
   manualIdtraSearch.value = ''; manualIdtraSelection.value = ''; manualIdtraCandidates.value = []; manualLinkMessage.value = ''; manualLinkError.value = ''
@@ -577,7 +577,7 @@ watch(commercialAction, action => {
 })
 async function searchManualIdtras() {
   const rate = manualLinkRate.value
-  if (!rate?.clientAccountId || !canLinkManualIdtra.value || manualReservedIdtra.value || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
+  if (!rate?.clientAccountId || !canLinkManualIdtra.value || !manualIdtraSearch.value.trim() || manualLinkBusy.value) return
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''; manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
   try {
     const result = await operationsApi.pricingIdtraCandidates(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim())
@@ -589,7 +589,7 @@ async function searchManualIdtras() {
 }
 async function linkExistingManualIdtra() {
   const identity = manualLinkIdentity.value
-  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value || manualReservedIdtra.value) throw new Error('Seleccione un expediente compatible.')
+  if (!identity || !canLinkManualIdtra.value || !manualIdtraSelection.value || manualLinkBusy.value) throw new Error('Seleccione un expediente compatible.')
   manualLinkBusy.value = true; manualLinkError.value = ''; manualLinkMessage.value = ''
   try {
     const target = manualIdtraCandidates.value.find(row => row.id === manualIdtraSelection.value)
@@ -598,10 +598,10 @@ async function linkExistingManualIdtra() {
       const selected = await PricingService.selectRateGroup(identity.option)
       if (savedQuoteGroup.value) savedQuoteGroup.value = { ...savedQuoteGroup.value, selectedRateId: selected.selectedRateId }
     }
-    const result = await operationsApi.linkQuote(target.id, identity.option, target.version, true)
+    const result = await reservePricingIdtra(identity.option, target, manualReservedIdtra.value || manualLinkRate.value?.idtraNumber)
     manualReservedIdtra.value = target.idtra
     manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'IDTRA reservado para esta QUO. Confirme la aceptación para completar el vínculo.'
-    manualIdtraCandidates.value = []
+    manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
     await refreshOperationsIdtra()
   } catch (error) { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.'; throw error }
   finally { manualLinkBusy.value = false }
@@ -2491,9 +2491,10 @@ const shipmentModeForApi = computed<ShipmentMode>(() => {
 const saveIdtra = usePricingIdtraLookup(() => ({
   accountId: form.crmClientKind === 'account' ? form.clientId : null,
   modality: shipmentModeForApi.value,
+  previousIdtra: form.idtraNumber,
   allowed: !props.viewOnly && !props.sellerRequestMode && !props.sellerEditRequestId && !props.rateRequestId
     && !props.modificationRequestId && !props.operationsReviewId && !isMasterTariff.value
-    && !historicalIdtra(form.idtraNumber) && !savedQuoteGroup.value
+    && !savedQuoteGroup.value && (!editingRate.value || (['PendingApproval', 'ApprovedByManagement', 'Open', 'Sent', 'RequestedByClient', 'Expired'].includes(editingRate.value.status)))
     && !(multiCarrierSelectionMode.value && carrierRouteCount.value > 1),
 }))
 const { allowed: canSelectSaveIdtra, search: saveIdtraSearch, candidates: saveIdtraCandidates,
@@ -5997,7 +5998,7 @@ async function submitCommercialDecision() {
     commercialActionError.value = ''
     if (commercialAction.value === 'accept') {
       const rateId = alternativeId ?? editingRate.value.id
-      if (manualIdtraSelection.value && !manualReservedIdtra.value) await linkExistingManualIdtra()
+      if (manualIdtraSelection.value) await linkExistingManualIdtra()
       if (alternativeId && savedQuoteGroup.value && !savedQuoteGroup.value.selectedRateId) {
         await PricingService.selectRateGroup(rateId)
       }
@@ -7438,7 +7439,7 @@ async function saveRate() {
     if (chosenIdtra) {
       try {
         await saveIdtra.reserve(rateId, chosenIdtra)
-        toastStore.success('Solicitud de vínculo registrada', 'Operations y Pricing confirmarán el expediente sin generar otra QUO.')
+        toastStore.success('Vínculo de IDTRA confirmado', 'El expediente seleccionado se guardó sin generar otra QUO.')
       } catch (linkError) {
         toastStore.backendError(linkError, 'La QUO ya fue guardada, pero el vínculo no se confirmó. Abra la QUO existente para reintentar; no cree otra.')
       }
@@ -9686,12 +9687,12 @@ onMounted(async () => {
                     <div class="min-w-0 flex-1"><DhInput v-model="saveIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="saving || saveIdtraBusy" /></div>
                     <DhButton type="button" variant="secondary" label="Buscar" :loading="saveIdtraBusy" :disabled="saving || saveIdtraBusy || !saveIdtraSearch.trim()" @click="saveIdtra.lookup" />
                   </div>
-                  <DhSelect v-if="saveIdtraCandidates.length" searchable v-model="saveIdtraSelection" label="IDTRA existente (opcional)" :disabled="saving || saveIdtraBusy" :options="saveIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+                  <DhSelect v-if="saveIdtraCandidates.length" searchable v-model="saveIdtraSelection" label="IDTRA a vincular (opcional)" :disabled="saving || saveIdtraBusy" :options="saveIdtraCandidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
                   <DhButton v-if="saveIdtraSelection" type="button" variant="secondary" label="Quitar selección" :disabled="saving || saveIdtraBusy" @click="saveIdtra.clear" />
                   <p v-if="saveIdtraError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ saveIdtraError }}</p>
                 </div>
                 <p v-if="wizardIdtraIdentifiers.length" class="text-xs font-semibold text-[var(--dh-text-muted)]">
-                  IDTRA históricos asociados a Dynamics (solo lectura):
+                  IDTRA actual (puede buscar otro expediente compatible si tiene permisos):
                 </p>
                 <div v-if="wizardIdtraIdentifiers.length" class="flex flex-wrap gap-1.5">
                   <span
@@ -9978,9 +9979,9 @@ onMounted(async () => {
                 y generará su IDTRA automáticamente si no tiene uno vinculado.
               </p>
               <div v-if="manualReservedIdtra || historicalIdtra(manualLinkRate?.idtraNumber)" class="mt-3">
-                <DhBadge :label="'IDTRA: ' + (manualReservedIdtra || historicalIdtra(manualLinkRate?.idtraNumber))" variant="neutral" />
+                <DhBadge :label="'IDTRA actual: ' + (manualReservedIdtra || historicalIdtra(manualLinkRate?.idtraNumber))" variant="neutral" />
               </div>
-              <div v-else-if="canLinkManualIdtra" data-testid="pricing-acceptance-idtra" class="mt-3 space-y-2">
+              <div v-if="canLinkManualIdtra" data-testid="pricing-acceptance-idtra" class="mt-3 space-y-2">
                 <div class="flex flex-wrap items-end gap-2">
                   <div class="min-w-0 flex-1"><DhInput v-model="manualIdtraSearch" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="commercialStatusSaving || manualLinkBusy" /></div>
                   <DhButton size="sm" variant="secondary" label="Buscar" :loading="manualLinkBusy" :disabled="commercialStatusSaving || manualLinkBusy || !manualIdtraSearch.trim()" @click="searchManualIdtras" />

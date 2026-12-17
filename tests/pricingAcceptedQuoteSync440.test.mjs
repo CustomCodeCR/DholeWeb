@@ -13,7 +13,7 @@ test('active Pricing wizard resolves existing Operations IDTRAs without free-tex
   assert.match(active, /pricing-screen9-operations-idtra-status/)
   assert.match(active, /Apertura aún no confirmada por Operations/)
   assert.match(active, /operationsApi\.cases\(page, \{ q: identity.parent \}, 50\)/)
-  assert.match(active, /operationsApi\.linkQuote\(target.id, identity.option, target.version, true\)/)
+  assert.match(active, /reservePricingIdtra\(identity.option, target, manualReservedIdtra.value \|\| manualLinkRate.value\?\.idtraNumber\)/)
   assert.match(active, /row.sourceQuoteId === identity.parent/)
   assert.match(active, /row.sourceQuoteOptionId === identity.option/)
   assert.match(active, /name: 'operations-case-detail'/)
