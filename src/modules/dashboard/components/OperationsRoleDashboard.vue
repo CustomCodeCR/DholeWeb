@@ -103,6 +103,7 @@ function statusLabel(status: string): string {
     PENDING_VALIDATION: 'statusReview', COMPLETED: 'statusCompleted',
     APERTURA_VALIDADA: 'statusApproved', OPEN: 'statusOpen',
     APPROVED: 'statusApproved', REJECTED: 'statusRejected', PENDING: 'statusPending',
+    DOCUMENTATION_STAGE_MISSING: 'statusDocumentationMissing',
   }
   return keys[status] ? t('operations.validation.' + keys[status]) : status.replaceAll('_', ' ')
 }
