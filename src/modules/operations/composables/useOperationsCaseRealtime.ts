@@ -86,7 +86,7 @@ function useOperationsRealtime(
       })
       const revoke = () => {
         gate.close()
-        if (!dashboard && expected === generation && socket === ws)
+        if (expected === generation && socket === ws)
           void Promise.resolve(onInvalidated(id, 'revoked')).catch(() => {})
         ws.close()
       }
@@ -128,7 +128,7 @@ function useOperationsRealtime(
                 void gate.invalidate('recovery')
               } else if (joined && dashboard && message.type === 1 &&
                          message.target?.toLowerCase() === 'operationsdashboardchanged') {
-                void gate.invalidate('change')
+                void gate.invalidate('change', message.arguments?.[0]?.eventId)
               } else if (joined && !dashboard && message.type === 1 && message.target?.toLowerCase() === 'operationsChanged'.toLowerCase() &&
                          message.arguments?.[0]?.caseId?.toLowerCase() === id.toLowerCase()) {
                 void gate.invalidate('change', message.arguments?.[0]?.eventId)
