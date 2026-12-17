@@ -6648,12 +6648,6 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
-  if (saveIdtraBusy.value) return
-  const chosenIdtra = saveIdtraChosen.value
-  if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
-    toastStore.warning('Selección de IDTRA inválida', 'Busque y seleccione nuevamente el expediente.')
-    return
-  }
   if (props.operationsReviewId && !props.operationsEvidenceReady) {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
@@ -6664,6 +6658,12 @@ async function saveRate() {
   }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
+    return
+  }
+  if (saveIdtraBusy.value) return
+  const chosenIdtra = saveIdtraChosen.value
+  if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
+    toastStore.warning('Selección de IDTRA inválida', 'Busque y seleccione nuevamente el expediente.')
     return
   }
   if (!props.rateId && customerPreferentialError.value) {
