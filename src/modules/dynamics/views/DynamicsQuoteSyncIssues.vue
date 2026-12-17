@@ -73,6 +73,7 @@ type EligibleRate = {
   rateName: string | null
   clientName: string | null
   idtraNumber: string | null
+  dynamicsIdtraNumber?: string | null
   historicalIdtraNumber?: string | null
   publishBlockReason?: string | null
   bindingVerification?: string
@@ -226,7 +227,7 @@ async function searchRatesForDynamics() {
 async function publishSelectedRate(rate: EligibleRate) {
   if (!isAdministrator.value || publishingRateId.value) return
   if (rate.publishBlockReason || !rate.idtraNumber) {
-    publishingMessage.value = rate.publishBlockReason || 'No hay IDTRA operativo en Pricing.'
+    publishingMessage.value = rate.publishBlockReason || 'Operations aún no confirma una vinculación operativa vigente.'
     return
   }
   publishingRateId.value = rate.rateId
@@ -1201,8 +1202,10 @@ onUnmounted(() => {
               <p v-if="rate.quoNumber && rate.quoNumber !== rate.rateCode" class="quote-sync-meta">Tarifa: {{ rate.rateCode }}</p>
               <p class="quote-sync-client">{{ rate.clientName }}</p>
               <p class="quote-sync-meta">{{ rate.rateName }}</p>
-              <p class="quote-sync-meta">IDTRA operativo (Pricing): {{ rate.idtraNumber || 'Sin vincular' }} · REV {{ rate.revisionNumber }}
+              <p class="quote-sync-meta">IDTRA operativo: {{ rate.idtraNumber || 'Sin confirmar' }} · REV {{ rate.revisionNumber }}
                 · {{ syncStateLabel(rate.jobStatus, rate.rateId, rate.revisionNumber) }}</p>
+              <p class="quote-sync-meta">IDTRA Dynamics: {{ rate.dynamicsIdtraNumber || 'No disponible' }}</p>
+              <p class="quote-sync-meta">Vinculación: {{ rate.bindingVerification === 'ConfirmedByOperations' ? 'Confirmada por Operations' : 'Pendiente de confirmación' }}</p>
               <p v-if="rate.publishBlockReason" class="quote-sync-error" role="status">{{ rate.publishBlockReason }}</p>
             </div>
             <div class="quote-sync-actions">
