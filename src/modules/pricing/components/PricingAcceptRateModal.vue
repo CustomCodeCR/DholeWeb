@@ -47,17 +47,17 @@ async function searchIdtra() {
 }
 async function reserveIdtra() {
   const target = candidates.value.find(row => row.id === selection.value)
-  if (!target || !canLink.value || linking.value) return
+  if (!target || !canLink.value || linking.value) throw new Error('Seleccione un expediente compatible.')
   linking.value = true; linkError.value = ''
   try {
     await operationsApi.linkQuote(target.id, props.rate.id, target.version, true)
     reserved.value = target.idtra
-  } catch { linkError.value = 'No se pudo reservar el IDTRA. Reintente la selección o borre la selección.' }
+  } catch (error) { linkError.value = 'No se pudo reservar el IDTRA. Reintente la selección o borre la selección.'; throw error }
   finally { linking.value = false }
 }
 
 async function submit() {
-  if (form.saving || linking.value || (selection.value && !reserved.value)) return
+  if (form.saving || linking.value) return
   if (form.observations.trim().length > 2000) {
     toastStore.warning('Observaciones demasiado extensas', 'Máximo 2000 caracteres para apertura de trámite.')
     return
@@ -79,6 +79,7 @@ async function submit() {
 
   try {
     form.saving = true
+    if (selection.value && !reserved.value) await reserveIdtra()
     await PricingService.setRateStatus(props.rate.id, {
       status: 'AcceptedByClient',
       otherReferences: form.otherReferences.trim(),
@@ -119,10 +120,11 @@ async function submit() {
       <p v-if="existingIdtra || reserved" class="text-sm font-semibold">IDTRA: {{ existingIdtra || reserved }}</p>
       <div v-else-if="canLink" class="space-y-2">
         <div class="flex flex-wrap items-end gap-2">
-          <div class="min-w-0 flex-1"><DhInput v-model="search" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="linking" /></div>
-          <DhButton type="button" label="Buscar" variant="secondary" :loading="linking" :disabled="!search.trim()" @click="searchIdtra" />
+          <div class="min-w-0 flex-1"><DhInput v-model="search" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="form.saving || linking" /></div>
+          <DhButton type="button" label="Buscar" variant="secondary" :loading="linking" :disabled="form.saving || linking || !search.trim()" @click="searchIdtra" />
         </div>
-        <DhSelect v-if="candidates.length" searchable v-model="selection" label="IDTRA existente (opcional)" :disabled="linking" :options="candidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" @update:model-value="reserveIdtra" />
+        <DhSelect v-if="candidates.length" searchable v-model="selection" label="IDTRA existente (opcional)" :disabled="form.saving || linking" :options="candidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+        <DhButton v-if="selection" type="button" label="Quitar selección" variant="secondary" :disabled="form.saving || linking" @click="selection = ''; linkError = ''" />
         <p v-if="linkError" role="alert" class="text-xs font-semibold">{{ linkError }}</p>
       </div>
       <div class="mt-4">
@@ -152,7 +154,7 @@ async function submit() {
         type="submit"
         label="Aceptar tarifa"
         :loading="form.saving"
-        :disabled="linking || (!!selection && !reserved)"
+        :disabled="form.saving || linking"
       />
     </div>
   </form>
