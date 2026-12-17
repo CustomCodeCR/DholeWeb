@@ -1019,6 +1019,7 @@ export const OPERATIONS_SCOPES = {
     originViewTransitionChecklist: 'dhole.operations.origin.view-transition-checklist',
     aperturesViewCompleteness: 'dhole.operations.apertures.view-completeness',
     aperturesViewDraft: 'dhole.operations.apertures.view-draft',
+    collaborationEditCustomerStatus: 'dhole.operations.collaboration.edit-customer-status',
     collaborationView: 'dhole.operations.collaboration.view',
     collaborationCreateNote: 'dhole.operations.collaboration.create-note',
     collaborationCreateAttachment: 'dhole.operations.collaboration.create-attachment',
