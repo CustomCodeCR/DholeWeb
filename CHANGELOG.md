@@ -1,7 +1,13 @@
-## [7.12.3] - 2026-12-17
+## [7.12.4] - 2026-12-17
 
 - Show live binding and distinct failures; explicit reconciliation and SignalR reconnection refresh.
-- Draft only: compile, authenticated staging, real Dynamics payload, 37 job audit and production authorization pending. Do not merge or deploy.
+- Reconciled with the existing 7.12.3 CRM/Pricing Inbox release in both target branches; fresh CI and real staging evidence pending. Do not merge or deploy.
+
+## [7.12.3] - 2026-12-17
+
+- Translate missing documentary stage status and harden the existing Chrome sticky regression startup without weakening assertions.
+- Clear stale dashboard data when realtime membership or authorization changes; preserve the existing DH components, scoped REST reads, and SignalR invalidation.
+- Incomplete candidate only; staging and production not verified.
 
 ## [7.12.2] - 2026-12-17
 
