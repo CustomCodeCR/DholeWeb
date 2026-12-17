@@ -37,10 +37,10 @@ const canLink = computed(() => ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperU
   && auth.hasScope('operations.pricing.quote.link'))
 
 async function searchIdtra() {
-  if (!canLink.value || linking.value || !props.rate.clientAccountId || !search.value.trim(), props.rate.id) return
+  if (!canLink.value || linking.value || !props.rate.clientAccountId || !search.value.trim()) return
   linking.value = true; linkError.value = ''; selection.value = ''; candidates.value = []
   try {
-    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, props.rate.shipmentMode, search.value.trim())
+    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, props.rate.shipmentMode, search.value.trim(), props.rate.id)
     if (!candidates.value.length) linkError.value = 'No se encontraron expedientes compatibles.'
   } catch { linkError.value = 'No se pudieron consultar los IDTRA autorizados.' }
   finally { linking.value = false }
