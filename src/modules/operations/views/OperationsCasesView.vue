@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { FolderOpen, RefreshCw, Plus, ArrowUpRight } from 'lucide-vue-next'
+import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhInput, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhPageHeader } from '@/shared/components/organisms'
@@ -10,6 +10,7 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type CrmAccountOption } from '../services/operationsApi'
+import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { departmentStatusLabel, operationsLabel, workspaceResponsibility } from '../utils/caseOverview'
@@ -480,6 +481,10 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); detailSeq
             <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia del cliente</p><p class="break-words text-sm font-semibold">{{ openingText('clientPoReference') || 'Sin referencia' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="text-sm font-semibold">{{ selectedStage?.teamName || 'Por asignar' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Operativo</p><p class="text-sm font-semibold">{{ personName(selectedStage?.assignedUserId) }}</p></div>
+            <div class="min-w-0 sm:col-span-2">
+              <p class="flex items-center gap-1 text-xs text-[var(--dh-text-muted)]"><Clock class="h-4 w-4 shrink-0" aria-hidden="true" />Última actualización</p>
+              <p class="text-sm font-semibold tabular-nums"><time v-if="selected.updatedAtUtc" :datetime="selected.updatedAtUtc">{{ formatCaseLastUpdate(selected.updatedAtUtc) }}</time><span v-else>—</span></p>
+            </div>
           </div>
           <div class="mt-3 border-t border-[var(--dh-border)] pt-3">
             <p class="mb-2 text-xs text-[var(--dh-text-muted)]">Servicios</p>
