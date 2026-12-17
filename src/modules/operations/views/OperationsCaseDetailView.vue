@@ -520,7 +520,7 @@ const quoteLinkMessage = ref('')
 const quoteLinkError = ref('')
 const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => quote.status === 'PENDING_LINK'))
 const canLinkQuote = computed(() => record.value?.apertureType === 'MANUAL' && !record.value.sourceQuoteId &&
-  !['CANCELLED','COMPLETED'].includes(record.value.status) && auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link'))
+  !['CANCELLED','COMPLETED'].includes(record.value.status) && auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
 watch(caseId, () => { quoteSearch.value = ''; quoteCandidates.value = []; quoteSelection.value = ''; quoteLinkError.value = ''; quoteLinkMessage.value = '' })
 async function searchAcceptedQuotes() {
   const detail = record.value
