@@ -25,15 +25,14 @@ const form = reactive({
 })
 
 const auth = useAuthStore()
-const existingIdtra = computed(() => historicalIdtra(props.rate.idtraNumber))
+const existingIdtra = computed(() => historicalIdtra(props.rate.operationalIdtraOverride ? props.rate.operationalIdtraNumber : props.rate.idtraNumber))
 const search = ref('')
 const candidates = ref<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>([])
 const selection = ref('')
 const reserved = ref('')
 const linking = ref(false)
 const linkError = ref('')
-const canLink = computed(() => !historicalIdtra(reserved.value || existingIdtra.value).includes(',')
-  && ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
+const canLink = computed(() => ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
   && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
   && auth.hasScope('operations.pricing.quote.link'))
 
@@ -41,7 +40,7 @@ async function searchIdtra() {
   if (!canLink.value || linking.value || !props.rate.clientAccountId || !search.value.trim()) return
   linking.value = true; linkError.value = ''; selection.value = ''; candidates.value = []
   try {
-    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, props.rate.shipmentMode, search.value.trim())
+    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, props.rate.shipmentMode, search.value.trim(), props.rate.id)
     if (!candidates.value.length) linkError.value = 'No se encontraron expedientes compatibles.'
   } catch { linkError.value = 'No se pudieron consultar los IDTRA autorizados.' }
   finally { linking.value = false }

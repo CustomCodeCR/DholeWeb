@@ -595,7 +595,7 @@ const selectedQuoteCandidate = computed(() => quoteCandidates.value.find(rate =>
 const quoteLinkBusy = ref(false)
 const quoteLinkMessage = ref('')
 const quoteLinkError = ref('')
-const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => quote.status === 'PENDING_LINK'))
+const pendingQuoteLink = computed(() => workspace.value?.quotes.some(quote => ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK'].includes(quote.status)))
 const canLinkQuote = computed(() => record.value?.apertureType === 'MANUAL' && !record.value.sourceQuoteId &&
   !['CANCELLED','COMPLETED'].includes(record.value.status) && auth.hasScope('operations.pricing.quote.read') && auth.hasScope('operations.pricing.quote.link') && auth.hasScope('pricing.idtra.link') && ['Pricing','SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
 watch(caseId, () => { quoteSearch.value = ''; quoteCandidates.value = []; quoteSelection.value = ''; quoteLinkError.value = ''; quoteLinkMessage.value = '' })
@@ -5069,7 +5069,7 @@ watch(() => route.query.commercialReview, value => {
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <p class="break-words font-black">{{ quote.quoteNumber || (quote.status === 'PENDING_LINK' ? 'Solicitud de vinculación' : 'Solicitud no confirmada') }}</p>
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ quote.status === 'ACCEPTED' ? 'Revisión ' + quote.snapshotVersion : quote.status === 'PENDING_LINK' ? 'Pendiente de confirmación' : 'Vinculación rechazada' }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ quote.status === 'ACCEPTED' ? 'Revisión ' + quote.snapshotVersion : ['PENDING_LINK', 'PENDING_REPLACEMENT', 'PENDING_OPERATIONAL', 'PENDING_OPERATIONAL_UNLINK'].includes(quote.status) ? 'Pendiente de confirmación' : ['REPLACED_OPERATIONAL', 'UNLINKED_OPERATIONAL', 'UNLINKED_RESERVATION', 'REPLACED', 'UNLINK_CONFIRMED'].includes(quote.status) ? 'Histórico · Sin vínculo actual' : 'Vinculación rechazada' }}</p>
               </div>
               <RouterLink :to="`/pricing/rates/${quote.quoteOptionId || quote.quoteId}/wizard?mode=view`" class="text-sm font-bold text-[var(--dh-primary)] hover:underline">Ver en Pricing</RouterLink>
             </div>
