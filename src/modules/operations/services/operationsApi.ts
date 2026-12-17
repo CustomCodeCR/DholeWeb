@@ -427,7 +427,7 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string }
-export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean }
+export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean; teamId?: string }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
@@ -435,6 +435,7 @@ function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilter
   if (filters.apertureType) params.set('apertureType', filters.apertureType)
   if (filters.accountId) params.set('accountId', filters.accountId)
   if (filters.unassigned) params.set('unassigned', 'true')
+  if (filters.teamId) params.set('teamId', filters.teamId)
   return params.toString()
 }
 export interface Paged<T> { page: number; pageSize: number; total: number; items: T[] }

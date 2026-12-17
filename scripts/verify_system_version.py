@@ -73,7 +73,7 @@ def main():
     # release ID, and CENTRAL manifest. This is not a production/master bypass.
     candidate = os.environ.get("GITHUB_HEAD_REF", "").strip()
     is_pr = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
-    if branch == "develop" and is_pr and candidate.startswith(("fix/", "feature/")):
+    if branch == "develop" and is_pr and candidate.startswith(("fix/", "feature/", "hotfix/")):
         system = contents_json("version.json", candidate)
         manifest = contents_json("release-manifest.json", candidate)
         versions = {c["component"]: c["version"] for c in manifest["components"]}

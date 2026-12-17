@@ -175,7 +175,7 @@ onMounted(load)
         <div class="flex shrink-0 flex-wrap items-center gap-2">
           <DhButton variant="secondary" :icon="RefreshCw" :loading="loading" :label="t('operations.refresh')" @click="load" />
           <RouterLink
-            to="/operations/cases"
+            :to="{ path: '/operations/cases', query: selectedTeamId ? { teamId: selectedTeamId } : {} }"
             class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[18px] bg-[var(--dh-primary)] px-4 py-2.5 text-sm font-black text-[var(--dh-on-primary)] shadow-[var(--dh-glow)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dh-primary)]"
           >
             Ver trámites
@@ -213,7 +213,7 @@ onMounted(load)
           <h2 class="text-base font-black text-[var(--dh-text)]">{{ isAperturas ? t('operations.dashboard.recent') : 'Trámites recientes' }}</h2>
           <p class="mt-1 text-xs leading-5 text-[var(--dh-text-muted)]">{{ t('operations.dashboard.recentHint') }}</p>
         </div>
-        <RouterLink to="/operations/cases" class="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-[var(--dh-primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
+        <RouterLink :to="{ path: '/operations/cases', query: selectedTeamId ? { teamId: selectedTeamId } : {} }" class="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-[var(--dh-primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]">
           {{ t('operations.dashboard.viewCases') }}
           <ArrowUpRight class="h-4 w-4" aria-hidden="true" />
         </RouterLink>
