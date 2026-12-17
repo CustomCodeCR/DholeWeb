@@ -1,3 +1,8 @@
+## [7.12.1] - 2026-12-17
+
+- Show operational and Dynamics IDTRA separately with authoritative binding status and backend block reason.
+- Candidate only: CI, real payload, authenticated staging, reconciliation and production authorization pending.
+
 ## [7.12.0] - 2026-12-17
 
 - Move existing Operations collaboration notes directly below Responsables; restore an isolated session draft, reuse DH controls and keep the existing realtime invalidation.

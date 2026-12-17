@@ -54,3 +54,10 @@ test('historical closure is separate from successful delivery and never enqueues
   assert.match(handler,/close-superseded-revision/)
   assert.doesNotMatch(handler,/enqueueAccepted\(|\/retry|recoverRejected\(/)
 })
+
+test('eligible rates distinguish operational and Dynamics IDTRA; keep backend publication guard', () => {
+  assert.match(source, /IDTRA operativo:.*rate\.idtraNumber/)
+  assert.match(source, /IDTRA Dynamics:.*rate\.dynamicsIdtraNumber/)
+  assert.match(source, /rate\.bindingVerification === 'ConfirmedByOperations'/)
+  assert.match(source, /if \(rate\.publishBlockReason \|\| !rate\.idtraNumber\)/)
+})
