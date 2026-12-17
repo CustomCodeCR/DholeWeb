@@ -807,6 +807,8 @@ export interface RateDto extends Record<string, unknown> {
   lclGroupAgentName?: string | null
   lclGroupAgentCode?: string | null
   operationalIdtraOverride?: boolean
+  confirmedOperationsIdtras?: string | null
+  operationsBindingVersion?: number
   operationalIdtraCaseId?: string | null
   operationalIdtraNumber?: string | null
   id: string
