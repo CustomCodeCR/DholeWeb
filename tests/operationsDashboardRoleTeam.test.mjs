@@ -170,3 +170,12 @@ test('All organizational information is visible in the workspace with scoped mod
   assert.match(teams, /editor === 'responsibility'/)
   assert.match(teams, /!canEditMember\(selectedMember\.value\)/)
 })
+
+
+test('Dashboard clears stale data when access to the selected pool is revoked', () => {
+  const view = read('src/modules/dashboard/components/OperationsRoleDashboard.vue')
+  const hook = read('src/modules/operations/composables/useOperationsCaseRealtime.ts')
+  assert.match(view, /cause instanceof ApiError && \(cause.status === 401 \|\| cause.status === 403\)[\s\S]*?data.value = null/)
+  assert.match(view, /!result.teams.some\(team => team.id === selectedTeamId.value\)/)
+  assert.match(hook, /const revoke = \(\) => \{[\s\S]*?onInvalidated\(id, 'revoked'\)/)
+})

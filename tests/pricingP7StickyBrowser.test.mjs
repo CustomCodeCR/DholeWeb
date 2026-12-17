@@ -72,13 +72,14 @@ test('P7 financial CSS remains sticky and unclipped on desktop and mobile scroll
     browser.stderr.on('data', chunk => { browserLog += chunk })
     browser.on('error', error => { browserLog += String(error) })
     let debuggerUrl
-    for (let i = 0; i < 100 && !debuggerUrl; i++) {
+    const debuggerDeadline = Date.now() + 30_000
+    while (!debuggerUrl && Date.now() < debuggerDeadline && browser.exitCode === null) {
       await delay(100)
       const portFile = join(profile, 'DevToolsActivePort')
       if (!existsSync(portFile)) continue
       const port = readFileSync(portFile, 'utf8').split('\n')[0]
       try {
-        const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
+        const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(2000) })).json()
         debuggerUrl = tabs.find(tab => tab.type === 'page')?.webSocketDebuggerUrl
       } catch {}
     }
