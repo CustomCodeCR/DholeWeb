@@ -45,3 +45,12 @@ test('historical references never duplicate confirmed identifiers or invent alia
   assert.deepEqual(unverifiedHistoricalIdtras('idtra1', ['IDTRA1']), [])
   assert.deepEqual(unverifiedHistoricalIdtras(null, []), [])
 })
+
+test('seller uses the Pricing-owned confirmed Operations projection without Operations role', async () => {
+  const { confirmedRateIdtra, acceptedOpeningLabel } = await import('../src/modules/pricing/utils/rateOperationsIdtras.ts')
+  assert.equal(confirmedRateIdtra({ confirmedOperationsIdtras: 'IDTRA13081', idtraNumber: 'IDTRA999.13080' }), 'IDTRA13081')
+  assert.equal(confirmedRateIdtra({ confirmedOperationsIdtras: null, idtraNumber: 'IDTRA999.13080' }), '')
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, undefined), 'Apertura pendiente de confirmación')
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: 'IDTRA13081' }, undefined), 'Apertura confirmada')
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, { state: 'error' }), 'No se pudo verificar la apertura')
+})

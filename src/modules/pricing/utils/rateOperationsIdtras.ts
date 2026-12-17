@@ -51,3 +51,15 @@ export async function resolveRateOperationsIdtras(
     return { state: 'error' }
   }
 }
+
+// The server's confirmed projection is visible under the existing Pricing ACL.
+// A historical/typed IDTRA is not evidence that Operations actually opened a case.
+export function confirmedRateIdtra(rate: { confirmedOperationsIdtras?: string | null; idtraNumber?: string | null }): string {
+  return historicalIdtra(rate.confirmedOperationsIdtras)
+}
+
+export function acceptedOpeningLabel(rate: { confirmedOperationsIdtras?: string | null }, lookup?: RateIdtraLookup): string {
+  if (confirmedRateIdtra(rate) || lookup?.state === 'found') return 'Apertura confirmada'
+  if (lookup?.state === 'error') return 'No se pudo verificar la apertura'
+  return 'Apertura pendiente de confirmación'
+}

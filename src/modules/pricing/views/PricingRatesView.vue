@@ -22,7 +22,7 @@ import PricingExpiredRateApprovalModal from '@/modules/pricing/components/Pricin
 import { expiredRateApprovalService } from '@/modules/pricing/services/expiredRateApprovalService'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
-import { historicalIdtra, resolveRateOperationsIdtras, type RateIdtraLookup } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { historicalIdtra, confirmedRateIdtra, acceptedOpeningLabel, resolveRateOperationsIdtras, type RateIdtraLookup } from '@/modules/pricing/utils/rateOperationsIdtras'
 import PricingApplyTariffModal from '@/modules/pricing/components/PricingApplyTariffModal.vue'
 import DhConfirmDialog from '@/shared/components/molecules/DhConfirmDialog.vue'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
@@ -232,15 +232,12 @@ let idtraRefreshTimer: ReturnType<typeof setTimeout> | undefined
 
 function displayIdtra(rate: RateDto): string {
   const lookup = idtraLookups.value[rate.id]
-  return lookup?.state === 'found' ? lookup.idtras.join(', ') : historicalIdtra(rate.idtraNumber)
+  return confirmedRateIdtra(rate) || (lookup?.state === 'found' ? lookup.idtras.join(', ') : normalizeCommercialStatus(rate.status) === 'AcceptedByClient' ? '' : historicalIdtra(rate.idtraNumber))
 }
 
 function idtraStatusLabel(rate: RateDto): string {
   if (normalizeCommercialStatus(rate.status) !== 'AcceptedByClient' || displayIdtra(rate)) return ''
-  if (!authStore.hasScope('operations.case.read')) return 'IDTRA: consulta no disponible para su rol'
-  if (acceptedRateMissingIdtra(rate)) return 'Apertura aún no confirmada por Operations'
-  if (idtraLookups.value[rate.id]?.state === 'error') return 'No se pudo verificar el IDTRA en Operations'
-  return 'Consultando IDTRA en Operations…'
+  return acceptedOpeningLabel(rate, idtraLookups.value[rate.id])
 }
 
 async function refreshOperationsIdtras() {
