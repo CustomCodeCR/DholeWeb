@@ -1,3 +1,8 @@
+## [7.12.6] - 2026-12-17
+
+- Coalesce identical wizard-bundle lookups, reject stale route/tier responses, accept valid empty catalogs and preserve manually edited charges in persisted quotations.
+- Verify pending delta ownership before save. Candidate: authenticated staging, persistence and realtime acceptance pending.
+
 ## [7.12.5] - 2026-12-17
 
 - Display authoritative confirmed Operations binding consistently for sellers; retain live Dynamics reconciliation.

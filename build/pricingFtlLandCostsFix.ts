@@ -126,8 +126,7 @@ function currentCostContextKey() {
     form.equipmentId, form.equipmentQuantity, form.cargoWeightKg,
     form.cargoPackages, form.cargoPallets, form.storageDays,
     // Price overrides depend on CRM account identity as well as route.
-    form.crmClientKind,
-    form.clientId,
+    ...(props.rateId ? ['', ''] : [form.crmClientKind, form.clientId]),
   ].join('|')
 }
 
@@ -301,16 +300,22 @@ function maritimeFclCostMatchesCurrentContext(cost: CostSelectDto) {
   return true
 }
 
+let dholePendingCostLookup: { key: string; promise: Promise<boolean> } | null = null
 async function loadApplicableCosts() {
   // Existing quotation is authoritative; do not load new master costs until explicitly requested.
   if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true
   const activeContext = activeCostContextKey()
+  const contextKey = currentCostContextKey()
+  const lookupKey = JSON.stringify([props.rateId ?? '', activeContext, contextKey])
+  const isCurrent = () => lookupKey === JSON.stringify([props.rateId ?? '', activeCostContextKey(), currentCostContextKey()])
+  if (dholePendingCostLookup?.key === lookupKey) return dholePendingCostLookup.promise
+  const serial = ++applicableCostRequestSerial
+  const promise = (async () => {
   try {
     // This Vite transform replaces the source loader: it MUST load CRM agreements
     // before rebuilding the quote. Otherwise all CostId prices remain the catalog sales.
     await loadCustomerPreferentialRates()
-    if (activeContext !== activeCostContextKey()) return false
-    const contextKey = currentCostContextKey()
+    if (serial !== applicableCostRequestSerial || !isCurrent()) return false
     const importRateId = costContextImportRateId()
 
     if (!props.rateId && automaticOptionalContextKey.value !== contextKey) {
@@ -352,10 +357,9 @@ async function loadApplicableCosts() {
     contextualCosts.filter((cost) => cost.isActive !== false)
       .forEach((cost) => mergedCosts.set(cost.id, cost))
 
-    if (activeContext !== activeCostContextKey()) return false
-    if (!fullCatalog.length && !allCosts.value.length) {
-      throw new Error('Pricing no devolvió el catálogo activo completo de cargos.')
-    }
+    if (serial !== applicableCostRequestSerial || !isCurrent()) return false
+    // selectWizardCosts validates both arrays. Empty is an authoritative result,
+    // not a transport error; manual/persisted charges do not require a master.
     allCosts.value = fullCatalog
     activeCatalogValidatedContexts.add(activeContext)
     costs.value = [...mergedCosts.values()].map((cost) => ({
@@ -364,13 +368,20 @@ async function loadApplicableCosts() {
     }))
     return true
   } catch (error) {
-    if (activeContext !== activeCostContextKey()) return false
+    if (serial !== applicableCostRequestSerial || !isCurrent()) return false
     // A failed refresh must never erase rates or user-edited amounts.
     toastStore.backendError(
       error,
       'No se pudieron cargar los costos que coinciden con modalidad, ruta, proveedor e Incoterm.',
     )
     return false
+  }
+  })()
+  dholePendingCostLookup = { key: lookupKey, promise }
+  try {
+    return await promise
+  } finally {
+    if (dholePendingCostLookup?.promise === promise) dholePendingCostLookup = null
   }
 }
 
