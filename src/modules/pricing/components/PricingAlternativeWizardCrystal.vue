@@ -622,7 +622,7 @@ function canAcceptSavedAlternative(rateId: string) {
   if (!group || !option || isMasterTariff.value) return false
   if (group.selectedRateId && group.selectedRateId !== rateId) return false
   const status = option.status
-  return (authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) && ['Sent', 'RequestedByClient', 'Expired'].includes(status))
+  return ((authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) || authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.clientDecision)) && ['Sent', 'RequestedByClient', 'Expired'].includes(status))
     || (canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status))
 }
 function startGroupedAcceptance(rateId: string) {
@@ -1472,7 +1472,7 @@ const canAcceptOrReject = computed(() => {
 
   const status = currentCommercialStatus.value
   const regularDecision =
-    authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
+    (authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) || authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.clientDecision)) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
   const privilegedDecision =
     canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status)
 

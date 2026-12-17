@@ -458,7 +458,7 @@ const canAcceptOrReject = computed(() => {
 
   const status = currentCommercialStatus.value
   const regularDecision =
-    authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
+    (authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) || authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.clientDecision)) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
   const privilegedDecision =
     canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status)
 

@@ -26,3 +26,11 @@ test('Sales acceptance sends only the commercial decision and observations', () 
   assert.match(seller, /observations: isAccept.value/)
   assert.doesNotMatch(seller, /idtraNumber:|pricingIdtraCandidates|linkQuote\(/)
 })
+
+test('commercial decisions use distinct scopes independent of operational linkage', () => {
+  const scopes = readFileSync(new URL('../src/core/auth/scopes.ts', import.meta.url), 'utf8')
+  const guard = readFileSync(new URL('../src/core/auth/granularPricingRequestScope.ts', import.meta.url), 'utf8')
+  assert.match(scopes, /pricing\.rate\.client-decision/)
+  assert.match(scopes, /pricing\.seller-rate\.client-decision/)
+  assert.match(guard, /decisionScope && auth.hasScope\(decisionScope\)/)
+})
