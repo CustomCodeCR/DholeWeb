@@ -39,8 +39,11 @@ export function patchPricingOwnLtlPanamaCosts(source: string): string {
     )
     const maritimeFcl = ['Maritime', 'Multimodal'].includes(String(form.modality)) && costShipmentModeForApi() === 'Fcl'`,
   )
+  const staleGuard = loader.includes('    if (serial !== applicableCostRequestSerial || !isCurrent()) return false\n    // selectWizardCosts')
+    ? '    if (serial !== applicableCostRequestSerial || !isCurrent()) return false\n    // selectWizardCosts'
+    : '    if (activeContext !== activeCostContextKey()) return false\n    if (!fullCatalog.length'
   loader = replaceOnce(loader,
-    "    if (activeContext !== activeCostContextKey()) return false\n    if (!fullCatalog.length",
+    staleGuard,
     `    if (panamaOwnLtl) {
       // The contextual API uses exact POE/POD IDs. CFZ -> San José is an LTL
       // warehouse route. Never inject rows from the full catalog: resolve only
@@ -51,8 +54,7 @@ export function patchPricingOwnLtlPanamaCosts(source: string): string {
       }).values()) mergedCosts.set(cost.id, cost)
     }
 
-    if (activeContext !== activeCostContextKey()) return false
-    if (!fullCatalog.length`,
+    ${staleGuard.trimStart()}`,
   )
   loader = replaceOnce(loader,
     "    return true\n  } catch (error) {",
