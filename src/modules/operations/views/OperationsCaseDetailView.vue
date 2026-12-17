@@ -445,7 +445,7 @@ const departmentChecklistPlanMessage = computed(() => {
 const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canCreateNote ?? t.canNote).map(t => ({value:t.id,label:t.name})))
 const canCreateLogNote = computed(() => !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateNote) && noteOptions.value.length > 0)
 const internalLogVisible = computed(() => !!collaboration.value && (collaboration.value.canReadInternalLog || noteOptions.value.length > 0 || collaboration.value.notes.length > 0))
-const selectedNoteTeam = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value.find(t => t.value === currentResponsibility.value?.teamId)?.value || (noteOptions.value.length === 1 ? noteOptions.value[0].value : ''))
+const selectedNoteTeam = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value.find(t => t.value === currentResponsibility.value?.teamId)?.value || (noteOptions.value.length === 1 ? (noteOptions.value[0]?.value || '') : ''))
 const orderedLogNotes = computed(() => [...(collaboration.value?.notes || [])].sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
