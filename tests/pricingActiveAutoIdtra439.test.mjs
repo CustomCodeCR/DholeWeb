@@ -37,7 +37,7 @@ test('actual P9 optionally reserves an existing IDTRA without transmitting raw I
 
 test('P8 displays historic IDs without modification and P9 explains the automatic IDTRA', () => {
   assert.doesNotMatch(active, /v-model="form\.idtraNumber"/)
-  assert.match(active, /IDTRA actual \(puede buscar otro expediente compatible si tiene permisos\)/)
+  assert.match(active, /Referencias históricas \(solo lectura\)/)
   assert.match(active, /Se genera automáticamente al aceptar/)
   assert.match(active, /name: 'operations-cases'/)
 })
@@ -46,7 +46,7 @@ test('P8 displays historic IDs without modification and P9 explains the automati
 test('acceptance can reserve an existing manual IDTRA without automatic creation or direct dual write', () => {
   assert.match(active, /reservePricingIdtra\(identity.option, target, manualReservedIdtra.value \|\| manualLinkRate.value\?\.idtraNumber\)/)
   assert.match(active, /linkedOperationsCases\.value\.map\(item => item\.idtra\)/)
-  assert.match(active, /operationsApi\.pricingIdtraCandidates\(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim\(\)\)/)
+  assert.match(active, /operationsApi\.pricingIdtraCandidates\(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim\(\), rate.id\)/)
   assert.match(active, /pricing\.idtra\.search/)
   assert.match(active, /pricing\.idtra\.link/)
   const panel = region('<div v-if="commercialAction === \'accept\'"', '<div v-if="commercialAction === \'reject\'"')

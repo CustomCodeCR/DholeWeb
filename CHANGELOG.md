@@ -1,3 +1,8 @@
+## [7.11.5] - 2026-12-17
+
+- Expose independent existing IDTRA bind/unbind controls in P9 and wait for both services to confirm; retain historical references and commercial fields.
+- Candidate: .NET build, CI, authenticated staging and production pending.
+
 ## [7.11.4] - 2026-12-17
 
 - Restrict documentary-only navigation to the authorized Documentación tab and show real editable checklist stages.

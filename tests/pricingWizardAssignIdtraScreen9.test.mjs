@@ -21,7 +21,7 @@ test('legacy wizard and drawer acceptance reuse the existing DH modal, without s
   assert.match(stable, /component: PricingAcceptRateModal/)
   assert.doesNotMatch(stable, /openAssignIdtra|showAssignIdtra|canAssignIdtra/)
   assert.match(modal, /reservePricingIdtra\(props.rate.id, target, reserved.value \|\| existingIdtra.value\)/)
-  assert.match(modal, /historicalIdtra\(props.rate.idtraNumber\)/)
+  assert.match(modal, /historicalIdtra\(props.rate.operationalIdtraOverride \? props.rate.operationalIdtraNumber : props.rate.idtraNumber\)/)
   assert.doesNotMatch(modal, /@update:model-value="reserveIdtra"/)
   assert.match(modal, /label="Quitar selección"/)
   assert.match(modal, /if \(selection\.value\) await reserveIdtra\(\)/)

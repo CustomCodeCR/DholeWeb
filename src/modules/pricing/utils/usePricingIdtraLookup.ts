@@ -2,28 +2,27 @@ import { computed, ref, watch } from 'vue'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { PricingService } from '@/core/services/pricingService'
-import { historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
 
-type Candidate = { id: string; idtra: string; modalityCode: string; version: number }
+import { executeOperationalIdtraChange, type OperationalIdtraCandidate as Candidate } from '@/modules/pricing/utils/operationalIdtraChange'
 
-// The Operations 202 only means the outbox request is durable. Never accept
-// a QUO against an old historical reference while Pricing is still processing.
-export async function reservePricingIdtra(rateId: string, target: Candidate, previous?: string | null) {
-  const expectedPrevious = historicalIdtra(previous)
-  if (expectedPrevious.includes(',')) throw new Error('La QUO tiene múltiples IDTRA; seleccione la relación individual mediante el flujo autorizado.')
-  const result = await operationsApi.linkQuote(target.id, rateId, target.version, true, expectedPrevious || undefined)
-  if (result.status === 'ACCEPTED') return result
-  for (let attempt = 0; attempt < 10; attempt++) {
-    if (attempt) await new Promise<void>(resolve => setTimeout(resolve, 2000))
-    const rate = await PricingService.getRate(rateId)
-    if (historicalIdtra(rate.idtraNumber).toUpperCase() === target.idtra.trim().toUpperCase()) return result
-  }
-  throw new Error('El vínculo está en proceso o no fue confirmado. Verifique la QUO y reintente sin crear otro trámite.')
+// Wait for both projections; a durable 202 alone is not confirmation.
+export async function changePricingIdtra(rateId: string, target: Candidate | null) {
+  const rate = await PricingService.getRate(rateId)
+  if (!rate.clientAccountId) throw new Error('La QUO no tiene una cuenta CRM vinculada.')
+  const current = () => operationsApi.pricingIdtraCandidates(rate.clientAccountId!, rate.shipmentMode, '', rateId, true)
+  return executeOperationalIdtraChange(target, current, () => PricingService.getRate(rateId),
+    (selected, previousId, unlink) => operationsApi.linkQuote(selected.id, rateId, selected.version, false, undefined,
+      { expectedPreviousCaseId: previousId, unlink }),
+    () => new Promise<void>(resolve => setTimeout(resolve, 1500)))
+}
+
+export async function reservePricingIdtra(rateId: string, target: Candidate, _previous?: string | null) {
+  return changePricingIdtra(rateId, target)
 }
 
 // A selected candidate is only local until the QUO is saved. The server owns
 // tenant/customer/modality validation and the durable reservation.
-export function usePricingIdtraLookup(context: () => { accountId?: string | null; modality?: string | null; allowed: boolean; previousIdtra?: string | null }) {
+export function usePricingIdtraLookup(context: () => { accountId?: string | null; modality?: string | null; allowed: boolean; previousIdtra?: string | null; rateId?: string | null }) {
   const auth = useAuthStore()
   const search = ref('')
   const candidates = ref<Candidate[]>([])
@@ -32,11 +31,11 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
   const error = ref('')
   const key = computed(() => {
     const value = context()
-    return JSON.stringify([value.accountId, value.modality, value.allowed, value.previousIdtra])
+    return JSON.stringify([value.accountId, value.modality, value.allowed, value.rateId])
   })
   const allowed = computed(() => {
     const value = context()
-    return value.allowed && !!value.accountId && !!value.modality && !historicalIdtra(value.previousIdtra).includes(',')
+    return value.allowed && !!value.accountId && !!value.modality
       && ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
       && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
       && auth.hasScope('operations.pricing.quote.link')
@@ -55,7 +54,7 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
     const request = ++generation
     busy.value = true; clear(); candidates.value = []
     try {
-      const rows = await operationsApi.pricingIdtraCandidates(value.accountId, value.modality, search.value.trim())
+      const rows = await operationsApi.pricingIdtraCandidates(value.accountId, value.modality, search.value.trim(), value.rateId ?? undefined)
       if (request !== generation) return
       candidates.value = rows
       if (!rows.length) error.value = 'No se encontraron expedientes compatibles.'
