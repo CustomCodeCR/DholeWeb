@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { workspaceTabKey } from '@/core/stores/workspaceTabPolicy'
 import {
@@ -257,9 +257,78 @@ const taskTarget = ref<CollaborationTask | null>(null)
 const taskTeamId = ref('')
 const taskTitle = ref('')
 const taskDetails = ref('')
-const taskTrigger = ref('MANUAL')
-const taskOrigin = computed(() => collaboration.value?.teams.some(t => t.departmentCode === 'COORDINACION_ORIGEN' && t.id === taskTeamId.value))
-const triggerOptions = [{value:'MANUAL',label:'Manual'}, {value:'ORIGIN_WEIGHT_CONFIRMED',label:'Confirmación de peso real'}, {value:'ORIGIN_DATES_RECORDED',label:'Registro de fechas'}, {value:'ORIGIN_BOOKING_READY',label:'Booking listo'}, {value:'ORIGIN_DEPARTURE_CONFIRMED',label:'Salida confirmada'}]
+const manualStage = ref('')
+const manualAssignee = ref('')
+const manualDue = ref('')
+const manualBlocking = ref(false)
+const manualRequestId = ref('')
+const manualAssigneeOptions = computed(() => (collaboration.value?.taskMembers || []).filter(m => m.teamId === taskTeamId.value).map(m => ({value:m.userId,label:collabName(m.userId)})))
+const customerStatusDraft = ref('')
+const customerStatusVersion = ref(0)
+const customerStatusDirty = ref(false)
+const customerStatusSaving = ref(false)
+const customerStatusError = ref('')
+const customerStatusHistoryOpen = ref(false)
+let customerStatusTimer: ReturnType<typeof setTimeout> | undefined
+let customerStatusCase = ''
+const statusSnapshot = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value?.customerStatus : undefined)
+watch(statusSnapshot, snapshot => {
+  if (!snapshot || customerStatusDirty.value || customerStatusSaving.value) return
+  customerStatusCase = caseId.value
+  customerStatusDraft.value = snapshot.body; customerStatusVersion.value = snapshot.version
+})
+function scheduleCustomerStatus(body: string) {
+  if (!statusSnapshot.value?.canEdit) return
+  customerStatusDraft.value = body; customerStatusDirty.value = true; customerStatusError.value = ''
+  if (customerStatusTimer) clearTimeout(customerStatusTimer)
+  customerStatusTimer = setTimeout(() => void persistCustomerStatus(), 700)
+}
+async function persistCustomerStatus() {
+  if (customerStatusTimer) clearTimeout(customerStatusTimer)
+  if (!customerStatusCase || !customerStatusDirty.value || customerStatusSaving.value) return
+  const id = customerStatusCase, body = customerStatusDraft.value, expectedVersion = customerStatusVersion.value
+  customerStatusSaving.value = true
+  try {
+    const saved = await operationsApi.saveCustomerStatus(id,{body,expectedVersion})
+    if (customerStatusCase !== id) return
+    customerStatusVersion.value = saved.version
+    customerStatusDirty.value = customerStatusDraft.value !== body
+    customerStatusError.value = ''
+    if (!customerStatusDirty.value) {
+      const snapshot = await operationsApi.collaboration(id)
+      if (customerStatusCase === id && caseId.value === id) { collaboration.value = snapshot; if (!customerStatusDirty.value && snapshot.customerStatus) { customerStatusDraft.value = snapshot.customerStatus.body; customerStatusVersion.value = snapshot.customerStatus.version } }
+    }
+  } catch {
+    if (customerStatusCase === id) customerStatusError.value = 'No se pudo guardar. Conservamos el texto; revise si otro usuario modificó el status antes de reintentar.'
+  } finally {
+    if (customerStatusCase === id) {
+      customerStatusSaving.value = false
+      if (customerStatusDirty.value && !customerStatusError.value) void persistCustomerStatus()
+    }
+  }
+}
+function historyBody(json: string | null) {
+  try { return JSON.parse(json || '{}').body || '' } catch { return '' }
+}
+function discardCustomerStatusDraft() {
+  if (!statusSnapshot.value) return
+  customerStatusDirty.value = false; customerStatusError.value = ''
+  customerStatusVersion.value = statusSnapshot.value.version; customerStatusDraft.value = statusSnapshot.value.body
+}
+watch(caseId, () => {
+  if (customerStatusTimer) clearTimeout(customerStatusTimer)
+  void persistCustomerStatus()
+  customerStatusCase = ''; customerStatusDirty.value = false; customerStatusSaving.value = false
+  customerStatusDraft.value = ''; customerStatusVersion.value = 0; customerStatusError.value = ''; customerStatusHistoryOpen.value = false
+})
+async function canLeaveCustomerStatus() {
+  if (customerStatusSaving.value) return false
+  if (customerStatusDirty.value) await persistCustomerStatus()
+  return !customerStatusDirty.value
+}
+onBeforeRouteLeave(canLeaveCustomerStatus)
+onBeforeRouteUpdate(canLeaveCustomerStatus)
+onBeforeUnmount(() => { if (customerStatusTimer) clearTimeout(customerStatusTimer); void persistCustomerStatus() })
 const cancellationTarget = ref<CollaborationTask | null>(null)
 const collaborationTasks = computed(() => collaboration.value?.tasks || [])
 const summaryChecklist = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value?.checklistSummary : undefined)
@@ -377,7 +446,9 @@ const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collabo
 const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
-const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && !!taskTeam(task)?.canManage && task.status === 'PENDING'
+const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && !task.ruleCode && task.status === 'PENDING' && !!task.caseStageId && checklistStageIds.value.has(task.caseStageId) && (!!taskTeam(task)?.canManage || !!collaboration.value?.editableStages.includes(task.caseStageId))
+const canAddManualTask = computed(() => !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateTask) && !!checklistTeam.value && [...checklistStageIds.value].some(id => checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(id)))
+const manualStageOptions = computed(() => (workspace.value?.stages || []).filter(s => checklistStageIds.value.has(s.id) && (checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(s.id))).map(s => ({value:s.id,label:summaryDepartmentLabel(s.departmentCode) + ' · ' + statusLabel(s.status)})))
 const ftlEvidenceRules = ['ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
 const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
 const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
@@ -408,7 +479,7 @@ function resetCollaborationForms() {
   attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
   noteTeam.value = ''; teamNote.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
-  taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; taskTrigger.value = 'MANUAL'; cancellationTarget.value = null
+  taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; cancellationTarget.value = null
   ftlChecklistEvidenceTarget.value = null; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
 }
 watch(caseId, () => { collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms() })
@@ -482,13 +553,19 @@ function saveFollowup() {
   return collaborationAction(id => operationsApi.collaborationFollowup(id,target.id,body), () => { followupTarget.value = null })
 }
 function openTask(task?: CollaborationTask) {
-  taskTarget.value = task || null; taskTeamId.value = task ? taskTeam(task)?.id || '' : ''; taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''; taskTrigger.value = task?.automaticTrigger || 'MANUAL'; taskOpen.value = true
+  taskTarget.value = task || null
+  taskTeamId.value = task ? taskTeam(task)?.id || '' : checklistTeam.value?.id || ''
+  taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''
+  manualStage.value = task?.caseStageId || manualStageOptions.value[0]?.value || ''
+  manualAssignee.value = task?.assignedUserId || ''
+  manualDue.value = task?.dueAtUtc ? new Date(new Date(task.dueAtUtc).getTime() - new Date(task.dueAtUtc).getTimezoneOffset()*60000).toISOString().slice(0,16) : ''
+  manualBlocking.value = task?.isBlocking ?? false; manualRequestId.value = crypto.randomUUID(); taskOpen.value = true
 }
 function saveTask() {
   const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), teamId = taskTeamId.value
-  if (!title || !teamId) return
-  const automaticTrigger = taskOrigin.value && taskTrigger.value !== 'MANUAL' ? taskTrigger.value : null
-  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,title,details,automaticTrigger}) : operationsApi.collaborationTask(id,{requestId:crypto.randomUUID(),teamId,title,details,automaticTrigger}), () => { taskOpen.value = false })
+  if (!title || !teamId || !manualStage.value || !manualAssignee.value) return
+  const data = {title, details, automaticTrigger:null, assignedUserId:manualAssignee.value, dueAtUtc:manualDue.value ? new Date(manualDue.value).toISOString() : null, isBlocking:manualBlocking.value}
+  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,...data}) : operationsApi.collaborationTask(id,{requestId:manualRequestId.value,teamId,stageId:manualStage.value,...data}), () => { taskOpen.value = false })
 }
 function cancelTask() {
   const target = cancellationTarget.value
@@ -4518,15 +4595,20 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="customerBusy" :disabled="!customerContactIds.length" label="Confirmar envío" @click="sendCustomerNotification" /></template>
     </DhModal>
+    <DhModal :open="customerStatusHistoryOpen" title="Historial de Status Cliente / Notas para el cliente" @close="customerStatusHistoryOpen = false">
+      <div v-for="entry in statusSnapshot?.history || []" :key="entry.id" class="border-t border-[var(--dh-border)] py-2"><p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(entry.actorUserId) }} · {{ dateLabel(entry.occurredAtUtc) }}</p><p class="whitespace-pre-wrap break-words text-sm">{{ historyBody(entry.afterJson) }}</p></div>
+    </DhModal>
     <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
       <div class="space-y-3">
-        <DhSelect v-model="taskTeamId" :options="managerOptions" :disabled="!!taskTarget" label="Equipo responsable" />
+        <p class="text-sm">{{ collabTeam(taskTeamId) }}</p>
+        <DhSelect v-model="manualStage" :options="manualStageOptions" :disabled="!!taskTarget" label="Etapa" />
         <DhInput v-model="taskTitle" label="Actividad" :maxlength="200" />
         <DhTextarea v-model="taskDetails" label="Detalle" :rows="3" />
-        <DhSelect v-if="taskOrigin" v-model="taskTrigger" :options="triggerOptions" label="Cumplimiento automático (opcional)" />
-        <p class="text-xs text-[var(--dh-text-muted)]">El cumplimiento manual registra el usuario responsable. Las reglas automáticas usan eventos confirmados del trámite.</p>
+        <DhSelect v-model="manualAssignee" :options="manualAssigneeOptions" label="Responsable" />
+        <DhInput v-model="manualDue" type="datetime-local" label="Fecha límite (opcional)" />
+        <DhCheckbox v-model="manualBlocking" label="Bloquea el avance de etapa" />
       </div>
-      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskTeamId || !taskTitle.trim()" label="Guardar actividad" @click="saveTask" /></template>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskTeamId || !taskTitle.trim() || !manualStage || !manualAssignee" label="Guardar actividad" @click="saveTask" /></template>
     </DhModal>
     <DhModal :open="!!ftlChecklistEvidenceTarget" :title="checklistDisplayTitle(ftlChecklistEvidenceTarget?.title || 'Registrar evidencia')" @close="!collaborationBusy && (ftlChecklistEvidenceTarget = null)">
       <div class="space-y-3">
@@ -4652,6 +4734,13 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
       </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
+        <DhCard v-if="statusSnapshot" padding="sm">
+          <DhTextarea :model-value="customerStatusDraft" label="Status Cliente / Notas para el cliente" :rows="8" :readonly="!statusSnapshot.canEdit" @update:model-value="scheduleCustomerStatus" />
+          <p role="status" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ customerStatusSaving ? 'Guardando…' : customerStatusDirty ? 'Cambios pendientes' : 'Guardado' }}</p>
+          <p v-if="customerStatusError" role="alert" class="text-sm text-red-500">{{ customerStatusError }}</p>
+          <div v-if="customerStatusError" class="flex flex-wrap gap-2"><DhButton size="sm" label="Reintentar" @click="persistCustomerStatus" /><DhButton size="sm" variant="secondary" label="Descartar cambios y usar versión del servidor" @click="discardCustomerStatusDraft" /></div>
+          <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
+        </DhCard>
         <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
           <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
@@ -6644,6 +6733,7 @@ watch(() => route.query.commercialReview, value => {
         </div>
         <div v-if="collaboration?.caseId === caseId" class="mt-3 space-y-3">
           <DhSelect v-if="selectedTab !== 'RESUMEN' && checklistTeams.length > 1" :model-value="checklistTeam?.id || ''" label="Equipo asignado" :options="checklistTeams.map(team => ({value:team.id,label:team.name}))" @update:model-value="checklistTeamChoice = String($event)" />
+          <DhButton v-if="canAddManualTask" size="sm" :icon="Plus" label="Añadir tarea" :disabled="collaborationBusy" @click="openTask()" />
           <div v-if="selectedTab === 'RESUMEN' && checklistTeam" class="dh-bg-primary-soft flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--dh-primary)]"><Users class="h-4 w-4 shrink-0" />Equipo: {{ checklistTeam.name }}</div>
           <div v-if="selectedTab === 'RESUMEN' && departmentChecklistProgress.total" class="flex items-center gap-3"><div class="relative flex h-16 w-16 shrink-0 items-center justify-center" role="progressbar" aria-label="Progreso del equipo" :aria-valuenow="departmentChecklistProgress.percent ?? undefined" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 40 40" class="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-border)" stroke-width="4" /><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-primary)" stroke-width="4" pathLength="100" stroke-linecap="round" :stroke-dasharray="Math.max(0, Math.min(100, departmentChecklistProgress.percent ?? 0)) + ' 100'" /></svg><span class="text-sm font-black tabular-nums">{{ departmentChecklistProgress.percent == null ? '—' : (departmentChecklistProgress.percent) + '%' }}</span></div><div class="min-w-0 flex-1"><p class="text-sm font-semibold">Progreso del equipo</p><p class="text-xs text-[var(--dh-text-muted)]">{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }} actividades</p><div class="mt-2 h-2 overflow-hidden rounded-full bg-[var(--dh-border)]"><div class="h-full rounded-full bg-[var(--dh-primary)]" :style="{ width: departmentChecklistProgress.percent + '%' }" /></div></div></div>
           <div v-if="selectedTab !== 'RESUMEN' && departmentChecklistProgress.total" class="space-y-1">
@@ -6710,12 +6800,15 @@ watch(() => route.query.commercialReview, value => {
                     <p class="break-words text-sm font-semibold" :title="selectedTab === 'RESUMEN' ? row.task?.details || undefined : undefined" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
                     <template v-if="row.task">
                       <p v-if="isPendingOperationsTask(row.task) && isAutomaticOriginTask(row.task)" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
-                      <p v-if="selectedTab !== 'RESUMEN' && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
+                      <p v-if="!row.task.ruleCode" class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ collabName(row.task.assignedUserId || null) }}<span v-if="row.task.dueAtUtc"> · Límite: {{ dateLabel(row.task.dueAtUtc) }}</span> · {{ row.task.isBlocking === false ? 'No bloqueante' : 'Bloqueante' }}</p>
+                      <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="selectedTab !== 'RESUMEN' && row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
                     </template>
                     <p class="mt-1 text-xs text-[var(--dh-text-muted)] sm:hidden">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</p>
                   </div>
                   <div class="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1">
+                    <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationEditTask)" size="sm" variant="ghost" label="Editar" @click="openTask(row.task)" />
+                    <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationDeleteTask)" size="sm" variant="ghost" label="Eliminar" @click="cancellationTarget = row.task" />
                     <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</DhBadge>
  
                   </div>
