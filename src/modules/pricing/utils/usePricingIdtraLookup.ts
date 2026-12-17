@@ -1,12 +1,29 @@
 import { computed, ref, watch } from 'vue'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useAuthStore } from '@/core/stores/authStore'
+import { PricingService } from '@/core/services/pricingService'
+import { historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
 
 type Candidate = { id: string; idtra: string; modalityCode: string; version: number }
 
+// The Operations 202 only means the outbox request is durable. Never accept
+// a QUO against an old historical reference while Pricing is still processing.
+export async function reservePricingIdtra(rateId: string, target: Candidate, previous?: string | null) {
+  const expectedPrevious = historicalIdtra(previous)
+  if (expectedPrevious.includes(',')) throw new Error('La QUO tiene múltiples IDTRA; seleccione la relación individual mediante el flujo autorizado.')
+  const result = await operationsApi.linkQuote(target.id, rateId, target.version, true, expectedPrevious || undefined)
+  if (result.status === 'ACCEPTED') return result
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (attempt) await new Promise<void>(resolve => setTimeout(resolve, 2000))
+    const rate = await PricingService.getRate(rateId)
+    if (historicalIdtra(rate.idtraNumber).toUpperCase() === target.idtra.trim().toUpperCase()) return result
+  }
+  throw new Error('El vínculo está en proceso o no fue confirmado. Verifique la QUO y reintente sin crear otro trámite.')
+}
+
 // A selected candidate is only local until the QUO is saved. The server owns
 // tenant/customer/modality validation and the durable reservation.
-export function usePricingIdtraLookup(context: () => { accountId?: string | null; modality?: string | null; allowed: boolean }) {
+export function usePricingIdtraLookup(context: () => { accountId?: string | null; modality?: string | null; allowed: boolean; previousIdtra?: string | null }) {
   const auth = useAuthStore()
   const search = ref('')
   const candidates = ref<Candidate[]>([])
@@ -15,11 +32,11 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
   const error = ref('')
   const key = computed(() => {
     const value = context()
-    return JSON.stringify([value.accountId, value.modality, value.allowed])
+    return JSON.stringify([value.accountId, value.modality, value.allowed, value.previousIdtra])
   })
   const allowed = computed(() => {
     const value = context()
-    return value.allowed && !!value.accountId && !!value.modality
+    return value.allowed && !!value.accountId && !!value.modality && !historicalIdtra(value.previousIdtra).includes(',')
       && ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
       && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
       && auth.hasScope('operations.pricing.quote.link')
@@ -50,7 +67,7 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
   }
   async function reserve(rateId: string, target: Candidate) {
     if (!allowed.value || !rateId) throw new Error('No se permite vincular el IDTRA.')
-    return operationsApi.linkQuote(target.id, rateId, target.version, true)
+    return reservePricingIdtra(rateId, target, context().previousIdtra)
   }
   return { allowed, search, candidates, selection, chosen, busy, error, clear, lookup, reserve }
 }

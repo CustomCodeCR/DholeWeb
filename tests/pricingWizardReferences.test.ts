@@ -11,7 +11,7 @@ for (const file of wizards) {
   test(file + ' preserves historical IDTRA and Dhole-only references on screen 8', () => {
     const source = readFileSync(file, 'utf8')
     assert.doesNotMatch(source, /v-model="form\.idtraNumber"/)
-    assert.match(source, /IDTRA históricos asociados a Dynamics \(solo lectura\)/)
+    assert.match(source, /IDTRA actual \(puede buscar otro expediente compatible si tiene permisos\)/)
     assert.match(source, /label="Otras referencias \(opcional\)"/)
     assert.match(source, /v-model="form\.otherReferences"/)
     assert.match(source, /wizardIdtraIdentifiers/)

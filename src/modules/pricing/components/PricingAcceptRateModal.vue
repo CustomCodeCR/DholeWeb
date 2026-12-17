@@ -7,6 +7,7 @@ import type { RateDto } from '@/core/interfaces/pricing'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { reservePricingIdtra } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 
@@ -31,7 +32,7 @@ const selection = ref('')
 const reserved = ref('')
 const linking = ref(false)
 const linkError = ref('')
-const canLink = computed(() => !existingIdtra.value && !reserved.value
+const canLink = computed(() => !props.rate.acceptedAtUtc && !historicalIdtra(reserved.value || existingIdtra.value).includes(',')
   && ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
   && auth.hasScope('pricing.idtra.search') && auth.hasScope('pricing.idtra.link')
   && auth.hasScope('operations.pricing.quote.link'))
@@ -50,8 +51,9 @@ async function reserveIdtra() {
   if (!target || !canLink.value || linking.value) throw new Error('Seleccione un expediente compatible.')
   linking.value = true; linkError.value = ''
   try {
-    await operationsApi.linkQuote(target.id, props.rate.id, target.version, true)
+    await reservePricingIdtra(props.rate.id, target, reserved.value || existingIdtra.value)
     reserved.value = target.idtra
+    selection.value = ''; candidates.value = []
   } catch (error) { linkError.value = 'No se pudo reservar el IDTRA. Reintente la selección o borre la selección.'; throw error }
   finally { linking.value = false }
 }
@@ -79,7 +81,7 @@ async function submit() {
 
   try {
     form.saving = true
-    if (selection.value && !reserved.value) await reserveIdtra()
+    if (selection.value) await reserveIdtra()
     await PricingService.setRateStatus(props.rate.id, {
       status: 'AcceptedByClient',
       otherReferences: form.otherReferences.trim(),
@@ -117,8 +119,8 @@ async function submit() {
         <FileCheck2 class="h-4 w-4" />
         {{ rate.quoNumber || rate.rateCode }}
       </div>
-      <p v-if="existingIdtra || reserved" class="text-sm font-semibold">IDTRA: {{ existingIdtra || reserved }}</p>
-      <div v-else-if="canLink" class="space-y-2">
+      <p v-if="existingIdtra || reserved" class="text-sm font-semibold">IDTRA actual: {{ reserved || existingIdtra }}</p>
+      <div v-if="canLink" class="space-y-2">
         <div class="flex flex-wrap items-end gap-2">
           <div class="min-w-0 flex-1"><DhInput v-model="search" label="Buscar IDTRA (opcional)" placeholder="Número de IDTRA" :disabled="form.saving || linking" /></div>
           <DhButton type="button" label="Buscar" variant="secondary" :loading="linking" :disabled="form.saving || linking || !search.trim()" @click="searchIdtra" />

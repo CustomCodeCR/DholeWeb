@@ -21,8 +21,8 @@ test('legacy acceptance delegates to existing acceptance modal and never sends r
   assert.match(panel, /v-model="commercialOtherReferences"/)
 })
 
-test('historical IDTRA values stay read only in the quotation preview', () => {
+test('IDTRA is selected through the authorized lookup and never raw free text', () => {
   assert.doesNotMatch(wizard, /v-model="form\.idtraNumber"/)
-  assert.match(wizard, /IDTRA históricos asociados a Dynamics \(solo lectura\)/)
+  assert.match(wizard, /IDTRA actual \(puede buscar otro expediente compatible si tiene permisos\)/)
   assert.match(wizard, /wizardIdtraIdentifiers/)
 })
