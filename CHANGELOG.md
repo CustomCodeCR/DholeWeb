@@ -1,3 +1,7 @@
+## [7.12.2] - 2026-12-17
+
+- Candidate: preserve active team filter when opening cases from dashboard and clarify documentary checklist/generation availability.
+
 ## [7.12.1] - 2026-12-17
 
 - Show operational and Dynamics IDTRA separately with authoritative binding status and backend block reason.

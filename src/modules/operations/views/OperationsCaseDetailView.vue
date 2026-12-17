@@ -433,7 +433,7 @@ function selectDepartmentChecklistFilter(value: string | null) {
 }
 const departmentChecklistPlanMessage = computed(() => {
   if (selectedTab.value === 'DOCUMENTACION' && !checklistTeam.value && departmentChecklistPlanned.value.length)
-    return 'Plan documental transversal · actividades previstas. La ejecución requiere asignación y permisos del equipo de Documentación.'
+    return 'Actividades documentales pendientes de inicialización. La ejecución requiere permisos documentales, no una asignación operativa.'
   if (!checklistTeam.value && ['TRANSITO','DESTINO'].includes(selectedTab.value) && departmentChecklistPlanned.value.length)
     return 'Actividades previstas según modalidad, ruta y servicios del expediente. Solo consulta; la ejecución requiere una etapa activa y un equipo autorizado.'
   if (!checklistTeam.value && selectedTab.value === 'DESTINO' && (workspace.value?.stages || []).some(stage => authorizedDestinationStageIds.value.has(stage.id) && stage.status === 'WAITING_ARRIVAL'))
@@ -6093,7 +6093,7 @@ watch(() => route.query.commercialReview, value => {
               <DhButton :icon="Upload" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir archivos'" :disabled="!canUploadCaseDocuments || documentGenerateBusy || documentUploadBusy" @click="openDocumentAction('upload')" />
               <DhButton :icon="FilePlus" label="Generar documento" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
             </div>
-            <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">Requiere permiso de Reports para generar documentos.</p>
+            <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">No hay tipos de documentos generables disponibles o falta el permiso de generación de Reports.</p>
           </DhCard>
 
 
