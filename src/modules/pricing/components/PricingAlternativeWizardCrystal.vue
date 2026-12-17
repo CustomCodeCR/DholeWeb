@@ -429,6 +429,8 @@ const euroRateLoading = ref(false)
 const exchangeRateError = ref('')
 const createdRateId = ref('')
 const editingRate = ref<RateDto | null>(null)
+const rateComments = ref('')
+const rateCommentsError = ref('')
 const rateRevisions = ref<RateRevisionDto[]>([])
 const screen09AllIn = computed(() => savedRateUsesAllIn(editingRate.value))
 const screen09AllInSummary = computed(() => savedAllInSummary(editingRate.value))
@@ -5351,6 +5353,23 @@ async function selectCommercialGroupAlternative(rateId: string) {
   }
 }
 
+async function loadRateComments(rateId: string) {
+  rateComments.value = ''
+  rateCommentsError.value = ''
+  try {
+    const response = await callEndpoint<unknown>({
+      method: 'GET',
+      path: `/api/pricing/rates/${rateId}/comments`,
+    })
+    const value = unwrapApiResponse<{ comments?: string | null }>(response as never)
+    rateComments.value = value?.comments?.trim() ?? ''
+  } catch (error) {
+    rateCommentsError.value = error instanceof Error
+      ? error.message
+      : 'No fue posible cargar los comentarios de la tarifa.'
+  }
+}
+
 async function hydrateExistingRate() {
   if (!props.rateId) return
   try {
@@ -5362,6 +5381,7 @@ async function hydrateExistingRate() {
     ])
     editingRate.value = rate
     rateRevisions.value = revisions
+    await loadRateComments(props.rateId)
     // Preserve the persisted commercial perspective when reopening a quotation.
     pricingQuoteOperationOverride.value = rate.operationType || ''
     const groupedQuote = await PricingService.getRateGroup(rate.id)
@@ -9082,6 +9102,19 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="step === 7" class="crystal-lines-stage space-y-6">
+          <div class="crystal-total-card crystal-total-card--sticky" data-testid="pricing-p7-financial-summary" aria-label="Resumen financiero de la tarifa">
+            <span class="crystal-total-card__metric crystal-total-card__metric--cost">Costo USD <strong>{{ formatMoney(totalCostUsd, 'USD') }}</strong></span>
+            <span class="crystal-total-card__metric crystal-total-card__metric--subtotal">Venta USD <strong>{{ formatMoney(totalSaleBeforeTaxUsd, 'USD') }}</strong></span>
+            <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalUtilityUsd)}`">Utilidad USD <strong>{{ formatMoney(totalUtilityUsd, 'USD') }}</strong></span>
+            <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalMarginPercentage)}`">Margen % <strong>{{ totalMarginPercentage.toFixed(2) }}%</strong></span>
+            <span class="crystal-total-card__metric crystal-total-card__metric--cost">Costo CRC <strong>{{ formatMoney(totalCostCrc, 'CRC') }}</strong></span>
+            <span class="crystal-total-card__metric crystal-total-card__metric--subtotal">Venta CRC <strong>{{ formatMoney(totalSaleBeforeTaxCrc, 'CRC') }}</strong></span>
+            <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalUtilityCrc)}`">Utilidad CRC <strong>{{ formatMoney(totalUtilityCrc, 'CRC') }}</strong></span>
+            <span class="crystal-total-card__metric crystal-total-card__metric--subtotal">Subtotal USD / CRC <strong>{{ formatMoney(totalSaleBeforeTaxUsd, 'USD') }} / {{ formatMoney(totalSaleBeforeTaxCrc, 'CRC') }}</strong></span>
+            <span class="crystal-total-card__metric crystal-total-card__metric--tax">IVA USD / CRC <strong>{{ formatMoney(totalTaxUsd, 'USD') }} / {{ formatMoney(totalTaxCrc, 'CRC') }}</strong></span>
+            <span class="crystal-total-card__metric crystal-total-card__metric--total">Total USD / CRC <strong>{{ formatMoney(totalSaleUsd, 'USD') }} / {{ formatMoney(totalSaleCrc, 'CRC') }}</strong></span>
+            <span v-if="hasMixedCurrencies" class="crystal-total-card__metric crystal-total-card__metric--neutral">Oferta mixta <strong>USD + CRC</strong></span>
+          </div>
           <div v-if="shipmentModeForApi === 'Ltl'" class="crystal-soft grid items-end gap-3 p-4 sm:grid-cols-[minmax(180px,280px)_1fr]" data-testid="pricing-ltl-transit-days">
             <DhInput v-model.number="form.transitDays" type="number" min="0" step="1"
               label="Tiempo de tránsito LTL (días)" :disabled="viewOnly" />
@@ -9162,20 +9195,6 @@ onMounted(async () => {
                 <DhButton variant="secondary" size="sm" :disabled="switchingPoeRoute || loadingScreenSevenCosts" @click="reloadCurrentAlternativeCosts">Recargar costos</DhButton>
               </div>
               <p class="mt-2 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card-hover)] px-3 py-2 text-xs font-semibold text-[var(--dh-text)]">Facturación por cliente: puede escribir el cliente en cada ítem o asignarlo de una vez a todo un bloque.</p>
-            </div>
-            <div class="crystal-total-card" aria-label="Resumen financiero de la tarifa">
-              <span class="crystal-total-card__metric crystal-total-card__metric--cost">Costo USD <strong>{{ formatMoney(totalCostUsd, 'USD') }}</strong></span>
-              <span class="crystal-total-card__metric crystal-total-card__metric--subtotal">Venta USD <strong>{{ formatMoney(totalSaleBeforeTaxUsd, 'USD') }}</strong></span>
-              <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalUtilityUsd)}`">Utilidad USD <strong>{{ formatMoney(totalUtilityUsd, 'USD') }}</strong></span>
-              <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalMarginPercentage)}`">Margen % <strong>{{ totalMarginPercentage.toFixed(2) }}%</strong></span>
-              <span class="crystal-total-card__metric crystal-total-card__metric--cost">Costo CRC <strong>{{ formatMoney(totalCostCrc, 'CRC') }}</strong></span>
-              <span class="crystal-total-card__metric crystal-total-card__metric--subtotal">Venta CRC <strong>{{ formatMoney(totalSaleBeforeTaxCrc, 'CRC') }}</strong></span>
-              <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalUtilityCrc)}`">Utilidad CRC <strong>{{ formatMoney(totalUtilityCrc, 'CRC') }}</strong></span>
-              <span class="crystal-total-card__metric" :class="`crystal-total-card__metric--${financialTone(totalMarginPercentage)}`">Margen % <strong>{{ totalMarginPercentage.toFixed(2) }}%</strong></span>
-              <span class="crystal-total-card__metric crystal-total-card__metric--subtotal">Subtotal USD / CRC <strong>{{ formatMoney(totalSaleBeforeTaxUsd, 'USD') }} / {{ formatMoney(totalSaleBeforeTaxCrc, 'CRC') }}</strong></span>
-              <span class="crystal-total-card__metric crystal-total-card__metric--tax">IVA USD / CRC <strong>{{ formatMoney(totalTaxUsd, 'USD') }} / {{ formatMoney(totalTaxCrc, 'CRC') }}</strong></span>
-              <span class="crystal-total-card__metric crystal-total-card__metric--total">Total USD / CRC <strong>{{ formatMoney(totalSaleUsd, 'USD') }} / {{ formatMoney(totalSaleCrc, 'CRC') }}</strong></span>
-              <span v-if="hasMixedCurrencies" class="crystal-total-card__metric crystal-total-card__metric--neutral">Oferta mixta <strong>USD + CRC</strong></span>
             </div>
           </div>
 
@@ -9710,6 +9729,8 @@ onMounted(async () => {
                 <span>Utilidad CRC <strong class="block">{{ formatMoney(totalUtilityCrc, 'CRC') }}</strong></span>
                 <span>Margen <strong class="block">{{ totalMarginPercentage.toFixed(2) }}%</strong></span>
                 <span>Operación <strong class="block">{{ direction }}</strong></span>
+                <span data-screen08-transit-validity>Días de tránsito <strong class="block">{{ form.transitDays > 0 ? String(form.transitDays) + ' días' : '—' }}</strong></span>
+                <span>Vigencia hasta <strong class="block">{{ formatDate(form.validTo) }}</strong></span>
               </div>
             </div>
             <div v-if="showSingleRoutePreview" class="crystal-soft p-5 lg:col-span-2">
@@ -10217,6 +10238,16 @@ onMounted(async () => {
             <div class="crystal-soft p-5"><p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Tarifa incluye</p><p class="mt-3 whitespace-pre-wrap text-sm font-semibold">{{ editingRate.includes || '—' }}</p></div>
             <div class="crystal-soft p-5"><p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Sujeta a</p><p class="mt-3 whitespace-pre-wrap text-sm font-semibold">{{ editingRate.subjectTo || '—' }}</p></div>
             <div class="crystal-soft p-5"><p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Tarifa no incluye</p><p class="mt-3 whitespace-pre-wrap text-sm font-semibold">{{ editingRate.excludes || '—' }}</p></div>
+          </div>
+
+          <div data-screen09-rate-comments class="crystal-soft p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Comentarios de la tarifa</p>
+              <span v-if="rateComments" class="rounded-full border border-[var(--dh-border)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-primary)]">Registrado</span>
+            </div>
+            <p v-if="rateComments" class="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-[var(--dh-text)]">{{ rateComments }}</p>
+            <p v-else-if="rateCommentsError" class="mt-3 text-xs font-bold text-amber-700 dark:text-amber-300">{{ rateCommentsError }}</p>
+            <p v-else class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">Sin comentarios registrados</p>
           </div>
         </div>
       </template>

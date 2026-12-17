@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.11.1",
-  "ecosystemVersion": "7.11.1",
-  "releaseId": "DH-20261217-QUO-IDTRA-SELECTION",
+  "version": "7.11.2",
+  "ecosystemVersion": "7.11.2",
+  "releaseId": "DH-20261217-PRICING-P7-STICKY-FINANCIAL-SUMMARY",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261217-QUO-IDTRA-SELECTION"
+  "businessReleaseId": "DH-20261217-PRICING-P7-STICKY-FINANCIAL-SUMMARY"
 }

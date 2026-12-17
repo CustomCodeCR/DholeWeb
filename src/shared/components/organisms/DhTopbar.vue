@@ -36,6 +36,32 @@ onMounted(() => avatarAppearance.start())
 onBeforeUnmount(() => avatarAppearance.stop())
 const searchShortcut = computed(() => shortcutStore.byAction('global.search')?.keys ?? 'ctrl+k')
 
+// Share the actual sticky header clearance with content-level sticky elements.
+const topbarRef = ref<HTMLElement | null>(null)
+let topbarResizeObserver: ResizeObserver | undefined
+function updateStickyHeaderOffset() {
+  const header = topbarRef.value
+  if (!header) return
+  const style = getComputedStyle(header)
+  const offset = style.position === 'sticky'
+    ? header.getBoundingClientRect().height + (parseFloat(style.top) || 0) + 8
+    : 8
+  document.documentElement.style.setProperty('--dh-sticky-header-offset', `${offset}px`)
+}
+onMounted(() => {
+  updateStickyHeaderOffset()
+  if (topbarRef.value && typeof ResizeObserver !== 'undefined') {
+    topbarResizeObserver = new ResizeObserver(updateStickyHeaderOffset)
+    topbarResizeObserver.observe(topbarRef.value)
+  }
+  window.addEventListener('resize', updateStickyHeaderOffset)
+})
+onBeforeUnmount(() => {
+  topbarResizeObserver?.disconnect()
+  window.removeEventListener('resize', updateStickyHeaderOffset)
+  document.documentElement.style.removeProperty('--dh-sticky-header-offset')
+})
+
 const inboxRoot = ref<HTMLElement | null>(null)
 const inboxPanel = ref<HTMLElement | null>(null)
 const inboxOpen = ref(false)
@@ -223,6 +249,7 @@ onBeforeUnmount(() => {
 
 <template>
   <header
+    ref="topbarRef"
     class="dh-app-topbar sticky top-2 z-30 mx-2 flex min-h-16 min-w-0 items-center gap-1.5 rounded-[26px] border border-[var(--dh-border)] bg-[var(--dh-shell)] px-2 py-2 shadow-[var(--dh-shadow-md)] backdrop-blur-2xl sm:top-4 sm:mx-4 sm:min-h-[76px] sm:rounded-[34px] sm:px-4"
   >
     <DhIconButton

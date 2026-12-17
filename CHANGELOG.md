@@ -1,3 +1,7 @@
+## [7.11.2] - 2026-12-17
+
+- Keep the shared P7 financial summary sticky below the measured DH topbar, wrap indicators in narrow scrollports, and preserve existing financial projections. CI and authenticated staging pending.
+
 ## [7.11.1] - 2026-12-17
 
 - Candidate (not ready for integration): defer new IDTRA reservation until Pricing confirms acceptance, allow changing/clearing uncommitted selections, and prevent acceptance after a failed reservation.
