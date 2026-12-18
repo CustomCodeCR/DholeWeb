@@ -6,14 +6,15 @@ import { DhBadge, DhButton, DhSelect, DhInput, DhTextarea, DhMultiSelect } from 
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
-import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type CrmAccountOption } from '../services/operationsApi'
+import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type OperationsCollaboration, type CrmAccountOption } from '../services/operationsApi'
 import { caseDateRanges } from '../utils/caseCreationDates'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
-import { departmentStatusLabel, operationsLabel, workspaceResponsibility } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, workspaceResponsibility, quickSummaryEquipment, latestQuickSummaryEntry } from '../utils/caseOverview'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable } from '../utils/commercialPresentation'
 
@@ -87,6 +88,21 @@ const total = ref(0)
 const rows = ref<OperationsCaseRow[]>([])
 const selected = ref<OperationsCaseDetail | null>(null)
 const selectedWorkspace = ref<OperationsCaseWorkspace | null>(null)
+const selectedCollaboration = ref<OperationsCollaboration | null>(null)
+const canReadCollaboration = computed(() => auth.hasScope(OPERATIONS_SCOPES.granular.collaborationView) || auth.hasRole('SuperAdmin'))
+const collaborationSnapshot = computed(() => canReadCollaboration.value && selectedCollaboration.value?.caseId === selectedCaseId.value
+  ? selectedCollaboration.value : null)
+const customerStatus = computed(() => collaborationSnapshot.value?.customerStatus)
+const latestStatus = computed(() => latestQuickSummaryEntry(customerStatus.value?.history || [], row => row.occurredAtUtc))
+const latestInternalNote = computed(() => latestQuickSummaryEntry(collaborationSnapshot.value?.notes || [], row => row.createdAtUtc))
+const canShowInternalLog = computed(() => !!collaborationSnapshot.value &&
+  (collaborationSnapshot.value.canReadInternalLog || !!latestInternalNote.value))
+function annotationAuthor(id: string | null) {
+  return id ? collaborationSnapshot.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
+}
+function readCollaboration(id: string) {
+  return canReadCollaboration.value ? operationsApi.collaboration(id).catch(() => null) : Promise.resolve(null)
+}
 const selectedCaseId = computed(() => selected.value?.id || '')
 const selectedStage = computed(() => workspaceResponsibility(selectedWorkspace.value))
 const selectedStatusLabel = computed(() => departmentStatusLabel(
@@ -154,6 +170,8 @@ const opening = computed<Record<string, unknown>>(() => {
 })
 function openingText(key: string) { return openingField(key, opening.value) }
 const openingServices = computed(() => serviceLabels(opening.value))
+const equipmentSummary = computed(() => quickSummaryEquipment(selected.value?.modalityCode || '', opening.value.equipment))
+const openingInstructions = computed(() => typeof opening.value.observations === 'string' ? opening.value.observations : '')
 
 const search = ref('')
 const status = ref('')
@@ -231,6 +249,7 @@ const loading = ref(false)
 const loadingDetail = ref(false)
 const error = ref('')
 const detailError = ref('')
+const refreshError = ref('')
 const pageSize = ref(25)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
@@ -287,21 +306,24 @@ async function openCase(id: string) {
   const sequence = ++detailSequence
   loadingDetail.value = true
   detailError.value = ''
+  refreshError.value = ''
   clientName.value = ''
   accountDetails.value = {}
   clientExecutiveName.value = ''
   selectedWorkspace.value = null
+  selectedCollaboration.value = null
   clientContacts.value = []
   contactsUnavailable.value = false
   supplemental.value = {}
   selected.value = null
   try {
-    const [detail, workspace] = await Promise.all([
-      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id),
+    const [detail, workspace, collaboration] = await Promise.all([
+      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id), readCollaboration(id),
     ])
     if (sequence !== detailSequence) return
     selected.value = detail
     selectedWorkspace.value = workspace
+    selectedCollaboration.value = canReadCollaboration.value ? collaboration : null
     void loadCaseCommercialAndContacts(id, sequence)
     resolvedPeople.value = { ...resolvedPeople.value, ...(workspace.people || {}) }
     void sameRevisionCommercialData(workspace).then(x => { if (sequence === detailSequence) supplemental.value = x })
@@ -342,13 +364,15 @@ async function refreshSelected() {
   if (!id) return
   const current = ++detailSequence
   try {
-    const [detail, work] = await Promise.all([
-      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id),
+    const [detail, work, collaboration] = await Promise.all([
+      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id), readCollaboration(id),
     ])
     if (selectedCaseId.value === id && current === detailSequence) {
       if (selected.value?.id === detail.id && selected.value.version > detail.version) return
+      refreshError.value = ''
       selected.value = detail
       selectedWorkspace.value = work
+      selectedCollaboration.value = canReadCollaboration.value ? collaboration : null
       void loadCaseCommercialAndContacts(id, detailSequence)
       resolvedPeople.value = { ...resolvedPeople.value, ...(work.people || {}) }
       void resolvePeople([
@@ -358,7 +382,14 @@ async function refreshSelected() {
         ...(work.validators || []).map(v => v.userId),
       ])
     }
-  } catch { if (selectedCaseId.value === id && current === detailSequence) closeDrawer() }
+  } catch (cause) {
+    if (selectedCaseId.value !== id || current !== detailSequence) return
+    if (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0)) closeDrawer()
+    else {
+      selectedCollaboration.value = null
+      refreshError.value = 'No se pudo actualizar el expediente. Se conserva la última información disponible.'
+    }
+  }
 }
 useOperationsCaseRealtime(selectedCaseId, async (_id, reason) => {
   if (reason === 'revoked') { closeDrawer(); await load(); return }
@@ -378,8 +409,10 @@ function closeDrawer() {
   detailSequence++
   selected.value = null
   selectedWorkspace.value = null
+  selectedCollaboration.value = null
   loadingDetail.value = false
   detailError.value = ''
+  refreshError.value = ''
 }
 async function changePage(next: number) {
   page.value = Math.min(pages.value, Math.max(1, next))
@@ -410,7 +443,11 @@ watch(clientSearch, () => {
   clearTimeout(crmTimer)
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
-watch(() => auth.userId, () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
+watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
+watch(canReadCollaboration, allowed => {
+  if (!allowed) selectedCollaboration.value = null
+  else if (selectedCaseId.value) void refreshSelected()
+})
 watch(() => route.query.teamId, () => { page.value = 1; void load() })
 watch(() => route.query.sequence, value => { if (value === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
 onMounted(() => { void load(); void loadClients(); if (route.query.sequence === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
@@ -541,6 +578,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
       <div v-if="loadingDetail" class="py-16 text-center text-sm text-[var(--dh-text-muted)]">Cargando expediente…</div>
       <div v-else-if="detailError" role="alert" class="rounded-xl bg-red-500/10 p-4 text-sm text-red-500">{{ detailError }}</div>
       <div v-else-if="selected" class="space-y-3 pb-2">
+        <p v-if="refreshError" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ refreshError }}</p>
         <DhCard padding="sm" title="Expediente operativo">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div><p class="text-xl font-bold">{{ selected.idtra }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ selected.apertureType === 'AUTOMATIC' ? 'Desde Pricing' : 'Manual' }}</p></div>
@@ -551,6 +589,14 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
             <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia del cliente</p><p class="break-words text-sm font-semibold">{{ openingText('clientPoReference') || 'Sin referencia' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="text-sm font-semibold">{{ selectedStage?.teamName || 'Por asignar' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Operativo</p><p class="text-sm font-semibold">{{ personName(selectedStage?.assignedUserId) }}</p></div>
+            <div v-for="point in ['POL', 'POE', 'POD']" :key="point" class="min-w-0">
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ point }}</p>
+              <p class="break-words text-sm font-semibold">{{ openingText(point.toLowerCase()) || 'Por confirmar' }}</p>
+            </div>
+            <div v-if="equipmentSummary !== null" class="min-w-0">
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ selected.modalityCode === 'FTL' ? 'Furgones' : 'Contenedores' }}</p>
+              <p class="break-words text-sm font-semibold">{{ equipmentSummary }}</p>
+            </div>
             <div class="min-w-0 sm:col-span-2">
               <p class="flex items-center gap-1 text-xs text-[var(--dh-text-muted)]"><Clock class="h-4 w-4 shrink-0" aria-hidden="true" />Última actualización</p>
               <p class="text-sm font-semibold tabular-nums"><time v-if="selected.updatedAtUtc" :datetime="selected.updatedAtUtc">{{ formatCaseLastUpdate(selected.updatedAtUtc) }}</time><span v-else>—</span></p>
@@ -559,6 +605,30 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <div class="mt-3 border-t border-[var(--dh-border)] pt-3">
             <p class="mb-2 text-xs text-[var(--dh-text-muted)]">Servicios</p>
             <div class="flex flex-wrap gap-2"><DhBadge v-for="service in openingServices" :key="service" variant="neutral">{{ service }}</DhBadge><span v-if="!openingServices.length" class="text-sm text-[var(--dh-text-muted)]">Sin servicios registrados</span></div>
+          </div>
+        </DhCard>
+        <DhCard padding="sm" title="Seguimiento operativo">
+          <div class="space-y-3">
+            <div v-if="customerStatus">
+              <p class="text-xs font-semibold text-[var(--dh-text-muted)]">Status Cliente</p>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ customerStatus.body || 'Sin anotaciones registradas.' }}</p>
+              <p v-if="latestStatus" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ annotationAuthor(latestStatus.actorUserId) }} · {{ formatCaseLastUpdate(latestStatus.occurredAtUtc) }}</p>
+            </div>
+            <div v-if="canShowInternalLog" class="border-t border-[var(--dh-border)] pt-3">
+              <p class="text-xs font-semibold text-[var(--dh-text-muted)]">Bitácora interna</p>
+              <p class="whitespace-pre-wrap break-words text-sm">{{ latestInternalNote?.body || 'Sin anotaciones registradas.' }}</p>
+              <p v-if="latestInternalNote" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ annotationAuthor(latestInternalNote.createdBy) }} · {{ formatCaseLastUpdate(latestInternalNote.createdAtUtc) }}</p>
+            </div>
+            <div class="border-t border-[var(--dh-border)] pt-3">
+              <p class="text-xs font-semibold text-[var(--dh-text-muted)]">Instrucciones especiales</p>
+              <p v-if="openingInstructions.trim()" class="whitespace-pre-wrap break-words text-sm">{{ openingInstructions }}</p>
+              <div v-for="instruction in collaborationSnapshot?.instructions || []" :key="instruction.id" class="mt-2">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ collaborationSnapshot?.teams.find(team => team.id === instruction.teamId)?.name }}</p>
+                <p class="whitespace-pre-wrap break-words text-sm">{{ instruction.body }}</p>
+              </div>
+              <p v-if="!openingInstructions.trim() && !collaborationSnapshot?.instructions.length" class="text-sm text-[var(--dh-text-muted)]">Sin instrucciones disponibles.</p>
+            </div>
+            <p v-if="canReadCollaboration && !collaborationSnapshot" class="text-xs text-[var(--dh-text-muted)]">No se pudo consultar el seguimiento operativo.</p>
           </div>
         </DhCard>
         <DhCard padding="sm" title="Cuenta y contactos">

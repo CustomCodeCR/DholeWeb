@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.13.13",
-  "ecosystemVersion": "7.13.13",
-  "releaseId": "DH-20261218-CASE-MULTIPLE-CLIENTS-DATES-71313",
+  "version": "7.14.0",
+  "ecosystemVersion": "7.14.0",
+  "releaseId": "DH-20261218-IDTRA-QUICK-SUMMARY-7140",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261218-CASE-MULTIPLE-CLIENTS-DATES-71313"
+  "businessReleaseId": "DH-20261218-IDTRA-QUICK-SUMMARY-7140"
 }
