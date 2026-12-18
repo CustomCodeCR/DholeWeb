@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import vm from 'node:vm'
+
+const source = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+const block = source.slice(source.indexOf("const customerStatusDraft = ref('')"), source.indexOf('const cancellationTarget'))
+function fixture() {
+  const calls = [], watchers = [], guards = {}, listeners = new Map()
+  const ref = value => ({ value })
+  const initial = { caseId: 'case', customerStatus: { body: 'initial', version: 1, canEdit: true } }
+  const ctx = {
+    ref, computed: fn => ({ get value() { return fn() } }), watch: (source, cb) => watchers.push([source, cb]),
+    caseId: ref('case'), collaboration: ref(initial), record: ref({ id: 'case', version: 1, updatedAtUtc: '2026-12-17T00:00:00Z' }),
+    auth: { userId: 'actor', sessionId: 'session' }, sequence: 1,
+    operationsApi: {
+      async saveCustomerStatus(id, body) { calls.push(['save', id, body]); return { version: 2 } },
+      async collaboration() { calls.push(['history']); return { caseId: 'case', customerStatus: { body: 'changed', version: 2, canEdit: true } } },
+      async caseDetail() { calls.push(['detail']); return { id: 'case', version: 1, updatedAtUtc: '2026-12-18T00:00:00Z' } },
+    },
+    window: { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) },
+    onBeforeRouteLeave: fn => guards.leave = fn, onBeforeRouteUpdate: fn => guards.update = fn,
+    onMounted: fn => fn(), onBeforeUnmount: fn => guards.unmount = fn,
+  }
+  vm.createContext(ctx)
+  vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { updateCustomerStatusDraft, persistCustomerStatus, discardCustomerStatusDraft, customerStatusDraft, customerStatusDirty, customerStatusSaving, customerStatusError, resetCustomerStatus, resolveCustomerStatusLeave, customerStatusLeaveOpen })', ctx)
+  watchers[0][1](initial.customerStatus)
+  return { ctx, calls, guards, listeners, watchers }
+}
+test('typing, reverting, navigation and unmount never persist', async () => {
+  const { ctx, calls, guards, listeners } = fixture()
+  ctx.updateCustomerStatusDraft('changed')
+  assert.equal(ctx.customerStatusDirty.value, true)
+  const leave = guards.leave()
+  assert.equal(ctx.customerStatusLeaveOpen.value, true)
+  ctx.resolveCustomerStatusLeave(false)
+  assert.equal(await leave, false)
+  const update = guards.update({ params: { id: 'other' } }, { params: { id: 'case' } })
+  ctx.resolveCustomerStatusLeave(false)
+  assert.equal(await update, false)
+  let prevented = false
+  listeners.get('beforeunload')({ preventDefault() { prevented = true } })
+  assert.equal(prevented, true)
+  ctx.updateCustomerStatusDraft('initial')
+  assert.equal(ctx.customerStatusDirty.value, false)
+  ctx.updateCustomerStatusDraft('changed')
+  const confirmed = guards.leave()
+  ctx.resolveCustomerStatusLeave(true)
+  assert.equal(await confirmed, true)
+  guards.unmount()
+  assert.equal(listeners.size, 0)
+  assert.equal(calls.length, 0)
+})
+test('one explicit save, no concurrent or automatic follow-up write; updates confirmed clock', async () => {
+  const { ctx, calls } = fixture()
+  ctx.updateCustomerStatusDraft('changed')
+  const saving = ctx.persistCustomerStatus()
+  assert.equal(ctx.customerStatusSaving.value, true)
+  ctx.updateCustomerStatusDraft('new draft while saving')
+  await ctx.persistCustomerStatus()
+  await saving
+  assert.equal(calls.filter(c => c[0] === 'save').length, 1)
+  assert.equal(ctx.customerStatusDirty.value, true)
+  assert.equal(ctx.customerStatusDraft.value, 'new draft while saving')
+  assert.equal(ctx.record.value.updatedAtUtc, '2026-12-18T00:00:00Z')
+})
+test('failed save keeps draft; retry is manual; no-op and denied save never send a request', async () => {
+  const { ctx, calls } = fixture()
+  await ctx.persistCustomerStatus()
+  assert.equal(calls.length, 0)
+  ctx.updateCustomerStatusDraft('changed')
+  const save = ctx.operationsApi.saveCustomerStatus
+  ctx.operationsApi.saveCustomerStatus = async () => { calls.push(['failed']); throw new Error('network') }
+  await ctx.persistCustomerStatus()
+  assert.equal(ctx.customerStatusDraft.value, 'changed')
+  assert.equal(ctx.customerStatusDirty.value, true)
+  assert.notEqual(ctx.customerStatusError.value, '')
+  ctx.operationsApi.saveCustomerStatus = save
+  await ctx.persistCustomerStatus()
+  assert.equal(ctx.customerStatusDirty.value, false)
+  ctx.collaboration.value.customerStatus.canEdit = false
+  ctx.updateCustomerStatusDraft('denied')
+  await ctx.persistCustomerStatus()
+  assert.equal(calls.filter(c => c[0] === 'save').length, 1)
+})
+test('DH button is the only save trigger and is disabled for clean or saving drafts', () => {
+  assert.equal((source.match(/persistCustomerStatus\(/g) || []).length, 1)
+  assert.equal((source.match(/@click="persistCustomerStatus"/g) || []).length, 1)
+  assert.match(source, /<DhButton[^>]+label="Guardar"[^>]+:disabled="!customerStatusDirty \|\| customerStatusSaving"[^>]+@click="persistCustomerStatus"/)
+  assert.match(source, /Cambios sin guardar/)
+  assert.doesNotMatch(block, /setTimeout|clearTimeout|window\.confirm/)
+  assert.match(source, /<DhModal :open="customerStatusLeaveOpen"/)
+})
