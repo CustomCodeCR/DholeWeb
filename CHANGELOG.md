@@ -1,3 +1,9 @@
+## [7.16.0] - 2026-12-18
+
+- Timeline cronológica de Origen y checklist compartido por fases; consolidación del registro documental y equipos de transporte.
+- Gestión de equipos en Resumen con responsable determinado por el pool; reconciliación realtime por versión persistida.
+- Candidato: CI y staging pendientes.
+
 ## [7.15.0] - 2026-12-18
 
 - Show special instructions directly below the IDTRA heading across operational stages, with existing DH components, creation, editing, deletion, authors and timestamps.

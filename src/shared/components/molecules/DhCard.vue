@@ -9,11 +9,13 @@ withDefaults(
     icon?: Component
     interactive?: boolean
     padding?: 'compact' | 'sm' | 'md' | 'lg'
+    surface?: 'default' | 'flat'
   }>(),
   {
     as: 'section',
     interactive: false,
     padding: 'md',
+    surface: 'default',
   },
 )
 
@@ -24,8 +26,9 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>()
   <component
     :is="as"
     :type="as === 'button' ? 'button' : undefined"
-    class="dh-glass dh-liquid min-w-0 rounded-[var(--dh-radius-xl)] text-left"
+    class="min-w-0 text-left"
     :class="[
+      surface === 'default' && 'dh-glass dh-liquid rounded-[var(--dh-radius-xl)]',
       padding === 'compact' && 'px-3 py-2',
       padding === 'sm' && 'p-4',
       padding === 'md' && 'p-5 sm:p-6',

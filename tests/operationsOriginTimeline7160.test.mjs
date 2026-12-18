@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { originTimelinePhases, checklistPhaseGroups } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
+const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+test('ten origin timeline phases are ordered and use exactly the same distinct checklist rules', () => {
+  assert.equal(originTimelinePhases.length, 10)
+  assert.deepEqual(originTimelinePhases.map(p => p.order), originTimelinePhases.map(p => p.order).sort((a,b) => a-b))
+  const codes = originTimelinePhases.flatMap(p => p.codes)
+  assert.equal(new Set(codes).size, codes.length)
+  const groups = checklistPhaseGroups('COORDINACION_ORIGEN', codes.map(code => ({code})))
+  assert.deepEqual(groups.map(g => g.key), originTimelinePhases.map(p => p.key))
+  assert.equal(groups.flatMap(g => g.rows).length, codes.length)
+  assert.match(view, /originTimelinePhases.map/)
+  assert.match(view, /operationsChecklistProgress\(tasks\)/)
+})
+test('summary edits send only team IDs; realtime invalidation compares persisted version', () => {
+  assert.match(view, /teams:associatedTeamsDraft.value.map\(\(\{teamId\}\) => \(\{teamId\}\)\)/)
+  assert.doesNotMatch(view, /<DhSelect[^>]+label="Operativo responsable"/)
+  assert.match(view, /generalEditing && canEditOriginAssignment && editableAssignmentStage/)
+  assert.match(view, /snapshot.version !== base \|\| !snapshot.canManage/)
+  assert.doesNotMatch(view, /patch.assignmentUserId =/)
+})

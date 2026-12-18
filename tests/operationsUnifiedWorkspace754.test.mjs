@@ -71,10 +71,10 @@ test('Destination forms follow the same country checklist phase order without ad
   assert.deepEqual(orderDestinationFormPhases('COSTA_RICA', []), [])
   assert.match(view, /const commonPhases = .*orderDestinationFormPhases/)
 })
-test('Origin preparation and cargo confirmation precede booking and consolidation', () => {
+test('Origin timeline orders preparation, booking, cargo and consolidation', () => {
   for (const name of ['Preparación LCL','Preparación y reserva terrestre','Preparación y reserva aérea']) assert.match(originLayoutGroup(name).cardClass, /order-\[10\]/)
-  for (const name of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) assert.match(originLayoutGroup(name).cardClass, /order-\[15\]/)
-  for (const name of ['Consolidación LCL','Consolidación LTL']) assert.match(originLayoutGroup(name).cardClass, /order-\[46\]/)
+  for (const name of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) assert.match(originLayoutGroup(name).cardClass, /order-\[34\]/)
+  for (const name of ['Consolidación LCL','Consolidación LTL']) assert.match(originLayoutGroup(name).cardClass, /order-\[38\]/)
   assert.equal(view.split('title="Preparación · Carga lista"').length, 3)
 })
 
