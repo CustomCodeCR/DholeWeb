@@ -19,7 +19,7 @@ import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import {
   operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
-  type OperationsTabLevel, type OperationsAudit, type OperationsUser,
+  type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsInternalNote, type OperationsOriginProgress, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
@@ -1363,9 +1363,9 @@ const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', conso
 const originPlanningBase = ref({ ...originPlanning.value })
 const originRouteKeys = ['pol', 'poe', 'pod'] as const
 type OriginRouteKey = typeof originRouteKeys[number]
-const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key !== 'pod' || !['AIR', 'ROAD'].includes(originRouteDraft.value.transportType)))
+const visibleOriginRouteKeys = computed(() => originRouteKeys.filter(key => key !== 'pod' || originRouteDraft.value.transportType !== 'AIR'))
 const originRouteLabels = { pol: 'POL · Salida', poe: 'POE · Entrada', pod: 'POD · Destino' }
-const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '', pickupPointsJson: '[]', pickupServiceId: '' })
+const originRouteDraft = ref({ pol: '', poe: '', pod: '', incoterm: '', shipmentType: '', transportType: '', carrier: '', agent: '', airline: '', pickupPointsJson: '[]', pickupServiceId: '', originTeamId: '', originUserId: '', equipmentJson: '[]' })
 const originRouteBase = ref({ ...originRouteDraft.value })
 type OriginPickupPoint = { address: string; latitude?: number | null; longitude?: number | null; cargoCondition?: 'FiscalCargo' | 'NationalizedCargo' | null }
 function readOriginPickupPoints(data: Record<string, unknown>): OriginPickupPoint[] {
@@ -1415,11 +1415,84 @@ const originLegacyRoadDestination = computed(() => {
 const originCarrierVisible = computed(() => originCarrierApplicable(originRouteDraft.value, originDetailsDraft.value.values.consolidationType))
 const originRouteCatalogs = ref<Record<OriginRouteKey, CatalogItemSelectDto[]>>({ pol: [], poe: [], pod: [] })
 const originProviderCatalogs = ref<Record<'carrier' | 'agent', CatalogItemSelectDto[]>>({ carrier: [], agent: [] })
+type PlannedOriginEquipment = { equipmentCatalogId: string; equipmentType: string; quantity: number }
+const originEquipmentCatalogs = ref<Record<string, CatalogItemSelectDto[]>>({})
+const originPlannedEquipment = computed<PlannedOriginEquipment[]>(() => JSON.parse(originRouteDraft.value.equipmentJson))
+const originNeedsPlannedEquipment = computed(() => ['FCL','FTL'].includes(originRouteDraft.value.shipmentType))
+const originPlannedEquipmentChanged = computed(() => originRouteDraft.value.equipmentJson !== originRouteBase.value.equipmentJson)
+const originEquipmentCatalog = computed(() => originEquipmentCatalogs.value[originRouteDraft.value.shipmentType === 'FTL' ? 'land-equipment-sizes' : 'container-types'] || [])
+const originPlannedOptions = computed(() => originEquipmentCatalog.value.filter(item => item.isActive).map(item => ({ value: item.id, label: item.value || item.label })))
+const originEquipmentReady = computed(() => {
+  if (!originNeedsPlannedEquipment.value || (!originPlannedEquipmentChanged.value && !originClassificationDirty.value)) return true
+  const rows = originPlannedEquipment.value
+  return rows.length > 0 && new Set(rows.map(row => row.equipmentCatalogId)).size === rows.length &&
+    rows.every(row => originPlannedOptions.value.some(option => option.value === row.equipmentCatalogId) && Number.isInteger(row.quantity) && row.quantity > 0) &&
+    rows.reduce((total,row) => total + row.quantity, 0) <= 100
+})
+function updateOriginEquipment(index: number, change: Partial<PlannedOriginEquipment>) {
+  originRouteDraft.value.equipmentJson = JSON.stringify(originPlannedEquipment.value.map((row,i) => i === index ? {...row,...change} : row))
+}
+function addOriginEquipment() {
+  originRouteDraft.value.equipmentJson = JSON.stringify([...originPlannedEquipment.value, {equipmentCatalogId:'',equipmentType:'',quantity:1}])
+}
+function removeOriginEquipment(index: number) {
+  originRouteDraft.value.equipmentJson = JSON.stringify(originPlannedEquipment.value.filter((_,i) => i !== index))
+}
+function selectOriginShipment(value: string) {
+  if (originRouteDraft.value.shipmentType === value) return
+  originRouteDraft.value.shipmentType = value
+  originRouteDraft.value.equipmentJson = value === originRouteBase.value.shipmentType ? originRouteBase.value.equipmentJson : '[]'
+}
 const originClassificationDirty = computed(() => originRouteDraft.value.shipmentType !== originRouteBase.value.shipmentType || originRouteDraft.value.transportType !== originRouteBase.value.transportType)
+const originRouteTerminalChanged = computed(() => originTerminalFor(originRouteDraft.value.transportType) !== originTerminalFor(originRouteBase.value.transportType))
+const originRouteChanged = computed(() => visibleOriginRouteKeys.value.some(key => originRouteDraft.value[key] !== originRouteBase.value[key]))
+const originAssignmentChanged = computed(() => originRouteDraft.value.originTeamId !== originRouteBase.value.originTeamId || originRouteDraft.value.originUserId !== originRouteBase.value.originUserId)
+function originTerminalFor(transport: string) { return transport === 'AIR' ? 'APT' : transport === 'ROAD' ? 'SD' : 'CY' }
 function selectOriginTransport(value: string) {
+  const previousType = originTerminalFor(originRouteDraft.value.transportType)
   originRouteDraft.value.transportType = value
   const options = originShipmentOptions(value)
-  if (!options.some(item => item.value === originRouteDraft.value.shipmentType)) originRouteDraft.value.shipmentType = options.length === 1 ? options[0]!.value : ''
+  if (!options.some(item => item.value === originRouteDraft.value.shipmentType)) selectOriginShipment(options.length === 1 ? options[0]!.value : '')
+  if (previousType !== originTerminalFor(value)) {
+    originRouteDraft.value.pol = ''
+    originRouteDraft.value.poe = ''
+  }
+  if (!originIncotermOptions.value.some(item => item.value === originRouteDraft.value.incoterm)) originRouteDraft.value.incoterm = ''
+}
+const originRouteReady = computed(() => {
+  if (originClassificationDirty.value && (!originRouteDraft.value.shipmentType || !originIncotermOptions.value.some(item => item.value === originRouteDraft.value.incoterm))) return false
+  return visibleOriginRouteKeys.value.every(key => {
+    const mustSelect = originRouteDraft.value[key] !== originRouteBase.value[key] || (originRouteTerminalChanged.value && key !== 'pod')
+    return !mustSelect || originRouteCatalogs.value[key].some(item => item.isActive && item.id === originRouteDraft.value[key] && routeItemType(item, key) === (key === 'pod' ? 'SD' : originRouteTerminal.value))
+  })
+})
+const originTeams = ref<OperationsTeam[]>([])
+const originTeamUsers = ref<Record<string,string>>({})
+const originTeamError = ref('')
+const canEditOriginAssignment = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read))
+const originTeamOptions = computed(() => originTeams.value.map(team => ({ value: team.id, label: team.name })))
+const originUserOptions = computed(() => (originTeams.value.find(team => team.id === originRouteDraft.value.originTeamId)?.members || [])
+  .filter(member => member.isAvailable && !member.isSupervisor && (!member.roleCode || member.roleCode === 'OPERATOR'))
+  .map(member => ({ value: member.userId, label: originTeamUsers.value[member.userId] || responsibleNames.value[member.userId] || member.userId })))
+const originAssignmentReady = computed(() => !originAssignmentChanged.value || (canEditOriginAssignment.value &&
+  originTeamOptions.value.some(option => option.value === originRouteDraft.value.originTeamId) &&
+  originUserOptions.value.some(option => option.value === originRouteDraft.value.originUserId)))
+function selectOriginTeam(value: string) {
+  if (originRouteDraft.value.originTeamId === value) return
+  originRouteDraft.value.originTeamId = value
+  originRouteDraft.value.originUserId = ''
+}
+async function loadOriginAssignmentOptions() {
+  originTeams.value = []; originTeamUsers.value = {}; originTeamError.value = ''
+  if (!canEditOriginAssignment.value || !record.value) return
+  const id = caseId.value, actor = auth.userId, company = record.value.companyId
+  const current = () => id === caseId.value && actor === auth.userId && canEditOriginAssignment.value
+  try {
+    const [teams, people] = await Promise.all([operationsApi.teams(), operationsApi.users().catch(() => ({ items: [] as OperationsUser[] }))])
+    if (!current()) return
+    originTeams.value = teams.filter(team => team.isActive && team.companyId === company && team.departmentCode === 'COORDINACION_ORIGEN')
+    originTeamUsers.value = Object.fromEntries(people.items.map(person => [person.id, person.displayName || person.userName]))
+  } catch { if (current()) originTeamError.value = 'No se pudieron consultar los equipos autorizados.' }
 }
 function originProviderOptions(key: 'carrier' | 'agent') {
   const options = originProviderCatalogs.value[key].filter(item => item.isActive && item.value?.trim()).map(item => ({value:item.id,label:item.value}))
@@ -1431,7 +1504,7 @@ const originRouteLoading = ref(false)
 const originRouteError = ref('')
 let originRouteSequence = 0
 const originEquipmentTypes = computed(() => ['FCL','FTL'].includes(record.value?.modalityCode || '') ? openingEquipmentTypes(openingData.value.equipment) : null)
-const originRouteTerminal = computed(() => originRouteDraft.value.transportType === 'AIR' ? 'APT' : originRouteDraft.value.transportType === 'ROAD' ? 'SD' : 'CY')
+const originRouteTerminal = computed(() => originTerminalFor(originRouteDraft.value.transportType))
 const originIncotermOptions = computed(() => ['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'].filter(code => originRouteTerminal.value === 'CY' || !['FAS','FOB','CFR','CIF'].includes(code)).map(code => ({ value: code, label: code })))
 function routeItemType(item: CatalogItemSelectDto, key: OriginRouteKey) {
   try { const value = String(JSON.parse(item.metadataJson || '{}').terminalType || '').toUpperCase(); if (['CY','SD','APT'].includes(value)) return value } catch { /* legacy catalog */ }
@@ -1440,7 +1513,7 @@ function routeItemType(item: CatalogItemSelectDto, key: OriginRouteKey) {
 function originRouteOptions(key: OriginRouteKey) {
   const options = originRouteCatalogs.value[key].filter(item => item.isActive && item.value?.trim() && routeItemType(item, key) === (key === 'pod' ? 'SD' : originRouteTerminal.value)).map(item => ({ value: item.id, label: item.value }))
   const saved = originRouteBase.value[key]
-  if (!options.some(option => option.value === saved)) options.unshift({ value: saved, label: openingField(key, openingData.value) || 'Por confirmar' })
+  if (!(originRouteTerminalChanged.value && key !== 'pod') && !options.some(option => option.value === saved)) options.unshift({ value: saved, label: openingField(key, openingData.value) || 'Por confirmar' })
   return options
 }
 async function loadOriginRouteCatalogs() {
@@ -1449,10 +1522,11 @@ async function loadOriginRouteCatalogs() {
   originRouteLoading.value = true
   originRouteError.value = ''
   try {
-    const [entries, carrier, agent] = await Promise.all([Promise.all(originRouteKeys.map(async key => [key, await CatalogItemsService.select({ catalogGroupSlug: key })] as const)), CatalogItemsService.select({catalogGroupSlug:'carriers'}), CatalogItemsService.select({catalogGroupSlug:'agents'})])
+    const [entries, carrier, agent, equipment] = await Promise.all([Promise.all(originRouteKeys.map(async key => [key, await CatalogItemsService.select({ catalogGroupSlug: key })] as const)), CatalogItemsService.select({catalogGroupSlug:'carriers'}), CatalogItemsService.select({catalogGroupSlug:'agents'}), Promise.all(['container-types','land-equipment-sizes'].map(async key => [key, await CatalogItemsService.select({catalogGroupSlug:key}).catch(() => [])] as const))])
     if (current()) {
       originRouteCatalogs.value = Object.fromEntries(entries) as Record<OriginRouteKey, CatalogItemSelectDto[]>
       originProviderCatalogs.value = { carrier, agent }
+      originEquipmentCatalogs.value = Object.fromEntries(equipment)
     }
   } catch { if (current()) originRouteError.value = 'No se pudieron consultar los catálogos de ruta.' }
   finally { if (current()) originRouteLoading.value = false }
@@ -1688,7 +1762,7 @@ function hydrateOriginPlanning() {
     originDetailsDraft.value.values.consolidationType = 'OWN'
     originDetailsBase.value.values.consolidationType = 'OWN'
   }
-  originRouteBase.value = { ...originRouteSeed(data, { pol: openingField('pol', data), poe: openingField('poe', data), pod: openingField('pod', data), incoterm: openingField('incoterm', data) }), ...originShipmentSeed(data, record.value?.modalityCode || ''), airline: String(data.airline ?? ''), pickupPointsJson: JSON.stringify(readOriginPickupPoints(data)), pickupServiceId: '' }
+  originRouteBase.value = { ...originRouteSeed(data, { pol: openingField('pol', data), poe: openingField('poe', data), pod: openingField('pod', data), incoterm: openingField('incoterm', data) }), ...originShipmentSeed(data, record.value?.modalityCode || ''), airline: String(data.airline ?? ''), pickupPointsJson: JSON.stringify(readOriginPickupPoints(data)), pickupServiceId: '', originTeamId: workspace.value?.stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN')?.teamId || '', originUserId: workspace.value?.stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN')?.assignedUserId || '', equipmentJson: JSON.stringify(Array.isArray(data.equipment) ? data.equipment.map(row => ({ equipmentCatalogId: String(row.equipmentCatalogId || ''), equipmentType: String(row.equipmentType || row.equipmentName || ''), quantity: Number(row.quantity) })) : []) }
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
@@ -1706,9 +1780,13 @@ async function startOriginEditing() {
   void loadOriginRouteCatalogs().then(() => { if (caseId.value === editingCase && originEditing.value) applyOwnLclConsolidation(originSelectedConsolidation.value) })
   void loadOriginCatalogs()
   void loadOriginPickupCatalog()
+  void loadOriginAssignmentOptions()
 }
 async function finishOriginEditing() {
   if (originPlanningSaving.value) return
+  if (!originEquipmentReady.value) { error.value = 'Seleccione los tipos y cantidades de equipo compatibles.'; return }
+  if (!originAssignmentReady.value) { error.value = 'Seleccione el equipo y un operativo disponible.'; return }
+  if (!originRouteReady.value) { error.value = 'Seleccione las ubicaciones y el Incoterm compatibles con el transporte.'; return }
   if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   if (originPlanningDirty.value || weightDirty.value) await saveOriginPlanning()
   if (!originPlanningDirty.value && !weightDirty.value && !originAutosaveFailed.value) originEditing.value = false
@@ -1825,7 +1903,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       if (gcfMode === 'MANUAL') patch.gcfValue = originGcfManual.value.trim()
     }
     for (const key of visibleOriginRouteKeys.value) {
-      if (originRouteDraft.value[key] === originRouteBase.value[key]) continue
+      if (originRouteDraft.value[key] === originRouteBase.value[key] && !(originRouteTerminalChanged.value && key !== 'pod')) continue
       const item = originRouteCatalogs.value[key].find(row => row.id === originRouteDraft.value[key] && row.isActive)
       if (!item) throw new Error('Seleccione una ubicación vigente para ' + key.toUpperCase())
       ;(patch.route ??= {})[key] = { id: item.id, code: item.code, label: item.value }
@@ -1849,6 +1927,15 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       if (!item) throw new Error('Seleccione un proveedor vigente.')
       if (key === 'carrier') patch.carrierId = item.id
       else patch.agentId = item.id
+    }
+    if (originNeedsPlannedEquipment.value && (originPlannedEquipmentChanged.value || originClassificationDirty.value)) {
+      if (!originEquipmentReady.value) throw new Error('Seleccione equipos compatibles con el nuevo embarque.')
+      patch.equipment = originPlannedEquipment.value.map(row => ({ equipmentCatalogId: row.equipmentCatalogId, quantity: row.quantity }))
+    }
+    if (originAssignmentChanged.value && canEditOriginAssignment.value) {
+      if (!originAssignmentReady.value) throw new Error('Seleccione el equipo y un operativo disponible.')
+      patch.originTeamId = originRouteDraft.value.originTeamId
+      patch.originUserId = originRouteDraft.value.originUserId
     }
     if (weightDirty.value) {
       if (pendingWeightKg.value == null) throw new Error('Indique un peso real válido o conserve el peso anterior.')
@@ -4486,6 +4573,8 @@ watch([caseId, () => auth.userId], () => {
   ++originRouteSequence
   originRouteCatalogs.value = { pol: [], poe: [], pod: [] }
   originProviderCatalogs.value = { carrier: [], agent: [] }
+  originEquipmentCatalogs.value = {}
+  originTeams.value = []; originTeamUsers.value = {}; originTeamError.value = ''
   originRouteLoading.value = false
   originRouteError.value = ''
   originPickupCatalog.value = []; originPickupCatalogError.value = ''
@@ -4513,7 +4602,7 @@ watch([selectedTab, () => record.value?.id, () => record.value?.version, originM
 // Debounced autosave uses the same versioned mutation, not a second endpoint.
 function queueOriginAutosave() {
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
-  if (!originEditing.value || originClassificationDirty.value || loading.value || originPlanningSaving.value || selectedTab.value !== 'COORDINACION_ORIGEN' ||
+  if (!originEditing.value || originClassificationDirty.value || originRouteChanged.value || originAssignmentChanged.value || originPlannedEquipmentChanged.value || loading.value || originPlanningSaving.value || selectedTab.value !== 'COORDINACION_ORIGEN' ||
       level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningStale.value || originWeightStale.value ||
       (!originPlanningDirty.value && !weightDirty.value) || !originExwPickupReady.value) return
   originAutosaveFailed.value = false
@@ -5720,11 +5809,11 @@ watch(() => route.query.commercialReview, value => {
               <DhButton v-else-if="originEditing" variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
             </template>
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteDraft.transportType === 'ROAD' ? (key === 'pol' ? 'Origen' : originLegacyRoadDestination ? 'Punto de entrada registrado' : 'Destino') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
+              <DhSelect v-for="key in visibleOriginRouteKeys" :key="key" :label="originRouteDraft.transportType === 'AIR' ? (key === 'pol' ? 'Aeropuerto de origen (IATA)' : 'Aeropuerto de destino (IATA)') : originRouteDraft.transportType === 'ROAD' ? (key === 'pol' ? 'Origen / POL' : key === 'poe' ? 'Entrada / POE' : 'Destino final / POD (opcional)') : originRouteLabels[key]" :model-value="originRouteDraft[key]" :options="originRouteOptions(key)" searchable :disabled="originRouteLoading" @update:model-value="originRouteDraft[key] = String($event)" />
               <div v-if="originLegacyRoadDestination"><p class="text-xs text-[var(--dh-text-muted)]">Destino histórico registrado</p><p class="text-sm font-semibold">{{ originLegacyRoadDestination }}</p></div>
               <DhSelect v-model="originRouteDraft.incoterm" label="Incoterm" :options="originIncotermOptions" searchable />
               <DhSelect :model-value="originRouteDraft.transportType" label="Transporte" :options="originTransportOptions" @update:model-value="selectOriginTransport(String($event))" />
-              <DhSelect v-model="originRouteDraft.shipmentType" label="Tipo de embarque" :options="originShipmentOptions(originRouteDraft.transportType)" />
+              <DhSelect :model-value="originRouteDraft.shipmentType" label="Tipo de embarque" :options="originShipmentOptions(originRouteDraft.transportType)" @update:model-value="selectOriginShipment(String($event))" />
               <DhSelect v-if="originCarrierVisible" v-model="originRouteDraft.carrier" label="Naviera" searchable :options="originProviderOptions('carrier')" :disabled="originRouteLoading" />
               <DhInput v-if="originRouteDraft.transportType === 'AIR' && !originAirProfile" v-model="originRouteDraft.airline" label="Aerolínea" :maxlength="250" />
               <DhSelect v-model="originRouteDraft.agent" label="Agente" searchable :options="originProviderOptions('agent')" :disabled="originRouteLoading" />
@@ -5741,7 +5830,20 @@ watch(() => route.query.commercialReview, value => {
                 <div v-if="originRouteDraft.incoterm !== 'EXW'"><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de entrega registrado</p><p class="text-sm font-semibold">{{ openingField('destinationAddress', openingData) || 'Por confirmar' }}</p></div>
               </template>
-              <p v-if="originClassificationDirty" class="col-span-full text-sm text-[var(--dh-text-muted)]">Confirme el cambio de transporte y embarque al finalizar la edición. Los cambios de terminal requieren seleccionar POL y POE compatibles.</p>
+              <div v-if="originNeedsPlannedEquipment" class="col-span-full space-y-2">
+                <div class="flex items-center justify-between"><p class="text-sm font-semibold">Equipos de transporte</p><DhButton size="sm" variant="secondary" :icon="Plus" label="Agregar equipo" @click="addOriginEquipment" /></div>
+                <div v-for="(row,index) in originPlannedEquipment" :key="index" class="grid gap-2 sm:grid-cols-3">
+                  <DhSelect searchable label="Tipo de equipo" :model-value="row.equipmentCatalogId" :options="originPlannedOptions" @update:model-value="updateOriginEquipment(index, {equipmentCatalogId: String($event)})" />
+                  <DhInput label="Cantidad" type="number" :min="1" :model-value="String(row.quantity)" @update:model-value="updateOriginEquipment(index, {quantity: Number($event)})" />
+                  <DhButton variant="secondary" size="sm" label="Retirar equipo" @click="removeOriginEquipment(index)" />
+                </div>
+              </div>
+              <template v-if="canEditOriginAssignment">
+                <DhSelect :model-value="originRouteDraft.originTeamId" label="Equipo operativo" :options="originTeamOptions" searchable @update:model-value="selectOriginTeam(String($event))" />
+                <DhSelect v-model="originRouteDraft.originUserId" label="Operativo responsable" :options="originUserOptions" searchable :disabled="!originRouteDraft.originTeamId" />
+                <p v-if="originTeamError" role="alert" class="col-span-full text-sm">{{ originTeamError }}</p>
+              </template>
+              <p v-if="originClassificationDirty || originRouteChanged || originAssignmentChanged" class="col-span-full text-sm text-[var(--dh-text-muted)]">Confirme los cambios de ruta, transporte o equipo al finalizar la edición.</p>
               <p v-if="originRouteError" role="alert" class="col-span-full text-sm text-[var(--dh-text-muted)]">{{ originRouteError }}</p>
             </div>
             <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -5945,10 +6047,10 @@ watch(() => route.query.commercialReview, value => {
               </component>
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { padding: 'sm', class: 'order-[96] 2xl:col-span-2' } : {}">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : originClassificationDirty ? 'Cambio de clasificación pendiente de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : (originClassificationDirty || originRouteChanged || originAssignmentChanged) ? 'Cambios de ruta o equipo pendientes de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Descartar pendientes" :disabled="originPlanningSaving" @click="discardOriginEditing" />
-                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || !originExwPickupReady" @click="finishOriginEditing" />
+                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || !originExwPickupReady || !originRouteReady || !originAssignmentReady || !originEquipmentReady" @click="finishOriginEditing" />
                 </div>
               </div>
               </component>

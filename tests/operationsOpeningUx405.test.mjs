@@ -5,10 +5,11 @@ import test from 'node:test'
 const opening = readFileSync(new URL('../src/modules/operations/views/OperationsManualCreateView.vue', import.meta.url), 'utf8')
 const selector = readFileSync(new URL('../src/modules/pricing/components/PricingCrmClientSelect.vue', import.meta.url), 'utf8')
 
-test('manual opening offers only maritime, air and road selection; historical cases remain readable', () => {
+test('new openings use maritime, air and road; existing cases can select multimodal', () => {
   const selection = opening.slice(opening.indexOf('const transportSelectionOptions ='), opening.indexOf('const shipmentOptionsByTransport:'))
   for (const mode of ['MARITIME', 'AIR', 'ROAD']) assert.ok(selection.includes(mode))
   assert.doesNotMatch(selection, /Multimodal|MULTIMODAL/)
+  assert.match(opening, /availableTransportOptions = computed\(\(\) => editingId.value \? \[\.\.\.transportSelectionOptions, \{label: 'Multimodal'/)
   assert.match(opening, /<DhSelect label="Modalidad de transporte"/)
   assert.match(opening, /@update:model-value="selectTransport\(String\(\$event\)\)"/)
   assert.match(opening, /<DhSelect label="Tipo de embarque"/)

@@ -1,3 +1,7 @@
+## [7.13.4] - 2026-12-18
+
+- Allow coordinated editing of route, transport and origin responsibility; keep compatible route validation and preserve versioned realtime reconciliation.
+
 ## [7.13.3] - 2026-12-17
 
 - Distinguish recorded IDTRA from confirmed Operations opening, preserve seller display and report observed verification failures; reconcile with realtime without timer polling.
