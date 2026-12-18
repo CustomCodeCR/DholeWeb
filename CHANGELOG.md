@@ -1,3 +1,8 @@
+## [7.13.10] - 2026-12-18
+
+- Repair the remote CRM account filter using the authorized operations picker, debounce and cancellation; add creation date presets, server sort and Costa Rican date display with shared DH components.
+- Candidate: CI and staging pending; production not authorized.
+
 ## [7.13.9] - 2026-12-18
 
 - Save Status Cliente exclusively via the explicit DH Guardar button; retain drafts, prevent navigation loss, and reconcile the confirmed audit history and case clock.
