@@ -30,6 +30,12 @@ export interface OperationsTeam {
   supervisorScopes?: string[]
   roleProfiles?: Record<string, string[]>
 }
+export interface OperationsCaseEditContext {
+  caseId: string; version: number; canEditGeneral: boolean; canManageTeams: boolean
+  itinerary: {departed: boolean; canReplanDraft: boolean; legs: Array<{id:string;sequence:number;status:string;transportCode:string;actualDepartureAtUtc?:string|null;actualArrivalAtUtc?:string|null}>}
+}
+export interface OperationsAssociatedTeam { teamId: string; userId: string; teamName: string; departmentCode: string }
+export interface OperationsAssociatedTeams { caseId: string; version: number; canManage: boolean; teams: OperationsAssociatedTeam[] }
 export interface OperationsUser { id: string; displayName: string; userName: string }
 export interface OperationsAudit {
   eventId: string
@@ -146,6 +152,7 @@ export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDIN
 export interface OperationsCaseTabsV2 {
   caseId: string
   contractVersion: 2
+  canEditGeneral?: boolean
   transitOwnerDepartment?: 'COORDINACION_ORIGEN' | 'TRANSITO'
   tabs: Array<{ code: OperationsTabCodeV2; accessLevel: OperationsTabLevel }>
   destinationStages?: Array<{ stageId: string; countryCode: string; stageStatus: string }>
@@ -493,6 +500,7 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/actual-weight\/?$/, OPERATIONS_SCOPES.granular.originConfirmWeight],
   ['GET', /^\/api\/operations\/cases\/[^/]+\/origin\/profile\/?$/, OPERATIONS_SCOPES.granular.originViewProfile],
   ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/planning\/?$/, OPERATIONS_SCOPES.granular.originEditPlanning],
+  ['PUT', /^\/api\/operations\/cases\/[^/]+\/associated-teams\/?$/, OPERATIONS_SCOPES.assignments.manage],
   ['POST', /^\/api\/operations\/cases\/[^/]+\/origin\/progress\/?$/, OPERATIONS_SCOPES.granular.originEditProgress],
   ['GET', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsView],
   ['PUT', /^\/api\/operations\/apertures\/drafts\/current\/?$/, OPERATIONS_SCOPES.granular.apertureDraftsSave],
@@ -533,7 +541,12 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown): Promi
   const scope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
   if (scope) {
     const auth = useAuthStore()
-    if (!auth.hasScope(scope) && !auth.hasRole('SuperAdmin'))
+    const isGeneralEdit = scope === OPERATIONS_SCOPES.granular.originEditPlanning
+      && typeof body === 'object' && body !== null && 'generalEdit' in body && body.generalEdit === true
+    const authorized = isGeneralEdit
+      ? auth.hasScope(OPERATIONS_SCOPES.cases.editGeneral) || auth.hasScope(OPERATIONS_SCOPES.cases.update)
+      : auth.hasScope(scope)
+    if (!authorized && !auth.hasRole('SuperAdmin'))
       return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
   }
   return fetchClient<T>(path, { method, ...(body === undefined ? {} : { body }) })
@@ -659,7 +672,7 @@ export const operationsApi = {
     request<{ serviceId: string; reviewId: string; alertId: string;
       severity: string; reviewStatus: string; duplicate: boolean; version?: number }>(
         `/api/operations/cases/${id}/services`, 'POST', input),
-  caseTabs: (id: string) => request<{ caseId: string; tabs: OperationsCaseTab[] }>(
+  caseTabs: (id: string) => request<{ caseId: string; tabs: OperationsCaseTab[]; canEditGeneral?: boolean }>(
     `/api/operations/cases/${id}/tabs`),
   caseTabsV2: (id: string) => request<OperationsCaseTabsV2>(
     `/api/operations/cases/${id}/tabs/v2`),
@@ -741,7 +754,7 @@ export const operationsApi = {
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string }) =>
+  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(
@@ -754,6 +767,12 @@ export const operationsApi = {
   updateCase: (id: string, body: OperationsOpeningEdit) =>
     request<{ id: string; version: number; updatedAtUtc: string }>(
       `/api/operations/cases/${id}`, 'PATCH', body),
+  caseEditContext: (id: string) => request<OperationsCaseEditContext>(
+    `/api/operations/cases/${id}/edit-context`),
+  associatedTeams: (id: string) => request<OperationsAssociatedTeams>(
+    `/api/operations/cases/${id}/associated-teams`),
+  updateAssociatedTeams: (id: string, body: {expectedVersion: number; teams: Array<{teamId:string; userId:string}>}) => request<OperationsAssociatedTeams>(
+    `/api/operations/cases/${id}/associated-teams`, 'PUT', body),
   assignmentTeams: (companyId: string) => request<OperationsAssignmentTeam[]>(
     '/api/operations/apertures/assignment-teams?companyId=' + encodeURIComponent(companyId)),
   teams: () => request<OperationsTeam[]>('/api/operations/teams'),

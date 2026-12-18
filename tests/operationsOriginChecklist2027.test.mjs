@@ -224,8 +224,9 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
 })
 
 
-test('direct origin route omits POD and checklist titles omit display-only prefixes', () => {
-  assert.match(view, /key !== 'pod' \|\| !\['AIR', 'ROAD'\].includes/)
+test('air omits POD, road can edit distinct destination, checklist titles omit display-only prefixes', () => {
+  assert.match(view, /key !== 'pod' \|\| originRouteDraft.value.transportType !== 'AIR'/)
+  assert.match(view, /Destino final \/ POD \(opcional\)/)
   assert.match(view, /title: checklistDisplayTitle\(task.title\), task/)
   assert.match(view, /title: checklistDisplayTitle\(rule.title\), task: null/)
   assert.match(view, /seedSingleFtlCargoDescription\(originDetailsDraft.value\)/)

@@ -1045,7 +1045,7 @@ export const OPERATIONS_SCOPES = {
     customerNotificationsView: 'dhole.operations.customer-notifications.view',
     customerNotificationsSend: 'dhole.operations.customer-notifications.send',
   },
-  cases: { create: 'operations.case.create', read: 'operations.case.read', readAll: 'operations.case.read-all', update: 'operations.case.update', delete: 'operations.case.delete' },
+  cases: { create: 'operations.case.create', read: 'operations.case.read', readAll: 'operations.case.read-all', update: 'operations.case.update', editGeneral: 'operations.case.edit-general', delete: 'operations.case.delete' },
   consolidationItineraries: { read: 'operations.consolidation-itinerary.read', manage: 'operations.consolidation-itinerary.manage' },
   teams: { manage: 'operations.team.manage', read: 'operations.team.read', assign: 'operations.team.member.assign', remove: 'operations.team.member.remove' },
   departments: { transit: 'operations.transit.manage', centralAmerica: 'operations.central-america.manage', land: 'operations.land.manage', costaRica: 'operations.costa-rica.manage', panama: 'operations.panama.manage' },
