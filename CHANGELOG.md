@@ -1,3 +1,8 @@
+## [7.15.0] - 2026-12-18
+
+- Show special instructions directly below the IDTRA heading across operational stages, with existing DH components, creation, editing, deletion, authors and timestamps.
+- Candidate: mandatory CI and staging validation pending.
+
 ## [7.14.1] - 2026-12-18
 
 - Expose supervisory aperture review without requiring personal assignment; continue consuming server-authorized edit capabilities.
