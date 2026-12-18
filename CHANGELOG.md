@@ -1,7 +1,11 @@
-## [7.13.10] - 2026-12-18
+## [7.13.11] - 2026-12-18
 
 - Repair the remote CRM account filter using the authorized operations picker, debounce and cancellation; add creation date presets, server sort and Costa Rican date display with shared DH components.
 - Candidate: CI and staging pending; production not authorized.
+
+## [7.13.10] - 2026-12-18
+
+- Synchronize mandatory ecosystem SemVer for Dynamics PostgreSQL retry hotfix; no frontend implementation or visual changes.
 
 ## [7.13.9] - 2026-12-18
 
