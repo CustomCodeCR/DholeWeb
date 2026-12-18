@@ -35,7 +35,7 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
-import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
+import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -411,6 +411,12 @@ const departmentChecklistTasks = computed(() => {
   return [...new Map([...assigned, ...independent].map(task => [task.id, task])).values()]
 })
 const departmentChecklistProgress = computed(() => operationsChecklistProgress(departmentChecklistTasks.value))
+const originTimelineSteps = computed(() => originTimelinePhases.map((phase, index) => {
+  const tasks = departmentChecklistTasks.value.filter(task => phase.codes.some(code => code === task.ruleCode))
+  const progress = operationsChecklistProgress(tasks)
+  return { ...phase, id: String(index + 1).padStart(2, '0'), total: progress.total, completed: progress.completed }
+}))
+
 const showDepartmentChecklist = computed(() => ['RESUMEN','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO'].includes(selectedTab.value))
 const departmentChecklistAnchor = ref<HTMLElement | null>(null)
 function scrollToDepartmentChecklist() {
@@ -1371,7 +1377,7 @@ const originRoadProfile = computed(() => originFtlProfile.value || originLtlProf
 const originLtlBento = computed(() => selectedTab.value === 'COORDINACION_ORIGEN' && originLtlProfile.value)
 const originAirProfile = computed(() => ['AIR','AIRCONSOL'].includes(record.value?.modalityCode || '') && originRouteBase.value.transportType === 'AIR')
 const originAirBento = computed(() => selectedTab.value === 'COORDINACION_ORIGEN' && originAirProfile.value)
-const originBento = computed(() => originMaritimeBento.value || originFtlBento.value || originLtlBento.value || originAirBento.value)
+const originBento = computed(() => selectedTab.value === 'COORDINACION_ORIGEN' && (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value))
 const originFclBento = computed(() => originMaritimeBento.value && record.value?.modalityCode === 'FCL')
 const originLclBento = computed(() => originMaritimeBento.value && record.value?.modalityCode === 'LCL')
 function originGroupTitle(title: string) {
@@ -1530,7 +1536,6 @@ const originRouteReady = computed(() => {
   })
 })
 const originTeams = ref<OperationsTeam[]>([])
-const originTeamUsers = ref<Record<string,string>>({})
 const originTeamError = ref('')
 const canEditOriginAssignment = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read))
 const editableAssignmentStage = computed(() => {
@@ -1538,27 +1543,22 @@ const editableAssignmentStage = computed(() => {
   return generalEditing.value ? stages.find(stage => stage.id === workspace.value?.currentStageId && ['READY','IN_PROGRESS'].includes(stage.status)) || stages.find(stage => ['READY','IN_PROGRESS'].includes(stage.status)) : stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN')
 })
 const originTeamOptions = computed(() => originTeams.value.filter(team => team.departmentCode === editableAssignmentStage.value?.departmentCode).map(team => ({ value: team.id, label: team.name })))
-const originUserOptions = computed(() => (originTeams.value.find(team => team.id === originRouteDraft.value.originTeamId)?.members || [])
-  .filter(member => member.isAvailable && !member.isSupervisor && (!member.roleCode || member.roleCode === 'OPERATOR'))
-  .map(member => ({ value: member.userId, label: originTeamUsers.value[member.userId] || responsibleNames.value[member.userId] || member.userId })))
-const originAssignmentReady = computed(() => !originAssignmentChanged.value || (canEditOriginAssignment.value &&
-  originTeamOptions.value.some(option => option.value === originRouteDraft.value.originTeamId) &&
-  originUserOptions.value.some(option => option.value === originRouteDraft.value.originUserId)))
+const originAssignmentReady = computed(() => !originAssignmentChanged.value || (generalEditing.value && canEditOriginAssignment.value &&
+  originTeamOptions.value.some(option => option.value === originRouteDraft.value.originTeamId)))
 function selectOriginTeam(value: string) {
   if (originRouteDraft.value.originTeamId === value) return
   originRouteDraft.value.originTeamId = value
   originRouteDraft.value.originUserId = ''
 }
 async function loadOriginAssignmentOptions() {
-  originTeams.value = []; originTeamUsers.value = {}; originTeamError.value = ''
+  originTeams.value = []; originTeamError.value = ''
   if (!canEditOriginAssignment.value || !record.value) return
   const id = caseId.value, actor = auth.userId, company = record.value.companyId
   const current = () => id === caseId.value && actor === auth.userId && canEditOriginAssignment.value
   try {
-    const [teams, people] = await Promise.all([operationsApi.teams(), operationsApi.users().catch(() => ({ items: [] as OperationsUser[] }))])
+    const teams = await operationsApi.teams()
     if (!current()) return
     originTeams.value = teams.filter(team => team.isActive && team.companyId === company)
-    originTeamUsers.value = Object.fromEntries(people.items.map(person => [person.id, person.displayName || person.userName]))
   } catch { if (current()) originTeamError.value = 'No se pudieron consultar los equipos autorizados.' }
 }
 const associatedTeamsSnapshot = ref<OperationsAssociatedTeams | null>(null)
@@ -1569,16 +1569,15 @@ const associatedTeamsStale = ref(false)
 const associatedTeamsError = ref('')
 const associatedTeamOptions = computed(() => {
   const primary = new Set((workspace.value?.stages || []).filter(stage => !['COMPLETED','SKIPPED'].includes(stage.status)).map(stage => stage.teamId))
-  return originTeams.value.filter(team => !primary.has(team.id)).map(team => ({value:team.id,label:team.name + ' · ' + summaryDepartmentLabel(team.departmentCode)}))
+  const options = originTeams.value.filter(team => !primary.has(team.id)).map(team => ({value:team.id,label:team.name + ' · ' + summaryDepartmentLabel(team.departmentCode)}))
+  for (const team of associatedTeamsSnapshot.value?.teams || [])
+    if (!options.some(option => option.value === team.teamId)) options.push({value:team.teamId,label:team.teamName + ' · registrado'})
+  return options
 })
-function associatedMemberOptions(teamId: string) {
-  return (originTeams.value.find(team => team.id === teamId)?.members || []).filter(member => member.isAvailable && !member.isSupervisor && (!member.roleCode || member.roleCode === 'OPERATOR'))
-    .map(member => ({value:member.userId,label:originTeamUsers.value[member.userId] || responsibleNames.value[member.userId] || member.userId}))
-}
 const associatedTeamsValid = computed(() => associatedTeamsSnapshot.value?.canManage === true && !associatedTeamsStale.value &&
   associatedTeamsSnapshot.value.version === record.value?.version &&
   associatedTeamsDraft.value.length <= 40 && new Set(associatedTeamsDraft.value.map(row => row.teamId)).size === associatedTeamsDraft.value.length &&
-  associatedTeamsDraft.value.every(row => associatedTeamOptions.value.some(option => option.value === row.teamId) && associatedMemberOptions(row.teamId).some(option => option.value === row.userId)))
+  associatedTeamsDraft.value.every(row => associatedTeamOptions.value.some(option => option.value === row.teamId) || associatedTeamsSnapshot.value?.teams.some(team => team.teamId === row.teamId)))
 async function startAssociatedTeamEditing() {
   if (!record.value || !associatedTeamsSnapshot.value?.canManage || associatedTeamsBusy.value || originEditing.value) return
   associatedTeamsEditing.value = true
@@ -1609,7 +1608,7 @@ async function saveAssociatedTeams() {
   const actor = auth.userId, id = caseId.value
   associatedTeamsBusy.value = true; associatedTeamsError.value = ''
   try {
-    const saved = await operationsApi.updateAssociatedTeams(id, {expectedVersion:snapshot.version, teams:associatedTeamsDraft.value})
+    const saved = await operationsApi.updateAssociatedTeams(id, {expectedVersion:snapshot.version, teams:associatedTeamsDraft.value.map(({teamId}) => ({teamId}))})
     if (id !== caseId.value || actor !== auth.userId) return
     associatedTeamsSnapshot.value = saved
     associatedTeamsEditing.value = false; associatedTeamsDraft.value = []
@@ -1618,7 +1617,8 @@ async function saveAssociatedTeams() {
   } catch (cause) {
     if (id !== caseId.value || actor !== auth.userId) return
     associatedTeamsError.value = cause instanceof Error ? cause.message : 'No se pudieron guardar los equipos.'
-    if (cause instanceof ApiError && cause.status === 409) associatedTeamsStale.value = true
+    if (cause instanceof ApiError && cause.code === 'OPERATIONS_CASE_VERSION_CONFLICT') associatedTeamsStale.value = true
+    if (cause instanceof ApiError && cause.code === 'OPERATIONS_ASSOCIATED_TEAM_NO_AVAILABLE_OPERATOR') associatedTeamsError.value = 'El equipo no tiene un operativo disponible en el pool de asignación.'
   } finally { if (id === caseId.value && actor === auth.userId) associatedTeamsBusy.value = false }
 }
 function originProviderOptions(key: 'carrier' | 'agent') {
@@ -1664,6 +1664,8 @@ const canEditGeneral = ref(false)
 const caseEditContext = ref<OperationsCaseEditContext | null>(null)
 const currentEditContext = computed(() => caseEditContext.value?.caseId === caseId.value && caseEditContext.value.version === record.value?.version ? caseEditContext.value : null)
 const originRouteHost = ref<HTMLElement | null>(null)
+const originCargoHost = ref<HTMLElement | null>(null)
+
 const generalRouteHost = ref<HTMLElement | null>(null)
 const routeEditorHost = computed(() => generalEditing.value ? generalRouteHost.value : originRouteHost.value)
 const originPlanningSaving = ref(false)
@@ -1936,7 +1938,7 @@ async function startOriginEditing() {
 async function finishOriginEditing() {
   if (originPlanningSaving.value) return
   if (!originEquipmentReady.value) { error.value = 'Seleccione los tipos y cantidades de equipo compatibles.'; return }
-  if (!originAssignmentReady.value) { error.value = 'Seleccione el equipo y un operativo disponible.'; return }
+  if (!originAssignmentReady.value) { error.value = 'Seleccione un equipo operativo válido.'; return }
   if (!originRouteReady.value) { error.value = 'Seleccione las ubicaciones y el Incoterm compatibles con el transporte.'; return }
   if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   if (originPlanningDirty.value || weightDirty.value) await saveOriginPlanning()
@@ -2093,16 +2095,12 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       if (!originEquipmentReady.value) throw new Error('Seleccione equipos compatibles con el nuevo embarque.')
       patch.equipment = originPlannedEquipment.value.map(row => ({ equipmentCatalogId: row.equipmentCatalogId, quantity: row.quantity }))
     }
-    if (originAssignmentChanged.value && canEditOriginAssignment.value) {
-      if (!originAssignmentReady.value) throw new Error('Seleccione el equipo y un operativo disponible.')
+    if (isGeneral && originAssignmentChanged.value && canEditOriginAssignment.value) {
+      if (!originAssignmentReady.value) throw new Error('Seleccione un equipo operativo válido.')
       if (isGeneral) {
         if (!editableAssignmentStage.value) throw new Error('No hay una etapa activa para asignar.')
         patch.assignmentStageId = editableAssignmentStage.value.id
         patch.assignmentTeamId = originRouteDraft.value.originTeamId
-        patch.assignmentUserId = originRouteDraft.value.originUserId
-      } else {
-        patch.originTeamId = originRouteDraft.value.originTeamId
-        patch.originUserId = originRouteDraft.value.originUserId
       }
     }
     if (!isGeneral && weightDirty.value) {
@@ -2136,6 +2134,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ITINERARY_REVIEW_REQUIRED' ? 'El itinerario o zarpe confirmado requiere conciliación antes de cambiar el transporte.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_STATUS_REVIEW_REQUIRED' ? 'El estado operativo actual debe conciliarse antes de cambiar el embarque.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_EQUIPMENT_REVIEW_REQUIRED' ? 'Concilie los equipos de apertura antes de cambiar el tipo de embarque.' :
+        code === 'OPERATIONS_ORIGIN_ASSIGNMENT_INVALID' ? 'El equipo seleccionado no dispone de un operativo válido o no corresponde a la etapa.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ROUTE_REQUIRED' ? 'Seleccione POL y POE compatibles con el nuevo transporte.' :
         cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'
       if (code === 'OPERATIONS_CASE_VERSION_CONFLICT') originPlanningStale.value = true
@@ -4737,7 +4736,18 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (transferBusy.value) return
   transferRequest.value = null
   if (associatedTeamsBusy.value) return
-  if (associatedTeamsEditing.value) { associatedTeamsStale.value = true; return }
+  if (associatedTeamsEditing.value) {
+    // SignalR carries invalidations (including duplicates). Only a different persisted
+    // case revision or revoked permission makes a draft stale.
+    const id = caseId.value, actor = auth.userId, base = associatedTeamsSnapshot.value?.version
+    return operationsApi.associatedTeams(id).then(snapshot => {
+      if (id === caseId.value && actor === auth.userId && associatedTeamsEditing.value &&
+          !associatedTeamsBusy.value && (snapshot.version !== base || !snapshot.canManage))
+        associatedTeamsStale.value = true
+    }).catch(() => {
+      if (id === caseId.value && actor === auth.userId && associatedTeamsEditing.value) associatedTeamsStale.value = true
+    })
+  }
   if (originPlanningSaving.value) { originRealtimePending = true; return }
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value)
     return refreshOriginSnapshot().then(() => {})
@@ -4769,7 +4779,7 @@ watch([caseId, () => auth.userId], () => {
   originRouteCatalogs.value = { pol: [], poe: [], pod: [] }
   originProviderCatalogs.value = { carrier: [], agent: [] }
   originEquipmentCatalogs.value = {}
-  originTeams.value = []; originTeamUsers.value = {}; originTeamError.value = ''
+  originTeams.value = []; originTeamError.value = ''
   originRouteLoading.value = false
   originRouteError.value = ''
   originPickupCatalog.value = []; originPickupCatalogError.value = ''
@@ -4912,6 +4922,7 @@ watch(() => route.query.commercialReview, value => {
                 <div v-if="originRouteDraft.incoterm !== 'EXW'"><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de entrega registrado</p><p class="text-sm font-semibold">{{ openingField('destinationAddress', openingData) || 'Por confirmar' }}</p></div>
               </template>
+              <Teleport v-if="originNeedsPlannedEquipment && (generalEditing || originCargoHost)" :to="originCargoHost || routeEditorHost!" :disabled="generalEditing">
               <div v-if="originNeedsPlannedEquipment" class="col-span-full space-y-2">
                 <div class="flex items-center justify-between"><p class="text-sm font-semibold">Equipos de transporte</p><DhButton size="sm" variant="secondary" :icon="Plus" label="Agregar equipo" @click="addOriginEquipment" /></div>
                 <div v-for="(row,index) in originPlannedEquipment" :key="index" class="grid gap-2 sm:grid-cols-3">
@@ -4920,9 +4931,10 @@ watch(() => route.query.commercialReview, value => {
                   <DhButton variant="secondary" size="sm" label="Retirar equipo" @click="removeOriginEquipment(index)" />
                 </div>
               </div>
-              <template v-if="canEditOriginAssignment && editableAssignmentStage">
+              </Teleport>
+              <template v-if="generalEditing && canEditOriginAssignment && editableAssignmentStage">
                 <DhSelect :model-value="originRouteDraft.originTeamId" :label="generalEditing ? 'Equipo de la etapa activa' : 'Equipo operativo'" :options="originTeamOptions" searchable @update:model-value="selectOriginTeam(String($event))" />
-                <DhSelect v-model="originRouteDraft.originUserId" label="Operativo responsable" :options="originUserOptions" searchable :disabled="!originRouteDraft.originTeamId" />
+                <p class="text-xs text-[var(--dh-text-muted)]">El operativo responsable se determina automáticamente por el pool del equipo.</p>
                 <p v-if="originTeamError" role="alert" class="col-span-full text-sm">{{ originTeamError }}</p>
               </template>
               <p v-if="originClassificationDirty || originRouteChanged || originAssignmentChanged" class="col-span-full text-sm text-[var(--dh-text-muted)]">Confirme los cambios de ruta, transporte o equipo al finalizar la edición.</p>
@@ -5268,7 +5280,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           <DhCard padding="compact" title="Responsables" class="min-w-0 sm:col-span-2 xl:col-span-12 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="Users" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Responsables</h2></template>
-            <div class="grid grid-cols-2 gap-2 xl:grid-cols-3"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.teamName || 'Por asignar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Operativo asignado</p><p class="break-words text-sm font-semibold">{{ responsibleName(currentResponsibility?.assignedUserId) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Supervisión</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.supervisorUserIds?.length ? currentResponsibility.supervisorUserIds.map(id => responsibleName(id)).join(', ') : 'Por asignar' }}</p></div></div><div class="mt-1 flex flex-wrap gap-1"><DhButton size="sm" variant="ghost" label="Responsables por etapa" @click="summaryDetail = 'responsables'" /><DhButton size="sm" variant="ghost" label="Notificaciones" @click="summaryDetail = 'notificaciones'" /><DhButton size="sm" variant="ghost" label="Historial" @click="summaryDetail = 'historial'" /></div>
+            <div class="grid grid-cols-2 gap-2 xl:grid-cols-3"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.teamName || 'Por asignar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Operativo asignado</p><p class="break-words text-sm font-semibold">{{ responsibleName(currentResponsibility?.assignedUserId) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Supervisión</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.supervisorUserIds?.length ? currentResponsibility.supervisorUserIds.map(id => responsibleName(id)).join(', ') : 'Por asignar' }}</p></div></div><div class="mt-1 flex flex-wrap gap-1"><DhButton size="sm" variant="ghost" label="Gestionar equipos y responsables" @click="summaryDetail = 'responsables'" /><DhButton size="sm" variant="ghost" label="Notificaciones" @click="summaryDetail = 'notificaciones'" /><DhButton size="sm" variant="ghost" label="Historial" @click="summaryDetail = 'historial'" /></div>
           </DhCard>
           <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 sm:col-span-2 xl:col-span-12">
             <div v-if="canCreateLogNote" class="mb-3 space-y-2">
@@ -5365,12 +5377,12 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="!workspace.stages.length" class="text-sm text-[var(--dh-text-muted)]">No hay departamentos asignados.</p>
           </DhCard>
-          <DhCard padding="sm" title="Equipos asociados adicionales" subtitle="Colaboradores del expediente sin sustituir la responsabilidad de las etapas.">
+          <DhCard padding="sm" title="Equipos operativos" subtitle="Responsables por etapa y equipos adicionales. La asignación de operativos se mantiene automática.">
             <template #actions><DhButton v-if="associatedTeamsSnapshot?.canManage && !associatedTeamsEditing" :icon="Pencil" variant="secondary" size="sm" label="Editar equipos" @click="startAssociatedTeamEditing" /></template>
             <div v-if="associatedTeamsEditing" class="space-y-3">
               <div v-for="(row,index) in associatedTeamsDraft" :key="index" class="grid gap-2 sm:grid-cols-3">
                 <DhSelect searchable label="Equipo operativo" :model-value="row.teamId" :options="associatedTeamOptions" :disabled="associatedTeamsBusy" @update:model-value="setAssociatedTeam(index, String($event))" />
-                <DhSelect searchable label="Operativo responsable" v-model="row.userId" :options="associatedMemberOptions(row.teamId)" :disabled="associatedTeamsBusy || !row.teamId" />
+                <p class="self-center text-sm">{{ row.userId ? responsibleNames[row.userId] || row.userId : 'Asignación automática' }}</p>
                 <DhButton variant="secondary" size="sm" label="Retirar equipo" :disabled="associatedTeamsBusy" @click="associatedTeamsDraft.splice(index,1)" />
               </div>
               <p v-if="associatedTeamsStale" role="alert" class="text-sm">El expediente cambió. Descarte los cambios y vuelva a abrir la edición.</p>
@@ -5782,7 +5794,13 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
       </div>
 
-      <div v-else data-operational-workspace :class="selectedTab === 'DESTINO' || selectedTab === 'TRANSITO' || originBento ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : 'space-y-3'">
+      <div v-else data-operational-workspace :class="originBento ? 'relative flex min-w-0 flex-col gap-1 border-l-2 border-[var(--dh-border)] pl-5' : selectedTab === 'DESTINO' || selectedTab === 'TRANSITO' ? 'grid min-w-0 items-start gap-3 2xl:grid-cols-2' : 'space-y-3'">
+        <div v-for="step in originBento ? originTimelineSteps : []" :key="step.id" :style="{ order: step.order }" class="relative flex items-center gap-2 border-b border-[var(--dh-border)] py-2" :id="'origin-timeline-' + step.id">
+          <span class="absolute -left-[33px] flex h-6 w-6 items-center justify-center rounded-full border border-[var(--dh-border)] bg-[var(--dh-card)] text-xs font-bold text-[var(--dh-primary)]">{{ step.id }}</span>
+          <h2 class="text-base font-bold">{{ step.title }}</h2>
+          <DhBadge v-if="step.total" :variant="step.completed === step.total ? 'success' : 'neutral'">{{ step.completed }}/{{ step.total }}</DhBadge>
+          <DhBadge v-else variant="neutral">Sin tareas registradas</DhBadge>
+        </div>
       <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
         <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
           <template v-if="auth.hasScope('operations.inventory.read')" #actions>
@@ -6100,7 +6118,7 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && roadOriginProposal && roadOriginProposal.caseId === caseId" title="Propuesta OCR de Documentación" padding="sm" :class="originBento ? 'min-w-0 order-[-1] 2xl:col-span-2' : undefined">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && roadOriginProposal && roadOriginProposal.caseId === caseId" title="Propuesta OCR de Documentación" padding="sm" :class="originBento ? 'min-w-0 order-[-1] 2xl:col-span-2' : undefined" :surface="originBento ? 'flat' : 'default'">
             <p class="text-xs text-[var(--dh-text-muted)]">{{ roadOriginProposal.fileName }} · línea {{ roadOriginProposal.field.line }}</p>
             <p class="text-sm font-semibold">{{ roadOcrLabels[roadOriginProposal.field.key] }}: {{ roadOriginProposal.field.value }}</p>
             <p class="text-xs break-words">{{ roadOriginProposal.field.evidence }}</p>
@@ -6110,12 +6128,12 @@ watch(() => route.query.commercialReview, value => {
               <DhButton size="sm" variant="secondary" label="Descartar propuesta" @click="roadOriginProposal = null" />
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && roadDocumentApplicable" title="Carta de Porte · Documentación" padding="sm" :class="originBento ? 'min-w-0 2xl:col-span-2' : undefined">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && roadDocumentApplicable" title="Carta de Porte · Documentación" padding="sm" :class="originBento ? 'min-w-0 order-[81] 2xl:col-span-2' : undefined" :surface="originBento ? 'flat' : 'default'">
             <p class="text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p>
             <p class="text-xs text-[var(--dh-text-muted)]">La numeración se prepara en Documentación; aquí se consulta sin duplicarla. La emisión oficial continúa deshabilitada.</p>
             <DhButton variant="secondary" size="sm" label="Ir a Documentación" :disabled="level('DOCUMENTACION') === 'LOCKED' || level('DOCUMENTACION') === 'NOT_APPLICABLE'" @click="selectCaseTab('DOCUMENTACION')" />
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y datos del embarque" :class="originBento ? 'min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3' : undefined" :padding="originBento ? 'compact' : undefined">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y participantes" :class="originBento ? 'min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3' : undefined" :padding="originBento ? 'compact' : undefined" :surface="originBento ? 'flat' : 'default'">
             <template v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" #actions>
               <DhButton v-if="!originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading" @click="startOriginEditing" />
               <DhButton v-else-if="originEditing" variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
@@ -6130,7 +6148,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           <component :is="originBento ? 'div' : DhCard" v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" v-bind="originBento ? { class: 'contents', 'data-origin-maritime-bento-fields': '' } : { title: 'Coordinación del embarque', subtitle: 'Planificación, referencias, mercancía y participantes.' }">
             <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" :class="originBento ? 'contents' : 'space-y-3'">
-              <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[30] 2xl:col-span-2 [&>header]:mb-3' } : {}">
+              <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'flat', title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[60] 2xl:col-span-2 [&>header]:mb-3' } : {}">
               <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                 <div v-if="originAirProfile" class="min-w-0 space-y-2">
                   <DhInput  :model-value="originInstantLocal(originPlanning.etd)" type="datetime-local" :label="'Salida estimada (ETD)'" :disabled="Boolean(originSelectedItinerary?.etd)" @update:model-value="originPlanning.etd = originInstantWithLocal(originPlanning.etd, $event)" />
@@ -6154,7 +6172,7 @@ watch(() => route.query.commercialReview, value => {
               <DhCard v-if="originMaritimeBento" title="Preparación · Carga lista" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3">
                 <div class="grid gap-3 sm:grid-cols-2"><DhInput :model-value="originDetailsDraft.values.cargoReadyDate ?? ''" @update:model-value="originDetailsDraft.values.cargoReadyDate = $event" type="date" label="Carga lista (CRD)" /></div>
               </DhCard>
-              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originBento ? { title: 'Preparación y booking', padding: 'sm', class: originMaritimeBento ? 'min-w-0 order-[20] 2xl:col-span-2 space-y-2 [&>header]:mb-3' : 'min-w-0 order-[20] 2xl:col-span-1 space-y-2 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originBento ? { surface: 'flat', title: 'Preparación y booking', padding: 'sm', class: originMaritimeBento ? 'min-w-0 order-[20] 2xl:col-span-2 space-y-2 [&>header]:mb-3' : 'min-w-0 order-[20] 2xl:col-span-1 space-y-2 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Booking y Shipping Order</h3>
                 <p class="text-xs text-[var(--dh-text-muted)]">Booking listo se actualiza con el número, la fecha de confirmación y la fecha de Shipping Order. Los documentos se validan por separado.</p>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
@@ -6167,7 +6185,7 @@ watch(() => route.query.commercialReview, value => {
                 </div>
               </component>
               <template v-if="originMaritimeProfile || originRoadProfile || originAirProfile">
-                <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { title: originGroupTitle(group.title), padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+                <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { surface: 'flat', title: originGroupTitle(group.title), padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                   <h3 v-if="!originBento" class="text-sm font-bold">{{ group.title }}</h3>
                   <p v-if="originFclBento && group.title === 'Control de cutoffs'" class="text-xs text-[var(--dh-text-muted)]">Fechas y horas de Costa Rica. Los registros internacionales se convierten automáticamente.</p>
                   <div class="grid gap-3 sm:grid-cols-2" :class="originBento ? originLayoutGroup(group.title).fieldClass : 'lg:grid-cols-3'">
@@ -6232,7 +6250,7 @@ watch(() => route.query.commercialReview, value => {
                     </template>
                   </div>
                 </component>
-                <component :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[5] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+                <component :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'flat', title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[5] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                   <h3 v-if="!originBento" class="text-sm font-bold">Participantes del embarque · CRM</h3>
                   <div class="grid gap-3 lg:grid-cols-3">
                     <div v-for="party in originPartyRoles" :key="party.key" class="space-y-2">
@@ -6243,7 +6261,8 @@ watch(() => route.query.commercialReview, value => {
                     </div>
                   </div>
                 </component>
-                <component :is="originBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL' || originFtlProfile" v-bind="originBento ? { title: originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[18] 2xl:col-span-2' + ' space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+                <component :is="originBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL' || originFtlProfile" v-bind="originBento ? { surface: 'flat', title: originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[35] 2xl:col-span-2' + ' space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+                  <div v-if="originEditing && !generalEditing" ref="originCargoHost" class="space-y-2" />
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 v-if="!originBento" class="text-sm font-bold">Contenedores y marchamos</h3>
                     <DhBadge variant="neutral">{{ originEquipmentTypes?.length ?? 'Sin cantidad' }} equipos de Aperturas / QUO</DhBadge>
@@ -6307,7 +6326,10 @@ watch(() => route.query.commercialReview, value => {
                 </component>
               </template>
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
-              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[15] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
+              <DhCard v-if="originNeedsPlannedEquipment && record?.modalityCode !== 'FCL' && !originFtlProfile" title="Equipos de transporte" padding="compact" class="order-[35]">
+                <div ref="originCargoHost" />
+              </DhCard>
+              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'flat', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[34] 2xl:col-span-2 space-y-3 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Peso real de la mercancía</h3>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                   <template v-if="!originFtlWeightFromEquipment">
@@ -6320,7 +6342,7 @@ watch(() => route.query.commercialReview, value => {
                 <p class="text-xs text-[var(--dh-text-muted)]">Peso estimado: {{ amountLabel(estimatedWeightKg) }} kg · Diferencia actual: {{ amountLabel(draftWeightDifference) }} kg</p>
                 <p v-if="originFtlWeightFromEquipment && originFtlEquipmentWeightKg == null && confirmedWeightKg != null" class="text-xs text-[var(--dh-text-muted)]">Peso registrado anteriormente: {{ amountLabel(confirmedWeightKg) }} kg</p>
               </component>
-              <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { padding: 'sm', class: 'order-[96] 2xl:col-span-2' } : {}">
+              <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'flat', padding: 'sm', class: 'order-[97] 2xl:col-span-2' } : {}">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : (originClassificationDirty || originRouteChanged || originAssignmentChanged) ? 'Cambios de ruta o equipo pendientes de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
                 <div class="flex flex-wrap gap-2">
@@ -6331,7 +6353,7 @@ watch(() => route.query.commercialReview, value => {
               </component>
             </div>
             <div v-else :class="originBento ? 'contents' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'">
-              <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[30] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'contents' }">
+              <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'flat', title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[60] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'contents' }">
               <div :class="originBento ? 'grid gap-3 sm:grid-cols-2' : 'contents'">
               <div v-for="field in [
                 { label: 'Salida estimada (ETD)', value: originPlanningBase.etd },
@@ -6357,7 +6379,7 @@ watch(() => route.query.commercialReview, value => {
                   </div>
                 </div>
               </DhCard>
-              <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { title: originGroupTitle(group.title), padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { surface: 'flat', title: originGroupTitle(group.title), padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">{{ group.title }}</h3>
                 <p v-if="originFclBento && group.title === 'Control de cutoffs'" class="text-xs text-[var(--dh-text-muted)]">Fechas y horas de Costa Rica.</p>
                 <div class="grid gap-3 sm:grid-cols-2" :class="originBento ? originLayoutGroup(group.title).fieldClass : 'lg:grid-cols-3'"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ originFclBento && originInstantFields.includes(field.key) ? field.label.replace(' (fecha, hora y zona)', '') : field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div><div v-if="group.title === 'Peso cobrable aéreo'"><p class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico (kg)</p><p class="font-semibold">{{ amountLabel(airVolumetricWeight) }}</p></div>
@@ -6368,7 +6390,7 @@ watch(() => route.query.commercialReview, value => {
                     <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></div></template>
                 </div>
               </component>
-              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'flat', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[34] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 class="text-sm font-bold" :class="originBento ? 'sr-only' : ''">Peso de la mercancía</h3>
             <div class="grid gap-3 sm:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estimado (kg)</p><p class="font-semibold tabular-nums">{{ amountLabel(estimatedWeightKg) }}</p></div>
@@ -6377,13 +6399,13 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="originFtlWeightFromEquipment && originFtlEquipmentWeightKg == null && confirmedWeightKg != null" class="col-span-full text-xs text-[var(--dh-text-muted)]">Peso registrado anteriormente: {{ amountLabel(confirmedWeightKg) }} kg</p>
             </div>
               </component>
-              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile || originRoadProfile || originAirProfile" v-bind="originBento ? { title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
+              <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile || originRoadProfile || originAirProfile" v-bind="originBento ? { surface: 'flat', title: 'Participantes del embarque · CRM', padding: 'sm', class: 'min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Participantes del embarque · CRM</h3>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div v-for="party in originPartyRoles" :key="party.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ party.label }}</p><p class="break-words text-sm font-semibold">{{ originPartyLabel(party.key) }}</p></div>
                 </div>
               </component>
-              <component :is="originBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL' || originFtlProfile" v-bind="originBento ? { title: originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[18] 2xl:col-span-2' + ' [&>header]:mb-3' } : { class: 'col-span-full space-y-2' }">
+              <component :is="originBento ? DhCard : 'section'" v-if="record?.modalityCode === 'FCL' || originFtlProfile" v-bind="originBento ? { surface: 'flat', title: originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm', class: 'min-w-0 order-[35] 2xl:col-span-2' + ' [&>header]:mb-3' } : { class: 'col-span-full space-y-2' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Contenedores y marchamos</h3>
                 <template v-if="originFclBento || originFtlBento">
                   <div class="flex flex-wrap items-center gap-3"><div v-if="originFclBento"><p class="text-xs text-[var(--dh-text-muted)]">Cargue estimado</p><p class="font-semibold">{{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}</p></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
@@ -6403,11 +6425,11 @@ watch(() => route.query.commercialReview, value => {
               </component>
             </div>
           </component>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : originBento ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : originBento ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados." :surface="originBento ? 'flat' : 'default'">
             <div v-if="currentStage" class="space-y-3">
               <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(currentStage.status) }}</DhBadge><DhBadge variant="neutral">{{ level(selectedTab) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
               <div class="grid gap-3 sm:grid-cols-2">
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ currentStage.teamName || 'Pendiente' }}</p></div>
+                <div v-if="selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ currentStage.teamName || 'Pendiente' }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(currentStage.startedAtUtc) }}</p></div>
               </div>
               <div v-if="selectedTab === 'COORDINACION_ORIGEN' && origin" class="rounded-xl border border-[var(--dh-border)] p-4">
@@ -6842,7 +6864,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="transitTrackingError" role="alert" class="text-sm">{{ transitTrackingError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)"  title="Hitos y seguimiento" data-operations-milestones :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[30] 2xl:col-span-2' : originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations.">
+          <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)"  title="Hitos y seguimiento" data-operations-milestones :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[30] 2xl:col-span-2' : originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations." :surface="originBento ? 'flat' : 'default'">
             <template v-if="selectedTab === 'TRANSITO'">
               <div v-for="observation in transitHistory" :key="observation.requestId" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
                 <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-bold">{{ transitEventLabel(observation.kind) }} · {{ observation.location }}</p><DhBadge variant="neutral">{{ transitStateLabel(observation.status) }}</DhBadge></div>
@@ -6913,7 +6935,7 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente." :class="originBento ? 'min-w-0 order-[93] 2xl:col-span-2 [&>header]:mb-3' : undefined">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente." :class="originBento ? 'min-w-0 order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined" :surface="originBento ? 'flat' : 'default'">
             <div v-if="canWriteNote" class="mb-4 space-y-2">
               <DhTextarea v-model="noteText" label="Nueva nota interna" :rows="3" placeholder="Registrar seguimiento operativo…" />
               <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
@@ -6927,7 +6949,11 @@ watch(() => route.query.commercialReview, value => {
         </div>
         <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' ? 'contents' : 'min-w-0 space-y-4'">
           
-          <DhCard v-if="originBento && origin" :title="originMaritimeBento ? 'Confirmación de salida y zarpe' : 'Confirmación de salida'" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la fecha real de salida, no la estimada.">
+          <DhCard v-if="originBento" title="Validación comercial" padding="compact" class="min-w-0 order-[90]" :surface="originBento ? 'flat' : 'default'">
+            <DhBadge :variant="currentTransition?.commercialReady === true ? 'success' : 'warning'">{{ currentTransition?.commercialReady === true ? 'Conciliada' : 'Pendiente de verificar' }}</DhBadge>
+            <DhButton v-if="level('QUO') === 'EDITABLE' || level('QUO') === 'READ_ONLY'" class="mt-2" size="sm" variant="secondary" label="Consultar QUO" @click="selectCaseTab('QUO')" />
+          </DhCard>
+          <DhCard v-if="originBento && origin" :title="originMaritimeBento ? 'Confirmación de salida y zarpe' : 'Confirmación de salida'" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la fecha real de salida, no la estimada." :surface="originBento ? 'flat' : 'default'">
             <div v-if="origin.progress?.actualDepartureAtUtc" class="space-y-2">
               <DhBadge variant="success">{{ originMaritimeBento ? 'Zarpe confirmado' : 'Salida confirmada' }}</DhBadge>
               <p class="text-sm font-semibold">{{ originCutoffLocal(origin.progress.actualDepartureAtUtc).slice(0,10).split('-').reverse().join('/') }}</p>
@@ -6944,12 +6970,12 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">La confirmación corresponde al equipo de Origen autorizado.</p>
           </DhCard>
-          <DhCard v-if="originBento && origin" title="Transferencia automática a Tránsito" class="order-last min-w-0 2xl:col-span-2" padding="sm">
+          <DhCard v-if="originBento && origin" title="Transferencia automática a Tránsito" class="order-[99] min-w-0 2xl:col-span-2" padding="sm" :surface="originBento ? 'flat' : 'default'">
             <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Salida confirmada · transferencia pendiente' : 'Pendiente de confirmar salida' }}</DhBadge>
             <p v-if="currentTransition?.commercialReady === false" role="status" class="mt-2 text-sm font-semibold text-[var(--dh-text-muted)]">Transferencia bloqueada: vincule y concilie la QUO aceptada.</p>
             <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. El trámite solo pasa a Tránsito cuando el checklist está completo y la QUO aceptada está conciliada y actualizada.</p>
           </DhCard>
-           <DhCard v-if="!directOriginTracking && !originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-last min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
+           <DhCard v-if="!directOriginTracking && !originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-[99] min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida." :surface="originBento ? 'flat' : 'default'">
             <div v-if="currentTransition" class="space-y-3" aria-live="polite">
               <div class="flex flex-wrap items-center gap-2">
                 <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
@@ -6972,32 +6998,21 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originMaritimeProfile || originRoadProfile || originAirProfile)" title="Documentos de embarque" :class="originBento ? 'order-[82] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Se vinculan al mismo expediente protegido, sin duplicar archivos.">
-            <div v-if="protectedDocuments?.enabled" class="space-y-2">
-              <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
-                <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
-                <DhButton v-if="canOpenOriginDocumentUpload" variant="secondary" :icon="Upload" label="Adjuntar" @click="openOriginDocumentUpload(item.code)" />
-              </div>
-              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Guarde los datos de planificación antes de adjuntar.</p>
-              <DhButton v-if="['EDITABLE', 'READ_ONLY'].includes(level('DOCUMENTACION')) && !originPlanningDirty && !weightDirty" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">El registro protegido de documentación no está disponible.</p>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus && originCarrierApplicable(originRouteBase, originDetailsBase.values.consolidationType)" title="Integración de naviera" :class="originBento ? 'min-w-0 order-[86] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus && originCarrierApplicable(originRouteBase, originDetailsBase.values.consolidationType)" title="Integración de naviera" :class="originBento ? 'min-w-0 order-[86] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Estado de disponibilidad; no sustituye la coordinación manual." :surface="originBento ? 'flat' : 'default'">
             <div class="space-y-2" aria-live="polite">
               <DhBadge :variant="carrierStatus.variant">{{ carrierStatus.label }}</DhBadge>
               <p class="text-sm text-[var(--dh-text-muted)]">{{ carrierStatus.detail }}</p>
               <p class="text-xs text-[var(--dh-text-muted)]">Última sincronización exitosa: sin registro verificado.</p>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError) && (!originBento || originProfileError || originProfileCurrent?.profile.isProvisional || originProfileCurrent?.profile.code === 'UNRESOLVED')" title="Perfil operativo" :class="originBento ? 'order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm">
+          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && (originProfileCurrent || originProfileError) && (!originBento || originProfileError || originProfileCurrent?.profile.isProvisional || originProfileCurrent?.profile.code === 'UNRESOLVED')" title="Perfil operativo" :class="originBento ? 'order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :surface="originBento ? 'flat' : 'default'">
             <div v-if="originProfileCurrent" class="space-y-2">
               <div class="flex flex-wrap gap-2"><DhBadge variant="neutral">{{ originProfileCurrent.profile.code === 'UNRESOLVED' ? 'Perfil pendiente' : originProfileCurrent.profile.code }}</DhBadge><DhBadge v-if="originProfileCurrent.profile.isUnitedStates" variant="neutral">Estados Unidos</DhBadge><DhBadge v-if="originProfileCurrent.profile.isProvisional" variant="neutral">Perfil provisional</DhBadge></div>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
           <DhButton v-if="showDepartmentChecklist" :class="originBento || selectedTab === 'TRANSITO' ? 'order-[97] w-full xl:hidden 2xl:col-span-2' : 'w-full'" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
-          <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[50] 2xl:col-span-2' : originBento ? 'order-[93] 2xl:col-span-2' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
+          <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[50] 2xl:col-span-2' : originBento ? 'order-[93] 2xl:col-span-2' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined" :surface="originBento ? 'flat' : 'default'">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ checklistDisplayTitle(task.title) }}</p>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
@@ -7005,7 +7020,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="!otherDepartmentTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[96] 2xl:col-span-2 [&>header]:mb-3' : undefined">
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[96] 2xl:col-span-2 [&>header]:mb-3' : undefined" :surface="originBento ? 'flat' : 'default'">
             <p class="text-sm text-[var(--dh-text-soft)]">
               {{ level(selectedTab) === 'EDITABLE' ? 'El backend ha autorizado acciones de esta etapa para tu equipo. Las modificaciones disponibles dependen del permiso específico de cada operación.' : 'Puedes consultar esta etapa, pero no modificarla con los permisos actuales.' }}
             </p>
@@ -7040,7 +7055,18 @@ watch(() => route.query.commercialReview, value => {
               <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div>
             </div>
           </DhCard>
-<DhCard v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="['DOCUMENTACION','DESTINO'].includes(selectedTab) || protectedDocumentsError || protectedDocumentGroups.length || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 order-first 2xl:col-span-2 [&>header]:mb-3' : originBento || ['TRANSITO','DESTINO'].includes(selectedTab) ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados.">
+<DhCard v-if="selectedTab === 'DOCUMENTACION' || selectedTab === 'COORDINACION_ORIGEN' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError))" v-show="['DOCUMENTACION','DESTINO'].includes(selectedTab) || originBento || protectedDocumentsError || protectedDocumentGroups.length || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" :title="selectedTab === 'DOCUMENTACION' ? '4. Registro documental y versiones' : 'Documentación operativa'" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 order-first 2xl:col-span-2 [&>header]:mb-3' : originBento || ['TRANSITO','DESTINO'].includes(selectedTab) ? 'order-[85] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Expediente documental del trámite · consulta transversal por todos los departamentos autorizados." :surface="originBento ? 'flat' : 'default'">
+            <div v-if="originBento && currentStage" class="mb-3 space-y-2">
+            <div v-if="protectedDocuments?.enabled" class="space-y-2">
+              <div v-for="item in originDocumentTypes" :key="item.code" class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2">
+                <div><p class="text-sm font-semibold">{{ item.label }}</p><DhBadge :variant="hasOriginDocument(item.code) ? 'success' : 'neutral'">{{ hasOriginDocument(item.code) ? 'Registrado' : 'Pendiente' }}</DhBadge></div>
+                <DhButton v-if="canOpenOriginDocumentUpload" variant="secondary" :icon="Upload" label="Adjuntar" @click="openOriginDocumentUpload(item.code)" />
+              </div>
+              <p v-if="originPlanningDirty" class="text-xs text-[var(--dh-text-muted)]">Guarde los datos de planificación antes de adjuntar.</p>
+              <DhButton v-if="['EDITABLE', 'READ_ONLY'].includes(level('DOCUMENTACION')) && !originPlanningDirty && !weightDirty" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
+            </div>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">El registro protegido de documentación no está disponible.</p>
+            </div>
             <template v-if="selectedTab === 'DESTINO'" #actions>
               <DhButton v-for="section in destinationCommonRows.filter(canOpenDestinationDocuments)" :key="commonIdentity(section)" :icon="Upload" variant="secondary" size="sm" :label="'Adjuntar · ' + destinationCountryName(section.scope.country)" @click="openDestinationDocuments(section)" />
             </template>

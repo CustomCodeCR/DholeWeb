@@ -31,8 +31,8 @@ test('associated team replacement clears prior responsible instead of passing mi
 test('associated team mutation uses snapshot version and refreshes authorized case; realtime stales draft', () => {
   assert.match(api,/associatedTeams: \(id: string\)/)
   assert.match(api,/updateAssociatedTeams:[\s\S]*associated-teams\x60, 'PUT', body/)
-  assert.match(detail,/operationsApi.updateAssociatedTeams\(id, \{expectedVersion:snapshot.version, teams:associatedTeamsDraft.value\}\)/)
-  assert.match(detail,/if \(associatedTeamsEditing.value\) \{ associatedTeamsStale.value = true; return \}/)
+  assert.match(detail,/operationsApi.updateAssociatedTeams\(id, \{expectedVersion:snapshot.version, teams:associatedTeamsDraft.value.map\(\(\{teamId\}\) => \(\{teamId\}\)\)\}\)/)
+  assert.match(detail,/if \(associatedTeamsEditing.value\) \{[\s\S]*?operationsApi.associatedTeams\(id\).then\(snapshot => \{[\s\S]*?\(snapshot.version !== base \|\| !snapshot.canManage\)\)[\s\S]*?associatedTeamsStale.value = true/)
   assert.match(detail,/associatedTeamsSnapshot.value.version === record.value\?\.version/)
   assert.match(detail,/associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = \[\]; associatedTeamsEditing.value = false/)
 })
