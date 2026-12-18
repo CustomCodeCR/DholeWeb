@@ -1,3 +1,8 @@
+## [7.13.1] - 2026-12-17
+
+- Coalesce identical wizard-bundle lookups, reject stale route/tier responses, accept valid empty catalogs and preserve manually edited charges in persisted quotations.
+- Verify pending delta ownership before save; reconcile candidate on top of the 7.13.0 IDTRA update. Authenticated staging, persistence and realtime acceptance pending.
+
 ## [7.13.0] - 2026-12-17
 
 - Display the actual IDTRA last update in the existing DH summary drawer using Costa Rica time, seconds and authorized SignalR reconciliation.
