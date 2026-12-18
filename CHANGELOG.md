@@ -1,3 +1,7 @@
+## [7.13.6] - 2026-12-18
+
+- Sincroniza versión global con el hotfix de recuperación automática de aperturas desde Pricing; sin cambios visuales.
+
 ## [7.13.5] - 2026-12-17
 
 - Reutiliza la edición integral de ruta desde Resumen en etapas autorizadas y permite gestionar equipos asociados adicionales.
