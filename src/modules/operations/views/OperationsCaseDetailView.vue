@@ -5823,7 +5823,7 @@ watch(() => route.query.commercialReview, value => {
              <p v-if="commonEditing(section) && !commonDraftCurrent" role="alert" class="mt-2 text-sm">El expediente cambió. Conserva los datos que necesitas antes de cancelar y volver a abrir la edición.</p>
             <p v-if="commonEditing(section) && commonOptionsBusy" class="mt-2 text-sm">Consultando catálogos existentes…</p>
             <p v-if="commonSaveError && (commonEditing(section) || !commonDraft)" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
-            <p v-if="!section.canEdit" class="mt-2 text-xs text-[var(--dh-text-muted)]">La edición requiere una etapa activa y autorización del equipo asignado.</p>
+            <p v-if="!section.canEdit" class="mt-2 text-xs text-[var(--dh-text-muted)]">La edición requiere una etapa activa y permisos operativos efectivos.</p>
           </DhCard>
           <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" :data-destination-country="section.scope.country" :data-destination-phase="phase" padding="sm" :title="commonPhaseTitle(section,phase)" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
             

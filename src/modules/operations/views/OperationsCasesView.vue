@@ -23,6 +23,8 @@ const { openingField, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
 const canCreate = computed(() => auth.hasScope('operations.case.create') && (auth.hasScope(OPERATIONS_SCOPES.granular.aperturesViewCreateContext) || auth.hasRole('SuperAdmin')))
+const canReviewAcrossTeams = computed(() => auth.hasScope(OPERATIONS_SCOPES.cases.editAll) &&
+  ['Jefe Operaciones', 'Jefe de Operaciones', 'Supervisor Operaciones', 'Supervisor Operativo'].some(role => auth.hasRole(role)))
 const canConfigureIdtra = computed(() => ['SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role)))
 const sequenceOpen = ref(false)
 const sequenceKind = ref<'IDTRA' | 'GCF'>('IDTRA')
@@ -566,7 +568,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
         <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
         <template #cell-actions="{ row }">
-          <RouterLink v-if="row.apertureType === 'AUTOMATIC' && row.pendingValidatorIds?.includes(auth.userId || '') && auth.hasScope('operations.aperture.validation.review')" :to="{ name: 'operations-case-detail', params: { id: row.id } }" @click.stop><DhButton size="sm" label="Revisar apertura" /></RouterLink>
+          <RouterLink v-if="row.apertureType === 'AUTOMATIC' && (row.pendingValidatorIds?.includes(auth.userId || '') || (canReviewAcrossTeams && !!row.pendingValidatorIds?.length)) && auth.hasScope('operations.aperture.validation.review')" :to="{ name: 'operations-case-detail', params: { id: row.id } }" @click.stop><DhButton size="sm" label="Revisar apertura" /></RouterLink>
           <DhButton v-else variant="secondary" size="sm" label="Resumen" @click.stop="openCase(row.id)" />
         </template>
       </DhDataTable>

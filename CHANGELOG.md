@@ -1,3 +1,8 @@
+## [7.14.1] - 2026-12-18
+
+- Expose supervisory aperture review without requiring personal assignment; continue consuming server-authorized edit capabilities.
+- Candidate: CI and staging pending; production not authorized.
+
 ## [7.14.0] - 2026-12-18
 
 - Expand IDTRA quick summary with POL, POE, POD, applicable equipment, customer status, authorized internal log and full instructions; reuse collaboration API and realtime reconciliation.
