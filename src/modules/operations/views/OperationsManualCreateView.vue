@@ -46,6 +46,7 @@ const router = useRouter()
 const route = useRoute()
 const editingId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const existingVersion = ref(0)
+const savedEditFingerprint = ref('')
 const canEdit = ref(false)
 const auth = useAuthStore()
 const companyId = ref('')
@@ -466,7 +467,7 @@ const error = ref('')
 const form = ref({
   provenance: 'CLIENT', clientPoReference: '', crmDivisionId: '', crmDivisionName: '',
   shipmentType: '', cargoNature: '', transportType: '', incoterm: '', incotermName: '',
-  pol: '', poe: '', pod: '', polCatalogId: '', poeCatalogId: '', podCatalogId: '', pickupAddress: '', pickupContact: '',
+  pol: '', poe: '', pod: '', polCatalogId: '', poeCatalogId: '', podCatalogId: '', polCatalogCode: '', poeCatalogCode: '', podCatalogCode: '', polTerminalType: '' as RouteTerminal | '', poeTerminalType: '' as RouteTerminal | '', podTerminalType: '' as RouteTerminal | '', pickupAddress: '', pickupContact: '',
   pickupWindow: '', requiresPickup: false, whsName: '',
   destinationAddress: '', cargoDescription: '', packageCount: '',
   packageType: '', weightValue: '', weightUnit: 'KG',
@@ -576,6 +577,7 @@ const shipmentOptionsByTransport: Record<string, Array<{ label: string; value: s
   MULTIMODAL: [{ label: 'FCL · Contenedor completo', value: 'FCL' }, { label: 'LCL · Carga consolidada', value: 'LCL' },
     { label: 'FTL · Furgón completo', value: 'FTL' }, { label: 'LTL · Carga consolidada', value: 'LTL' }],
 }
+const availableTransportOptions = computed(() => editingId.value ? [...transportSelectionOptions, {label: 'Multimodal', value: 'MULTIMODAL', caption: 'Combinación de transportes'}] : transportSelectionOptions)
 const shipmentOptions = computed(() => shipmentOptionsByTransport[form.value.transportType] ?? [])
 const effectiveShipment = computed(() => {
   const saved = form.value.shipmentType.toUpperCase()
@@ -586,17 +588,19 @@ const equipmentCatalogKey = computed(() => effectiveShipment.value === 'FTL' ? '
 function selectTransport(value: string) {
   if (form.value.transportType === value) return
   const available = shipmentOptionsByTransport[value] ?? []
+  const oldTerminal = routeTerminal.value
+  const previousShipment = effectiveShipment.value
   form.value.transportType = value
-  if (value !== 'MARITIME') { form.value.carrierId = ''; form.value.carrierReference = ''; form.value.merchantId = ''; form.value.merchantReference = ''; form.value.haulageMode = '' }
+  if (!['MARITIME','MULTIMODAL'].includes(value)) { form.value.carrierId = ''; form.value.carrierReference = ''; form.value.merchantId = ''; form.value.merchantReference = ''; form.value.haulageMode = '' }
   if (value !== 'AIR') form.value.airline = ''
   if (value !== 'ROAD') form.value.roadCarrierReference = ''
   form.value.operationOverride = ''
-  if (!['MARITIME','MULTIMODAL'].includes(value)) { selectedPod.value = ''; form.value.pod = '' }
-  selectedPol.value = ''
-  selectedPoe.value = ''
-  form.value.pol = ''
-  form.value.poe = ''
-  form.value.equipment = []
+  if (!['MARITIME','MULTIMODAL'].includes(value) && !(editingId.value && value === 'ROAD')) { selectedPod.value = ''; form.value.pod = '' }
+  if (!editingId.value || oldTerminal !== routeTerminal.value) {
+    selectedPol.value = ''; selectedPoe.value = ''
+    form.value.pol = ''; form.value.poe = ''
+  }
+  if (!editingId.value || !available.some(item => item.value === previousShipment)) form.value.equipment = []
   if (!['MARITIME', 'MULTIMODAL'].includes(value)) form.value.portHandlingMode = ''
   if (available.length === 1 && available[0]) {
     form.value.shipmentType = available[0].value
@@ -651,7 +655,7 @@ const selectedIncoterm = computed(() => form.value.incoterm
 const requiresWarehouse = computed(() => ['LCL', 'LTL'].includes(effectiveShipment.value) ||
   selectedIncoterm.value === 'FCA')
 const showCarrier = computed(() => editingId.value ? isMaritime.value : effectiveShipment.value === 'FCL')
-const showPod = computed(() => isMaritime.value)
+const showPod = computed(() => isMaritime.value || (!!editingId.value && form.value.transportType === 'ROAD'))
 const clientCountry = computed(() => resolveCrmCountryCode(form.value.clientCountryId, currentCatalog('countries')) ||
   resolveCrmCountryCode(form.value.clientCountryOverrideId, currentCatalog('countries')))
 const automaticOperation = computed(() => operationForClientCountry(clientCountry.value,
@@ -922,6 +926,14 @@ const saveValidationIssues = computed(() => {
   if (!/^[0-9a-f-]{36}$/i.test(accountId.value)) issues.push('Identificador del cliente CRM')
   if (!(priority.value >= 1 && priority.value <= 5)) issues.push('Prioridad (1 a 5)')
   if (!(complexity.value > 0)) issues.push('Complejidad mayor que cero')
+  if (editingId.value && savedEditFingerprint.value) {
+    const previous = JSON.parse(savedEditFingerprint.value).openingData
+    if (previous.transportType !== form.value.transportType || previous.shipmentType !== form.value.shipmentType) {
+      if (!effectiveShipment.value) issues.push('Tipo de embarque compatible')
+      if (!form.value.pol.trim() || !form.value.poe.trim()) issues.push('POL y POE compatibles')
+      if (!incotermChoices.value.some(option => option.value === selectedIncoterm.value)) issues.push('Incoterm compatible')
+    }
+  }
   if (form.value.originCountryCode && !/^[A-Za-z]{2}$/.test(form.value.originCountryCode)) issues.push('Código de país de origen (ISO de dos letras)')
   if (form.value.destinationCountryCode && !/^[A-Za-z]{2}$/.test(form.value.destinationCountryCode)) issues.push('Código de país de destino (ISO de dos letras)')
   if (needsEquipment.value) {
@@ -1591,7 +1603,7 @@ const manualReviewSections = computed(() => [
     { label: 'QUO', value: quoteRateId.value ? (quoteLabel.value || 'Vínculo seleccionado') + ' · Se verificará en Pricing' : 'Sin QUO vinculada' },
   ] },
   { title: 'Transporte y ruta', icon: Route, step: 1, rows: [
-    { label: 'Transporte', value: transportSelectionOptions.find(x => x.value === form.value.transportType)?.label || 'Por seleccionar' },
+    { label: 'Transporte', value: availableTransportOptions.value.find(x => x.value === form.value.transportType)?.label || 'Por seleccionar' },
     { label: 'Tipo de embarque', value: shipmentOptions.value.find(x => x.value === effectiveShipment.value)?.label || 'Por seleccionar' },
     { label: 'Sentido de operación', value: operationLabel.value || 'Por seleccionar' },
     { label: 'Incoterm', value: selectedIncoterm.value || 'Por seleccionar' },
@@ -1624,7 +1636,6 @@ const manualReviewSections = computed(() => [
 const editReady = ref(false)
 const discardEditOpen = ref(false)
 let hydratedEditActor: string | null | undefined
-const savedEditFingerprint = ref('')
 const manualSaveMessage = ref('')
 const finalizingOpening = ref(false)
 const existingSaveDisabled = computed(() => finalizingOpening.value || loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
@@ -1878,9 +1889,22 @@ async function save() {
       : cause instanceof Error ? cause.message : 'No se pudo crear la apertura.'
   } finally { saving.value = false }
 }
-watch(selectedPol, id => { const label = lookupLabel('pol', id); if (label) form.value.pol = label })
-watch(selectedPoe, id => { const label = lookupLabel('poe', id); if (label) form.value.poe = label })
-watch(selectedPod, id => { const label = lookupLabel('pod', id); if (label) form.value.pod = label })
+function syncSelectedRoute(key: 'pol' | 'poe' | 'pod', id: string) {
+  const label = lookupLabel(key, id)
+  if (label) {
+    form.value[key] = label
+    form.value[`${key}CatalogId`] = id
+    form.value[`${key}CatalogCode`] = catalogCode(key, id)
+    form.value[`${key}TerminalType`] = selectedRouteType(key, id) || ''
+  } else if (!restoringOpening && !id && !form.value[key]) {
+    form.value[`${key}CatalogId`] = ''
+    form.value[`${key}CatalogCode`] = ''
+    form.value[`${key}TerminalType`] = ''
+  }
+}
+watch(selectedPol, id => syncSelectedRoute('pol', id))
+watch(selectedPoe, id => syncSelectedRoute('poe', id))
+watch(selectedPod, id => syncSelectedRoute('pod', id))
 watch(selectedWarehouse, id => { const label = lookupLabel('warehouses', id); if (label) { form.value.whsName = label; form.value.warehouseId = id; form.value.warehouseAddress = String(catalogMetadata(warehouse.value).address || catalogMetadata(warehouse.value).fullAddress || '') } })
 // Reuse the authenticated Operations SignalR subscription. Refresh projections only;
  // never overwrite an unsaved opening or silently advance its concurrency token.
@@ -2097,14 +2121,14 @@ onMounted(async () => {
         <DhCard v-show="activeStep === 1" title="Modalidad y embarque" :icon="Truck" padding="sm">
           <div class="grid gap-4 md:grid-cols-2">
             <DhSelect label="Modalidad de transporte" :model-value="form.transportType"
-              :options="transportSelectionOptions" placeholder="Seleccionar modalidad"
+              :options="availableTransportOptions" placeholder="Seleccionar modalidad"
               @update:model-value="selectTransport(String($event))" />
             <DhSelect label="Tipo de embarque" :model-value="effectiveShipment"
               :options="shipmentOptions" :disabled="!shipmentOptions.length" placeholder="Seleccionar embarque"
               @update:model-value="selectShipment(String($event))" />
           </div>
           <p v-if="form.transportType === 'MULTIMODAL' && editingId" class="mt-3 text-xs text-[var(--dh-text-muted)]">
-            Expediente histórico multimodal. Para nuevas aperturas selecciona marítimo, aéreo o terrestre.
+            Selecciona el embarque y terminales compatibles con la ruta multimodal.
           </p>
         </DhCard>
         <div v-show="activeStep === 1" class="mt-4 space-y-4">
