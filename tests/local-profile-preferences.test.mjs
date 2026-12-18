@@ -69,3 +69,12 @@ test('signed-out device cache refuses private nested and invalid fields', () => 
   assert.deepEqual(readDeviceAppearance(),{theme:{primaryColor:'#123456',textColors:{dark:'#ffffff'},mode:'dark'},locale:{locale:'en'}})
   assert.ok(!JSON.stringify([...data.values()]).includes('private'))
 })
+
+test('glass preferences are bounded and follow the existing device and user journal', () => {
+  data.clear()
+  rememberDeviceAppearance({ theme: { glassEnabled: false, glassOpacity: 150, liquidBlur: 20 } })
+  assert.deepEqual(readDeviceAppearance().theme, {glassEnabled:false, glassOpacity:100, liquidBlur:20})
+  rememberPendingProfile('user-a:session','theme',{glassEnabled:false,glassOpacity:75})
+  assert.deepEqual(readPendingProfile('user-a:session').theme,{glassEnabled:false,glassOpacity:75})
+  assert.deepEqual(readPendingProfile('user-b:session'),{})
+})

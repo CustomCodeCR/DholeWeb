@@ -100,3 +100,13 @@ export function checklistPhaseGroups<T extends { code: string | null }>(departme
 export function checklistDisplayTitle(title: string): string {
   return title.replace(/^\s*[A-Z]{2,12}-\d{1,4}\s*[·:–—-]\s*/u, '').trim() || title
 }
+
+// Shared timeline presentation uses the existing checklist categories. The
+// server remains the authority for applicable tasks, scopes and transitions.
+export function operationalTimelinePhases(department: 'COORDINACION_ORIGEN' | 'TRANSITO') {
+  if (department === 'COORDINACION_ORIGEN') return originTimelinePhases
+  return phases.TRANSITO!.map((phase, index) => ({ ...phase, order: [-10, 19, 90][index]! }))
+}
+export function destinationTimelineCategory(phase: number): string | undefined {
+  return Object.keys(destinationFormChecklistPhases).find(key => destinationFormChecklistPhases[key]!.includes(phase))
+}

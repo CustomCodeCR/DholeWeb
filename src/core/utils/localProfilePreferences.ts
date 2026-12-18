@@ -54,6 +54,8 @@ function sanitizeDeviceTheme(theme: ProfilePatch | undefined): ProfilePatch {
   if (!theme || typeof theme !== 'object') return result
   if (theme.mode === 'light' || theme.mode === 'dark' || theme.mode === 'system') result.mode = theme.mode
   if (typeof theme.liquidBlur === 'number' && Number.isFinite(theme.liquidBlur)) result.liquidBlur = Math.min(48, Math.max(0, theme.liquidBlur))
+  if (typeof theme.glassEnabled === 'boolean') result.glassEnabled = theme.glassEnabled
+  if (typeof theme.glassOpacity === 'number' && Number.isFinite(theme.glassOpacity)) result.glassOpacity = Math.min(100, Math.max(0, theme.glassOpacity))
   if (validColor(theme.primaryColor) || theme.primaryColor === null) result.primaryColor = theme.primaryColor
   if (theme.textColors && typeof theme.textColors === 'object') {
     const colors = theme.textColors as ProfilePatch
