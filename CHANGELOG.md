@@ -1,3 +1,8 @@
+## [7.13.12] - 2026-12-18
+
+- Allow compatible own LCL commercial quotes regardless of ETD, cutoff or available capacity. Show independent warnings and guard stale preview/selection responses.
+- Candidate: CI, authenticated staging and production checks pending.
+
 ## [7.13.10] - 2026-12-18
 
 - Synchronize mandatory ecosystem SemVer for Dynamics PostgreSQL retry hotfix; no frontend implementation or visual changes.
