@@ -27,14 +27,18 @@ def contents_json(path: str, ref: str) -> dict:
         with urlopen(Request(api_url, headers=headers), timeout=20) as response:
             payload = json.load(response)
     except HTTPError as error:
-        # The Web-only GITHUB_TOKEN cannot read a different repository, even when
-        # it is public. Retry the very same fixed public GitHub URL anonymously.
-        # Preserve all release/version/manifest comparisons; do not bypass CI.
-        if error.code != 404 or not token:
+        # The Web-only token may not have cross-repo access and the anonymous
+        # API quota may be exhausted. Read the exact same public file through
+        # GitHub's raw host, never sending the credential to another host.
+        # All release and manifest comparisons below remain mandatory.
+        if error.code not in {403, 404, 429}:
             raise
-        public_headers = {key: value for key, value in headers.items()
-                          if key != "Authorization"}
-        with urlopen(Request(api_url, headers=public_headers), timeout=20) as response:
+        raw_url = (f"https://raw.githubusercontent.com/CustomCodeCR/DholeSystem/"
+                   f"{quote(ref, safe='/')}/{quote(path, safe='/')}?release_check={time_ns()}")
+        with urlopen(Request(raw_url, headers={
+            "Accept": "application/json", "Cache-Control": "no-cache",
+            "User-Agent": "Dhole-Version-Gate",
+        }), timeout=20) as response:
             payload = json.load(response)
     return payload
 
