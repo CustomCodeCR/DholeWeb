@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.13.10",
-  "ecosystemVersion": "7.13.10",
-  "releaseId": "DH-20261218-DYNAMICS-POSTGRES-71310",
+  "version": "7.13.11",
+  "ecosystemVersion": "7.13.11",
+  "releaseId": "DH-20261218-CASE-CUSTOMER-CREATED-FILTERS-71311",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261218-DYNAMICS-POSTGRES-71310"
+  "businessReleaseId": "DH-20261218-CASE-CUSTOMER-CREATED-FILTERS-71311"
 }

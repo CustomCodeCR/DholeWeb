@@ -311,6 +311,7 @@ function buildRequestConfig(options: RequestOptions, token: string | null): Requ
 
   return {
     method: options.method,
+    signal: options.signal,
     headers,
     ...(options.credentials ? { credentials: options.credentials } : {}),
     body:

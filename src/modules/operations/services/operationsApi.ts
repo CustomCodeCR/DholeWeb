@@ -433,8 +433,8 @@ export interface OperationsOpeningEdit {
   destinationCountryCode: string | null
 }
 
-export interface CrmAccountOption { id: string; displayName: string; legalName?: string }
-export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean; teamId?: string }
+export interface CrmAccountOption { id: string; displayName: string; legalName?: string; taxId?: string | null }
+export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc" }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
@@ -443,6 +443,9 @@ function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilter
   if (filters.accountId) params.set('accountId', filters.accountId)
   if (filters.unassigned) params.set('unassigned', 'true')
   if (filters.teamId) params.set('teamId', filters.teamId)
+  if (filters.createdFrom) params.set('createdFrom', filters.createdFrom)
+  if (filters.createdTo) params.set('createdTo', filters.createdTo)
+  if (filters.createdSort) params.set('createdSort', filters.createdSort)
   return params.toString()
 }
 export interface Paged<T> { page: number; pageSize: number; total: number; items: T[] }
@@ -831,6 +834,11 @@ export const operationsApi = {
       '/api/operations/apertures/drafts/current', 'PUT', { expectedVersion, draft }),
   clearManualOpeningDraft: () =>
     request<unknown>('/api/operations/apertures/drafts/current', 'DELETE'),
+  caseAccountLabels: (ids: string[]) => request<{items: CrmAccountOption[]}>(
+    '/api/crm/accounts/labels?' + new URLSearchParams({ ids: ids.join(','), operations: 'true' }).toString()),
+  caseCrmAccounts: (q: string, signal: AbortSignal) => fetchClient<Paged<CrmAccountOption>>(
+    '/api/crm/pricing-client-options?' + new URLSearchParams({ mode: 'operations', caseFilter: 'true', page: '1', pageSize: '50', q: q.trim() }).toString(),
+    { method: 'GET', signal }),
   crmAccounts: (q: string) => request<Paged<CrmAccountOption>>(
     '/api/crm/accounts?' + new URLSearchParams({ page: '1', pageSize: '50', q: q.trim() }).toString()),
   createAperture: (body: {

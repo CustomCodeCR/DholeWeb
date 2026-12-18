@@ -16,8 +16,10 @@ test('visible operative status comes from its department rather than raw DRAFT',
 
 test('list and drawer expose CRM identity, team, operative and dual validators', () => {
   const view = source('src/modules/operations/views/OperationsCasesView.vue')
-  assert.match(view, /crmPath\('accounts', 'labels'\)/)
-  assert.match(view, /crmPath\('accounts', id\)/)
+  const api = source('src/modules/operations/services/operationsApi.ts')
+  assert.match(view, /operationsApi\.caseAccountLabels\(missing\)/)
+  assert.match(api, /ids: ids.join\(','\), operations: 'true'/)
+  assert.doesNotMatch(view, /crmPath\('accounts', id\)/)
   assert.match(view, /cell-teamName/)
   assert.match(view, /cell-assignedUserId/)
   assert.match(view, /cell-departmentStatus/)
