@@ -19,29 +19,35 @@ function fixture() {
       async collaboration() { calls.push(['history']); return { caseId: 'case', customerStatus: { body: 'changed', version: 2, canEdit: true } } },
       async caseDetail() { calls.push(['detail']); return { id: 'case', version: 1, updatedAtUtc: '2026-12-18T00:00:00Z' } },
     },
-    window: { confirm: () => false, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) },
+    window: { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) },
     onBeforeRouteLeave: fn => guards.leave = fn, onBeforeRouteUpdate: fn => guards.update = fn,
     onMounted: fn => fn(), onBeforeUnmount: fn => guards.unmount = fn,
   }
   vm.createContext(ctx)
-  vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { updateCustomerStatusDraft, persistCustomerStatus, discardCustomerStatusDraft, customerStatusDraft, customerStatusDirty, customerStatusSaving, customerStatusError, resetCustomerStatus })', ctx)
+  vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { updateCustomerStatusDraft, persistCustomerStatus, discardCustomerStatusDraft, customerStatusDraft, customerStatusDirty, customerStatusSaving, customerStatusError, resetCustomerStatus, resolveCustomerStatusLeave, customerStatusLeaveOpen })', ctx)
   watchers[0][1](initial.customerStatus)
   return { ctx, calls, guards, listeners, watchers }
 }
-test('typing, reverting, navigation and unmount never persist', () => {
+test('typing, reverting, navigation and unmount never persist', async () => {
   const { ctx, calls, guards, listeners } = fixture()
   ctx.updateCustomerStatusDraft('changed')
   assert.equal(ctx.customerStatusDirty.value, true)
-  assert.equal(guards.leave(), false)
-  assert.equal(guards.update({ params: { id: 'other' } }, { params: { id: 'case' } }), false)
+  const leave = guards.leave()
+  assert.equal(ctx.customerStatusLeaveOpen.value, true)
+  ctx.resolveCustomerStatusLeave(false)
+  assert.equal(await leave, false)
+  const update = guards.update({ params: { id: 'other' } }, { params: { id: 'case' } })
+  ctx.resolveCustomerStatusLeave(false)
+  assert.equal(await update, false)
   let prevented = false
   listeners.get('beforeunload')({ preventDefault() { prevented = true } })
   assert.equal(prevented, true)
   ctx.updateCustomerStatusDraft('initial')
   assert.equal(ctx.customerStatusDirty.value, false)
   ctx.updateCustomerStatusDraft('changed')
-  ctx.window.confirm = () => true
-  assert.equal(guards.leave(), true)
+  const confirmed = guards.leave()
+  ctx.resolveCustomerStatusLeave(true)
+  assert.equal(await confirmed, true)
   guards.unmount()
   assert.equal(listeners.size, 0)
   assert.equal(calls.length, 0)
@@ -83,5 +89,6 @@ test('DH button is the only save trigger and is disabled for clean or saving dra
   assert.equal((source.match(/@click="persistCustomerStatus"/g) || []).length, 1)
   assert.match(source, /<DhButton[^>]+label="Guardar"[^>]+:disabled="!customerStatusDirty \|\| customerStatusSaving"[^>]+@click="persistCustomerStatus"/)
   assert.match(source, /Cambios sin guardar/)
-  assert.doesNotMatch(block, /setTimeout|clearTimeout/)
+  assert.doesNotMatch(block, /setTimeout|clearTimeout|window\.confirm/)
+  assert.match(source, /<DhModal :open="customerStatusLeaveOpen"/)
 })

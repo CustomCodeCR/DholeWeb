@@ -273,6 +273,8 @@ const customerStatusDirty = computed(() => customerStatusDraft.value !== custome
 const customerStatusSaving = ref(false)
 const customerStatusError = ref('')
 const customerStatusHistoryOpen = ref(false)
+const customerStatusLeaveOpen = ref(false)
+let customerStatusLeaveDecision: ((allow: boolean) => void) | undefined
 let customerStatusGeneration = 0
 let customerStatusCase = ''
 const statusSnapshot = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value?.customerStatus : undefined)
@@ -336,7 +338,14 @@ function discardCustomerStatusDraft() {
   customerStatusDraft.value = customerStatusSavedBody.value
   customerStatusError.value = ''
 }
+function resolveCustomerStatusLeave(allow: boolean) {
+  customerStatusLeaveOpen.value = false
+  const decision = customerStatusLeaveDecision
+  customerStatusLeaveDecision = undefined
+  decision?.(allow)
+}
 function resetCustomerStatus() {
+  resolveCustomerStatusLeave(false)
   ++customerStatusGeneration
   customerStatusCase = ''; customerStatusSaving.value = false
   customerStatusDraft.value = ''; customerStatusSavedBody.value = ''; customerStatusVersion.value = 0
@@ -348,7 +357,10 @@ function canLeaveCustomerStatus() {
     customerStatusError.value = 'Espere a que termine el guardado antes de salir.'
     return false
   }
-  return !customerStatusDirty.value || window.confirm('Hay cambios sin guardar en Status Cliente. ¿Salir sin guardarlos?')
+  if (!customerStatusDirty.value) return true
+  resolveCustomerStatusLeave(false)
+  customerStatusLeaveOpen.value = true
+  return new Promise<boolean>(resolve => { customerStatusLeaveDecision = resolve })
 }
 function protectCustomerStatusUnload(event: BeforeUnloadEvent) {
   if (customerStatusDirty.value || customerStatusSaving.value) {
@@ -4974,6 +4986,15 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="customerError" role="alert" class="text-sm text-red-500">{{ customerError }}</p>
       </div>
       <template #footer><DhButton :loading="customerBusy" :disabled="!customerContactIds.length" label="Confirmar envío" @click="sendCustomerNotification" /></template>
+    </DhModal>
+    <DhModal :open="customerStatusLeaveOpen" title="Cambios sin guardar" size="sm" priority @close="resolveCustomerStatusLeave(false)">
+      <p class="text-sm text-[var(--dh-text)]">Hay cambios sin guardar en Status Cliente. Si salís del expediente, se descartarán.</p>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2">
+          <DhButton label="Cancelar" variant="secondary" @click="resolveCustomerStatusLeave(false)" />
+          <DhButton label="Salir sin guardar" variant="danger" @click="resolveCustomerStatusLeave(true)" />
+        </div>
+      </template>
     </DhModal>
     <DhModal :open="customerStatusHistoryOpen" title="Historial de Status Cliente / Notas para el cliente" @close="customerStatusHistoryOpen = false">
       <div v-for="entry in statusSnapshot?.history || []" :key="entry.id" class="border-t border-[var(--dh-border)] py-2"><p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(entry.actorUserId) }} · {{ dateLabel(entry.occurredAtUtc) }}</p><p class="whitespace-pre-wrap break-words text-sm">{{ historyBody(entry.afterJson) }}</p></div>
