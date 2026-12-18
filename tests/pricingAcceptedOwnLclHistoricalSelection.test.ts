@@ -54,14 +54,14 @@ test('accepted quotation displays its original closed, inactive and expired cons
   assert.deepEqual(filteredRows(accepted.id, rows, false), ['historical-55'])
 })
 
-test('ordinary quotations never display closed or expired own consolidations', () => {
+test('ordinary quotations include expired but not closed own consolidations', () => {
   const rows = [
     accepted,
     { id: 'other-closed', status: 'Closed', isActive: true },
     { id: 'other-expired', status: 'Open', isActive: true, expired: true },
     { id: 'new-open', status: 'Open', isActive: true },
   ]
-  assert.deepEqual(filteredRows('', rows), ['new-open'])
+  assert.deepEqual(filteredRows('', rows), ['other-expired', 'new-open'])
 })
 
 test('historic source is fetched by exact ID and remains read-only, with correct parent scope', () => {
