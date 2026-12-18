@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { creationDateRange } from '../src/modules/operations/utils/caseCreationDates.ts'
+import { caseDateRanges, creationDateRange } from '../src/modules/operations/utils/caseCreationDates.ts'
 import { readFileSync } from 'node:fs'
 
 const now = new Date('2026-12-18T05:59:59Z') // December 17 in Costa Rica
@@ -24,8 +24,20 @@ test('case list sends server filters and uses cancellable remote picker', () => 
   const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
   assert.match(view, /crmController\?\.abort\(\)/)
   assert.match(view, /caseCrmAccounts\(clientSearch.value, controller.signal\)/)
-  assert.match(view, /single remote-search/)
+  assert.match(view, /:model-value="accountIds"[^\n]*remote-search/)
+  assert.doesNotMatch(view, /single remote-search/)
+  assert.match(view, /accountIds: accountIds.value/)
+  assert.match(view, /selectClients\(\[\]\)/)
+  assert.match(view, /updatedSort: updatedSort.value/)
   assert.match(view, /createdAtUtc.*Fecha de creación[\s\S]*updatedAtUtc.*Actualizado/)
   assert.match(view, /\.\.\.range, createdSort: createdSort.value/)
-  for (const key of ['createdFrom', 'createdTo', 'createdSort']) assert.ok(api.includes("params.set('" + key + "'"))
+  for (const key of ['createdFrom', 'createdTo', 'createdSort', 'updatedFrom', 'updatedTo', 'updatedSort', 'accountIds']) assert.ok(api.includes("params.set('" + key + "'"))
+})
+
+test('independent open-ended ranges and invalid bounds', () => {
+  assert.deepEqual(caseDateRanges('2026-12-01', '', '', '2026-12-18'),
+    { createdFrom:'2026-12-01', createdTo:undefined, updatedFrom:undefined, updatedTo:'2026-12-18' })
+  assert.equal(caseDateRanges('2026-12-19', '2026-12-18', '', ''), null)
+  assert.equal(caseDateRanges('', '', '2026-12-19', '2026-12-18'), null)
+  assert.deepEqual(caseDateRanges('', '', '', ''), {createdFrom:undefined, createdTo:undefined, updatedFrom:undefined, updatedTo:undefined})
 })

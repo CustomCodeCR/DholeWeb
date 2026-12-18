@@ -434,18 +434,22 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string; taxId?: string | null }
-export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc" }
+export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc" }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
   if (filters.status) params.set('status', filters.status)
   if (filters.apertureType) params.set('apertureType', filters.apertureType)
   if (filters.accountId) params.set('accountId', filters.accountId)
+  if (filters.accountIds?.length) params.set('accountIds', filters.accountIds.join(','))
   if (filters.unassigned) params.set('unassigned', 'true')
   if (filters.teamId) params.set('teamId', filters.teamId)
   if (filters.createdFrom) params.set('createdFrom', filters.createdFrom)
   if (filters.createdTo) params.set('createdTo', filters.createdTo)
   if (filters.createdSort) params.set('createdSort', filters.createdSort)
+  if (filters.updatedFrom) params.set('updatedFrom', filters.updatedFrom)
+  if (filters.updatedTo) params.set('updatedTo', filters.updatedTo)
+  if (filters.updatedSort) params.set('updatedSort', filters.updatedSort)
   return params.toString()
 }
 export interface Paged<T> { page: number; pageSize: number; total: number; items: T[] }

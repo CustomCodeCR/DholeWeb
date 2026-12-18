@@ -24,3 +24,11 @@ export function creationDateRange(period: CreationPeriod, from: string, to: stri
     default: return {}
   }
 }
+
+
+/** Send local calendar dates independently; Operations converts them to half-open UTC ranges. */
+export function caseDateRanges(createdFrom: string, createdTo: string, updatedFrom: string, updatedTo: string) {
+  if ((createdFrom && createdTo && createdFrom > createdTo) || (updatedFrom && updatedTo && updatedFrom > updatedTo)) return null
+  return { createdFrom: createdFrom || undefined, createdTo: createdTo || undefined,
+    updatedFrom: updatedFrom || undefined, updatedTo: updatedTo || undefined }
+}

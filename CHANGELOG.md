@@ -1,3 +1,8 @@
+## [7.13.13] - 2026-12-18
+
+- Multiple customer selection and independent creation/update date ranges, server-side filtering and stable sorting.
+- Candidate: mandatory CI and staging pending; production not authorized.
+
 ## [7.13.12] - 2026-12-18
 
 - Allow compatible own LCL commercial quotes regardless of ETD, cutoff or available capacity. Show independent warnings and guard stale preview/selection responses.
