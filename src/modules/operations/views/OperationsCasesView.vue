@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock } from 'lucide-vue-next'
+import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock, Ban } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhInput, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
-import { DhDrawer, DhPageHeader } from '@/shared/components/organisms'
+import { DhDrawer, DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
@@ -104,6 +104,36 @@ function annotationAuthor(id: string | null) {
 }
 function readCollaboration(id: string) {
   return canReadCollaboration.value ? operationsApi.collaboration(id).catch(() => null) : Promise.resolve(null)
+}
+const cancelTarget = ref<OperationsCaseDetail | null>(null)
+const cancelReason = ref('')
+const cancelBusy = ref(false)
+const cancelError = ref('')
+const canCancel = computed(() => !!selected.value && selected.value.status !== 'CANCELLED' &&
+  (['SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)) ||
+    auth.hasScope(OPERATIONS_SCOPES.cases.cancel) &&
+    ['Jefe Operaciones','Jefe de Operaciones','Supervisor Operaciones','Supervisor Operativo'].some(role => auth.hasRole(role))))
+function openCancellation() {
+  if (!canCancel.value || !selected.value) return
+  cancelTarget.value = selected.value
+  cancelReason.value = ''
+  cancelError.value = ''
+}
+function closeCancellation() {
+  if (!cancelBusy.value) cancelTarget.value = null
+}
+async function confirmCancellation() {
+  const target = cancelTarget.value
+  if (!target || target.id !== selected.value?.id || !canCancel.value || !cancelReason.value.trim() || cancelBusy.value) return
+  cancelBusy.value = true
+  cancelError.value = ''
+  try {
+    await operationsApi.cancelCase(target.id, cancelReason.value.trim())
+    cancelTarget.value = null
+    await Promise.all([load(), refreshSelected()])
+  } catch {
+    cancelError.value = 'No se pudo cancelar el trámite. Consulte el estado e intente nuevamente.'
+  } finally { cancelBusy.value = false }
 }
 const selectedCaseId = computed(() => selected.value?.id || '')
 const selectedStage = computed(() => workspaceResponsibility(selectedWorkspace.value))
@@ -408,6 +438,7 @@ useRealtimeListRefresh({
   isEditing: () => false,
 })
 function closeDrawer() {
+  cancelTarget.value = null
   detailSequence++
   selected.value = null
   selectedWorkspace.value = null
@@ -495,6 +526,17 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <DhButton :label="'Guardar próximo ' + sequenceLabel" :disabled="!validSequence" :loading="sequenceBusy" @click="saveSequence" />
       </template>
     </DhDrawer>
+    <DhModal :open="!!cancelTarget" priority title="Cancelar trámite" @close="closeCancellation">
+      <p class="mb-3 text-sm">El expediente <strong>{{ cancelTarget?.idtra }}</strong> finalizará definitivamente su gestión operativa. Se conservará su historial.</p>
+      <DhTextarea v-model="cancelReason" label="Motivo de cancelación" :rows="4" :disabled="cancelBusy" />
+      <p v-if="cancelError" role="alert" class="mt-2 text-sm">{{ cancelError }}</p>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <DhButton variant="secondary" label="Volver" :disabled="cancelBusy" @click="closeCancellation" />
+          <DhButton variant="danger" label="Confirmar cancelación" :loading="cancelBusy" :disabled="!cancelReason.trim() || cancelBusy || !canCancel" @click="confirmCancellation" />
+        </div>
+      </template>
+    </DhModal>
 
     <DhCard v-if="route.query.openingApproved === 'assigned' || route.query.openingApproved === 'pending'" padding="sm" role="status">{{ route.query.openingApproved === 'assigned' ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.' }}</DhCard>
     <DhCard v-if="route.query.manualSubmitted === '1'" padding="sm">Trámite manual registrado para Coordinación Origen. El pool realizará o recuperará la asignación sin doble aprobación.</DhCard>
@@ -563,7 +605,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           </div>
         </template>
         <template #cell-departmentStatus="{ row }">
-          <DhBadge :variant="row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
+          <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
         </template>
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
         <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
@@ -581,10 +623,15 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
       <div v-else-if="detailError" role="alert" class="rounded-xl bg-red-500/10 p-4 text-sm text-red-500">{{ detailError }}</div>
       <div v-else-if="selected" class="space-y-3 pb-2">
         <p v-if="refreshError" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ refreshError }}</p>
+        <DhCard v-if="selected.status === 'CANCELLED'" padding="sm" title="Cancelación del trámite">
+          <DhBadge variant="danger">Cancelado</DhBadge>
+          <p class="mt-2 whitespace-pre-wrap break-words text-sm">{{ selected.cancellationReason || 'Motivo no registrado' }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ selected.cancelledByName || 'Usuario no registrado' }} · {{ formatCaseLastUpdate(selected.cancelledAtUtc) }}</p>
+        </DhCard>
         <DhCard padding="sm" title="Expediente operativo">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div><p class="text-xl font-bold">{{ selected.idtra }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ selected.apertureType === 'AUTOMATIC' ? 'Desde Pricing' : 'Manual' }}</p></div>
-            <DhBadge :variant="['HOLD', 'ON_HOLD'].includes(selected.status) ? 'danger' : selectedStage?.status === 'COMPLETED' ? 'success' : selectedStage?.status === 'PENDING' ? 'warning' : 'primary'">{{ selectedStatusLabel }}</DhBadge>
+            <DhBadge :variant="['HOLD', 'ON_HOLD', 'CANCELLED'].includes(selected.status) ? 'danger' : selectedStage?.status === 'COMPLETED' ? 'success' : selectedStage?.status === 'PENDING' ? 'warning' : 'primary'">{{ selectedStatusLabel }}</DhBadge>
           </div>
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <div><p class="text-xs text-[var(--dh-text-muted)]">QUO</p><p class="text-sm font-semibold">{{ selectedWorkspace?.quotes.find(q => q.isPrimary)?.quoteNumber || selectedWorkspace?.quotes[0]?.quoteNumber || (selected.sourceQuoteId ? 'Número pendiente de consulta' : 'Sin QUO') }}</p></div>
@@ -662,7 +709,8 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         </DhCard>
       </div>
       <template #footer>
-        <div v-if="selected" class="flex justify-end gap-2">
+        <div v-if="selected" class="flex flex-wrap items-center justify-end gap-2">
+          <DhButton v-if="canCancel" class="mr-auto" variant="danger" :icon="Ban" label="Cancelar trámite" @click="openCancellation" />
           <DhButton variant="secondary" label="Cerrar" @click="closeDrawer" />
           <RouterLink :to="{ name: 'operations-case-detail', params: { id: selected.id } }" @click="closeDrawer">
             <DhButton :icon="ArrowUpRight" label="Abrir expediente completo" />

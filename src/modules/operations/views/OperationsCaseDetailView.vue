@@ -68,8 +68,8 @@ const { openingField, currency, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
 const hasGranularOperationsScope = (scope: string) => auth.hasScope(scope) || auth.hasRole('SuperAdmin')
-const canEditOriginPlanning = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
-const canEditOriginProgress = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
+const canEditOriginPlanning = computed(() => record.value?.status !== 'CANCELLED' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
+const canEditOriginProgress = computed(() => record.value?.status !== 'CANCELLED' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
 const canResolveDestinationProfiles = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.destinationProfilesResolve))
 const canResolveRouteLocations = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve))
 const canReadTransitionRules = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.transitionRulesView))
@@ -496,14 +496,14 @@ const departmentChecklistPlanMessage = computed(() => {
   return 'No hay actividades configuradas o registradas para este equipo.'
 })
 const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canCreateNote ?? t.canNote).map(t => ({value:t.id,label:t.name})))
-const canCreateLogNote = computed(() => !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateNote) && noteOptions.value.length > 0)
+const canCreateLogNote = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateNote) && noteOptions.value.length > 0)
 const internalLogVisible = computed(() => !!collaboration.value && (collaboration.value.canReadInternalLog || noteOptions.value.length > 0 || collaboration.value.notes.length > 0))
 const selectedNoteTeam = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value.find(t => t.value === currentResponsibility.value?.teamId)?.value || (noteOptions.value.length === 1 ? (noteOptions.value[0]?.value || '') : ''))
 const orderedLogNotes = computed(() => [...(collaboration.value?.notes || [])].sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
-const canCreateInstruction = computed(() => !!collaboration.value?.writable && (collaboration.value.canManageInstructions ?? hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateInstruction)) && managerOptions.value.length > 0)
-const canManageInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && instruction.canManage === true
+const canCreateInstruction = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && (collaboration.value.canManageInstructions ?? hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateInstruction)) && managerOptions.value.length > 0)
+const canManageInstruction = (instruction: CollaborationInstruction) => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && instruction.canManage === true
 const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
@@ -948,6 +948,7 @@ async function saveAdditionalCost() {
     }
   }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], resetExtraDraft)
 const additionalCostRows = computed(() => (costChecks.value?.additionalCosts || []).map(row => ({ ...row, id: row.lineId })))
 const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[number]>[] = [
@@ -987,6 +988,7 @@ async function saveCostCheck() {
     if (caseId.value === draft.caseId) checkError.value = cause instanceof Error ? cause.message : 'No se pudo guardar. Actualiza el expediente e inténtalo nuevamente.'
   } finally { checkBusy.value = false }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   ++costBatchGeneration
   selectedMatchIds.value = []; costBatchError.value = ''
@@ -1196,6 +1198,7 @@ function resetQuoteServiceProposal() {
   quoteServiceDraft.value = null; quoteServiceCatalog.value = []; quoteServiceLoading.value = false
   quoteServiceBusy.value = false; quoteServiceError.value = ''
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], resetQuoteServiceProposal)
 async function openQuoteServiceProposal() {
   const detail = record.value
@@ -1537,7 +1540,7 @@ const originRouteReady = computed(() => {
 })
 const originTeams = ref<OperationsTeam[]>([])
 const originTeamError = ref('')
-const canEditOriginAssignment = computed(() => hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read))
+const canEditOriginAssignment = computed(() => record.value?.status !== 'CANCELLED' && hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read))
 const editableAssignmentStage = computed(() => {
   const stages = workspace.value?.stages || []
   return generalEditing.value ? stages.find(stage => stage.id === workspace.value?.currentStageId && ['READY','IN_PROGRESS'].includes(stage.status)) || stages.find(stage => ['READY','IN_PROGRESS'].includes(stage.status)) : stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN')
@@ -1973,7 +1976,7 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       operationsApi.caseDetail(id), operationsApi.caseWorkspace(id), operationsApi.caseTabs(id),
     ])
     if (!active()) return false
-    canEditGeneral.value = tabs.canEditGeneral === true
+    canEditGeneral.value = detail.status !== 'CANCELLED' && tabs.canEditGeneral === true
     if (JSON.stringify(access.value) !== JSON.stringify(tabs.tabs)) {
       originEditing.value = false
       await load(true)
@@ -2328,7 +2331,7 @@ async function sendCustomerNotification() {
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
 const currentResponsibility = computed(() => workspaceResponsibility(workspace.value))
-const currentDepartmentStatus = computed(() => directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
+const currentDepartmentStatus = computed(() => record.value?.status === 'CANCELLED' ? 'Cancelado' : directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
   ? (transitTrackingCurrent.value.arrivalAt ? (transitTrackingCurrent.value.transport === 'AIR' ? 'Aterrizaje confirmado' : 'Llegada confirmada') : transitLatest.value ? transitStateLabel(transitLatest.value.status) : 'En tránsito')
   : currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
   ? 'Tránsito · pendiente de asignación'
@@ -2592,6 +2595,7 @@ async function submitTransitForm() {
     if (caseId.value===id && auth.userId===actor) transitFormError.value=workflowFailure(cause)
   } finally { if (caseId.value===id && auth.userId===actor) transitBusy.value=false }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   transitTracking.value=null; panamaTracking.value=null; panamaTrackingError.value=''; transitTrackingError.value=''; transitBusy.value=false; closeTransitForm()
   transitReviewOpen.value=false; transitReviewReason.value=''; transitReviewVersion.value=null; transitReviewBusy.value=false; transitReviewError.value=''
@@ -2839,6 +2843,7 @@ async function saveDestinationDraft() {
     if (caseId.value===draft.caseId && auth.userId===actor) destinationDraftError.value = 'No se pudo guardar el avance. Revisa la versión y el perfil autorizado.'
   } finally { destinationDraftBusy.value = false }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { destinationDraft.value = null; destinationDraftError.value = '' })
 type WorkflowAction = { kind: 'DEPARTURE' | 'ARRIVAL'; caseVersion: number; legId: string; legVersion: number; actualAt: string; evidence: string }
   | { kind: 'DESTINATION'; caseVersion: number; legId: string; legVersion: number; profileId: string; profileVersion: number; fields: Record<string, string>; fieldCodes: string[]; evidence: string }
@@ -3055,6 +3060,7 @@ async function prepareDirectItinerary() {
   } catch { if (caseId.value === id && auth.userId === actor) workflowError.value = 'No se pudo registrar el itinerario. Verifica los identificadores de ruta y los tipos de terminal.' }
   finally { if (caseId.value === id && auth.userId === actor) workflowBusy.value = false }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { connectionDraft.value = null; workflowAction.value = null; workflowBusy.value = false; workflowError.value = '' })
 watch(canReadTransitionRules, allowed => {
   transitionChecklist.value = null
@@ -3327,6 +3333,7 @@ async function saveRoadDocument() {
     }
   }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], resetRoadDocument)
 watch([roadDocumentVisible, () => record.value?.version, protectedDocuments], () => { if (roadDocumentVisible.value) void loadRoadDocument() })
 onBeforeUnmount(resetRoadDocument)
@@ -3479,6 +3486,7 @@ async function applyOriginProposal() {
   originDetailsDraft.value.values[p.target] = p.field.value
   roadOriginProposal.value = null
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { roadOriginProposal.value = null })
 watch(() => record.value?.version, version => {
   if (roadOriginProposal.value && roadOriginProposal.value.caseVersion !== version) roadOriginProposal.value = null
@@ -3784,7 +3792,7 @@ const documentOwnerOptions = computed(() => (protectedDocuments.value?.documentD
 const documentTypeOptions = computed(() => (protectedDocuments.value?.documentTypes || []).filter(type => !type.startsWith('DRAFT_') && (!type.startsWith('GENERATED_') || type === documentUploadType.value)).map(type => ({
   value: type, label: documentLabel(type),
 })))
-const canUploadCaseDocuments = computed(() => protectedDocuments.value?.caseId === caseId.value &&
+const canUploadCaseDocuments = computed(() => record.value?.status !== 'CANCELLED' && protectedDocuments.value?.caseId === caseId.value &&
   protectedDocuments.value?.enabled === true && documentSecurityOwners.value.length > 0 && documentOwnerOptions.value.length > 0 && documentTypeOptions.value.length > 0)
 const ownHblVisible = computed(() => {
   if (selectedTab.value !== 'DOCUMENTACION' || !record.value || !canUploadCaseDocuments.value) return false
@@ -3891,6 +3899,7 @@ async function saveOwnHbl() {
     }
   }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], resetOwnHbl)
 watch([ownHblVisible, caseId, () => record.value?.version, () => auth.userId], () => { void loadOwnHbl() }, { immediate: true })
 onBeforeUnmount(resetOwnHbl)
@@ -3968,6 +3977,7 @@ const originDepartureError = ref('')
 const originDepartureLabel = computed(() => originMaritimeBento.value ? 'zarpe' : originAirBento.value ? 'salida del vuelo' : originLtlBento.value ? 'salida del consolidado' : 'salida del furgón')
 const canRecordOriginDeparture = computed(() => originBento.value && !!origin.value && ['READY','IN_PROGRESS'].includes(origin.value.stage.status) && level('COORDINACION_ORIGEN') === 'EDITABLE' && auth.hasScope('operations.origin.departure.confirm') && !origin.value.progress?.actualDepartureAtUtc)
 const originDepartureCanSubmit = computed(() => canRecordOriginDeparture.value && !originPlanningDirty.value && !weightDirty.value && !originPlanningSaving.value && !originDepartureBusy.value && /^\d{4}-\d{2}-\d{2}$/.test(originDepartureDate.value) && Number.isFinite(Date.parse(originDepartureDate.value + 'T00:00:00-06:00')) && Date.parse(originDepartureDate.value + 'T00:00:00-06:00') <= Date.now())
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { originDepartureDate.value = ''; originDepartureEventId.value = ''; originDepartureError.value = ''; originDepartureBusy.value = false })
 watch(originDepartureDate, () => { originDepartureEventId.value = ''; originDepartureError.value = '' })
 async function confirmOriginDeparture() {
@@ -4098,6 +4108,7 @@ async function uploadCaseDocuments() {
     if (current()) documentUploadBusy.value = false
   }
 }
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentUploadComment.value = ''
   documentUploadPending.value = null; documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; documentRemovalReason.value = ''
@@ -4271,7 +4282,7 @@ function selectCaseTab(key: string) {
   editing.value = false
   if (needsFullSnapshot) { originPartialSnapshot = false; void load(true) }
 }
-const canEditSummary = computed(() => level('RESUMEN') === 'EDITABLE')
+const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.departmentCode === selectedOwnerDepartment.value))
 const currentTasks = computed(() =>
@@ -4346,7 +4357,7 @@ async function load(quiet = Boolean(record.value)) {
       operationsApi.caseTabs(caseId.value),
     ])
     if (current !== sequence) return
-    canEditGeneral.value = tabResponse.canEditGeneral === true
+    canEditGeneral.value = detail.status !== 'CANCELLED' && tabResponse.canEditGeneral === true
     // A delayed read must not replace a newer revision of the same IDTRA.
     if (record.value?.id === detail.id && record.value.version > detail.version) return
     // Retain the visible snapshot on same-revision, same-access reconciliation.
@@ -4767,6 +4778,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   return load(true)
 })
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
   originAutosaveFailed.value = false
@@ -4832,6 +4844,7 @@ function canLeaveCaseEdit() {
 onBeforeRouteLeave(canLeaveCaseEdit)
 onBeforeRouteUpdate(canLeaveCaseEdit)
 onBeforeUnmount(() => { ++reviewGeneration; if (originAutosaveTimer) clearTimeout(originAutosaveTimer) })
+watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 watch(() => route.query.commercialReview, value => {
   if (value === '1') {
@@ -4850,7 +4863,7 @@ watch(() => route.query.commercialReview, value => {
     </div>
     <DhPageHeader :title="record?.idtra || 'Expediente operativo'" subtitle="Centro de control operativo" :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
-        <DhBadge v-if="record" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
+        <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <DhButton v-if="record && canEditGeneral && selectedTab === 'RESUMEN'" :icon="Pencil" label="Editar expediente" :disabled="originEditing || loading" @click="startGeneralEditing" />
@@ -4859,6 +4872,11 @@ watch(() => route.query.commercialReview, value => {
         </RouterLink>
       </template>
     </DhPageHeader>
+    <DhCard v-if="record?.status === 'CANCELLED'" padding="sm" title="Cancelación del trámite">
+      <DhBadge variant="danger">Cancelado</DhBadge>
+      <p class="mt-2 whitespace-pre-wrap break-words text-sm">{{ record.cancellationReason || 'Motivo no registrado' }}</p>
+      <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ record.cancelledByName || 'Usuario no registrado' }} · {{ formatCaseLastUpdate(record.cancelledAtUtc) }}</p>
+    </DhCard>
     <DhCard v-if="record && collaboration?.caseId === record.id" data-operations-special-instructions padding="sm" title="Instrucciones especiales" :icon="ClipboardList">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
@@ -5163,7 +5181,7 @@ watch(() => route.query.commercialReview, value => {
         </div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado operativo</p>
-          <DhBadge class="mt-1" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
+          <DhBadge class="mt-1" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
           <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Actualizado: {{ formatCaseLastUpdate(record.updatedAtUtc) }}</p>
           <p class="text-xs text-[var(--dh-text-muted)]">Versión {{ record.version }}</p>
         </div>
