@@ -5940,7 +5940,7 @@ watch(() => route.query.commercialReview, value => {
             <template #header>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="dh-timeline-inline-number">{{ String(commonPhases(section).indexOf(phase)+1).padStart(2,'0') }}</span>
-                <h2 class="text-base font-bold">{{ commonPhaseTitle(section,phase).replace(/^\d+\.\s*/, '') }}</h2>
+                <h2 class="text-base font-bold">{{ (commonPhaseTitle(section,phase) || 'Fase operativa').replace(/^\d+\.\s*/, '') }}</h2>
                 <DhBadge v-if="destinationPhaseProgress(section,phase).total" :variant="destinationPhaseProgress(section,phase).percent === 100 ? 'success' : 'neutral'">{{ destinationPhaseProgress(section,phase).completed }}/{{ destinationPhaseProgress(section,phase).total }}</DhBadge>
                 <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
               </div>
