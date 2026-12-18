@@ -250,6 +250,9 @@ const attachmentTarget = ref<CollaborationNote | null>(null)
 const queuedFiles = ref<File[]>([])
 const attachmentRegistration = ref<{ noteId: string; fileId: string } | null>(null)
 const instructionOpen = ref(false)
+const instructionEditTarget = ref<CollaborationInstruction | null>(null)
+const instructionDeleteTarget = ref<CollaborationInstruction | null>(null)
+const instructionRequestId = ref('')
 const instructionText = ref('')
 const instructionTeams = ref<string[]>([])
 const followupTarget = ref<CollaborationInstruction | null>(null)
@@ -493,6 +496,8 @@ const selectedNoteTeam = computed(() => noteOptions.value.some(t => t.value === 
 const orderedLogNotes = computed(() => [...(collaboration.value?.notes || [])].sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
+const canCreateInstruction = computed(() => !!collaboration.value?.writable && (collaboration.value.canManageInstructions ?? hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateInstruction)) && managerOptions.value.length > 0)
+const canManageInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && instruction.canManage === true
 const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
@@ -527,7 +532,7 @@ const canFollowInstruction = (instruction: CollaborationInstruction) => !!collab
 const instructionStatusOptions = [{value:'PENDING',label:'Pendiente'},{value:'IN_PROGRESS',label:'En proceso'},{value:'COMPLETED',label:'Completada'}]
 function resetCollaborationForms() {
   attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
-  noteTeam.value = ''; teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []
+  noteTeam.value = ''; teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []; instructionEditTarget.value = null; instructionDeleteTarget.value = null; instructionRequestId.value = ''
   followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
   taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; cancellationTarget.value = null
   ftlChecklistEvidenceTarget.value = null; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
@@ -636,10 +641,25 @@ async function downloadNoteAttachment(note: CollaborationNote, attachment: Colla
   try { await StorageService.downloadOperationsDocument(note.id, attachment.storageFileId, attachment.fileName) }
   catch { collaborationError.value = 'No se pudo descargar el documento privado autorizado.' }
 }
+function openInstruction(instruction?: CollaborationInstruction) {
+  instructionEditTarget.value = instruction || null
+  instructionText.value = instruction?.body || ''
+  instructionTeams.value = instruction ? [instruction.teamId] : []
+  instructionRequestId.value = crypto.randomUUID()
+  instructionOpen.value = true
+}
+function closeInstruction() {
+  instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []; instructionEditTarget.value = null; instructionRequestId.value = ''
+}
 function saveInstruction() {
-  if (!instructionText.value.trim() || !instructionTeams.value.length) return
-  const body = {requestId:crypto.randomUUID(),teamIds:[...instructionTeams.value],body:instructionText.value.trim()}
-  return collaborationAction(id => operationsApi.collaborationInstruction(id,body), () => { instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = [] })
+  if (!instructionText.value.trim() || instructionText.value.trim().length > 10000 || !instructionTeams.value.length) return
+  const target = instructionEditTarget.value, body = instructionText.value.trim()
+  if (target) return collaborationAction(id => operationsApi.editCollaborationInstruction(id,target.id,{expectedVersion:target.version,body}), closeInstruction)
+  return collaborationAction(id => operationsApi.collaborationInstruction(id,{requestId:instructionRequestId.value,teamIds:[...instructionTeams.value],body}), closeInstruction)
+}
+function deleteInstruction() {
+  const target = instructionDeleteTarget.value
+  if (target) return collaborationAction(id => operationsApi.deleteCollaborationInstruction(id,target.id,target.version), () => { instructionDeleteTarget.value = null })
 }
 function openFollowup(instruction: CollaborationInstruction) {
   followupTarget.value = instruction; followupText.value = ''; followupStatus.value = instruction.status
@@ -2415,7 +2435,7 @@ watch(departmentChecklistFilter, () => {
   departmentChecklistPages.value = {}
   departmentChecklistExpanded.value = {}
 })
-const summaryDetailTitles = { cuenta: 'Cuenta y contactos', validacion: 'Validación de apertura', responsables: 'Responsables por etapa', documentos: 'Documentos y trámites vinculados', pricing: 'Alertas comerciales', embarque: 'Detalle del embarque', instrucciones: 'Instrucciones especiales', notificaciones: 'Notificaciones al cliente', historial: 'Historial del expediente' } as const
+const summaryDetailTitles = { cuenta: 'Cuenta y contactos', validacion: 'Validación de apertura', responsables: 'Responsables por etapa', documentos: 'Documentos y trámites vinculados', pricing: 'Alertas comerciales', embarque: 'Detalle del embarque', notificaciones: 'Notificaciones al cliente', historial: 'Historial del expediente' } as const
 const summaryDetail = ref<keyof typeof summaryDetailTitles | null>(null)
 const summaryDetailTitle = computed(() => summaryDetail.value ? summaryDetailTitles[summaryDetail.value] : '')
 watch([caseId, selectedTab], () => { summaryDetail.value = null; associatedTeamsEditing.value = false; associatedTeamsDraft.value = [] })
@@ -4822,8 +4842,6 @@ watch(() => route.query.commercialReview, value => {
       <template #actions>
         <DhBadge v-if="record" :variant="confirmedHold ? 'danger' : 'primary'">{{ confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
-        <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
-        <DhButton v-if="collaboration?.writable && managerOptions.length" :icon="Plus" label="Instrucciones especiales" @click="instructionOpen = true" />
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <DhButton v-if="record && canEditGeneral && selectedTab === 'RESUMEN'" :icon="Pencil" label="Editar expediente" :disabled="originEditing || loading" @click="startGeneralEditing" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
@@ -4831,6 +4849,31 @@ watch(() => route.query.commercialReview, value => {
         </RouterLink>
       </template>
     </DhPageHeader>
+    <DhCard v-if="record && collaboration?.caseId === record.id" data-operations-special-instructions padding="sm" title="Instrucciones especiales" :icon="ClipboardList">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
+        <DhButton v-if="canCreateInstruction" size="sm" :icon="Plus" label="Agregar instrucción" @click="openInstruction()" />
+      </div>
+      <p v-if="level('RESUMEN') !== 'LOCKED' && level('RESUMEN') !== 'NOT_APPLICABLE' && typeof openingData.observations === 'string' && openingData.observations.trim()" class="mt-2 whitespace-pre-wrap break-words text-sm">Observaciones de apertura: {{ openingData.observations }}</p>
+      <p v-if="!collaboration.instructions.length" class="mt-2 text-sm text-[var(--dh-text-muted)]">Sin instrucciones especiales</p>
+      <div v-for="instruction in collaboration.instructions" :key="instruction.id" class="border-b border-[var(--dh-border)] py-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-semibold">{{ instruction.teamName || collabTeam(instruction.teamId) }}</p>
+          <DhBadge :variant="instruction.status === 'COMPLETED' ? 'success' : 'warning'">{{ statusLabel(instruction.status) }}</DhBadge>
+        </div>
+        <p class="whitespace-pre-wrap break-words text-sm">{{ instruction.body }}</p>
+        <p class="text-xs text-[var(--dh-text-muted)]">Registrado: {{ collabName(instruction.createdBy) }} · {{ formatCaseLastUpdate(instruction.createdAtUtc) }}</p>
+        <p v-if="instruction.updatedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Modificado: {{ collabName(instruction.updatedBy || null) }} · {{ formatCaseLastUpdate(instruction.updatedAtUtc) }}</p>
+        <div v-for="item in instruction.followups" :key="item.id" class="mt-2 rounded-xl bg-[var(--dh-input)] p-2 text-sm">
+          <p class="whitespace-pre-wrap break-words">{{ item.body }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(item.status) }} · {{ collabName(item.createdBy) }} · {{ formatCaseLastUpdate(item.createdAtUtc) }}</p>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <DhButton v-if="canFollowInstruction(instruction)" size="sm" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="openFollowup(instruction)" />
+          <DhButton v-if="canManageInstruction(instruction)" size="sm" variant="secondary" label="Editar" :disabled="collaborationBusy" @click="openInstruction(instruction)" />
+          <DhButton v-if="canManageInstruction(instruction)" size="sm" variant="secondary" label="Eliminar" :disabled="collaborationBusy" @click="instructionDeleteTarget = instruction" />
+        </div>
+      </div>
+    </DhCard>
     <DhModal :open="generalEditing && originEditing" size="xl" title="Editar expediente IDTRA" @close="discardOriginEditing">
       <p v-if="error" role="alert" class="mb-2 text-sm text-red-500">{{ error }}</p>
       <p v-if="currentEditContext && !currentEditContext.itinerary.canReplanDraft" class="mb-2 text-sm text-[var(--dh-text-muted)]">El itinerario contiene ejecución o tramos confirmados. Los cambios deben conservar ese historial.</p>
@@ -4962,12 +5005,16 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="collaborationBusy" :disabled="!queuedFiles.length && !attachmentRegistration" label="Guardar adjuntos" @click="saveAttachments" /></template>
     </DhModal>
-    <DhModal :open="instructionOpen" title="Instrucciones especiales" @close="!collaborationBusy && (instructionOpen = false)">
+    <DhModal :open="instructionOpen" :title="instructionEditTarget ? 'Editar instrucción especial' : 'Agregar instrucción especial'" @close="!collaborationBusy && closeInstruction()">
       <div class="space-y-3">
         <DhTextarea v-model="instructionText" label="Instrucción específica" :rows="4" />
-        <DhMultiSelect v-model="instructionTeams" :options="managerOptions" label="Equipos responsables" />
+        <DhMultiSelect v-if="!instructionEditTarget" v-model="instructionTeams" :options="managerOptions" label="Equipos responsables" />
       </div>
-      <template #footer><DhButton :loading="collaborationBusy" :disabled="!instructionText.trim() || !instructionTeams.length" label="Guardar instrucción" @click="saveInstruction" /></template>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!instructionText.trim() || instructionText.trim().length > 10000 || !instructionTeams.length" label="Guardar instrucción" @click="saveInstruction" /></template>
+    </DhModal>
+    <DhModal :open="!!instructionDeleteTarget" title="Eliminar instrucción especial" @close="!collaborationBusy && (instructionDeleteTarget = null)">
+      <p>¿Eliminar esta instrucción especial? Se conservará su historial de auditoría.</p>
+      <template #footer><DhButton :loading="collaborationBusy" label="Confirmar eliminación" @click="deleteInstruction" /></template>
     </DhModal>
     <DhModal :open="!!followupTarget" title="Registrar seguimiento" @close="!collaborationBusy && (followupTarget = null)">
       <div class="space-y-3">
@@ -5221,7 +5268,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           <DhCard padding="compact" title="Responsables" class="min-w-0 sm:col-span-2 xl:col-span-12 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="Users" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Responsables</h2></template>
-            <div class="grid grid-cols-2 gap-2 xl:grid-cols-3"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.teamName || 'Por asignar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Operativo asignado</p><p class="break-words text-sm font-semibold">{{ responsibleName(currentResponsibility?.assignedUserId) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Supervisión</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.supervisorUserIds?.length ? currentResponsibility.supervisorUserIds.map(id => responsibleName(id)).join(', ') : 'Por asignar' }}</p></div></div><div class="mt-1 flex flex-wrap gap-1"><DhButton size="sm" variant="ghost" label="Responsables por etapa" @click="summaryDetail = 'responsables'" /><DhButton size="sm" variant="ghost" :label="'Instrucciones (' + openInstructions + ')'" @click="summaryDetail = 'instrucciones'" /><DhButton size="sm" variant="ghost" label="Notificaciones" @click="summaryDetail = 'notificaciones'" /><DhButton size="sm" variant="ghost" label="Historial" @click="summaryDetail = 'historial'" /></div>
+            <div class="grid grid-cols-2 gap-2 xl:grid-cols-3"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.teamName || 'Por asignar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Operativo asignado</p><p class="break-words text-sm font-semibold">{{ responsibleName(currentResponsibility?.assignedUserId) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Supervisión</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.supervisorUserIds?.length ? currentResponsibility.supervisorUserIds.map(id => responsibleName(id)).join(', ') : 'Por asignar' }}</p></div></div><div class="mt-1 flex flex-wrap gap-1"><DhButton size="sm" variant="ghost" label="Responsables por etapa" @click="summaryDetail = 'responsables'" /><DhButton size="sm" variant="ghost" label="Notificaciones" @click="summaryDetail = 'notificaciones'" /><DhButton size="sm" variant="ghost" label="Historial" @click="summaryDetail = 'historial'" /></div>
           </DhCard>
           <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 sm:col-span-2 xl:col-span-12">
             <div v-if="canCreateLogNote" class="mb-3 space-y-2">
@@ -5387,22 +5434,6 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
 
 <DhCard padding="sm" title="Detalle del embarque"><section v-for="section in summaryDetailSections" :key="section.title" class="mb-3 border-b border-[var(--dh-border)] pb-3"><h3 class="mb-2 text-sm font-bold">{{ section.title }}</h3><dl class="grid gap-2 sm:grid-cols-2"><div v-for="field in section.rows" :key="field.key" class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="break-words text-sm">{{ field.value }}</dd></div></dl></section><section v-if="Array.isArray(openingData.equipmentUnits) && openingData.equipmentUnits.length"><h3 class="text-sm font-bold">Equipos, contenedores y marchamos</h3><div v-for="(unit,index) in openingData.equipmentUnits" :key="index" class="grid gap-2 border-t border-[var(--dh-border)] py-2 text-sm sm:grid-cols-3"><span>Equipo {{ index + 1 }} · {{ readable((unit as Record<string,unknown>).containerNumber) || 'Por confirmar' }}</span><span>Marchamo: {{ readable((unit as Record<string,unknown>).sealNumber) || 'Por confirmar' }}</span><span>Cargue: {{ readable((unit as Record<string,unknown>).equipmentLoadedDate) || 'Por confirmar' }}</span></div></section></DhCard>
-          </template>
-          <template v-else-if="summaryDetail === 'instrucciones'">
-<DhCard padding="sm" title="Instrucciones especiales">
-            <p v-if="typeof openingData.observations === 'string' && openingData.observations.trim()" class="whitespace-pre-wrap break-words text-sm">Observaciones de apertura: {{ openingData.observations }}</p>
-            <div v-if="collaboration?.writable && managerOptions.length" class="my-2"><DhButton :icon="Plus" label="Instrucciones especiales" @click="summaryDetail = null; instructionOpen = true" /></div>
-            <p v-if="collaboration && !collaboration.instructions.length" class="text-sm text-[var(--dh-text-muted)]">Sin instrucciones asignadas a los equipos visibles.</p>
-            <div v-for="instruction in collaboration?.instructions || []" :key="instruction.id" class="border-b border-[var(--dh-border)] py-3">
-              <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-semibold">{{ collabTeam(instruction.teamId) }}</p><DhBadge :variant="instruction.status === 'COMPLETED' ? 'success' : 'warning'">{{ statusLabel(instruction.status) }}</DhBadge></div>
-              <p class="whitespace-pre-wrap break-words text-sm">{{ instruction.body }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">{{ collabName(instruction.createdBy) }} · {{ dateLabel(instruction.createdAtUtc) }}</p>
-              <div v-for="item in instruction.followups" :key="item.id" class="mt-2 rounded-xl bg-[var(--dh-input)] p-2 text-sm">
-                <p class="whitespace-pre-wrap break-words">{{ item.body }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ statusLabel(item.status) }} · {{ collabName(item.createdBy) }} · {{ dateLabel(item.createdAtUtc) }}</p>
-              </div>
-              <DhButton v-if="canFollowInstruction(instruction)" class="mt-2" variant="secondary" label="Registrar seguimiento" :disabled="collaborationBusy" @click="summaryDetail = null; openFollowup(instruction)" />
-            </div>
-          </DhCard>
           </template>
           <template v-else-if="summaryDetail === 'notificaciones'">
 <DhCard padding="sm" title="Historial de notificaciones del cliente">
