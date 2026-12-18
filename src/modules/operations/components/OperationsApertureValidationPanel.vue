@@ -2,7 +2,7 @@
 import { operationsLabel } from '../utils/caseOverview'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { computed, ref, watch } from 'vue'
-import { ShieldCheck, UsersRound, Pencil } from 'lucide-vue-next'
+import { UsersRound, Pencil } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhTabs } from '@/shared/components/molecules'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -90,10 +90,13 @@ function label(status: string) { return operationsLabel(status) }
 </script>
 
 <template>
-  <DhCard :icon="ShieldCheck" title="Validación de Aperturas" subtitle="Revisa el resumen y la QUO aceptada antes de registrar tu decisión.">
+  <section class="dh-operational-timeline" aria-label="Validación de Aperturas">
+    <div v-if="pair && completeness" class="dh-timeline-heading" data-timeline-category="services" tabindex="-1">
+      <span class="dh-timeline-number">01</span><h2 class="text-base font-bold">Revisión de datos y servicios</h2>
+    </div>
     <p v-if="error" role="alert" class="mb-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-500">{{ error }}</p>
-    <div v-if="pair" class="grid min-w-0 items-start gap-4 xl:grid-cols-5">
-      <div v-if="completeness" class="min-w-0 space-y-2 rounded-xl border border-[var(--dh-border)] p-3 xl:col-span-3" aria-live="polite">
+    <div v-if="pair" class="contents">
+      <DhCard v-if="completeness" padding="sm" class="min-w-0 space-y-2" aria-live="polite">
         <p class="text-sm font-bold">Estados individuales de validación</p>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <DhBadge :variant="completeness.missingFields.length ? 'danger' : 'success'">{{ completeness.missingFields.length ? completeness.missingFields.length + ' campos bloqueantes' : 'Sin bloqueantes' }}</DhBadge>
@@ -107,8 +110,11 @@ function label(status: string) { return operationsLabel(status) }
         </div>
         <p v-if="!visibleFields.length" class="py-2 text-xs text-[var(--dh-text-muted)]">No hay campos en este estado.</p>
         </div>
+      </DhCard>
+      <div class="dh-timeline-heading" data-timeline-category="opening" tabindex="-1">
+        <span class="dh-timeline-number">{{ completeness ? '02' : '01' }}</span><h2 class="text-base font-bold">Validación de Aperturas</h2>
       </div>
-      <div class="min-w-0" :class="completeness ? 'xl:col-span-2' : 'xl:col-span-5'">
+      <DhCard padding="sm" class="min-w-0">
       <p v-if="!checklistReady" role="status" class="mb-2 text-sm text-[var(--dh-text-muted)]">Completa el checklist del equipo de Aperturas antes de aprobar. La revisión final se registra automáticamente al aprobar.</p>
       <p v-if="readyToApprove" class="mb-3 text-sm font-semibold text-[var(--dh-text)]">Apertura completa. Los pendientes permitidos se confirman en etapas posteriores y no impiden aprobar.</p>
       <p v-if="myPendingReview" class="mb-3 text-sm font-semibold text-[var(--dh-primary)]">Tu aprobación enviará el expediente a Coordinación Origen.</p>
@@ -134,7 +140,7 @@ function label(status: string) { return operationsLabel(status) }
           </div>
         </div>
       </div>
-      </div>
+      </DhCard>
     </div>
-  </DhCard>
+  </section>
 </template>
