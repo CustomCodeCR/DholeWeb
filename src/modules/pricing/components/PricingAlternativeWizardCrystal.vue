@@ -4188,7 +4188,9 @@ async function loadApplicableCosts(): Promise<boolean> {
   const serial = ++applicableCostRequestSerial
   try {
     // One Pricing response contains a complete active catalog and route context.
-    if (props.rateId && !allowCatalogRefreshForSavedQuote.value && !verifySavedOperationsReview) return true // Explicit P7 or verified review only.
+    if (!verifySavedOperationsReview) {
+      if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true // Explicit P7 refresh only.
+    }
     const bundle = await PricingService.selectWizardCosts({
       carrierId: form.carrierId || undefined,
       agentId: form.agentId || undefined,
