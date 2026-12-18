@@ -1,3 +1,7 @@
+## [7.13.10] - 2026-12-18
+
+- Synchronize mandatory ecosystem SemVer for Dynamics PostgreSQL retry hotfix; no frontend implementation or visual changes.
+
 ## [7.13.9] - 2026-12-18
 
 - Save Status Cliente exclusively via the explicit DH Guardar button; retain drafts, prevent navigation loss, and reconcile the confirmed audit history and case clock.
