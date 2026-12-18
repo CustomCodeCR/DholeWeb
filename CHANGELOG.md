@@ -1,3 +1,7 @@
+## [7.17.0] - 2026-12-18
+
+- Cancelación terminal de expedientes IDTRA, release coordinado 7.17.0.
+
 ## [7.16.0] - 2026-12-18
 
 - Timeline cronológica de Origen y checklist compartido por fases; consolidación del registro documental y equipos de transporte.

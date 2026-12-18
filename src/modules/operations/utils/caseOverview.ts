@@ -18,7 +18,7 @@ const stageLabels: Record<string, string> = {
   READY: 'Listo para iniciar',
   IN_PROGRESS: 'En proceso',
   ON_HOLD: 'En espera', HOLD: 'En espera',
-  COMPLETED: 'Completado',
+  COMPLETED: 'Completado', CANCELLED: 'Cancelado',
   SKIPPED: 'No aplica',
   ACCEPTED: 'Aceptada', APPROVED: 'Aprobado', REJECTED: 'Rechazado',
   APERTURAS: 'Aperturas', COORDINACION_ORIGEN: 'Coordinación Origen', DOCUMENTACION: 'Documentación', TRANSITO: 'Tránsito', PANAMA: 'Panamá', COSTA_RICA: 'Costa Rica', FINANZAS: 'Finanzas',
@@ -43,6 +43,7 @@ export function departmentStatusLabel(
   caseStatus: string | null | undefined,
   originStatusCode?: string | null,
 ): string {
+  if (caseStatus === 'CANCELLED') return 'Cancelado'
   if (departmentCode === 'COORDINACION_ORIGEN' && originStatusCode === 'IN_TRANSIT' && !['COMPLETED','SKIPPED'].includes(departmentStatus || ''))
     return 'Zarpe confirmado · transferencia pendiente'
   if (departmentCode === 'COORDINACION_ORIGEN' && originStatusCode)
