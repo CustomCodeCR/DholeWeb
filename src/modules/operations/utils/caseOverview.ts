@@ -249,3 +249,24 @@ export function documentationReferencePlans(
   }
   return result
 }
+
+
+/** Planned equipment is meaningful only for full-load case modalities. */
+export function quickSummaryEquipment(modality: string, raw: unknown): string | null {
+  if (!['FCL', 'FTL'].includes(modality)) return null
+  const counts = new Map<string, number>()
+  if (Array.isArray(raw)) for (const row of raw) {
+    if (!row || typeof row !== 'object') continue
+    const quantity = Number(row.quantity)
+    const type = String(row.equipmentName || row.equipmentType || '').trim()
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || !type) continue
+    counts.set(type, (counts.get(type) || 0) + quantity)
+  }
+  return [...counts].map(([type, quantity]) => quantity + ' × ' + type).join(' + ') || 'Por confirmar'
+}
+
+/** Newest authorized history record, without mutating the API response. */
+export function latestQuickSummaryEntry<T extends { id: string }>(rows: readonly T[], timestamp: (row: T) => string): T | undefined {
+  return [...rows].filter(row => Number.isFinite(Date.parse(timestamp(row))))
+    .sort((a, b) => Date.parse(timestamp(b)) - Date.parse(timestamp(a)) || b.id.localeCompare(a.id))[0]
+}

@@ -1,3 +1,8 @@
+## [7.14.0] - 2026-12-18
+
+- Expand IDTRA quick summary with POL, POE, POD, applicable equipment, customer status, authorized internal log and full instructions; reuse collaboration API and realtime reconciliation.
+- Candidate: mandatory CI and staging pending; production not authorized.
+
 ## [7.13.13] - 2026-12-18
 
 - Multiple customer selection and independent creation/update date ranges, server-side filtering and stable sorting.
