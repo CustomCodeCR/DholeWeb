@@ -520,6 +520,8 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['PUT', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/customer-status\/?$/, OPERATIONS_SCOPES.granular.collaborationEditCustomerStatus],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/notes\/[^\/]+\/attachments\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateAttachment],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/instructions\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateInstruction],
+  ['PUT', /^\/api\/operations\/cases\/[^/]+\/collaboration\/instructions\/[^/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateInstruction],
+  ['DELETE', /^\/api\/operations\/cases\/[^/]+\/collaboration\/instructions\/[^/]+\/[^/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateInstruction],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/instructions\/[^\/]+\/followups\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateFollowup],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/?$/, OPERATIONS_SCOPES.granular.collaborationCreateTask],
   ['PUT', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationEditTask],
@@ -552,7 +554,7 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown): Promi
       && typeof body === 'object' && body !== null && 'generalEdit' in body && body.generalEdit === true
     const authorized = isGeneralEdit
       ? auth.hasScope(OPERATIONS_SCOPES.cases.editGeneral) || auth.hasScope(OPERATIONS_SCOPES.cases.update)
-      : auth.hasScope(scope)
+      : auth.hasScope(scope) || (scope === OPERATIONS_SCOPES.granular.collaborationCreateInstruction && auth.hasScope(OPERATIONS_SCOPES.cases.editAll) && ['Jefe Operaciones', 'Jefe de Operaciones', 'Supervisor Operaciones', 'Supervisor Operativo'].some(role => auth.hasRole(role)))
     if (!authorized && !auth.hasRole('SuperAdmin'))
       return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
   }
@@ -562,13 +564,13 @@ export interface CollaborationTeam { id: string; name: string; departmentCode: s
 export interface CollaborationAttachment { id: string; storageFileId: string; fileName: string; uploadedBy: string; uploadedAtUtc: string }
 export interface CollaborationNote { id: string; ownerTeamId: string | null; ownerTeamName?: string | null; canAccessAttachments?: boolean; body: string; createdBy: string; createdAtUtc: string; attachments: CollaborationAttachment[] }
 export interface CollaborationFollowup { id: string; body: string; status: string; createdBy: string; createdAtUtc: string }
-export interface CollaborationInstruction extends CollaborationFollowup { groupId: string; teamId: string; version: number; followups: CollaborationFollowup[] }
+export interface CollaborationInstruction extends CollaborationFollowup { groupId: string; teamId: string; teamName?: string; canManage?: boolean; updatedBy?: string | null; updatedAtUtc?: string | null; version: number; followups: CollaborationFollowup[] }
 export interface CollaborationTask { assignedUserId?: string | null; dueAtUtc?: string | null; isBlocking?: boolean; id: string; caseStageId: string | null; ownerTeamId?: string | null; title: string; details: string | null; status: string; completedAtUtc: string | null; completedBy: string | null; completionSource: string | null; automaticTrigger: string | null; ruleCode: string | null; version: number }
 export interface DepartmentChecklistPlan { departmentCode: string; state: string; rules: { code: string; title: string; trigger: string | null }[] }
 export interface OperationsSummaryDepartment { departmentCode: string; state: string; total: number; completed: number; pending: number; planned: number; percent: number | null }
 export interface OperationsSummaryChecklist { total: number; completed: number; pending: number; planned: number; percent: number | null; departments: OperationsSummaryDepartment[]; teams?: {teamId: string; total: number; completed: number; pending: number; planned: number; percent: number | null}[]; plannedActivities?: {departmentCode: string; code: string; title: string; count: number}[] }
 export interface CustomerStatusSnapshot { body: string; version: number; canEdit: boolean; history: { id: string; actorUserId: string | null; occurredAtUtc: string; afterJson: string | null }[] }
-export interface OperationsCollaboration { canReadInternalLog?: boolean; customerStatus?: CustomerStatusSnapshot; taskMembers?: { teamId: string; userId: string }[]; stageChecklistGates?: { stageId: string; pendingCount: number; canAdvance: boolean }[]; teamChecklistPlans?: { teamId: string; stageId: string; code: string; title: string }[]; checklistTaskDepartments?: Record<string,string>; checklistSummary?: OperationsSummaryChecklist; checklistPlans?: DepartmentChecklistPlan[]; caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
+export interface OperationsCollaboration { canManageInstructions?: boolean; canReadInternalLog?: boolean; customerStatus?: CustomerStatusSnapshot; taskMembers?: { teamId: string; userId: string }[]; stageChecklistGates?: { stageId: string; pendingCount: number; canAdvance: boolean }[]; teamChecklistPlans?: { teamId: string; stageId: string; code: string; title: string }[]; checklistTaskDepartments?: Record<string,string>; checklistSummary?: OperationsSummaryChecklist; checklistPlans?: DepartmentChecklistPlan[]; caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
 export interface CustomerNotificationSnapshot { id: string; notificationId: string; statusCode: string; statusLabel: string; createdAtUtc: string; createdBy: string; recipients: {id:string; address:string; displayName:string}[]; attachments: {fileName:string; size:number; sha256:string}[] }
 export interface CustomerNotificationHistory { caseId:string; canSend:boolean; state:{code:string;label:string}|null; items:CustomerNotificationSnapshot[] }
 const customerNotificationPath = (id:string) => '/api/operations/cases/' + id + '/customer-notifications'
@@ -630,6 +632,8 @@ export const operationsApi = {
   collaborationNote: (id: string, body: { requestId: string; teamId: string; body: string }) => request<unknown>(collaborationPath(id) + '/notes', 'POST', body),
   registerCollaborationAttachment: (id: string, noteId: string, storageFileId: string) => request<unknown>(collaborationPath(id) + '/notes/' + noteId + '/attachments', 'POST', { storageFileId }),
   collaborationInstruction: (id: string, body: { requestId: string; teamIds: string[]; body: string }) => request<unknown>(collaborationPath(id) + '/instructions', 'POST', body),
+  editCollaborationInstruction: (id: string, instructionId: string, body: { expectedVersion: number; body: string }) => request<unknown>(collaborationPath(id) + '/instructions/' + instructionId, 'PUT', body),
+  deleteCollaborationInstruction: (id: string, instructionId: string, version: number) => request<unknown>(collaborationPath(id) + '/instructions/' + instructionId + '/' + version, 'DELETE'),
   collaborationFollowup: (id: string, instructionId: string, body: { requestId: string; expectedVersion: number; body: string; status: string }) => request<unknown>(collaborationPath(id) + '/instructions/' + instructionId + '/followups', 'POST', body),
   collaborationTask: (id: string, body: { requestId: string; teamId?: string; stageId?: string; title: string; details: string; automaticTrigger?:string|null; assignedUserId?:string; dueAtUtc?:string|null; isBlocking?:boolean }) => request<unknown>(collaborationPath(id) + '/tasks', 'POST', body),
   editCollaborationTask: (id: string, taskId: string, body: { expectedVersion: number; title: string; details: string; automaticTrigger?:string|null; assignedUserId?:string; dueAtUtc?:string|null; isBlocking?:boolean }) => request<unknown>(collaborationPath(id) + '/tasks/' + taskId, 'PUT', body),
