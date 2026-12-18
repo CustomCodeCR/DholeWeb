@@ -90,6 +90,10 @@ export type OperationsCaseRow = {
   updatedAtUtc: string
 }
 export interface OperationsCaseDetail {
+  cancellationReason?: string | null
+  cancelledBy?: string | null
+  cancelledByName?: string | null
+  cancelledAtUtc?: string | null
   openingDataJson?: string
   id: string
   idtra: string
@@ -657,6 +661,7 @@ export const operationsApi = {
   pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false) =>
     request<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}) })),
   linkQuote: (caseId: string, rateId: string, expectedVersion: number, forAcceptance = false, expectedPreviousIdtra?: string, operationalChange?: { expectedPreviousCaseId?: string; unlink: boolean }) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion, forAcceptance, expectedPreviousIdtra, ...(operationalChange ? { operationalChange: true, ...operationalChange } : {}) }),
+  cancelCase: (id: string, reason: string) => request<{ id: string; status: string; version: number }>(`/api/operations/cases/${id}/cancel`, 'POST', { reason }),
   caseDetail: (id: string) => request<OperationsCaseDetail>('/api/operations/cases/' + id),
   caseContacts: (id: string) => request<OperationsContact[]>(`/api/operations/cases/${id}/operations-contacts`),
   caseContactDirectory: (id: string) => request<OperationsContactDirectory>(`/api/operations/cases/${id}/operations-contacts?directory=true`),

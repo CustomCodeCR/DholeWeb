@@ -10,5 +10,5 @@ test('global review uses the role grant without requiring personal assignment', 
   assert.match(cases, /'Jefe Operaciones', 'Jefe de Operaciones', 'Supervisor Operaciones', 'Supervisor Operativo'/)
   assert.match(cases, /canReviewAcrossTeams && !!row\.pendingValidatorIds\?\.length/)
   assert.match(cases, /auth\.hasScope\('operations\.aperture\.validation\.review'\)/)
-  assert.match(detail, /canEditGeneral\.value = tabResponse\.canEditGeneral === true/)
+  assert.match(detail, /canEditGeneral\.value = detail.status !== 'CANCELLED' && tabResponse\.canEditGeneral === true/)
 })
