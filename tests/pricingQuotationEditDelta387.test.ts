@@ -1022,3 +1022,63 @@ test('7.13.1: services and declared value accept an empty valid bundle without e
   assert.equal(q.root.rateLines.value.filter((line: any) => line.key === 'manual:ATF').length, 1)
   assert.equal(q.root.rateLines.value.find((line: any) => line.detailId === 'F').saleAmount, 5800)
 })
+
+test('direct Air edit: positive declared value with explicitly excluded optional insurance can save without route lookup', async () => {
+  const q = fixture()
+  Object.assign(q.root.form, { modality: 'Air', incotermId: 'FCA' })
+  q.root.shipmentModeForApi.value = 'AirConsol'
+  q.root.selectedIncotermCode.value = 'FCA'
+  q.root.form.serviceIds.push('SEGURO')
+  const insurance = { key: 'existing:INS', detailId: 'INS', name: 'Seguro de carga',
+    costDetailType: 'Insurance', costAmount: 95, saleAmount: 0, included: true, serviceIds: ['SEGURO'] }
+  q.root.editingRate.value.rateDetails.push(insurance)
+  q.root.rateLines.value.push({ ...insurance })
+  q.original.value = q.snapshot()
+  q.root.form.cargoValue = 4020.2
+  q.root.rateLines.value[2].included = false
+  q.root.loadApplicableCosts = async () => false
+  assert.equal(await q.verify(), true)
+  assert.ok(!q.root.form.serviceIds.includes('SEGURO'))
+  assert.equal(q.root.rateLines.value[2].included, false)
+  assert.equal(q.root.rateLines.value[2].costAmount, 95)
+  assert.ok(q.root.explicitlyRemovedPersistedDetailIds.value.has('INS'))
+})
+test('direct edit: negotiated insurance cost with zero sale is not rejected by insurance-only guard', async () => {
+  const q = fixture()
+  q.root.form.serviceIds.push('SEGURO')
+  q.original.value = q.snapshot()
+  q.root.form.cargoValue = 4020.2
+  q.root.rateLines.value.push({ key: 'existing:INS', detailId: 'INS', name: 'Seguro de carga',
+    costDetailType: 'Insurance', costAmount: 95, saleAmount: 0, included: true, serviceIds: ['SEGURO'] })
+  q.root.loadApplicableCosts = async () => false
+  assert.equal(await q.verify(), true)
+  assert.equal(q.root.rateLines.value[2].saleAmount, 0)
+})
+test('direct Air edit: reviewed added services and cargo value may submit existing prices, unpriced and route changes may not', async () => {
+  const q = fixture()
+  q.root.form.modality = 'Air'
+  q.root.shipmentModeForApi.value = 'AirConsol'
+  q.original.value = q.snapshot()
+  q.root.form.serviceIds.push('ADUANAS')
+  q.root.form.cargoValue = 4020.2
+  q.root.loadApplicableCosts = async () => false
+  assert.equal(await q.verify(), false)
+  q.root.rateLines.value.push({ key: 'manual:AD', name: 'Servicio de Aduanas', costDetailType: 'CustomsCharge',
+    costAmount: 0, saleAmount: 132, included: true, manual: true })
+  assert.equal(await q.verify(), true)
+  assert.equal(q.root.rateLines.value.find((line: any) => line.key === 'manual:AD').saleAmount, 132)
+  q.root.form.originId = 'NEW'
+  assert.equal(await q.verify(), false)
+})
+test('required insurance cannot be waived by a zero-sale reviewed line when catalog is unavailable', async () => {
+  const q = fixture()
+  q.root.form.incotermId = 'CIP'
+  q.root.selectedIncotermCode.value = 'CIP'
+  q.root.form.serviceIds.push('SEGURO')
+  q.original.value = q.snapshot()
+  q.root.form.cargoValue = 4020.2
+  q.root.rateLines.value.push({ key: 'existing:INS', detailId: 'INS', name: 'Seguro de carga',
+    costDetailType: 'Insurance', costAmount: 95, saleAmount: 0, included: true, serviceIds: ['SEGURO'] })
+  q.root.loadApplicableCosts = async () => false
+  assert.equal(await q.verify(), false)
+})

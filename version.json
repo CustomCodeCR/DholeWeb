@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.13.1",
-  "ecosystemVersion": "7.13.1",
-  "releaseId": "DH-20261217-PRICING-EDIT-COST-VERIFICATION-7131",
-  "releaseStatus": "draft-incomplete-not-for-integration",
-  "businessReleaseId": "DH-20261217-PRICING-EDIT-COST-VERIFICATION-7131"
+  "version": "7.13.2",
+  "ecosystemVersion": "7.13.2",
+  "releaseId": "DH-20261217-PRICING-REVIEWED-COMMERCIAL-SAVE-7132",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261217-PRICING-REVIEWED-COMMERCIAL-SAVE-7132"
 }
