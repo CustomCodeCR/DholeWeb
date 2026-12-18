@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.18.0",
-  "ecosystemVersion": "7.18.0",
-  "releaseId": "DH-20261218-OPERATIONS-GLASS-TIMELINE-7180",
+  "version": "7.18.1",
+  "ecosystemVersion": "7.18.1",
+  "releaseId": "DH-20261218-REGIONAL-ROAD-7181",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261218-OPERATIONS-GLASS-TIMELINE-7180"
+  "businessReleaseId": "DH-20261218-REGIONAL-ROAD-7181"
 }

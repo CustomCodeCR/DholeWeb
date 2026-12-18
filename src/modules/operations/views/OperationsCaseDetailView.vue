@@ -2699,7 +2699,7 @@ watch(selectedTab,()=>{if(selectedTab.value==='DESTINO') void loadDestinationCom
 const commonPhaseTitles = ['','1. Arribo y descarga','2. Días libres y devolución de equipo','3. Aduanas y liberaciones','4. Transporte local y entrega','5. Incidencias, sobrecostos y seguimiento']
 const crWarehouseFields = new Set(['WAREHOUSE','WAREHOUSE_TYPE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','RECEIVED_PACKAGES','RECEIPT_DIFFERENCES'])
 const crDeconsolidationFields = new Set(['ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE','DECONSOLIDATION_PROOF'])
-const regionalCountries = new Set(['GT','SV','HN','NI','CO','CW'])
+const regionalCountries = new Set(['GT','SV','HN','NI','CO','CW','BZ'])
 const isRegionalDestination = (section:DestinationCommonSection) => !!section.scope.regionalCrPartial || regionalCountries.has(section.scope.country)
 const regionalWarehouseFields = new Set(['WAREHOUSE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE'])
 const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>{
