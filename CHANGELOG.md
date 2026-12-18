@@ -1,3 +1,8 @@
+## [7.13.8] - 2026-12-18
+
+- Synchronize ecosystem SemVer; no UI changes.
+- Candidate: CI and staging pending; production not authorized.
+
 ## [7.13.7] - 2026-12-18
 
 - Align manual opening routing preview and team grouping with backend stage ownership.
