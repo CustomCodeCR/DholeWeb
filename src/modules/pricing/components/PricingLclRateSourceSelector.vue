@@ -297,7 +297,7 @@ function costaRicaTodayIso() {
 }
 
 function remainingCbm(row: OwnLclConsolidationDto) {
-  return Math.max(0, n(row.remainingCbm ?? row.maximumCbm))
+  return n(row.remainingCbm ?? (n(row.maximumCbm) - approvedCbm(row)))
 }
 
 function approvedCbm(row: OwnLclConsolidationDto) {
@@ -305,14 +305,16 @@ function approvedCbm(row: OwnLclConsolidationDto) {
 }
 
 function ownDepartureExpired(row: OwnLclConsolidationDto) {
-  // Ocultar salidas anteriores a hoy o a la fecha de carga seleccionada,
-  // la que sea posterior. Esto no descarta tarifas válidas de otros POL.
-  const today = costaRicaTodayIso()
+  return Boolean(row.etd && row.etd.slice(0, 10) < costaRicaTodayIso())
+}
+
+function ownDepartureBeforeCargo(row: OwnLclConsolidationDto) {
   const cargoDate = String(props.quoteDate ?? '').slice(0, 10)
-  const plannedDate = /^\d{4}-\d{2}-\d{2}$/.test(cargoDate)
-    ? (cargoDate > today ? cargoDate : today)
-    : today
-  return Boolean(row.etd && row.etd.slice(0, 10) < plannedDate)
+  return Boolean(row.etd && /^\d{4}-\d{2}-\d{2}$/.test(cargoDate) && row.etd.slice(0, 10) < cargoDate)
+}
+
+function ownCutoffExpired(row: OwnLclConsolidationDto) {
+  return Boolean(row.scheduleCutoff && row.scheduleCutoff.slice(0, 10) < costaRicaTodayIso())
 }
 
 const chinaOwnLclOrigins = new Set([
@@ -456,13 +458,13 @@ function ownConsolidationSupportsPol(row: OwnLclConsolidationDto) {
 
 function ownSelectionBlockReason(row: OwnLclConsolidationDto): string | null {
   if (!ownConsolidationSupportsPol(row)) return 'Otro POL'
-  if (ownDepartureExpired(row)) return 'Revisar ETD'
+  if (!ownConsolidationSupportsPoe(row) || !destinationCode()) return 'Otra ruta'
   return null
 }
 
 // La capacidad es informativa durante la cotización y no reserva espacios.
 function ownHasInsufficientCapacity(row: OwnLclConsolidationDto) {
-  return row.capacityReached === true || remainingCbm(row) + 0.000001 < requested()
+  return remainingCbm(row) <= 0 || remainingCbm(row) + 0.000001 < Math.max(0, n(props.requestedCbm))
 }
 
 function ownConsolidationSupportsPoe(row: OwnLclConsolidationDto) {
@@ -480,11 +482,11 @@ function ownConsolidationSupportsPoe(row: OwnLclConsolidationDto) {
   return isBalboaOwnLclPoe(row.poeCode, row.poeName)
 }
 
-// Inventario de consulta: las rutas incompatibles y ETD vencidas nunca se seleccionan.
+// Solo la compatibilidad comercial determina la elegibilidad; las fechas son informativas.
 const eligibleOwnCount = computed(() => ownRows.value.filter((row) =>
   !isHistoricalOwn(row) && ownPoeEligible.value
   && row.isActive !== false && normalize(row.status) !== 'closed'
-  && !ownDepartureExpired(row) && ownConsolidationSupportsPoe(row)
+  && ownConsolidationSupportsPoe(row) && Boolean(destinationCode())
   && ownConsolidationSupportsPol(row),
 ).length)
 
@@ -499,7 +501,6 @@ const filteredOwn = computed(() => {
     if (isHistoricalOwn(row)) return true
     if (!ownPoeEligible.value) return false
     if (row.isActive === false || normalize(row.status) === 'closed') return false
-    if (ownDepartureExpired(row) && !showAllOwnConsolidations.value) return false
     if (!ownConsolidationSupportsPoe(row)) return false
     // El listado completo conserva las salidas vigentes Shanghai/Yantian para comparación.
     // Filtrar por POL solo cuando el usuario lo solicita explícitamente.
@@ -517,7 +518,9 @@ const filteredColoaders = computed(() => {
     .some((value) => normalize(value).includes(q)))
 })
 
+let ownLoadGeneration = 0
 async function load() {
+  const generation = ++ownLoadGeneration
   void loadCurrencyCatalog()
   try {
     loading.value = true
@@ -535,6 +538,7 @@ async function load() {
         quoteDate: props.quoteDate,
       }),
     ])
+    if (generation !== ownLoadGeneration) return
     // Browse omits inactive consolidations. Recover only the exact saved ID
     // for historical consultation, without recalculating or reopening it.
     const historicalId = historicalOwnId.value
@@ -546,7 +550,7 @@ async function load() {
         error.value = 'No se pudo recuperar el consolidado histórico asociado a esta tarifa.'
       }
     }
-    if (historicalId !== historicalOwnId.value) return
+    if (generation !== ownLoadGeneration || historicalId !== historicalOwnId.value) return
     // Revalidar al resolver: un cambio de POE durante la petición no debe reintroducir propios.
     ownRows.value = ownPoeEligible.value || historicalId
       ? [...own, ...(historicalRow ? [historicalRow] : [])].map((row) => ({ ...row }))
@@ -558,9 +562,9 @@ async function load() {
     if (isAir.value || (!filteredOwn.value.length && filteredColoaders.value.length)) tab.value = 'Coloader'
     else if (historicalOwnId.value && filteredOwn.value.some(isHistoricalOwn)) tab.value = 'Own'
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'No fue posible consultar las fuentes LCL.'
+    if (generation === ownLoadGeneration) error.value = e instanceof Error ? e.message : 'No fue posible consultar las fuentes LCL.'
   } finally {
-    loading.value = false
+    if (generation === ownLoadGeneration) loading.value = false
   }
 }
 
@@ -620,15 +624,18 @@ function mapOwnLines(calculation: OwnLclQuoteCalculationDto, unlistedOrigin = fa
     || !/^(recolecta|pick\s*up)\b/i.test(line.name))
 }
 
+function ownSelectionContext() {
+  return JSON.stringify([props.polId, props.polCode, props.polName, props.poeId, props.poeCode, props.poeName, props.podId, props.destinationLabel, props.incotermCode, props.requestedCbm, props.cargoLines, props.commercialPlan, props.cargoValue, props.whsQty, props.includeSed, props.sedQty, props.dangerousCargo, props.bonded])
+}
+
 async function chooseOwn(row: OwnLclConsolidationDto) {
-  if (props.viewOnly) return
+  if (props.viewOnly || selecting.value) return
+  const selectionContext = ownSelectionContext()
   const unavailableReason = ownSelectionBlockReason(row)
   if (unavailableReason) {
     error.value = unavailableReason === 'Otro POL'
       ? 'Este consolidado utiliza otro puerto de origen. Seleccione su POL en Pantalla 3 para cotizarlo.'
-      : unavailableReason === 'Revisar ETD'
-        ? `El consolidado ${row.name} tiene ETD ${row.etd}, anterior a la fecha de carga. Corrija su salida antes de cotizar.`
-        : `El consolidado ${row.name} no está disponible para la fecha de carga seleccionada.`
+      : 'El consolidado propio no corresponde a la ruta comercial seleccionada.'
     return
   }
   if (!ownPoeEligible.value || !ownConsolidationSupportsPoe(row)) {
@@ -680,7 +687,7 @@ async function chooseOwn(row: OwnLclConsolidationDto) {
       freeDays: 0,
       transitDays: 0,
       validFrom: null,
-      validTo: row.etd,
+      validTo: null, // ETD is operational information, not commercial validity.
       includes: [],
       subjectTo: [],
       excludes: [],
@@ -694,7 +701,7 @@ async function chooseOwn(row: OwnLclConsolidationDto) {
       matrixVersion: calculation.matrixVersion,
     }
     // Una selección asíncrona no puede aplicar una fuente si el POE cambió.
-    if (!ownPoeEligible.value || !ownConsolidationSupportsPoe(row) || ownSelectionBlockReason(row)) return
+    if (selectionContext !== ownSelectionContext() || props.viewOnly || !ownPoeEligible.value || !ownConsolidationSupportsPoe(row) || ownSelectionBlockReason(row)) return
     // Hydrate the wizard first; changing modelValue can advance/unmount Pantalla 5.
     emit('select', selection)
     emit('update:modelValue', `Own:${row.id}`)
@@ -872,14 +879,14 @@ onMounted(load)
     </div>
 
     <div v-if="tab === 'Own' && (ownPoeEligible || historicalOwnId)" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--dh-border)] px-3 py-2">
-      <p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ showAllOwnConsolidations ? 'Inventario del POE, incluidas salidas vencidas u otros POL. Solo las rutas compatibles con ETD vigente se pueden seleccionar.' : unlistedShanghaiOrigin ? 'POL de China sin tarifa directa: Shanghai como referencia y recolecta editable en Pantalla 7.' : 'Salidas vigentes compatibles con el POL seleccionado.' }}</p>
+      <p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ showAllOwnConsolidations ? 'Inventario del POE, incluidas salidas vencidas u otros POL. Las rutas comerciales compatibles se pueden cotizar sin importar ETD o capacidad.' : unlistedShanghaiOrigin ? 'POL de China sin tarifa directa: Shanghai como referencia y recolecta editable en Pantalla 7.' : 'Salidas compatibles con el POL seleccionado.' }}</p>
       <button type="button" class="rounded-lg border border-[var(--dh-border)] px-3 py-1.5 text-xs font-bold text-[var(--dh-text)] hover:bg-[var(--dh-input)]" @click="showAllOwnConsolidations = !showAllOwnConsolidations">
         {{ showAllOwnConsolidations ? 'Solo mi ruta' : 'Ver todas las salidas (consulta)' }}
       </button>
     </div>
     <div v-if="error" class="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-700 dark:text-amber-300">{{ error }}</div>
-    <div v-if="!loading && ownPoeEligible && ownRows.length && eligibleOwnCount === 0" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-4 py-3 text-xs font-semibold text-[var(--dh-text-muted)]">No hay salidas vigentes compatibles con {{ props.polName || props.polCode || 'el POL seleccionado' }} para la fecha de carga. Se muestran otras salidas del POE solo para consulta: revise el puerto físico y el ETD antes de cotizar.</div>
-    <div v-if="tab === 'Own' && filteredOwn.some((row) => !isHistoricalOwn(row) && (ownHasInsufficientCapacity(row) || ownSelectionBlockReason(row)))" class="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-700 dark:text-amber-300">Puede cotizar un consolidado aunque su capacidad sea insuficiente. La cotización no reserva ni confirma espacio: verifique disponibilidad antes de gestionar el embarque. Las salidas de otro POL quedan solo para consulta.</div>
+    <div v-if="!loading && ownPoeEligible && ownRows.length && eligibleOwnCount === 0" class="rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-4 py-3 text-xs font-semibold text-[var(--dh-text-muted)]">No hay salidas compatibles con {{ props.polName || props.polCode || 'el POL seleccionado' }} comercialmente. Se muestran otras salidas del POE solo para consulta.</div>
+    <div v-if="tab === 'Own' && filteredOwn.some((row) => !isHistoricalOwn(row) && (ownHasInsufficientCapacity(row) || ownDepartureExpired(row) || ownDepartureBeforeCargo(row) || ownCutoffExpired(row) || ownSelectionBlockReason(row)))" class="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-700 dark:text-amber-300">Puede cotizar un consolidado independientemente de su ETD, corte o capacidad. La cotización no reserva ni confirma espacio: verifique disponibilidad antes de gestionar el embarque. Las salidas de otro POL quedan solo para consulta.</div>
 
     <div v-if="tab === 'Own'">
       <DhDataTable :columns="ownColumns" :rows="filteredOwn" :loading="loading" empty-text="No hay consolidados propios disponibles para este POL.">

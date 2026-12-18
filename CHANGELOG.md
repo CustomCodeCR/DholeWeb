@@ -1,3 +1,8 @@
+## [7.13.12] - 2026-12-18
+
+- Allow compatible own LCL commercial quotes regardless of ETD, cutoff or available capacity. Show independent warnings and guard stale preview/selection responses.
+- Candidate: CI, authenticated staging and production checks pending.
+
 ## [7.13.11] - 2026-12-18
 
 - Repair the remote CRM account filter using the authorized operations picker, debounce and cancellation; add creation date presets, server sort and Costa Rican date display with shared DH components.
