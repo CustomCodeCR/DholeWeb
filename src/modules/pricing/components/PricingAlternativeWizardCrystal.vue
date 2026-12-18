@@ -5,7 +5,8 @@ import { operationsApi, type OperationsCaseRow } from '@/modules/operations/serv
 import { DhCard } from '@/shared/components/molecules'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
-import { historicalIdtra, unverifiedHistoricalIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { historicalIdtra, unverifiedHistoricalIdtras, operationsLookupFailureLabel } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { isGlobalCountryAgent } from '@/modules/catalogs/utils/globalAgentCountries'
@@ -481,6 +482,7 @@ const manualLinkBusy = ref(false)
 const manualLinkMessage = ref('')
 const manualLinkError = ref('')
 const operationsIdtraState = ref<'idle' | 'loading' | 'missing' | 'found' | 'error' | 'restricted'>('idle')
+const operationsIdtraError = ref('')
 const operationsIdentity = computed(() => {
   const rate = editingRate.value
   if (!rate || rate.id !== props.rateId || rate.status !== 'AcceptedByClient') return null
@@ -491,19 +493,17 @@ const operationsIdentity = computed(() => {
 })
 let operationsLookupGeneration = 0
 let operationsLookupBusy = false
-let operationsLookupTimer: ReturnType<typeof setTimeout> | undefined
-let operationsLookupAttempts = 0
-const operationsRetryDelays = [3000, 6000, 12000, 24000]
-function clearOperationsLookupTimer() {
-  if (operationsLookupTimer !== undefined) clearTimeout(operationsLookupTimer)
-  operationsLookupTimer = undefined
-}
+let operationsLookupDeferred = false
 async function refreshOperationsIdtra() {
   const identity = operationsIdentity.value
-  if (!identity || !authStore.hasScope('operations.case.read') || operationsLookupBusy) return
-  clearOperationsLookupTimer()
+  if (!identity || !authStore.hasScope('operations.case.read')) return
+  if (operationsLookupBusy) {
+    operationsLookupDeferred = true
+    return
+  }
   const generation = operationsLookupGeneration
   operationsLookupBusy = true
+  operationsIdtraError.value = ''
   if (!operationsIdtra.value) operationsIdtraState.value = 'loading'
   try {
     const matches: OperationsCaseRow[] = []
@@ -516,15 +516,18 @@ async function refreshOperationsIdtra() {
     linkedOperationsCases.value = [...new Map(matches.map(row => [row.id, row])).values()]
       .sort((a, b) => a.idtra.localeCompare(b.idtra, undefined, { numeric: true }))
     operationsIdtraState.value = matches.length ? 'found' : 'missing'
-  } catch {
+  } catch (error) {
     if (generation !== operationsLookupGeneration) return
     linkedOperationsCases.value = []
+    operationsIdtraError.value = operationsLookupFailureLabel(error)
     operationsIdtraState.value = 'error'
   } finally {
     if (generation === operationsLookupGeneration) {
       operationsLookupBusy = false
-      if (operationsIdtraState.value !== 'found' && operationsLookupAttempts < operationsRetryDelays.length) {
-        operationsLookupTimer = setTimeout(() => { void refreshOperationsIdtra() }, operationsRetryDelays[operationsLookupAttempts++])
+      // Reconcile an invalidation received while REST was in flight; no periodic reads.
+      if (operationsLookupDeferred) {
+        operationsLookupDeferred = false
+        void refreshOperationsIdtra()
       }
     }
   }
@@ -533,16 +536,16 @@ watch(
   [() => operationsIdentity.value?.parent, () => operationsIdentity.value?.option, () => authStore.hasScope('operations.case.read')],
   ([parent, option, permitted], _previous, onCleanup) => {
     ++operationsLookupGeneration
-    clearOperationsLookupTimer()
     operationsLookupBusy = false
-    operationsLookupAttempts = 0
+    operationsLookupDeferred = false
+    operationsIdtraError.value = ''
     showAllLinkedIdtras.value = false
     linkedOperationsCases.value = []
     operationsIdtraState.value = !parent || !option ? 'idle' : permitted ? 'loading' : 'restricted'
     onCleanup(() => {
       ++operationsLookupGeneration
-      clearOperationsLookupTimer()
       operationsLookupBusy = false
+      operationsLookupDeferred = false
     })
     if (parent && option && permitted) void refreshOperationsIdtra()
   },
@@ -552,6 +555,8 @@ useRealtimeListRefresh({
   prefixes: ['/api/operations'],
   refresh: refreshOperationsIdtra,
 })
+// Reconcile the authorized Operations snapshot on dashboard invalidations and reconnect.
+useOperationsDashboardRealtime(refreshOperationsIdtra)
 
 const manualLinkRate = computed(() => groupedAcceptanceRateId.value
   ? savedGroupRates.value.find(rate => rate.id === groupedAcceptanceRateId.value) ?? null
@@ -10164,12 +10169,12 @@ onMounted(async () => {
                   :label="showAllLinkedIdtras ? 'Mostrar menos' : 'Ver todos (' + linkedOperationsCases.length + ')'" @click="showAllLinkedIdtras = !showAllLinkedIdtras" />
               </div>
               <div v-else class="space-y-2">
-                <p class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ editingRate.status !== 'AcceptedByClient' ? 'Se genera automáticamente al aceptar'
+                <p class="text-sm font-semibold text-[var(--dh-text-muted)]">{{ editingRate.status !== 'AcceptedByClient' ? (historicalOperationsReferences.length ? 'IDTRA registrado; se verificará al aceptar' : 'Se genera automáticamente al aceptar')
                   : operationsIdtraState === 'loading' ? 'Consultando Operations…'
                   : operationsIdtraState === 'restricted' ? 'Consulta no disponible para su rol'
-                  : operationsIdtraState === 'error' ? 'No se pudo verificar en Operations'
+                  : operationsIdtraState === 'error' ? 'No se pudo verificar en Operations: ' + operationsIdtraError
                   : 'Apertura aún no confirmada por Operations' }}</p>
-                <p v-if="operationsIdtraState === 'missing'" class="text-xs text-[var(--dh-text-muted)]">La aceptación comercial está registrada; aún no hay un expediente coincidente visible.</p>
+                <p v-if="operationsIdtraState === 'missing'" class="text-xs text-[var(--dh-text-muted)]">La aceptación comercial está registrada; la consulta no encontró un expediente coincidente visible. No vuelva a aceptar la cotización.</p>
                 <div v-if="editingRate.status === 'AcceptedByClient' && authStore.hasScope('operations.case.read')" class="flex flex-wrap items-center gap-2">
                   <DhButton variant="secondary" size="sm" label="Verificar IDTRA" :loading="operationsIdtraState === 'loading'" @click="refreshOperationsIdtra" />
                   <DhButton variant="ghost" size="sm" label="Ver Trámites" @click="router.push({ name: 'operations-cases' })" />

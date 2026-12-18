@@ -30,6 +30,9 @@ function useOperationsRealtime(
   onInvalidated: (id: string, reason: RealtimeReason) => void | Promise<void>,
   dashboard: boolean,
 ): void {
+  // SSR has no browser transport. The hydrated client runs setup again and
+  // joins SignalR under the same authorization checks.
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
   const auth = useAuthStore()
   let disposed = false
   let generation = 0
