@@ -351,9 +351,22 @@ export function buildVerifiedOperationsCostDraft(
     ? buildOperationsCostDraft([row], revisions, revision, rateId, labels) : [])
 }
 
+export function normalizeOperationsShipment(value: unknown): string | null {
+  const modes: Record<string, string> = { '1': 'FCL', '2': 'LCL', '3': 'FTL', '4': 'LTL', '5': 'AIR', '6': 'AIRCONSOL' }
+  const normalized = String(value ?? '').trim().toUpperCase()
+  return modes[normalized] ?? (Object.values(modes).includes(normalized) ? normalized : null)
+}
+export function operationsTransportForShipment(value: unknown): 'MARITIME' | 'ROAD' | 'AIR' | null {
+  const mode = normalizeOperationsShipment(value)
+  if (mode === 'FCL' || mode === 'LCL') return 'MARITIME'
+  if (mode === 'FTL' || mode === 'LTL') return 'ROAD'
+  if (mode === 'AIR' || mode === 'AIRCONSOL') return 'AIR'
+  return null
+}
 export type OperationsFieldDraftChange = {
-  field: 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
+  field: 'shipmentType' | 'transportType' | 'equipment' | 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
   original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }
+  equipmentChange?: { originalId: string; originalQuantity: number; requestedLabel: string; requestedQuantity: number }
 }
 export function buildOperationsFieldDraft(
   rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
@@ -386,6 +399,33 @@ export function buildOperationsFieldDraft(
     if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []
     if (catalogFields.has(row.field)) {
       if (!row.catalogChange || text(originalSnapshot[snapshotKeys[row.field]!]).toLowerCase() !== row.catalogChange.originalId.toLowerCase()) return []
+    } else if (row.field === 'shipmentType') {
+      const before = normalizeOperationsShipment(row.original), after = normalizeOperationsShipment(row.requested)
+      if (!before || !after || before !== normalizeOperationsShipment(originalSnapshot.ShipmentMode)) return []
+      const transportRows = rows.filter(other => other.field === 'transportType')
+      if (transportRows.length > 1 || (transportRows.length === 1 &&
+          (transportRows[0]!.original !== operationsTransportForShipment(before) || transportRows[0]!.requested !== operationsTransportForShipment(after))) ||
+          (!transportRows.length && operationsTransportForShipment(before) !== operationsTransportForShipment(after))) return []
+    } else if (row.field === 'transportType') {
+      const shipmentRows = rows.filter(other => other.field === 'shipmentType')
+      const original = normalizeOperationsShipment(originalSnapshot.ShipmentMode)
+      const requested = shipmentRows.length === 1 && normalizeOperationsShipment(shipmentRows[0]!.original) === original
+        ? normalizeOperationsShipment(shipmentRows[0]!.requested) : null
+      if (!original || !requested || row.original !== operationsTransportForShipment(original) ||
+          row.requested !== operationsTransportForShipment(requested)) return []
+    } else if (row.field === 'equipment') {
+      // One equipment group is all the existing pricing wizard can faithfully persist.
+      const parse = (value: string) => {
+        const match = /^([1-9][0-9]{0,2}) × ([^,]+)$/.exec(value.trim())
+        return match ? { quantity: Number(match[1]), label: match[2]!.trim().toUpperCase() } : null
+      }
+      const before = parse(row.original), after = parse(row.requested)
+      if (!before || !after || !Array.isArray(originalSnapshot.Containers) || originalSnapshot.Containers.length !== 1) return []
+      const stored = record(originalSnapshot.Containers[0]), originalId = text(stored.ContainerTypeId)
+      if (!isUuid(originalId) || stored.Quantity !== before.quantity ||
+          ![stored.ContainerTypeName, stored.ContainerTypeCode].map(text).map(value => value.toUpperCase()).includes(before.label)) return []
+      return [{ field: 'equipment', original: row.original, requested: row.requested,
+        equipmentChange: { originalId, originalQuantity: before.quantity, requestedLabel: after.label, requestedQuantity: after.quantity } }]
     } else if (row.field in dimensions) {
       if (!Array.isArray(cargoRows) || cargoRows.length !== 1) return []
       const line = record(cargoRows[0])

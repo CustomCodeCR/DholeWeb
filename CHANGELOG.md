@@ -1,3 +1,7 @@
+## [7.13.5] - 2026-12-18
+
+- Reutiliza la edición integral de ruta desde Resumen en etapas autorizadas y permite gestionar equipos asociados adicionales.
+
 ## [7.13.4] - 2026-12-18
 
 - Allow coordinated editing of route, transport and origin responsibility; keep compatible route validation and preserve versioned realtime reconciliation.
