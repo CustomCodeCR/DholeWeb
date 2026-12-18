@@ -676,8 +676,7 @@ const originTeamPreview = computed(() => {
   const regionalLand = ["GT", "SV", "HN", "NI", "CR"]
   const regionalInternational = ["GT", "SV", "HN", "NI", "CO", "CW"]
   if (!origin || !destination || !operation.value || !["FCL", "LCL", "AIR", "FTL", "LTL"].includes(mode)) return "Por determinar"
-  if (!land && operation.value === "TransitDomestic" && origin !== destination && mode !== "AIR") return "Origen · Tránsito"
-  if (land && origin !== "US" && origin !== "MX" && destination === "PA" && centralAmerica.includes(origin)) return "Origen · Panamá"
+  if (land && origin !== destination && centralAmerica.includes(origin) && centralAmerica.includes(destination)) return origin === "PA" ? "Origen · Panamá" : "Origen · Centroamérica"
   if (origin === "US") return !land || destination === "US" ? "Origen · Estados Unidos" : "Por determinar"
   if (origin === "PA") return "Origen · Panamá"
   if (origin === "CR") return !land ? "Origen · Costa Rica" : destination !== "CR" && regionalLand.includes(destination) ? "Origen · Centroamérica" : "Por determinar"

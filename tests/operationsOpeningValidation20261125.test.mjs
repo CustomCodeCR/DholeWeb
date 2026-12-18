@@ -129,8 +129,9 @@ test('manual review shows basic opening information and only blocking validation
 
 test('manual opening review displays planned team without implying an assigned operator', () => {
   assert.match(source, /const originTeamPreview = computed/)
-  for (const team of ['Origen · Estados Unidos', 'Origen · Centroamérica', 'Origen · Tránsito', 'Origen · FCL internacional', 'Origen · LCL y Aéreo internacional', 'Origen · Costa Rica', 'Origen · Panamá'])
+  for (const team of ['Origen · Estados Unidos', 'Origen · Centroamérica', 'Origen · FCL internacional', 'Origen · LCL y Aéreo internacional', 'Origen · Costa Rica', 'Origen · Panamá'])
     assert.ok(source.includes(team), team)
+  assert.doesNotMatch(source, /Origen · Tránsito/)
   assert.match(source, /originCountryCode: routingCountries\.value\.origin/)
   assert.match(source, /destinationCountryCode: routingCountries\.value\.destination/)
   assert.match(source, /Equipo previsto/)
