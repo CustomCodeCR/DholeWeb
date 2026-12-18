@@ -63,7 +63,7 @@ export const operationsMessages = {
     catalog: {
       aperture: 'Aperturas', usa: 'Estados Unidos',
       fcl: 'FCL internacional / FTL México', lclAir: 'LCL, Aéreo y LTL México',
-      land: 'Terrestres', documents: 'Documentación', centralAmerica: 'Origen regional', originCr: 'Origen Costa Rica', originPa: 'Origen Panamá', originTransit: 'Tránsito · Origen',
+      land: 'Terrestres', documents: 'Documentación', centralAmerica: 'Origen regional', originCr: 'Origen Costa Rica', originPa: 'Origen Panamá',
       transit: 'Tránsito', panama: 'Panamá', costaRica: 'Costa Rica',
       colombia: 'Colombia', curacao: 'Curazao', finance: 'Finanzas', inventory: 'Inventarios regionales', corporate: 'Cuentas corporativas', pricing: 'Pricing',
     },
@@ -259,7 +259,7 @@ export const operationsMessages = {
     catalog: {
       aperture: 'Opening team', usa: 'Origin · United States',
       fcl: 'Origin · International FCL / Mexico FTL', lclAir: 'Origin · International LCL / Air / Mexico LTL',
-      land: 'Land transport', documents: 'Documentation', centralAmerica: 'Regional origin', originCr: 'Costa Rica origin', originPa: 'Panama origin', originTransit: 'Transit · Origin',
+      land: 'Land transport', documents: 'Documentation', centralAmerica: 'Regional origin', originCr: 'Costa Rica origin', originPa: 'Panama origin',
       transit: 'Transit', panama: 'Panama operations', costaRica: 'Costa Rica operations',
       colombia: 'Colombia operations', curacao: 'Curaçao operations', finance: 'Finance', inventory: 'Regional inventory', corporate: 'Corporate accounts', pricing: 'Pricing',
     },

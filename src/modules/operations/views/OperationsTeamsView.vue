@@ -65,7 +65,6 @@ const catalogKeys: Record<string, string> = {
   'Origen · Centroamérica': 'centralAmerica',
   'Origen · Costa Rica': 'originCr',
   'Origen · Panamá': 'originPa',
-  'Origen · Tránsito': 'originTransit',
   'Documentación': 'documents',
   'Tránsito': 'transit',
   'Operaciones Panamá': 'panama',
@@ -94,7 +93,6 @@ function organizationKey(team: OperationsTeam): OrganizationKey {
       case 'Origen · Centroamérica': return 'regional'
       case 'Origen · Costa Rica': return 'costaRica'
       case 'Origen · Panamá': return 'panama'
-      case 'Origen · Tránsito': return 'transit'
       default: return 'legacy'
     }
   }
