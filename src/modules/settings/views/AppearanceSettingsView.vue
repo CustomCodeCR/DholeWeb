@@ -16,7 +16,7 @@ import {
 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { DhButton, DhColorPicker, DhRange, DhSelect, DhInput } from '@/shared/components/atoms'
+import { DhButton, DhColorPicker, DhRange, DhSelect, DhInput, DhSwitch } from '@/shared/components/atoms'
 import DhAvatar from '@/shared/components/atoms/DhAvatar.vue'
 import DhMascotAccessory from '@/shared/components/atoms/DhMascotAccessory.vue'
 import { DhCard } from '@/shared/components/molecules'
@@ -618,6 +618,8 @@ onMounted(refreshAppearanceSettings)
       :title="t('appearance.liquidCrystal')"
       :subtitle="t('appearance.liquidCrystalHelp')"
     >
+      <DhSwitch :model-value="themeStore.glassEnabled" :label="t('appearance.glassEnabled')" @update:model-value="themeStore.setGlassEnabled" />
+      <DhRange class="my-4" :model-value="themeStore.glassOpacity" :label="t('appearance.glassOpacity')" :value-label="themeStore.glassOpacity + '%'" :help="t('appearance.glassOpacityHelp')" :min="0" :max="100" :step="1" @update:model-value="themeStore.setGlassOpacity" />
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
         <DhRange
           :model-value="themeStore.liquidBlur"

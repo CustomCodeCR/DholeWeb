@@ -7,6 +7,9 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 
 const STORAGE_KEY = 'dhole.theme'
 const LIQUID_BLUR_STORAGE_KEY = 'dhole.liquidBlur'
+const GLASS_ENABLED_KEY = 'dhole.glassEnabled'
+const GLASS_OPACITY_KEY = 'dhole.glassOpacity'
+const DEFAULT_GLASS_OPACITY = 50
 const TEXT_COLOR_STORAGE_KEY = 'dhole.textColor'
 const TEXT_COLOR_LIGHT_STORAGE_KEY = 'dhole.textColor.light'
 const TEXT_COLOR_DARK_STORAGE_KEY = 'dhole.textColor.dark'
@@ -22,7 +25,8 @@ function normalizeLiquidBlur(value: unknown): number {
 }
 
 function readLiquidBlur(): number {
-  return normalizeLiquidBlur(localStorage.getItem(LIQUID_BLUR_STORAGE_KEY))
+  const saved = localStorage.getItem(LIQUID_BLUR_STORAGE_KEY)
+  return saved === null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(saved)
 }
 
 function applyLiquidBlur(value: number) {
@@ -30,6 +34,22 @@ function applyLiquidBlur(value: number) {
   const strongBlur = Math.round(blur * 1.23)
   document.documentElement.style.setProperty('--dh-blur', `${blur}px`)
   document.documentElement.style.setProperty('--dh-blur-strong', `${strongBlur}px`)
+}
+
+function normalizeGlassOpacity(value: unknown): number {
+  if (value == null || value === '') return DEFAULT_GLASS_OPACITY
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.min(100, Math.max(0, Math.round(parsed))) : DEFAULT_GLASS_OPACITY
+}
+
+function applyGlass(enabled: boolean, opacity: number, blur: number) {
+  const root = document.documentElement
+  root.classList.toggle('dh-glass-disabled', !enabled)
+  // Midpoint preserves the original theme-specific surface. The lower half
+  // retains at least 70% of that surface for legibility.
+  root.style.setProperty('--dh-glass-base-weight', `${opacity < 50 ? 70 + opacity * 0.6 : 100}%`)
+  root.style.setProperty('--dh-glass-solid-weight', `${Math.max(0, (opacity - 50) * 2)}%`)
+  applyLiquidBlur(enabled ? blur : 0)
 }
 
 function normalizeTextColor(value: unknown): string | null {
@@ -90,6 +110,8 @@ export const useThemeStore = defineStore('theme', {
   state: () => ({
     mode: (localStorage.getItem(STORAGE_KEY) as ThemeMode) || 'system',
     liquidBlur: readLiquidBlur(),
+    glassEnabled: localStorage.getItem(GLASS_ENABLED_KEY) !== 'false',
+    glassOpacity: normalizeGlassOpacity(localStorage.getItem(GLASS_OPACITY_KEY)),
     textColors: readTextColors(),
     systemTheme: getSystemTheme(),
   }),
@@ -104,6 +126,8 @@ export const useThemeStore = defineStore('theme', {
     applyProfile(data: ProfilePatch = {}) {
       this.mode = data.mode === 'light' || data.mode === 'dark' ? data.mode : 'system'
       this.liquidBlur = data.liquidBlur == null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(data.liquidBlur)
+      this.glassEnabled = data.glassEnabled !== false
+      this.glassOpacity = normalizeGlassOpacity(data.glassOpacity)
       const colors = data.textColors as Partial<Record<TextColorMode, unknown>> | null
       this.textColors = { light: normalizeTextColor(colors?.light), dark: normalizeTextColor(colors?.dark) }
       this.applyTheme()
@@ -112,7 +136,7 @@ export const useThemeStore = defineStore('theme', {
       const mode = localStorage.getItem(STORAGE_KEY)
       const blur = localStorage.getItem(LIQUID_BLUR_STORAGE_KEY)
       const data = { mode: mode === 'light' || mode === 'dark' ? mode : 'system',
-        liquidBlur: blur == null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(blur), textColors: readTextColors() }
+        liquidBlur: blur == null ? DEFAULT_LIQUID_BLUR : normalizeLiquidBlur(blur), glassEnabled: localStorage.getItem(GLASS_ENABLED_KEY) !== 'false', glassOpacity: normalizeGlassOpacity(localStorage.getItem(GLASS_OPACITY_KEY)), textColors: readTextColors() }
       this.applyProfile(data)
       queueProfileSection('theme', data)
     },
@@ -129,7 +153,7 @@ export const useThemeStore = defineStore('theme', {
       this.systemTheme = getSystemTheme()
       const theme = this.resolvedTheme
       document.documentElement.classList.toggle('dark', theme === 'dark')
-      applyLiquidBlur(this.liquidBlur)
+      applyGlass(this.glassEnabled, this.glassOpacity, this.liquidBlur)
       applyTextColor(this.textColors[theme])
     },
 
@@ -148,7 +172,21 @@ export const useThemeStore = defineStore('theme', {
       this.liquidBlur = normalizeLiquidBlur(value)
       if (!currentProfileIdentity()) localStorage.setItem(LIQUID_BLUR_STORAGE_KEY, String(this.liquidBlur))
       queueProfileSection('theme', { liquidBlur: this.liquidBlur })
-      applyLiquidBlur(this.liquidBlur)
+      applyGlass(this.glassEnabled, this.glassOpacity, this.liquidBlur)
+    },
+
+    setGlassEnabled(enabled: boolean) {
+      this.glassEnabled = enabled
+      if (!currentProfileIdentity()) localStorage.setItem(GLASS_ENABLED_KEY, String(enabled))
+      queueProfileSection('theme', { glassEnabled: enabled })
+      applyGlass(enabled, this.glassOpacity, this.liquidBlur)
+    },
+
+    setGlassOpacity(value: number) {
+      this.glassOpacity = normalizeGlassOpacity(value)
+      if (!currentProfileIdentity()) localStorage.setItem(GLASS_OPACITY_KEY, String(this.glassOpacity))
+      queueProfileSection('theme', { glassOpacity: this.glassOpacity })
+      applyGlass(this.glassEnabled, this.glassOpacity, this.liquidBlur)
     },
 
     resetLiquidBlur() {

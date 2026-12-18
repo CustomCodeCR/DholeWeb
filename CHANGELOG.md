@@ -1,3 +1,7 @@
+## [7.18.0] - 2026-12-18
+
+- Unifica timeline operativa y superficies Glass del checklist; controles globales persistentes de apariencia.
+
 ## [7.17.0] - 2026-12-18
 
 - Cancelación terminal de expedientes IDTRA, release coordinado 7.17.0.
