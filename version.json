@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.13.12",
-  "ecosystemVersion": "7.13.12",
-  "releaseId": "DH-20261218-OWN-LCL-COMMERCIAL-ELIGIBILITY-71312",
+  "version": "7.13.13",
+  "ecosystemVersion": "7.13.13",
+  "releaseId": "DH-20261218-CASE-MULTIPLE-CLIENTS-DATES-71313",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261218-OWN-LCL-COMMERCIAL-ELIGIBILITY-71312"
+  "businessReleaseId": "DH-20261218-CASE-MULTIPLE-CLIENTS-DATES-71313"
 }

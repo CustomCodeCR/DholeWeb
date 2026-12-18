@@ -5,6 +5,7 @@ export interface DhTableColumn<T> {
   key: keyof T | string
   label: string
   width?: string
+  sort?: 'ascending' | 'descending' | 'none'
   align?: 'left' | 'center' | 'right'
 }
 
@@ -15,7 +16,7 @@ defineProps<{
   emptyText?: string
 }>()
 
-const emit = defineEmits<{ rowClick: [row: T] }>()
+const emit = defineEmits<{ rowClick: [row: T]; sort: [key: string] }>()
 const { t } = useI18n()
 
 function valueOf(row: T, key: keyof T | string): unknown {
@@ -118,6 +119,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
               v-for="column in columns"
               :key="String(column.key)"
               class="px-4 py-3 font-black uppercase tracking-[0.1em] md:px-5 md:py-4 md:tracking-[0.12em]"
+              :aria-sort="column.sort"
               :style="{ width: column.width }"
               :class="[
                 column.align === 'center' && 'text-center',
@@ -126,7 +128,10 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
                   'sticky right-0 z-20 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
               ]"
             >
-              {{ column.label }}
+              <button v-if="column.sort" type="button" class="inline-flex items-center gap-1 text-left dh-focus-primary" @click="emit('sort', String(column.key))">
+                {{ column.label }} <span aria-hidden="true">{{ column.sort === 'ascending' ? '↑' : column.sort === 'descending' ? '↓' : '↕' }}</span>
+              </button>
+              <template v-else>{{ column.label }}</template>
             </th>
           </tr>
         </thead>
