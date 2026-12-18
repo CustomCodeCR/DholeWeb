@@ -298,3 +298,33 @@ test('historical catalog Incoterm is resolved from the exact Pricing revision wi
   assert.equal(operationsHandoffReference(revisions, 4, id), null)
   assert.equal(revisions[0].snapshotJson, snapshotJson)
 })
+
+test('direct shipment and transport changes require a consistent pair and exact historical shipment mode', async () => {
+  const { buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, ShipmentMode: 1 }) }]
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field:'shipmentType', Label:'Embarque', Quoted:'FCL', Current:'FTL', Status:'CHANGED' },
+    { Field:'transportType', Label:'Transporte', Quoted:'MARITIME', Current:'ROAD', Status:'CHANGED' }
+  ] })).rows
+  assert.deepEqual(buildOperationsFieldDraft(rows, revisions, 2, rateId).map(row => row.field), ['shipmentType','transportType'])
+  assert.deepEqual(buildOperationsFieldDraft([rows[0]], revisions, 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([rows[0], {...rows[1], requested:'MULTIMODAL'}], revisions, 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], original:'LCL'}, rows[1]], revisions, 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'LCL'}], revisions, 2, rateId).map(row => row.field), ['shipmentType'])
+})
+
+test('equipment changes require one historical group and matching quantity and label', async () => {
+  const { buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revision = (Containers) => [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, ShipmentMode: 1, Containers }) }]
+  const container = { ContainerTypeId: lineId, ContainerTypeName:'40HC', ContainerTypeCode:'CONT-2026-001', Quantity: 2 }
+  const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field:'equipment', Label:'Equipos', Quoted:'2 × 40HC', Current:'3 × 20GP', Status:'CHANGED' }
+  ] })).rows
+  assert.deepEqual(buildOperationsFieldDraft(rows, revision([container]), 2, rateId)[0]?.equipmentChange,
+    { originalId: lineId, originalQuantity: 2, requestedLabel: '20GP', requestedQuantity: 3 })
+  assert.deepEqual(buildOperationsFieldDraft(rows, revision([container, container]), 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft(rows, revision([{...container, Quantity: 3}]), 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20GP, 1 × 40HC'}], revision([container]), 2, rateId), [])
+})

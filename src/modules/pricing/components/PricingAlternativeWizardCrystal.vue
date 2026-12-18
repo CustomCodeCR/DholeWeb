@@ -3,6 +3,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
+import { normalizeOperationsShipment, operationsTransportForShipment } from '@/modules/pricing/utils/pricingReviewEvidence'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { historicalIdtra, unverifiedHistoricalIdtras, operationsLookupFailureLabel } from '@/modules/pricing/utils/rateOperationsIdtras'
@@ -4181,12 +4182,15 @@ const activeCatalogValidatedContexts = new Set<string>()
 let applicableCostRequestSerial = 0
 const loadingScreenSevenCosts = ref(false)
 
+let verifySavedOperationsReview = false
 async function loadApplicableCosts(): Promise<boolean> {
   const requestContext = activeCostContextKey()
   const serial = ++applicableCostRequestSerial
   try {
     // One Pricing response contains a complete active catalog and route context.
-    if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true // Explicit P7 refresh only.
+    if (!verifySavedOperationsReview) {
+      if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true // Explicit P7 refresh only.
+    }
     const bundle = await PricingService.selectWizardCosts({
       carrierId: form.carrierId || undefined,
       agentId: form.agentId || undefined,
@@ -5649,6 +5653,48 @@ function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChan
 }
 function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
+  const modalityForTransport = (transport: ReturnType<typeof operationsTransportForShipment>) =>
+    transport === 'MARITIME' ? 'Maritime' : transport === 'ROAD' ? 'Land' : transport === 'AIR' ? 'Air' : null
+  if (change.field === 'shipmentType') {
+    const requested = normalizeOperationsShipment(change.requested)
+    const original = normalizeOperationsShipment(change.original)
+    const modality = modalityForTransport(operationsTransportForShipment(requested))
+    if (!requested || !original || !modality || savedQuoteGroup.value ||
+        (editingRate.value?.sourceImportFclRateId && requested !== 'FCL')) return false
+    if (normalizeOperationsShipment(shipmentModeForApi.value) === requested && form.modality === modality) return true
+    if (checkOnly || normalizeOperationsShipment(shipmentModeForApi.value) !== original ||
+        form.modality !== modalityForTransport(operationsTransportForShipment(original))) return false
+    // Preserve the accepted costs for the commercial review; do not synthesize
+    // cargo measurements, alternate provider rates or unrelated services.
+    form.modality = modality
+    form.shipmentMode = requested
+    return normalizeOperationsShipment(shipmentModeForApi.value) === requested
+  }
+  if (change.field === 'transportType') {
+    return change.requested === operationsTransportForShipment(shipmentModeForApi.value) &&
+      form.modality === modalityForTransport(operationsTransportForShipment(shipmentModeForApi.value))
+  }
+  if (change.field === 'equipment') {
+    const evidence = change.equipmentChange
+    if (!evidence || savedQuoteGroup.value || consolidatedCargoMode.value) return false
+    const options = equipmentSource.value.filter(item => item.isActive !== false &&
+      [item.label, item.code, displayValue(item)].some(value => same(value, evidence.requestedLabel)))
+    if (options.length !== 1) return false
+    const item = options[0]!
+    if (same(form.equipmentId, item.id) && form.equipmentQuantity === evidence.requestedQuantity) return true
+    if (checkOnly || !same(form.equipmentId, evidence.originalId) || form.equipmentQuantity !== evidence.originalQuantity ||
+        (editingRate.value?.sourceImportFclRateId && !same(item.id, evidence.originalId))) return false
+    const meta = metadata(item)
+    if (equipmentHasSizes.value && (!meta?.size || !meta.kind || equipmentSource.value.filter(other => {
+      const otherMeta = metadata(other)
+      return otherMeta?.size === meta.size && otherMeta?.kind === meta.kind
+    }).length !== 1)) return false
+    form.equipmentSize = meta?.size ?? ''
+    form.equipmentType = equipmentHasSizes.value ? meta!.kind! : item.id
+    form.equipmentId = item.id
+    form.equipmentQuantity = evidence.requestedQuantity
+    return true
+  }
   if (change.field.startsWith('service:')) {
     const id = change.field.slice(8)
     const service = catalogs.services.find(item => same(item.id, id))
@@ -5803,7 +5849,8 @@ async function applyOperationsCostDraft() {
   const reviewId = props.operationsReviewId
   operationsDraftApplying.value = true
   try {
-  const fields = [...props.operationsFieldDraft].sort((a, b) => Number(a.field === 'volumeValue') - Number(b.field === 'volumeValue'))
+  const priority = (field: string) => field === 'shipmentType' ? -2 : field === 'transportType' ? -1 : Number(field === 'volumeValue')
+  const fields = [...props.operationsFieldDraft].sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
   let unresolved = props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
@@ -5862,6 +5909,8 @@ function operationsKnownChangesMatch() {
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
       Math.abs(number(form.cargoWeightKg) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)) return false
   if (!props.operationsFieldDraft.every(change => applyOperationsField(change, true))) return false
+  if (props.operationsFieldDraft.some(change => ['shipmentType', 'transportType', 'equipment'].includes(change.field)) &&
+      !consolidatedCargoMode.value && !selectedEquipment.value) return false
   if (!props.operationsAdditionalCostDraft.every(change => {
     const lines = rateLines.value.filter(line => line.key === 'operations-extra:' + change.lineId)
     return lines.length === 1 && operationsExtraMatches(change, lines[0]!)
@@ -6732,6 +6781,26 @@ async function saveRate() {
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
     return
+  }
+  if (props.operationsReviewId && props.operationsFieldDraft.some(change =>
+    ['shipmentType', 'transportType', 'equipment', 'pol', 'poe', 'pod', 'carrierReference', 'agentReference', 'incoterm'].includes(change.field))) {
+    if (operationsDraftApplying.value) return
+    operationsDraftApplying.value = true
+    const context = activeCostContextKey()
+    activeCatalogValidatedContexts.delete(context)
+    let verified = false
+    try {
+      // Scope the one-time lookup to this invocation, without enabling watchers
+      // to reconstruct an already accepted quote from the active catalog.
+      verifySavedOperationsReview = true
+      const request = loadApplicableCosts()
+      verifySavedOperationsReview = false
+      verified = await request
+    } finally { verifySavedOperationsReview = false; operationsDraftApplying.value = false }
+    if (!verified || context !== activeCostContextKey() || !activeCatalogValidatedContexts.has(context) || !operationsKnownChangesMatch()) {
+      toastStore.warning('Costos pendientes de verificar', 'No se pudo verificar el catálogo comercial para la nueva configuración.')
+      return
+    }
   }
   if (saveIdtraBusy.value) return
   const chosenIdtra = saveIdtraChosen.value
