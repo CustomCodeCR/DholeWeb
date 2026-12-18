@@ -1423,7 +1423,7 @@ const originPlannedEquipmentChanged = computed(() => originRouteDraft.value.equi
 const originEquipmentCatalog = computed(() => originEquipmentCatalogs.value[originRouteDraft.value.shipmentType === 'FTL' ? 'land-equipment-sizes' : 'container-types'] || [])
 const originPlannedOptions = computed(() => originEquipmentCatalog.value.filter(item => item.isActive).map(item => ({ value: item.id, label: item.value || item.label })))
 const originEquipmentReady = computed(() => {
-  if (!originNeedsPlannedEquipment.value || (!originPlannedEquipmentChanged.value && !originClassificationDirty.value)) return true
+  if (!originNeedsPlannedEquipment.value || (!originPlannedEquipmentChanged.value && originRouteDraft.value.shipmentType === originRouteBase.value.shipmentType)) return true
   const rows = originPlannedEquipment.value
   return rows.length > 0 && new Set(rows.map(row => row.equipmentCatalogId)).size === rows.length &&
     rows.every(row => originPlannedOptions.value.some(option => option.value === row.equipmentCatalogId) && Number.isInteger(row.quantity) && row.quantity > 0) &&
@@ -1928,7 +1928,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       if (key === 'carrier') patch.carrierId = item.id
       else patch.agentId = item.id
     }
-    if (originNeedsPlannedEquipment.value && (originPlannedEquipmentChanged.value || originClassificationDirty.value)) {
+    if (originNeedsPlannedEquipment.value && (originPlannedEquipmentChanged.value || originRouteDraft.value.shipmentType !== originRouteBase.value.shipmentType)) {
       if (!originEquipmentReady.value) throw new Error('Seleccione equipos compatibles con el nuevo embarque.')
       patch.equipment = originPlannedEquipment.value.map(row => ({ equipmentCatalogId: row.equipmentCatalogId, quantity: row.quantity }))
     }
