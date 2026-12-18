@@ -60,6 +60,8 @@ jobs:
         run: node --test tests/operationsCustomerStatusManualSave.test.mjs
       - name: Operations creation date and customer filters
         run: node --experimental-strip-types --test tests/operationsCaseCreationFilters.test.ts
+      - name: IDTRA quick summary regression
+        run: node --experimental-strip-types --test tests/operationsQuickSummary7140.test.mjs
       - name: Operations last update regression
         run: node --test tests/operationsCaseLastUpdate.test.mjs
       - name: Operations team catalog, i18n and dual validation regressions
