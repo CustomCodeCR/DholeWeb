@@ -1006,3 +1006,19 @@ test('Operations: restored CRC service request loads tier-priced rows with revis
   await q.apply()
   assert.equal(q.root.rateLines.value.length, 4)
 })
+
+test('7.13.1: services and declared value accept an empty valid bundle without erasing manual amounts', async () => {
+  const q = fixture()
+  q.root.form.serviceIds.push('ADUANAS')
+  q.root.form.cargoValue = 4020.2
+  q.root.rateLines.value.push({ key: 'manual:ATF', name: 'ATF', costDetailType: 'DestinationCharge',
+    manual: true, included: true, costAmount: 95, saleAmount: 0 })
+  q.root.loadApplicableCosts = async () => { q.root.costs.value = []; q.root.allCosts.value = []; return true }
+  assert.equal(await q.verify(), true)
+  assert.equal(await q.verify(), true)
+  const atf = q.root.rateLines.value.find((line: any) => line.key === 'manual:ATF')
+  assert.equal(atf.costAmount, 95)
+  assert.equal(atf.saleAmount, 0)
+  assert.equal(q.root.rateLines.value.filter((line: any) => line.key === 'manual:ATF').length, 1)
+  assert.equal(q.root.rateLines.value.find((line: any) => line.detailId === 'F').saleAmount, 5800)
+})
