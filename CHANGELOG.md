@@ -1,3 +1,8 @@
+## [7.13.7] - 2026-12-18
+
+- Align manual opening routing preview and team grouping with backend stage ownership.
+- Candidate only: CI and staging verification pending.
+
 ## [7.13.6] - 2026-12-18
 
 - Sincroniza versión global con el hotfix de recuperación automática de aperturas desde Pricing; sin cambios visuales.
