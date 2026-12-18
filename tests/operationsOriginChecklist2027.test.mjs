@@ -47,7 +47,7 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
     { id: '7', code: 'ORIGIN_BOOKING' },
   ]
   const groups = checklistPhaseGroups('COORDINACION_ORIGEN', rows)
-  assert.deepEqual(groups.map(g => g.key), ['preparation', 'booking', 'departure', 'other'])
+  assert.deepEqual(groups.map(g => g.key), ['nomination', 'booking', 'departure', 'other'])
   assert.deepEqual(groups.flatMap(g => g.rows.map(r => r.id)), ['5','2','3','7','1','4','6'])
   assert.equal(checklistPhaseGroups('APERTURAS', [{ code: 'SERVICE:INSURANCE' }])[0].key, 'services')
   assert.equal(checklistPhaseGroups('TRANSITO', [{ code: 'TRANSIT_2027_ARRIVAL_NOTICE' }])[0].key, 'arrival')
@@ -109,15 +109,15 @@ test('maritime Origin uses one sticky right rail and places transfer after opera
   assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
   assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \? 'grid items-start/)
   assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \? 'xl:sticky xl:top-24 xl:max-h-/)
-  assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-last/)
-  assert.match(view, /title="Ruta y datos del embarque" :class="originBento/)
+  assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
+  assert.match(view, /title="Ruta y participantes" :class="originBento/)
 })
 
-test('FCL and LCL use independent DH bento cards in both edit and read modes', () => {
+test('FCL and LCL reuse DH cards within the chronological timeline', () => {
   assert.match(view, /:is="originBento \? 'div' : DhCard"/)
   assert.match(view, /data-origin-maritime-bento-fields/)
   assert.equal((view.match(/class: originMaritimeGroupClass\(group.title\)/g)||[]).length, 2)
-  assert.match(originLayoutGroup('Control de cutoffs').cardClass, /order-\[40\] 2xl:col-span-2/)
+  assert.match(originLayoutGroup('Control de cutoffs').cardClass, /order-\[50\] 2xl:col-span-2/)
   assert.match(view, /title: originFtlProfile \? 'Furgones y marchamos' : 'Contenedores y marchamos', padding: 'sm'/)
   assert.match(view, /title: 'Participantes del embarque · CRM', padding: 'sm'/)
   assert.match(view, /'grid min-w-0 items-start gap-3 2xl:grid-cols-2'/)
@@ -128,7 +128,7 @@ test('FCL and LCL use independent DH bento cards in both edit and read modes', (
 
 
 test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
-  assert.match(view, /const originBento = computed\(\(\) => originMaritimeBento.value \|\| originFtlBento.value \|\| originLtlBento.value \|\| originAirBento.value\)/)
+  assert.match(view, /const originBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \(originMaritimeProfile.value \|\| originRoadProfile.value \|\| originAirProfile.value\)\)/)
   assert.match(view, /v-if="originMaritimeBento" :title="'Preparación y booking'"/)
   assert.match(view, /originFtlProfile \? 'Furgones y marchamos'/)
 })
@@ -137,7 +137,7 @@ test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
 test('FTL has its own protected document types, sharing the upload guard', () => {
   assert.match(view, /const originDocumentTypes = computed\(\(\) => originAirProfile.value \? .*originLtlProfile.value \? .*originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes\)/)
   for (const type of ['ROAD_WAYBILL','CARTA_PORTE','COMMERCIAL_INVOICE','PACKING_LIST','BORDER_TRANSIT_DOCUMENT','PROOF_OF_DELIVERY']) assert.ok(view.includes("code: '" + type + "'"))
-  assert.match(view, /currentStage && \(originMaritimeProfile \|\| originRoadProfile \|\| originAirProfile\)" title="Documentos de embarque"/)
+  assert.match(view, /v-if="originBento && currentStage" class="mb-3 space-y-2"/)
 })
 
 test('LTL uses the existing Bento checklist rail and terrestrial documents', () => {
@@ -196,7 +196,7 @@ test('all origin modes share full-width phases and common summary position in re
   }
   for (const title of ['Información real de mercancía','Carga recibida y condiciones','Mercancía y dimensiones']) {
     assert.equal(originLayoutGroup(title).title,'Información real de mercancía')
-    assert.match(originLayoutGroup(title).cardClass,/order-\[15\]/)
+    assert.match(originLayoutGroup(title).cardClass,/order-\[34\]/)
     assert.equal(originLayoutGroup(title).fieldClass,'lg:grid-cols-3')
   }
   for (const title of ['Documentación LCL','Referencias documentales terrestres','Guías aéreas','Documentación y seguimiento']) assert.equal(originLayoutGroup(title).title,'Documentación y seguimiento')

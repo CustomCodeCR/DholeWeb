@@ -782,7 +782,7 @@ export const operationsApi = {
     `/api/operations/cases/${id}/edit-context`),
   associatedTeams: (id: string) => request<OperationsAssociatedTeams>(
     `/api/operations/cases/${id}/associated-teams`),
-  updateAssociatedTeams: (id: string, body: {expectedVersion: number; teams: Array<{teamId:string; userId:string}>}) => request<OperationsAssociatedTeams>(
+  updateAssociatedTeams: (id: string, body: {expectedVersion: number; teams: Array<{teamId:string; userId?:string}>}) => request<OperationsAssociatedTeams>(
     `/api/operations/cases/${id}/associated-teams`, 'PUT', body),
   assignmentTeams: (companyId: string) => request<OperationsAssignmentTeam[]>(
     '/api/operations/apertures/assignment-teams?companyId=' + encodeURIComponent(companyId)),
