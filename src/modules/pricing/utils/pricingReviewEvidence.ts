@@ -386,7 +386,7 @@ export function buildOperationsFieldDraft(
     return match ? Number(match[1]) : NaN
   }
   const snapshotKeys: Record<string, string> = { pol:'PolId', poe:'PoeId', pod:'PodId', warehouseId:'WarehouseId', carrierReference:'CarrierId', agentReference:'AgentId' }
-  return rows.flatMap(row => {
+  return rows.flatMap<OperationsFieldDraftChange>(row => {
     if (row.field.startsWith('service:')) {
       const id = row.field.slice(8)
       if (row.action !== 'Agregar' || !isUuid(id) || !row.requested.trim() ||
