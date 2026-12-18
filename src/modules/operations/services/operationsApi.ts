@@ -834,6 +834,8 @@ export const operationsApi = {
       '/api/operations/apertures/drafts/current', 'PUT', { expectedVersion, draft }),
   clearManualOpeningDraft: () =>
     request<unknown>('/api/operations/apertures/drafts/current', 'DELETE'),
+  caseAccountLabels: (ids: string[]) => request<{items: CrmAccountOption[]}>(
+    '/api/crm/accounts/labels?' + new URLSearchParams({ ids: ids.join(','), operations: 'true' }).toString()),
   caseCrmAccounts: (q: string, signal: AbortSignal) => fetchClient<Paged<CrmAccountOption>>(
     '/api/crm/pricing-client-options?' + new URLSearchParams({ mode: 'operations', caseFilter: 'true', page: '1', pageSize: '50', q: q.trim() }).toString(),
     { method: 'GET', signal }),

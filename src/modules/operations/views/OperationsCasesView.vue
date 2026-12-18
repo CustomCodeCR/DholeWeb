@@ -138,9 +138,7 @@ async function resolveAccountNames(ids: string[]) {
   const actor = auth.userId
   try {
     // CRM applies the caller's account ACL in one SQL query: no per-row account requests.
-    const result = await crmRequest<{ items: Array<{
-      id: string; displayName?: string; legalName?: string
-    }> }>(crmPath('accounts', 'labels') + '?' + new URLSearchParams({ ids: missing.join(',') }))
+    const result = await operationsApi.caseAccountLabels(missing)
     if (auth.userId !== actor) return
     for (const item of result.items) {
       const name = String(item.displayName || item.legalName || '').trim()
