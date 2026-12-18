@@ -1,3 +1,8 @@
+## [7.13.2] - 2026-12-17
+
+- Respect optional insurance exclusion when editing a declared cargo value; accept reviewed negotiated zero amounts and do not abort before actual catalog reconciliation.
+- Allow direct commercial-only saved-rate edits with explicitly reviewed service charges to reach normal backend validation if catalog lookup fails. Preserve mandatory insurance, unpriced service and route gates.
+
 ## [7.13.1] - 2026-12-17
 
 - Coalesce identical wizard-bundle lookups, reject stale route/tier responses, accept valid empty catalogs and preserve manually edited charges in persisted quotations.
