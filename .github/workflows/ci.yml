@@ -28,6 +28,8 @@ jobs:
         run: node --experimental-strip-types --test tests/operationsCancellation.test.mjs
       - name: Panama destination checklist regression
         run: node --experimental-strip-types --test tests/operationsDestinationPanama.test.mjs tests/operationsDestinationRegionalDraft.test.mjs
+      - name: Shared operational timeline and Glass appearance regression
+        run: node --experimental-strip-types --test tests/operationsSharedGlassTimeline7180.test.mjs
       - name: Profile device appearance and logout persistence regression
         run: node --experimental-strip-types --test tests/local-profile-preferences.test.mjs
       - name: Auth durable session and refresh regression
