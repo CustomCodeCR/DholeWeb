@@ -10,6 +10,7 @@ import { fetchProtectedBlob } from '@/core/api/fetchConfig'
 import type { RateDto } from '@/core/interfaces/pricing'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
+import { acceptedOpeningLabel, confirmedRateIdtra, historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { sellerRateCurrencyValue, type SellerRateCurrency } from '@/modules/pricing/utils/sellerRateCurrency'
 import { formatDate, formatMoney } from '@/modules/pricing/utils/pricingFormat'
 import { canDecideSellerQuote, unpublishedSellerWorkflowLabel } from '@/modules/pricing/utils/sellerRateWorkflowStatus'
@@ -364,7 +365,11 @@ onBeforeUnmount(() => {
           {{ rate.rateName || (rate.quoNumber || rate.rateCode) + ' - ' + (rate.clientName || 'Cliente sin definir') }}
         </h2>
         <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-          IDTRA: {{ rate.idtraNumber || 'Pendiente de asignar' }} · QUO: {{ rate.quoNumber || rate.rateCode }}
+          <template v-if="confirmedRateIdtra(rate)">IDTRA: {{ confirmedRateIdtra(rate) }}</template>
+          <template v-else-if="historicalIdtra(rate.idtraNumber)">IDTRA registrado (sin confirmar): {{ historicalIdtra(rate.idtraNumber) }}</template>
+          <template v-else>IDTRA: Sin confirmación</template>
+          · QUO: {{ rate.quoNumber || rate.rateCode }}
+          <template v-if="rate.status === 'AcceptedByClient' && !confirmedRateIdtra(rate)"> · {{ acceptedOpeningLabel(rate) }}</template>
         </p>
         <div data-seller-guide="detail-modify" class="mt-4 flex flex-wrap gap-2">
           <DhButton variant="secondary" label="Historial de vencimientos" @click="openExpiryHistory" />

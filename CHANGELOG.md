@@ -1,3 +1,7 @@
+## [7.13.3] - 2026-12-17
+
+- Distinguish recorded IDTRA from confirmed Operations opening, preserve seller display and report observed verification failures; reconcile with realtime without timer polling.
+
 ## [7.13.2] - 2026-12-17
 
 - Respect optional insurance exclusion when editing a declared cargo value; accept reviewed negotiated zero amounts and do not abort before actual catalog reconciliation.

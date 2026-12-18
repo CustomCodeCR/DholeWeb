@@ -237,7 +237,9 @@ function displayIdtra(rate: RateDto): string {
 
 function idtraStatusLabel(rate: RateDto): string {
   if (normalizeCommercialStatus(rate.status) !== 'AcceptedByClient' || displayIdtra(rate)) return ''
-  return acceptedOpeningLabel(rate, idtraLookups.value[rate.id])
+  const label = acceptedOpeningLabel(rate, idtraLookups.value[rate.id])
+  const reference = historicalIdtra(rate.idtraNumber)
+  return reference ? label + ' · IDTRA registrado (sin confirmar): ' + reference : label
 }
 
 async function refreshOperationsIdtras() {
