@@ -1,3 +1,8 @@
+## [7.13.9] - 2026-12-18
+
+- Save Status Cliente exclusively via the explicit DH Guardar button; retain drafts, prevent navigation loss, and reconcile the confirmed audit history and case clock.
+- Candidate: CI, staging and production authorization pending.
+
 ## [7.13.8] - 2026-12-18
 
 - Synchronize ecosystem SemVer; no UI changes.
