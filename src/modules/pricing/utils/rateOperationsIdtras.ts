@@ -4,7 +4,8 @@ import type { OperationsCaseRow, OperationsCaseFilters, Paged } from '@/modules/
 
 export type RateIdtraLookup =
   | { state: 'found'; idtras: string[] }
-  | { state: 'missing' | 'error' }
+  | { state: 'missing' }
+  | { state: 'error'; reason?: string }
 
 export function historicalIdtra(value: string | null | undefined): string {
   const trimmed = String(value ?? '').trim()
@@ -47,9 +48,25 @@ export async function resolveRateOperationsIdtras(
       if (page * pageSize >= result.total || result.items.length === 0) break
     }
     return identifiers.size ? { state: 'found', idtras: [...identifiers].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) } : { state: 'missing' }
-  } catch {
-    return { state: 'error' }
+  } catch (error) {
+    return { state: 'error', reason: operationsLookupFailureLabel(error) }
   }
+}
+
+// Report the observed verification failure, without exposing internal exception details
+// or implying that a lookup failure proves the opening itself failed.
+export function operationsLookupFailureLabel(error: unknown): string {
+  const value = typeof error === 'object' && error !== null
+    ? error as { status?: unknown; code?: unknown } : {}
+  const status = typeof value.status === 'number' && Number.isInteger(value.status)
+    && value.status >= 400 && value.status <= 599 ? value.status : undefined
+  const code = typeof value.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(value.code)
+    ? value.code : ''
+  const reason = status === 401 ? 'Sesión no autorizada'
+    : status === 403 ? 'Permiso insuficiente'
+    : status === 503 ? 'Servicio temporalmente no disponible'
+    : status ? 'Error de consulta' : 'No se obtuvo respuesta verificable'
+  return [reason, status ? 'HTTP ' + status : '', code].filter(Boolean).join(' · ')
 }
 
 // The server's confirmed projection is visible under the existing Pricing ACL.
@@ -60,6 +77,8 @@ export function confirmedRateIdtra(rate: { confirmedOperationsIdtras?: string | 
 
 export function acceptedOpeningLabel(rate: { confirmedOperationsIdtras?: string | null }, lookup?: RateIdtraLookup): string {
   if (confirmedRateIdtra(rate) || lookup?.state === 'found') return 'Apertura confirmada'
-  if (lookup?.state === 'error') return 'No se pudo verificar la apertura'
-  return 'Apertura pendiente de confirmación'
+  if (lookup?.state === 'error') return 'No se pudo verificar la apertura' + (lookup.reason ? ': ' + lookup.reason : '')
+  return lookup?.state === 'missing'
+    ? 'Apertura no confirmada: no se encontró un expediente visible'
+    : 'Apertura sin confirmación de Operations'
 }

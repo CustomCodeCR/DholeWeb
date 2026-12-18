@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { historicalIdtra, unverifiedHistoricalIdtras, resolveRateOperationsIdtras } from '../src/modules/pricing/utils/rateOperationsIdtras.ts'
+import { historicalIdtra, unverifiedHistoricalIdtras, resolveRateOperationsIdtras, operationsLookupFailureLabel, acceptedOpeningLabel } from '../src/modules/pricing/utils/rateOperationsIdtras.ts'
 
 const row = (idtra, parent = 'quote', option = 'quote', apertureType = 'AUTOMATIC') => ({
   idtra, sourceQuoteId: parent, sourceQuoteOptionId: option, apertureType,
@@ -27,7 +27,8 @@ test('selected group option can have several distinct IDTRAs across pages', asyn
 
 test('missing, inaccessible and historical IDTRA remain distinct', async () => {
   assert.deepEqual(await resolveRateOperationsIdtras({ id: 'quote' }, noGroup, async () => page([])), { state: 'missing' })
-  assert.deepEqual(await resolveRateOperationsIdtras({ id: 'quote' }, noGroup, async () => { throw new Error('403') }), { state: 'error' })
+  const forbidden = await resolveRateOperationsIdtras({ id: 'quote' }, noGroup, async () => { throw { status: 403, code: 'OPERATIONS_SCOPE_REQUIRED' } })
+  assert.deepEqual(forbidden, { state: 'error', reason: 'Permiso insuficiente · HTTP 403 · OPERATIONS_SCOPE_REQUIRED' })
   assert.equal(historicalIdtra('Pendiente de asignar'), '')
   assert.equal(historicalIdtra('IDTRA1, IDTRA2'), 'IDTRA1, IDTRA2')
 })
@@ -50,7 +51,36 @@ test('seller uses the Pricing-owned confirmed Operations projection without Oper
   const { confirmedRateIdtra, acceptedOpeningLabel } = await import('../src/modules/pricing/utils/rateOperationsIdtras.ts')
   assert.equal(confirmedRateIdtra({ confirmedOperationsIdtras: 'IDTRA13081', idtraNumber: 'IDTRA999.13080' }), 'IDTRA13081')
   assert.equal(confirmedRateIdtra({ confirmedOperationsIdtras: null, idtraNumber: 'IDTRA999.13080' }), '')
-  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, undefined), 'Apertura pendiente de confirmación')
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, undefined), 'Apertura sin confirmación de Operations')
   assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: 'IDTRA13081' }, undefined), 'Apertura confirmada')
   assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, { state: 'error' }), 'No se pudo verificar la apertura')
+})
+
+
+test('a transient verification error exposes the observed reason but not internal details', async () => {
+  const lookup = await resolveRateOperationsIdtras({ id: 'quote' }, noGroup, async () => {
+    throw { status: 503, code: 'CRM_UNAVAILABLE', message: 'internal backend details' }
+  })
+  assert.deepEqual(lookup, { state: 'error', reason: 'Servicio temporalmente no disponible · HTTP 503 · CRM_UNAVAILABLE' })
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, lookup),
+    'No se pudo verificar la apertura: Servicio temporalmente no disponible · HTTP 503 · CRM_UNAVAILABLE')
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: null }, { state: 'missing' }),
+    'Apertura no confirmada: no se encontró un expediente visible')
+  assert.equal(acceptedOpeningLabel({ confirmedOperationsIdtras: 'IDTRA13081' }, lookup), 'Apertura confirmada')
+  assert.equal(operationsLookupFailureLabel({ status: 503, code: 'internal URL /secret' }),
+    'Servicio temporalmente no disponible · HTTP 503')
+})
+
+test('accepted quote surfaces registered IDTRA separately and wizard reconciles on realtime without polling', () => {
+  const source = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const list = source('../src/modules/pricing/views/PricingRatesView.vue')
+  const wizard = source('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue')
+  const seller = source('../src/modules/pricing/views/PricingSellerRateDetailView.vue')
+  assert.match(list, /IDTRA registrado \(sin confirmar\)/)
+  assert.match(seller, /confirmedRateIdtra\(rate\)/)
+  assert.match(seller, /IDTRA registrado \(sin confirmar\)/)
+  assert.match(wizard, /useOperationsDashboardRealtime\(refreshOperationsIdtra\)/)
+  assert.match(wizard, /operationsLookupDeferred/)
+  assert.doesNotMatch(wizard, /operationsRetryDelays|operationsLookupTimer/)
+  assert.match(wizard, /operationsLookupFailureLabel\(error\)/)
 })
