@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhInput, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
@@ -10,7 +9,7 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type CrmAccountOption } from '../services/operationsApi'
-import { creationDateRange, type CreationPeriod } from '../utils/caseCreationDates'
+import { caseDateRanges } from '../utils/caseCreationDates'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -18,7 +17,6 @@ import { departmentStatusLabel, operationsLabel, workspaceResponsibility } from 
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable } from '../utils/commercialPresentation'
 
-const { locale } = useI18n()
 const route = useRoute()
 const { openingField, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
@@ -161,21 +159,25 @@ const search = ref('')
 const status = ref('')
 const apertureType = ref('')
 const assignmentFilter = ref('')
-const accountId = ref('')
+const accountIds = ref<string[]>([])
 const clientSearch = ref('')
 const crmOptions = ref<CrmAccountOption[]>([])
 const fetchingClients = ref(false)
-const selectedClient = ref<CrmAccountOption | null>(null)
+const selectedClients = ref<CrmAccountOption[]>([])
 const clientLookupError = ref('')
 const clientChoices = computed(() => {
   const options = new Map(crmOptions.value.map(x => [x.id, x]))
-  if (selectedClient.value) options.set(selectedClient.value.id, selectedClient.value)
+  for (const client of selectedClients.value) options.set(client.id, client)
   return [...options.values()].map(x => ({ label: x.displayName || x.legalName || 'Nombre pendiente de CRM', value: x.id,
     description: [x.legalName !== x.displayName ? x.legalName : '', x.taxId].filter(Boolean).join(' · ') }))
 })
-function selectClient(values: string[]) {
-  accountId.value = values[0] || ''
-  selectedClient.value = crmOptions.value.find(x => x.id === accountId.value) || (selectedClient.value?.id === accountId.value ? selectedClient.value : null)
+function selectClients(values: string[]) {
+  const options = new Map([...selectedClients.value, ...crmOptions.value].map(x => [x.id, x]))
+  selectedClients.value = values.flatMap(id => {
+    const client = options.get(id)
+    return client ? [client] : []
+  })
+  accountIds.value = selectedClients.value.map(x => x.id)
 }
 function accountLabel(id: string) { return resolvedAccounts.value[id] ||
   crmOptions.value.find(x => x.id === id)?.displayName || 'Cliente pendiente de consulta' }
@@ -199,25 +201,31 @@ async function loadClients() {
     }
   } finally { if (!controller.signal.aborted) fetchingClients.value = false }
 }
-const creationPeriod = ref<CreationPeriod>('')
 const createdFrom = ref('')
 const createdTo = ref('')
+const updatedFrom = ref('')
+const updatedTo = ref('')
 const createdSort = ref<'asc' | 'desc' | undefined>()
-const dateRange = computed(() => creationDateRange(creationPeriod.value, createdFrom.value, createdTo.value))
-const dateOptions = [
-  { label: 'Todas las fechas', value: '' }, { label: 'Hoy', value: 'today' },
-  { label: 'Ayer', value: 'yesterday' }, { label: 'Esta semana', value: 'week' },
-  { label: 'Semana anterior', value: 'previousWeek' }, { label: 'Este mes', value: 'month' },
-  { label: 'Mes anterior', value: 'previousMonth' }, { label: 'Últimos 7 días', value: 'last7' },
-  { label: 'Últimos 30 días', value: 'last30' }, { label: 'Fecha específica', value: 'specific' },
-  { label: 'Rango personalizado', value: 'range' },
-]
+const updatedSort = ref<'asc' | 'desc' | undefined>()
+const dateRange = computed(() => caseDateRanges(createdFrom.value, createdTo.value, updatedFrom.value, updatedTo.value))
+function clearCreation() { createdFrom.value = ''; createdTo.value = '' }
+function clearUpdate() { updatedFrom.value = ''; updatedTo.value = '' }
 function clearFilters() {
   search.value = ''; status.value = ''; apertureType.value = ''; assignmentFilter.value = ''
-  selectClient([]); creationPeriod.value = ''; createdFrom.value = ''; createdTo.value = ''; createdSort.value = undefined
+  selectClients([]); clearCreation(); clearUpdate(); createdSort.value = undefined; updatedSort.value = undefined
 }
-function sortCreation(key: string) {
-  if (key === 'createdAtUtc') createdSort.value = createdSort.value === 'asc' ? 'desc' : 'asc'
+function sortDates(key: string) {
+  if (key === 'createdAtUtc') {
+    createdSort.value = createdSort.value === 'asc' ? 'desc' : 'asc'
+    updatedSort.value = undefined
+  } else if (key === 'updatedAtUtc') {
+    updatedSort.value = updatedSort.value === 'asc' ? 'desc' : 'asc'
+    createdSort.value = undefined
+  }
+}
+function selectDateSort(value: unknown) {
+  createdSort.value = value === 'created-asc' ? 'asc' : value === 'created-desc' ? 'desc' : undefined
+  updatedSort.value = value === 'updated-asc' ? 'asc' : value === 'updated-desc' ? 'desc' : undefined
 }
 const loading = ref(false)
 const loadingDetail = ref(false)
@@ -235,7 +243,7 @@ const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
   { key: 'assignedUserId', label: 'Operativo' },
   { key: 'departmentStatus', label: 'Estado de etapa' },
   { key: 'createdAtUtc', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
-  { key: 'updatedAtUtc', label: 'Actualizado' },
+  { key: 'updatedAtUtc', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'actions', label: '', align: 'right' },
 ])
 const typeOptions = [
@@ -248,24 +256,16 @@ const statusOptions = [
   ...['DRAFT','PENDING_VALIDATION','APERTURA_VALIDADA','APERTURA_REQUIERE_CAMBIOS','ACTIVE','ON_HOLD','COMPLETED','CANCELLED']
     .map(value => ({ label: operationsLabel(value), value })),
 ]
-function formatDate(value: string | null | undefined) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(locale.value === 'es' ? 'es-CR' : 'en-US')
-}
-function short(value: string | null | undefined) {
-  return value ? value.slice(0, 8) : '—'
-}
 let listSequence = 0
 async function load() {
-  const range = creationDateRange(creationPeriod.value, createdFrom.value, createdTo.value)
+  const range = dateRange.value
   if (!range) return
   const current = ++listSequence
   loading.value = true
   error.value = ''
   try {
     const result = await operationsApi.cases(page.value, {
-      ...range, createdSort: createdSort.value, q: search.value, status: status.value, apertureType: apertureType.value, accountId: accountId.value, unassigned: assignmentFilter.value === 'PENDING', teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
+      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, q: search.value, status: status.value, apertureType: apertureType.value, accountIds: accountIds.value, unassigned: assignmentFilter.value === 'PENDING', teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
     }, pageSize.value)
     if (current !== listSequence) return
     rows.value = result.items
@@ -395,7 +395,7 @@ watch(search, () => {
   clearTimeout(filterTimer)
   filterTimer = setTimeout(() => { page.value = 1; void load() }, 250)
 })
-watch([status, apertureType, accountId, assignmentFilter, creationPeriod, createdFrom, createdTo, createdSort], () => {
+watch([status, apertureType, accountIds, assignmentFilter, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort], () => {
   clearTimeout(filterTimer)
   listSequence++
   loading.value = false
@@ -410,7 +410,7 @@ watch(clientSearch, () => {
   clearTimeout(crmTimer)
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
-watch(() => auth.userId, () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClient([]); rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
+watch(() => auth.userId, () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
 watch(() => route.query.teamId, () => { page.value = 1; void load() })
 watch(() => route.query.sequence, value => { if (value === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
 onMounted(() => { void load(); void loadClients(); if (route.query.sequence === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
@@ -460,27 +460,47 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
     <DhCard v-if="route.query.openingApproved === 'assigned' || route.query.openingApproved === 'pending'" padding="sm" role="status">{{ route.query.openingApproved === 'assigned' ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.' }}</DhCard>
     <DhCard v-if="route.query.manualSubmitted === '1'" padding="sm">Trámite manual registrado para Coordinación Origen. El pool realizará o recuperará la asignación sin doble aprobación.</DhCard>
     <DhCard padding="sm" title="Trámites operativos" subtitle="Selecciona un expediente autorizado o filtra las etapas pendientes de asignación.">
-      <div class="mb-3 grid gap-3 sm:grid-cols-2">
+      <div class="mb-3">
         <DhSearchInput v-model="search" placeholder="Buscar IDTRA, QUO o modalidad…" />
-        <div>
-          <DhMultiSelect :model-value="accountId ? [accountId] : []" :options="clientChoices" single remote-search :loading="fetchingClients"
-            label="Cliente" placeholder="Todos los clientes" search-placeholder="Buscar cliente en CRM…" :empty-text="clientLookupError || 'No hay clientes disponibles.'"
-            @search="clientSearch = $event" @update:model-value="selectClient" />
-          <DhButton v-if="accountId" size="sm" variant="secondary" label="Limpiar cliente" @click="selectClient([])" />
-        </div>
       </div>
-      <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="min-w-0">
+          <DhMultiSelect :model-value="accountIds" :options="clientChoices" remote-search :loading="fetchingClients"
+            label="Clientes" placeholder="Todos los clientes" search-placeholder="Buscar por nombre o identificación…" :empty-text="clientLookupError || 'No hay clientes disponibles.'"
+            @search="clientSearch = $event" @update:model-value="selectClients" />
+          <DhButton v-if="accountIds.length" size="sm" variant="secondary" label="Limpiar clientes" @click="selectClients([])" />
+        </div>
         <DhSelect searchable v-model="apertureType" label="Procedencia" :options="typeOptions" />
         <DhSelect searchable v-model="status" label="Estado" :options="statusOptions" />
         <DhSelect searchable v-model="assignmentFilter" label="Asignación" :options="[{label:'Todas las asignaciones',value:''},{label:'Etapas sin operativo',value:'PENDING'}]" />
-        <DhSelect searchable :model-value="creationPeriod" label="Fecha de creación" :options="dateOptions" @update:model-value="creationPeriod = $event as CreationPeriod" />
-        <DhInput v-if="creationPeriod === 'specific' || creationPeriod === 'range'" v-model="createdFrom" type="date" :label="creationPeriod === 'specific' ? 'Fecha' : 'Desde'" :max="creationPeriod === 'range' ? createdTo || undefined : undefined" />
-        <DhInput v-if="creationPeriod === 'range'" v-model="createdTo" type="date" label="Hasta" :min="createdFrom || undefined" />
-        <DhButton variant="secondary" label="Limpiar filtros" @click="clearFilters" />
       </div>
-      <p v-if="!dateRange" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">Seleccione fechas válidas para aplicar el filtro.</p>
-      <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort || ''" label="Ordenar por creación" :options="[{label:'Por IDTRA',value:''},{label:'Ascendente',value:'asc'},{label:'Descendente',value:'desc'}]" @update:model-value="createdSort = $event === 'asc' || $event === 'desc' ? $event : undefined" />
-      <DhDataTable v-if="dateRange" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortCreation" @row-click="openCase($event.id)">
+      <div class="mb-4 grid gap-3 lg:grid-cols-2">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de creación</span>
+            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!createdFrom && !createdTo" @click="clearCreation" />
+          </div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <DhInput v-model="createdFrom" type="date" label="Desde" :max="createdTo || undefined" />
+            <DhInput v-model="createdTo" type="date" label="Hasta" :min="createdFrom || undefined" />
+          </div>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de actualización</span>
+            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!updatedFrom && !updatedTo" @click="clearUpdate" />
+          </div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <DhInput v-model="updatedFrom" type="date" label="Desde" :max="updatedTo || undefined" />
+            <DhInput v-model="updatedTo" type="date" label="Hasta" :min="updatedFrom || undefined" />
+          </div>
+        </div>
+      </div>
+      <DhButton class="mb-3" variant="secondary" label="Limpiar filtros" @click="clearFilters" />
+      <p v-if="!dateRange" role="alert" class="mb-3 text-sm text-red-500">La fecha Desde no puede ser posterior a Hasta.</p>
+      <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : ''"
+        label="Ordenar por fecha" :options="[{label:'Por IDTRA',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'}]" @update:model-value="selectDateSort" />
+      <DhDataTable v-if="dateRange" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortDates" @row-click="openCase($event.id)">
         <template #cell-idtra="{ row }">
           <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
         </template>
@@ -507,7 +527,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <DhBadge :variant="row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
         </template>
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
-        <template #cell-updatedAtUtc="{ row }">{{ formatDate(row.updatedAtUtc) }}</template>
+        <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
         <template #cell-actions="{ row }">
           <RouterLink v-if="row.apertureType === 'AUTOMATIC' && row.pendingValidatorIds?.includes(auth.userId || '') && auth.hasScope('operations.aperture.validation.review')" :to="{ name: 'operations-case-detail', params: { id: row.id } }" @click.stop><DhButton size="sm" label="Revisar apertura" /></RouterLink>
           <DhButton v-else variant="secondary" size="sm" label="Resumen" @click.stop="openCase(row.id)" />
