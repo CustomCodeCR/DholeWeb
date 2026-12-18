@@ -1,5 +1,10 @@
 ## [7.18.0] - 2026-12-18
 
+## [7.18.1] - 2026-12-18
+
+- Correct international Central American FTL/LTL regional operational ownership; preserve Panama and other routes.
+
+
 - Unifica timeline operativa y superficies Glass del checklist; controles globales persistentes de apariencia.
 
 ## [7.17.0] - 2026-12-18
