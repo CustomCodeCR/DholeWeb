@@ -266,6 +266,7 @@ function quoteEditRestoreUnchangedRequiredDetails() {
 // A seller can supply the declared value while insurance was already selected
 // in the header but absent from the original financial details.
 function quoteEditRequestedInsuranceIds387() {
+  if (quoteEditInsuranceExcluded387()) return []
   const added = quoteEditAddedServices387()
   const valueChanged = quoteEditChangedKeys387().has('cargoValue') && number(form.cargoValue) > 0
   return catalogs.services.filter(service =>
@@ -593,6 +594,46 @@ function quoteEditRestorePickup785(detail: RateDto['rateDetails'][number]) {
   if (existing) existing.included = true
   else rateLines.value.push(persistedRateLineForEdit(detail))
 }
+// Direct pricing edits of commercial fields only may submit an already reviewed
+// snapshot when the master lookup fails. Every added service must have an explicit
+// included line; route/provider/Incoterm/quantity and Operations deltas keep the gate.
+function quoteEditCommercialReviewedSave387(): boolean {
+  if (!props.rateId || !editingRate.value || props.viewOnly || props.sellerRequestMode
+      || props.operationsReviewId || hydratingExistingRate.value || !quoteEditOriginalContext387.value) return false
+  const changed = quoteEditChangedKeys387()
+  if (!changed.size || [...changed].some(key => key !== 'services' && key !== 'cargoValue')) return false
+  if (typeof isOwnLclMatrixContext === 'function' && isOwnLclMatrixContext()) return false
+  if (form.cargoValue != null && (String(form.cargoValue).trim() === '' || !Number.isFinite(Number(form.cargoValue)) || Number(form.cargoValue) < 0)) return false
+  const included = rateLines.value.filter(line => line.included)
+  if (!included.some(line => line.detailId) || !included.every(line => line.name.trim() && quoteEditValidReviewedAmount387(line))) return false
+  if (quoteEditInsuranceRequired387() && !quoteEditReviewedInsurance387()) return false
+  const selected = new Set(form.serviceIds.map(quoteEditId387))
+  const original = new Set(quoteEditOriginalContext387.value.services)
+  const removed = new Set([...original].filter(id => !selected.has(id)))
+  const relatedIds = (line: RateLine): string[] => {
+    const configured = line.costId && allCosts.value.find(cost => cost.id === line.costId)
+    const ids = (line.serviceIds?.length ? line.serviceIds : configured ? configured.services?.map(service => service.id) ?? [] : []).map(quoteEditId387)
+    if (ids.length || (!line.detailId && !line.manual)) return ids
+    // Manual/historical rows can lack CostId and ServiceIds. Match only an exact
+    // catalog name or canonical service label, never an approximate substring.
+    const name = normalizeCatalogValue(line.name)
+    if (!name) return ids
+    return catalogs.services.filter(service => {
+      const label = displayValue(service)
+      const canonical = typeof canonicalServiceLine === 'function'
+        ? canonicalServiceLine(String(service.code ?? ''), label).name : label
+      return name === normalizeCatalogValue(label) || name === normalizeCatalogValue(canonical)
+    }).map(service => quoteEditId387(service.id))
+  }
+  if (included.some(line => {
+    const ids = relatedIds(line)
+    return ids.some(id => removed.has(id)) && !ids.some(id => selected.has(id))
+  })) return false
+  return [...selected].filter(id => !original.has(id)).every(id => included.some(line =>
+    relatedIds(line).includes(id) && (line.costDetailType === 'Insurance'
+      ? quoteEditReviewedInsurance387()
+      : Boolean(line.detailId || line.manual || Number(line.costAmount) > 0 || Number(line.saleAmount) > 0))))
+}
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     await nextTickForPoe()
@@ -604,7 +645,7 @@ async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
       if (ok) return true
       // This is a save-only fallback. Cancel stale work and preserve the exact
       // reviewed rows; the existing PUT and commercial validation still run.
-      if (quoteEditAirManualSave387()) {
+      if (quoteEditAirManualSave387() || quoteEditCommercialReviewedSave387()) {
         quoteEditRequest387++
         quoteEditPending387 = null
         quoteEditCatalogRecoveryBusy387.value = false
@@ -644,13 +685,55 @@ function quoteEditRestoreOwnLclInsurance388() {
     else rateLines.value.push(restored)
   }
 }
+// Declared merchandise value and an optional insurance charge are distinct.
+// An explicit exclusion must not be undone by recovery, nor may it waive CIP/CIF.
+function quoteEditInsuranceRequired387() {
+  return ['CIP', 'CIF'].includes(String(selectedIncotermCode.value ?? '').toUpperCase())
+}
+function quoteEditInsuranceExcluded387() {
+  if (!props.rateId || !editingRate.value || quoteEditInsuranceRequired387()) return false
+  const insuranceIds = new Set(catalogs.services.filter(item =>
+    /seguro.*carga|carga.*seguro/.test(normalizeCatalogValue(displayValue(item))))
+    .map(item => quoteEditId387(item.id)))
+  const selected = form.serviceIds.some(id => insuranceIds.has(quoteEditId387(id)))
+  const included = rateLines.value.some(line => line.costDetailType === 'Insurance' && line.included)
+  if (included && selected) return false
+  const explicitlyDeselected = !selected && Boolean(quoteEditOriginalContext387.value?.services.some(id => insuranceIds.has(id)))
+  const excludedLine = rateLines.value.some(line => line.costDetailType === 'Insurance' && !line.included)
+  const removedDetail = editingRate.value.rateDetails.some(detail => detail.costDetailType === 'Insurance'
+    && explicitlyRemovedPersistedDetailIds.value.has(detail.id))
+  return explicitlyDeselected || (!included && (excludedLine || removedDetail))
+}
+function quoteEditValidReviewedAmount387(line: RateLine) {
+  return line.costAmount != null && line.saleAmount != null
+    && String(line.costAmount).trim() !== '' && String(line.saleAmount).trim() !== ''
+    && Number.isFinite(Number(line.costAmount)) && Number(line.costAmount) >= 0
+    && Number.isFinite(Number(line.saleAmount)) && Number(line.saleAmount) >= 0
+}
+function quoteEditReviewedInsurance387() {
+  return rateLines.value.some(line => line.costDetailType === 'Insurance' && line.included
+    && quoteEditValidReviewedAmount387(line)
+    && (quoteEditInsuranceRequired387()
+      ? Number(line.costAmount) > 0 && Number(line.saleAmount) > 0
+      : Boolean(line.detailId || line.manual || Number(line.costAmount) > 0 || Number(line.saleAmount) > 0)))
+}
 // Repair missing declared cargo insurance in saved quotes, even on direct edit.
 function quoteEditRecoverDeclaredInsurance387() {
-  if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value
-      || number(form.cargoValue) <= 0) return
+  if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value) return
   const service = catalogs.services.find(item =>
     /seguro.*carga|carga.*seguro/.test(normalizeCatalogValue(displayValue(item))))
   if (!service) return
+  if (quoteEditInsuranceExcluded387()) {
+    // Preserve the explicit exclusion rather than re-add a service or a charge.
+    if (form.serviceIds.some(id => quoteEditId387(id) === quoteEditId387(service.id)))
+      form.serviceIds = form.serviceIds.filter(id => quoteEditId387(id) !== quoteEditId387(service.id))
+    for (const line of rateLines.value.filter(item => item.costDetailType === 'Insurance')) {
+      line.included = false
+      if (line.detailId) explicitlyRemovedPersistedDetailIds.value.add(line.detailId)
+    }
+    return
+  }
+  if (number(form.cargoValue) <= 0) return
   if (!form.serviceIds.some(id => quoteEditId387(id) === quoteEditId387(service.id)))
     form.serviceIds = [...form.serviceIds, service.id]
   const existing = rateLines.value.find(line => line.costDetailType === 'Insurance')
@@ -716,11 +799,9 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
   }
   quoteEditRestoreOwnLclInsurance388()
   quoteEditRecoverDeclaredInsurance387()
-  if (!recoverMissing && quoteEditSellerInsuranceOnly387()) {
-    return rateLines.value.some(line => line.costDetailType === 'Insurance' && line.included
-      && Number.isFinite(Number(line.costAmount)) && Number(line.costAmount) > 0
-      && Number.isFinite(Number(line.saleAmount)) && Number(line.saleAmount) > 0)
-  }
+  if (!recoverMissing && quoteEditSellerInsuranceOnly387() && quoteEditReviewedInsurance387()) return true
+  // An invalid or excluded insurance row is not a reason to stop before the
+  // actual wizard-bundle lookup. Let reconciliation and normal save validation run.
   if (!recoverMissing && (quoteEditCargoOnlyReviewed387() || quoteEditAirReviewedAmounts387())) {
     // Invalidate an earlier catalog request so it cannot overwrite the edited
     // rows after a quantity-only save has been accepted.
@@ -844,6 +925,14 @@ export function patchPricingQuotationEditDelta387(source: string): string {
     throw new Error('[pricingQuotationEditDelta387] Explicit deletion safeguard missing')
   }
 
+  // The shared payload must not list excluded optional insurance in effectiveServices.
+  const autoInsurance = '  if (form.cargoValue > 0 && insurance && !services.some((item) => item.id === insurance.id)) {'
+  if (s.includes(autoInsurance)) {
+    s = replaceSingle(s, autoInsurance,
+      '  if (insurance && quoteEditInsuranceExcluded387()) return services.filter(item => item.id !== insurance.id)\n'
+      + '  if (form.cargoValue > 0 && insurance && !services.some((item) => item.id === insurance.id)) {',
+      'explicit optional insurance exclusion in effective services')
+  }
   // Capture explicit P6 selection, not automatic recommendations or hydration.
   const haulageClick = 'function dholeChooseHaulage(mode: DholeHaulageChoice) {'
   if (s.includes(haulageClick)) {
