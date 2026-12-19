@@ -1,5 +1,8 @@
 ## [7.20.0] - 2026-12-19
 
+## [7.21.0] - 2026-12-19
+- Planificación y checklist de Destino desde la apertura; consulta futura de solo lectura, recuperación idempotente y reutilización de la timeline operativa.
+
 - Unifica el expediente documental y catálogo; cargas multiformato, versiones, auditoría, revisión y vistas protegidas.
 
 ## [7.19.3] - 2026-12-19
