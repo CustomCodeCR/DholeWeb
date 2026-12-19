@@ -57,8 +57,8 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
 test('department checklist stays beside Summary and maritime Origin without duplicates', () => {
   const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
-  const docs = view.indexOf('title="3. Recepción y generación"')
-  const registry = view.indexOf('4. Registro documental y versiones')
+  const docs = view.indexOf('title="Recepción y generación"')
+  const registry = view.indexOf('data-unified-document-registry')
   assert.doesNotMatch(view, /title="Documentos vinculados"/)
   assert.match(view, /selectedTab === 'DOCUMENTACION' \? 'min-w-0 order-first 2xl:col-span-2/)
   assert.match(view, /unifiedDocumentRows\(protectedDocumentRows\.value, linkedCaseDocuments\.value, documentLabel\)/)
@@ -135,8 +135,8 @@ test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
 
 
 test('FTL has its own protected document types, sharing the upload guard', () => {
-  assert.match(view, /const originDocumentTypes = computed\(\(\) => originAirProfile.value \? .*originLtlProfile.value \? .*originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes\)/)
-  for (const type of ['ROAD_WAYBILL','CARTA_PORTE','COMMERCIAL_INVOICE','PACKING_LIST','BORDER_TRANSIT_DOCUMENT','PROOF_OF_DELIVERY']) assert.ok(view.includes("code: '" + type + "'"))
+  assert.match(view, /const originDocumentTypes = computed\(\(\) => \{[\s\S]*?originLtlProfile.value \?[\s\S]*?originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes/)
+  for (const type of ['ROAD_WAYBILL','CARTA_PORTE','COMMERCIAL_INVOICE','PACKING_LIST','BORDER_TRANSIT_DOCUMENT','PROOF_OF_DELIVERY']) assert.ok(view.includes("'" + type + "'"))
   assert.match(view, /v-if="originBento && currentStage" class="mb-3 space-y-2"/)
 })
 
@@ -215,10 +215,10 @@ test('FTL origin presents one editable source for cargo weight and shipping refe
   assert.match(view, /if \(originFtlWeightFromEquipment.value\) \{\s*patch.actualWeightValue = pendingWeightKg.value\s*patch.actualWeightUnit = 'KG'/)
   assert.match(view, /<template v-if="!originFtlWeightFromEquipment">/)
   assert.match(view, /!originBento \|\| originProfileError \|\| originProfileCurrent\?\.profile.isProvisional/)
-  const documentVisibility = view.match(/v-show="(\['DOCUMENTACION','DESTINO'\]\.includes\(selectedTab\)[^"]*)"/)?.[1]
+  const documentVisibility = view.match(/v-show="(\['DOCUMENTACION','DESTINO','RESUMEN'\]\.includes\(selectedTab\)[^"]*)"/)?.[1]
   assert.ok(documentVisibility, 'protected document card must have a visibility guard')
   const visibilityConditions = documentVisibility.split(' || ')
-  for (const condition of ["['DOCUMENTACION','DESTINO'].includes(selectedTab)", 'protectedDocumentsError', 'protectedDocumentGroups.length', 'canUploadCaseDocuments', 'documentAction', 'previewFile', 'protectedDownloadError']) {
+  for (const condition of ["['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab)", 'protectedDocumentsError', 'registryHasRows', 'canUploadCaseDocuments', 'documentAction', 'previewFile', 'protectedDownloadError']) {
     assert.ok(visibilityConditions.includes(condition), `protected document card must stay visible for ${condition}`)
   }
 })

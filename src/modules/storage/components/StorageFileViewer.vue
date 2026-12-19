@@ -19,7 +19,8 @@ const loading = ref(true)
 const objectUrl = ref<string | null>(null)
 const textContent = ref('')
 const errorMessage = ref<string | null>(null)
-const kind = computed(() => storagePreviewKind(props))
+const renderedKind = ref<'image' | 'pdf' | 'text' | null>(null)
+const kind = computed(() => renderedKind.value ?? storagePreviewKind(props))
 const pdfPreviewUrl = computed(() =>
   kind.value === 'pdf' && objectUrl.value
     ? `${objectUrl.value}#toolbar=1&navpanes=0&view=FitH`
@@ -71,15 +72,30 @@ async function load() {
   loading.value = true
   errorMessage.value = null
   textContent.value = ''
+  renderedKind.value = null
   revokeObjectUrl()
 
   try {
     const blob = props.operationsOwnerStageId
-      ? await StorageService.getOperationsDocumentContent(props.operationsOwnerStageId, props.id)
+      ? await StorageService.getOperationsDocumentPreview(props.operationsOwnerStageId, props.id)
       : await StorageService.getContent(props.id)
     if (disposed) return
     if (blob.size === 0) {
       throw new Error('El archivo almacenado está vacío.')
+    }
+
+    if (props.operationsOwnerStageId) {
+      const mime = blob.type.split(';')[0]?.toLowerCase()
+      if (mime === 'text/plain') {
+        renderedKind.value = 'text'
+        textContent.value = await blob.text()
+      } else if (mime === 'image/png') {
+        renderedKind.value = 'image'
+        objectUrl.value = URL.createObjectURL(blob)
+      } else {
+        errorMessage.value = 'Vista previa no disponible. Descargue el original.'
+      }
+      return
     }
 
     if (kind.value === 'image' || kind.value === 'pdf') {
@@ -94,22 +110,26 @@ async function load() {
 
     errorMessage.value = 'Este formato no tiene una vista previa disponible.'
   } catch (error) {
-    errorMessage.value = 'No se pudo cargar el contenido del archivo.'
-    toastStore.backendError(error, errorMessage.value)
+    errorMessage.value = props.operationsOwnerStageId
+      ? 'Vista previa no disponible. Descargue el original.'
+      : 'No se pudo cargar el contenido del archivo.'
+    if (!props.operationsOwnerStageId) toastStore.backendError(error, errorMessage.value)
   } finally {
     loading.value = false
   }
 }
 
-function downloadCurrentFile() {
-  if (!objectUrl.value) return
-
-  const anchor = document.createElement('a')
-  anchor.href = objectUrl.value
-  anchor.download = props.fileName || 'archivo'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
+const downloading = ref(false)
+async function downloadCurrentFile() {
+  if (downloading.value) return
+  downloading.value = true
+  try {
+    if (props.operationsOwnerStageId)
+      await StorageService.downloadOperationsDocument(props.operationsOwnerStageId, props.id, props.fileName)
+    else await StorageService.downloadFile(props)
+  } catch (error) {
+    toastStore.backendError(error, 'No se pudo descargar el original.')
+  } finally { downloading.value = false }
 }
 
 function openCurrentFile() {
@@ -134,8 +154,9 @@ onBeforeUnmount(() => { disposed = true; revokeObjectUrl() })
         </p>
       </div>
 
-      <div v-if="objectUrl && (kind === 'pdf' || kind === 'image')" class="flex items-center gap-2">
+      <div v-if="!loading" class="flex items-center gap-2">
         <button
+          v-if="objectUrl"
           type="button"
           class="inline-flex items-center gap-2 rounded-xl border border-[var(--dh-border)] px-3 py-2 text-xs font-black text-[var(--dh-text)] transition hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
           @click="openCurrentFile"
@@ -146,6 +167,7 @@ onBeforeUnmount(() => { disposed = true; revokeObjectUrl() })
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-xl bg-[var(--dh-primary)] px-3 py-2 text-xs font-black text-white transition hover:opacity-90"
+          :disabled="downloading"
           @click="downloadCurrentFile"
         >
           <Download class="h-4 w-4" />
