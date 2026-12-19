@@ -41,11 +41,11 @@ test('QUO and Documentation prioritize grouped information and retain cost and d
 })
 
 test('Destination uses the existing protected upload flow and conditional reexport fields', () => {
-  assert.ok(view.includes('owner.stageId===section.scope.stageId'))
+  assert.ok(view.includes('owner.stageId === section.scope.stageId'))
   assert.ok(view.includes("selectCaseTab('DOCUMENTACION')"))
   assert.ok(view.includes("openDocumentAction('upload')"))
-  assert.ok(view.includes('documentUploadOwner.value=owner.departmentCode'))
-  assert.ok(view.includes(":label=\"'Adjuntar · ' + destinationCountryName(section.scope.country)\""))
+  assert.ok(view.includes('stageOwners.length === 1'))
+  assert.ok(view.includes('label="Área" :options="documentOwnerOptions"'))
   assert.ok(view.includes("values?.PA_EXIT_REEXPORT_APPLIES==='YES'"))
   assert.match(view, /documentTypeOptions = computed\([\s\S]*?documentDefinition\(type\)/)
   assert.doesNotMatch(view, /const documentTypeLabels:/)
@@ -88,7 +88,7 @@ test('Origin timeline orders preparation, booking, cargo and consolidation', () 
 
 test('Transit and Destination share the existing reference, cargo and document registry with in-place upload', () => {
   for(const marker of ['data-transit-reference-card','data-transit-road-card','data-operational-cargo-card','title="Subir documentos al trámite"']) assert.equal(view.split(marker).length,2,marker)
-  const upload = view.slice(view.indexOf('function openDestinationDocuments('), view.indexOf('function closeDocumentAction('))
+  const upload = view.slice(view.indexOf('data-unified-document-registry'), view.indexOf('title="Subir documentos al trámite"'))
   assert.ok(upload.includes("openDocumentAction('upload')"))
   assert.ok(!upload.includes('selectCaseTab('))
   assert.match(view,/data-destination-close-card[^\n]*order-\[95\]/)

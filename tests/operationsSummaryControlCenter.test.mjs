@@ -130,7 +130,7 @@ test('full-width grouped checklist and independent logistics/document sections p
   assert.doesNotMatch(summary,/summaryChecklistGroups/)
   assert.match(detail,/departmentChecklistPages\[group.key\]/)
   assert.match(summary,/id="summary-document-registry"/)
-  assert.match(detail,/unifiedDocumentRows\(protectedDocumentRows.value, linkedCaseDocuments.value, documentLabel\)/)
+  assert.match(detail,/unifiedDocumentRows\(currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\), linkedCaseDocuments.value, documentLabel\)/)
   assert.doesNotMatch(summary,/title="Datos del embarque"/)
 })
 

@@ -57,14 +57,13 @@ test('known rules are ordered and custom or future tasks never disappear or dupl
 test('department checklist stays beside Summary and maritime Origin without duplicates', () => {
   const panel = view.indexOf('<DhCard v-if="showDepartmentChecklist"')
   const main = view.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">')
-  const docs = view.indexOf('title="Recepción y generación"')
   const registry = view.indexOf('data-unified-document-registry')
   assert.doesNotMatch(view, /title="Documentos vinculados"/)
   assert.match(view, /selectedTab === 'DOCUMENTACION' \? 'min-w-0 order-first 2xl:col-span-2/)
-  assert.match(view, /unifiedDocumentRows\(protectedDocumentRows\.value, linkedCaseDocuments\.value, documentLabel\)/)
+  assert.match(view, /unifiedDocumentRows\(currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\), linkedCaseDocuments.value, documentLabel\)/)
   const itinerary = view.indexOf('data-transit-itinerary-card')
   const side = view.indexOf('title="Acceso y responsabilidad"')
-  assert.ok(main >= 0 && docs > main && itinerary > docs && side > itinerary && registry > side && panel > registry)
+  assert.ok(main >= 0 && itinerary > main && side > itinerary && registry > side && panel > registry)
   assert.match(view, /xl:sticky xl:top-4/)
   assert.match(view, /selectedTab === 'RESUMEN' \? 'section' : 'details'/)
   assert.match(view, /ref="departmentChecklistAnchor"/)
@@ -135,16 +134,15 @@ test('FTL uses the shared sticky Bento rail but not maritime booking', () => {
 })
 
 
-test('FTL has its own protected document types, sharing the upload guard', () => {
-  assert.match(view, /const originDocumentTypes = computed\(\(\) => \{[\s\S]*?originLtlProfile.value \?[\s\S]*?originFtlProfile.value \? originRoadDocumentTypes : originMaritimeDocumentTypes/)
-  for (const type of ['ROAD_WAYBILL','CARTA_PORTE','COMMERCIAL_INVOICE','PACKING_LIST','BORDER_TRANSIT_DOCUMENT','PROOF_OF_DELIVERY']) assert.ok(view.includes("'" + type + "'"))
-  assert.match(view, /v-if="originBento && currentStage" class="mb-3 space-y-2"/)
+test('all modalities share the server document catalog and single upload action', () => {
+  assert.match(view,/data-unified-document-registry title="Documentación"/)
+  assert.match(view,/documentCatalog\.value\.find/)
+  assert.match(view,/Subir documento/)
+  assert.doesNotMatch(view,/v-for="item in originDocumentTypes"/)
 })
-
 test('LTL uses the existing Bento checklist rail and terrestrial documents', () => {
   assert.match(view, /const originLtlProfile = computed/)
   assert.match(view, /originLtlBento.value/)
-  assert.match(view, /WAREHOUSE_RECEIPT/)
   const consolidation = originFieldGroups('LTL', false, false).find(group => group.title === 'Consolidación LTL')
   assert.ok(consolidation)
   assert.ok(consolidation.fields.some(field => field.key === 'consolidationType'))
