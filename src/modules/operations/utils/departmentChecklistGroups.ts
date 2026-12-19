@@ -126,3 +126,44 @@ export function destinationTimelineGroups(department: string, visible: readonly 
   }
   return [...grouped.values()]
 }
+
+type DestinationReferenceRule = { stageId: string; teamId: string; code: string; title: string }
+type DestinationReferenceSection = { stageId: string; stageStatus: string; checks: readonly { code: string; title: string }[] }
+
+/** Preview only server-supplied rule definitions, not task identities or execution permissions. */
+export function destinationReferencePlans(
+  sections: readonly DestinationReferenceSection[],
+  registered: readonly { caseStageId: string | null; ruleCode: string | null }[],
+  teamPlans: readonly DestinationReferenceRule[],
+  fallbackDepartment: string,
+  references: readonly { departmentCode: string; code: string; title: string; count: number }[],
+): DestinationReferenceRule[] {
+  const plans = new Map<string, DestinationReferenceRule>()
+  const actual = new Set(registered.map(task => task.caseStageId + ':' + task.ruleCode))
+  const add = (plan: DestinationReferenceRule) => {
+    const key = plan.stageId + ':' + plan.code
+    if (!actual.has(key) && !plans.has(key)) plans.set(key, plan)
+  }
+  teamPlans.forEach(add)
+  for (const section of sections) {
+    if (['COMPLETED','SKIPPED','CANCELLED'].includes(section.stageStatus)) continue
+    for (const check of section.checks) add({ stageId: section.stageId, teamId: '', code: check.code, title: check.title })
+  }
+  if (!sections.length && !plans.size && !registered.length) {
+    for (const reference of references.filter(row => row.departmentCode === fallbackDepartment))
+      add({ stageId: 'reference:' + fallbackDepartment, teamId: '', code: reference.code, title: reference.title })
+  }
+  return [...plans.values()]
+}
+
+export function destinationReferenceSteps(department: string, rules: readonly { code: string }[]) {
+  const groups = checklistPhaseGroups(department, rules)
+  const definitions = phases[department] ?? phases.DESTINO!
+  // Even before the server can provide rules, show the standard phase structure,
+  // without fabricating applicable tasks or reporting false completion.
+  const visible = groups.length ? groups : definitions.map(phase => ({ ...phase, rows: [] }))
+  return visible.map((group, index) => ({
+    key: group.key, title: group.title, id: String(index + 1).padStart(2, '0'),
+    order: index * 20 + 10, total: 0, completed: 0, planned: group.rows.length,
+  }))
+}

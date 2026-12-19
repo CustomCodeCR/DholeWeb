@@ -1,3 +1,8 @@
+## [7.21.2] - 2026-12-19
+
+- Destino conserva la timeline numerada y los planes de checklist de solo lectura aunque no exista un equipo asignado; elimina la duplicación de tracking y conserva las restricciones de ejecución existentes.
+- Pruebas funcionales de proyección y renderizado Vue de la timeline compartida.
+
 ## [7.21.1] - 2026-12-19
 
 - Unifica los encabezados numerados de Origen, Tránsito y Destino mediante una timeline compartida, conserva los formularios DH y alinea el checklist por etapa autorizada.

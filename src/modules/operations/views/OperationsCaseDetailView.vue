@@ -37,7 +37,7 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
-import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, originTimelinePhases } from '../utils/departmentChecklistGroups'
+import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -458,6 +458,10 @@ const checklistTeam = computed(() => checklistTeams.value.find(team => team.id =
   checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
 const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
   (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
+const destinationReferenceDepartment = computed(() => {
+  const country = record.value?.destinationCountryCode
+  return country === 'PA' ? 'PANAMA' : country === 'CR' ? 'COSTA_RICA' : 'REGIONAL'
+})
 const isOperationsAdmin = computed(() => ['SuperAdmin','SuperUsuario','SuperUser'].some(role => auth.hasRole(role)))
 const adminDocumentStages = computed(() => new Set(selectedTab.value === 'DOCUMENTACION' && collaboration.value?.caseId === caseId.value ? (workspace.value?.stages || []).filter(stage => stage.departmentCode === 'DOCUMENTACION' && ['PENDING','READY','IN_PROGRESS'].includes(stage.status) && collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
 const checklistStageIds = computed(() => new Set((workspace.value?.stages || []).filter(stage =>
@@ -485,6 +489,8 @@ const originTimelineSteps = computed(() => originTimelinePhases.map((phase, inde
 }))
 const operationalTimelineSteps = computed(() => {
   if (selectedTab.value === 'COORDINACION_ORIGEN') return originTimelineSteps.value
+  if (selectedTab.value === 'DESTINO' && canPreviewDestination.value && !destinationCommonRows.value.length)
+    return destinationReferenceSteps(destinationReferenceDepartment.value, departmentChecklistPlanned.value)
   if (selectedTab.value !== 'TRANSITO') return []
   return operationalTimelinePhases('TRANSITO').map((phase, index) => {
     const tasks = departmentChecklistTasks.value.filter(task => phase.codes.some(code => code === task.ruleCode))
@@ -506,6 +512,8 @@ function checklistTimelineTarget(key: string): HTMLElement | undefined {
 function canNavigateChecklistTimeline(key: string): boolean {
   const category = key.split(':').at(-1)
   if (selectedTab.value === 'RESUMEN') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
+  if (selectedTab.value === 'DESTINO' && !destinationCommonRows.value.length)
+    return operationalTimelineSteps.value.some(phase => phase.key === category)
   if (selectedTab.value === 'DESTINO') return destinationCommonRows.value.some(section =>
     (/^(planned|destination):/.test(key) ? section.scope.stageId === key.split(':')[1] : !checklistTeam.value || checklistStageIds.value.has(section.scope.stageId)) &&
     commonPhases(section).some(phase => destinationTimelineCategory(phase) === category))
@@ -534,15 +542,17 @@ const departmentChecklistSizes = ref<Record<string, number>>({})
 const departmentChecklistExpanded = ref<Record<string, boolean>>({})
 const departmentChecklistPlanned = computed(() => {
   const snapshot = collaboration.value?.caseId === caseId.value ? collaboration.value : null
-  if (!snapshot) return []
-  const teamPlans = (snapshot.teamChecklistPlans || [])
+  const teamPlans = (snapshot?.teamChecklistPlans || [])
     .filter(plan => plan.teamId === checklistTeam.value?.id && checklistStageIds.value.has(plan.stageId))
   if (selectedTab.value === 'DESTINO') {
-    const future = destinationCommonRows.value
-      .filter(section => section.stageStatus === 'WAITING_ARRIVAL' && authorizedDestinationStageIds.value.has(section.scope.stageId))
-      .flatMap(section => section.checks.map(check => ({stageId: section.scope.stageId, teamId: '', code: check.code, title: check.title})))
-    return [...teamPlans, ...new Map(future.map(plan => [plan.stageId + ':' + plan.code, plan])).values()]
+    if (!canPreviewDestination.value) return []
+    return destinationReferencePlans(destinationCommonRows.value
+      .filter(section => authorizedDestinationStageIds.value.has(section.scope.stageId))
+      .map(section => ({stageId: section.scope.stageId, stageStatus: section.stageStatus, checks: section.checks})),
+      departmentChecklistTasks.value, teamPlans, destinationReferenceDepartment.value,
+      snapshot?.checklistSummary?.plannedActivities || [])
   }
+  if (!snapshot) return []
   if (selectedTab.value === 'DOCUMENTACION')
     return documentationReferencePlans(snapshot.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
   // The case summary exposes only generic future rule descriptions, never task IDs,
@@ -577,7 +587,7 @@ const departmentChecklistGroups = computed(() => {
       title: destinationStageIds.length > 1 ? destinationCountryName(section.scope.country) + ' · ' + group.title : group.title,
     }))
   })
-  const phases = [...scopedGroups, ...checklistPhaseGroups(selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value,
+  const phases = [...scopedGroups, ...checklistPhaseGroups(selectedTab.value === 'DESTINO' ? destinationReferenceDepartment.value : selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value,
     rows.filter(row => !destinationStageIds.some(id => row.task?.caseStageId === id || row.id.startsWith('plan:' + id + ':'))))]
   return phases.map((group, index) => {
     const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
@@ -2752,7 +2762,7 @@ async function loadDestinationCommon() {
     const result=await operationsApi.caseDestinationCommon(id)
     if(seq===commonLoadSequence&&caseId.value===id&&auth.userId===actor&&result.caseId===id) destinationCommon.value=result
   } catch {
-    if(seq===commonLoadSequence&&caseId.value===id&&auth.userId===actor) destinationCommonError.value='No se pudo consultar el avance común de Destino.'
+    if(seq===commonLoadSequence&&caseId.value===id&&auth.userId===actor) { destinationCommon.value=null; destinationCommonError.value='No se pudo consultar el avance común de Destino.' }
   } finally { if(seq===commonLoadSequence) destinationCommonLoading.value=false }
 }
 function emptyDestinationUnit(number:string):DestinationCommonUnit {
@@ -2830,6 +2840,7 @@ const destinationSteps = (section: DestinationCommonSection) => destinationTimel
   ...group, id: String(index+1).padStart(2,'0'), order: index * 100 + 10,
   stageId: section.scope.stageId, status: statusLabel(section.stageStatus),
   ...destinationPhaseProgress(section,group.key),
+  planned: checklistPhaseGroups(destinationTimelineDepartment(section), departmentChecklistPlanned.value.filter(plan => plan.stageId === section.scope.stageId)).find(phase => phase.key === group.key)?.rows.length ?? 0,
 }))
 const destinationCardOrder = (section: DestinationCommonSection, phase: number) => {
   const group = destinationSteps(section).find(step => step.phases.includes(phase))
@@ -6065,8 +6076,8 @@ watch(() => route.query.commercialReview, value => {
 
       <div v-else data-operational-workspace ref="operationalTimelineAnchor">
         <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
-          :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
-        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab)"
+          :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' || selectedTab === 'DESTINO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
+        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab)"
           class="min-w-0 order-[61] 2xl:col-span-2" :value="trackingPublished" :draft="trackingDraft"
           :editable="selectedTab === 'COORDINACION_ORIGEN' && trackingSnapshot.canEdit"
           :busy="trackingBusy" :dirty="trackingDirty" :conflict="trackingSnapshot.version !== trackingVersion" :error="trackingError"
@@ -7520,7 +7531,7 @@ watch(() => route.query.commercialReview, value => {
           <span v-if="selectedTab !== 'RESUMEN' && collaboration && departmentChecklistProgress.total" class="text-sm font-semibold tabular-nums text-[var(--dh-text-soft)]">{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }}</span>
           <DhBadge v-else-if="departmentChecklistPlanned.length" variant="neutral">{{ selectedTab === 'DOCUMENTACION' ? 'Pendiente' : 'Etapa prevista' }}</DhBadge>
         </div>
-        <div v-if="collaboration?.caseId === caseId" class="mt-3 space-y-3">
+        <div v-if="collaboration?.caseId === caseId || (selectedTab === 'DESTINO' && departmentChecklistPlanned.length)" class="mt-3 space-y-3">
           <DhSelect v-if="selectedTab !== 'RESUMEN' && checklistTeams.length > 1" :model-value="checklistTeam?.id || ''" label="Equipo asignado" :options="checklistTeams.map(team => ({value:team.id,label:team.name}))" @update:model-value="checklistTeamChoice = String($event)" />
           <DhButton v-if="canAddManualTask" size="sm" :icon="Plus" label="Añadir tarea" :disabled="collaborationBusy" @click="openTask()" />
           <div v-if="selectedTab === 'RESUMEN' && checklistTeam" class="dh-bg-primary-soft flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--dh-primary)]"><Users class="h-4 w-4 shrink-0" />Equipo: {{ checklistTeam.name }}</div>
