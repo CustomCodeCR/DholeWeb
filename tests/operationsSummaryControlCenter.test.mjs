@@ -125,11 +125,12 @@ test('summary resolves the real operation direction, multiple addresses and terr
 test('full-width grouped checklist and independent logistics/document sections preserve the canonical records', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  for (const title of ['Información general','Información comercial / QUO','Responsables','Información logística','Documentación del expediente']) assert.ok(summary.includes('title="'+title+'"'),title)
+  for (const title of ['Información general','Información comercial / QUO','Responsables','Información logística']) assert.ok(summary.includes('title="'+title+'"'),title)
   assert.match(summary,/summaryDetailSections/)
   assert.doesNotMatch(summary,/summaryChecklistGroups/)
   assert.match(detail,/departmentChecklistPages\[group.key\]/)
-  assert.match(summary,/linkedCaseDocuments\.slice/)
+  assert.match(summary,/id="summary-document-registry"/)
+  assert.match(detail,/unifiedDocumentRows\(protectedDocumentRows.value, linkedCaseDocuments.value, documentLabel\)/)
   assert.doesNotMatch(summary,/title="Datos del embarque"/)
 })
 

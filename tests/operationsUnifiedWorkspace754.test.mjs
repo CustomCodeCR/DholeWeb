@@ -32,7 +32,7 @@ test('QUO and Documentation prioritize grouped information and retain cost and d
   assert.match(quo, /data-quo-field-group/)
   assert.ok(quo.includes('saveSelectedCostChecks'))
   assert.ok(quo.includes('Registrar cargo adicional'))
-  assert.equal(view.split("'4. Registro documental y versiones'").length,2)
+  assert.equal(view.split('data-unified-document-registry').length,2)
   assert.ok(view.includes('label="Completar documentación"'))
   assert.match(view, /data-transit-route-card[^\n]*padding="compact"/)
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
@@ -46,7 +46,8 @@ test('Destination uses the existing protected upload flow and conditional reexpo
   assert.ok(view.includes('documentUploadOwner.value=owner.departmentCode'))
   assert.ok(view.includes(":label=\"'Adjuntar · ' + destinationCountryName(section.scope.country)\""))
   assert.ok(view.includes("values?.PA_EXIT_REEXPORT_APPLIES==='YES'"))
-  for (const code of ['PA_DMC_EXIT','DUCA_T','DUCA_F','REEXPORT_CERTIFICATE','CR_DUA_ANTICIPATED','CR_DUA_REDESTINATION']) assert.ok(view.includes(code+':'))
+  assert.match(view, /documentTypeOptions = computed\([\s\S]*?documentDefinition\(type\)/)
+  assert.doesNotMatch(view, /const documentTypeLabels:/)
 })
 
 test('Future Transit and Destination checklists reuse generic read-only summary rules', () => {

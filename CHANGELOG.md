@@ -1,3 +1,7 @@
+## [7.20.0] - 2026-12-19
+
+- Unifica el expediente documental y catálogo; cargas multiformato, versiones, auditoría, revisión y vistas protegidas.
+
 ## [7.19.3] - 2026-12-19
 
 - Origen único para todos los equipos; Cutoffs por modalidad, herencia de itinerarios y registro manual con zona horaria. Candidato, CI y staging pendientes.
