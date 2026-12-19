@@ -1,3 +1,7 @@
+## [7.19.2] - 2026-12-19
+
+- Version-only synchronization required by global release gate; no frontend functionality or design changes.
+
 ## [7.19.1] - 2026-12-19
 
 - Hotfix coordinado: migración del número de tracking conserva registros cancelados y restaura su protección; prueba de regresión PostgreSQL.
