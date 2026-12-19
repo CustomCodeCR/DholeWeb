@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus, unifiedDocumentRows, filterDocumentRegistry } from '../src/modules/operations/utils/operationalDocumentRows.ts'
+import { currentDocumentRegistryRows, operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDocumentGroups, operationalDepartmentLabel, matchesDocumentFilter, mergeQuoteDocumentReferences, roadEvidenceStatus, unifiedDocumentRows, filterDocumentRegistry } from '../src/modules/operations/utils/operationalDocumentRows.ts'
 
 const version = { id: 'version-1', versionNumber: 1, storageFileId: 'file-1',
   fileName: 'hbl.pdf', mimeType: 'application/pdf', uploadedBy: 'operator-1',
@@ -131,4 +131,17 @@ test('explicit current version, cross-department provenance, user name and autho
   const [row, old] = unifiedDocumentRows([newer,older],[],code=>code)
   assert.equal(row.uploadedBy,'Operador autorizado')
   assert.equal(old.uploadedBy,'No registrado')
+})
+
+test('registry shows server-selected version and independent unlimited documents', () => {
+  const next = {...version,id:'v2',versionNumber:2,storageFileId:'file-v2'}
+  const first = {...origin,currentVersionId:version.id,versions:[next,version]}
+  const invoice = {...transit,documentTypeCode:'COMMERCIAL_INVOICE'}
+  const invoice2 = {...invoice,id:'invoice-2',versions:[{...version,id:'invoice-v2',storageFileId:'invoice-file-2'}]}
+  const snapshot = {...response,items:[first,invoice,invoice2]}
+  const all = operationalDocumentRows(snapshot,'case-1')
+  const current = currentDocumentRegistryRows(snapshot,'case-1',all)
+  assert.deepEqual(current.map(row=>row.id),['version-1','version-2','invoice-v2'])
+  assert.equal(all.length,4)
+  assert.deepEqual(currentDocumentRegistryRows(snapshot,'case-other',all),[])
 })
