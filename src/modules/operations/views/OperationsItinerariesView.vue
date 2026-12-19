@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { originCutoffLocal, originCutoffValue } from '../utils/originOperationalFields'
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { CalendarClock, Plus, RefreshCw, Edit3, ArrowUpRight } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -43,7 +44,7 @@ const linkIdtra = ref('')
 const editRow = ref<ScheduleRow | null>(null)
 const formError = ref('')
 const pendingPricing = new Map<string, {version: number; cutoff: string | null; etd: string | null}>()
-const form = reactive({ name: '', modality: 'LTL', originId: '', destinationId: '', cutoff: '', etd: '' })
+const form = reactive({ name: '', modality: 'LTL', originId: '', destinationId: '', cutoff: '', etd: '', cargoCutoffAt: '', documentCutoffAt: '' })
 const polItems = ref<CatalogItemSelectDto[]>([])
 const poeItems = ref<CatalogItemSelectDto[]>([])
 const catalogLoading = ref(false)
@@ -165,7 +166,7 @@ function openEdit(row: ScheduleRow | null) {
   if (!mayManage.value) return
   editRow.value = row; formError.value = ''
   Object.assign(form, { name: row?.name ?? '', modality: row?.modality ?? 'LTL', originId: '',
-    destinationId: '', cutoff: row?.cutoff ?? '', etd: row?.etd ?? '' })
+    destinationId: '', cutoff: row?.cutoff ?? '', etd: row?.etd ?? '', cargoCutoffAt: row?.cargoCutoffAt ?? '', documentCutoffAt: row?.documentCutoffAt ?? '' })
   ++catalogGeneration
   catalogLoading.value = false; catalogError.value = ''
   polItems.value = []; poeItems.value = []
@@ -187,7 +188,7 @@ async function save() {
     } else {
       if (!selectedPol.value || !selectedPoe.value) return
       const body = { name: form.name.trim(), modality: form.modality, origin: selectedPol.value.label,
-        destination: selectedPoe.value.label, ...dates, expectedVersion: row?.version }
+        destination: selectedPoe.value.label, ...dates, cargoCutoffAt: form.cargoCutoffAt, documentCutoffAt: form.documentCutoffAt, expectedVersion: row?.version }
       if (row) await api.update(row.id, body)
       else await api.create(body)
       toast.success('Itinerario guardado')
@@ -313,6 +314,10 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
             </div>
           </template>
           <DhInput v-model="form.cutoff" type="date" label="Fecha de corte" :max="form.etd || undefined" :disabled="saving" />
+          <template v-if="editRow?.source !== 'PRICING'">
+            <DhInput type="datetime-local" label="Cutoff de recepción (hora CR)" :model-value="originCutoffLocal(form.cargoCutoffAt)" :disabled="saving" @update:model-value="form.cargoCutoffAt = originCutoffValue(form.cargoCutoffAt, $event)" />
+            <DhInput type="datetime-local" label="Cutoff documental (hora CR)" :model-value="originCutoffLocal(form.documentCutoffAt)" :disabled="saving" @update:model-value="form.documentCutoffAt = originCutoffValue(form.documentCutoffAt, $event)" />
+          </template>
           <DhInput v-model="form.etd" type="date" label="Fecha de salida (ETD)" :min="form.cutoff || undefined" :disabled="saving" />
         </div>
         <p v-if="formError" role="alert" class="text-sm text-red-500">{{ formError }}</p>

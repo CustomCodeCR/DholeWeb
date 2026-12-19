@@ -82,7 +82,7 @@ test('FCL booking request and cutoff facts share canonical fields with explicit 
   const draft = hydrateSharedOriginDetails(raw)
   draft.values.siSentAt = '2026-12-10T12:00+08:00'
   assert.deepEqual(buildOriginDetailsPatch(draft,baseline,fields('FCL'),true),{siSentAt:'2026-12-10T12:00+08:00'})
-  assert.ok(!fields('LCL').some(f=>f.key==='cutoffSiAt'))
+  assert.ok(fields('LCL').some(f=>f.key==='cutoffSiAt'))
   draft.values.siSentAt='2026-12-10T12:00'
   assert.throws(()=>buildOriginDetailsPatch(draft,baseline,fields('FCL'),true))
 })
@@ -90,7 +90,7 @@ test('FCL booking request and cutoff facts share canonical fields with explicit 
 
 test('LCL bento groups use shared persisted warehouse and consolidation keys', () => {
   const groups = originFieldGroups('LCL', true, false)
-  assert.deepEqual(groups.map(g => g.title), ['Preparación LCL','Coordinación de bodega','Carga recibida y condiciones','Consolidación LCL','Buque y viaje','Documentación LCL'])
+  assert.deepEqual(groups.map(g => g.title), ['Preparación LCL','Coordinación de bodega','Carga recibida y condiciones','Consolidación LCL','Buque y viaje','Documentación LCL','Control de cutoffs'])
   const base = hydrateSharedOriginDetails({ consolidationNumber: 42, warehouseReceivedPackageCount: 7, spaceConfirmed: false })
   const draft = structuredClone(base)
   draft.values.warehouseReceivedPackageCount = '8'
@@ -186,4 +186,24 @@ test('single FTL inherits opening description only when unit description is abse
   const multiple = hydrateSharedOriginDetails({...raw,equipmentUnits:[{containerNumber:'TR-1'},{containerNumber:'TR-2'}]},2)
   seedSingleFtlCargoDescription(multiple)
   assert.ok(multiple.equipment.every(unit => !unit.cargoDescription))
+})
+
+test('every supported origin mode has one visible cutoff group; consolidation fields are unique', () => {
+  for (const mode of ['FCL','LCL','FTL','LTL','AIR','AIRCONSOL']) {
+    for (const us of [false, true]) {
+      const groups = originFieldGroups(mode, false, us)
+      const cutoffs = groups.filter(group => /cutoffs/i.test(group.title))
+      assert.equal(cutoffs.length, 1, mode)
+      assert.ok(cutoffs[0].fields.some(field => field.key === 'cutoffSiAt'))
+      const keys = groups.flatMap(group => group.fields.map(field => field.key))
+      assert.equal(keys.length, new Set(keys).size, mode)
+    }
+  }
+  for (const mode of ['LCL','LTL','FTL']) {
+    const base = hydrateSharedOriginDetails({})
+    const draft = hydrateSharedOriginDetails({cargoCutoffAt:'2026-12-20T15:30-06:00',cutoffSiAt:'2026-12-20T12:30-06:00'})
+    assert.deepEqual(buildOriginDetailsPatch(draft,base,fields(mode),false), {cargoCutoffAt:'2026-12-20T15:30-06:00',cutoffSiAt:'2026-12-20T12:30-06:00'})
+    draft.values.cargoCutoffAt = '2026-12-20'
+    assert.throws(() => buildOriginDetailsPatch(draft,base,fields(mode),false))
+  }
 })

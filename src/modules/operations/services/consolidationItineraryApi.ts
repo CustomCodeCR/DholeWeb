@@ -4,7 +4,7 @@ import { assertOperationsScope } from './operationsApi'
 
 export type ScheduleRow = {
   id: string; name: string; modality: string; origin: string | null; destination: string | null
-  cutoff: string | null; etd: string | null; version: number; source: 'PRICING' | 'OPERATIONS'; gcfMaster?: string | null
+  cutoff: string | null; etd: string | null; version: number; source: 'PRICING' | 'OPERATIONS'; gcfMaster?: string | null; cargoCutoffAt?: string | null; documentCutoffAt?: string | null
 }
 export type SchedulePage = { items: ScheduleRow[]; total: number; page: number; pageSize: number; canManage: boolean }
 export type LinkedCase = { caseId: string; idtra: string; destinationCountryCode: string | null; modalityCode: string; status: string; gcf?: string | null; gcfMasterCountry?: string | null }
@@ -13,7 +13,7 @@ export type LinkedCasesPage = {
   groups: { countryCode: string; cases: LinkedCase[] }[]
   total: number; page: number; pageSize: number
 }
-export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number }
+export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number; cargoCutoffAt?: string; documentCutoffAt?: string }
 const root = '/api/operations/consolidation-itineraries'
 const pricing = '/api/pricing/own-lcl-consolidations/schedules'
 export type RoadManifestPreparationRow = { number: string; level: 'Master' | 'Country' | 'Cargo'; country: string | null; cargoCount: number; packages: number; grossWeightKg: number }
