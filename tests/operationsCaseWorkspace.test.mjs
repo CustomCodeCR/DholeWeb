@@ -25,7 +25,7 @@ test('Trámites is the single entry point for manual creation and searchable cas
   assert.match(router, /path: 'operations\/cases\/:id'/)
   assert.match(router, /redirect: \{ name: 'operations-cases' \}/)
 })
-test('full IDTRA uses six tabs, backend ACL and version-controlled edits', () => {
+test('full IDTRA retains six workflow tabs plus the applicable USA origin view, backend ACL and version-controlled edits', () => {
   const details = source('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = source('src/modules/operations/services/operationsApi.ts')
   const validation = source('src/modules/operations/components/OperationsApertureValidationPanel.vue')
@@ -35,7 +35,7 @@ test('full IDTRA uses six tabs, backend ACL and version-controlled edits', () =>
   assert.match(details, /destinationStageSections/)
   assert.match(details, /protectedDocumentGroups/)
   assert.match(details, /disabled: level\(tab\.code\) === 'LOCKED'/)
-  assert.match(details, /<DhTabs :model-value="selectedTab"/)
+  assert.match(details, /<DhTabs :model-value="displayedCaseTab"/)
   assert.match(details, /if \(!tab \|\| level\(tab\.code\) === 'LOCKED'/)
   assert.match(details, /operationsApi\.caseTabs/)
   assert.match(details, /operationsApi\.caseWorkspace/)

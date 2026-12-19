@@ -12,7 +12,7 @@ function fixture() {
   const initial = { caseId: 'case', customerStatus: { body: 'initial', version: 1, canEdit: true } }
   const ctx = {
     ref, computed: fn => ({ get value() { return fn() } }), watch: (source, cb) => watchers.push([source, cb]),
-    caseId: ref('case'), collaboration: ref(initial), record: ref({ id: 'case', version: 1, updatedAtUtc: '2026-12-17T00:00:00Z' }),
+    trackingBusy: ref(false), trackingDirty: ref(false), caseId: ref('case'), collaboration: ref(initial), record: ref({ id: 'case', version: 1, updatedAtUtc: '2026-12-17T00:00:00Z' }),
     auth: { userId: 'actor', sessionId: 'session' }, sequence: 1,
     operationsApi: {
       async saveCustomerStatus(id, body) { calls.push(['save', id, body]); return { version: 2 } },

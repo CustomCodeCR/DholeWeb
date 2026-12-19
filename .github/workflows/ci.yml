@@ -61,7 +61,7 @@ jobs:
       - name: Email inbox translation and mobile settings regression
         run: pnpm run test:email-mobile-i18n
       - name: Manual customer status save regression
-        run: node --test tests/operationsCustomerStatusManualSave.test.mjs
+        run: node --test tests/operationsCustomerStatusManualSave.test.mjs tests/operationsTrackingNumber7190.test.mjs
       - name: Operations creation date and customer filters
         run: node --experimental-strip-types --test tests/operationsCaseCreationFilters.test.ts
       - name: IDTRA quick summary regression
