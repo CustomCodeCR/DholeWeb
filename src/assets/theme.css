@@ -483,3 +483,9 @@ textarea {
   inset-inline-start: -2rem;
 }
 .dh-operational-timeline [data-timeline-category] { scroll-margin-top: 6rem; }
+
+/* A destination scope participates in the enclosing stage connector. */
+.dh-operational-timeline--nested {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}

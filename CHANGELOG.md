@@ -1,3 +1,8 @@
+## [7.21.1] - 2026-12-19
+
+- Unifica los encabezados numerados de Origen, Tránsito y Destino mediante una timeline compartida, conserva los formularios DH y alinea el checklist por etapa autorizada.
+- Reutiliza el Glass global y presenta información heredada de Destino con la misma distribución que Tránsito.
+
 ## [7.20.0] - 2026-12-19
 
 ## [7.21.0] - 2026-12-19
