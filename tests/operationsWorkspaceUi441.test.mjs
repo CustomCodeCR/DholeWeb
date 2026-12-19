@@ -9,7 +9,7 @@ test('operations reuses shared tables, prioritizes validation and retains quote 
   assert.match(detail, /<OperationsApertureValidationPanel/)
   assert.match(detail, /missingCostProviders/)
   assert.doesNotMatch(detail, /Opción comercial aceptada: \{\{ quote.quoteOptionId/)
-  assert.match(detail, /<DhTabs :model-value="selectedTab"/)
+  assert.match(detail, /<DhTabs :model-value="displayedCaseTab"/)
 })
 test('shared drawer uses opaque theme background and operations uses shared responsive table', () => {
   const drawer = read('src/shared/components/organisms/DhDrawer.vue')
