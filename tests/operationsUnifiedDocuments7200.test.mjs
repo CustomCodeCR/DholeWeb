@@ -54,3 +54,11 @@ test('standalone comments use source authorization, audit and retry-safe concurr
   assert.match(view,/entry.comment/)
   assert.match(view,/title="Comentar documento"/)
 })
+test('all system-generated types remain visible without authorizing unapproved templates', () => {
+  assert.match(view,/systemGenerationCatalog = computed\(\(\) => documentCatalog.value.filter\(item => !item.legacy && item.generatedBySystem\)\)/)
+  assert.match(view,/v-for="item in systemGenerationCatalog"/)
+  assert.match(view,/approvedGenericDraftTypes: readonly string\[\] = \[\]/)
+  assert.match(view,/approvedGenericDraftTypes.includes\(item.code\)/)
+  assert.match(view,/return 'Sin plantilla'/)
+  assert.match(view,/v-if="canGenerateCaseDocuments" class="space-y-3"/)
+})

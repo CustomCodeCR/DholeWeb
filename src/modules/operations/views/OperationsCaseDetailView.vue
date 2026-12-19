@@ -3810,16 +3810,27 @@ const documentDefinition = (code: string) => documentCatalog.value.find(item => 
 function documentLabel(code: string) {
   return documentDefinition(code)?.label || code
 }
-// Generic previews are drafts only; definitive issuance uses the existing approved
-// maritime/road templates. Do not generate a type without catalog authorization.
-const generationOptions = computed(() => documentCatalog.value
-  .filter(item => !item.legacy && item.generatedBySystem && draftDocumentTypes.some(type => type === item.code) &&
+// All system-generated catalog types are visible. Generic HTML does not
+// constitute an approved document template. Dedicated maritime/road drafts
+// remain available in their existing forms; enable other generators only once
+// their approved template and renderer are supplied.
+const systemGenerationCatalog = computed(() => documentCatalog.value.filter(item => !item.legacy && item.generatedBySystem))
+const approvedGenericDraftTypes: readonly string[] = []
+const generationOptions = computed(() => systemGenerationCatalog.value
+  .filter(item => approvedGenericDraftTypes.includes(item.code) && draftDocumentTypes.some(type => type === item.code) &&
     !(roadDocumentApplicable.value && item.code === 'CARGO_MANIFEST') &&
     protectedDocuments.value?.documentTypes?.includes('GENERATED_' + item.code))
   .map(item => ({ value: item.code, label: item.label })))
+const canInspectGeneration = computed(() => canUploadCaseDocuments.value && systemGenerationCatalog.value.length > 0)
 const canGenerateCaseDocuments = computed(() => canUploadCaseDocuments.value && (auth.hasScope('reports.templates.view') || auth.hasScope('dhole.reports.templates.render-preview')) && generationOptions.value.length > 0)
+function generationStatus(code: string) {
+  if (generationOptions.value.some(item => item.value === code)) return 'Borrador disponible'
+  if (record.value && code === 'RECEIVED_DRAFT_HBL' && houseBillSupportsPreparation(record.value.modalityCode, record.value.openingDataJson, record.value.destinationCountryCode)) return 'Borrador en Documentación'
+  if (roadDocumentApplicable.value && ['CARTA_PORTE', 'CARGO_MANIFEST'].includes(code)) return 'Formulario en Documentación'
+  return 'Sin plantilla'
+}
 function openDocumentAction(action: 'upload' | 'generate') {
-  if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (documentUploadPending.value || documentUploadFiles.value.length))) return
+  if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (!canInspectGeneration.value || documentUploadPending.value || documentUploadFiles.value.length))) return
   documentUploadError.value = ''; documentUploadMessage.value = ''; documentGenerateError.value = ''
   documentAction.value = action
   transitNoticeGeneration.value = false
@@ -6745,9 +6756,8 @@ watch(() => route.query.commercialReview, value => {
           <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Recepción y generación" padding="sm" class="min-w-0 order-first 2xl:col-span-2 [&>header]:mb-3">
             <div class="flex flex-wrap gap-2">
               <DhButton :icon="Upload" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir archivos'" :disabled="!canUploadCaseDocuments || documentGenerateBusy || documentUploadBusy" @click="openDocumentAction('upload')" />
-              <DhButton :icon="FilePlus" label="Generar borrador" variant="secondary" :disabled="!canGenerateCaseDocuments || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
+              <DhButton :icon="FilePlus" label="Generación" variant="secondary" :disabled="!canInspectGeneration || documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
             </div>
-            <p v-if="canUploadCaseDocuments && !canGenerateCaseDocuments" class="mt-2 text-xs text-[var(--dh-text-muted)]">No hay tipos de documentos generables disponibles o falta el permiso de generación de Reports.</p>
           </DhCard>
 
 
@@ -7347,7 +7357,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <template #actions>
               <DhButton v-if="canUploadCaseDocuments && selectedTab !== 'DOCUMENTACION'" :icon="Upload" size="sm" label="Adjuntar" :disabled="documentUploadBusy || documentGenerateBusy" @click="openDocumentAction('upload')" />
-              <DhButton v-if="canGenerateCaseDocuments && selectedTab !== 'DOCUMENTACION'" :icon="FilePlus" size="sm" variant="secondary" label="Generar borrador" @click="openDocumentAction('generate')" />
+              <DhButton v-if="canInspectGeneration && selectedTab !== 'DOCUMENTACION'" :icon="FilePlus" size="sm" variant="secondary" label="Generación" @click="openDocumentAction('generate')" />
               <DhButton v-if="selectedTab === 'DESTINO'" v-for="section in destinationCommonRows.filter(canOpenDestinationDocuments)" :key="commonIdentity(section)" :icon="Upload" variant="secondary" size="sm" :label="'Adjuntar · ' + destinationCountryName(section.scope.country)" @click="openDestinationDocuments(section)" />
             </template>
             <div class="mb-3 space-y-2">
@@ -7413,8 +7423,11 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
               <template #footer><DhButton label="Confirmar" :loading="documentRemovalBusy" :disabled="!documentRemovalReason.trim() || documentRemovalReason.trim().length > 500" @click="reviewDocument" /></template>
             </DhModal>
-            <DhModal :open="documentAction === 'generate'" title="Generar borrador" size="lg" surface="solid" @close="closeDocumentAction">
-              <div class="space-y-3">
+            <DhModal :open="documentAction === 'generate'" title="Generación documental" size="lg" surface="solid" @close="closeDocumentAction">
+              <div v-for="item in systemGenerationCatalog" :key="item.code" class="flex items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2 text-sm">
+                <span>{{ item.label }}</span><DhBadge variant="neutral">{{ generationStatus(item.code) }}</DhBadge>
+              </div>
+              <div v-if="canGenerateCaseDocuments" class="space-y-3">
                 <DhSelect v-model="documentGenerateType" label="Documento a generar" :options="generationOptions" searchable :disabled="documentGenerateBusy" />
                 <DhButton :icon="FileText" label="Generar borrador PDF" :loading="documentGenerateBusy" :disabled="!documentGenerateType" @click="generateCaseDocument" />
                 <p v-if="documentGenerateError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentGenerateError }}</p>
