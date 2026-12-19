@@ -612,7 +612,7 @@ const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writab
 const canAddManualTask = computed(() => !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateTask) && !!checklistTeam.value && [...checklistStageIds.value].some(id => checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(id)))
 const manualStageOptions = computed(() => (workspace.value?.stages || []).filter(s => checklistStageIds.value.has(s.id) && (checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(s.id))).map(s => ({value:s.id,label:summaryDepartmentLabel(s.departmentCode) + ' · ' + statusLabel(s.status)})))
 const ftlEvidenceRules = ['ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
-const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
+const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_CUTOFF','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
 const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
 const airAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
 const fclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
@@ -1927,8 +1927,15 @@ function originCatalogFieldError(field: OriginField) {
 }
 const originFlagOptions = [{ label: 'Por confirmar', value: '' }, { label: 'Sí', value: 'true' }, { label: 'No', value: 'false' }]
 const originVolumeOptions = [{ label: 'Por confirmar', value: '' }, { label: 'CBM', value: 'CBM' }, { label: 'CFT', value: 'CFT' }]
+function originInheritedCutoff(key: string): string {
+  if (!originPlanning.value.itineraryId || !originConsolidationApplicable.value) return ''
+  const row = originSelectedItinerary.value
+  if (key === 'cargoCutoffAt') return String(row ? row.cargoCutoffAt ?? '' : originPlanning.value.itineraryId === originPlanningBase.value.itineraryId ? openingData.value.sharedScheduleCargoCutoffAt ?? '' : '')
+  if (key === 'cutoffSiAt') return String(row ? row.documentCutoffAt ?? '' : originPlanning.value.itineraryId === originPlanningBase.value.itineraryId ? openingData.value.sharedScheduleDocumentCutoffAt ?? '' : '')
+  return ''
+}
 function originFieldLabelValue(field: OriginField) {
-  const value = originDetailsDraft.value.values[field.key]
+  const value = field.key === 'consolidationCutoffDate' && originSelectedItinerary.value ? originSelectedItinerary.value.cutoff : originInheritedCutoff(field.key) || originDetailsDraft.value.values[field.key]
   if (!value) return 'Por confirmar'
   if (field.type === 'catalog' || field.type === 'consolidationType') return originSelectOptions(field).find(option => option.value === value)?.label || 'Referencia registrada no verificada'
   if (originFclBento.value && originInstantFields.includes(field.key)) return originCutoffLocal(value).replace('T',' ') || 'Por confirmar'
@@ -1987,7 +1994,7 @@ function selectOriginConsolidation(value: string | number) {
   if (row) originDetailsDraft.value.values.consolidationType = 'OWN'
   applyOwnLclConsolidation(pricing)
   if (row?.etd) originPlanning.value.etd = row.etd.slice(0, 10)
-  if (row) originDetailsDraft.value.values.consolidationCutoffDate = row.cutoff?.slice(0, 10) || ''
+  originDetailsDraft.value.values.consolidationCutoffDate = row?.cutoff?.slice(0, 10) || ''
 }
 function hydrateOriginPlanning() {
   const data = openingData.value
@@ -2157,7 +2164,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       detail.version, detail.modalityCode, originHasShippingReferences.value)
     if (!isGeneral) {
       const originDetails = buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
-        originGroups.value.flatMap(group => group.fields), originMaritimeProfile.value && detail.modalityCode === 'FCL', originFtlProfile.value)
+        originGroups.value.flatMap(group => group.fields).filter(field => !originInheritedCutoff(field.key)), originMaritimeProfile.value && detail.modalityCode === 'FCL', originFtlProfile.value)
       if (Object.keys(originDetails).length) patch.originDetails = originDetails
     } else {
       // The general endpoint accepts only verified provider references here.
@@ -2525,9 +2532,6 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
-const usaTabSelected = ref(false)
-watch(caseId, () => { usaTabSelected.value = false })
-const displayedCaseTab = computed(() => usaTabSelected.value && selectedTab.value === 'COORDINACION_ORIGEN' ? 'USA' : selectedTab.value)
 const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
 const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
 watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
@@ -4371,17 +4375,17 @@ watch(canPreviewDestination, allowed => {
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
-const usaApplicable = computed(() => record.value?.originCountryCode === 'US' || record.value?.destinationCountryCode === 'US' || originProfileCurrent.value?.profile.isUnitedStates === true)
 const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
   title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : level(tab.code) === 'READ_ONLY' ? 'Solo lectura' : level(tab.code) === 'NOT_APPLICABLE' ? 'No aplica' : 'Aún no habilitado',
-})).flatMap(tab => tab.key === 'COORDINACION_ORIGEN' && usaApplicable.value ? [tab, { ...tab, key: 'USA' as const, label: 'USA (Estados Unidos)' }] : [tab]))
+})))
 function selectCaseTab(key: string) {
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
-  if (key === 'USA' && !usaApplicable.value) return
-  const tab = tabs.find(item => item.code === (key === 'USA' ? 'COORDINACION_ORIGEN' : key))
+  // Legacy tab callers resolve to the same Origin workspace and permissions.
+  if (key === 'USA') key = 'COORDINACION_ORIGEN'
+  const tab = tabs.find(item => item.code === key)
   if (documentOnlyAccess.value && key !== 'DOCUMENTACION') return
   if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return
   if (transitFormOpen.value && tab.code !== selectedTab.value) {
@@ -4393,7 +4397,6 @@ function selectCaseTab(key: string) {
   }
   const needsFullSnapshot = originPartialSnapshot && tab.code !== selectedTab.value
   selectedTab.value = tab.code
-  usaTabSelected.value = key === 'USA'
   editing.value = false
   if (needsFullSnapshot) { originPartialSnapshot = false; void load(true) }
 }
@@ -5308,12 +5311,12 @@ watch(() => route.query.commercialReview, value => {
         <div class="flex flex-wrap items-center gap-2"><DhBadge variant="neutral">{{ record.apertureType === 'AUTOMATIC' ? 'Automática' : 'Manual' }}</DhBadge></div>
       </div>
 
-      <DhTabs :model-value="displayedCaseTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
+      <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
         <template #label="{ item }">
           <span class="inline-flex items-center gap-2">
-            <LockKeyhole v-if="level(item.key === 'USA' ? 'COORDINACION_ORIGEN' : item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
+            <LockKeyhole v-if="level(item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
             {{ item.label }}
-            <span v-if="level(item.key === 'USA' ? 'COORDINACION_ORIGEN' : item.key as OperationsTabCode) === 'NOT_APPLICABLE'" class="text-xs">N/A</span>
+            <span v-if="level(item.key as OperationsTabCode) === 'NOT_APPLICABLE'" class="text-xs">N/A</span>
           </span>
         </template>
       </DhTabs>
@@ -6356,6 +6359,10 @@ watch(() => route.query.commercialReview, value => {
                         :model-value="originDetailsDraft.values[field.key] ?? ''" :options="originSelectOptions(field)"
                         :searchable="field.type === 'catalog'" :disabled="originCatalogFieldBusy(field)"
                         @update:model-value="field.key === 'consolidationType' ? setOriginConsolidationType(String($event)) : originDetailsDraft.values[field.key] = String($event)" />
+                      <div v-else-if="originInheritedCutoff(field.key)" class="min-w-0">
+                        <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Itinerario</p>
+                        <p class="text-sm font-semibold">{{ originFieldLabelValue(field) }}</p>
+                      </div>
                       <DhInput v-else-if="originFclBento && originInstantFields.includes(field.key)" :label="field.label.replace(' (fecha, hora y zona)', '')" type="datetime-local"
                         :model-value="originCutoffLocal(originDetailsDraft.values[field.key] ?? '')"
                         @update:model-value="originDetailsDraft.values[field.key] = originCutoffValue(originDetailsDraft.values[field.key] ?? '', $event)" />
@@ -6367,6 +6374,10 @@ watch(() => route.query.commercialReview, value => {
                           :options="originInstantOffsetOptions(originDetailsDraft.values[field.key] ?? '')" :searchable="true"
                           :disabled="!originInstantLocal(originDetailsDraft.values[field.key] ?? '')"
                           @update:model-value="originDetailsDraft.values[field.key] = originInstantWithOffset(originDetailsDraft.values[field.key] ?? '', String($event))" />
+                      </div>
+                      <div v-else-if="field.key === 'consolidationCutoffDate' && originPlanning.itineraryId" class="min-w-0">
+                        <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Itinerario</p>
+                        <p class="text-sm font-semibold">{{ originFieldLabelValue(field) }}</p>
                       </div>
                       <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"

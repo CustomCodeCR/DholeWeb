@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 const field = readFileSync(new URL('../src/modules/operations/components/OperationsTrackingNumber.vue', import.meta.url), 'utf8')
 const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
-test('USA uses the same Origin view and permission level instead of a separate workflow', () => {
-  assert.match(view, /key === 'USA' \? 'COORDINACION_ORIGEN' : key/)
-  assert.match(view, /usaTabSelected\.value = key === 'USA'/)
+test('USA uses Origin without a separate tab, preserving routing and tracking permissions', () => {
+  assert.match(view, /if \(key === 'USA'\) key = 'COORDINACION_ORIGEN'/)
+  assert.doesNotMatch(view, /usaTabSelected|USA \(Estados Unidos\)/)
   assert.match(view, /selectedTab === 'COORDINACION_ORIGEN' && trackingSnapshot\.canEdit/)
   assert.match(view, /field\.key !== 'tracking'/)
 })

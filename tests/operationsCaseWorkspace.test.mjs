@@ -35,7 +35,7 @@ test('full IDTRA retains six workflow tabs plus the applicable USA origin view, 
   assert.match(details, /destinationStageSections/)
   assert.match(details, /protectedDocumentGroups/)
   assert.match(details, /disabled: level\(tab\.code\) === 'LOCKED'/)
-  assert.match(details, /<DhTabs :model-value="displayedCaseTab"/)
+  assert.match(details, /<DhTabs :model-value="selectedTab"/)
   assert.match(details, /if \(!tab \|\| level\(tab\.code\) === 'LOCKED'/)
   assert.match(details, /operationsApi\.caseTabs/)
   assert.match(details, /operationsApi\.caseWorkspace/)

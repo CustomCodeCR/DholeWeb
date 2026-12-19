@@ -11,6 +11,13 @@ export const emptyEquipment = (): OriginEquipment => ({ containerNumber: '', sea
 const f = (key: string, label: string, type: OriginField['type'] = 'text'): OriginField => ({ key, label, type })
 export function originFieldGroups(mode: string, gcf: boolean, us: boolean, pickup = true) {
   const base = baseOriginFieldGroups(mode, gcf, us)
+  if (['LCL', 'LTL', 'FTL'].includes(mode)) {
+    base.push({ title: 'Control de cutoffs', fields: [
+      ...(['LCL', 'LTL'].includes(mode) ? [f('consolidationCutoffDate', 'Fecha límite del itinerario', 'date')] : []),
+      f('cargoCutoffAt', 'Cutoff de recepción de carga (fecha, hora y zona)'),
+      f('cutoffSiAt', 'Cutoff documental (fecha, hora y zona)'),
+    ] })
+  }
   if (!us || !base.length) return base
   const keys = new Set(base.flatMap(group => group.fields.map(field => field.key)))
   const extra = (fields: OriginField[]) => fields.filter(field => !keys.has(field.key))
@@ -110,7 +117,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
     ] },
     { title: 'Consolidación LTL', fields: [
       f('consolidationType', 'Tipo de consolidado', 'consolidationType'), f('externalConsolidationReference', 'Número de consolidado externo'),
-      f('consolidationCutoffDate', 'Fecha de cierre de consolidado', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
+      f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
     ] },
     { title: 'Seguimiento terrestre', fields: [f('tracking', 'Referencia de tracking (opcional)'), f('roadBorderNotes', 'Incidencias de gestión fronteriza (opcional)')] },
     { title: 'Referencias documentales terrestres', fields: [...(gcf ? [f('gcf', 'GCF')] : []), f('roadWaybillNumber', 'Número de documento de transporte terrestre'), f('clientPoReference', 'PO (opcional)'), f('invoiceReference', 'Número de factura'), f('roadDocumentsSentDate', 'Fecha de envío de documentos e instrucciones', 'date'), f('roadExportConfirmedDate', 'Fecha de confirmación de gestión de exportación', 'date'), f('roadBorderDate', 'Fecha de coordinación documental fronteriza', 'date')] },
@@ -130,7 +137,7 @@ function baseOriginFieldGroups(mode: string, gcf: boolean, us: boolean) {
     ] },
     { title: 'Consolidación LCL', fields: [
       f('consolidationType', 'Tipo de consolidado', 'consolidationType'), f('externalConsolidationReference', 'Referencia del consolidado de terceros'),
-      f('consolidationCutoffDate', 'Fecha de cierre programada', 'date'), f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
+      f('actualConsolidationDate', 'Fecha real de consolidación', 'date'),
       f('spaceConfirmed', 'Espacio confirmado', 'flag'),
     ] },
     { title: 'Buque y viaje', fields: [f('departureVessel', 'Barco de salida'), f('departureVoyage', 'Viaje de salida'), ...(us ? [f('tracking', 'Tracking / referencia de Estados Unidos')] : [])] },
@@ -194,7 +201,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
     const value = current.values[field.key] ?? ''
     if (value === (baseline.values[field.key] ?? '')) continue
     if (!value.trim()) patch[field.key] = null
-    else if (['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt'].includes(field.key)) {
+    else if (['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt','cargoCutoffAt'].includes(field.key)) {
       const instant = value.trim()
       if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})$/.test(instant) || !Number.isFinite(Date.parse(instant))) throw new Error('Indique fecha, hora y zona horaria: ' + field.label)
       patch[field.key] = instant
@@ -232,7 +239,7 @@ export function buildOriginDetailsPatch(current: OriginDetailsDraft, baseline: O
 // All tabs consume the same operational case. The nested legacy representation
 // is only accepted as a read compatibility projection, never a separate draft store.
 const aliases: Record<string, string> = { equipment: 'equipmentUnits', imo: 'isImo', whs: 'warehouseId', carrier: 'carrierId', roadCarrier: 'roadCarrierId', dangerousGoods: 'isImo' }
-const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadDocumentsSentDate','roadExportConfirmedDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted','airPickupProvider','airCargoReceivedDate','proNumber','pickupReference','estimatedLocalDeliveryDate','actualLocalDeliveryDate','localDeliveryReceiptReference','pickupTrackingUpdatedDate','localPickupCarrier','driver','passport','driverLicense','driverNationality','tractorPlate','trailerPlate','exitCustoms','entryCustoms','carrierCode']
+const sharedKeys = ['bookingRequestedDate','cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','cargoReadyDate','estimatedLoadingDate','warehouseEntryDate','estimatedWarehouseEntryDate','imo','overweight','stackable','hblNumber','mblNumber','departureVessel','departureVoyage','cargoDescription','warehouseEntryNumber','gcf','tracking','clientPoReference','invoiceReference','externalConsolidationReference','volumeUnit','cargoValueCurrency','packageCount','volumeValue','cargoValue','equipment','shippers','consignee','notify','whs','carrier','consolidationType','warehouseReceiptReference','warehouseReceivedPackageCount','warehouseReceptionNotes','consolidationCutoffDate','actualConsolidationDate','spaceConfirmed','cargoLengthCm','cargoWidthCm','cargoHeightCm','imoClass','unNumber','roadReservationReference','roadReservationConfirmedDate','roadCapacityConfirmed','plannedPickupDate','actualPickupDate','actualLoadingDate','roadWaybillNumber','cartaPorteReference','roadCarrier','roadRouteConfirmed','roadBorderDate','roadDocumentsSentDate','roadExportConfirmedDate','roadBorderNotes','roadItinerary','airlineId','airConnectionAirport','bookingNumber','bookingConfirmedDate','flight','hawb','mawb','dangerousGoods','airRestrictions','airDgAccepted','airVolumetricDivisor','airChargeableWeightKg','airWeightBasis','airCargoCutoffAt','airTerminalAccepted','airPickupProvider','airCargoReceivedDate','proNumber','pickupReference','estimatedLocalDeliveryDate','actualLocalDeliveryDate','localDeliveryReceiptReference','pickupTrackingUpdatedDate','cargoCutoffAt','localPickupCarrier','driver','passport','driverLicense','driverNationality','tractorPlate','trailerPlate','exitCustoms','entryCustoms','carrierCode']
 export const canonicalCaseKeys = new Set([...sharedKeys.map(key => aliases[key] || key), 'pol','poe','pod','polCatalogId','poeCatalogId','podCatalogId','incoterm','incotermName','etm','eta','bookingNumber','bookingConfirmedDate','shippingOrderDate','actualWeightValue','actualWeightUnit','actualWeightKg','carrierReference','carrierName','roadCarrierReference','agentReference','agentName','agentId','shipmentType','transportType','whsName','consolidationId','consolidationNumber','consolidationReference','sharedItineraryId','sharedScheduleAppliedId','sharedScheduleAppliedVersion','airline'])
 export function sharedOperationalCase(raw: Record<string, unknown>): Record<string, unknown> {
   const result = { ...raw }
@@ -307,7 +314,7 @@ export function originTransitPreview(etd: string, eta: string): { state: 'PENDIN
 
 // Keep the selected origin wall clock and UTC offset separate in the UI.
 // Never convert a saved foreign-port cutoff to the operator's browser timezone.
-export const originInstantFields = ['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt']
+export const originInstantFields = ['cutoffSiAt','siSentAt','cutoffVgmAt','vgmSentAt','cutoffCyAt','terminalDeliveredAt','airCargoCutoffAt','cargoCutoffAt']
 export const originInstantLocal = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? value.slice(0,16) : ''
 export function originInstantOffset(value: string): string {
   const saved = value.match(/(Z|[+-]\d{2}:\d{2})$/)?.[1]
