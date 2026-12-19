@@ -10,7 +10,7 @@ test('draft types never offer third-party issued MBL or customs declarations', (
 test('draft rendering separates user data from fixed template and labels nonofficial status', () => {
   const injection = '<script>alert(1)</script>'
   const p = buildOperationsDocument('Prealerta', [{ label: 'IDTRA', value: injection }], injection)
-  assert.match(p.htmlContent, /DOCUMENTO OPERATIVO GENERADO/)
+  assert.match(p.htmlContent, /BORRADOR OPERATIVO GENERADO.*NO EMITIDO/)
   assert.ok(!p.htmlContent.includes(injection))
   assert.equal(JSON.parse(p.sampleDataJson).fields[0].value, injection)
 })

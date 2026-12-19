@@ -8,6 +8,14 @@ export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Rec
   documentStatus: string
   documentVersion: number
   canRemove: boolean
+  canReplace: boolean
+  canReview: boolean
+  canRemoveVersion: boolean
+  storageOwnerStageId: string
+  documentNumber: string | null
+  masterDocumentId: string | null
+  sourceCaseId: string
+  linkedCaseIds: string[]
 }
 
 /** The same registry supplies Documentation and Origin. Never substitute a
@@ -19,12 +27,13 @@ export function operationalDocumentRows(
   const seen = new Set<string>()
   const rows: OperationalDocumentRow[] = []
   for (const doc of response.items) {
-    if (department && (doc.departmentCode !== department || doc.status === 'REMOVED')) continue
+    if (doc.status === 'REMOVED' || (department && doc.departmentCode !== department)) continue
     for (const version of doc.versions) {
       if (seen.has(version.id)) continue
       seen.add(version.id)
       rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode,
-        ownerStageId: doc.ownerStageId, departmentCode: doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true })
+        ownerStageId: doc.ownerStageId, departmentCode: version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true,
+        canRemoveVersion: version.canRemove === true, storageOwnerStageId: version.storageOwnerStageId || doc.ownerStageId, documentNumber: doc.documentNumber || null, masterDocumentId: doc.masterDocumentId || null, sourceCaseId: doc.sourceCaseId || caseId, linkedCaseIds: doc.linkedCaseIds || [] })
     }
   }
   return rows
@@ -35,7 +44,7 @@ export function isLatestOperationalDocumentVersion(response: OperationsDocuments
   if (!response?.enabled || response.caseId !== caseId) return false
   return response.items.some(doc => doc.id === row.documentId && doc.ownerStageId === row.ownerStageId &&
     doc.versions.some(v => v.id === row.id && v.versionNumber === row.versionNumber) &&
-    doc.versions.every(v => v.versionNumber <= row.versionNumber))
+    (doc.currentVersionId !== undefined ? doc.currentVersionId === row.id : doc.versions.every(v => v.versionNumber <= row.versionNumber)))
 }
 
 /** Group only already-authorized, deduplicated operational rows by owning area. */
@@ -114,6 +123,8 @@ export interface DocumentRegistryRow extends Record<string, unknown> {
   area: string
   type: string
   fileName: string
+  uploadedBy: string
+  uploadedAtUtc: string
   operational: OperationalDocumentRow | null
   linked: LinkedRegistryEntry | null
 }
@@ -124,7 +135,7 @@ export function unifiedDocumentRows(
   const seen = new Set(operational.map(row => row.storageFileId.toLowerCase()))
   const rows: DocumentRegistryRow[] = operational.map(row => ({
     id: 'operational:' + row.id, area: operationalDepartmentLabel(row.departmentCode),
-    type: label(row.documentTypeCode), fileName: row.fileName, operational: row, linked: null,
+    type: label(row.documentTypeCode), fileName: row.fileName, uploadedBy: row.uploadedByName || 'No registrado', uploadedAtUtc: row.uploadedAtUtc, operational: row, linked: null,
   }))
   for (const entry of linked) {
     const key = (entry.item.storageId || entry.item.id).toLowerCase()
@@ -132,12 +143,12 @@ export function unifiedDocumentRows(
     seen.add(key)
     const code = linkedRoadDocumentType(entry.item.label)
     rows.push({ id: 'linked:' + key, area: entry.source === 'QUO' ? 'QUO' : 'Aperturas',
-      type: code ? label(code) : entry.item.label, fileName: entry.item.fileName, operational: null, linked: entry })
+      type: code ? label(code) : entry.item.label, fileName: entry.item.fileName, uploadedBy: 'No registrado', uploadedAtUtc: '', operational: null, linked: entry })
   }
   return rows
 }
 export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string): DocumentRegistryRow[] {
   return rows.filter(row => matchesDocumentFilter(row.type, [
-    row.fileName, row.area, row.operational?.comment || '', row.linked?.item.label || '', row.linked?.source || '',
+    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', row.linked?.item.label || '', row.linked?.source || '',
   ], selected, search))
 }

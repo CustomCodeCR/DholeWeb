@@ -18,7 +18,7 @@ test('road document editing reuses the existing documentation card and DH compon
 })
 
 test('generic HTML cannot be used for terrestrial manifest preparation', () => {
-  assert.match(detail, /roadDocumentApplicable.value && type === 'CARGO_MANIFEST'/)
+  assert.match(detail, /roadDocumentApplicable.value && item.code === 'CARGO_MANIFEST'/)
   assert.match(detail, /plantilla DOCX original/)
   assert.match(detail, /!roadDocumentSnapshot.issuanceEnabled/)
 })
