@@ -83,13 +83,12 @@ test('only the latest registered version of the current case can be replaced', (
   assert.equal(isLatestOperationalDocumentVersion(current, 'case-1', { ...newest, ownerStageId: 'other-stage' }), false)
 })
 
-test('removed documents are historical in Documentation and excluded from operational area evidence', () => {
+test('removed documents are absent from all active department projections', () => {
   const removed = { ...origin, status: 'REMOVED', version: 2, canRemove: false }
   const current = { ...response, items: [removed, transit] }
   const all = operationalDocumentRows(current, 'case-1')
-  assert.equal(all[0].documentStatus, 'REMOVED')
-  assert.equal(all[0].documentVersion, 2)
-  assert.equal(all[0].canRemove, false)
+  assert.equal(all.length, 1)
+  assert.equal(all[0].documentId, transit.id)
   assert.deepEqual(operationalDocumentRows(current, 'case-1', 'COORDINACION_ORIGEN'), [])
 })
 
@@ -116,4 +115,20 @@ test('linked and uploaded invoices share one canonical type filter and preserve 
 test('linked-only records appear even if the protected registry is unavailable', () => {
   const rows = unifiedDocumentRows([], [{source:'QUO',item:{id:'a',storageId:'a',fileName:'test.pdf',label:'Invoice',storageVerified:true}}], ()=>'Factura comercial')
   assert.equal(filterDocumentRegistry(rows,'Factura comercial','test').length,1)
+})
+
+
+test('explicit current version, cross-department provenance, user name and authorization remain intact', () => {
+  const latest = {...version, id:'v2',versionNumber:2,storageFileId:'file-v2',storageOwnerStageId:'stage-transit',departmentCode:'TRANSITO',uploadedByName:'Operador autorizado',canRemove:true}
+  const current = {...response, items:[{...origin,currentVersionId:version.id,canReplace:true,documentNumber:'HBL-1',versions:[latest,version]}]}
+  const [newer, older] = operationalDocumentRows(current,'case-1')
+  assert.equal(isLatestOperationalDocumentVersion(current,'case-1',newer),false)
+  assert.equal(isLatestOperationalDocumentVersion(current,'case-1',older),true)
+  assert.equal(newer.storageOwnerStageId,'stage-transit')
+  assert.equal(newer.departmentCode,'TRANSITO')
+  assert.equal(newer.canRemoveVersion,true)
+  assert.equal(newer.documentNumber,'HBL-1')
+  const [row, old] = unifiedDocumentRows([newer,older],[],code=>code)
+  assert.equal(row.uploadedBy,'Operador autorizado')
+  assert.equal(old.uploadedBy,'No registrado')
 })

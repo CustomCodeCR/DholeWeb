@@ -212,6 +212,12 @@ export const StorageService = {
     return fetchBlobClient(path, { method: 'GET' }, STORAGE_BASE_URL)
   },
 
+  async getOperationsDocumentPreview(stageId: string, fileId: string): Promise<Blob> {
+    const path = `/api/v1/storage/operations-documents/${encodeURIComponent(stageId)}/files/${encodeURIComponent(fileId)}/preview`
+    assertProtectedDocumentScopes(STORAGE_SCOPES.operationsDocuments.download, OPERATIONS_SCOPES.granular.documentAccessCheckRead, 'GET', path)
+    return fetchBlobClient(path, { method: 'GET' }, STORAGE_BASE_URL)
+  },
+
   async downloadOperationsDocument(stageId: string, fileId: string, fileName: string): Promise<void> {
     downloadBlob(await this.getOperationsDocumentContent(stageId, fileId), fileName)
   },
