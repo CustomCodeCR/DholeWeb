@@ -1,3 +1,7 @@
+## [7.21.4] - 2026-12-19
+
+- Alineación de versión global con corrección backend de asignación Regional; conserva interfaces y permisos existentes.
+
 ## [7.21.3] - 2026-12-19
 
 - Registro documental transversal compacto: solo versión vigente, historial, paginación, búsqueda y acciones por permisos; sin revisión ni estados documentales. Menú DH portado y tabla compacta opcional. Conserva cargas independientes, auditoría y realtime.
