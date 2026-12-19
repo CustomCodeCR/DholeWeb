@@ -1,3 +1,7 @@
+## [7.21.5] - 2026-12-19
+
+- Corrección del registro y versionado documental, historial, eliminación lógica y requisitos sin aprobación. Release candidato; CI y staging pendientes.
+
 ## [7.21.4] - 2026-12-19
 
 - Alineación de versión global con corrección backend de asignación Regional; conserva interfaces y permisos existentes.

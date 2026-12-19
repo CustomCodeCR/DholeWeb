@@ -13,7 +13,7 @@ test('Panama uses shared DH cards and the existing sticky destination checklist'
   const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url),'utf8')
   assert.ok(view.includes('[1,9,10,11,3,4,12,13,2,5,14]'))
   assert.match(view, /v-if="field.kind.endsWith\('-list'\)"[\s\S]{0,180}<DhMultiSelect/)
-  assert.ok(view.includes('No hay documentos aprobados para este requisito.'))
+  assert.ok(view.includes('No hay documentos registrados para este requisito.'))
   assert.ok(view.includes('La liquidación operativa no sustituye la aprobación financiera.'))
   assert.ok(view.includes('data-operations-destination-bento'))
   assert.ok(view.includes('Las gestiones de este tramo no acreditan la entrega en el destino final.'))

@@ -52,7 +52,8 @@ test('document registry removes review and comment actions, preserving audit and
   assert.match(view,/entry.comment/)
   assert.match(view,/title="Historial de versiones"/)
   assert.match(view,/documentDefinition\(row.documentTypeCode\)\?\.versioned === true/)
-  assert.match(view,/DhDropdownMenu/)
+  assert.match(view,/title="Nueva versión"/)
+  assert.match(view,/title="Eliminar documento"/)
   assert.match(view,/pagedRegistryRows/)
 })
 test('all system-generated types remain visible without authorizing unapproved templates', () => {
