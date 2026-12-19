@@ -153,3 +153,9 @@ export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: st
     row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', row.linked?.item.label || '', row.linked?.source || '',
   ], selected, search))
 }
+
+/** Keep all authorized revisions for history; show only the server-selected current revision in the registry.
+ * Independent unlimited uploads have distinct document IDs and are never collapsed by type. */
+export function currentDocumentRegistryRows(response: OperationsDocumentsV2 | null, caseId: string, rows: OperationalDocumentRow[]): OperationalDocumentRow[] {
+  return rows.filter(row => isLatestOperationalDocumentVersion(response, caseId, row))
+}

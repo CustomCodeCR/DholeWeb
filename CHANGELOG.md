@@ -1,3 +1,7 @@
+## [7.21.2] - 2026-12-19
+
+- Registro documental transversal compacto: solo versión vigente, historial, paginación, búsqueda y acciones por permisos; sin revisión ni estados documentales. Menú DH portado y tabla compacta opcional. Conserva cargas independientes, auditoría y realtime.
+
 ## [7.21.1] - 2026-12-19
 
 - Unifica los encabezados numerados de Origen, Tránsito y Destino mediante una timeline compartida, conserva los formularios DH y alinea el checklist por etapa autorizada.
