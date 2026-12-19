@@ -6,7 +6,8 @@ import { originLayoutGroup } from '../src/modules/operations/utils/originOperati
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('Destination uses full-width Origin-style cards for every authorized country and profile', () => {
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab', view.indexOf('data-operations-destination-bento')))
-  assert.ok(destination.indexOf('Ruta y datos del embarque') < destination.indexOf('Consultar inventario regional'))
+  assert.ok(view.indexOf('data-destination-stage-header') < view.indexOf('Información heredada del embarque'))
+  assert.ok(view.includes('Consultar inventario regional'))
   assert.ok(!destination.includes('title="Inventario transversal"'))
   assert.match(destination, /data-destination-scope :data-destination-country="section.scope.country"/)
   assert.match(destination, /data-destination-profile :data-destination-country="section.countryCode"/)
@@ -50,18 +51,23 @@ test('Destination uses the existing protected upload flow and conditional reexpo
   assert.doesNotMatch(view, /const documentTypeLabels:/)
 })
 
-test('Future Transit and Destination checklists reuse generic read-only summary rules', () => {
+test('Future Transit uses generic plans and Destination uses stage-scoped read-only rules', () => {
   assert.ok(view.includes('snapshot.checklistSummary?.plannedActivities'))
   assert.ok(view.includes("stageId: 'reference:' + plan.departmentCode, teamId: ''"))
   assert.ok(view.includes("if (checklistTeam.value || !['TRANSITO','DESTINO'].includes(selectedTab.value)) return teamPlans"))
   assert.ok(view.includes('row.task && canCompleteTask(row.task)'))
-  assert.ok(view.includes('plan:reference:'))
+  assert.ok(view.includes("section.stageStatus === 'WAITING_ARRIVAL' && authorizedDestinationStageIds.value.has(section.scope.stageId)"))
+  assert.ok(view.includes("key: 'planned:' + stageId + ':' + group.key"))
+  assert.ok(view.includes('target.dataset.timelineStage === plannedStage'))
   assert.match(view, /data-transit-arrival-card[^\n]*order-\[95\]/)
   assert.match(view, /data-operations-tracking-card[^\n]*order-\[20\]/)
   assert.match(view, /data-destination-route-card[^\n]*padding="compact"/)
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab', view.indexOf('data-operations-destination-bento')))
-  assert.ok(destination.includes('v-for="field in originRouteFields"'))
-  assert.ok(destination.includes(':columns="originContainerColumns"'))
+  assert.ok(destination.includes('data-destination-stage-header'))
+  const inherited = view.slice(view.indexOf('Información heredada del embarque'),view.indexOf('<div id="operations-document-registry"'))
+  assert.ok(inherited.includes('v-for="field in originRouteFields"'))
+  assert.ok(inherited.includes(':columns="originContainerColumns"'))
+  assert.ok(inherited.includes(':editable="false"'))
 })
 
 test('Destination forms follow the same country checklist phase order without adding or losing fields', () => {
@@ -93,8 +99,8 @@ test('Destination stage header matches Origin and uses only authorized stage ide
   const route = view.indexOf('data-destination-route-card')
   const start = view.indexOf('data-destination-stage-header')
   const end = view.indexOf('data-destination-equipment-card')
-  assert.ok(route < start && start < end)
-  const header = view.slice(start, end)
+  assert.ok(start < route && route < end)
+  const header = view.slice(start, view.indexOf('</DhCard>', start))
   assert.ok(header.includes('order-[1]'))
   assert.ok(header.includes(':icon="Layers3"'))
   assert.ok(header.includes('stage.teamName'))
