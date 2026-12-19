@@ -43,7 +43,24 @@ const roleLabel = computed(() =>
 const isAperturas = computed(() => selectedTeamId.value
   ? accessibleTeams.value.some(team => team.id === selectedTeamId.value && team.departmentCode === 'APERTURAS')
   : accessibleTeams.value.some(team => team.departmentCode === 'APERTURAS'))
-const cards = computed(() => [
+const documentCards = computed(() => {
+  const stats = data.value?.documentStats
+  if (!stats) return []
+  return [
+    { key:'pendingCases',label:'Expedientes pendientes',value:stats.pendingCases,icon:FolderOpen,hint:'' },
+    { key:'masterPending',label:'Master pendiente',value:stats.masterPending,icon:ClipboardList,hint:'' },
+    { key:'childPending',label:'Hija pendiente',value:stats.childPending,icon:ClipboardList,hint:'' },
+    { key:'generalPending',label:'General pendiente',value:stats.generalPending,icon:ClipboardList,hint:'' },
+    { key:'received',label:'Documentos recibidos',value:stats.received,icon:Inbox,hint:'' },
+    { key:'pendingReview',label:'Pendientes de revisión',value:stats.pendingReview,icon:Clock3,hint:'' },
+    { key:'approved',label:'Aprobados',value:stats.approved,icon:ShieldCheck,hint:'' },
+    { key:'rejected',label:'Rechazados',value:stats.rejected,icon:ClipboardList,hint:'' },
+    { key:'pendingGeneration',label:'Pendientes de generación',value:stats.pendingGeneration,icon:ClipboardList,hint:'' },
+    { key:'overdue',label:'Actividades vencidas',value:stats.overdue,icon:Clock3,hint:'' },
+    { key:'completedCases',label:'Expedientes completos',value:stats.completedCases,icon:ShieldCheck,hint:'' },
+  ]
+})
+const cards = computed(() => data.value?.documentStats ? documentCards.value : [
   {
     key: 'total',
     label: t('operations.dashboard.total'),
@@ -170,9 +187,9 @@ onMounted(load)
             <span class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ roleLabel }}</span>
           </div>
           <h1 class="mt-1 text-xl font-black tracking-tight text-[var(--dh-text)] sm:text-2xl">
-            {{ isAperturas ? t('operations.dashboard.heading') : 'Mis trámites operativos' }}
+            {{ data?.documentStats ? 'Documentación' : isAperturas ? t('operations.dashboard.heading') : 'Mis trámites operativos' }}
           </h1>
-          <p class="mt-1 max-w-3xl text-sm leading-5 text-[var(--dh-text-muted)]">
+          <p v-if="!data?.documentStats" class="mt-1 max-w-3xl text-sm leading-5 text-[var(--dh-text-muted)]">
             {{ t('operations.dashboard.subtitle') }}
           </p>
         </div>
@@ -216,7 +233,7 @@ onMounted(load)
         <p class="mt-1 text-2xl font-bold tabular-nums tracking-tight text-[var(--dh-text)] sm:text-3xl">
           {{ card.value ?? '—' }}
         </p>
-        <p class="mt-1 text-xs leading-5 text-[var(--dh-text-muted)]">{{ card.hint }}</p>
+        <p v-if="card.hint" class="mt-1 text-xs leading-5 text-[var(--dh-text-muted)]">{{ card.hint }}</p>
       </DhCard>
     </div>
 
