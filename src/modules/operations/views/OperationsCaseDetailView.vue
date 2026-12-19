@@ -496,16 +496,17 @@ function checklistTimelineTarget(key: string): HTMLElement | undefined {
   const root = operationalTimelineAnchor.value
   if (!root) return
   const category = key.split(':').at(-1)
+  const plannedStage = key.startsWith('planned:') ? key.split(':')[1] : undefined
   const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-timeline-category]'))
   return targets.find(target => target.dataset.timelineCategory === category &&
-    (!target.dataset.timelineStage || checklistStageIds.value.has(target.dataset.timelineStage) || !checklistTeam.value)) ??
+    (plannedStage ? target.dataset.timelineStage === plannedStage : !target.dataset.timelineStage || checklistStageIds.value.has(target.dataset.timelineStage) || !checklistTeam.value)) ??
     (selectedTab.value === 'TRANSITO' && directOriginTracking.value ? targets.find(target => target.dataset.timelineCategory === 'tracking') : undefined)
 }
 function canNavigateChecklistTimeline(key: string): boolean {
   const category = key.split(':').at(-1)
   if (selectedTab.value === 'RESUMEN') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
   if (selectedTab.value === 'DESTINO') return destinationCommonRows.value.some(section =>
-    (!checklistTeam.value || checklistStageIds.value.has(section.scope.stageId)) &&
+    (key.startsWith('planned:') ? section.scope.stageId === key.split(':')[1] : !checklistTeam.value || checklistStageIds.value.has(section.scope.stageId)) &&
     commonPhases(section).some(phase => destinationTimelineCategory(phase) === category))
   return (originBento.value || selectedTab.value === 'TRANSITO') &&
     (operationalTimelineSteps.value.some(phase => phase.key === category) || (selectedTab.value === 'TRANSITO' && directOriginTracking.value))
@@ -535,6 +536,12 @@ const departmentChecklistPlanned = computed(() => {
   if (!snapshot) return []
   const teamPlans = (snapshot.teamChecklistPlans || [])
     .filter(plan => plan.teamId === checklistTeam.value?.id && checklistStageIds.value.has(plan.stageId))
+  if (selectedTab.value === 'DESTINO') {
+    const future = destinationCommonRows.value
+      .filter(section => section.stageStatus === 'WAITING_ARRIVAL' && authorizedDestinationStageIds.value.has(section.scope.stageId))
+      .flatMap(section => section.checks.map(check => ({stageId: section.scope.stageId, teamId: '', code: check.code, title: check.title})))
+    return [...teamPlans, ...new Map(future.map(plan => [plan.stageId + ':' + plan.code, plan])).values()]
+  }
   if (selectedTab.value === 'DOCUMENTACION')
     return documentationReferencePlans(snapshot.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
   // The case summary exposes only generic future rule descriptions, never task IDs,
@@ -558,11 +565,16 @@ const departmentChecklistGroups = computed(() => {
   const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: checklistDisplayTitle(rule.title), task: null, planned: true as const }))
   const filter = departmentChecklistFilter.value
   const rows = [...tasks, ...planned]
-  const phases = selectedTab.value === 'DESTINO' && !checklistTeam.value
-    ? ['PANAMA','COSTA_RICA','REGIONAL'].flatMap(department =>
-      checklistPhaseGroups(department, rows.filter(row => row.id.startsWith('plan:reference:' + department + ':')))
-        .map(group => ({ ...group, key: department + ':' + group.key, title: summaryDepartmentLabel(department) + ' · ' + group.title })))
-    : checklistPhaseGroups(selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value, rows)
+  const futureStageIds = selectedTab.value === 'DESTINO'
+    ? [...new Set(destinationCommonRows.value.filter(section => section.stageStatus === 'WAITING_ARRIVAL').map(section => section.scope.stageId))] : []
+  const futureGroups = futureStageIds.flatMap(stageId => {
+    const section = destinationCommonRows.value.find(row => row.scope.stageId === stageId)!
+    const department = isRegionalDestination(section) ? 'REGIONAL' : section.scope.country === 'CR' ? 'COSTA_RICA' : 'PANAMA'
+    return checklistPhaseGroups(department, rows.filter(row => row.id.startsWith('plan:' + stageId + ':')))
+      .map(group => ({ ...group, key: 'planned:' + stageId + ':' + group.key, title: destinationCountryName(section.scope.country) + ' · ' + group.title }))
+  })
+  const phases = [...checklistPhaseGroups(selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value,
+    rows.filter(row => !futureStageIds.some(id => row.id.startsWith('plan:' + id + ':')))), ...futureGroups]
   return phases.map((group, index) => {
     const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
     const progress = operationsChecklistProgress(registered)
@@ -6045,36 +6057,19 @@ watch(() => route.query.commercialReview, value => {
           <DhBadge v-else variant="neutral">Sin tareas registradas</DhBadge>
           <DhBadge v-if="currentStage" variant="neutral">{{ statusLabel(currentStage.status) }}</DhBadge>
         </div>
-        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab)"
+        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab)"
           class="min-w-0 order-[61] 2xl:col-span-2" :value="trackingPublished" :draft="trackingDraft"
           :editable="selectedTab === 'COORDINACION_ORIGEN' && trackingSnapshot.canEdit"
           :busy="trackingBusy" :dirty="trackingDirty" :conflict="trackingSnapshot.version !== trackingVersion" :error="trackingError"
           @update:draft="trackingDraft = $event; trackingError = ''" @save="saveTracking" @discard="discardTracking" />
       <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
-        <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
-          <template v-if="auth.hasScope('operations.inventory.read')" #actions>
-            <DhButton variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
-          </template>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <template v-if="canPreviewDestination || hasAuthorizedDestination">
-              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
-                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
-              </div>
-            </template>
-            <div class="min-w-0">
-              <p class="text-xs text-[var(--dh-text-muted)]">País de destino</p>
-              <p class="text-sm font-semibold">{{ record.destinationCountryCode ? destinationCountryName(record.destinationCountryCode) : 'Por confirmar' }}</p>
-            </div>
-          </div>
-        </DhCard>
         <DhCard v-for="stage in destinationStageHeaders" :key="'destination-header:' + stage.stageId" data-destination-stage-header
           class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" padding="sm" :icon="Layers3"
           :title="'Destino · ' + destinationCountryName(stage.countryCode)" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
           <div class="space-y-3">
-            <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
+            <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ stage.stageStatus === 'WAITING_ARRIVAL' ? 'Etapa prevista' : statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
             <div class="grid gap-3 sm:grid-cols-2">
-              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || 'Pendiente' }}</p></div>
+              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || (stage.countryCode === 'CR' ? 'Costa Rica' : stage.countryCode === 'PA' ? 'Panamá' : 'Regional') + ' · previsto' }}</p></div>
               <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
             </div>
             <div class="rounded-xl border border-[var(--dh-border)] p-4">
@@ -6082,13 +6077,6 @@ watch(() => route.query.commercialReview, value => {
               <p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p>
             </div>
           </div>
-        </DhCard>
-        <DhCard v-if="originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
-          <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
-            <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
-          </DhDataTable>
-          <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
-          <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
         </DhCard>
         <DhCard v-if="!hasAuthorizedDestination" data-destination-stage-preview :icon="Layers3" title="Destino" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
           <DhBadge variant="neutral">Solo lectura</DhBadge>
@@ -7291,6 +7279,34 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
         </div>
       </div>
+          <component :is="selectedTab === 'DESTINO' ? 'details' : 'div'" v-if="['TRANSITO','DESTINO'].includes(selectedTab)" :class="selectedTab === 'DESTINO' ? 'dh-operational-surface order-[90] col-span-full rounded-[var(--dh-radius-xl)] p-3' : 'contents'">
+            <summary v-if="selectedTab === 'DESTINO'" class="cursor-pointer text-sm font-bold">Información heredada del embarque</summary>
+            <div :class="selectedTab === 'DESTINO' ? 'mt-3 space-y-3' : 'contents'">
+        <DhCard v-if="selectedTab === 'DESTINO'" title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
+          <template v-if="auth.hasScope('operations.inventory.read')" #actions>
+            <DhButton variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
+          </template>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <template v-if="canPreviewDestination || hasAuthorizedDestination">
+              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
+              </div>
+            </template>
+            <div class="min-w-0">
+              <p class="text-xs text-[var(--dh-text-muted)]">País de destino</p>
+              <p class="text-sm font-semibold">{{ record.destinationCountryCode ? destinationCountryName(record.destinationCountryCode) : 'Por confirmar' }}</p>
+            </div>
+          </div>
+          <OperationsTrackingNumber v-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="false" :error="trackingError" />
+        </DhCard>
+        <DhCard v-if="selectedTab === 'DESTINO' && originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
+          <DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows">
+            <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
+          </DhDataTable>
+          <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
+          <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
+        </DhCard>
           <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
@@ -7319,6 +7335,8 @@ watch(() => route.query.commercialReview, value => {
               <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div>
             </div>
           </DhCard>
+            </div>
+          </component>
 <div id="operations-document-registry" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 order-first 2xl:col-span-2' : 'order-[85] 2xl:col-span-2'"></div>
                   <template v-if="selectedTab === 'DESTINO'">
           <DhCard v-for="section in destinationCommonRows.filter(row=>row.canEdit && !commonEditing(row))" :key="'closure:'+commonIdentity(section)" data-destination-close-card :title="'Cierre de Destino · ' + destinationCountryName(section.scope.country)" padding="sm" class="min-w-0 order-[95] 2xl:col-span-2 [&>header]:mb-3">
