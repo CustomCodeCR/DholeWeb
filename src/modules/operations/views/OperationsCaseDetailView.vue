@@ -3729,6 +3729,11 @@ function documentFileMaster(file: File) { return documentFileMasters.value.get(f
 const documentRemovalMode = ref<'document' | 'version'>('document')
 const documentReviewTarget = ref<OperationalDocumentRow | null>(null)
 const documentHistoryTarget = ref<OperationalDocumentRow | null>(null)
+const documentCommentTarget = ref<OperationalDocumentRow | null>(null)
+const documentCommentText = ref('')
+const documentCommentRequestId = ref('')
+const documentCommentBusy = ref(false)
+const documentStandaloneCommentError = ref('')
 const masterLinkTarget = ref<OperationalDocumentRow | null>(null)
 const masterLinkCaseId = ref('')
 const masterLinkRemove = ref(false)
@@ -4248,7 +4253,7 @@ async function uploadCaseDocuments() {
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''
-  documentUploadPending.value = null; documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; documentReviewTarget.value = null; documentHistoryTarget.value = null; masterLinkTarget.value = null; documentRemovalReason.value = ''
+  documentUploadPending.value = null; documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; documentReviewTarget.value = null; documentHistoryTarget.value = null; resetDocumentComment(); masterLinkTarget.value = null; documentRemovalReason.value = ''
   documentUploadError.value = ''; documentUploadMessage.value = ''
   documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
   documentGenerateError.value = ''; documentGenerateBusy.value = false
@@ -4271,6 +4276,35 @@ function openDocumentReplacement(row: OperationalDocumentRow) {
 const canRemoveDocument = (row: OperationalDocumentRow) => row.canRemove === true && row.documentStatus !== 'REMOVED' && isLatestDocumentVersion(row) && !documentRemovalBusy.value
 const canRemoveDocumentVersion = (row: OperationalDocumentRow) => row.canRemoveVersion && !documentRemovalBusy.value && protectedDocumentRows.value.some(item => item.id === row.id && item.documentVersion === row.documentVersion && item.canRemoveVersion)
 const canReviewDocument = (row: OperationalDocumentRow) => row.canReview && isLatestDocumentVersion(row) && !documentRemovalBusy.value
+const canCommentDocument = (row: OperationalDocumentRow) => row.canComment && row.sourceCaseId === caseId.value && isLatestDocumentVersion(row) && !documentCommentBusy.value
+function resetDocumentComment() {
+  documentCommentTarget.value = null; documentCommentText.value = ''; documentCommentRequestId.value = ''; documentStandaloneCommentError.value = ''
+}
+function openDocumentComment(row: OperationalDocumentRow) {
+  if (!canCommentDocument(row)) return
+  resetDocumentComment()
+  documentCommentTarget.value = row
+  documentCommentRequestId.value = crypto.randomUUID()
+}
+function updateDocumentComment(value: string) {
+  if (documentCommentBusy.value) return
+  if (value.trim() !== documentCommentText.value.trim()) documentCommentRequestId.value = crypto.randomUUID()
+  documentCommentText.value = value
+}
+async function submitDocumentComment() {
+  const row = documentCommentTarget.value, comment = documentCommentText.value.trim()
+  if (!row || !canCommentDocument(row) || !comment || comment.length > 2000 || !documentCommentRequestId.value) return
+  const id = caseId.value, actor = auth.userId
+  documentCommentBusy.value = true; documentStandaloneCommentError.value = ''
+  try {
+    await operationsApi.commentCaseDocument(id, row.documentId, { expectedVersion: row.documentVersion, comment, requestId: documentCommentRequestId.value })
+    if (caseId.value !== id || auth.userId !== actor) return
+    resetDocumentComment()
+    await refreshDocumentProjection()
+  } catch {
+    if (caseId.value === id && auth.userId === actor) documentStandaloneCommentError.value = 'No se pudo guardar el comentario. Reintente o actualice el documento.'
+  } finally { documentCommentBusy.value = false }
+}
 function openDocumentRemoval(row: OperationalDocumentRow, mode: 'document' | 'version' = 'document') {
   if (!(mode === 'version' ? canRemoveDocumentVersion(row) : canRemoveDocument(row))) return
   documentRemovalMode.value = mode
@@ -4915,7 +4949,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
-    ++documentProjectionSequence; closeDocumentPreview(); documentHistoryTarget.value = null; masterLinkTarget.value = null; protectedDocuments.value = null; resetRoadDocument(); origin.value = null; originProfile.value = null
+    ++documentProjectionSequence; closeDocumentPreview(); documentHistoryTarget.value = null; resetDocumentComment(); masterLinkTarget.value = null; protectedDocuments.value = null; resetRoadDocument(); origin.value = null; originProfile.value = null
     itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
     notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false; generalEditing.value = false; canEditGeneral.value = false
@@ -7353,11 +7387,18 @@ watch(() => route.query.commercialReview, value => {
             </DhModal>
             <DhModal :open="!!documentHistoryTarget" title="Historial documental" size="lg" surface="solid" @close="documentHistoryTarget = null">
               <div v-for="(entry,index) in documentHistory" :key="index" class="border-b border-[var(--dh-border)] py-2 text-sm">
-                <p class="font-semibold">{{ entry.action }}<template v-if="entry.decision"> · {{ entry.decision }}</template></p>
+                <p class="font-semibold">{{ entry.action === 'operations.document.comment.added' ? 'Comentario' : entry.action }}<template v-if="entry.decision"> · {{ entry.decision }}</template></p>
                 <p class="text-xs">{{ entry.actorName || 'No registrado' }} · {{ formatCaseLastUpdate(entry.occurredAtUtc) }}</p>
                 <p v-if="entry.reason">{{ entry.reason }}</p>
+                <p v-if="entry.comment" class="whitespace-pre-wrap break-words">{{ entry.comment }}</p>
               </div>
               <p v-if="!documentHistory.length">Sin historial registrado.</p>
+            </DhModal>
+            <DhModal :open="!!documentCommentTarget" title="Comentar documento" size="md" surface="solid" @close="!documentCommentBusy && resetDocumentComment()">
+              <p class="text-sm">{{ documentCommentTarget?.fileName }}</p>
+              <DhTextarea :model-value="documentCommentText" @update:model-value="updateDocumentComment" label="Comentario" :rows="3" :disabled="documentCommentBusy" />
+              <p v-if="documentStandaloneCommentError" role="alert" class="text-sm">{{ documentStandaloneCommentError }}</p>
+              <template #footer><DhButton label="Guardar comentario" :loading="documentCommentBusy" :disabled="!documentCommentText.trim() || documentCommentText.trim().length > 2000" @click="submitDocumentComment" /></template>
             </DhModal>
             <DhModal :open="!!masterLinkTarget" title="Vincular Master" size="md" surface="solid" @close="!documentRemovalBusy && (masterLinkTarget = null)">
               <DhCheckbox v-if="masterLinkTarget?.canRemove" :model-value="masterLinkRemove" label="Desvincular" @update:model-value="masterLinkRemove = $event; masterLinkCaseId = ''" />
@@ -7412,6 +7453,7 @@ watch(() => route.query.commercialReview, value => {
                       <DhButton v-if="canReplaceDocument(row.operational)" size="sm" variant="secondary" :icon="Upload" label="Nueva versión" @click="row.operational && openDocumentReplacement(row.operational)" />
                       <DhButton v-if="canLinkMaster(row.operational)" size="sm" variant="secondary" label="Vincular" @click="row.operational && openMasterLink(row.operational)" />
                       <DhButton size="sm" variant="secondary" label="Historial" @click="documentHistoryTarget = row.operational" />
+                      <DhButton v-if="canCommentDocument(row.operational)" size="sm" variant="secondary" label="Comentar" @click="row.operational && openDocumentComment(row.operational)" />
                       <DhButton v-if="canReviewDocument(row.operational)" size="sm" variant="secondary" label="Revisar" @click="row.operational && openDocumentReview(row.operational)" />
                       <DhButton v-if="canRemoveDocumentVersion(row.operational) && documentDefinition(row.operational.documentTypeCode)?.versioned !== false" size="sm" variant="secondary" label="Eliminar versión" @click="row.operational && openDocumentRemoval(row.operational, 'version')" />
                       <DhButton v-if="canRemoveDocument(row.operational)" size="sm" variant="secondary" label="Eliminar" @click="row.operational && openDocumentRemoval(row.operational)" />

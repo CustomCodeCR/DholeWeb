@@ -46,3 +46,11 @@ test('document removal uses permission flags and version concurrency on the prot
   assert.match(view,/void refreshDocumentProjection\(\)/)
   assert.doesNotMatch(view,/setInterval\(/)
 })
+test('standalone comments use source authorization, audit and retry-safe concurrency', () => {
+  assert.match(view,/row.canComment && row.sourceCaseId === caseId.value && isLatestDocumentVersion\(row\)/)
+  assert.match(view,/operationsApi.commentCaseDocument\(id, row.documentId, \{ expectedVersion: row.documentVersion, comment, requestId: documentCommentRequestId.value \}\)/)
+  assert.match(api,/documents\/v2\/\$\{documentId\}\/comments/)
+  assert.match(view,/value.trim\(\) !== documentCommentText.value.trim\(\).*crypto.randomUUID\(\)/)
+  assert.match(view,/entry.comment/)
+  assert.match(view,/title="Comentar documento"/)
+})

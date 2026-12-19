@@ -10,6 +10,7 @@ export interface OperationalDocumentRow extends OperationsDocumentVersionV2, Rec
   canRemove: boolean
   canReplace: boolean
   canReview: boolean
+  canComment: boolean
   canRemoveVersion: boolean
   storageOwnerStageId: string
   documentNumber: string | null
@@ -32,7 +33,7 @@ export function operationalDocumentRows(
       if (seen.has(version.id)) continue
       seen.add(version.id)
       rows.push({ ...version, documentId: doc.id, documentTypeCode: doc.documentTypeCode,
-        ownerStageId: doc.ownerStageId, departmentCode: version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true,
+        ownerStageId: doc.ownerStageId, departmentCode: version.departmentCode || doc.departmentCode, documentStatus: doc.status, documentVersion: doc.version, canRemove: doc.canRemove === true, canReplace: doc.canReplace === true, canReview: doc.canReview === true, canComment: doc.canComment === true,
         canRemoveVersion: version.canRemove === true, storageOwnerStageId: version.storageOwnerStageId || doc.ownerStageId, documentNumber: doc.documentNumber || null, masterDocumentId: doc.masterDocumentId || null, sourceCaseId: doc.sourceCaseId || caseId, linkedCaseIds: doc.linkedCaseIds || [] })
     }
   }

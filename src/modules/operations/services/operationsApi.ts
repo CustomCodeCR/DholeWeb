@@ -252,10 +252,10 @@ export interface OperationsDocumentVersionV2 {
   id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
   uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
-export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null }
+export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
 export interface OperationsDocumentV2 {
   id: string; documentTypeCode: string; ownerStageId: string; departmentCode: string
-  status: string; version: number; createdAtUtc: string; currentVersionId?: string | null; documentNumber?: string | null; masterDocumentId?: string | null; sourceCaseId?: string; linkedCaseIds?: string[]; history?: OperationsDocumentAudit[]; canRemove?: boolean; canReplace?: boolean; canReview?: boolean; versions: OperationsDocumentVersionV2[]
+  status: string; version: number; createdAtUtc: string; currentVersionId?: string | null; documentNumber?: string | null; masterDocumentId?: string | null; sourceCaseId?: string; linkedCaseIds?: string[]; history?: OperationsDocumentAudit[]; canRemove?: boolean; canReplace?: boolean; canReview?: boolean; canComment?: boolean; versions: OperationsDocumentVersionV2[]
 }
 export interface OperationsDocumentCatalogEntry {
   code: string; label: string; category: string; versioned: boolean; generatedBySystem: boolean; classification: 'MASTER' | 'CHILD' | 'GENERAL'; legacy?: boolean
@@ -542,6 +542,7 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsView],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['PUT', /^\/api\/operations\/cases\/[^/]+\/house-bill-draft\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/comments\/?$/, OPERATIONS_SCOPES.granular.documentsView],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/review\/?$/, OPERATIONS_SCOPES.granular.documentsReview],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/versions\/[^\/]+\/remove\/?$/, 'operations.document.delete'],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/links\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
@@ -730,6 +731,8 @@ export const operationsApi = {
     request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
   reviewCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; decision: OperationsDocumentDecision; reason: string }) =>
     request<{ documentId: string; status: string; version: number }>(`/api/operations/cases/${id}/documents/v2/${documentId}/review`, 'POST', input),
+  commentCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; comment: string; requestId: string }) =>
+    request<{ documentId: string; version: number; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2/${documentId}/comments`, 'POST', input),
   removeCaseDocumentVersion: (id: string, documentId: string, versionId: string, input: { expectedVersion: number; reason: string }) =>
     request<{ documentId: string; status: string; version: number }>(`/api/operations/cases/${id}/documents/v2/${documentId}/versions/${versionId}/remove`, 'POST', input),
   changeDocumentMasterLink: (id: string, documentId: string, input: { expectedVersion: number; linkedCaseId: string }, remove = false) =>
