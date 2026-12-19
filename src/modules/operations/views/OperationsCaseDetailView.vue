@@ -3856,7 +3856,8 @@ function openDocumentAction(action: 'upload' | 'generate') {
   if (!documentUploadPending.value && !documentUploadFiles.value.length) {
     const active = selectedTab.value === 'RESUMEN' ? 'APERTURAS' : selectedTab.value
     const owner = documentSecurityOwners.value.find(x => x.departmentCode === active)
-    documentUploadOwner.value = owner?.departmentCode || documentSecurityOwners.value[0]?.departmentCode || ''
+    const stageOwners = active === 'DESTINO' ? documentSecurityOwners.value.filter(owner => destinationCommonRows.value.some(section => section.canEdit && owner.stageId === section.scope.stageId)) : []
+    documentUploadOwner.value = active === 'DESTINO' ? (stageOwners.length === 1 ? stageOwners[0]?.departmentCode || '' : '') : owner?.departmentCode || documentSecurityOwners.value[0]?.departmentCode || ''
   }
   if (action === 'generate') { resetGeneratedFile(); documentGenerateType.value = '' }
 }
@@ -4314,7 +4315,7 @@ const documentFilterOptions = computed(() => {
   return [{ value: 'ALL', label: 'Todos los tipos' }, ...[...types].sort((a,b) => a.localeCompare(b,'es')).map(label => ({ value: label, label }))]
 })
 const filteredRegistryRows = computed(() => filterDocumentRegistry(unifiedRegistryRows.value, documentTypeFilter.value, documentSearch.value))
-const registryHasRows = computed(() => filteredRegistryRows.value.length > 0)
+const registryHasRows = computed(() => unifiedRegistryRows.value.length > 0)
 const documentPage = ref(1)
 const documentPageSize = ref(10)
 const pagedRegistryRows = computed(() => filteredRegistryRows.value.slice((documentPage.value - 1) * documentPageSize.value, documentPage.value * documentPageSize.value))
@@ -7258,7 +7259,7 @@ watch(() => route.query.commercialReview, value => {
       </div>
       </div>
       <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
-<DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
+<DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
             <template #actions>
               <DhButton v-if="canInspectGeneration" :icon="FilePlus" size="sm" variant="secondary" label="Generar documento" :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
               <DhButton v-if="canUploadCaseDocuments" :icon="Upload" size="sm" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir documento'" :disabled="documentUploadBusy || documentGenerateBusy || (originBento && (originPlanningDirty || originPlanningSaving))" @click="openDocumentAction('upload')" />
