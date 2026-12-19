@@ -31,6 +31,7 @@ import { loadOperationalCostCatalog, type OperationalCostOption } from '../utils
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
+import OperationsTrackingNumber from '../components/OperationsTrackingNumber.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -269,6 +270,71 @@ const manualDue = ref('')
 const manualBlocking = ref(false)
 const manualRequestId = ref('')
 const manualAssigneeOptions = computed(() => (collaboration.value?.taskMembers || []).filter(m => m.teamId === taskTeamId.value).map(m => ({value:m.userId,label:collabName(m.userId)})))
+const trackingSnapshot = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value.trackingNumber : null)
+const trackingDraft = ref('')
+const trackingSaved = ref('')
+const trackingVersion = ref(-1)
+const trackingBusy = ref(false)
+const trackingError = ref('')
+const trackingDirty = computed(() => trackingDraft.value !== trackingSaved.value)
+const trackingPublished = computed(() => trackingSnapshot.value && trackingSnapshot.value.version >= trackingVersion.value ? trackingSnapshot.value.value ?? '' : trackingSaved.value)
+let trackingGeneration = 0
+function resetTracking() {
+  ++trackingGeneration
+  trackingDraft.value = ''; trackingSaved.value = ''; trackingVersion.value = -1
+  trackingBusy.value = false; trackingError.value = ''
+}
+watch([caseId, () => auth.userId, () => auth.sessionId], resetTracking)
+watch(trackingSnapshot, snapshot => {
+  if (!snapshot || snapshot.version < trackingVersion.value) return
+  if (trackingDirty.value || trackingBusy.value) {
+    if (snapshot.version > trackingVersion.value) trackingError.value = 'Otro usuario modificó el tracking. Descarta los cambios para recuperar el valor vigente.'
+    return
+  }
+  trackingSaved.value = snapshot.value ?? ''; trackingDraft.value = trackingSaved.value
+  trackingVersion.value = snapshot.version
+}, { immediate: true })
+function discardTracking() {
+  if (trackingBusy.value || !trackingSnapshot.value) return
+  trackingSaved.value = trackingSnapshot.value.value ?? ''; trackingDraft.value = trackingSaved.value
+  trackingVersion.value = trackingSnapshot.value.version
+  trackingError.value = ''
+}
+async function saveTracking() {
+  if (!trackingSnapshot.value?.canEdit || !trackingDirty.value || trackingBusy.value ||
+      trackingVersion.value !== trackingSnapshot.value.version) return
+  const id = caseId.value, generation = trackingGeneration
+  const current = () => id === caseId.value && generation === trackingGeneration
+  trackingBusy.value = true; trackingError.value = ''
+  try {
+    const saved = await operationsApi.saveTrackingNumber(id, {
+      expectedVersion: trackingVersion.value, trackingNumber: trackingDraft.value.trim() ? trackingDraft.value : null,
+    })
+    if (!current()) return
+    trackingSaved.value = saved.value ?? ''; trackingDraft.value = trackingSaved.value
+    trackingVersion.value = saved.version
+    if (collaboration.value?.caseId === id && collaboration.value.trackingNumber &&
+        collaboration.value.trackingNumber.version <= saved.version)
+      collaboration.value = { ...collaboration.value, trackingNumber: { ...collaboration.value.trackingNumber, ...saved } }
+  } catch {
+    if (current()) trackingError.value = 'No se pudo guardar el tracking. Conservamos el texto; comprueba si existe una modificación concurrente.'
+  } finally {
+    if (current()) {
+      trackingBusy.value = false
+      void refreshTrackingSnapshot()
+    }
+  }
+}
+async function refreshTrackingSnapshot() {
+  const id = caseId.value, generation = trackingGeneration
+  try {
+    const snapshot = await operationsApi.collaboration(id)
+    if (id === caseId.value && generation === trackingGeneration && snapshot.caseId === id &&
+        collaboration.value?.caseId === id && snapshot.trackingNumber &&
+        snapshot.trackingNumber.version >= (collaboration.value.trackingNumber?.version ?? -1))
+      collaboration.value = { ...collaboration.value, trackingNumber: snapshot.trackingNumber }
+  } catch { /* standard workspace refresh will retry */ }
+}
 const customerStatusDraft = ref('')
 const customerStatusSavedBody = ref('')
 const customerStatusVersion = ref(0)
@@ -356,17 +422,17 @@ function resetCustomerStatus() {
 }
 watch([caseId, () => auth.userId, () => auth.sessionId], resetCustomerStatus)
 function canLeaveCustomerStatus() {
-  if (customerStatusSaving.value) {
+  if (customerStatusSaving.value || trackingBusy.value) {
     customerStatusError.value = 'Espere a que termine el guardado antes de salir.'
     return false
   }
-  if (!customerStatusDirty.value) return true
+  if (!customerStatusDirty.value && !trackingDirty.value) return true
   resolveCustomerStatusLeave(false)
   customerStatusLeaveOpen.value = true
   return new Promise<boolean>(resolve => { customerStatusLeaveDecision = resolve })
 }
 function protectCustomerStatusUnload(event: BeforeUnloadEvent) {
-  if (customerStatusDirty.value || customerStatusSaving.value) {
+  if (customerStatusDirty.value || customerStatusSaving.value || trackingDirty.value || trackingBusy.value) {
     event.preventDefault()
     event.returnValue = ''
   }
@@ -1736,7 +1802,7 @@ watch([caseId,originContainerPageSize], () => { originContainerPage.value = 1 })
 const originGroups = computed(() => (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) ? originFieldGroups(record.value?.modalityCode || '',
   true,
   originProfileCurrent.value?.profile.isUnitedStates === true,
-  openingData.value.requiresPickup === true || String(openingData.value.incoterm || openingData.value.incotermName || '').toUpperCase() === 'EXW' || !!openingData.value.pickupAddress) : [])
+  openingData.value.requiresPickup === true || String(openingData.value.incoterm || openingData.value.incotermName || '').toUpperCase() === 'EXW' || !!openingData.value.pickupAddress).map(group => ({ ...group, fields: group.fields.filter(field => field.key !== 'tracking') })).filter(group => group.fields.length) : [])
 type OriginPartyOption = { value: string; label: string; taxId?: string | null }
 type OriginPartyResponse = { originPartyRole?: string; items: { id: string; displayName: string; legalName?: string | null; taxId?: string | null; kind: string }[] }
 const originPartyOptions = ref<Record<OriginPartyKey, OriginPartyOption[]>>({ shippers: [], consignee: [], notify: [] })
@@ -2459,6 +2525,9 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+const usaTabSelected = ref(false)
+watch(caseId, () => { usaTabSelected.value = false })
+const displayedCaseTab = computed(() => usaTabSelected.value && selectedTab.value === 'COORDINACION_ORIGEN' ? 'USA' : selectedTab.value)
 const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
 const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
 watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
@@ -2699,7 +2768,7 @@ watch(selectedTab,()=>{if(selectedTab.value==='DESTINO') void loadDestinationCom
 const commonPhaseTitles = ['','1. Arribo y descarga','2. Días libres y devolución de equipo','3. Aduanas y liberaciones','4. Transporte local y entrega','5. Incidencias, sobrecostos y seguimiento']
 const crWarehouseFields = new Set(['WAREHOUSE','WAREHOUSE_TYPE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','RECEIVED_PACKAGES','RECEIPT_DIFFERENCES'])
 const crDeconsolidationFields = new Set(['ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE','DECONSOLIDATION_PROOF'])
-const regionalCountries = new Set(['GT','SV','HN','NI','CO','CW'])
+const regionalCountries = new Set(['GT','SV','HN','NI','CO','CW','BZ'])
 const isRegionalDestination = (section:DestinationCommonSection) => !!section.scope.regionalCrPartial || regionalCountries.has(section.scope.country)
 const regionalWarehouseFields = new Set(['WAREHOUSE','PLANNED_WAREHOUSE_ENTRY','ACTUAL_WAREHOUSE_ENTRY','WAREHOUSE_ENTRY_REFERENCE','ESTIMATED_DECONSOLIDATION','ACTUAL_DECONSOLIDATION','DECONSOLIDATION_REFERENCE'])
 const commonFields = (section:DestinationCommonSection,phase:number) => section.fields.filter(f=>{
@@ -4302,15 +4371,17 @@ watch(canPreviewDestination, allowed => {
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
+const usaApplicable = computed(() => record.value?.originCountryCode === 'US' || record.value?.destinationCountryCode === 'US' || originProfileCurrent.value?.profile.isUnitedStates === true)
 const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
   title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : level(tab.code) === 'READ_ONLY' ? 'Solo lectura' : level(tab.code) === 'NOT_APPLICABLE' ? 'No aplica' : 'Aún no habilitado',
-})))
+})).flatMap(tab => tab.key === 'COORDINACION_ORIGEN' && usaApplicable.value ? [tab, { ...tab, key: 'USA' as const, label: 'USA (Estados Unidos)' }] : [tab]))
 function selectCaseTab(key: string) {
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
-  const tab = tabs.find(item => item.code === key)
+  if (key === 'USA' && !usaApplicable.value) return
+  const tab = tabs.find(item => item.code === (key === 'USA' ? 'COORDINACION_ORIGEN' : key))
   if (documentOnlyAccess.value && key !== 'DOCUMENTACION') return
   if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return
   if (transitFormOpen.value && tab.code !== selectedTab.value) {
@@ -4322,6 +4393,7 @@ function selectCaseTab(key: string) {
   }
   const needsFullSnapshot = originPartialSnapshot && tab.code !== selectedTab.value
   selectedTab.value = tab.code
+  usaTabSelected.value = key === 'USA'
   editing.value = false
   if (needsFullSnapshot) { originPartialSnapshot = false; void load(true) }
 }
@@ -4763,7 +4835,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
     record.value = null; workspace.value = null; access.value = []
-    clearNoteDraft(); collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus()
+    clearNoteDraft(); collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
     ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''; resetExtraDraft()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
     notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
@@ -4778,6 +4850,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     return load()
   }
   if (costBatchBusy.value) { costBatchRealtimePending = true; return }
+  void refreshTrackingSnapshot()
   if (collaborationBusy.value) { collaborationRealtimePending = true; return }
   if (transitFormOpen.value && !transitBusy.value) {
     // Preserve the draft; reload the version so a concurrent mutation disables submission.
@@ -5108,7 +5181,7 @@ watch(() => route.query.commercialReview, value => {
       <template #footer><DhButton :loading="customerBusy" :disabled="!customerContactIds.length" label="Confirmar envío" @click="sendCustomerNotification" /></template>
     </DhModal>
     <DhModal :open="customerStatusLeaveOpen" title="Cambios sin guardar" size="sm" priority @close="resolveCustomerStatusLeave(false)">
-      <p class="text-sm text-[var(--dh-text)]">Hay cambios sin guardar en Status Cliente. Si salís del expediente, se descartarán.</p>
+      <p class="text-sm text-[var(--dh-text)]">Hay cambios sin guardar en Status Cliente o Número de tracking. Si salís del expediente, se descartarán.</p>
       <template #footer>
         <div class="flex flex-wrap justify-end gap-2">
           <DhButton label="Cancelar" variant="secondary" @click="resolveCustomerStatusLeave(false)" />
@@ -5235,12 +5308,12 @@ watch(() => route.query.commercialReview, value => {
         <div class="flex flex-wrap items-center gap-2"><DhBadge variant="neutral">{{ record.apertureType === 'AUTOMATIC' ? 'Automática' : 'Manual' }}</DhBadge></div>
       </div>
 
-      <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
+      <DhTabs :model-value="displayedCaseTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
         <template #label="{ item }">
           <span class="inline-flex items-center gap-2">
-            <LockKeyhole v-if="level(item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
+            <LockKeyhole v-if="level(item.key === 'USA' ? 'COORDINACION_ORIGEN' : item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
             {{ item.label }}
-            <span v-if="level(item.key as OperationsTabCode) === 'NOT_APPLICABLE'" class="text-xs">N/A</span>
+            <span v-if="level(item.key === 'USA' ? 'COORDINACION_ORIGEN' : item.key as OperationsTabCode) === 'NOT_APPLICABLE'" class="text-xs">N/A</span>
           </span>
         </template>
       </DhTabs>
@@ -5255,6 +5328,7 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
       </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
+        <OperationsTrackingNumber v-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="trackingDirty" :error="trackingError" />
         <DhCard v-if="statusSnapshot" padding="sm">
           <DhTextarea :model-value="customerStatusDraft" label="Status Cliente / Notas para el cliente" :rows="8" :readonly="!statusSnapshot.canEdit" @update:model-value="updateCustomerStatusDraft" />
           <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
@@ -5863,6 +5937,11 @@ watch(() => route.query.commercialReview, value => {
           <DhBadge v-else variant="neutral">Sin tareas registradas</DhBadge>
           <DhBadge v-if="currentStage" variant="neutral">{{ statusLabel(currentStage.status) }}</DhBadge>
         </div>
+        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab)"
+          class="min-w-0 order-[61] 2xl:col-span-2" :value="trackingPublished" :draft="trackingDraft"
+          :editable="selectedTab === 'COORDINACION_ORIGEN' && trackingSnapshot.canEdit"
+          :busy="trackingBusy" :dirty="trackingDirty" :conflict="trackingSnapshot.version !== trackingVersion" :error="trackingError"
+          @update:draft="trackingDraft = $event; trackingError = ''" @save="saveTracking" @discard="discardTracking" />
       <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
         <DhCard title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
           <template v-if="auth.hasScope('operations.inventory.read')" #actions>
@@ -7099,7 +7178,7 @@ watch(() => route.query.commercialReview, value => {
       </div>
           <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Tracking',key:'tracking'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Tracking',key:'tracking'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'},{label:'Tracking',key:'tracking'}])" :key="field.key" class="min-w-0">
+              <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
               </div>
               <div v-if="originRouteBase.transportType !== 'AIR' && (openingData.consolidationType || openingData.consolidationId || openingData.sharedItineraryId || openingData.consolidationReference || openingData.externalConsolidationReference)" class="min-w-0">
