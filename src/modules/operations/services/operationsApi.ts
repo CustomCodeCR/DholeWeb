@@ -250,7 +250,7 @@ export interface OperationsInternalNote {
 }
 export interface OperationsDocumentVersionV2 {
   id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
-  uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
+  sizeInBytes?: number | null; uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
 export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
 export interface OperationsDocumentV2 {

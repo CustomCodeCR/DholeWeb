@@ -6,7 +6,7 @@ test('documentation uses existing DH cards and one sticky checklist, with respon
   assert.ok(view.includes("selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]'"))
   assert.ok(view.includes("selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-"))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
-  for (const label of ['Información del expediente','data-unified-document-registry title="Documentación"','label="Generar documento"','Más acciones']) assert.ok(view.includes(label))
+  for (const label of ['Información del expediente','data-unified-document-registry title="Documentación"','label="Generar documento"','title="Historial de versiones"','title="Eliminar documento"','title="Nueva versión"']) assert.ok(view.includes(label))
   assert.ok(view.includes('protectedDocuments.value?.caseId === caseId.value'))
   assert.ok(view.includes('b.versionNumber - a.versionNumber'))
   assert.doesNotMatch(view,/title="Estado documental"|title="Recepción y generación"/)
