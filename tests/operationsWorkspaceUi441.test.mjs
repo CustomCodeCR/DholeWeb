@@ -90,10 +90,10 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(sidebar, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
   assert.match(detail, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
   assert.match(sidebar, /title="Transferencia a Tránsito"/)
-  assert.match(detail, /data-unified-document-registry title="Documentos"/)
+  assert.match(detail, /data-unified-document-registry title="Documentación"/)
   assert.match(sidebar, /title="Tareas del departamento"/)
   assert.match(detail, /@click="finishOriginEditing"/)
-  assert.match(detail, /@click="openOriginDocumentUpload\(item.code\)"/)
+  assert.match(detail, /@click="openDocumentAction\('upload'\)"/)
   assert.match(detail, /@click="confirmTransfer"/)
 })
 

@@ -12,6 +12,7 @@ export interface DhTableColumn<T> {
 defineProps<{
   columns: DhTableColumn<T>[]
   rows: T[]
+  compact?: boolean
   loading?: boolean
   emptyText?: string
 }>()
@@ -110,21 +111,23 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
     <!-- Tablet/desktop: preserve the dense table experience with contained
          horizontal scrolling for genuinely wide operational datasets. -->
     <div
-      class="dh-data-table-desktop dh-scrollbar max-w-full overflow-x-auto rounded-[28px] border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] backdrop-blur-xl sm:block"
+      class="dh-data-table-desktop dh-scrollbar max-w-full overflow-x-auto rounded-[28px] border border-[var(--dh-border)] sm:block"
+      :class="compact ? '' : 'bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] backdrop-blur-xl'"
     >
-      <table class="w-full min-w-[680px] border-collapse text-left text-sm md:min-w-[760px]">
+      <table class="w-full border-collapse text-left text-sm" :class="compact ? 'min-w-[760px]' : 'min-w-[680px] md:min-w-[760px]'">
         <thead class="bg-black/[0.035] text-xs text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
           <tr>
             <th
               v-for="column in columns"
               :key="String(column.key)"
-              class="px-4 py-3 font-black uppercase tracking-[0.1em] md:px-5 md:py-4 md:tracking-[0.12em]"
+              class="font-black uppercase tracking-[0.1em]"
               :aria-sort="column.sort"
               :style="{ width: column.width }"
               :class="[
+                compact ? 'px-2 py-2 whitespace-nowrap' : 'px-4 py-3 md:px-5 md:py-4 md:tracking-[0.12em]',
                 column.align === 'center' && 'text-center',
                 column.align === 'right' && 'text-right',
-                isStickyActionColumn(column.key) &&
+                !compact && isStickyActionColumn(column.key) &&
                   'sticky right-0 z-20 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
               ]"
             >
@@ -156,11 +159,12 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
               <td
                 v-for="column in columns"
                 :key="String(column.key)"
-                class="px-4 py-3 text-[var(--dh-text-soft)] md:px-5 md:py-4"
+                class="text-[var(--dh-text-soft)]"
                 :class="[
+                  compact ? 'px-2 py-2' : 'px-4 py-3 md:px-5 md:py-4',
                   column.align === 'center' && 'text-center',
                   column.align === 'right' && 'text-right',
-                  isStickyActionColumn(column.key) &&
+                  !compact && isStickyActionColumn(column.key) &&
                     'sticky right-0 z-10 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
                 ]"
               >
