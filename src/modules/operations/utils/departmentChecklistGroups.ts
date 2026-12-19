@@ -110,3 +110,19 @@ export function operationalTimelinePhases(department: 'COORDINACION_ORIGEN' | 'T
 export function destinationTimelineCategory(phase: number): string | undefined {
   return Object.keys(destinationFormChecklistPhases).find(key => destinationFormChecklistPhases[key]!.includes(phase))
 }
+
+/** Group the applicable form cards under the same numbered checklist headings. */
+export function destinationTimelineGroups(department: string, visible: readonly number[]) {
+  const definitions = phases[department] ?? phases.DESTINO!
+  const grouped = new Map<string, { key: string; title: string; phases: number[] }>()
+  for (const phase of orderDestinationFormPhases(department, visible)) {
+    const key = destinationTimelineCategory(phase) ?? 'phase-' + phase
+    const title = definitions.find(definition => definition.key === key)?.title
+      ?? Object.values(phases).flat().find(definition => definition.key === key)?.title
+      ?? 'Fase operativa'
+    const group = grouped.get(key) ?? { key, title, phases: [] }
+    group.phases.push(phase)
+    grouped.set(key, group)
+  }
+  return [...grouped.values()]
+}

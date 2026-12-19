@@ -30,13 +30,14 @@ import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentat
 import { loadOperationalCostCatalog, type OperationalCostOption } from '../utils/operationalCostCatalog'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
+import OperationsStageTimeline from '../components/OperationsStageTimeline.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsTrackingNumber from '../components/OperationsTrackingNumber.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
-import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, originTimelinePhases } from '../utils/departmentChecklistGroups'
+import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -496,17 +497,17 @@ function checklistTimelineTarget(key: string): HTMLElement | undefined {
   const root = operationalTimelineAnchor.value
   if (!root) return
   const category = key.split(':').at(-1)
-  const plannedStage = key.startsWith('planned:') ? key.split(':')[1] : undefined
+  const scopedStage = /^(planned|destination):/.test(key) ? key.split(':')[1] : undefined
   const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-timeline-category]'))
   return targets.find(target => target.dataset.timelineCategory === category &&
-    (plannedStage ? target.dataset.timelineStage === plannedStage : !target.dataset.timelineStage || checklistStageIds.value.has(target.dataset.timelineStage) || !checklistTeam.value)) ??
+    (scopedStage ? target.dataset.timelineStage === scopedStage : !target.dataset.timelineStage || checklistStageIds.value.has(target.dataset.timelineStage) || !checklistTeam.value)) ??
     (selectedTab.value === 'TRANSITO' && directOriginTracking.value ? targets.find(target => target.dataset.timelineCategory === 'tracking') : undefined)
 }
 function canNavigateChecklistTimeline(key: string): boolean {
   const category = key.split(':').at(-1)
   if (selectedTab.value === 'RESUMEN') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
   if (selectedTab.value === 'DESTINO') return destinationCommonRows.value.some(section =>
-    (key.startsWith('planned:') ? section.scope.stageId === key.split(':')[1] : !checklistTeam.value || checklistStageIds.value.has(section.scope.stageId)) &&
+    (/^(planned|destination):/.test(key) ? section.scope.stageId === key.split(':')[1] : !checklistTeam.value || checklistStageIds.value.has(section.scope.stageId)) &&
     commonPhases(section).some(phase => destinationTimelineCategory(phase) === category))
   return (originBento.value || selectedTab.value === 'TRANSITO') &&
     (operationalTimelineSteps.value.some(phase => phase.key === category) || (selectedTab.value === 'TRANSITO' && directOriginTracking.value))
@@ -565,16 +566,19 @@ const departmentChecklistGroups = computed(() => {
   const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: checklistDisplayTitle(rule.title), task: null, planned: true as const }))
   const filter = departmentChecklistFilter.value
   const rows = [...tasks, ...planned]
-  const futureStageIds = selectedTab.value === 'DESTINO'
-    ? [...new Set(destinationCommonRows.value.filter(section => section.stageStatus === 'WAITING_ARRIVAL').map(section => section.scope.stageId))] : []
-  const futureGroups = futureStageIds.flatMap(stageId => {
+  const destinationStageIds = selectedTab.value === 'DESTINO'
+    ? [...new Set(destinationCommonRows.value.map(section => section.scope.stageId))] : []
+  const scopedGroups = destinationStageIds.flatMap(stageId => {
     const section = destinationCommonRows.value.find(row => row.scope.stageId === stageId)!
-    const department = isRegionalDestination(section) ? 'REGIONAL' : section.scope.country === 'CR' ? 'COSTA_RICA' : 'PANAMA'
-    return checklistPhaseGroups(department, rows.filter(row => row.id.startsWith('plan:' + stageId + ':')))
-      .map(group => ({ ...group, key: 'planned:' + stageId + ':' + group.key, title: destinationCountryName(section.scope.country) + ' · ' + group.title }))
+    const department = destinationTimelineDepartment(section)
+    const scoped = rows.filter(row => row.task?.caseStageId === stageId || row.id.startsWith('plan:' + stageId + ':'))
+    return checklistPhaseGroups(department, scoped).map(group => ({
+      ...group, key: 'destination:' + stageId + ':' + group.key,
+      title: destinationStageIds.length > 1 ? destinationCountryName(section.scope.country) + ' · ' + group.title : group.title,
+    }))
   })
-  const phases = [...checklistPhaseGroups(selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value,
-    rows.filter(row => !futureStageIds.some(id => row.id.startsWith('plan:' + id + ':')))), ...futureGroups]
+  const phases = [...scopedGroups, ...checklistPhaseGroups(selectedTab.value === 'TRANSITO' && !checklistTeam.value ? 'TRANSITO' : checklistDepartment.value,
+    rows.filter(row => !destinationStageIds.some(id => row.task?.caseStageId === id || row.id.startsWith('plan:' + id + ':'))))]
   return phases.map((group, index) => {
     const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
     const progress = operationsChecklistProgress(registered)
@@ -584,7 +588,7 @@ const departmentChecklistGroups = computed(() => {
     const page = Math.min(departmentChecklistPages.value[group.key] ?? 1, Math.max(1, Math.ceil(visible.length / pageSize)))
     return { ...group, progress, plannedCount: group.rows.length - registered.length, visibleCount: visible.length, pageSize, page,
       pageRows: visible.slice((page - 1) * pageSize, page * pageSize),
-      open: departmentChecklistExpanded.value[group.key] ?? (selectedTab.value === 'DESTINO' || filter !== 'ALL' || index < 2) }
+      open: departmentChecklistExpanded.value[group.key] ?? (filter !== 'ALL' || index < 2) }
   }).filter(group => group.visibleCount > 0)
 })
 function setDepartmentChecklistOpen(key: string, event: Event) {
@@ -2814,12 +2818,22 @@ const crPhaseTitles: Record<number,string> = {1:'Arribo y descarga',6:'Almacén 
 const paPhaseTitles: Record<number,string> = {1:'Arribo, puerto y almacenes',9:'Zona Libre de Colón',10:'Tránsito interno (TI)',11:'DMC de entrada',3:'Aduanas y liberaciones',4:'Transporte local y retiro',12:'Traspasos',13:'Transferencia y conexión multimodal',2:'Días libres y devolución de equipo',5:'Incidencias y sobrecostos',14:'Liquidación operativa',8:'Gestión local de exportación y transferencia'}
 const regionalPhaseTitles: Record<number,string> = {8:'Gestión local de exportación',19:'Pago de impuestos',15:'Cobertura y coordinación regional',16:'Control fronterizo',1:'Arribo y descarga',3:'Aduanas y liberaciones',17:'Almacenaje',4:'Transporte local y entrega',18:'Seguimiento y conexión con Tránsito',2:'Días libres y devolución de equipo',5:'Incidencias y cierre'}
 const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => isRegionalDestination(section) ? (commonPhases(section).indexOf(phase)+1)+'. '+regionalPhaseTitles[phase] : section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : section.scope.country==='PA' ? (commonPhases(section).indexOf(phase)+1)+'. '+paPhaseTitles[phase] : commonPhaseTitles[phase]
-const destinationPhaseProgress = (section:DestinationCommonSection,phase:number) => {
-  const department = isRegionalDestination(section) ? 'REGIONAL' : section.scope.country === 'PA' ? 'PANAMA' : section.scope.country === 'CR' ? 'COSTA_RICA' : 'DESTINO'
-  const category = destinationTimelineCategory(phase)
+const destinationTimelineDepartment = (section: DestinationCommonSection) => isRegionalDestination(section) ? 'REGIONAL' : section.scope.country === 'PA' ? 'PANAMA' : section.scope.country === 'CR' ? 'COSTA_RICA' : 'DESTINO'
+const destinationPhaseProgress = (section:DestinationCommonSection,category:string) => {
+  const department = destinationTimelineDepartment(section)
   const tasks = departmentChecklistTasks.value.filter(task => task.caseStageId === section.scope.stageId)
   const groups = checklistPhaseGroups(department, tasks.map(task => ({code: task.ruleCode, task})))
   return operationsChecklistProgress(groups.find(group => group.key === category)?.rows.map(row => row.task) || [])
+}
+
+const destinationSteps = (section: DestinationCommonSection) => destinationTimelineGroups(destinationTimelineDepartment(section), commonPhases(section)).map((group,index) => ({
+  ...group, id: String(index+1).padStart(2,'0'), order: index * 100 + 10,
+  stageId: section.scope.stageId, status: statusLabel(section.stageStatus),
+  ...destinationPhaseProgress(section,group.key),
+}))
+const destinationCardOrder = (section: DestinationCommonSection, phase: number) => {
+  const group = destinationSteps(section).find(step => step.phases.includes(phase))
+  return group ? group.order + 1 + group.phases.indexOf(phase) : 999
 }
 
 function commonFieldOptions(section:DestinationCommonSection,field:DestinationCommonField):DestinationOption[] {
@@ -6049,15 +6063,10 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
       </div>
 
-      <div v-else data-operational-workspace ref="operationalTimelineAnchor" :class="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) ? 'dh-operational-timeline' : 'space-y-3'">
-        <div v-for="step in (originBento || selectedTab === 'TRANSITO') ? operationalTimelineSteps : []" :key="step.key" :style="{ order: step.order }" class="dh-timeline-heading" :data-timeline-category="step.key" tabindex="-1" :id="selectedTab + '-timeline-' + step.id">
-          <span class="dh-timeline-number">{{ step.id }}</span>
-          <h2 class="text-base font-bold">{{ step.title }}</h2>
-          <DhBadge v-if="step.total" :variant="step.completed === step.total ? 'success' : 'neutral'">{{ step.completed }}/{{ step.total }}</DhBadge>
-          <DhBadge v-else variant="neutral">Sin tareas registradas</DhBadge>
-          <DhBadge v-if="currentStage" variant="neutral">{{ statusLabel(currentStage.status) }}</DhBadge>
-        </div>
-        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO'].includes(selectedTab)"
+      <div v-else data-operational-workspace ref="operationalTimelineAnchor">
+        <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
+          :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
+        <OperationsTrackingNumber v-if="trackingSnapshot && ['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab)"
           class="min-w-0 order-[61] 2xl:col-span-2" :value="trackingPublished" :draft="trackingDraft"
           :editable="selectedTab === 'COORDINACION_ORIGEN' && trackingSnapshot.canEdit"
           :busy="trackingBusy" :dirty="trackingDirty" :conflict="trackingSnapshot.version !== trackingVersion" :error="trackingError"
@@ -6085,8 +6094,8 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="destinationCommonLoading" class="order-[20] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="order-[20] 2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
-          <section data-destination-scope :data-destination-country="section.scope.country" :aria-label="destinationCountryName(section.scope.country)" class="order-[20] col-span-full flex min-w-0 flex-col gap-3">
-          <DhCard data-destination-state-card padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" :title="'Estado operativo · ' + destinationCountryName(section.scope.country)" :subtitle="section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia'">
+          <OperationsStageTimeline nested :steps="destinationSteps(section)" :id-prefix="'DESTINO-' + commonIdentity(section)" data-destination-scope :data-destination-country="section.scope.country" :aria-label="destinationCountryName(section.scope.country)" class="order-[20] col-span-full">
+          <DhCard data-destination-state-card padding="sm" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" :title="'Estado operativo · ' + destinationCountryName(section.scope.country)" :subtitle="section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia'">
             <template #actions>
               <DhButton v-if="section.canEdit && !commonEditing(section)" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
               <DhButton v-else-if="commonEditing(section)" variant="secondary" size="sm" label="Salir de edición" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
@@ -6111,16 +6120,11 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="commonSaveError && (commonEditing(section) || !commonDraft)" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
             <p v-if="!section.canEdit" class="mt-2 text-xs text-[var(--dh-text-muted)]">La edición requiere una etapa activa y permisos operativos efectivos.</p>
           </DhCard>
-          <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase" :data-destination-country="section.scope.country" :data-destination-phase="phase" :data-timeline-category="destinationTimelineCategory(phase)" :data-timeline-stage="section.scope.stageId" tabindex="-1" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
-            <template #header>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="dh-timeline-inline-number">{{ String(commonPhases(section).indexOf(phase)+1).padStart(2,'0') }}</span>
-                <h2 class="text-base font-bold">{{ (commonPhaseTitle(section,phase) || 'Fase operativa').replace(/^\d+\.\s*/, '') }}</h2>
-                <DhBadge v-if="destinationPhaseProgress(section,phase).total" :variant="destinationPhaseProgress(section,phase).percent === 100 ? 'success' : 'neutral'">{{ destinationPhaseProgress(section,phase).completed }}/{{ destinationPhaseProgress(section,phase).total }}</DhBadge>
-                <DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge>
-              </div>
-            </template>
-            
+          <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase"
+            :data-destination-country="section.scope.country" :data-destination-phase="phase"
+            :style="{ order: destinationCardOrder(section,phase) }"
+            :title="(commonPhaseTitle(section,phase) || 'Fase operativa').replace(/^\d+\.\s*/, '')"
+            padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3">
             <div v-if="isRegionalDestination(section) && phase===15" class="mb-3 grid gap-2 sm:grid-cols-2">
               <div><p class="text-xs text-[var(--dh-text-muted)]">País de operación</p><p class="text-sm font-semibold">{{ destinationCountryName(section.scope.country) }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Transporte del tramo</p><p class="text-sm font-semibold">{{ section.scope.transport }}</p></div>
@@ -6211,7 +6215,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="phase===5" class="mt-3 text-xs text-[var(--dh-text-muted)]">Última actualización: {{ section.progress.savedAt && !section.progress.savedAt.startsWith('0001') ? dateLabel(section.progress.savedAt) : 'Pendiente' }}</p>
           </DhCard>
-          <DhCard v-if="commonEditing(section)" data-destination-edit-footer padding="sm" class="min-w-0 2xl:col-span-2">
+          <DhCard v-if="commonEditing(section)" data-destination-edit-footer padding="sm" class="min-w-0 order-[1000] 2xl:col-span-2">
              <p v-if="!commonDraftCurrent" role="alert" class="text-sm">El expediente cambió. Descarta el borrador y vuelve a abrir los datos vigentes.</p>
              <p v-if="commonOptionsBusy" class="text-sm">Consultando catálogos existentes…</p>
              <p v-if="commonOptions?.unavailable.length" class="text-sm">Catálogos no disponibles: {{ commonOptions.unavailable.join(', ') }}.</p>
@@ -6224,7 +6228,7 @@ watch(() => route.query.commercialReview, value => {
                </div>
              </div>
            </DhCard>
-          </section>
+          </OperationsStageTimeline>
         </template>
         <template v-for="section in authorizedDestinations" :key="section.legId">
           <section data-destination-profile :data-destination-country="section.countryCode" :aria-label="'Requisitos particulares · ' + destinationCountryName(section.countryCode)" class="order-[30] col-span-full grid min-w-0 items-start gap-3 2xl:grid-cols-2">
@@ -7263,7 +7267,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
-          <DhButton v-if="showDepartmentChecklist" :class="originBento || selectedTab === 'TRANSITO' ? 'order-[97] w-full xl:hidden 2xl:col-span-2' : 'w-full'" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
+
           <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[50] 2xl:col-span-2' : originBento ? 'order-[93] 2xl:col-span-2' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ checklistDisplayTitle(task.title) }}</p>
@@ -7279,9 +7283,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
         </div>
       </div>
-          <component :is="selectedTab === 'DESTINO' ? 'details' : 'div'" v-if="['TRANSITO','DESTINO'].includes(selectedTab)" :class="selectedTab === 'DESTINO' ? 'dh-operational-surface order-[90] col-span-full rounded-[var(--dh-radius-xl)] p-3' : 'contents'">
-            <summary v-if="selectedTab === 'DESTINO'" class="cursor-pointer text-sm font-bold">Información heredada del embarque</summary>
-            <div :class="selectedTab === 'DESTINO' ? 'mt-3 space-y-3' : 'contents'">
+          <div v-if="['TRANSITO','DESTINO'].includes(selectedTab)" class="contents">
         <DhCard v-if="selectedTab === 'DESTINO'" title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
           <template v-if="auth.hasScope('operations.inventory.read')" #actions>
             <DhButton variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
@@ -7335,8 +7337,7 @@ watch(() => route.query.commercialReview, value => {
               <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div>
             </div>
           </DhCard>
-            </div>
-          </component>
+          </div>
 <div id="operations-document-registry" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 order-first 2xl:col-span-2' : 'order-[85] 2xl:col-span-2'"></div>
                   <template v-if="selectedTab === 'DESTINO'">
           <DhCard v-for="section in destinationCommonRows.filter(row=>row.canEdit && !commonEditing(row))" :key="'closure:'+commonIdentity(section)" data-destination-close-card :title="'Cierre de Destino · ' + destinationCountryName(section.scope.country)" padding="sm" class="min-w-0 order-[95] 2xl:col-span-2 [&>header]:mb-3">
@@ -7358,6 +7359,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="commonSaveError && !commonDraft" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
           </DhCard>
         </template>
+        </OperationsStageTimeline>
       </div>
       </div>
       <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
@@ -7502,7 +7504,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
       </Teleport>
       <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit, Destination and applicable Origin profiles. -->
-       <DhButton v-if="selectedTab === 'DESTINO' && showDepartmentChecklist" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
+       <DhButton v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
         aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
       <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" class="dh-operational-surface">
@@ -7551,7 +7553,7 @@ watch(() => route.query.commercialReview, value => {
               @toggle="selectedTab !== 'RESUMEN' && setDepartmentChecklistOpen(group.key, $event)"
               class="group min-w-0 overflow-hidden" :class="selectedTab === 'RESUMEN' ? '' : 'rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)]'">
               <summary v-if="selectedTab !== 'RESUMEN'" class="flex list-none items-center gap-3 bg-[var(--dh-input)] px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)] [&::-webkit-details-marker]:hidden">
-                <component :is="group.key === 'booking' || group.key === 'tracking' ? Truck : group.key === 'documents' || group.key === 'drafts' || group.key === 'record' ? FileText : group.key === 'departure' || group.key === 'arrival' || group.key === 'release' ? Check : ClipboardList"
+                <component :is="['booking','tracking'].includes(group.key.split(':').at(-1) || '') ? Truck : ['documents','drafts','record'].includes(group.key.split(':').at(-1) || '') ? FileText : ['departure','arrival','release'].includes(group.key.split(':').at(-1) || '') ? Check : ClipboardList"
                   class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
                 <div class="min-w-0 flex-1 space-y-1">
                   <p class="break-words text-sm font-bold text-[var(--dh-text)]">{{ group.title }}</p>

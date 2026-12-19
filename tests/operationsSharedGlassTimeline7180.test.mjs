@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { operationalTimelinePhases, checklistPhaseGroups, destinationTimelineCategory, orderDestinationFormPhases } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
+import { operationalTimelinePhases, checklistPhaseGroups, destinationTimelineCategory, orderDestinationFormPhases, destinationTimelineGroups } from '../src/modules/operations/utils/departmentChecklistGroups.ts'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
 const css = read('src/assets/theme.css')
@@ -19,7 +19,8 @@ test('shared DH cards use global glass and no longer render flat Origin panes', 
   assert.match(read('src/shared/components/molecules/DhCard.vue'), /dh-glass dh-liquid/)
   assert.doesNotMatch(view, /surface: 'flat'|originBento \? 'flat'/)
   assert.match(view, /class="dh-operational-surface"/)
-  assert.match(view, /dh-operational-timeline/)
+  assert.match(view, /<OperationsStageTimeline/ )
+  assert.match(read('src/modules/operations/components/OperationsStageTimeline.vue'), /dh-operational-timeline/)
   assert.match(css, /\.dh-operational-timeline \.dh-glass \.dh-glass \{[\s\S]*?backdrop-filter: none/)
   assert.match(css, /:root\.dh-glass-disabled :is\(\.dh-glass, \.dh-glass-strong\)/)
   assert.match(css, /backdrop-filter: blur\(var\(--dh-blur\)\)/)
@@ -42,4 +43,23 @@ test('appearance switches apply global variables immediately and enqueue existin
   const appearance = read('src/modules/settings/views/AppearanceSettingsView.vue')
   assert.match(appearance, /@update:model-value="themeStore.setGlassEnabled"/)
   assert.match(appearance, /@update:model-value="themeStore.setGlassOpacity"/)
+})
+
+test('destination phases use the same external heading, scoped progress and real checklist categories', () => {
+  const timeline = read('src/modules/operations/components/OperationsStageTimeline.vue')
+  assert.match(timeline, /class="dh-timeline-heading"/)
+  assert.match(timeline, /:data-timeline-stage="step.stageId"/)
+  assert.match(view, /<OperationsStageTimeline nested :steps="destinationSteps\(section\)"/)
+  assert.doesNotMatch(view, /dh-timeline-inline-number/)
+  assert.match(view, /:style="\{ order: destinationCardOrder\(section,phase\) \}"/)
+  assert.match(view, /scopedStage \? target.dataset.timelineStage === scopedStage/)
+  assert.match(view, /row.task\?\.caseStageId === stageId/)
+  assert.deepEqual(destinationTimelineGroups('PANAMA',[2,13,1,3,9,10,11]).map(group=>[group.key, group.phases]), [
+    ['arrival',[1,9]],['customs',[3,10,11]],['connection',[13]],['free-days',[2]],
+  ])
+  assert.deepEqual(destinationTimelineGroups('COSTA_RICA',[7,6,4,1]).map(group=>[group.key,group.phases]), [
+    ['arrival',[1]],['warehouse',[6,7]],['delivery',[4]],
+  ])
+  assert.deepEqual(destinationTimelineGroups('REGIONAL',[19,16,15,8]).map(group=>group.key), ['coordination','border','customs','closure'])
+  assert.deepEqual(destinationTimelineGroups('DESTINO',[]), [])
 })
