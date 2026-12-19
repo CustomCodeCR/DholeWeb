@@ -8,6 +8,7 @@ interface TimelineStep {
   order: number
   total: number
   completed: number
+  planned?: number
   stageId?: string
   status?: string
 }
@@ -28,7 +29,8 @@ withDefaults(defineProps<{
       <span class="dh-timeline-number">{{ step.id }}</span>
       <h2 class="text-base font-bold">{{ step.title }}</h2>
       <DhBadge v-if="step.total" :variant="step.completed === step.total ? 'success' : 'neutral'">{{ step.completed }}/{{ step.total }}</DhBadge>
-      <DhBadge v-else variant="neutral">Sin tareas registradas</DhBadge>
+      <DhBadge v-if="step.planned" variant="neutral">{{ step.planned }} previstas</DhBadge>
+      <DhBadge v-if="!step.total && !step.planned" variant="neutral">Sin tareas registradas</DhBadge>
       <DhBadge v-if="step.status" variant="neutral">{{ step.status }}</DhBadge>
     </div>
     <slot />
