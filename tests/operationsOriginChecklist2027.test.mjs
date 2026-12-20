@@ -123,7 +123,8 @@ test('FCL and LCL reuse DH cards within the chronological timeline', () => {
   assert.match(readFileSync(new URL('../src/modules/operations/components/OperationsStageTimeline.vue', import.meta.url), 'utf8'), /'dh-operational-timeline'/)
   assert.match(view, /type="datetime-local"/)
   assert.match(view, /originInstantWithOffset/)
-  assert.match(view, /:class="originBento \? 'contents' : 'space-y-3'"/)
+  assert.match(view, /<DhModal :open="originEditing && !generalEditing/);
+  assert.match(view, /:class="originBento \? 'contents' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'"/)
 })
 
 
@@ -160,7 +161,9 @@ test('LTL and LCL use the shared itinerary selector; LTL never queries the Prici
 })
 
 test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
-  assert.match(view, /<DhDataTable :columns="originContainerColumns" :rows="originContainerPageRows"/)
+  assert.match(view, /<DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
+  assert.match(view, /label="Ver datos"/);
+  assert.match(view, /label="Datos históricos del equipo"/)
   assert.match(view, /originContainerRows.length > 10/)
   assert.match(view, /originFclBento && originInstantFields.includes\(field.key\)/)
   assert.match(view, /originCutoffValue\(/)
