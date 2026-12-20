@@ -7,7 +7,7 @@ const api = readFileSync(new URL('../src/modules/operations/services/operationsA
 test('USA uses Origin without a separate tab, preserving routing and tracking permissions', () => {
   assert.match(view, /if \(key === 'USA'\) key = 'COORDINACION_ORIGEN'/)
   assert.doesNotMatch(view, /usaTabSelected|USA \(Estados Unidos\)/)
-  assert.match(view, /selectedTab === 'COORDINACION_ORIGEN' && trackingSnapshot\.canEdit/)
+  assert.match(view, /selectedTab === 'COORDINACION_ORIGEN' && currentStage/)
   assert.match(view, /field\.key !== 'tracking'/)
 })
 test('manual save is explicit, supports deletion and preserves strings', () => {
@@ -15,48 +15,22 @@ test('manual save is explicit, supports deletion and preserves strings', () => {
   assert.match(field, /emit\('update:draft', ''\)/)
   assert.match(field, /@click="emit\('save'\)"/)
   assert.match(field, /navigator\.clipboard\.writeText\(props\.value\)/)
-  assert.match(view, /expectedVersion: trackingVersion\.value/)
+  assert.match(view, /originDetails\.tracking = originDetailsDraft\.value\.values\.tracking \|\| null/)
   assert.match(api, /trackingNumber: string \| null/)
 })
 test('consultation and realtime snapshots use the same case-wide value', () => {
-  assert.match(view, /\['COORDINACION_ORIGEN','TRANSITO','DESTINO'\]\.includes\(selectedTab\)/)
+  assert.match(view, /Número de tracking: {{ trackingPublished/)
   assert.match(view, /<OperationsTrackingNumber v-if="trackingSnapshot" :value="trackingPublished"/)
   assert.match(view, /void refreshTrackingSnapshot\(\)/)
   assert.match(view, /snapshot\.trackingNumber\.version >=/)
-  assert.match(view, /trackingVersion\.value !== trackingSnapshot\.value\.version/)
+  assert.match(view, /snapshot.version > trackingVersion.value/)
 })
 
-import vm from 'node:vm'
-import { stripTypeScriptTypes } from 'node:module'
-test('shared tracking draft writes once only on save, retains leading zeros and handles conflicting updates', async () => {
-  const block = view.slice(view.indexOf('const trackingSnapshot ='), view.indexOf("const customerStatusDraft = ref('')"))
-  const ref = value => ({ value })
-  const calls = [], watchers = []
-  const initial = { caseId: 'id', trackingNumber: { value: null, version: 0, canEdit: true } }
-  const ctx = { ref, computed: fn => ({ get value() { return fn() } }), watch: (source, fn) => watchers.push([source, fn]),
-    caseId: ref('id'), collaboration: ref(initial), auth: { userId: 'u', sessionId: 's' },
-    operationsApi: {
-      async saveTrackingNumber(id, data) { calls.push({ id, ...data }); return { value: data.trackingNumber, version: 1 } },
-      async collaboration() { return ctx.collaboration.value },
-    },
-  }
-  vm.createContext(ctx)
-  vm.runInContext(stripTypeScriptTypes(block) + '\nObject.assign(globalThis, { trackingDraft, trackingDirty, trackingPublished, saveTracking, discardTracking })', ctx)
-  watchers[1][1](initial.trackingNumber)
-  ctx.trackingDraft.value = '0000-#A/9'
-  assert.equal(calls.length, 0)
-  await ctx.saveTracking()
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].trackingNumber, '0000-#A/9')
-  assert.equal(ctx.trackingPublished.value, '0000-#A/9')
-  assert.equal(ctx.trackingDirty.value, false)
-  ctx.trackingDraft.value = 'draft'
-  ctx.collaboration.value = { caseId: 'id', trackingNumber: { value: '0002', version: 2, canEdit: true } }
-  watchers[1][1](ctx.collaboration.value.trackingNumber)
-  await ctx.saveTracking()
-  assert.equal(calls.length, 1)
-  assert.equal(ctx.trackingPublished.value, '0002')
-  assert.equal(ctx.trackingDraft.value, 'draft')
-  ctx.discardTracking()
-  assert.equal(ctx.trackingDraft.value, '0002')
+test('tracking remains in the parent Origin draft and uses the single versioned save', () => {
+  const save = view.slice(view.indexOf('async function saveOriginPlanning('), view.indexOf('const weightUnitOptions'))
+  assert.match(view, /@update:model-value="originDetailsDraft.values.tracking = String/)
+  assert.match(save, /originDetails.tracking = originDetailsDraft.value.values.tracking/)
+  assert.match(save, /operationsApi.updateOriginPlanning\(detail.id, patch\)/)
+  assert.doesNotMatch(view, /operationsApi.saveTrackingNumber\(/)
+  assert.match(view, /originPlanningStale.value/)
 })

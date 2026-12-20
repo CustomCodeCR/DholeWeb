@@ -12,6 +12,8 @@ import {
   cargoComplete,
   fullCargo,
   previewCargo,
+  previewCargoSnapshot,
+  type CargoEdit,
   reorderCargoLine,
   upsertCargoLine,
   type CargoCalculatedLine,
@@ -29,17 +31,24 @@ const props = defineProps<{
   blocked?: boolean
   draft?: CargoSnapshot
   equipmentLabels?: readonly string[] | null
+  managed?: boolean
+  applied?: CargoSnapshot | null
+  appliedEdit?: CargoEdit | null
+  stage?: 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'APERTURAS'
 }>()
 const emit = defineEmits<{
   saved: [version: number]
   busy: [busy: boolean]
   draftSaved: [lines: CargoLine[]]
+  apply: [edit: CargoEdit, snapshot: CargoSnapshot]
 }>()
 const snapshot = ref<CargoSnapshot | null>(null)
 const loading = ref(false),
   saving = ref(false),
   error = ref(''),
   notice = ref('')
+const modalBase = ref<CargoSnapshot | null>(null)
+const pendingConfirmation = ref(false)
 const expanded = ref(false),
   teamId = ref<string | null>(null)
 const editor = ref<CargoLine | null>(null),
@@ -77,7 +86,7 @@ const supported = computed(() =>
 const canEdit = computed(
   () =>
     !!snapshot.value?.canEdit &&
-    (props.mode === 'edit' || props.mode === 'summary') &&
+    (props.mode === 'edit' || (!props.managed && props.mode === 'summary')) &&
     supported.value,
 )
 const canConfirm = computed(
@@ -158,6 +167,11 @@ let generation = 0,
   searchGeneration = 0,
   timer: ReturnType<typeof setTimeout> | undefined
 async function load() {
+  if (props.managed && (expanded.value || props.applied)) {
+    if (props.applied && !expanded.value) snapshot.value = props.applied
+    if (snapshot.value && props.version !== snapshot.value.version) stale.value = true
+    return
+  }
   if (props.draft) {
     snapshot.value = props.draft
     stale.value = false
@@ -173,7 +187,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await operationsApi.cargoDetail(id)
+    const data = await operationsApi.cargoDetail(id, props.stage)
     if (current !== generation || id !== props.caseId) return
     if (snapshot.value && data.version < snapshot.value.version) return
     if (editor.value || removeId.value) {
@@ -224,6 +238,7 @@ watch(
   },
   { immediate: true },
 )
+watch(() => props.applied, applied => { if (applied && !expanded.value) snapshot.value = applied; else if (!applied && !expanded.value) void load() })
 watch(
   () => props.draft,
   (draft) => {
@@ -243,12 +258,12 @@ watch(
 watch(
   () => props.mode,
   () => {
-    expanded.value = false
+    closeDetails()
     void load()
   },
 )
-watch([editor, removeId, saving], () => {
-  emit('busy', !!editor.value || !!removeId.value || saving.value)
+watch([editor, removeId, saving, expanded], () => {
+  emit('busy', !!editor.value || !!removeId.value || saving.value || (!!props.managed && expanded.value))
   if (!editor.value && !removeId.value && !saving.value && stale.value && !loading.value)
     void load()
 })
@@ -259,8 +274,37 @@ onBeforeUnmount(() => {
   emit('busy', false)
 })
 
+function openDetails() {
+  if (props.managed && snapshot.value) {
+    modalBase.value = JSON.parse(JSON.stringify(snapshot.value))
+    pendingConfirmation.value = props.appliedEdit?.confirm ?? false
+    teamId.value = props.appliedEdit?.teamId ?? teamId.value
+  }
+  expanded.value = true
+}
+function closeDetails() {
+  if (props.managed && modalBase.value) snapshot.value = modalBase.value
+  modalBase.value = null
+  pendingConfirmation.value = false
+  expanded.value = false
+}
+function applyDetails() {
+  if (!snapshot.value || !modalBase.value || !canMutate.value || editor.value || removeId.value) return
+  const next = snapshot.value
+  emit('apply', { expectedVersion: next.version, teamId: teamId.value, lines: allLines.value, confirm: pendingConfirmation.value }, next)
+  modalBase.value = null
+  pendingConfirmation.value = false
+  expanded.value = false
+}
 async function save(lines: CargoLine[], confirm = false) {
   if (!snapshot.value || !canMutate.value || stale.value) return false
+  if (props.managed) {
+    if (!expanded.value || lines.length > 2000) return false
+    if (confirm) { pendingConfirmation.value = true; return true }
+    pendingConfirmation.value = false
+    snapshot.value = previewCargoSnapshot(snapshot.value, lines)
+    return true
+  }
   if (props.draft) {
     if (lines.length > 2000) {
       editorError.value = 'Máximo 2000 líneas.'
@@ -523,7 +567,7 @@ function canReorder(id: string, direction: -1 | 1) {
     class="mb-3 min-w-0"
     data-operations-cargo-detail
   >
-    <template #actions>
+    <template v-if="!managed || mode === 'read'" #actions>
       <DhButton
         variant="ghost"
         size="sm"
@@ -618,6 +662,7 @@ function canReorder(id: string, direction: -1 | 1) {
         Todavía no hay líneas detalladas. Los valores históricos se conservan sin inventar
         mercancías.
       </p>
+      <p v-if="snapshot.totals && !isFull" class="text-xs">Estibables: {{ format(snapshot.totals.stackable) }} · No estibables: {{ format(snapshot.totals.nonStackable) }}</p>
       <p v-if="snapshot.totals" class="mt-2 text-xs text-[var(--dh-text-muted)]">
         <span v-for="(count, code) in snapshot.totals.packagesByType" :key="code" class="mr-3"
           >{{ code }}: {{ format(count) }}</span
@@ -639,11 +684,11 @@ function canReorder(id: string, direction: -1 | 1) {
           <DhButton
             variant="secondary"
             size="sm"
-            :label="canEdit ? 'Gestionar mercancías' : 'Ver detalle'"
-            @click="expanded = true"
+            :label="canEdit ? 'Gestionar mercancías' : managed ? 'Consultar mercancías' : 'Ver detalle'"
+            @click="openDetails"
           />
           <DhButton
-            v-if="canEdit"
+            v-if="canEdit && !managed"
             size="sm"
             :icon="Plus"
             label="Agregar mercancía"
@@ -661,7 +706,7 @@ function canReorder(id: string, direction: -1 | 1) {
       <p v-if="canEdit && blocked" class="mt-2 text-xs text-[var(--dh-text-muted)]">
         Finalice la edición de los datos operativos antes de modificar las mercancías.
       </p>
-      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="expanded = false">
+      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="closeDetails">
         <p v-if="error || stale" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">
           {{ error || 'El expediente cambió. Actualice los datos.' }}
         </p>
@@ -828,11 +873,17 @@ function canReorder(id: string, direction: -1 | 1) {
         <DhButton
           v-if="canConfirm && canEdit && !snapshot.confirmedAtUtc"
           class="mt-3"
-          label="Confirmar datos de la carga"
+          :label="pendingConfirmation ? 'Confirmación pendiente de guardar' : 'Confirmar datos de la carga'"
           :disabled="!canMutate || stale || !cargoComplete(snapshot)"
           :loading="saving"
           @click="save(allLines, true)"
         />
+        <template v-if="managed && canEdit" #footer>
+          <div class="flex justify-end gap-2">
+            <DhButton variant="secondary" label="Cancelar" @click="closeDetails" />
+            <DhButton label="Aplicar cambios" :disabled="!canMutate || !!editor || !!removeId" @click="applyDetails" />
+          </div>
+        </template>
       </DhModal>
     </template>
     <DhModal
@@ -997,7 +1048,7 @@ function canReorder(id: string, direction: -1 | 1) {
             @click="closeEditor"
           /><DhButton
             type="submit"
-            label="Guardar mercancía"
+             :label="managed ? 'Aplicar línea' : 'Guardar mercancía'"
             :disabled="!preview || !canMutate || stale"
             :loading="saving"
           />

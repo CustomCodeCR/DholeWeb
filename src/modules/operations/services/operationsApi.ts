@@ -437,6 +437,7 @@ export interface OperationsManualDraftSnapshot {
 }
 
 export interface OperationsOpeningEdit {
+  cargo?: CargoEdit
   openingData?: Record<string, unknown>
   expectedVersion: number
   modalityCode: string
@@ -629,7 +630,7 @@ export interface InventoryMovement {id:string;kind:'IN'|'OUT'|'ADJUSTMENT';delta
 export interface InventoryRow {item:InventoryItem;balance:number;count:InventoryCount|null;accuracy:number|null}
 export interface InventoryDetail {item:InventoryItem;balance:number;movements:InventoryMovement[];counts:InventoryCount[];checklist:{code:string;title:string;complete:boolean}[];total:number;page:number;pageSize:number}
 export const operationsApi = {
-  cargoDetail: (id: string) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/'),
+  cargoDetail: (id: string, stage?: 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'APERTURAS') => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/'+(stage ? '?stage='+encodeURIComponent(stage) : '')),
   saveCargoDetail: (id: string, body: CargoEdit) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/','PUT',body),
   cargoCabys: (q: string, top = 20) => request<{ cabys: Array<{ codigo: string; descripcion: string }> }>('/api/operations/cargo/cabys?'+new URLSearchParams({q,top:String(top)})),
   regionalTaxes: (idtra:string,page=1) => request<Paged<RegionalTaxRow>>('/api/operations/regional-tax?'+new URLSearchParams({idtra,page:String(page)})),
@@ -804,7 +805,7 @@ export const operationsApi = {
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
+  updateOriginPlanning: (id: string, input: { cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(

@@ -161,7 +161,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     const DhInput=field,DhSelect=field,DhTextarea=field;
     const DhCard={props:['title'],setup(p,{slots}){return()=>h('section',{title:p.title},[slots.actions?.(),slots.default?.()])}};
     const DhBadge={setup(_,{slots}){return()=>h('span',slots.default?.())}};
-    const DhModal={props:['open'],setup(p,{slots}){return()=>p.open?h('dialog',slots.default?.()):null}};
+    const DhModal={props:['open'],setup(p,{slots}){return()=>p.open?h('dialog',[slots.default?.(), slots.footer?.()]):null}};
     const DhDataTable={props:['columns','rows'],setup(p,{slots}){return()=>h('table',p.rows.flatMap(row=>p.columns.map(col=>h('cell',{key:row.id+col.key},slots['cell-'+col.key]?.({row})||[]))))}};
   `
   const script = compiled.content
@@ -215,7 +215,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
       cargoCabys: async () => ({ cabys: [] }),
     },
   }
-  let app, readOnly, draftApp
+  let app, readOnly, draftApp, managedApp
   try {
     writeFileSync(file, code)
     const component = (await import(file.href)).default
@@ -310,6 +310,53 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(draft.value.lines[0].quantity, 2)
     assert.equal(version, savedVersion)
     assert.equal(get(draftRoot, 'button', 'Confirmar datos de la carga'), undefined)
+    // Managed operational forms only apply temporary modal changes. The parent
+    // owns the persisted version and may cancel the entire draft.
+    const managedRoot = node('root')
+    const applied = ref(null)
+    const appliedEdit = ref(null)
+    const managedMode = ref('edit')
+    const beforeManagedVersion = version
+    const beforeManagedLines = JSON.stringify(lines)
+    managedApp = renderer.createApp({
+      setup: () => () => h(component, {
+        caseId: 'idtra', version, mode: managedMode.value, managed: true,
+        applied: applied.value, appliedEdit: appliedEdit.value,
+        onApply: (edit, snapshot) => { appliedEdit.value = edit; applied.value = snapshot },
+      }),
+    })
+    managedApp.mount(managedRoot)
+    await settle()
+    assert.equal(get(managedRoot, 'button', 'Agregar mercancía'), undefined)
+    await click(managedRoot, 'Gestionar mercancías')
+    await click(managedRoot, 'Editar o trasladar mercancía')
+    await input(managedRoot, 'Descripción comercial', 'Temporal, no persistir')
+    await submit(managedRoot)
+    assert.equal(version, beforeManagedVersion)
+    assert.equal(JSON.stringify(lines), beforeManagedLines)
+    assert.equal(appliedEdit.value, null)
+    await click(managedRoot, 'Aplicar cambios')
+    assert.equal(appliedEdit.value.lines[0].commercialDescription, 'Temporal, no persistir')
+    assert.equal(version, beforeManagedVersion)
+    await click(managedRoot, 'Gestionar mercancías')
+    await click(managedRoot, 'Editar o trasladar mercancía')
+    await input(managedRoot, 'Descripción comercial', 'Segundo borrador descartado')
+    await submit(managedRoot)
+    await click(managedRoot, 'Cancelar')
+    assert.equal(appliedEdit.value.lines[0].commercialDescription, 'Temporal, no persistir')
+    await click(managedRoot, 'Gestionar mercancías')
+    await click(managedRoot, 'Editar o trasladar mercancía')
+    assert.equal(get(managedRoot, 'input', 'Descripción comercial').props.value, 'Temporal, no persistir')
+    await click(managedRoot, 'Cancelar')
+    await click(managedRoot, 'Cancelar')
+    applied.value = null
+    appliedEdit.value = null
+    managedMode.value = 'read'
+    await settle()
+    await click(managedRoot, 'Consultar mercancías')
+    assert.equal(get(managedRoot, 'button', 'Editar o trasladar mercancía'), undefined)
+    assert.equal(JSON.stringify(lines), beforeManagedLines)
+    assert.equal(version, beforeManagedVersion)
     const ro = node('root')
     readOnly = renderer.createApp(component, { caseId: 'idtra', version, mode: 'read' })
     readOnly.mount(ro)
@@ -322,6 +369,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     app?.unmount()
     readOnly?.unmount()
     draftApp?.unmount()
+    managedApp?.unmount()
     unlinkSync(file)
     delete globalThis.__cargoMock
   }

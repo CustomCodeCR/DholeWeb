@@ -1,3 +1,7 @@
+## [7.22.3] - 2026-12-20
+
+- Restaurar edición inline y aplicar mercancías al borrador operativo, con consulta por etapa y protección de cambios pendientes.
+
 ## [7.22.2] - 2026-12-20
 
 - Compacta Datos de la carga, mantiene las acciones autorizadas visibles y usa el modal DH para consultar, editar y trasladar líneas por equipo.

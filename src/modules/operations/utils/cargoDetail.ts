@@ -66,6 +66,8 @@ export type CargoSnapshot = {
   confirmedBy: string | null
 }
 export type CargoEdit = {
+  stage?: 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'APERTURAS'
+
   expectedVersion: number
   teamId: string | null
   lines: CargoLine[]
@@ -241,5 +243,19 @@ export function openingCargoSnapshot(
     teams: [],
     confirmedAtUtc: null,
     confirmedBy: null,
+  }
+}
+
+// Recalculate a temporary snapshot without changing the persisted revision.
+export function previewCargoSnapshot(base: CargoSnapshot, lines: CargoLine[]): CargoSnapshot {
+  const rows = lines.map(previewCargo)
+  const changed = JSON.stringify(base.lines.map(row => row.line)) !== JSON.stringify(lines)
+  return {
+    ...base, lines: rows,
+    equipment: base.equipment.map(e => ({ ...e, totals: previewTotals(rows.filter(r => r.line.equipmentId === e.equipment.id), base.modality, base.airFactor) })),
+    totals: rows.length ? previewTotals(rows, base.modality, base.airFactor) : null,
+    totalsSource: rows.length ? 'DETAIL' : 'LEGACY',
+    confirmedAtUtc: changed ? null : base.confirmedAtUtc,
+    confirmedBy: changed ? null : base.confirmedBy,
   }
 }
