@@ -37,8 +37,8 @@ test('route, classification, equipment and assignment changes are confirmed toge
   for (const field of ['route','incoterm','transportType','shipmentType','equipment','assignmentStageId','assignmentTeamId']) {
     assert.ok(save.includes('patch.' + field), 'missing patch field ' + field)
   }
-  assert.doesNotMatch(save,/patch\.(?:originUserId|assignmentUserId|originTeamId)\s*=/)
-  assert.match(save,/isGeneral && originAssignmentChanged.value && canEditOriginAssignment.value/)
+  assert.doesNotMatch(save,/patch\.(?:originUserId|assignmentUserId)\s*=/)
+  assert.match(save,/originAssignmentChanged.value && canEditOriginAssignment.value/)
   assert.match(save,/operationsApi.updateOriginPlanning\(detail.id, patch\)/)
   assert.match(save,/await load\(true\)/)
 })

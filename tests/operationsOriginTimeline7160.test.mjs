@@ -17,7 +17,7 @@ test('ten origin timeline phases are ordered and use exactly the same distinct c
 test('summary edits send only team IDs; realtime invalidation compares persisted version', () => {
   assert.match(view, /teams:associatedTeamsDraft.value.map\(\(\{teamId\}\) => \(\{teamId\}\)\)/)
   assert.doesNotMatch(view, /<DhSelect[^>]+label="Operativo responsable"/)
-  assert.match(view, /generalEditing && canEditOriginAssignment && editableAssignmentStage/)
+  assert.match(view, /canEditOriginAssignment && editableAssignmentStage/)
   assert.match(view, /snapshot.version !== base \|\| !snapshot.canManage/)
   assert.doesNotMatch(view, /patch.assignmentUserId =/)
 })

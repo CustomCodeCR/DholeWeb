@@ -34,7 +34,7 @@ const props = defineProps<{
   managed?: boolean
   applied?: CargoSnapshot | null
   appliedEdit?: CargoEdit | null
-  stage?: 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'APERTURAS'
+  stage?: string
 }>()
 const emit = defineEmits<{
   saved: [version: number]
@@ -49,6 +49,8 @@ const loading = ref(false),
   notice = ref('')
 const modalBase = ref<CargoSnapshot | null>(null)
 const pendingConfirmation = ref(false)
+const modalTeamBase = ref<string | null>(null)
+const displayedSnapshot = computed(() => props.managed && modalBase.value ? modalBase.value : snapshot.value)
 const expanded = ref(false),
   teamId = ref<string | null>(null)
 const editor = ref<CargoLine | null>(null),
@@ -277,13 +279,14 @@ onBeforeUnmount(() => {
 function openDetails() {
   if (props.managed && snapshot.value) {
     modalBase.value = JSON.parse(JSON.stringify(snapshot.value))
+    modalTeamBase.value = teamId.value
     pendingConfirmation.value = props.appliedEdit?.confirm ?? false
     teamId.value = props.appliedEdit?.teamId ?? teamId.value
   }
   expanded.value = true
 }
 function closeDetails() {
-  if (props.managed && modalBase.value) snapshot.value = modalBase.value
+  if (props.managed && modalBase.value) { snapshot.value = modalBase.value; teamId.value = modalTeamBase.value }
   modalBase.value = null
   pendingConfirmation.value = false
   expanded.value = false
@@ -588,29 +591,29 @@ function canReorder(id: string, direction: -1 | 1) {
     <p v-if="!snapshot && loading" role="status" class="text-sm text-[var(--dh-text-muted)]">
       Cargando mercancías…
     </p>
-    <template v-if="snapshot">
+    <template v-if="displayedSnapshot">
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <DhBadge v-if="draft" variant="neutral">Borrador de apertura</DhBadge>
-        <DhBadge v-else :variant="snapshot.confirmedAtUtc ? 'success' : 'warning'">{{
-          snapshot.confirmedAtUtc ? 'Carga confirmada' : 'Carga sin confirmar'
+        <DhBadge v-else :variant="displayedSnapshot.confirmedAtUtc ? 'success' : 'warning'">{{
+          displayedSnapshot.confirmedAtUtc ? 'Carga confirmada' : 'Carga sin confirmar'
         }}</DhBadge>
-        <span v-if="snapshot.confirmedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{
-          new Date(snapshot.confirmedAtUtc).toLocaleString('es-CR', {
+        <span v-if="displayedSnapshot.confirmedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{
+          new Date(displayedSnapshot.confirmedAtUtc).toLocaleString('es-CR', {
             timeZone: 'America/Costa_Rica',
           })
         }}</span>
-        <DhBadge v-if="snapshot.totalsSource === 'LEGACY'" variant="neutral"
+        <DhBadge v-if="displayedSnapshot.totalsSource === 'LEGACY'" variant="neutral"
           >Totales históricos</DhBadge
         >
         <span v-if="isFull" class="text-xs text-[var(--dh-text-muted)]"
-          >{{ snapshot.equipment.length }} equipos</span
+          >{{ displayedSnapshot.equipment.length }} equipos</span
         >
       </div>
       <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Bultos</dt>
           <dd class="font-bold">
-            {{ format(snapshot.totals?.packages ?? snapshot.legacyTotals.packageCount) }}
+            {{ format(displayedSnapshot.totals?.packages ?? displayedSnapshot.legacyTotals.packageCount) }}
           </dd>
         </div>
         <div>
@@ -618,57 +621,57 @@ function canReorder(id: string, direction: -1 | 1) {
           <dd class="font-bold">
             {{
               format(
-                snapshot.totalsSource === 'LEGACY'
-                  ? snapshot.legacyTotals.grossKg
-                  : snapshot.totals?.grossKg,
+                displayedSnapshot.totalsSource === 'LEGACY'
+                  ? displayedSnapshot.legacyTotals.grossKg
+                  : displayedSnapshot.totals?.grossKg,
               )
             }}
             kg
           </dd>
-          <dd v-if="snapshot.totals" class="text-xs">{{ format(snapshot.totals.grossLb) }} lb</dd>
+          <dd v-if="displayedSnapshot.totals" class="text-xs">{{ format(displayedSnapshot.totals.grossLb) }} lb</dd>
         </div>
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso neto</dt>
-          <dd class="font-bold">{{ format(snapshot.totals?.netKg) }} kg</dd>
-          <dd v-if="snapshot.totals" class="text-xs">{{ format(snapshot.totals.netLb) }} lb</dd>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals?.netKg) }} kg</dd>
+          <dd v-if="displayedSnapshot.totals" class="text-xs">{{ format(displayedSnapshot.totals.netLb) }} lb</dd>
         </div>
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Volumen</dt>
           <dd class="font-bold">
             {{
               format(
-                snapshot.totalsSource === 'LEGACY'
-                  ? snapshot.legacyTotals.volumeCbm
-                  : snapshot.totals?.volumeCbm,
+                displayedSnapshot.totalsSource === 'LEGACY'
+                  ? displayedSnapshot.legacyTotals.volumeCbm
+                  : displayedSnapshot.totals?.volumeCbm,
               )
             }}
             CBM
           </dd>
-          <dd v-if="snapshot.totals" class="text-xs">
-            {{ format(snapshot.totals.volumeCft) }} CFT
+          <dd v-if="displayedSnapshot.totals" class="text-xs">
+            {{ format(displayedSnapshot.totals.volumeCft) }} CFT
           </dd>
         </div>
         <div v-if="isAir">
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico</dt>
-          <dd class="font-bold">{{ format(snapshot.totals?.volumetricKg) }} kg</dd>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals?.volumetricKg) }} kg</dd>
         </div>
         <div v-if="isAir">
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso cobrable</dt>
-          <dd class="font-bold">{{ format(snapshot.totals?.chargeableKg) }} kg</dd>
-          <dd class="text-xs">Factor {{ format(snapshot.airFactor) }}</dd>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals?.chargeableKg) }} kg</dd>
+          <dd class="text-xs">Factor {{ format(displayedSnapshot.airFactor) }}</dd>
         </div>
       </dl>
-      <p v-if="snapshot.totalsSource === 'LEGACY'" class="mt-2 text-xs text-[var(--dh-text-muted)]">
+      <p v-if="displayedSnapshot.totalsSource === 'LEGACY'" class="mt-2 text-xs text-[var(--dh-text-muted)]">
         Todavía no hay líneas detalladas. Los valores históricos se conservan sin inventar
         mercancías.
       </p>
-      <p v-if="snapshot.totals && !isFull" class="text-xs">Estibables: {{ format(snapshot.totals.stackable) }} · No estibables: {{ format(snapshot.totals.nonStackable) }}</p>
-      <p v-if="snapshot.totals" class="mt-2 text-xs text-[var(--dh-text-muted)]">
-        <span v-for="(count, code) in snapshot.totals.packagesByType" :key="code" class="mr-3"
+      <p v-if="displayedSnapshot.totals && !isFull" class="text-xs">Estibables: {{ format(displayedSnapshot.totals.stackable) }} · No estibables: {{ format(displayedSnapshot.totals.nonStackable) }}</p>
+      <p v-if="displayedSnapshot.totals" class="mt-2 text-xs text-[var(--dh-text-muted)]">
+        <span v-for="(count, code) in displayedSnapshot.totals.packagesByType" :key="code" class="mr-3"
           >{{ code }}: {{ format(count) }}</span
         >
       </p>
-      <div v-if="isFull && groups.length" class="mt-3 flex flex-wrap gap-2">
+      <div v-if="isFull && groups.length && !modalBase" class="mt-3 flex flex-wrap gap-2">
         <DhBadge v-for="group in groups" :key="group.id || 'equipment'" variant="neutral"
           >{{ group.title }} · {{ group.rows.length }} líneas</DhBadge
         >
@@ -677,7 +680,7 @@ function canReorder(id: string, direction: -1 | 1) {
         class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dh-border)] pt-3"
       >
         <span class="text-xs text-[var(--dh-text-muted)]"
-          >{{ allLines.length }} {{ allLines.length === 1 ? 'mercancía' : 'mercancías'
+          >{{ displayedSnapshot.lines.length }} {{ displayedSnapshot.lines.length === 1 ? 'mercancía' : 'mercancías'
           }}<template v-if="isFull"> · {{ groups.length }} equipos</template></span
         >
         <div class="flex flex-wrap gap-2">
@@ -698,7 +701,7 @@ function canReorder(id: string, direction: -1 | 1) {
         </div>
       </div>
       <p
-        v-if="mode === 'edit' && !snapshot.canEdit"
+        v-if="mode === 'edit' && !displayedSnapshot.canEdit"
         class="mt-2 text-xs text-[var(--dh-text-muted)]"
       >
         Solo lectura: el expediente no permite editar mercancías con los permisos actuales.

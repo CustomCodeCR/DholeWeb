@@ -48,7 +48,7 @@ import { activeCommercialReview, submitCommercialReview } from '../utils/commerc
 import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
-import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
+import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField, type OriginEquipment } from '../utils/originOperationalFields'
 import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
@@ -1703,7 +1703,7 @@ const editableAssignmentStage = computed(() => {
   return generalEditing.value ? stages.find(stage => stage.id === workspace.value?.currentStageId && ['READY','IN_PROGRESS'].includes(stage.status)) || stages.find(stage => ['READY','IN_PROGRESS'].includes(stage.status)) : stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN')
 })
 const originTeamOptions = computed(() => originTeams.value.filter(team => team.departmentCode === editableAssignmentStage.value?.departmentCode).map(team => ({ value: team.id, label: team.name })))
-const originAssignmentReady = computed(() => !originAssignmentChanged.value || (generalEditing.value && canEditOriginAssignment.value &&
+const originAssignmentReady = computed(() => !originAssignmentChanged.value || (canEditOriginAssignment.value &&
   originTeamOptions.value.some(option => option.value === originRouteDraft.value.originTeamId)))
 function selectOriginTeam(value: string) {
   if (originRouteDraft.value.originTeamId === value) return
@@ -1821,7 +1821,29 @@ async function loadOriginRouteCatalogs() {
 const originEditing = ref(false)
 
 const equipmentExtraIndex = ref<number | null>(null)
-watch(originEditing, active => { if (!active) equipmentExtraIndex.value = null })
+const equipmentExtraDraft = ref<OriginEquipment | null>(null)
+const equipmentExtraValid = computed(() => {
+  const row = equipmentExtraDraft.value
+  if (!row) return false
+  return [row.weightValue, row.volumeValue].every(value => !value || Number.isFinite(Number(value)) && Number(value) >= 0) &&
+    (!row.packageCount || Number.isInteger(Number(row.packageCount)) && Number(row.packageCount) > 0)
+})
+function openEquipmentExtra(index: number) {
+  const row = originDetailsDraft.value.equipment[index]
+  if (!row) return
+  equipmentExtraDraft.value = { ...row }
+  equipmentExtraIndex.value = index
+}
+function closeEquipmentExtra() {
+  equipmentExtraIndex.value = null
+  equipmentExtraDraft.value = null
+}
+function applyEquipmentExtra() {
+  if (!originEditing.value || generalEditing.value || originPlanningStale.value || equipmentExtraIndex.value === null || !equipmentExtraValid.value || !equipmentExtraDraft.value) return
+  originDetailsDraft.value.equipment[equipmentExtraIndex.value] = { ...equipmentExtraDraft.value }
+  closeEquipmentExtra()
+}
+watch(originEditing, active => { if (!active) closeEquipmentExtra() })
 const generalEditing = ref(false)
 const canEditGeneral = ref(false)
 const caseEditContext = ref<OperationsCaseEditContext | null>(null)
@@ -2096,6 +2118,7 @@ async function startGeneralEditing() {
   void loadOriginCatalogs()
 }
 async function startOriginEditing() {
+  if (originEditing.value || documentationEditing.value || commonDraft.value || destinationDraft.value || transitFormOpen.value || cargoBusy.value) return
   generalEditing.value = false
   resetCargoDraft()
   if (!canEditOriginPlanning.value) return
@@ -2275,12 +2298,14 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       if (!originEquipmentReady.value) throw new Error('Seleccione equipos compatibles con el nuevo embarque.')
       patch.equipment = originPlannedEquipment.value.map(row => ({ equipmentCatalogId: row.equipmentCatalogId, quantity: row.quantity }))
     }
-    if (isGeneral && originAssignmentChanged.value && canEditOriginAssignment.value) {
+    if (originAssignmentChanged.value && canEditOriginAssignment.value) {
       if (!originAssignmentReady.value) throw new Error('Seleccione un equipo operativo válido.')
       if (isGeneral) {
         if (!editableAssignmentStage.value) throw new Error('No hay una etapa activa para asignar.')
         patch.assignmentStageId = editableAssignmentStage.value.id
         patch.assignmentTeamId = originRouteDraft.value.originTeamId
+      } else {
+        patch.originTeamId = originRouteDraft.value.originTeamId
       }
     }
     if (!isGeneral && weightDirty.value) {
@@ -2607,7 +2632,7 @@ watch([selectedTab, () => record.value?.id, () => record.value?.version], async 
       documentationCargoEditable.value = snapshot.canEdit && snapshot.version === version
   } catch { /* deny by default */ }
 })
-watch([caseId, selectedTab], () => { equipmentExtraIndex.value = null })
+watch([caseId, selectedTab], closeEquipmentExtra)
 const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
 const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
 watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
@@ -2718,7 +2743,7 @@ const transitHandoffReady = computed(() => {
 })
 function openTransitForm() {
   const current = transitTrackingCurrent.value
-  if (!current?.canEdit || transitBusy.value || transitFormOpen.value) return
+  if (!current?.canEdit || transitBusy.value || transitFormOpen.value || originEditing.value || documentationEditing.value || commonDraft.value || destinationDraft.value) return
   const previous = transitLatest.value
   transitFormError.value = ''
   const initialEta = current.hasLegs ? '' : localTransitDate(current.legacyEta || openingField('eta', openingData.value))
@@ -4845,7 +4870,7 @@ async function load(quiet = Boolean(record.value)) {
         clientExecutiveName.value = String(x.executiveName || '').trim()
       } }).catch(() => { if (current === sequence) { accountDetails.value = {}; accountName.value = ''; clientExecutiveName.value = '' } }))
     await Promise.all(optional)
-    if (current === sequence && (!retain || selectedTab.value === 'COORDINACION_ORIGEN') && (!originEditing.value || originPlanningSaving.value || (!originPlanningDirty.value && !weightDirty.value))) {
+    if (current === sequence && (!retain || selectedTab.value === 'COORDINACION_ORIGEN') && (!originEditing.value || originPlanningSaving.value || (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !cargoBusy.value && !originGcfDirty.value))) {
       hydrateOriginPlanning()
       hydrateOriginWeight()
     }
@@ -4881,7 +4906,7 @@ async function saveEdit() {
 }
 async function saveOriginStatus() {
   if (!canEditOriginProgress.value) return
-  if (originPlanningDirty.value || weightDirty.value || originPlanningSaving.value) return
+  if (originPlanningDirty.value || weightDirty.value || cargoEdit.value || cargoBusy.value || originPlanningSaving.value) return
   if (!record.value || !origin.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || savingOrigin.value) return
   savingOrigin.value = true
   error.value = ''
@@ -5101,7 +5126,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value)
     return refreshOriginSnapshot().then(() => {})
-  if (originPlanningDirty.value) { originPlanningStale.value = true; return }
+  if (originPlanningDirty.value || cargoEdit.value || cargoBusy.value) { originPlanningStale.value = true; return }
   if (weightDirty.value || originWeightSaving.value) {
     originWeightStale.value = true
     return
@@ -5198,8 +5223,8 @@ watch(() => route.query.commercialReview, value => {
       <template #actions>
         <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
-        <DhButton v-if="record && canEditGeneral && selectedTab !== 'RESUMEN' && selectedTab !== 'QUO'" :icon="Pencil" label="Editar expediente" :disabled="originEditing || documentationEditing || !!transitForm || !!commonDraft || !!destinationDraft || loading || cargoBusy" @click="startGeneralEditing" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" :disabled="originEditing || documentationEditing || transitFormOpen || !!commonDraft || !!destinationDraft || cargoBusy" @click="load()" />
+        <DhButton v-if="record && canEditGeneral && selectedTab !== 'RESUMEN' && selectedTab !== 'QUO' && !(selectedTab === 'COORDINACION_ORIGEN' && canEditOriginPlanning && level('COORDINACION_ORIGEN') === 'EDITABLE')" :icon="Pencil" label="Editar expediente" :disabled="originEditing || documentationEditing || !!transitForm || !!commonDraft || !!destinationDraft || loading || cargoBusy" @click="startGeneralEditing" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
         </RouterLink>
@@ -5271,7 +5296,7 @@ watch(() => route.query.commercialReview, value => {
                 </div>
               </div>
               </Teleport>
-              <template v-if="generalEditing && canEditOriginAssignment && editableAssignmentStage">
+              <template v-if="canEditOriginAssignment && editableAssignmentStage">
                 <DhSelect :model-value="originRouteDraft.originTeamId" :label="generalEditing ? 'Equipo de la etapa activa' : 'Equipo operativo'" :options="originTeamOptions" searchable @update:model-value="selectOriginTeam(String($event))" />
                 <p class="text-xs text-[var(--dh-text-muted)]">El operativo responsable se determina automáticamente por el pool del equipo.</p>
                 <p v-if="originTeamError" role="alert" class="col-span-full text-sm">{{ originTeamError }}</p>
@@ -5282,23 +5307,23 @@ watch(() => route.query.commercialReview, value => {
     </Teleport>
 
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
-    <DhModal :open="equipmentExtraIndex !== null && !generalEditing" priority size="lg" :title="originEditing ? 'Datos históricos del equipo' : 'Detalle del equipo'" @close="equipmentExtraIndex = null">
+    <DhModal :open="equipmentExtraIndex !== null && !generalEditing" priority size="lg" :title="originEditing ? 'Datos históricos del equipo' : 'Detalle del equipo'" @close="closeEquipmentExtra">
       <template v-if="equipmentExtraIndex !== null && originDetailsDraft.equipment[equipmentExtraIndex]">
         <p class="mb-3 text-sm text-[var(--dh-text-muted)]">Estos valores históricos no sustituyen las líneas de mercancías. Para registrar mercancías, use Datos de la carga.</p>
-        <div v-if="originEditing" class="grid gap-3 sm:grid-cols-2">
-          <DhInput :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.weightValue ?? ''" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.weightValue = String($event ?? ''); if (!originDetailsDraft.equipment[equipmentExtraIndex]!.weightUnit) originDetailsDraft.equipment[equipmentExtraIndex]!.weightUnit = 'KG'" label="Peso registrado" type="number" :min="0" step="any" />
-          <DhSelect :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.weightUnit || 'KG'" :options="weightUnitOptions" label="Unidad de peso" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.weightUnit = String($event)" />
-          <DhInput :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.volumeValue ?? ''" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.volumeValue = String($event ?? ''); if (!originDetailsDraft.equipment[equipmentExtraIndex]!.volumeUnit) originDetailsDraft.equipment[equipmentExtraIndex]!.volumeUnit = 'CBM'" label="Volumen registrado" type="number" :min="0" step="any" />
-          <DhSelect :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.volumeUnit || 'CBM'" :options="originVolumeOptions.filter(option => option.value)" label="Unidad de volumen" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.volumeUnit = String($event)" />
-          <DhInput :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.packageCount ?? ''" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.packageCount = String($event ?? '')" label="Cantidad histórica de bultos" type="number" :min="1" :step="1" />
-          <DhSelect :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.packageType ?? ''" :options="packageTypeChoices(originDetailsDraft.equipment[equipmentExtraIndex]!.packageType)" label="Tipo de bulto" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.packageType = String($event ?? '')" />
-          <DhInput :model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.cargoDescription ?? ''" @update:model-value="originDetailsDraft.equipment[equipmentExtraIndex]!.cargoDescription = String($event ?? '')" label="Descripción registrada" :maxlength="2000" class="sm:col-span-2" />
+        <div v-if="originEditing && equipmentExtraDraft" class="grid gap-3 sm:grid-cols-2">
+          <DhInput :model-value="equipmentExtraDraft.weightValue ?? ''" @update:model-value="equipmentExtraDraft.weightValue = String($event ?? ''); if (!equipmentExtraDraft.weightUnit) equipmentExtraDraft.weightUnit = 'KG'" label="Peso registrado" type="number" :min="0" step="any" />
+          <DhSelect :model-value="equipmentExtraDraft.weightUnit || 'KG'" :options="weightUnitOptions" label="Unidad de peso" @update:model-value="equipmentExtraDraft.weightUnit = String($event)" />
+          <DhInput :model-value="equipmentExtraDraft.volumeValue ?? ''" @update:model-value="equipmentExtraDraft.volumeValue = String($event ?? ''); if (!equipmentExtraDraft.volumeUnit) equipmentExtraDraft.volumeUnit = 'CBM'" label="Volumen registrado" type="number" :min="0" step="any" />
+          <DhSelect :model-value="equipmentExtraDraft.volumeUnit || 'CBM'" :options="originVolumeOptions.filter(option => option.value)" label="Unidad de volumen" @update:model-value="equipmentExtraDraft.volumeUnit = String($event)" />
+          <DhInput :model-value="equipmentExtraDraft.packageCount ?? ''" @update:model-value="equipmentExtraDraft.packageCount = String($event ?? '')" label="Cantidad histórica de bultos" type="number" :min="1" :step="1" />
+          <DhSelect :model-value="equipmentExtraDraft.packageType ?? ''" :options="packageTypeChoices(equipmentExtraDraft.packageType)" label="Tipo de bulto" @update:model-value="equipmentExtraDraft.packageType = String($event ?? '')" />
+          <DhInput :model-value="equipmentExtraDraft.cargoDescription ?? ''" @update:model-value="equipmentExtraDraft.cargoDescription = String($event ?? '')" label="Descripción registrada" :maxlength="2000" class="sm:col-span-2" />
         </div>
         <dl v-else class="grid gap-3 sm:grid-cols-2">
           <div v-for="field in [{label:'Equipo',value:originEquipmentTypes?.[equipmentExtraIndex]},{label:'Contenedor / furgón',value:originContainerRows[equipmentExtraIndex]?.container},{label:'Marchamo',value:originContainerRows[equipmentExtraIndex]?.seal},{label:'Cargue',value:originContainerRows[equipmentExtraIndex]?.loaded},{label:'Peso histórico',value:originContainerRows[equipmentExtraIndex]?.weight},{label:'Volumen histórico',value:originContainerRows[equipmentExtraIndex]?.volume},{label:'Bultos históricos',value:originContainerRows[equipmentExtraIndex]?.packages},{label:'Tipo de bulto',value:originContainerRows[equipmentExtraIndex]?.packageType},{label:'Descripción registrada',value:originContainerRows[equipmentExtraIndex]?.description},{label:'Placa',value:originDetailsDraft.equipment[equipmentExtraIndex]?.vehiclePlate}]" :key="field.label"><dt class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</dt><dd class="break-words text-sm font-semibold">{{ field.value || 'Pendiente' }}</dd></div>
         </dl>
       </template>
-      <template #footer><DhButton :label="originEditing ? 'Volver a Origen' : 'Cerrar'" @click="equipmentExtraIndex = null" /></template>
+      <template #footer><DhButton variant="secondary" :label="originEditing ? 'Cancelar' : 'Cerrar'" @click="closeEquipmentExtra" /><DhButton v-if="originEditing" label="Aplicar cambios" :disabled="!equipmentExtraValid || originPlanningStale" @click="applyEquipmentExtra" /></template>
     </DhModal>
     <DhModal :open="!!transitHandoffForm" :title="transitHandoffLabel" @close="closeTransitForm">
       <div v-if="transitHandoffForm" class="space-y-3">
@@ -6630,7 +6655,7 @@ watch(() => route.query.commercialReview, value => {
                         <DhInput v-model="originDetailsDraft.equipment[row.index]!.sealNumber" label="Marchamo" :disabled="originContainerMismatch" :name="'seal-' + row.id" />
                         <DhInput v-model="originDetailsDraft.equipment[row.index]!.equipmentLoadedDate" label="Fecha de cargue" :disabled="originContainerMismatch" type="date" :name="'loaded-' + row.id" />
                       </div>
-                      <DhButton v-if="originFclBento" class="mt-2" size="sm" variant="secondary" label="Datos históricos del equipo" :disabled="originContainerMismatch" @click="equipmentExtraIndex = row.index" />
+                      <DhButton v-if="originFclBento" class="mt-2" size="sm" variant="secondary" label="Datos históricos del equipo" :disabled="originContainerMismatch" @click="openEquipmentExtra(row.index)" />
                     </div>
                     <p v-if="originFclBento" class="text-sm tabular-nums">Bultos totales: {{ originContainerPackages ?? 'Pendiente de distribuir' }}</p>
                     <p v-if="originFclBento && originContainerPackages == null && originDetailsBase.values.packageCount" class="text-xs text-[var(--dh-text-muted)]">Bultos registrados anteriormente: {{ originDetailsBase.values.packageCount }}. Distribuya la cantidad real entre los contenedores.</p>
@@ -6744,7 +6769,7 @@ watch(() => route.query.commercialReview, value => {
                 <h3 v-if="!originBento" class="text-sm font-bold">Contenedores y marchamos</h3>
                 <template v-if="originFclBento || originFtlBento">
                   <div class="flex flex-wrap items-center gap-3"><div v-if="originFclBento"><p class="text-xs text-[var(--dh-text-muted)]">Cargue estimado</p><p class="font-semibold">{{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}</p></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
-                  <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="equipmentExtraIndex = row.index" /></template></DhDataTable>
+                  <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template></DhDataTable>
                   <p v-if="originFclBento" class="text-sm tabular-nums">Bultos totales: {{ originContainerPackages ?? 'Pendiente de distribuir' }}</p>
                   <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
                   <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
@@ -6782,7 +6807,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-else class="text-sm text-[var(--dh-text-muted)]">Esta etapa no está activa en el flujo del trámite.</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO' && originContainerRows.length" data-transit-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
-            <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="equipmentExtraIndex = row.index" /></template></DhDataTable>
+            <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template></DhDataTable>
             <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
             <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
           </DhCard>
@@ -7181,8 +7206,8 @@ watch(() => route.query.commercialReview, value => {
                 <p v-if="!transitPayload && !transitFormStale" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ !transitRoutineUpdate && !transitForm.location.trim() ? 'Indica la última ubicación o punto de control.' : !transitRoutineUpdate && !transitForm.detail.trim() ? 'Indica las observaciones o el resultado del seguimiento.' : 'Revisa los límites de texto, el estado y las fechas antes de guardar.' }}</p>
               <p v-if="transitFormStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Descarta el borrador y vuelve a modificar los datos vigentes.</p>
               <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
-              <div class="flex flex-wrap justify-end gap-2">
-                <DhButton variant="secondary" label="Descartar pendientes" :disabled="transitBusy" @click="closeTransitForm" />
+              <div class="sticky bottom-0 z-20 flex flex-wrap justify-end gap-2 bg-[var(--dh-card-solid,var(--dh-card))] p-2">
+                <DhButton variant="secondary" label="Cancelar" :disabled="transitBusy" @click="closeTransitForm" />
                 <DhButton :icon="Save" label="Guardar cambios" :loading="transitBusy" :disabled="transitFormStale || (!transitPayload)" @click="submitTransitForm" />
               </div>
             </div>
@@ -7253,8 +7278,8 @@ watch(() => route.query.commercialReview, value => {
               </template>
               <p v-if="transitFormStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Descarta el borrador y vuelve a modificar los datos vigentes.</p>
               <p v-if="transitFormError" role="alert" class="text-sm">{{ transitFormError }}</p>
-              <div class="flex flex-wrap justify-end gap-2">
-                <DhButton variant="secondary" label="Descartar pendientes" :disabled="transitBusy" @click="closeTransitForm" />
+              <div class="sticky bottom-0 z-20 flex flex-wrap justify-end gap-2 bg-[var(--dh-card-solid,var(--dh-card))] p-2">
+                <DhButton variant="secondary" label="Cancelar" :disabled="transitBusy" @click="closeTransitForm" />
                 <DhButton :icon="Save" label="Confirmar y guardar" :loading="transitBusy" :disabled="transitFormStale || !transitArrivalValid" @click="submitTransitForm" />
               </div>
             </div>
@@ -7373,7 +7398,7 @@ watch(() => route.query.commercialReview, value => {
         <DhCard v-if="selectedTab === 'DESTINO' && originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
           <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
-            <template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="equipmentExtraIndex = row.index" /></template>
+            <template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template>
           </DhDataTable>
           <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
           <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
@@ -7397,7 +7422,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </DhCard>
                     <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-operational-cargo-card title="Información real de mercancía" padding="sm" class="min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3">
-            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :mode="'read'" :blocked="false" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
+            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :mode="'read'" :blocked="false" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
             <p v-if="selectedTab === 'TRANSITO'">Número de tracking: {{ trackingPublished || 'Por confirmar' }}</p>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div>
