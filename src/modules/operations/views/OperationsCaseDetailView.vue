@@ -2087,12 +2087,15 @@ async function finishOriginEditing() {
   if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   if (stageCargoDirty.value && (originPlannedEquipmentChanged.value || originClassificationDirty.value)) { error.value = 'Guarde los cambios de equipos o modalidad antes de editar las mercancías.'; return }
   if (stageCargoDirty.value && stageCargoBase.value?.version !== record.value?.version) { error.value = 'El expediente cambió. Revise los cambios de mercancías antes de guardar.'; return }
-  if (originPlanningDirty.value || weightDirty.value) await saveOriginPlanning()
+  const startingVersion = record.value?.version
+  const hasPlanning = originPlanningDirty.value || weightDirty.value
+  const ownSavedVersion = hasPlanning ? await saveOriginPlanning() : startingVersion
   if (originPlanningStale.value || originWeightStale.value) return
   if (!originPlanningDirty.value && !weightDirty.value && !originAutosaveFailed.value) {
     if (stageCargoDirty.value) {
-      const version = record.value?.version
-      if (!await commitStageCargo(version)) { if (stageCargoBase.value && version !== undefined) stageCargoBase.value = { ...stageCargoBase.value, version }; return }
+      const version = ownSavedVersion
+      if (version === undefined || record.value?.version !== version) { stageCargoError.value = 'El expediente cambió. Se conserva el borrador de carga.'; return }
+      if (!await commitStageCargo(version)) { if (stageCargoBase.value) stageCargoBase.value = { ...stageCargoBase.value, version }; return }
     }
     originEditing.value = false; generalEditing.value = false; clearStageCargo()
   }
@@ -2274,7 +2277,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
         originEditing.value = false; generalEditing.value = false
         await load(true)
         if (record.value?.id === detail.id && record.value.version >= saved.version) message.value = 'Expediente actualizado. Revise itinerario y alertas comerciales.'
-      } else if (await refreshOriginSnapshot(saved.version, submitted)) message.value = 'Datos de Coordinación Origen actualizados.'
+      } else if (await refreshOriginSnapshot(saved.version, submitted)) { message.value = 'Datos de Coordinación Origen actualizados.'; return saved.version }
       else originAutosaveFailed.value = true
     }
   } catch (cause) {
@@ -5046,6 +5049,7 @@ async function addNote() {
 }
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
+    clearStageCargo()
     // A former assignment cannot retain a visible private workspace or edit
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
@@ -6535,7 +6539,7 @@ watch(() => route.query.commercialReview, value => {
                         <template v-else>
                           <DhSelect label="Tipo de generación GCF" :model-value="originGcfMode" :options="originGcfOptions" :disabled="originPlanningSaving" @update:model-value="originGcfMode = $event === 'MANUAL' ? 'MANUAL' : 'AUTO'" />
                           <DhInput v-if="originGcfMode === 'MANUAL'" v-model="originGcfManual" label="Referencia GCF manual" :maxlength="120" :disabled="originPlanningSaving" />
-                          <DhButton size="sm" variant="secondary" :label="originGcfMode === 'AUTO' ? 'Generar GCF' : 'Guardar GCF manual'" :disabled="originPlanningStale || (originGcfMode === 'MANUAL' && !originGcfManual.trim())" :loading="originPlanningSaving" @click="saveOriginPlanning(originGcfMode)" />
+                          <DhButton size="sm" variant="secondary" :label="originGcfMode === 'AUTO' ? 'Generar GCF' : 'Guardar GCF manual'" :disabled="stageCargoDirty || originPlanningStale || (originGcfMode === 'MANUAL' && !originGcfManual.trim())" :loading="originPlanningSaving" @click="saveOriginPlanning(originGcfMode)" />
                         </template>
                       </div>
                       <DhSelect v-else-if="field.type === 'flag' || field.type === 'unit' || field.type === 'catalog' || field.type === 'consolidationType'" :label="field.label"

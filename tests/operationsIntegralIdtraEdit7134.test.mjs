@@ -35,7 +35,7 @@ test('route, classification, equipment and assignment changes are confirmed toge
   const autosave = detail.slice(detail.indexOf('function queueOriginAutosave()'), detail.indexOf('watch([() => originRouteDraft.value.transportType'))
   assert.doesNotMatch(autosave, /setTimeout|saveOriginPlanning\(/)
   const finish = detail.slice(detail.indexOf('async function finishOriginEditing()'), detail.indexOf('function discardOriginEditing()'))
-  assert.match(finish, /await saveOriginPlanning\(\)/);assert.match(finish, /await commitStageCargo\(version\)/)
+  assert.match(finish, /await saveOriginPlanning\(\)/);assert.match(finish, /await commitStageCargo\(version\)/); assert.match(finish, /const version = ownSavedVersion/); assert.match(finish, /record.value\?\.version !== version/)
   const save = detail.slice(detail.indexOf('async function saveOriginPlanning('), detail.indexOf('const weightUnitOptions'))
   for (const field of ['route','incoterm','transportType','shipmentType','equipment','assignmentStageId','assignmentTeamId']) {
     assert.ok(save.includes('patch.' + field), 'missing patch field ' + field)
