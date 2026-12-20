@@ -1,3 +1,7 @@
+## [7.22.5] - 2026-12-20
+
+- Eliminar captura y visualización de peso neto de mercancías operativas, sin exigirlo para confirmar carga.
+
 ## [7.22.4] - 2026-12-20
 
 - Restaurar ruta y estado de Origen; equipos físicos y mercancías en un borrador único, líneas editables en el modal DH, totales y búsqueda CABYS; limitar reintentos de tickets realtime rechazados.
