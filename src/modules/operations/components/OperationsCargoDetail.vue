@@ -78,16 +78,14 @@ const cabysSelectOptions = computed(() => {
 })
 const formQuantity = ref(''),
   dim = ref({ length: '', width: '', height: '', unit: 'CM' })
-type MeasureField = 'gross' | 'net' | 'volume'
-const measureFields = computed<MeasureField[]>(() => ['gross', 'net', 'volume'])
+type MeasureField = 'gross' | 'volume'
+const measureFields = computed<MeasureField[]>(() => ['gross', 'volume'])
 const measureNames: Record<MeasureField, string> = {
   gross: 'Peso bruto',
-  net: 'Peso neto',
   volume: 'Volumen',
 }
 const formMeasures = ref<Record<MeasureField, { value: string; unit: string; isTotal: boolean }>>({
   gross: { value: '', unit: 'KG', isTotal: true },
-  net: { value: '', unit: 'KG', isTotal: true },
   volume: { value: '', unit: 'CBM', isTotal: true },
 })
 const opts = (values: string[]) => values.map((value) => ({ value, label: value }))
@@ -208,7 +206,6 @@ const columns = computed<DhTableColumn<TableRow>[]>(() => [
   { key: 'packages', label: 'Bultos' },
   ...(!isFull.value ? [{ key: 'dimensions', label: 'Dimensiones unitarias' }] : []),
   { key: 'gross', label: 'Peso bruto total' },
-  { key: 'net', label: 'Peso neto total' },
   { key: 'volume', label: 'Volumen total' },
   ...(!isFull.value ? [{ key: 'stackable', label: 'Estibable' }] : []),
   ...(canEdit.value ? [{ key: 'actions', label: 'Acciones' }] : []),
@@ -583,7 +580,7 @@ function openEditor(line: CargoLine | null, equipmentId: string | null, duplicat
   if (!canOpenEditor.value) return
   if (!expanded.value) openDetails()
   editor.value = line
-    ? { ...line, id: duplicate ? crypto.randomUUID() : line.id }
+    ? { ...line, id: duplicate ? crypto.randomUUID() : line.id, net: duplicate ? null : line.net }
     : {
         id: crypto.randomUUID(),
         equipmentId,
@@ -604,7 +601,6 @@ function openEditor(line: CargoLine | null, equipmentId: string | null, duplicat
   formQuantity.value = String(e.quantity)
   formMeasures.value = {
     gross: seedMeasure(e.gross, 'KG', e.quantity),
-    net: seedMeasure(e.net, 'KG', e.quantity),
     volume: seedMeasure(e.volume, 'CBM', e.quantity),
   }
   dim.value = e.size
@@ -711,15 +707,12 @@ function buildLine(): CargoLine | null {
     return { value: Number(m.value), unit: m.unit, isTotal: true }
   }
   const gross = get('gross'),
-    net = get('net'),
     volume =
       isFull.value || ![dim.value.length, dim.value.width, dim.value.height].some((v) => v.trim())
         ? get('volume')
         : null
   if (
-    [gross, net, volume].some(
-      (m) => m && (!Number.isFinite(m.value) || m.value < 0 || m.value > 1e12),
-    )
+    [gross, volume].some((m) => m && (!Number.isFinite(m.value) || m.value < 0 || m.value > 1e12))
   )
     return null
   const d = dim.value,
@@ -737,7 +730,14 @@ function buildLine(): CargoLine | null {
     ...editor.value,
     quantity,
     gross,
-    net,
+    // Keep historical net weight only if the user did not change gross or quantity.
+    net:
+      quantity === editor.value.quantity &&
+      formMeasures.value.gross.value ===
+        seedMeasure(editor.value.gross, 'KG', editor.value.quantity).value &&
+      formMeasures.value.gross.unit === (editor.value.gross?.unit || 'KG')
+        ? editor.value.net
+        : null,
     volume,
     size,
     stackable: isFull.value ? null : editor.value.stackable,
@@ -748,8 +748,6 @@ function buildLine(): CargoLine | null {
       : null,
   }
   if (isFull.value && !equipmentOptions.value.some((e) => e.value === line.equipmentId)) return null
-  const p = previewCargo(line)
-  if (p.netKg != null && p.grossKg != null && p.netKg > p.grossKg) return null
   return line
 }
 const preview = computed(() => {
@@ -781,8 +779,7 @@ async function addLine(equipmentId: string | null) {
 async function submitEditor() {
   const line = buildLine()
   if (!line) {
-    editorError.value =
-      'Revise cantidad, dimensiones, equipo y pesos. El neto no puede superar el bruto.'
+    editorError.value = 'Revise cantidad, dimensiones, equipo, peso bruto y volumen.'
     return
   }
   if (await save(upsertCargoLine(allLines.value, line))) closeEditor()
@@ -879,13 +876,6 @@ function canReorder(id: string, direction: -1 | 1) {
           </dd>
           <dd v-if="displayedSnapshot.totals" class="text-xs">
             {{ format(displayedSnapshot.totals.grossLb) }} lb
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-[var(--dh-text-muted)]">Peso neto</dt>
-          <dd class="font-bold">{{ format(displayedSnapshot.totals?.netKg) }} kg</dd>
-          <dd v-if="displayedSnapshot.totals" class="text-xs">
-            {{ format(displayedSnapshot.totals.netLb) }} lb
           </dd>
         </div>
         <div>
@@ -1184,9 +1174,6 @@ function canReorder(id: string, direction: -1 | 1) {
                 {{ format(group.totals.grossLb) }} lb</span
               >
               <span
-                >Neto {{ format(group.totals.netKg) }} kg /
-                {{ format(group.totals.netLb) }} lb</span
-              ><span
                 >{{ format(group.totals.volumeCbm) }} CBM /
                 {{ format(group.totals.volumeCft) }} CFT</span
               >
@@ -1298,28 +1285,6 @@ function canReorder(id: string, direction: -1 | 1) {
                 <span v-else
                   >{{
                     format(managed && editor?.id === row.id ? preview?.grossKg : row.grossKg)
-                  }}
-                  KG</span
-                ></template
-              >
-              <template #cell-net="{ row }"
-                ><div v-if="managed && editor?.id === row.id" class="min-w-28 space-y-1">
-                  <DhInput
-                    v-model="formMeasures.net.value"
-                    label="Peso neto total"
-                    type="number"
-                    min="0"
-                    step="any"
-                  />
-                  <DhSelect
-                    v-model="formMeasures.net.unit"
-                    label="Unidad"
-                    :options="opts(['KG', 'LB'])"
-                  />
-                </div>
-                <span v-else
-                  >{{
-                    format(managed && editor?.id === row.id ? preview?.netKg : row.netKg)
                   }}
                   KG</span
                 ></template
@@ -1563,10 +1528,6 @@ function canReorder(id: string, direction: -1 | 1) {
             <p>
               Bruto: {{ format(preview.grossKg) + ' ' + 'kg' }} ·
               {{ format(preview.grossLb) + ' ' + 'lb' }}
-            </p>
-            <p>
-              Neto: {{ format(preview.netKg) + ' ' + 'kg' }} ·
-              {{ format(preview.netLb) + ' ' + 'lb' }}
             </p>
             <p>
               Volumen: {{ format(preview.volumeCbm) + ' ' + 'CBM' }} ·
