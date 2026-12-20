@@ -132,6 +132,7 @@ export class RealtimeManager {
   private generation = 0
   private stopped = true
   private ticketBlocked = false
+  private credentialRenewalEpoch: number | null = null
 
   private readonly runtime: RealtimeRuntime
   constructor(runtime: RealtimeRuntime) { this.runtime = runtime }
@@ -213,7 +214,9 @@ export class RealtimeManager {
   }
 
   refreshAuthentication() {
-    if (this.stopped) return
+    // Session renewal dispatches dhole:auth:refreshed synchronously; do not restart
+    // our own in-flight ticket attempt and accidentally create an endless refresh loop.
+    if (this.stopped || this.credentialRenewalEpoch === this.generation) return
     this.ticketBlocked = false
     this.generation++
     this.clearTimers()
@@ -384,7 +387,9 @@ export class RealtimeManager {
           session = await this.negotiate(token)
         } catch (error) {
           if (!(error instanceof RealtimeUnauthorized || error instanceof RealtimeTicketRejected) || !this.renewToken) throw error
-          token = await this.renewToken()
+          this.credentialRenewalEpoch = epoch
+          try { token = await this.renewToken() }
+          finally { if (this.credentialRenewalEpoch === epoch) this.credentialRenewalEpoch = null }
           if (!token) throw new RealtimeUnauthorized()
           session = await this.negotiate(token)
         }

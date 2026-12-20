@@ -736,7 +736,7 @@ test('F4: repeated 400 ticket rejection renews once and maintains REST until aut
     }
     return original(url, options)
   }
-  await host.manager.start(USER_A, async () => host.bearer, async () => { renewals++; return host.bearer })
+  await host.manager.start(USER_A, async () => host.bearer, async () => { renewals++; host.manager.refreshAuthentication(); return host.bearer })
   await settle()
   assert.equal(tickets, 2)
   assert.equal(renewals, 1)
