@@ -83,6 +83,7 @@ const error = ref('')
 const message = ref('')
 const record = ref<OperationsCaseDetail | null>(null)
 const cargoBusy = ref(false)
+const cargoRefreshKey = ref(0)
 const completeness = ref<OpeningCompleteness | null>(null)
 const completenessError = ref(false)
 const completenessGroup = ref('PENDIENTE_PERMITIDO')
@@ -4919,6 +4920,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     caseEditContext.value = null; associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = []; associatedTeamsEditing.value = false; associatedTeamsBusy.value = false
     return load()
   }
+  cargoRefreshKey.value++
   void refreshDocumentProjection()
   if (costBatchBusy.value) { costBatchRealtimePending = true; return }
   void refreshTrackingSnapshot()
@@ -5393,7 +5395,7 @@ watch(() => route.query.commercialReview, value => {
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <OperationsCargoDetail v-if="record && ['RESUMEN','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
-        :key="record.id" :case-id="record.id" :version="record.version"
+        :key="record.id" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey"
         :mode="selectedTab==='RESUMEN'?'summary':['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab)?'edit':'read'"
         :aperture="hasAperturePanel || ['DRAFT','PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)"
         :blocked="originEditing || generalEditing || editing || saving" @busy="cargoBusy=$event" @saved="load(true)" />

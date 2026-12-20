@@ -16,7 +16,25 @@ export type ReviewChange = {
   additionalCost?: { sourceCostId: string; description: string; unitCost: number; area: string }
   confirmedCostIds?: string[]
   confirmedPickupAddress?: string
+  cargoDraft?: OperationsCargoDraftLine[]
 }
+export type OperationsCargoDraftLine = {
+  quantity: number; grossKg: number; lengthCm: number; widthCm: number; heightCm: number
+  isStackable: boolean; unitType: 'Pallet' | 'Loose' | 'Box' | 'Other'
+}
+function verifiedCargoDraft(raw: unknown): OperationsCargoDraftLine[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 500) return undefined
+  const result = raw.map(item => {
+    const r = record(item)
+    return { quantity:r.Quantity, grossKg:r.GrossKg, lengthCm:r.LengthCm, widthCm:r.WidthCm,
+      heightCm:r.HeightCm, isStackable:r.IsStackable, unitType:r.UnitType }
+  })
+  if (result.some(r => !Number.isSafeInteger(r.quantity) || Number(r.quantity)<=0 ||
+    ![r.grossKg,r.lengthCm,r.widthCm,r.heightCm].every(x=>typeof x==='number' && Number.isFinite(x) && x>0)
+    || typeof r.isStackable!=='boolean' || !['Pallet','Loose','Box','Other'].includes(String(r.unitType)))) return undefined
+  return result as OperationsCargoDraftLine[]
+}
+export const operationsCargoDraftFields = ['weightValue','packageCount','volumeValue','cargoDimensions','cargoStackability']
 export interface ReviewEvidence { revision: number | null; rows: ReviewChange[]; structured: boolean }
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -36,7 +54,8 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const originalId = text(catalog.OriginalId), requestedId = text(catalog.RequestedId)
   const sourceCostId = text(raw.SourceCostId), description = text(cost.Description)
   const confirmedCostIds = Array.isArray(raw.ConfirmedCostIds) ? raw.ConfirmedCostIds.map(text).filter(isUuid) : []
-  return { ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
+  const cargoDraft = verifiedCargoDraft(raw.CargoDraft)
+  return { ...(cargoDraft ? { cargoDraft } : {}), ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
     ...(raw.AdditionalCost && isUuid(sourceCostId) && description && typeof cost.UnitCost === 'number'
       ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
@@ -363,6 +382,56 @@ export function operationsTransportForShipment(value: unknown): 'MARITIME' | 'RO
   if (mode === 'AIR' || mode === 'AIRCONSOL') return 'AIR'
   return null
 }
+// Only a complete, single authoritative projection with the exact accepted
+// revision may populate the existing consolidated cargo draft. Never infer
+// unit weights from header totals or insert a price.
+export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revisions: { revisionNumber: number; snapshotJson: string }[],
+  revision: number|null, rateId: string|null|undefined): OperationsCargoDraftLine[] {
+  if (!operationsHandoffReference(revisions,revision,rateId)) return []
+  const original = record(JSON.parse(revisions.find(r=>r.revisionNumber===revision)!.snapshotJson))
+  if (!['LCL','LTL'].includes(normalizeOperationsShipment(original.ShipmentMode) || '')) return []
+  const source = rows.filter(row=>row.cargoDraft?.length)
+  if (source.length!==1 || !operationsCargoDraftFields.includes(source[0]!.field)) return []
+  const lines=source[0]!.cargoDraft!
+  const n=(v:number)=>Number(v.toFixed(6)).toString()
+  const sizes=(profile: OperationsCargoDraftLine[],stack:boolean)=>{
+    const groups=new Map<string,number>()
+    for(const l of profile){
+      const k=n(l.lengthCm)+'×'+n(l.widthCm)+'×'+n(l.heightCm)+' cm'+(stack?(l.isStackable?' estibable':' no estibable'):'')
+      groups.set(k,(groups.get(k)||0)+l.quantity)
+    }
+    return [...groups].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,q])=>q+' × '+k).join('; ')
+  }
+  const values:Record<string,string>={
+    packageCount:lines.reduce((s,l)=>s+l.quantity,0)+' bultos',
+    weightValue:Number(lines.reduce((s,l)=>s+l.grossKg,0).toFixed(4))+' kg',
+    volumeValue:Number(lines.reduce((s,l)=>s+l.lengthCm*l.widthCm*l.heightCm*l.quantity/1e6,0).toFixed(4))+' CBM',
+    cargoDimensions:sizes(lines,false),cargoStackability:sizes(lines,true),
+  }
+  let previous: OperationsCargoDraftLine[]
+  try {
+    const stored = JSON.parse(String(original.CargoLinesJson ?? '[]'))
+    if(!Array.isArray(stored)||!stored.length) return []
+    previous = stored.map(item=>{
+      const r=record(item), v=(k:string)=>r[k]??r[k[0]!.toUpperCase()+k.slice(1)]
+      return {quantity:Math.max(Number(v('packages')??0),Number(v('pallets')??0)),grossKg:Number(v('weightKg')),
+        lengthCm:Number(v('lengthCm')),widthCm:Number(v('widthCm')),heightCm:Number(v('heightCm')),
+        isStackable:typeof v('isStackable')==='boolean'?v('isStackable') as boolean:(()=>{throw new Error('Unknown stackability')})(),unitType:'Other'}
+    })
+    if(previous.some(r=>!Number.isSafeInteger(r.quantity)||r.quantity<=0||
+      ![r.lengthCm,r.widthCm,r.heightCm].every(v=>Number.isFinite(v)&&v>0)||typeof r.isStackable!=='boolean')) return []
+  } catch { return [] }
+  const before:Record<string,string>={
+    packageCount:Number(original.TotalPackages)+' bultos',
+    weightValue:Number(Number(original.TotalWeightKg).toFixed(4))+' kg',
+    volumeValue:Number(Number(original.TotalVolumeCbm).toFixed(4))+' CBM',
+    cargoDimensions:sizes(previous,false),cargoStackability:sizes(previous,true),
+  }
+  if(rows.some(row=>operationsCargoDraftFields.includes(row.field) &&
+    (row.requested!==values[row.field]||row.original!==before[row.field]))) return []
+  return lines
+}
+
 export type OperationsFieldDraftChange = {
   field: 'shipmentType' | 'transportType' | 'equipment' | 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
   original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }

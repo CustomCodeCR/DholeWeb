@@ -1,5 +1,6 @@
 ## [7.22.0] - 2026-12-20
 
+- Fase 3: reconciliación realtime de carga y comparación comercial sin reemplazar borradores ni recargar páginas.
 - Datos de la carga compartidos y edición de mercancías por modalidad, con cálculos y confirmación autorizada.
 
 ## [7.21.5] - 2026-12-19

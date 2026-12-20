@@ -23,6 +23,7 @@ import {
 const props = defineProps<{
   caseId: string
   version: number
+  refreshKey?: number
   mode: 'summary' | 'edit' | 'read'
   aperture?: boolean
   blocked?: boolean
@@ -141,11 +142,16 @@ const errorText = (cause: unknown) =>
     : cause instanceof Error
       ? cause.message
       : 'No fue posible completar la acción.'
+let refreshPending = false
 let generation = 0,
   searchGeneration = 0,
   timer: ReturnType<typeof setTimeout> | undefined
 async function load() {
-  if (!props.caseId || saving.value) return
+  if (!props.caseId) return
+  if (saving.value || loading.value) {
+    refreshPending = true
+    return
+  }
   const current = ++generation,
     id = props.caseId
   loading.value = true
@@ -153,8 +159,12 @@ async function load() {
   try {
     const data = await operationsApi.cargoDetail(id)
     if (current !== generation || id !== props.caseId) return
+    if (snapshot.value && data.version < snapshot.value.version) return
     if (editor.value || removeId.value) {
-      if (snapshot.value && data.version !== snapshot.value.version) stale.value = true
+      if (snapshot.value && (data.version !== snapshot.value.version || !data.canEdit))
+        stale.value = true
+      if (!data.canEdit && snapshot.value)
+        snapshot.value = { ...snapshot.value, canEdit: false, canConfirm: false }
       return
     }
     snapshot.value = data
@@ -164,16 +174,30 @@ async function load() {
   } catch (cause) {
     if (current === generation) {
       error.value = errorText(cause)
-      snapshot.value = null
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0)) {
+        snapshot.value = null
+        editor.value = null
+        removeId.value = null
+      } else if (snapshot.value) stale.value = true
     }
   } finally {
-    if (current === generation) loading.value = false
+    if (current === generation) {
+      loading.value = false
+      if (refreshPending) {
+        refreshPending = false
+        void load()
+      }
+    }
   }
 }
 watch(
   () => props.caseId,
   () => {
     ++generation
+    loading.value = false
+    saving.value = false
+    refreshPending = false
+    stale.value = false
     closeEditor()
     removeId.value = null
     snapshot.value = null
@@ -191,15 +215,21 @@ watch(
   },
 )
 watch(
+  () => props.refreshKey,
+  () => void load(),
+)
+watch(
   () => props.mode,
   () => {
     if (props.mode !== 'summary') expanded.value = true
     void load()
   },
 )
-watch([editor, removeId, saving], () =>
-  emit('busy', !!editor.value || !!removeId.value || saving.value),
-)
+watch([editor, removeId, saving], () => {
+  emit('busy', !!editor.value || !!removeId.value || saving.value)
+  if (!editor.value && !removeId.value && !saving.value && stale.value && !loading.value)
+    void load()
+})
 onBeforeUnmount(() => {
   ++generation
   ++searchGeneration
@@ -236,7 +266,14 @@ async function save(lines: CargoLine[], confirm = false) {
     }
     return false
   } finally {
-    if (current === generation) saving.value = false
+    if (current === generation) {
+      saving.value = false
+      if (refreshPending) {
+        refreshPending = false
+        // Let submitEditor close its successful modal before reconciling.
+        void Promise.resolve().then(() => load())
+      }
+    }
   }
 }
 function seedMeasure(m: CargoMeasurement | null, unit: string) {

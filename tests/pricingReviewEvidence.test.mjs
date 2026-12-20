@@ -328,3 +328,22 @@ test('equipment changes require one historical group and matching quantity and l
   assert.deepEqual(buildOperationsFieldDraft(rows, revision([{...container, Quantity: 3}]), 2, rateId), [])
   assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20GP, 1 × 40HC'}], revision([container]), 2, rateId), [])
 })
+
+test('consolidated cargo handoff requires exact accepted revision and complete independent physical evidence', async () => {
+  const { buildVerifiedOperationsCargoDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId='a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions=[{revisionNumber:2,snapshotJson:JSON.stringify({Id:rateId,RevisionNumber:2,ShipmentMode:'Lcl',
+    TotalPackages:1,TotalWeightKg:50,TotalVolumeCbm:1,CargoLinesJson:JSON.stringify([{packages:1,lengthCm:100,widthCm:100,heightCm:100,isStackable:true,weightKg:50}])})}]
+  const raw={schemaVersion:1,commercialRevision:2,rows:[
+    {Field:'packageCount',Label:'Bultos',Quoted:'1 bultos',Current:'2 bultos',Status:'CHANGED',
+      CargoDraft:[{Quantity:2,GrossKg:100,LengthCm:100,WidthCm:100,HeightCm:100,IsStackable:true,UnitType:'Box'}]},
+    {Field:'weightValue',Label:'Peso',Quoted:'50 kg',Current:'100 kg',Status:'CHANGED'},
+    {Field:'volumeValue',Label:'Volumen',Quoted:'1 CBM',Current:'2 CBM',Status:'CHANGED'},
+    {Field:'cargoDimensions',Label:'Dimensiones',Quoted:'1 × 100×100×100 cm',Current:'2 × 100×100×100 cm',Status:'CHANGED'},
+  ]}
+  const rows=parseReviewEvidence(JSON.stringify(raw)).rows
+  assert.equal(buildVerifiedOperationsCargoDraft(rows,revisions,2,rateId).length,1)
+  assert.deepEqual(buildVerifiedOperationsCargoDraft(rows,revisions,1,rateId),[])
+  assert.deepEqual(buildVerifiedOperationsCargoDraft(rows.map(r=>r.field==='weightValue'?{...r,requested:'101 kg'}:r),revisions,2,rateId),[])
+  assert.deepEqual(buildVerifiedOperationsCargoDraft(rows.map(r=>r.field==='weightValue'?{...r,original:'49 kg'}:r),revisions,2,rateId),[])
+})

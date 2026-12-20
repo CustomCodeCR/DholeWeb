@@ -48,6 +48,8 @@ const route = useRoute()
 const editingId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const existingVersion = ref(0)
 const cargoBusy = ref(false)
+const cargoRefreshKey = ref(0)
+const cargoAccessRevoked = ref(false)
 const savedEditFingerprint = ref('')
 const canEdit = ref(false)
 const auth = useAuthStore()
@@ -1923,6 +1925,7 @@ watch(selectedWarehouse, id => { const label = lookupLabel('warehouses', id); if
 useOperationsCaseRealtime(editingId, async (id, reason) => {
   if (editingId.value !== id) return
   if (reason === 'revoked') {
+    cargoAccessRevoked.value = true
     canEdit.value = false
     completeness.value = null
     lastApertureChecklist.value = []
@@ -1931,6 +1934,7 @@ useOperationsCaseRealtime(editingId, async (id, reason) => {
     error.value = 'El acceso a esta apertura cambió. Regresa al listado de trámites.'
     return
   }
+  cargoRefreshKey.value++
   if (!editReady.value || !canEdit.value) return
   retryCompleteness.value++
   await Promise.all([loadOpeningManualChecklist(), ...(!addingOpeningService.value ? [loadRegisteredOpeningServices()] : [])])
@@ -2077,7 +2081,7 @@ onMounted(async () => {
       <DhButton variant="secondary" label="Inicializar equipos" :loading="initializing" @click="initializeWorkspace" />
     </DhCard>
 
-    <OperationsCargoDetail v-if="editingId && editReady" :key="editingId" :case-id="editingId" :version="existingVersion"
+    <OperationsCargoDetail v-if="editingId && editReady && !cargoAccessRevoked" :key="editingId" :case-id="editingId" :version="existingVersion" :refresh-key="cargoRefreshKey"
       mode="summary" aperture :blocked="!canEdit || existingEditDirty || saving || finalizingOpening || addingOpeningService"
       @busy="setCargoBusy" @saved="cargoSaved" />
     <PricingWizardStepper

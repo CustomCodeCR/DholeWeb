@@ -137,6 +137,42 @@ function patchWizard(source: string) {
     code = code.replace(operationsMeasurementFallback, "function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChange, checkOnly: boolean): boolean {\n  if (change.field === 'cargoLengthCm' || change.field === 'cargoWidthCm' || change.field === 'cargoHeightCm') {\n    if (!consolidatedCargoMode.value || consolidatedCargoLines.value.length !== 1) return false\n    const line = consolidatedCargoLines.value[0]!\n    const key = change.field === 'cargoLengthCm' ? 'length' : change.field === 'cargoWidthCm' ? 'width' : 'height'\n    const parse = (value: string) => /^\\d+(?:\\.\\d+)? cm$/i.test(value) ? Number.parseFloat(value) : NaN\n    const requested = parse(change.requested)\n    if (!Number.isFinite(requested) || requested <= 0) return false\n    const current = cargoDimensionToCm(line[key])\n    if (Math.abs(current - requested) <= 0.00005) return true\n    if (checkOnly || !(Math.abs(current - parse(change.original)) <= 0.00005)) return false\n    line[key] = cargoDimensionFromCm(requested)\n    syncConsolidatedCargoForm()\n    return true\n  }\n  if (change.field === 'volumeValue') {\n    // Reuse the Sales cargo calculator; never invent dimensions from CBM.\n    const requested = /^\\d+(?:\\.\\d+)? CBM$/i.test(change.requested) ? Number.parseFloat(change.requested) : NaN\n    return consolidatedCargoMode.value && Number.isFinite(requested) &&\n      Math.abs(lclPhysicalCbm.value - requested) <= 0.00005\n  }\n  return false\n}")
   }
 
+  const cargoDraftFallback = `function applyVerifiedOperationsCargo(checkOnly: boolean): boolean {
+  // Replaced by consolidated-cargo runtime. Fail closed if not transformed.
+  void checkOnly
+  return !props.operationsCargoDraft.length
+}`
+  if (code.includes(cargoDraftFallback)) {
+    code = code.replace(cargoDraftFallback, `function applyVerifiedOperationsCargo(checkOnly: boolean): boolean {
+  const draft = props.operationsCargoDraft
+  if (!draft.length) return true
+  if (!consolidatedCargoMode.value) return false
+  // Exact requested dimensions, packages, individual weight and stackability.
+  // Explicit user action only; never write prices or allocate a total across units.
+  const same = (a: number,b:number) => Math.abs(a-b) <= 0.00005
+  const current = consolidatedCargoLines.value
+  const matches = () => current.length === draft.length && draft.every((row,index) => {
+    const line=current[index]!
+    return cargoLineQuantity(line)===row.quantity && line.unitType===row.unitType &&
+      same(cargoLineTotalWeightKg(line),row.grossKg) && same(cargoDimensionToCm(line.length),row.lengthCm) &&
+      same(cargoDimensionToCm(line.width),row.widthCm) && same(cargoDimensionToCm(line.height),row.heightCm) &&
+      cargoLineEffectiveStackable(line)===row.isStackable
+  })
+  if (matches()) return true
+  if (checkOnly || draft.some(row=>row.isStackable && row.heightCm>=FORCED_NON_STACKABLE_HEIGHT_CM)) return false
+  const descriptions = [...new Set(current.map(line=>line.description.trim()).filter(Boolean))]
+  // Do not overwrite distinct commercial descriptions with an inferred mapping.
+  if (descriptions.length>1) return false
+  consolidatedCargoLines.value = draft.map(row=>({
+    ...createConsolidatedCargoLine(), description:descriptions[0]||'',quantity:row.quantity,unitType:row.unitType,
+    weightKg:row.grossKg/row.quantity,length:cargoDimensionFromCm(row.lengthCm),
+    width:cargoDimensionFromCm(row.widthCm),height:cargoDimensionFromCm(row.heightCm),isStackable:row.isStackable
+  }))
+  syncConsolidatedCargoForm()
+  return applyVerifiedOperationsCargo(true)
+}`)
+  }
+
   const templateStart = code.indexOf('            <div v-if="consolidatedCargoMode"')
   const templateEnd = code.indexOf('            <DhTextarea v-model="form.cargoObservations"', templateStart)
   if (templateStart < 0 || templateEnd < 0) {

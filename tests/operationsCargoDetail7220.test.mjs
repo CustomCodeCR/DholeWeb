@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import { transpileModule, ModuleKind, ScriptTarget } from 'typescript'
-import { createRenderer, h, nextTick } from 'vue'
+import { createRenderer, h, nextTick, ref } from 'vue'
 import { previewCargo, reorderCargoLine, moveCargoLine, cargoComplete, upsertCargoLine } from '../src/modules/operations/utils/cargoDetail.ts'
 
 const basic = (id = 'line', equipmentId = null) => ({
@@ -88,7 +88,8 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
   try {
     writeFileSync(file,code)
     const component=(await import(file.href)).default
-    const root=node('root'); app=renderer.createApp(component,{caseId:'idtra',version:1,mode:'edit'});app.mount(root);await settle()
+    const refreshKey=ref(0)
+    const root=node('root'); app=renderer.createApp({setup:()=>()=>h(component,{caseId:'idtra',version:1,mode:'edit',refreshKey:refreshKey.value})});app.mount(root);await settle()
     await click(root,'Agregar mercancía')
     await input(root,'Descripción comercial','Repuestos')
     await input(root,'Cantidad de bultos','3')
@@ -106,6 +107,18 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(lines.filter(l=>l.equipmentId==='two').length,1)
     await click(root,'Confirmar datos de la carga');assert.ok(confirmedAtUtc)
     await click(root,'Eliminar mercancía');await click(root,'Eliminar');assert.equal(lines.length,1)
+    // External cargo invalidation arrives independently of the parent case version.
+    await click(root,'Editar o trasladar mercancía')
+    await input(root,'Descripción comercial','Borrador local')
+    version++
+    lines=lines.map(row=>({...row,commercialDescription:'Cambio remoto'}))
+    refreshKey.value++; await settle()
+    assert.equal(get(root,'input','Descripción comercial').props.value,'Borrador local')
+    assert.equal(get(root,'button','Guardar mercancía')?.props.disabled ?? get(root,'button','Guardar')?.props.disabled,true)
+    await click(root,'Cancelar'); await settle()
+    await click(root,'Editar o trasladar mercancía')
+    assert.equal(get(root,'input','Descripción comercial').props.value,'Cambio remoto')
+    await click(root,'Cancelar')
     const ro=node('root');readOnly=renderer.createApp(component,{caseId:'idtra',version,mode:'read'});readOnly.mount(ro);await settle()
     assert.equal(get(ro,'button','Agregar mercancía'),undefined)
     assert.equal(get(ro,'button','Editar o trasladar mercancía'),undefined)
