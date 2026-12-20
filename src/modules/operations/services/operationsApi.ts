@@ -2,7 +2,7 @@ import { AUTH_SCOPES, OPERATIONS_SCOPES, OPERATIONS_CONFIG_SCOPES } from '@/core
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
-import type { CargoSnapshot, CargoEdit } from '../utils/cargoDetail'
+import type { CargoSnapshot, CargoEdit, CargoLine } from '../utils/cargoDetail'
 
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
 export interface OperationsMember {
@@ -872,7 +872,7 @@ export const operationsApi = {
   openingCompleteness: (id: string) => request<OpeningCompleteness>(`/api/operations/cases/${id}/aperture/completeness`),
   previewOpeningCompleteness: (modality: string, accountId: string, openingData: Record<string, unknown>, caseId?: string) =>
     request<OpeningCompleteness>('/api/operations/apertures/drafts/completeness', 'POST', { modality, accountId, openingData, caseId }),
-  createContext: () => request<{ companyId: string | null }>('/api/operations/apertures/create-context'),
+  createContext: () => request<{ companyId: string | null; airCargoFactor?: number }>('/api/operations/apertures/create-context'),
   getManualOpeningDraft: () =>
     request<OperationsManualDraftSnapshot | Record<string, never>>(
       '/api/operations/apertures/drafts/current'),
@@ -891,7 +891,7 @@ export const operationsApi = {
   createAperture: (body: {
     companyId: string; accountId: string; modalityCode: string;
     priority: number; complexityPoints: number; originCountryCode?: string | null;
-    destinationCountryCode?: string | null; openingData?: Record<string, unknown>; quoteRateId?: string
+    destinationCountryCode?: string | null; openingData?: Record<string, unknown>; quoteRateId?: string; initialCargo?: { equipmentIds: string[]; lines: CargoLine[] }
   }) => request<{ id: string; idtra: string; status: string }>(
     '/api/operations/cases', 'POST', body),
   validations: (caseId: string) =>

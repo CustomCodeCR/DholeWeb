@@ -10,6 +10,8 @@ import {
   moveCargoLine,
   cargoComplete,
   upsertCargoLine,
+  openingCargoSnapshot,
+  openingCargoTopology,
 } from '../src/modules/operations/utils/cargoDetail.ts'
 
 const basic = (id = 'line', equipmentId = null) => ({
@@ -213,7 +215,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
       cargoCabys: async () => ({ cabys: [] }),
     },
   }
-  let app, readOnly
+  let app, readOnly, draftApp
   try {
     writeFileSync(file, code)
     const component = (await import(file.href)).default
@@ -270,6 +272,40 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await click(root, 'Editar o trasladar mercancía')
     assert.equal(get(root, 'input', 'Descripción comercial').props.value, 'Cambio remoto')
     await click(root, 'Cancelar')
+    // The same editor operates before an IDTRA exists: no cargo REST write.
+    const draftRoot = node('root')
+    const topology = openingCargoTopology('FCL', [{ equipmentType: '40HC', quantity: 2 }])
+    const draft = ref({
+      topology: topology.key,
+      equipmentIds: ['draft-one', 'draft-two'],
+      lines: [],
+    })
+    const savedVersion = version
+    draftApp = renderer.createApp({
+      setup: () => () =>
+        h(component, {
+          caseId: 'opening-draft',
+          version: 0,
+          mode: 'edit',
+          aperture: true,
+          draft: openingCargoSnapshot(draft.value, 'FCL', 6000, 0),
+          onDraftSaved: (rows) => {
+            draft.value = { ...draft.value, lines: rows }
+          },
+        }),
+    })
+    draftApp.mount(draftRoot)
+    await settle()
+    await click(draftRoot, 'Agregar mercancía')
+    await input(draftRoot, 'Descripción comercial', 'Carga inicial')
+    await input(draftRoot, 'Cantidad de bultos', '2')
+    await input(draftRoot, 'Tipo de bulto', 'pkg')
+    await submit(draftRoot)
+    assert.equal(draft.value.lines.length, 1)
+    assert.equal(draft.value.lines[0].equipmentId, 'draft-one')
+    assert.equal(draft.value.lines[0].quantity, 2)
+    assert.equal(version, savedVersion)
+    assert.equal(get(draftRoot, 'button', 'Confirmar datos de la carga'), undefined)
     const ro = node('root')
     readOnly = renderer.createApp(component, { caseId: 'idtra', version, mode: 'read' })
     readOnly.mount(ro)
@@ -279,6 +315,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
   } finally {
     app?.unmount()
     readOnly?.unmount()
+    draftApp?.unmount()
     unlinkSync(file)
     delete globalThis.__cargoMock
   }

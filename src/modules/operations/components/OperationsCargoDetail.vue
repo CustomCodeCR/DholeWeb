@@ -27,8 +27,13 @@ const props = defineProps<{
   mode: 'summary' | 'edit' | 'read'
   aperture?: boolean
   blocked?: boolean
+  draft?: CargoSnapshot
 }>()
-const emit = defineEmits<{ saved: [version: number]; busy: [busy: boolean] }>()
+const emit = defineEmits<{
+  saved: [version: number]
+  busy: [busy: boolean]
+  draftSaved: [lines: CargoLine[]]
+}>()
 const snapshot = ref<CargoSnapshot | null>(null)
 const loading = ref(false),
   saving = ref(false),
@@ -147,6 +152,11 @@ let generation = 0,
   searchGeneration = 0,
   timer: ReturnType<typeof setTimeout> | undefined
 async function load() {
+  if (props.draft) {
+    snapshot.value = props.draft
+    stale.value = false
+    return
+  }
   if (!props.caseId) return
   if (saving.value || loading.value) {
     refreshPending = true
@@ -209,6 +219,12 @@ watch(
   { immediate: true },
 )
 watch(
+  () => props.draft,
+  (draft) => {
+    if (draft) snapshot.value = draft
+  },
+)
+watch(
   () => props.version,
   (version) => {
     if (snapshot.value?.version !== version) void load()
@@ -239,6 +255,15 @@ onBeforeUnmount(() => {
 
 async function save(lines: CargoLine[], confirm = false) {
   if (!snapshot.value || !canMutate.value || stale.value) return false
+  if (props.draft) {
+    if (lines.length > 2000) {
+      editorError.value = 'Máximo 2000 líneas.'
+      return false
+    }
+    emit('draftSaved', lines)
+    notice.value = 'Detalle guardado en el borrador de apertura.'
+    return true
+  }
   const id = props.caseId,
     current = ++generation
   saving.value = true
@@ -514,7 +539,8 @@ function canReorder(id: string, direction: -1 | 1) {
     </p>
     <template v-if="snapshot">
       <div class="mb-3 flex flex-wrap items-center gap-2">
-        <DhBadge :variant="snapshot.confirmedAtUtc ? 'success' : 'warning'">{{
+        <DhBadge v-if="draft" variant="neutral">Borrador de apertura</DhBadge>
+        <DhBadge v-else :variant="snapshot.confirmedAtUtc ? 'success' : 'warning'">{{
           snapshot.confirmedAtUtc ? 'Carga confirmada' : 'Carga sin confirmar'
         }}</DhBadge>
         <span v-if="snapshot.confirmedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{

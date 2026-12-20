@@ -151,3 +151,95 @@ export function cargoComplete(snapshot: CargoSnapshot) {
     )
   )
 }
+
+// A pre-IDTRA opening draft is a preview only. The Operations create command
+// validates every line and remaps the draft equipment slots atomically.
+export type InitialCargoDraft = { topology: string; equipmentIds: string[]; lines: CargoLine[] }
+export function openingCargoTopology(
+  modality: string,
+  equipment: { equipmentType: string; equipmentCatalogId?: string; quantity: number }[],
+) {
+  if (!['FCL', 'FTL', 'LCL', 'LTL', 'AIR'].includes(modality)) return null
+  if (!fullCargo(modality)) return { key: modality, count: 0 }
+  if (
+    !equipment.length ||
+    equipment.some(
+      (e) =>
+        !e.equipmentType.trim() || !Number.isInteger(Number(e.quantity)) || Number(e.quantity) < 1,
+    )
+  )
+    return null
+  const count = equipment.reduce((sum, e) => sum + Number(e.quantity), 0)
+  if (count > 100) return null
+  return {
+    key: JSON.stringify([
+      modality,
+      equipment.map((e) => [e.equipmentCatalogId || e.equipmentType, Number(e.quantity)]),
+    ]),
+    count,
+  }
+}
+function previewTotals(rows: CargoCalculatedLine[], modality: string, factor: number): CargoTotals {
+  const sum = (key: 'grossKg' | 'grossLb' | 'netKg' | 'netLb' | 'volumeCbm' | 'volumeCft') =>
+    rows.length && rows.every((r) => r[key] != null)
+      ? rows.reduce((acc, r) => acc + r[key]!, 0)
+      : null
+  const grossKg = sum('grossKg'),
+    volumeCbm = sum('volumeCbm')
+  const volumetricKg = modality === 'AIR' && volumeCbm != null ? (volumeCbm * 1e6) / factor : null
+  const stackKnown = rows.length > 0 && rows.every((r) => r.line.stackable != null)
+  const packagesByType: Record<string, number> = {}
+  for (const row of rows) {
+    if (row.line.packageCode)
+      packagesByType[row.line.packageCode] =
+        (packagesByType[row.line.packageCode] || 0) + row.line.quantity
+  }
+  return {
+    packages: rows.reduce((n, r) => n + r.line.quantity, 0),
+    grossKg,
+    grossLb: sum('grossLb'),
+    netKg: sum('netKg'),
+    netLb: sum('netLb'),
+    volumeCbm,
+    volumeCft: sum('volumeCft'),
+    stackable: stackKnown
+      ? rows.filter((r) => r.line.stackable).reduce((n, r) => n + r.line.quantity, 0)
+      : null,
+    nonStackable: stackKnown
+      ? rows.filter((r) => !r.line.stackable).reduce((n, r) => n + r.line.quantity, 0)
+      : null,
+    packagesByType,
+    volumetricKg,
+    chargeableKg: volumetricKg != null && grossKg != null ? Math.max(volumetricKg, grossKg) : null,
+  }
+}
+export function openingCargoSnapshot(
+  draft: InitialCargoDraft,
+  modality: string,
+  factor: number,
+  version: number,
+): CargoSnapshot {
+  const lines = draft.lines.map(previewCargo)
+  return {
+    version,
+    modality,
+    airFactor: factor,
+    lines,
+    equipment: draft.equipmentIds.map((id, position) => ({
+      equipment: { id, position, number: null },
+      totals: previewTotals(
+        lines.filter((r) => r.line.equipmentId === id),
+        modality,
+        factor,
+      ),
+    })),
+    totals: lines.length ? previewTotals(lines, modality, factor) : null,
+    totalsSource: 'DETAIL',
+    legacyTotals: {},
+    canEdit: true,
+    canConfirm: false,
+    teams: [],
+    confirmedAtUtc: null,
+    confirmedBy: null,
+  }
+}

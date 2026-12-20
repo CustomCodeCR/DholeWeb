@@ -8,6 +8,7 @@ import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
+import { openingCargoTopology, openingCargoSnapshot, type InitialCargoDraft, type CargoLine } from '../utils/cargoDetail'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { packageTypeChoices } from '../utils/originOperationalFields'
@@ -49,6 +50,10 @@ const editingId = computed(() => typeof route.params.id === 'string' ? route.par
 const existingVersion = ref(0)
 const cargoBusy = ref(false)
 const cargoRefreshKey = ref(0)
+const initialCargo = ref<InitialCargoDraft | null>(null)
+const initialCargoVersion = ref(0)
+const initialCargoFactor = ref(6000)
+const resetInitialCargoOpen = ref(false)
 const cargoAccessRevoked = ref(false)
 const savedEditFingerprint = ref('')
 const canEdit = ref(false)
@@ -652,6 +657,28 @@ const originOptions = [
 ]
 const incoterms = ['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP']
 const isMaritime = computed(() => ['MARITIME','MULTIMODAL'].includes(form.value.transportType))
+const openingCargoMode = computed(() => effectiveShipment.value === 'AIRCONSOL' ? 'AIR' : effectiveShipment.value)
+const initialCargoTopology = computed(() => openingCargoTopology(openingCargoMode.value,form.value.equipment))
+const incompatibleInitialCargo = computed(() => !!initialCargo.value?.lines.length && initialCargo.value.topology !== initialCargoTopology.value?.key)
+watch(initialCargoTopology, topology => {
+  if (editingId.value || !topology || initialCargo.value?.lines.length) return
+  if (initialCargo.value?.topology !== topology.key)
+    initialCargo.value = { topology: topology.key, equipmentIds: Array.from({length:topology.count},()=>crypto.randomUUID()),lines:[] }
+},{immediate:true})
+const initialCargoPreview = computed(() => initialCargo.value && !incompatibleInitialCargo.value && initialCargoTopology.value
+  ? openingCargoSnapshot(initialCargo.value,openingCargoMode.value,initialCargoFactor.value,initialCargoVersion.value) : undefined)
+function saveInitialCargo(lines: CargoLine[]) {
+  if (!initialCargo.value || incompatibleInitialCargo.value) return
+  initialCargo.value={...initialCargo.value,lines}
+  initialCargoVersion.value++
+}
+function resetInitialCargo() {
+  initialCargo.value=null
+  const topology=initialCargoTopology.value
+  if(topology) initialCargo.value={topology:topology.key,equipmentIds:Array.from({length:topology.count},()=>crypto.randomUUID()),lines:[]}
+  initialCargoVersion.value++
+  resetInitialCargoOpen.value=false
+}
 const needsEquipment = computed(() => ['FCL','FTL'].includes(effectiveShipment.value))
 const selectedIncoterm = computed(() => form.value.incoterm
   ? normalizeIncotermCode(form.value.incoterm, form.value.incotermName)
@@ -1212,7 +1239,9 @@ function toggleHandling(value: 'Redestino' | 'Anticipado') {
 
 async function loadContext() {
   try {
-    companyId.value = (await operationsApi.createContext()).companyId || ''
+    const context = await operationsApi.createContext()
+    companyId.value = context.companyId || ''
+    initialCargoFactor.value = context.airCargoFactor || 6000
     if (!companyId.value) error.value = 'El servicio no pudo resolver la empresa operativa. Configure Operations antes de crear el expediente.'
   } catch (cause) { error.value = cause instanceof Error ? cause.message : 'No fue posible resolver el contexto.' }
   finally { loading.value = false }
@@ -1223,7 +1252,9 @@ async function initializeWorkspace() {
   error.value = ''
   try {
     await operationsApi.initializeTeams()
-    companyId.value = (await operationsApi.createContext()).companyId || ''
+    const context = await operationsApi.createContext()
+    companyId.value = context.companyId || ''
+    initialCargoFactor.value = context.airCargoFactor || 6000
     if (!companyId.value)
       error.value = 'El catálogo se inicializó, pero no se identificó la empresa operativa.'
   } catch (cause) {
@@ -1240,7 +1271,7 @@ let draftWriteQueue: Promise<void> = Promise.resolve()
 function draftSnapshot(): Record<string, unknown> {
   const { weightValue: _manualWeight, weightUnit: _manualWeightUnit, pickupContact: _pickupContact, pickupWindow: _pickupWindow, ...draftForm } = form.value
   return {
-    savedAt: Date.now(), version: 2, form: { ...draftForm, pickupLocations: operationalPoints(draftForm.pickupLocations), deliveryLocations: operationalPoints(draftForm.deliveryLocations) },
+    savedAt: Date.now(), version: 2, initialCargo: initialCargo.value, form: { ...draftForm, pickupLocations: operationalPoints(draftForm.pickupLocations), deliveryLocations: operationalPoints(draftForm.deliveryLocations) },
     routeIds: { pol: selectedPol.value, poe: selectedPoe.value, pod: selectedPod.value },
     accountId: accountId.value, selectedClientName: selectedClientName.value,
     modality: modality.value, step: activeStep.value,
@@ -1310,6 +1341,8 @@ function restoreLocalDraft(serverDraft?: Record<string, unknown>) {
       if (!Array.isArray(form.value.pickupLocations)) form.value.pickupLocations = []
       if (!Array.isArray(form.value.deliveryLocations)) form.value.deliveryLocations = []
     }
+    const restoredCargo = draft.initialCargo as InitialCargoDraft | undefined
+    if (restoredCargo && typeof restoredCargo.topology === "string" && Array.isArray(restoredCargo.equipmentIds) && Array.isArray(restoredCargo.lines)) initialCargo.value=restoredCargo
     accountId.value = String(draft.accountId || '')
     lastSelectedAccountId = accountId.value
     selectedClientName.value = String(draft.selectedClientName || '')
@@ -1381,7 +1414,7 @@ async function clearLocalDraft() {
   try { await operationsApi.clearManualOpeningDraft() }
   catch { /* Successful IDTRA creation is never reverted by failed cleanup. */ }
 }
-watch([form, accountId, selectedClientName, modality, activeStep, contactsTouched, assignmentPendingId, quoteRateId, quoteLabel, quoteHydrated],
+watch([form, initialCargo, accountId, selectedClientName, modality, activeStep, contactsTouched, assignmentPendingId, quoteRateId, quoteLabel, quoteHydrated],
   scheduleLocalDraft, { deep: true })
 onBeforeUnmount(() => {
   if (autosaveTimer) clearTimeout(autosaveTimer)
@@ -1867,6 +1900,7 @@ async function save() {
     }
     return
   }
+  if (cargoBusy.value || incompatibleInitialCargo.value) { error.value = "Finalice la edición o reconcilie los equipos del detalle de mercancías."; return }
   if (saving.value || quoteBusy.value || (quoteRateId.value && !quoteHydrated.value && !assignmentPendingId.value) || (editingId.value ? !canEdit.value : !auth.hasScope('operations.case.create'))) return
   if ((!valid.value || blockers.value.length > 0 || serverBlockers.value > 0 || reviewValidationPending.value) && !assignmentPendingId.value && !editingId.value) {
     error.value = 'Completa los campos indispensables antes de crear y asignar el trámite. Los avances se guardan automáticamente en PostgreSQL (con copia local de respaldo).'
@@ -1887,6 +1921,7 @@ async function save() {
           originCountryCode: routingCountries.value.origin || null,
           destinationCountryCode: routingCountries.value.destination || null,
           openingData,
+          ...(initialCargo.value?.lines.length ? { initialCargo:{ equipmentIds:initialCargo.value.equipmentIds,lines:initialCargo.value.lines } } : {}),
           ...(quoteRateId.value && canSelectQuote.value ? { quoteRateId: quoteRateId.value } : {}),
         })
     // Operations atomically creates the Origin stage. The worker handles assignment retries.
@@ -2084,6 +2119,21 @@ onMounted(async () => {
     <OperationsCargoDetail v-if="editingId && editReady && !cargoAccessRevoked" :key="editingId" :case-id="editingId" :version="existingVersion" :refresh-key="cargoRefreshKey"
       mode="summary" aperture :blocked="!canEdit || existingEditDirty || saving || finalizingOpening || addingOpeningService"
       @busy="setCargoBusy" @saved="cargoSaved" />
+    <OperationsCargoDetail v-else-if="!editingId && !assignmentPendingId && initialCargoPreview" case-id="opening-draft" :version="initialCargoVersion"
+      :draft="initialCargoPreview" mode="edit" aperture :blocked="saving || !auth.hasScope('operations.case.create')"
+      @busy="setCargoBusy" @draft-saved="saveInitialCargo" />
+    <DhCard v-else-if="!editingId && incompatibleInitialCargo" title="Datos de la carga">
+      <p role="alert">Los equipos o la modalidad cambiaron después de registrar mercancías. Restablezca los equipos anteriores o descarte explícitamente el detalle antes de continuar.</p>
+      <DhButton label="Descartar detalle de mercancías" variant="secondary" @click="resetInitialCargoOpen=true" />
+    </DhCard>
+    <DhModal :open="resetInitialCargoOpen" title="Descartar detalle de mercancías" @close="resetInitialCargoOpen=false">
+      <p>Se eliminarán únicamente las líneas del borrador actual. Esta acción no modifica ningún IDTRA.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <DhButton label="Cancelar" variant="secondary" @click="resetInitialCargoOpen=false" />
+        <DhButton label="Descartar" variant="danger" @click="resetInitialCargo" />
+      </div>
+    </DhModal>
+
     <PricingWizardStepper
       :steps="wizardSteps"
       :active-step="activeStep"
