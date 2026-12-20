@@ -1414,7 +1414,7 @@ async function clearLocalDraft() {
   try { await operationsApi.clearManualOpeningDraft() }
   catch { /* Successful IDTRA creation is never reverted by failed cleanup. */ }
 }
-watch([form, initialCargo, accountId, selectedClientName, modality, activeStep, contactsTouched, assignmentPendingId, quoteRateId, quoteLabel, quoteHydrated],
+watch([form, accountId, selectedClientName, modality, activeStep, contactsTouched, assignmentPendingId, quoteRateId, quoteLabel, quoteHydrated, initialCargo],
   scheduleLocalDraft, { deep: true })
 onBeforeUnmount(() => {
   if (autosaveTimer) clearTimeout(autosaveTimer)

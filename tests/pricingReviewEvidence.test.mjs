@@ -347,3 +347,34 @@ test('consolidated cargo handoff requires exact accepted revision and complete i
   assert.deepEqual(buildVerifiedOperationsCargoDraft(rows.map(r=>r.field==='weightValue'?{...r,requested:'101 kg'}:r),revisions,2,rateId),[])
   assert.deepEqual(buildVerifiedOperationsCargoDraft(rows.map(r=>r.field==='weightValue'?{...r,original:'49 kg'}:r),revisions,2,rateId),[])
 })
+
+test('air quote draft uses independently measured chargeable weight and exact historical freight', async () => {
+  const { buildVerifiedOperationsCargoDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId='a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions=[{revisionNumber:2,snapshotJson:JSON.stringify({Id:rateId,RevisionNumber:2,ShipmentMode:'AirConsol',
+    TotalPackages:1,TotalWeightKg:50,TotalVolumeCbm:1,Details:[{CostDetailType:1,ChargeBasis:20,Quantity:50}],
+    CargoLinesJson:JSON.stringify([{packages:1,lengthCm:100,widthCm:100,heightCm:100,isStackable:true,weightKg:50}])})}]
+  const raw={schemaVersion:1,commercialRevision:2,rows:[
+    {Field:'cargoChargeableKg',Label:'Peso cobrable',Quoted:'50 kg',Current:'166.6667 kg',Status:'CHANGED',
+      CargoDraft:[{Quantity:1,GrossKg:50,LengthCm:100,WidthCm:100,HeightCm:100,IsStackable:true,UnitType:'Box',AirFactor:6000}]},
+  ]}
+  const rows=parseReviewEvidence(JSON.stringify(raw)).rows
+  assert.equal(buildVerifiedOperationsCargoDraft(rows,revisions,2,rateId)[0]?.airFactor,6000)
+  assert.deepEqual(buildVerifiedOperationsCargoDraft(rows.map(r=>({...r,requested:'50 kg'})),revisions,2,rateId),[])
+  assert.deepEqual(buildVerifiedOperationsCargoDraft(rows.map(r=>({...r,original:'49 kg'})),revisions,2,rateId),[])
+})
+
+test('full equipment overweight draft verifies each group against accepted quote and never divides aggregate weight', async () => {
+  const { buildVerifiedOperationsEquipmentWeightDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId='a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b', equipment='2afe0d34-48c6-4c6c-b729-5dedc0cf495b'
+  const revisions=[{revisionNumber:2,snapshotJson:JSON.stringify({Id:rateId,RevisionNumber:2,ShipmentMode:'Fcl',
+    PoeName:'Costa Rica',TotalWeightKg:40000,Containers:[{ContainerTypeId:equipment,Quantity:2,UnitWeightsKg:[20000,20000]}]})}]
+  const raw={schemaVersion:1,commercialRevision:2,rows:[
+    {Field:'cargoOverweightUnits',Label:'Sobrepeso',Quoted:'0 equipos',Current:'1 equipos',Status:'CHANGED',
+      EquipmentWeightDraft:[{EquipmentTypeId:equipment,UnitWeightsKg:[18000,23000]}]},
+  ]}
+  const rows=parseReviewEvidence(JSON.stringify(raw)).rows
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows,revisions,2,rateId),[{equipmentTypeId:equipment,unitWeightsKg:[18000,23000]}])
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows.map(r=>({...r,requested:'2 equipos'})),revisions,2,rateId),[])
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows.map(r=>({...r,equipmentWeightDraft:[{equipmentTypeId:equipment,unitWeightsKg:[41000]}]})),revisions,2,rateId),[])
+})

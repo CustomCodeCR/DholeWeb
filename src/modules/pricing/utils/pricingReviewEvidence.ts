@@ -17,24 +17,37 @@ export type ReviewChange = {
   confirmedCostIds?: string[]
   confirmedPickupAddress?: string
   cargoDraft?: OperationsCargoDraftLine[]
+  equipmentWeightDraft?: OperationsEquipmentWeightGroup[]
+}
+export type OperationsEquipmentWeightGroup = {equipmentTypeId:string; unitWeightsKg:number[]}
+function verifiedEquipmentWeights(raw:unknown):OperationsEquipmentWeightGroup[]|undefined {
+  if(!Array.isArray(raw)||!raw.length||raw.length>100) return undefined
+  const data=raw.map(item=>{const r=record(item);return {equipmentTypeId:text(r.EquipmentTypeId),unitWeightsKg:r.UnitWeightsKg}})
+  if(data.some(r=>!isUuid(r.equipmentTypeId)||!Array.isArray(r.unitWeightsKg)||!r.unitWeightsKg.length||
+    r.unitWeightsKg.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<=0||v>100000)) ||
+    new Set(data.map(r=>r.equipmentTypeId.toLowerCase())).size!==data.length ||
+    data.reduce((n,r)=>n+(Array.isArray(r.unitWeightsKg)?r.unitWeightsKg.length:0),0)>100) return undefined
+  return data as OperationsEquipmentWeightGroup[]
 }
 export type OperationsCargoDraftLine = {
   quantity: number; grossKg: number; lengthCm: number; widthCm: number; heightCm: number
-  isStackable: boolean; unitType: 'Pallet' | 'Loose' | 'Box' | 'Other'
+  isStackable: boolean; unitType: 'Pallet' | 'Loose' | 'Box' | 'Other'; airFactor?: number
 }
 function verifiedCargoDraft(raw: unknown): OperationsCargoDraftLine[] | undefined {
   if (!Array.isArray(raw) || !raw.length || raw.length > 500) return undefined
   const result = raw.map(item => {
     const r = record(item)
     return { quantity:r.Quantity, grossKg:r.GrossKg, lengthCm:r.LengthCm, widthCm:r.WidthCm,
-      heightCm:r.HeightCm, isStackable:r.IsStackable, unitType:r.UnitType }
+      heightCm:r.HeightCm, isStackable:r.IsStackable, unitType:r.UnitType,
+      ...(r.AirFactor == null ? {} : {airFactor:r.AirFactor}) }
   })
   if (result.some(r => !Number.isSafeInteger(r.quantity) || Number(r.quantity)<=0 ||
     ![r.grossKg,r.lengthCm,r.widthCm,r.heightCm].every(x=>typeof x==='number' && Number.isFinite(x) && x>0)
+    || (r.airFactor != null && (typeof r.airFactor !== 'number' || !Number.isFinite(r.airFactor) || r.airFactor<=0 || r.airFactor>1000000))
     || typeof r.isStackable!=='boolean' || !['Pallet','Loose','Box','Other'].includes(String(r.unitType)))) return undefined
   return result as OperationsCargoDraftLine[]
 }
-export const operationsCargoDraftFields = ['weightValue','packageCount','volumeValue','cargoDimensions','cargoStackability']
+export const operationsCargoDraftFields = ['weightValue','packageCount','volumeValue','cargoDimensions','cargoStackability','cargoChargeableKg']
 export interface ReviewEvidence { revision: number | null; rows: ReviewChange[]; structured: boolean }
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -55,7 +68,8 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const sourceCostId = text(raw.SourceCostId), description = text(cost.Description)
   const confirmedCostIds = Array.isArray(raw.ConfirmedCostIds) ? raw.ConfirmedCostIds.map(text).filter(isUuid) : []
   const cargoDraft = verifiedCargoDraft(raw.CargoDraft)
-  return { ...(cargoDraft ? { cargoDraft } : {}), ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
+  const equipmentWeightDraft=verifiedEquipmentWeights(raw.EquipmentWeightDraft)
+  return { ...(equipmentWeightDraft ? {equipmentWeightDraft} : {}), ...(cargoDraft ? { cargoDraft } : {}), ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
     ...(raw.AdditionalCost && isUuid(sourceCostId) && description && typeof cost.UnitCost === 'number'
       ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
@@ -389,10 +403,14 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
   revision: number|null, rateId: string|null|undefined): OperationsCargoDraftLine[] {
   if (!operationsHandoffReference(revisions,revision,rateId)) return []
   const original = record(JSON.parse(revisions.find(r=>r.revisionNumber===revision)!.snapshotJson))
-  if (!['LCL','LTL'].includes(normalizeOperationsShipment(original.ShipmentMode) || '')) return []
+  const mode = normalizeOperationsShipment(original.ShipmentMode) || ''
+  const air = ['AIR','AIRCONSOL'].includes(mode)
+  if (!['LCL','LTL','AIR','AIRCONSOL'].includes(mode)) return []
   const source = rows.filter(row=>row.cargoDraft?.length)
   if (source.length!==1 || !operationsCargoDraftFields.includes(source[0]!.field)) return []
   const lines=source[0]!.cargoDraft!
+  const factor=lines[0]?.airFactor
+  if (air ? !(typeof factor==='number' && Number.isFinite(factor) && factor>0 && factor<=1000000 && lines.every(l=>l.airFactor===factor)) : lines.some(l=>l.airFactor != null)) return []
   const n=(v:number)=>Number(v.toFixed(6)).toString()
   const sizes=(profile: OperationsCargoDraftLine[],stack:boolean)=>{
     const groups=new Map<string,number>()
@@ -408,6 +426,8 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
     volumeValue:Number(lines.reduce((s,l)=>s+l.lengthCm*l.widthCm*l.heightCm*l.quantity/1e6,0).toFixed(4))+' CBM',
     cargoDimensions:sizes(lines,false),cargoStackability:sizes(lines,true),
   }
+  if (air) values.cargoChargeableKg=Number(Math.max(lines.reduce((s,l)=>s+l.grossKg,0),
+    lines.reduce((s,l)=>s+l.lengthCm*l.widthCm*l.heightCm*l.quantity,0)/factor!).toFixed(4))+' kg'
   let previous: OperationsCargoDraftLine[]
   try {
     const stored = JSON.parse(String(original.CargoLinesJson ?? '[]'))
@@ -427,9 +447,42 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
     volumeValue:Number(Number(original.TotalVolumeCbm).toFixed(4))+' CBM',
     cargoDimensions:sizes(previous,false),cargoStackability:sizes(previous,true),
   }
+  if (air) {
+    const details=Array.isArray(original.Details)?original.Details.map(record):[]
+    const factors:Record<string,number>={'20':1,'PerKg':1,'23':.45359237,'PerLb':.45359237,'21':100,'Per100Kg':100,'22':1000,'PerTon':1000}
+    const charges=details.filter(r=>['1','Freight'].includes(String(r.CostDetailType))).map(r=>Number(r.Quantity)*Number(factors[String(r.ChargeBasis)]))
+    if (!charges.length || charges.some(v=>!Number.isFinite(v)||v<=0) || new Set(charges.map(v=>Number(v.toFixed(4)))).size!==1) return []
+    before.cargoChargeableKg=Number(charges[0]!.toFixed(4))+' kg'
+  }
   if(rows.some(row=>operationsCargoDraftFields.includes(row.field) &&
     (row.requested!==values[row.field]||row.original!==before[row.field]))) return []
   return lines
+}
+
+// Match the exact accepted quote equipment groups. Do not infer a distribution
+// from aggregate weights or automatically add equipment.
+export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[], revisions:{revisionNumber:number;snapshotJson:string}[],
+  revision:number|null,rateId:string|null|undefined):OperationsEquipmentWeightGroup[] {
+  if(!operationsHandoffReference(revisions,revision,rateId)) return []
+  const original=record(JSON.parse(revisions.find(r=>r.revisionNumber===revision)!.snapshotJson))
+  if(!['FCL','FTL'].includes(normalizeOperationsShipment(original.ShipmentMode)||'')) return []
+  const sources=rows.filter(r=>r.equipmentWeightDraft?.length)
+  if(sources.length!==1||!['weightValue','cargoOverweightUnits'].includes(sources[0]!.field)) return []
+  const weights=sources[0]!.equipmentWeightDraft!
+  const groups=Array.isArray(original.Containers)?original.Containers.map(record):[]
+  if(groups.length!==weights.length || groups.some(g=>!weights.some(w=>w.equipmentTypeId.toLowerCase()===text(g.ContainerTypeId).toLowerCase() &&
+    w.unitWeightsKg.length===Number(g.Quantity)))) return []
+  const before=groups.flatMap(g=>Array.isArray(g.UnitWeightsKg)?g.UnitWeightsKg:[])
+  const after=weights.flatMap(w=>w.unitWeightsKg)
+  if(before.length!==after.length||before.some(w=>typeof w!=='number'||!Number.isFinite(w)||w<=0)) return []
+  const n=(v:number)=>Number(v.toFixed(4)).toString()
+  const poe=text(original.PoeName).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
+  const eligible=!poe.includes('panama')&&['costa rica','nicaragua','guatemala','honduras','el salvador','belice','belize'].some(x=>poe.includes(x))
+  for(const row of rows) {
+    if(row.field==='weightValue' && (row.original!==n(Number(original.TotalWeightKg))+' kg'||row.requested!==n(after.reduce((a,b)=>a+b,0))+' kg')) return []
+    if(row.field==='cargoOverweightUnits' && (!eligible || row.original!==before.filter(w=>Number(w)>21500).length+' equipos'||row.requested!==after.filter(w=>w>21500).length+' equipos')) return []
+  }
+  return weights
 }
 
 export type OperationsFieldDraftChange = {

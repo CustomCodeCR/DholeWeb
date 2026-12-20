@@ -257,6 +257,7 @@ const props = withDefaults(defineProps<{
   operationsHasWeightChange?: boolean
   operationsExpectedCostChanges?: number
   operationsCargoDraft?: import('../utils/pricingReviewEvidence').OperationsCargoDraftLine[]
+  operationsEquipmentWeightDraft?: import('../utils/pricingReviewEvidence').OperationsEquipmentWeightGroup[]
   operationsOtherChanges?: string[]
   operationsLeaseValid?: boolean
   operationsEvidenceReady?: boolean
@@ -279,12 +280,14 @@ const props = withDefaults(defineProps<{
   operationsHasWeightChange: false,
   operationsExpectedCostChanges: 0,
   operationsCargoDraft: () => [],
+  operationsEquipmentWeightDraft: () => [],
   operationsOtherChanges: () => [],
   operationsLeaseValid: false,
   operationsEvidenceReady: false,
   operationsLeaseToken: null,
 })
 
+const operationsAirCargoFactor = ref<number | null>(null)
 const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
@@ -2559,7 +2562,8 @@ const incotermRoute = computed(() => incotermRouteVisualization(
   selectedIncotermCode.value, form.modality, shipmentModeForApi.value,
 ))
 const consolidatedCargoMode = computed(() =>
-  shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl',
+  shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl' ||
+  shipmentModeForApi.value === 'AirConsol' || (Boolean(props.operationsReviewId) && shipmentModeForApi.value === 'Air'),
 )
 const ltlCargoMode = computed(() => shipmentModeForApi.value === 'Ltl')
 
@@ -5658,6 +5662,11 @@ function applyVerifiedOperationsCargo(checkOnly: boolean): boolean {
   void checkOnly
   return !props.operationsCargoDraft.length
 }
+function applyVerifiedOperationsEquipmentWeights(checkOnly: boolean): boolean {
+  // Replaced by unit-weight runtime. Fail closed if not transformed.
+  void checkOnly
+  return !props.operationsEquipmentWeightDraft.length
+}
 function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
   const modalityForTransport = (transport: ReturnType<typeof operationsTransportForShipment>) =>
@@ -5857,7 +5866,7 @@ async function applyOperationsCostDraft() {
   const reviewId = props.operationsReviewId
   operationsDraftApplying.value = true
   try {
-  const cargoApplied = applyVerifiedOperationsCargo(false)
+  const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
   if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
   const priority = (field: string) => field === 'shipmentType' ? -2 : field === 'transportType' ? -1 : Number(field === 'volumeValue')
   const fields = [...props.operationsFieldDraft].sort((a, b) => priority(a.field) - priority(b.field))
@@ -5908,12 +5917,12 @@ async function applyOperationsCostDraft() {
   operationsDraftApplied.value = !unresolved
   } finally { operationsDraftApplying.value = false }
 }
-watch(() => [props.operationsCargoDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
   // Pricing cannot edit screens 1–4. An unrepresented difference must not
   // disappear merely because the remaining cost lines happen to match.
-  if (props.operationsOtherChanges.length || !applyVerifiedOperationsCargo(true) ||
+  if (props.operationsOtherChanges.length || !applyVerifiedOperationsCargo(true) || !applyVerifiedOperationsEquipmentWeights(true) ||
       props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) return false
   if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||

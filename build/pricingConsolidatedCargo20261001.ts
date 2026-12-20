@@ -147,6 +147,9 @@ function patchWizard(source: string) {
   const draft = props.operationsCargoDraft
   if (!draft.length) return true
   if (!consolidatedCargoMode.value) return false
+  const factor = draft[0]?.airFactor ?? null
+  if (factor !== null && form.modality !== 'Air') return false
+  if (checkOnly && operationsAirCargoFactor.value !== factor) return false
   // Exact requested dimensions, packages, individual weight and stackability.
   // Explicit user action only; never write prices or allocate a total across units.
   const same = (a: number,b:number) => Math.abs(a-b) <= 0.00005
@@ -158,7 +161,7 @@ function patchWizard(source: string) {
       same(cargoDimensionToCm(line.width),row.widthCm) && same(cargoDimensionToCm(line.height),row.heightCm) &&
       cargoLineEffectiveStackable(line)===row.isStackable
   })
-  if (matches()) return true
+  if (matches()) { if (!checkOnly) operationsAirCargoFactor.value=factor; return true }
   if (checkOnly || draft.some(row=>row.isStackable && row.heightCm>=FORCED_NON_STACKABLE_HEIGHT_CM)) return false
   const descriptions = [...new Set(current.map(line=>line.description.trim()).filter(Boolean))]
   // Do not overwrite distinct commercial descriptions with an inferred mapping.
@@ -169,6 +172,7 @@ function patchWizard(source: string) {
     width:cargoDimensionFromCm(row.widthCm),height:cargoDimensionFromCm(row.heightCm),isStackable:row.isStackable
   }))
   syncConsolidatedCargoForm()
+  operationsAirCargoFactor.value=factor
   return applyVerifiedOperationsCargo(true)
 }`)
   }
