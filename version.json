@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.22.1",
-  "ecosystemVersion": "7.22.1",
-  "releaseId": "DH-20261220-CARGO-DETAIL-7221",
+  "version": "7.22.2",
+  "ecosystemVersion": "7.22.2",
+  "releaseId": "DH-20261220-CARGO-UX-7222",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261220-CARGO-DETAIL-7221"
+  "businessReleaseId": "DH-20261220-CARGO-UX-7222"
 }

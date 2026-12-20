@@ -1,3 +1,8 @@
+## [7.22.2] - 2026-12-20
+
+- Compacta Datos de la carga, mantiene las acciones autorizadas visibles y usa el modal DH para consultar, editar y trasladar líneas por equipo.
+- Traslada la edición de Origen, los datos históricos de equipos, el seguimiento y la revisión de Tránsito y la edición común de Destino a modales DH; conserva validaciones, permisos y guardados.
+
 ## [7.22.1] - 2026-12-20
 
 - Corrige el gate coordinado de staging: salud pública y evidencia de despliegue del SHA exacto para servicios sin versión en el health; mantiene la verificación autenticada obligatoria.
