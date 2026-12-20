@@ -250,7 +250,7 @@ export interface OperationsInternalNote {
   createdAtUtc: string; updatedAtUtc: string; version: number
 }
 export interface OperationsDocumentVersionV2 {
-  id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
+  id: string; versionNumber: number; storageFileId: string; storageArtifactVersionId?: string | null; cargoSnapshotId?: string | null; fileName: string; mimeType: string
   sizeInBytes?: number | null; uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
 export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
@@ -541,6 +541,8 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['DELETE', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationDeleteTask],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/completion\/?$/, OPERATIONS_SCOPES.granular.collaborationCompleteTask],
   ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsView],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/cargo-snapshots\/?$/, OPERATIONS_SCOPES.granular.documentsView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/cargo-snapshots\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['PUT', /^\/api\/operations\/cases\/[^/]+\/house-bill-draft\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/comments\/?$/, OPERATIONS_SCOPES.granular.documentsView],
@@ -731,6 +733,12 @@ export const operationsApi = {
     (assertOperationsScope(OPERATIONS_SCOPES.granular.documentsView, '/api/operations/cases/' + id + '/documents/v2'), fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true&caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`)),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
+  cargoDocumentPreparation: (id: string, kind: string) => request<import('../utils/documentCargoSnapshots').CargoDocumentPreparation>(
+    `/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots?kind=${encodeURIComponent(kind)}`),
+  cargoDocumentSnapshot: (id: string, snapshotId: string) => request<import('../utils/documentCargoSnapshots').CargoDocumentEnvelope>(
+    `/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots?snapshotId=${encodeURIComponent(snapshotId)}`),
+  captureCargoDocument: (id: string, input: { kind: string; expectedFingerprint: string; expectedVersion: number; requestId: string }) =>
+    request<{ snapshotId: string; versionNumber: number; duplicate: boolean }>(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots`, 'POST', input),
   registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null; documentId?: string; expectedLatestVersionId?: string; documentNumber?: string | null; masterDocumentId?: string | null }) =>
     request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
   reviewCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; decision: OperationsDocumentDecision; reason: string }) =>

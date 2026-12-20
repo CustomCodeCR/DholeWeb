@@ -26,6 +26,7 @@ import {
   type OperationsDestinationSection, type DestinationCommonWorkspace, type DestinationCommonSection, type DestinationCommonField, type DestinationCommonUnit, type DestinationCommonOptions, type DestinationOption, type OperationsTransitTracking, type TransitTrackingInput,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
 } from '../services/operationsApi'
+import { cargoDocumentKinds, cargoDocumentTableRows, formatCargoDocumentAmount, type CargoDocumentPreparation, type CargoDocumentEnvelope, type CargoDocumentHistory } from '../utils/documentCargoSnapshots'
 import { costCategoryLabel, chargeBasisLabel } from '../utils/costCheckPresentation'
 import { loadOperationalCostCatalog, type OperationalCostOption } from '../utils/operationalCostCatalog'
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
@@ -3866,6 +3867,81 @@ const generationOptions = computed(() => systemGenerationCatalog.value
     !(roadDocumentApplicable.value && item.code === 'CARGO_MANIFEST') &&
     protectedDocuments.value?.documentTypes?.includes('GENERATED_' + item.code))
   .map(item => ({ value: item.code, label: item.label })))
+const cargoDocumentOpen = ref(false)
+const cargoDocumentKind = ref('PACKING_LIST')
+const cargoDocumentData = ref<CargoDocumentPreparation | null>(null)
+const cargoDocumentHistorical = ref<CargoDocumentEnvelope | null>(null)
+const cargoDocumentBusy = ref(false)
+const cargoDocumentSaving = ref(false)
+const cargoDocumentError = ref('')
+let cargoDocumentSequence = 0
+let cargoDocumentHistorySequence = 0
+let cargoDocumentRequest: { identity: string; id: string } | null = null
+const cargoDocumentProjection = computed(() => cargoDocumentHistorical.value?.cargo ?? cargoDocumentData.value?.cargo ?? null)
+const cargoDocumentRows = computed(() => cargoDocumentTableRows(cargoDocumentProjection.value))
+const cargoDocumentColumns: DhTableColumn<(typeof cargoDocumentRows.value)[number]>[] = [
+  { key: 'idtra', label: 'IDTRA' }, { key: 'country', label: 'País' }, { key: 'equipment', label: 'Equipo · marchamo' },
+  { key: 'cabys', label: 'CABYS' }, { key: 'description', label: 'Mercancía' }, { key: 'package', label: 'Bulto' },
+  { key: 'quantity', label: 'Cantidad' }, { key: 'gross', label: 'Bruto KG' }, { key: 'net', label: 'Neto KG' },
+  { key: 'volume', label: 'CBM' }, { key: 'dimensions', label: 'Dimensiones' },
+]
+const cargoDocumentHistoryColumns: DhTableColumn<CargoDocumentHistory>[] = [
+  { key: 'versionNumber', label: 'Versión' }, { key: 'scopeKey', label: 'Alcance' }, { key: 'createdAtUtc', label: 'Fecha' }, { key: 'createdBy', label: 'Usuario' },
+  { key: 'templateVersion', label: 'Plantilla' }, { key: 'potentiallyOutdated', label: 'Datos' }, { key: 'actions', label: '' },
+]
+async function loadCargoDocument() {
+  if (!cargoDocumentOpen.value || cargoDocumentSaving.value) return
+  const id = caseId.value, kind = cargoDocumentKind.value, actor = auth.userId, seq = ++cargoDocumentSequence
+  const current = () => cargoDocumentOpen.value && seq === cargoDocumentSequence && caseId.value === id && auth.userId === actor && cargoDocumentKind.value === kind
+  cargoDocumentBusy.value = true
+  cargoDocumentError.value = ''
+  try {
+    const response = await operationsApi.cargoDocumentPreparation(id, kind)
+    if (current()) cargoDocumentData.value = response
+  } catch {
+    if (current()) { cargoDocumentData.value = null; cargoDocumentHistorical.value = null; cargoDocumentError.value = 'No se pudo preparar la carga documental. Verifique los permisos y el consolidado.' }
+  } finally { if (current()) cargoDocumentBusy.value = false }
+}
+async function viewCargoDocumentSnapshot(snapshotId: string) {
+  const id = caseId.value, kind = cargoDocumentKind.value, actor = auth.userId, seq = ++cargoDocumentHistorySequence
+  const current = () => cargoDocumentOpen.value && seq === cargoDocumentHistorySequence && id === caseId.value && kind === cargoDocumentKind.value && actor === auth.userId
+  try {
+    const response = await operationsApi.cargoDocumentSnapshot(id, snapshotId)
+    if (current()) cargoDocumentHistorical.value = response
+  } catch { if (current()) { cargoDocumentHistorical.value = null; cargoDocumentError.value = 'No se pudo consultar la versión.' } }
+}
+function closeCargoDocument() {
+  cargoDocumentOpen.value = false
+  cargoDocumentSequence++; cargoDocumentHistorySequence++
+  cargoDocumentData.value = null; cargoDocumentHistorical.value = null; cargoDocumentBusy.value = false
+}
+async function captureCargoDocument() {
+  const data = cargoDocumentData.value
+  if (!data?.cargo || !data.fingerprint || cargoDocumentHistorical.value || !canUploadCaseDocuments.value || cargoDocumentBusy.value || cargoDocumentSaving.value) return
+  const id = caseId.value, kind = cargoDocumentKind.value, actor = auth.userId
+  const identity = [id, kind, data.fingerprint, data.latestVersion].join(':')
+  if (cargoDocumentRequest?.identity !== identity) cargoDocumentRequest = { identity, id: crypto.randomUUID() }
+  cargoDocumentSaving.value = true
+  cargoDocumentError.value = ''
+  try {
+    await operationsApi.captureCargoDocument(id, { kind, expectedFingerprint: data.fingerprint, expectedVersion: data.latestVersion, requestId: cargoDocumentRequest.id })
+  } catch {
+    if (id === caseId.value && actor === auth.userId) cargoDocumentError.value = 'No se pudo guardar; consulte los datos actuales antes de reintentar.'
+  } finally {
+    cargoDocumentSaving.value = false
+    if (id === caseId.value && actor === auth.userId && cargoDocumentOpen.value) {
+      const error = cargoDocumentError.value
+      await loadCargoDocument()
+      if (error) cargoDocumentError.value = error
+    }
+  }
+}
+watch([caseId, () => auth.userId], closeCargoDocument)
+watch([cargoDocumentOpen, cargoDocumentKind], () => {
+  cargoDocumentData.value = null; cargoDocumentHistorical.value = null; cargoDocumentHistorySequence++
+  if (cargoDocumentOpen.value) void loadCargoDocument()
+})
+watch(cargoRefreshKey, () => { if (cargoDocumentOpen.value) void loadCargoDocument() })
 const canInspectGeneration = computed(() => canUploadCaseDocuments.value && systemGenerationCatalog.value.length > 0)
 const canGenerateCaseDocuments = computed(() => canUploadCaseDocuments.value && (auth.hasScope('reports.templates.view') || auth.hasScope('dhole.reports.templates.render-preview')) && generationOptions.value.length > 0)
 function generationStatus(code: string) {
@@ -4913,7 +4989,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
-    ++documentProjectionSequence; closeDocumentPreview(); documentHistoryTarget.value = null; masterLinkTarget.value = null; protectedDocuments.value = null; resetRoadDocument(); origin.value = null; originProfile.value = null
+    ++documentProjectionSequence; closeCargoDocument(); closeDocumentPreview(); documentHistoryTarget.value = null; masterLinkTarget.value = null; protectedDocuments.value = null; resetRoadDocument(); origin.value = null; originProfile.value = null
     itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
     notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false; generalEditing.value = false; canEditGeneral.value = false
@@ -7283,6 +7359,7 @@ watch(() => route.query.commercialReview, value => {
       <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
 <DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
             <template #actions>
+              <DhButton v-if="protectedDocuments?.enabled" :icon="History" size="sm" variant="secondary" label="Datos documentales" @click="cargoDocumentOpen = true" />
               <DhButton v-if="canInspectGeneration" :icon="FilePlus" size="sm" variant="secondary" label="Generar documento" :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
               <DhButton v-if="canUploadCaseDocuments" :icon="Upload" size="sm" :label="documentUploadPending || documentUploadFiles.length ? 'Continuar carga' : 'Subir documento'" :disabled="documentUploadBusy || documentGenerateBusy || (originBento && (originPlanningDirty || originPlanningSaving))" @click="openDocumentAction('upload')" />
             </template>
@@ -7350,6 +7427,42 @@ watch(() => route.query.commercialReview, value => {
               <DhSelect v-model="masterLinkCaseId" label="Trámite vinculado" :options="masterLinkCaseOptions" searchable :disabled="documentRemovalBusy" />
               <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
               <template #footer><DhButton :label="masterLinkRemove ? 'Desvincular' : 'Vincular'" :loading="documentRemovalBusy" :disabled="!masterLinkCaseId" @click="changeMasterLink" /></template>
+            </DhModal>
+            <DhModal :open="cargoDocumentOpen" title="Datos documentales de carga" size="xl" @close="closeCargoDocument">
+              <div class="space-y-3">
+                <DhSelect v-model="cargoDocumentKind" label="Documento" :options="cargoDocumentKinds" :disabled="cargoDocumentSaving" />
+                <p v-if="cargoDocumentError" role="alert" class="text-sm">{{ cargoDocumentError }}</p>
+                <p v-if="cargoDocumentBusy" role="status" class="text-sm">Consultando carga documental…</p>
+                <template v-if="cargoDocumentProjection">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <DhBadge variant="neutral">{{ cargoDocumentHistorical ? 'Versión ' + cargoDocumentHistorical.version : 'Datos actuales' }}</DhBadge>
+                    <DhBadge variant="warning">Preparación · Sin emisión definitiva</DhBadge>
+                    <DhButton v-if="cargoDocumentHistorical" label="Ver datos actuales" size="sm" variant="secondary" @click="cargoDocumentHistorical = null; cargoDocumentHistorySequence++" />
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+                    <span>Bultos: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.packages) }}</span>
+                    <span>Peso bruto: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.grossKg) }} KG</span>
+                    <span>Peso neto: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.netKg) }} KG</span>
+                    <span>Volumen: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.volumeCbm) }} CBM</span>
+                    <span>Volumétrico: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.volumetricKg) }} KG</span>
+                    <span>Cobrable: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.chargeableKg) }} KG</span>
+                  </div>
+                  <DhDataTable :columns="cargoDocumentColumns" :rows="cargoDocumentRows" empty-text="No hay líneas detalladas." compact />
+                  <div v-if="cargoDocumentProjection.blockers.length" class="text-sm">
+                    <DhBadge variant="warning">Datos incompletos para emisión</DhBadge>
+                    <ul class="mt-1 list-inside list-disc"><li v-for="blocker in cargoDocumentProjection.blockers" :key="blocker">{{ blocker }}</li></ul>
+                  </div>
+                  <DhButton v-if="canUploadCaseDocuments && !cargoDocumentHistorical" label="Guardar versión de datos" :icon="Save" :loading="cargoDocumentSaving" :disabled="cargoDocumentBusy || cargoDocumentSaving" @click="captureCargoDocument" />
+                  </template>
+                <p v-else-if="cargoDocumentData" class="text-sm">No hay datos actuales autorizados para este alcance.</p>
+                <DhDataTable v-if="cargoDocumentData" :columns="cargoDocumentHistoryColumns" :rows="cargoDocumentData.history" empty-text="Sin versiones preparadas." compact>
+                    <template #cell-scopeKey="{ row }">{{ row.scopeKey.startsWith('case:') ? 'IDTRA' : row.scopeKey.split(':')[2] || 'Consolidado' }}</template>
+                    <template #cell-createdAtUtc="{ row }">{{ formatCaseLastUpdate(row.createdAtUtc) }}</template>
+                    <template #cell-templateVersion="{ row }">{{ row.templateVersion ?? 'Sin plantilla' }}</template>
+                    <template #cell-potentiallyOutdated="{ row }"><DhBadge :variant="row.potentiallyOutdated ? 'warning' : 'success'">{{ row.potentiallyOutdated ? 'Posiblemente desactualizada' : 'Coincide' }}</DhBadge></template>
+                    <template #cell-actions="{ row }"><DhButton label="Ver" size="sm" variant="ghost" :icon="Eye" @click="viewCargoDocumentSnapshot(row.id)" /></template>
+                  </DhDataTable>
+              </div>
             </DhModal>
             <DhModal :open="documentAction === 'generate'" title="Generación documental" size="lg" surface="solid" @close="closeDocumentAction">
               <div v-for="item in systemGenerationCatalog" :key="item.code" class="flex items-center justify-between gap-2 border-b border-[var(--dh-border)] py-2 text-sm">
