@@ -26,4 +26,6 @@ jobs:
         env:
           DH_SYSTEM_BRANCH: ${{ github.base_ref || github.ref_name }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/verify_system_version.py
+        run: |
+          python3 -m unittest discover -s scripts -p test_verify_system_version.py
+          python3 scripts/verify_system_version.py
