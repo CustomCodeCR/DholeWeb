@@ -123,8 +123,15 @@ const get = (root, kind, label) =>
   tree(root).find(
     (n) => n.type === kind && (n.props.label === label || n.props['aria-label'] === label),
   ) || tree(root).find((n) => n.type === kind && n.props.title === label)
-const click = async (root, label) => {
-  const b = get(root, 'button', label)
+const click = async (root, label, index = 0) => {
+  const b =
+    index === 0
+      ? get(root, 'button', label)
+      : tree(root).filter(
+          (n) =>
+            n.type === 'button' &&
+            (n.props.label === label || n.props['aria-label'] === label || n.props.title === label),
+        )[index]
   assert.ok(b, 'Missing ' + label)
   assert.ok(!b.props.disabled, 'Disabled ' + label)
   b.props.onClick?.({})
@@ -233,13 +240,15 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await input(root, 'Descripción comercial', 'Repuestos')
     await input(root, 'Cantidad de bultos', '3')
     await input(root, 'Tipo de bulto', 'pkg')
-    await input(root, 'Peso bruto', '20')
-    await input(root, 'Peso neto', '15')
-    await input(root, 'Volumen', '2')
+    await input(root, 'Peso bruto total', '20')
+    await input(root, 'Peso neto total', '15')
+    await input(root, 'Volumen total', '2')
     await submit(root)
     assert.equal(lines.length, 1)
     assert.equal(lines[0].equipmentId, 'one')
     assert.equal(lines[0].quantity, 3)
+    assert.deepEqual(lines[0].gross, { value: 20, unit: 'KG', isTotal: true })
+    assert.equal(previewCargo(lines[0]).grossKg, 20)
     const id = lines[0].id
     await click(root, 'Gestionar mercancías')
     await click(root, 'Duplicar mercancía')
@@ -325,6 +334,8 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
           version,
           mode: managedMode.value,
           managed: true,
+          stage: 'COORDINACION_ORIGEN',
+          equipmentCatalog: [{ value: 'type-id', label: '40HC' }],
           applied: applied.value,
           appliedEdit: appliedEdit.value,
           onApply: (edit, snapshot) => {
@@ -336,37 +347,61 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     managedApp.mount(managedRoot)
     await settle()
     assert.equal(get(managedRoot, 'button', 'Agregar mercancía'), undefined)
-    await click(managedRoot, 'Gestionar mercancías')
+    await click(managedRoot, 'Editar equipo', lines[0].equipmentId === 'one' ? 0 : 1)
     await click(managedRoot, 'Editar o trasladar mercancía')
     await input(managedRoot, 'Descripción comercial', 'Temporal, no persistir')
-    await submit(managedRoot)
+    await click(managedRoot, 'Aplicar línea')
     assert.equal(version, beforeManagedVersion)
     assert.equal(JSON.stringify(lines), beforeManagedLines)
     assert.equal(appliedEdit.value, null)
     await click(managedRoot, 'Aplicar cambios')
     assert.equal(appliedEdit.value.lines[0].commercialDescription, 'Temporal, no persistir')
     assert.equal(version, beforeManagedVersion)
-    await click(managedRoot, 'Gestionar mercancías')
+    await click(managedRoot, 'Editar equipo', lines[0].equipmentId === 'one' ? 0 : 1)
     await click(managedRoot, 'Editar o trasladar mercancía')
     await input(managedRoot, 'Descripción comercial', 'Segundo borrador descartado')
-    await submit(managedRoot)
+    await click(managedRoot, 'Aplicar línea')
     await click(managedRoot, 'Cancelar')
     assert.equal(appliedEdit.value.lines[0].commercialDescription, 'Temporal, no persistir')
-    await click(managedRoot, 'Gestionar mercancías')
+    await click(managedRoot, 'Editar equipo', lines[0].equipmentId === 'one' ? 0 : 1)
     await click(managedRoot, 'Editar o trasladar mercancía')
     assert.equal(
       get(managedRoot, 'input', 'Descripción comercial').props.value,
       'Temporal, no persistir',
     )
-    await click(managedRoot, 'Cancelar')
+    await click(managedRoot, 'Cancelar línea')
     await click(managedRoot, 'Cancelar')
     applied.value = null
     appliedEdit.value = null
     managedMode.value = 'read'
     await settle()
-    await click(managedRoot, 'Consultar mercancías')
+    await click(managedRoot, 'Consultar equipo')
     assert.equal(get(managedRoot, 'button', 'Editar o trasladar mercancía'), undefined)
     assert.equal(JSON.stringify(lines), beforeManagedLines)
+    assert.equal(version, beforeManagedVersion)
+    managedMode.value = 'edit'
+    await settle()
+    await click(managedRoot, 'Agregar equipo')
+    await input(managedRoot, 'Tipo y tamaño de equipo', 'type-id')
+    await input(managedRoot, 'Contenedor', 'NEW-123')
+    await input(managedRoot, 'IMO', 'true')
+    await input(managedRoot, 'Sobrepeso', 'false')
+    await click(managedRoot, 'Agregar mercancía')
+    assert.equal(get(managedRoot, 'input', 'Equipo de transporte'), undefined)
+    await input(managedRoot, 'Descripción comercial', 'Nueva carga')
+    await input(managedRoot, 'Peso bruto total', '12503')
+    await input(managedRoot, 'Peso neto total', '10589')
+    await input(managedRoot, 'Volumen total', '35')
+    await input(managedRoot, 'Cantidad de bultos', '558')
+    await click(managedRoot, 'Aplicar línea')
+    assert.equal(tree(managedRoot).filter((n) => n.type === 'dialog').length, 1)
+    await click(managedRoot, 'Aplicar cambios')
+    const newUnit = appliedEdit.value.equipment.find((e) => e.number === 'NEW-123')
+    assert.ok(newUnit)
+    assert.equal(newUnit.imo, true)
+    assert.equal(newUnit.overweight, false)
+    const newLine = appliedEdit.value.lines.find((l) => l.equipmentId === newUnit.id)
+    assert.equal(previewCargo(newLine).grossKg, 12503)
     assert.equal(version, beforeManagedVersion)
     const ro = node('root')
     readOnly = renderer.createApp(component, { caseId: 'idtra', version, mode: 'read' })

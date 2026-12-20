@@ -104,7 +104,7 @@ test('stage workspaces share commercial cost validation, EXW pickup and equipmen
   assert.match(destinationEquipment, /originFtlEquipmentWeightKg/)
   assert.match(destinationEquipment, /originEquipmentVolumeCbm/)
   assert.match(source, /<DhModal :open="equipmentExtraIndex !== null/);
-  assert.match(source, /label="Datos históricos del equipo"/)
+  assert.match(source, /title="Detalle histórico del equipo"/)
   assert.match(source, /label:'Peso histórico'/)
   assert.match(source, /label:'Volumen histórico'/)
   assert.match(source, /value === 'TRANSIT' \? 'Tránsito'/)
