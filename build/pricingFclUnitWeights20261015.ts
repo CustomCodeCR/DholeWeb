@@ -226,6 +226,30 @@ watch(
   if (code.includes('function resetWizard() {'))
     code = code.replace('function resetWizard() {', 'function resetWizard() {\n  fclUnitWeightsKg.value = {}\n  fclWeightEditorOpen.value = {}')
 
+  const operationsEquipmentFallback = `function applyVerifiedOperationsEquipmentWeights(checkOnly: boolean): boolean {
+  // Replaced by unit-weight runtime. Fail closed if not transformed.
+  void checkOnly
+  return !props.operationsEquipmentWeightDraft.length
+}`
+  if (code.includes(operationsEquipmentFallback)) {
+    code = code.replace(operationsEquipmentFallback, `function applyVerifiedOperationsEquipmentWeights(checkOnly: boolean): boolean {
+  const requested=props.operationsEquipmentWeightDraft
+  if(!requested.length) return true
+  if(!['Fcl','Ftl'].includes(shipmentModeForApi.value)) return false
+  const allocations=shipmentModeForApi.value==='Fcl'?fclContainerAllocations.value:landEquipmentAllocations.value
+  if(allocations.length!==requested.length||allocations.some(row=>!requested.some(group=>
+    group.equipmentTypeId===row.containerTypeId&&group.unitWeightsKg.length===row.quantity))) return false
+  const matches=()=>requested.every(group=>fclUnitWeightsFor(group.equipmentTypeId,group.unitWeightsKg.length)
+    .every((value,index)=>Math.abs(value-group.unitWeightsKg[index]!)<=0.00005))
+  if(matches()) return true
+  if(checkOnly) return false
+  // User explicitly loads the requested physical measurements; no tariff or selling price is assigned here.
+  for(const group of requested) group.unitWeightsKg.forEach((kg,index)=>setFclUnitWeight(group.equipmentTypeId,index,kg))
+  form.cargoWeightKg=requested.flatMap(group=>group.unitWeightsKg).reduce((sum,kg)=>sum+kg,0)
+  return matches()
+}`)
+  }
+
   // Apply Operations' verified aggregate to the physical unit, never fabricate a multi-unit distribution.
   const operationsWeightAnchor = "  if (shipmentModeForApi.value === 'Fcl' || shipmentModeForApi.value === 'Ftl') return false"
   if (code.includes(operationsWeightAnchor)) {

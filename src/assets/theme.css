@@ -129,8 +129,8 @@ body.dh-has-client-background {
   background-color: color-mix(in srgb, color-mix(in srgb, var(--dh-card) var(--dh-glass-base-weight), transparent), var(--dh-card-solid) var(--dh-glass-solid-weight));
   border: 1px solid var(--dh-border);
   box-shadow: var(--dh-shadow-md);
-  backdrop-filter: blur(var(--dh-blur)) saturate(180%);
   -webkit-backdrop-filter: blur(var(--dh-blur)) saturate(180%);
+  backdrop-filter: blur(var(--dh-blur)) saturate(180%);
 }
 
 .dark .dh-glass {
@@ -147,8 +147,8 @@ body.dh-has-client-background {
   background-color: color-mix(in srgb, color-mix(in srgb, var(--dh-shell-strong) var(--dh-glass-base-weight), transparent), var(--dh-card-solid) var(--dh-glass-solid-weight));
   border: 1px solid var(--dh-border-strong);
   box-shadow: var(--dh-shadow-lg);
-  backdrop-filter: blur(var(--dh-blur-strong)) saturate(190%);
   -webkit-backdrop-filter: blur(var(--dh-blur-strong)) saturate(190%);
+  backdrop-filter: blur(var(--dh-blur-strong)) saturate(190%);
 }
 
 .dark .dh-glass-strong {
@@ -158,11 +158,20 @@ body.dh-has-client-background {
   background-color: color-mix(in srgb, color-mix(in srgb, var(--dh-shell-strong) var(--dh-glass-base-weight), transparent), var(--dh-card-solid) var(--dh-glass-solid-weight));
 }
 
+/* The production CSS minifier coalesces adjacent vendor/standard declarations.
+ * Preserve legacy WebKit independently without losing the standard property in Chromium. */
+@supports not (backdrop-filter: blur(1px)) {
+  .dh-glass { -webkit-backdrop-filter: blur(var(--dh-blur)) saturate(180%); }
+  .dh-glass-strong { -webkit-backdrop-filter: blur(var(--dh-blur-strong)) saturate(190%); }
+  :root.dh-glass-disabled :is(.dh-glass, .dh-glass-strong),
+  .dh-operational-timeline .dh-glass .dh-glass { -webkit-backdrop-filter: none; }
+}
+
 /* One global opt-out applies to both themes and all DH glass surfaces. */
 :root.dh-glass-disabled :is(.dh-glass, .dh-glass-strong) {
   background: var(--dh-card-solid);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root.dh-glass-disabled .dh-liquid::before {
   display: none;
@@ -450,8 +459,8 @@ textarea {
   background: transparent;
   border-color: var(--dh-border);
   box-shadow: none;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .dh-operational-timeline .dh-glass .dh-glass::before { display: none; }
 .dh-timeline-heading {

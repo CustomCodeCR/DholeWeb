@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Operations cargo browser QA</title></head>
+<body data-smoke-status="booting">
+  <div id="app"></div>
+  <script type="module">
+    import '/src/assets/main.css'
+    import '/src/assets/responsive.css'
+    import '/src/assets/responsive-polish.css'
+    import '/src/assets/browser-compat.css'
+    import '/src/assets/mobile-layout.css'
+    import {createApp,h,nextTick} from 'vue'
+    import {createPinia} from 'pinia'
+    import {createI18n} from 'vue-i18n'
+    import Cargo from '/src/modules/operations/components/OperationsCargoDetail.vue'
+    import {operationsApi} from '/src/modules/operations/services/operationsApi.ts'
+    import {CatalogItemsService} from '/src/core/services/catalogItemsService.ts'
+    import {previewCargo} from '/src/modules/operations/utils/cargoDetail.ts'
+
+    const report = error => {
+      document.body.dataset.smokeError = String(error?.stack || error)
+      document.body.dataset.smokeStatus = 'failed'
+    }
+    window.addEventListener('error', event => report(event.error || event.message))
+    window.addEventListener('unhandledrejection', event => report(event.reason))
+    const assert = (condition,message) => {if (!condition) throw new Error(message)}
+    const tick = async () => {await nextTick();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}
+    const visible = element => element && element.getClientRects().length > 0
+    const findButton = text => [...document.querySelectorAll('button')].find(b=>visible(b)&&b.textContent.trim()===text)
+    const params = new URLSearchParams(location.search)
+    const modality = params.get('mode') || 'FCL'
+    const full = ['FCL','FTL'].includes(modality)
+    const mobile = innerWidth < 768
+    const dark = params.get('dark') === '1'
+    document.documentElement.classList.toggle('dark',dark)
+    document.documentElement.style.setProperty('--dh-blur','12px')
+    const sample = (id,equipmentId) => ({
+      id,equipmentId,cabysCode:'1234567890123',cabysDescription:'Catálogo QA',commercialDescription:'Carga de prueba '+id,
+      packageTypeId:'pkg',packageName:'Caja',packageCode:'BOX',quantity:2,
+      gross:{value:100,unit:'KG',isTotal:false},net:{value:80,unit:'KG',isTotal:false},
+      volume:full?{value:1,unit:'CBM',isTotal:false}:null,
+      size:full?null:{length:100,width:100,height:100,unit:'CM'},stackable:full?null:true
+    })
+    const equipment = full ? ['a','b'].map((id,position)=>({id,position,number:'QA-'+id})) : []
+    let lines = [sample('one',full?'a':null),sample('two',full?'b':null)]
+    let version = 1
+    const totals = rows => {
+      const p=rows.map(previewCargo)
+      const sum = k=>p.reduce((n,r)=>n+(r[k]||0),0)
+      return {packages:rows.reduce((n,r)=>n+r.quantity,0),grossKg:sum('grossKg'),grossLb:sum('grossLb'),
+        netKg:sum('netKg'),netLb:sum('netLb'),volumeCbm:sum('volumeCbm'),volumeCft:sum('volumeCft'),
+        packagesByType:{BOX:rows.reduce((n,r)=>n+r.quantity,0)},stackable:null,nonStackable:null,
+        volumetricKg:modality==='AIR'?sum('volumeCbm')*1e6/6000:null,
+        chargeableKg:modality==='AIR'?Math.max(sum('grossKg'),sum('volumeCbm')*1e6/6000):null}
+    }
+    const snapshot=()=>({version,modality,airFactor:6000,lines:lines.map(previewCargo),
+      equipment:equipment.map(e=>({equipment:e,totals:totals(lines.filter(l=>l.equipmentId===e.id))})),
+      totals:totals(lines),totalsSource:'DETAIL',legacyTotals:{},canEdit:true,canConfirm:true,teams:[],confirmedAtUtc:null,confirmedBy:null})
+    operationsApi.cargoDetail=async()=>snapshot()
+    operationsApi.saveCargoDetail=async(_id,body)=>{
+      assert(body.expectedVersion===version,'Wrong expected version')
+      lines=body.lines;version++;return snapshot()
+    }
+    CatalogItemsService.select=async()=>[{id:'pkg',label:'Caja',code:'BOX',isActive:true}]
+    try {
+      const app=createApp({render:()=>h(Cargo,{caseId:'qa-cargo',mode:'edit',version:1})})
+      app.use(createPinia());app.use(createI18n({legacy:false,locale:'es',messages:{es:{common:{close:'Cerrar'}}}}))
+      app.config.errorHandler=report
+      app.mount('#app')
+      await tick()
+      const card=document.querySelector('[data-operations-cargo-detail]')
+      assert(card?.textContent.includes('Datos de la carga'),'Missing shared cargo')
+      assert(card.querySelectorAll('details').length===(full?2:1),'Wrong equipment groups')
+      assert(card.textContent.includes('Carga de prueba one')&&card.textContent.includes('1234567890123'),'Cargo lines not rendered')
+      assert((modality==='AIR')===card.textContent.includes('Peso cobrable'),'Air totals missing/wrong')
+      assert(card.classList.contains('dh-glass'),'DH glass card missing')
+      // Apply the same root variables after mounting as the theme store does.
+      document.documentElement.classList.toggle('dark',dark)
+      document.documentElement.classList.remove('dh-glass-disabled')
+      document.documentElement.style.setProperty('--dh-blur','12px')
+      await tick()
+      const blur = getComputedStyle(card).backdropFilter
+      assert(blur.includes('12px'),'Configurable blur not applied: '+JSON.stringify({blur,variable:getComputedStyle(card).getPropertyValue('--dh-blur'),theme:document.documentElement.className,reduced:matchMedia('(prefers-reduced-transparency: reduce)').matches}))
+      document.documentElement.style.setProperty('--dh-blur','20px')
+      await tick()
+      assert(getComputedStyle(card).backdropFilter.includes('20px'),'Changing blur did not affect card')
+      const probe=document.createElement('span')
+      probe.style.color='var(--dh-text)'
+      card.append(probe)
+      const textColor=getComputedStyle(probe).color
+      probe.remove()
+      assert(textColor===(dark?'rgb(255, 255, 255)':'rgb(3, 2, 2)'),'Unexpected computed theme color: '+textColor)
+      assert(visible(card.querySelector(mobile?'.dh-data-table-mobile':'.dh-data-table-desktop')),'Responsive DH table not visible')
+      assert(document.documentElement.scrollWidth<=innerWidth+1,'Page horizontal overflow')
+      const edit=[...card.querySelectorAll('[aria-label="Editar o trasladar mercancía"]')].find(visible)
+      assert(edit,'Missing edit action');edit.click();await tick()
+      const modal=document.querySelector('[role="dialog"]')
+      assert(modal?.classList.contains('dh-glass-strong'),'DH glass modal missing')
+      const bounds=modal.getBoundingClientRect()
+      assert(bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1,'Modal outside viewport')
+      const desc=modal.querySelector('textarea')
+      assert(desc,'Missing commercial description field')
+      desc.value='Descripción QA editada';desc.dispatchEvent(new Event('input',{bubbles:true}));await tick()
+      assert(modal.textContent.includes('Cálculo estimado'),'Missing live measurement calculation')
+      assert((!full)===modal.textContent.includes('Largo unitario'),'Wrong dimension fields')
+      const save=findButton('Guardar mercancía')
+      assert(save&&!save.disabled,'Disabled cargo save');save.click();await tick()
+      assert(version===2&&lines.some(l=>l.commercialDescription==='Descripción QA editada'),'Edit not saved')
+      assert(card.textContent.includes('Descripción QA editada'),'Rendered detail not reconciled')
+      document.body.dataset.smokeStatus='ready'
+    } catch(error){report(error)}
+  </script>
+</body></html>
