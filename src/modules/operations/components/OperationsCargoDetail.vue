@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, Box, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
@@ -14,6 +14,7 @@ import {
   previewCargo,
   previewCargoSnapshot,
   type CargoEdit,
+  type CargoEquipmentFields,
   reorderCargoLine,
   upsertCargoLine,
   type CargoCalculatedLine,
@@ -35,6 +36,7 @@ const props = defineProps<{
   applied?: CargoSnapshot | null
   appliedEdit?: CargoEdit | null
   stage?: string
+  equipmentCatalog?: { value: string; label: string }[]
 }>()
 const emit = defineEmits<{
   saved: [version: number]
@@ -65,21 +67,28 @@ const cabysQuery = ref(''),
   cabysBusy = ref(false),
   cabysError = ref('')
 const cabysOptions = ref<{ label: string; value: string }[]>([])
+const cabysSelectOptions = computed(() => {
+  const options = [...cabysOptions.value]
+  if (editor.value?.cabysCode && !options.some((o) => o.value === editor.value?.cabysCode))
+    options.unshift({
+      value: editor.value.cabysCode,
+      label: editor.value.cabysCode + ' · ' + (editor.value.cabysDescription || ''),
+    })
+  return options
+})
 const formQuantity = ref(''),
   dim = ref({ length: '', width: '', height: '', unit: 'CM' })
 type MeasureField = 'gross' | 'net' | 'volume'
-const measureFields = computed<MeasureField[]>(() =>
-  isFull.value ? ['gross', 'net', 'volume'] : ['gross', 'net'],
-)
+const measureFields = computed<MeasureField[]>(() => ['gross', 'net', 'volume'])
 const measureNames: Record<MeasureField, string> = {
   gross: 'Peso bruto',
   net: 'Peso neto',
   volume: 'Volumen',
 }
 const formMeasures = ref<Record<MeasureField, { value: string; unit: string; isTotal: boolean }>>({
-  gross: { value: '', unit: 'KG', isTotal: false },
-  net: { value: '', unit: 'KG', isTotal: false },
-  volume: { value: '', unit: 'CBM', isTotal: false },
+  gross: { value: '', unit: 'KG', isTotal: true },
+  net: { value: '', unit: 'KG', isTotal: true },
+  volume: { value: '', unit: 'CBM', isTotal: true },
 })
 const opts = (values: string[]) => values.map((value) => ({ value, label: value }))
 const isFull = computed(() => fullCargo(snapshot.value?.modality || ''))
@@ -95,6 +104,51 @@ const canEdit = computed(
 )
 const canConfirm = computed(
   () => !props.aperture && props.mode === 'edit' && !!snapshot.value?.canConfirm && !props.blocked,
+)
+const activeEquipmentId = ref<string | null>(null)
+const equipmentDraft = ref<CargoEquipmentFields | null>(null)
+const equipmentChanges = ref(false)
+const removingEquipment = ref(false)
+const reassignTo = ref('')
+const deleteEquipmentCargo = ref(false)
+const equipmentEditable = computed(
+  () => props.managed && props.stage === 'COORDINACION_ORIGEN' && canEdit.value && isFull.value,
+)
+const equipmentTableColumns = [
+  { key: 'type', label: 'Equipo' },
+  { key: 'number', label: 'Contenedor / unidad' },
+  { key: 'seal', label: 'Marchamo' },
+  { key: 'imo', label: 'IMO' },
+  { key: 'overweight', label: 'Sobrepeso' },
+  { key: 'packages', label: 'Bultos' },
+  { key: 'gross', label: 'KG' },
+  { key: 'volume', label: 'CBM' },
+  { key: 'actions', label: 'Acciones' },
+]
+const equipmentRows = computed(() =>
+  (displayedSnapshot.value?.equipment || []).map((e) => ({ ...e.equipment, totals: e.totals })),
+)
+const flagOptions = [
+  { value: '', label: 'Pendiente' },
+  { value: 'true', label: 'Sí' },
+  { value: 'false', label: 'No' },
+]
+const flagText = (flag: boolean | null | undefined) =>
+  flag == null ? 'Pendiente' : flag ? 'Sí' : 'No'
+const equipmentValid = computed(
+  () =>
+    !equipmentDraft.value ||
+    !equipmentEditable.value ||
+    ((!!equipmentDraft.value.catalogId ||
+      !!equipmentDraft.value.type ||
+      modalBase.value?.equipment.some((e) => e.equipment.id === equipmentDraft.value?.id)) &&
+      !snapshot.value?.equipment.some(
+        (e) =>
+          e.equipment.id !== equipmentDraft.value?.id &&
+          !!equipmentDraft.value?.number?.trim() &&
+          e.equipment.number?.trim().toUpperCase() ===
+            equipmentDraft.value.number.trim().toUpperCase(),
+      )),
 )
 const hasTeam = computed(() => (snapshot.value?.teams?.length ?? 0) < 2 || !!teamId.value)
 const canOpenEditor = computed(
@@ -127,6 +181,24 @@ const groups = computed(() =>
         },
       ],
 )
+const modalGroups = computed(() => {
+  const list =
+    props.managed && isFull.value
+      ? groups.value.filter((g) => g.id === activeEquipmentId.value)
+      : groups.value
+  if (!props.managed || !editor.value) return list
+  const row = { ...previewCargo(editor.value), id: editor.value.id }
+  return list.map((group) =>
+    group.id !== editor.value?.equipmentId
+      ? group
+      : {
+          ...group,
+          rows: group.rows.some((r) => r.id === row.id)
+            ? group.rows.map((r) => (r.id === row.id ? row : r))
+            : [...group.rows, row],
+        },
+  )
+})
 const equipmentOptions = computed(() =>
   groups.value.filter((g) => g.id).map((g) => ({ value: g.id!, label: g.title })),
 )
@@ -135,9 +207,9 @@ const columns = computed<DhTableColumn<TableRow>[]>(() => [
   { key: 'goods', label: 'Mercancía / CABYS' },
   { key: 'packages', label: 'Bultos' },
   ...(!isFull.value ? [{ key: 'dimensions', label: 'Dimensiones unitarias' }] : []),
-  { key: 'gross', label: 'Bruto (unit. / total)' },
-  { key: 'net', label: 'Neto (unit. / total)' },
-  { key: 'volume', label: 'Volumen (unit. / total)' },
+  { key: 'gross', label: 'Peso bruto total' },
+  { key: 'net', label: 'Peso neto total' },
+  { key: 'volume', label: 'Volumen total' },
   ...(!isFull.value ? [{ key: 'stackable', label: 'Estibable' }] : []),
   ...(canEdit.value ? [{ key: 'actions', label: 'Acciones' }] : []),
 ])
@@ -156,9 +228,6 @@ const format = (value: unknown) => {
   if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)))
     return '—'
   return Intl.NumberFormat('es-CR', { maximumFractionDigits: 6 }).format(Number(value))
-}
-function pair(a: number | null, b: number | null, unit: string) {
-  return format(a) + ' / ' + format(b) + ' ' + unit
 }
 const errorText = (cause: unknown) =>
   cause instanceof ApiError && cause.status === 409
@@ -287,16 +356,99 @@ onBeforeUnmount(() => {
   emit('busy', false)
 })
 
-function openDetails() {
+function openDetails(equipmentId: string | null = null, add = false) {
+  activeEquipmentId.value = equipmentId
+  equipmentDraft.value = null
+  equipmentChanges.value = !!props.appliedEdit?.equipment
+  removingEquipment.value = false
+  reassignTo.value = ''
+  deleteEquipmentCargo.value = false
   if (props.managed && snapshot.value) {
     modalBase.value = JSON.parse(JSON.stringify(snapshot.value))
     modalTeamBase.value = teamId.value
     pendingConfirmation.value = props.appliedEdit?.confirm ?? false
     teamId.value = props.appliedEdit?.teamId ?? teamId.value
   }
+  if (props.managed && isFull.value && snapshot.value) {
+    if (add && equipmentEditable.value) {
+      const id = crypto.randomUUID()
+      equipmentDraft.value = {
+        id,
+        position: snapshot.value.equipment.length,
+        number: null,
+        catalogId: null,
+        type: null,
+        seal: null,
+        loadedDate: null,
+        vehiclePlate: null,
+        imo: null,
+        overweight: null,
+      }
+      activeEquipmentId.value = id
+      const empty = previewCargoSnapshot(
+        {
+          ...snapshot.value,
+          equipment: [
+            ...snapshot.value.equipment,
+            { equipment: equipmentDraft.value, totals: {} as never },
+          ],
+        },
+        allLines.value,
+      )
+      snapshot.value = empty
+      pendingConfirmation.value = false
+      equipmentChanges.value = true
+    } else {
+      const e = snapshot.value.equipment.find((e) => e.equipment.id === equipmentId)
+      if (e) equipmentDraft.value = { ...e.equipment }
+    }
+  }
   expanded.value = true
 }
+function removeActiveEquipment() {
+  if (
+    !equipmentEditable.value ||
+    !snapshot.value ||
+    !activeEquipmentId.value ||
+    snapshot.value.equipment.length <= 1
+  )
+    return
+  const id = activeEquipmentId.value
+  const associated = allLines.value.some((line) => line.equipmentId === id)
+  if (
+    associated &&
+    !deleteEquipmentCargo.value &&
+    !snapshot.value.equipment.some(
+      (e) => e.equipment.id === reassignTo.value && e.equipment.id !== id,
+    )
+  )
+    return
+  const lines = allLines.value.flatMap((line) =>
+    line.equipmentId !== id
+      ? [line]
+      : deleteEquipmentCargo.value
+        ? []
+        : [{ ...line, equipmentId: reassignTo.value }],
+  )
+  snapshot.value = previewCargoSnapshot(
+    {
+      ...snapshot.value,
+      equipment: snapshot.value.equipment
+        .filter((e) => e.equipment.id !== id)
+        .map((e, position) => ({ ...e, equipment: { ...e.equipment, position } })),
+    },
+    lines,
+  )
+  equipmentChanges.value = true
+  snapshot.value = { ...snapshot.value, confirmedAtUtc: null, confirmedBy: null }
+  pendingConfirmation.value = false
+  equipmentDraft.value = null
+  activeEquipmentId.value = null
+  applyDetails()
+}
 function closeDetails() {
+  closeEditor()
+  removeId.value = null
   if (props.managed && modalBase.value) {
     snapshot.value = modalBase.value
     teamId.value = modalTeamBase.value
@@ -304,10 +456,33 @@ function closeDetails() {
   modalBase.value = null
   pendingConfirmation.value = false
   expanded.value = false
+  activeEquipmentId.value = null
+  equipmentDraft.value = null
 }
-function applyDetails() {
+async function applyDetails() {
+  if (editor.value) {
+    await submitEditor()
+    if (editor.value) return
+  }
   if (!snapshot.value || !modalBase.value || !canMutate.value || editor.value || removeId.value)
     return
+  if (!equipmentValid.value) return
+  if (equipmentEditable.value && equipmentDraft.value) {
+    const edited = equipmentDraft.value
+    const previous = snapshot.value.equipment.find((e) => e.equipment.id === edited.id)?.equipment
+    equipmentChanges.value ||= JSON.stringify(edited) !== JSON.stringify(previous)
+    const type =
+      props.equipmentCatalog?.find((e) => e.value === edited.catalogId)?.label || edited.type
+    snapshot.value = {
+      ...snapshot.value,
+      equipment: snapshot.value.equipment.map((e) =>
+        e.equipment.id === edited.id ? { ...e, equipment: { ...edited, type } } : e,
+      ),
+    }
+    if (equipmentChanges.value) {
+      snapshot.value = { ...snapshot.value, confirmedAtUtc: null, confirmedBy: null }
+    }
+  }
   const next = snapshot.value
   emit(
     'apply',
@@ -316,12 +491,28 @@ function applyDetails() {
       teamId: teamId.value,
       lines: allLines.value,
       confirm: pendingConfirmation.value,
+      ...(equipmentEditable.value && equipmentChanges.value
+        ? {
+            equipment: next.equipment.map(({ equipment: e }) => ({
+              id: e.id,
+              catalogId: e.catalogId ?? null,
+              number: e.number,
+              seal: e.seal ?? null,
+              loadedDate: e.loadedDate ?? null,
+              vehiclePlate: e.vehiclePlate ?? null,
+              imo: e.imo ?? null,
+              overweight: e.overweight ?? null,
+            })),
+          }
+        : {}),
     },
     next,
   )
   modalBase.value = null
   pendingConfirmation.value = false
   expanded.value = false
+  activeEquipmentId.value = null
+  equipmentDraft.value = null
 }
 async function save(lines: CargoLine[], confirm = false) {
   if (!snapshot.value || !canMutate.value || stale.value) return false
@@ -381,15 +572,16 @@ async function save(lines: CargoLine[], confirm = false) {
     }
   }
 }
-function seedMeasure(m: CargoMeasurement | null, unit: string) {
+function seedMeasure(m: CargoMeasurement | null, unit: string, quantity: number) {
   return {
-    value: m == null ? '' : String(m.value),
+    value: m == null ? '' : String(m.isTotal ? m.value : m.value * quantity),
     unit: m?.unit || unit,
-    isTotal: m?.isTotal ?? false,
+    isTotal: true,
   }
 }
 function openEditor(line: CargoLine | null, equipmentId: string | null, duplicate = false) {
   if (!canOpenEditor.value) return
+  if (!expanded.value) openDetails()
   editor.value = line
     ? { ...line, id: duplicate ? crypto.randomUUID() : line.id }
     : {
@@ -411,9 +603,9 @@ function openEditor(line: CargoLine | null, equipmentId: string | null, duplicat
   const e = editor.value
   formQuantity.value = String(e.quantity)
   formMeasures.value = {
-    gross: seedMeasure(e.gross, 'KG'),
-    net: seedMeasure(e.net, 'KG'),
-    volume: seedMeasure(e.volume, 'CBM'),
+    gross: seedMeasure(e.gross, 'KG', e.quantity),
+    net: seedMeasure(e.net, 'KG', e.quantity),
+    volume: seedMeasure(e.volume, 'CBM', e.quantity),
   }
   dim.value = e.size
     ? {
@@ -424,6 +616,14 @@ function openEditor(line: CargoLine | null, equipmentId: string | null, duplicat
       }
     : { length: '', width: '', height: '', unit: 'CM' }
   editorError.value = ''
+  void nextTick(() => {
+    if (typeof document !== 'undefined')
+      Array.from(
+        document.querySelectorAll<HTMLTextAreaElement>('[data-cargo-line-editor] textarea'),
+      )
+        .find((el) => el.getClientRects().length > 0)
+        ?.focus()
+  })
   cabysQuery.value = ''
   cabysOptions.value = []
   cabysError.value = ''
@@ -454,7 +654,11 @@ function closeEditor() {
 }
 function changeCabys(value: string) {
   if (!editor.value) return
-  const selected = cabysOptions.value.find((x) => x.value === value)
+  if (!value) {
+    clearCabys()
+    return
+  }
+  const selected = cabysSelectOptions.value.find((x) => x.value === value)
   if (!selected) return
   editor.value.cabysCode = value
   editor.value.cabysDescription = selected.label.slice(value.length + 3)
@@ -504,11 +708,14 @@ function buildLine(): CargoLine | null {
   const get = (key: MeasureField): CargoMeasurement | null => {
     const m = formMeasures.value[key]
     if (!m.value.trim()) return null
-    return { value: Number(m.value), unit: m.unit, isTotal: m.isTotal }
+    return { value: Number(m.value), unit: m.unit, isTotal: true }
   }
   const gross = get('gross'),
     net = get('net'),
-    volume = isFull.value ? get('volume') : null
+    volume =
+      isFull.value || ![dim.value.length, dim.value.width, dim.value.height].some((v) => v.trim())
+        ? get('volume')
+        : null
   if (
     [gross, net, volume].some(
       (m) => m && (!Number.isFinite(m.value) || m.value < 0 || m.value > 1e12),
@@ -534,7 +741,11 @@ function buildLine(): CargoLine | null {
     volume,
     size,
     stackable: isFull.value ? null : editor.value.stackable,
-    equipmentId: isFull.value ? editor.value.equipmentId : null,
+    equipmentId: isFull.value
+      ? props.managed
+        ? activeEquipmentId.value
+        : editor.value.equipmentId
+      : null,
   }
   if (isFull.value && !equipmentOptions.value.some((e) => e.value === line.equipmentId)) return null
   const p = previewCargo(line)
@@ -560,6 +771,13 @@ const airPreview = computed(() => {
     chargeable: gross != null && volumetric != null ? Math.max(gross, volumetric) : null,
   }
 })
+async function addLine(equipmentId: string | null) {
+  if (editor.value) {
+    await submitEditor()
+    if (editor.value) return
+  }
+  openEditor(null, equipmentId)
+}
 async function submitEditor() {
   const line = buildLine()
   if (!line) {
@@ -715,10 +933,33 @@ function canReorder(id: string, direction: -1 | 1) {
           >{{ code }}: {{ format(count) }}</span
         >
       </p>
-      <div v-if="isFull && groups.length && !modalBase" class="mt-3 flex flex-wrap gap-2">
-        <DhBadge v-for="group in groups" :key="group.id || 'equipment'" variant="neutral"
-          >{{ group.title }} · {{ group.rows.length }} líneas</DhBadge
-        >
+      <div v-if="isFull && managed" class="mt-3 space-y-2">
+        <DhButton
+          v-if="equipmentEditable"
+          label="Agregar equipo"
+          :icon="Plus"
+          size="sm"
+          variant="secondary"
+          :disabled="!canOpenEditor"
+          @click="openDetails(null, true)"
+        />
+        <DhDataTable compact :columns="equipmentTableColumns" :rows="equipmentRows">
+          <template #cell-type="{ row }">{{
+            row.type || equipmentLabels?.[row.position] || 'Equipo'
+          }}</template>
+          <template #cell-imo="{ row }">{{ flagText(row.imo) }}</template>
+          <template #cell-overweight="{ row }">{{ flagText(row.overweight) }}</template>
+          <template #cell-packages="{ row }">{{ format(row.totals.packages) }}</template>
+          <template #cell-gross="{ row }">{{ format(row.totals.grossKg) }}</template>
+          <template #cell-volume="{ row }">{{ format(row.totals.volumeCbm) }}</template>
+          <template #cell-actions="{ row }"
+            ><DhButton
+              size="sm"
+              variant="secondary"
+              :label="canEdit ? 'Editar equipo' : 'Consultar equipo'"
+              @click="openDetails(row.id)"
+          /></template>
+        </DhDataTable>
       </div>
       <div
         class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dh-border)] pt-3"
@@ -730,19 +971,20 @@ function canReorder(id: string, direction: -1 | 1) {
         >
         <div class="flex flex-wrap gap-2">
           <DhButton
+            v-if="!managed || !isFull"
             variant="secondary"
             size="sm"
             :label="
               canEdit ? 'Gestionar mercancías' : managed ? 'Consultar mercancías' : 'Ver detalle'
             "
-            @click="openDetails"
+            @click="openDetails()"
           />
           <DhButton
             v-if="canEdit && !managed"
             size="sm"
             :icon="Plus"
             label="Agregar mercancía"
-            :disabled="!canOpenEditor || (isFull && !groups.length)"
+            :disabled="!canOpenEditor || !!editor || (isFull && !groups.length)"
             @click="openEditor(null, groups.length === 1 ? groups[0]!.id : null)"
           />
         </div>
@@ -756,17 +998,152 @@ function canReorder(id: string, direction: -1 | 1) {
       <p v-if="canEdit && blocked" class="mt-2 text-xs text-[var(--dh-text-muted)]">
         Finalice la edición de los datos operativos antes de modificar las mercancías.
       </p>
-      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="closeDetails">
-        <p v-if="error || stale" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">
-          {{ error || 'El expediente cambió. Actualice los datos.' }}
+      <DhModal
+        :open="expanded"
+        :title="
+          managed && isFull
+            ? equipmentEditable
+              ? 'Equipo y mercancías'
+              : 'Detalle del equipo'
+            : 'Detalle de mercancías'
+        "
+        size="xl"
+        @close="closeDetails"
+      >
+        <p
+          v-if="error || editorError || stale"
+          role="alert"
+          class="mb-2 text-sm text-[var(--dh-text-muted)]"
+        >
+          {{ error || editorError || 'El expediente cambió. Actualice los datos.' }}
         </p>
+        <div v-if="equipmentDraft && managed && isFull" class="grid gap-3 sm:grid-cols-3 mb-3">
+          <template v-if="equipmentEditable">
+            <DhSelect
+              :model-value="equipmentDraft.catalogId ?? null"
+              @update:model-value="equipmentDraft.catalogId = String($event ?? '') || null"
+              label="Tipo y tamaño de equipo"
+              :options="equipmentCatalog || []"
+              searchable
+            />
+            <DhInput
+              v-model="equipmentDraft.number"
+              :label="snapshot.modality === 'FTL' ? 'Número de unidad' : 'Contenedor'"
+            />
+            <DhInput
+              :model-value="equipmentDraft.seal ?? null"
+              @update:model-value="equipmentDraft.seal = String($event ?? '') || null"
+              label="Marchamo"
+            />
+            <DhInput
+              :model-value="equipmentDraft.loadedDate ?? null"
+              @update:model-value="equipmentDraft.loadedDate = String($event ?? '') || null"
+              label="Fecha real de cargue"
+              type="date"
+            />
+            <DhInput
+              v-if="snapshot.modality === 'FTL'"
+              :model-value="equipmentDraft.vehiclePlate ?? null"
+              @update:model-value="equipmentDraft.vehiclePlate = String($event ?? '') || null"
+              label="Placa"
+            />
+            <DhSelect
+              :model-value="equipmentDraft.imo == null ? '' : String(equipmentDraft.imo)"
+              :options="flagOptions"
+              label="IMO"
+              @update:model-value="
+                equipmentDraft.imo = $event === '' || $event == null ? null : $event === 'true'
+              "
+            />
+            <DhSelect
+              :model-value="
+                equipmentDraft.overweight == null ? '' : String(equipmentDraft.overweight)
+              "
+              :options="flagOptions"
+              label="Sobrepeso"
+              @update:model-value="
+                equipmentDraft.overweight =
+                  $event === '' || $event == null ? null : $event === 'true'
+              "
+            />
+          </template>
+          <template v-else
+            ><p>
+              {{ equipmentDraft.type || 'Equipo' }} · {{ equipmentDraft.number || 'Pendiente' }}
+            </p>
+            <p>Marchamo: {{ equipmentDraft.seal || 'Pendiente' }}</p>
+            <p>
+              IMO: {{ flagText(equipmentDraft.imo) }} · Sobrepeso:
+              {{ flagText(equipmentDraft.overweight) }}
+            </p></template
+          >
+          <dl
+            v-if="
+              equipmentDraft.historical &&
+              Object.keys(equipmentDraft.historical).length &&
+              !snapshot.confirmedAtUtc
+            "
+            class="sm:col-span-3 flex flex-wrap gap-3 text-xs text-[var(--dh-text-muted)]"
+          >
+            <dt class="font-semibold">Referencia histórica (no se suma)</dt>
+            <dd>{{ equipmentDraft.historical.packageCount ?? '—' }} bultos</dd>
+            <dd>
+              {{ equipmentDraft.historical.weightValue ?? '—' }}
+              {{ equipmentDraft.historical.weightUnit ?? '' }}
+            </dd>
+            <dd>
+              {{ equipmentDraft.historical.volumeValue ?? '—' }}
+              {{ equipmentDraft.historical.volumeUnit ?? '' }}
+            </dd>
+            <dd>{{ equipmentDraft.historical.cargoDescription ?? '' }}</dd>
+          </dl>
+          <div v-if="equipmentEditable && snapshot.equipment.length > 1" class="sm:col-span-3">
+            <DhButton
+              variant="secondary"
+              size="sm"
+              label="Retirar equipo"
+              :disabled="!!editor"
+              @click="removingEquipment = !removingEquipment"
+            />
+            <div v-if="removingEquipment" class="grid gap-2 sm:grid-cols-2 mt-2">
+              <p class="sm:col-span-2">
+                Se retirará el equipo del borrador. Reasigne o confirme la eliminación de sus
+                mercancías.
+              </p>
+              <DhSelect
+                v-model="reassignTo"
+                label="Reasignar a equipo"
+                :options="equipmentOptions.filter((e) => e.value !== activeEquipmentId)"
+              />
+              <DhSelect
+                :model-value="String(deleteEquipmentCargo)"
+                label="Eliminar las mercancías asociadas"
+                :options="[
+                  { value: 'false', label: 'No' },
+                  { value: 'true', label: 'Sí' },
+                ]"
+                @update:model-value="deleteEquipmentCargo = $event === 'true'"
+              />
+              <DhButton
+                label="Confirmar retiro"
+                :disabled="
+                  !canMutate ||
+                  (allLines.some((l) => l.equipmentId === activeEquipmentId) &&
+                    !deleteEquipmentCargo &&
+                    !reassignTo)
+                "
+                @click="removeActiveEquipment"
+              />
+            </div>
+          </div>
+        </div>
         <div v-if="canEdit && !isFull" class="mb-3 flex justify-end">
           <DhButton
             size="sm"
             :icon="Plus"
             label="Agregar mercancía"
             :disabled="!canOpenEditor"
-            @click="openEditor(null, null)"
+            @click="addLine(null)"
           />
         </div>
         <div v-if="canEdit && snapshot.teams?.length > 1" class="mt-3 max-w-md">
@@ -785,7 +1162,7 @@ function canReorder(id: string, direction: -1 | 1) {
           Este expediente no tiene modalidad de carga determinada.
         </p>
         <details
-          v-for="group in groups"
+          v-for="group in modalGroups"
           :key="group.id || 'consolidated'"
           :open="group.rows.length > 0 || groups.length === 1"
           class="mt-3 min-w-0 rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)]"
@@ -820,7 +1197,7 @@ function canReorder(id: string, direction: -1 | 1) {
               :icon="Plus"
               label="Agregar mercancía"
               :disabled="!canOpenEditor"
-              @click="openEditor(null, group.id)"
+              @click="addLine(group.id)"
             />
             <p v-if="!group.rows.length" class="text-sm text-[var(--dh-text-muted)]">
               Sin mercancías registradas.
@@ -833,50 +1210,180 @@ function canReorder(id: string, direction: -1 | 1) {
               empty-text="Sin líneas de mercancías"
             >
               <template #cell-goods="{ row }"
-                ><div class="max-w-60 whitespace-normal break-words">
+                ><div
+                  v-if="managed && editor?.id === row.id"
+                  class="min-w-44 space-y-2"
+                  data-cargo-line-editor
+                >
+                  <DhSelect
+                    :model-value="editor.cabysCode"
+                    :options="cabysSelectOptions"
+                    searchable
+                    remote-search
+                    :loading="cabysBusy"
+                    label="CABYS (opcional)"
+                    search-placeholder="Código o descripción"
+                    :error="cabysError"
+                    @search="cabysQuery = $event"
+                    @update:model-value="changeCabys(String($event))"
+                  />
+                  <DhTextarea
+                    v-model="editor.commercialDescription"
+                    label="Descripción comercial"
+                    :rows="2"
+                  />
+                </div>
+                <div v-else class="max-w-60 whitespace-normal break-words">
                   {{ row.line.commercialDescription || 'Sin descripción' }}
                   <p v-if="row.line.cabysCode" class="mt-1 text-xs text-[var(--dh-text-muted)]">
                     {{ row.line.cabysCode }} · {{ row.line.cabysDescription }}
                   </p>
                 </div></template
               >
-              <template #cell-packages="{ row }"
-                >{{ format(row.line.quantity) }} ·
-                {{ row.line.packageName || 'Sin tipo' }}</template
-              >
-              <template #cell-dimensions="{ row }">{{
-                row.line.size
-                  ? [row.line.size.length, row.line.size.width, row.line.size.height]
-                      .map(format)
-                      .join(' × ') +
-                    ' ' +
-                    row.line.size.unit
-                  : '—'
-              }}</template>
+              <template #cell-packages="{ row }">
+                <div v-if="managed && editor?.id === row.id" class="min-w-32 space-y-2">
+                  <DhSelect
+                    :model-value="editor.packageTypeId"
+                    :options="packageOptions"
+                    searchable
+                    label="Tipo de bulto"
+                    @update:model-value="selectPackage(String($event))"
+                  /><DhInput
+                    v-model="formQuantity"
+                    type="number"
+                    min="1"
+                    label="Cantidad de bultos"
+                  />
+                </div>
+                <span v-else
+                  >{{ format(row.line.quantity) }} · {{ row.line.packageName || 'Sin tipo' }}</span
+                >
+              </template>
+              <template #cell-dimensions="{ row }">
+                <div v-if="managed && editor?.id === row.id" class="min-w-32 space-y-1">
+                  <DhInput v-model="dim.length" label="Largo" type="number" min="0" step="any" />
+                  <DhInput v-model="dim.width" label="Ancho" type="number" min="0" step="any" />
+                  <DhInput v-model="dim.height" label="Alto" type="number" min="0" step="any" />
+                  <DhSelect
+                    v-model="dim.unit"
+                    label="Unidad"
+                    :options="opts(['CM', 'M', 'MM', 'IN', 'FT'])"
+                  />
+                </div>
+                <span v-else>{{
+                  row.line.size
+                    ? [row.line.size.length, row.line.size.width, row.line.size.height]
+                        .map(format)
+                        .join(' × ') +
+                      ' ' +
+                      row.line.size.unit
+                    : '—'
+                }}</span>
+              </template>
               <template #cell-gross="{ row }"
-                ><p>{{ pair(row.grossUnitKg, row.grossKg, 'kg') }}</p>
-                <p class="text-xs">{{ pair(row.grossUnitLb, row.grossLb, 'lb') }}</p></template
+                ><div v-if="managed && editor?.id === row.id" class="min-w-28 space-y-1">
+                  <DhInput
+                    v-model="formMeasures.gross.value"
+                    label="Peso bruto total"
+                    type="number"
+                    min="0"
+                    step="any"
+                  />
+                  <DhSelect
+                    v-model="formMeasures.gross.unit"
+                    label="Unidad"
+                    :options="opts(['KG', 'LB'])"
+                  />
+                </div>
+                <span v-else
+                  >{{
+                    format(managed && editor?.id === row.id ? preview?.grossKg : row.grossKg)
+                  }}
+                  KG</span
+                ></template
               >
               <template #cell-net="{ row }"
-                ><p>{{ pair(row.netUnitKg, row.netKg, 'kg') }}</p>
-                <p class="text-xs">{{ pair(row.netUnitLb, row.netLb, 'lb') }}</p></template
+                ><div v-if="managed && editor?.id === row.id" class="min-w-28 space-y-1">
+                  <DhInput
+                    v-model="formMeasures.net.value"
+                    label="Peso neto total"
+                    type="number"
+                    min="0"
+                    step="any"
+                  />
+                  <DhSelect
+                    v-model="formMeasures.net.unit"
+                    label="Unidad"
+                    :options="opts(['KG', 'LB'])"
+                  />
+                </div>
+                <span v-else
+                  >{{
+                    format(managed && editor?.id === row.id ? preview?.netKg : row.netKg)
+                  }}
+                  KG</span
+                ></template
               >
               <template #cell-volume="{ row }"
-                ><p>{{ pair(row.volumeUnitCbm, row.volumeCbm, 'CBM') }}</p>
-                <p class="text-xs">{{ pair(row.volumeUnitCft, row.volumeCft, 'CFT') }}</p></template
+                ><div
+                  v-if="
+                    managed &&
+                    editor?.id === row.id &&
+                    (isFull || ![dim.length, dim.width, dim.height].some((v) => v.trim()))
+                  "
+                  class="min-w-28 space-y-1"
+                >
+                  <DhInput
+                    v-model="formMeasures.volume.value"
+                    label="Volumen total"
+                    type="number"
+                    min="0"
+                    step="any"
+                  />
+                  <DhSelect
+                    v-model="formMeasures.volume.unit"
+                    label="Unidad"
+                    :options="opts(['CBM', 'CFT'])"
+                  />
+                </div>
+                <span v-else
+                  >{{
+                    format(managed && editor?.id === row.id ? preview?.volumeCbm : row.volumeCbm)
+                  }}
+                  CBM</span
+                ></template
               >
-              <template #cell-stackable="{ row }">{{
-                row.line.stackable == null ? '—' : row.line.stackable ? 'Sí' : 'No'
-              }}</template>
+              <template #cell-stackable="{ row }"
+                ><DhSelect
+                  v-if="managed && editor?.id === row.id"
+                  :model-value="editor.stackable == null ? '' : String(editor.stackable)"
+                  :options="flagOptions"
+                  label="Estibable"
+                  @update:model-value="editor.stackable = $event === '' ? null : $event === 'true'"
+                /><span v-else>{{ flagText(row.line.stackable) }}</span></template
+              >
               <template #cell-actions="{ row }">
-                <div class="flex flex-wrap gap-1">
+                <div v-if="managed && editor?.id === row.id" class="space-y-1">
+                  <DhButton
+                    size="sm"
+                    label="Aplicar línea"
+                    :disabled="!preview || !canMutate || stale"
+                    @click="submitEditor"
+                  /><DhButton
+                    size="sm"
+                    variant="secondary"
+                    label="Cancelar línea"
+                    @click="closeEditor"
+                  />
+                </div>
+                <div v-else class="flex flex-wrap gap-1">
                   <DhButton
                     size="sm"
                     variant="ghost"
                     :icon="Pencil"
                     title="Editar / trasladar"
                     aria-label="Editar o trasladar mercancía"
-                    :disabled="!canOpenEditor"
+                    :disabled="!canOpenEditor || !!editor"
                     @click="openEditor(row.line, row.line.equipmentId)"
                   />
                   <DhButton
@@ -885,7 +1392,7 @@ function canReorder(id: string, direction: -1 | 1) {
                     :icon="Copy"
                     title="Duplicar"
                     aria-label="Duplicar mercancía"
-                    :disabled="!canOpenEditor"
+                    :disabled="!canOpenEditor || !!editor"
                     @click="openEditor(row.line, row.line.equipmentId, true)"
                   />
                   <DhButton
@@ -913,13 +1420,177 @@ function canReorder(id: string, direction: -1 | 1) {
                     title="Eliminar"
                     aria-label="Eliminar mercancía"
                     :disabled="!canMutate || stale"
-                    @click="removeId = row.id"
+                    @click="
+                      managed
+                        ? save(allLines.filter((line) => line.id !== row.id))
+                        : (removeId = row.id)
+                    "
                   />
                 </div>
               </template>
             </DhDataTable>
           </div>
         </details>
+        <form
+          v-if="editor && !managed"
+          class="grid min-w-0 gap-3 rounded-xl border border-[var(--dh-border)] p-3"
+          @submit.prevent="submitEditor"
+        >
+          <p v-if="editorError || stale" role="alert" class="text-sm text-red-500">
+            {{ editorError || 'La versión cambió. Cierre y actualice el expediente.' }}
+          </p>
+          <DhSelect
+            v-if="isFull && !managed"
+            :model-value="editor.equipmentId"
+            :options="equipmentOptions"
+            label="Equipo de transporte"
+            @update:model-value="editor.equipmentId = String($event)"
+          />
+          <DhSelect
+            v-if="!managed && snapshot?.teams && snapshot.teams.length > 1"
+            :model-value="teamId"
+            :options="snapshot.teams.map((t) => ({ label: t.name, value: t.id }))"
+            searchable
+            label="Equipo responsable de la modificación"
+            @update:model-value="teamId = String($event || '') || null"
+          />
+          <DhSelect
+            :model-value="editor.cabysCode"
+            :options="cabysSelectOptions"
+            searchable
+            remote-search
+            :loading="cabysBusy"
+            label="CABYS (opcional)"
+            search-placeholder="Código, descripción o palabra clave"
+            :error="cabysError"
+            @search="cabysQuery = $event"
+            @update:model-value="changeCabys(String($event))"
+          />
+          <div v-if="editor.cabysCode" class="flex flex-wrap items-center gap-2 text-sm">
+            <span>{{ editor.cabysCode }} · {{ editor.cabysDescription }}</span
+            ><DhButton size="sm" variant="ghost" label="Quitar CABYS" @click="clearCabys" />
+          </div>
+          <DhTextarea
+            v-model="editor.commercialDescription"
+            label="Descripción comercial"
+            :rows="2"
+          />
+          <div class="grid gap-3 sm:grid-cols-2">
+            <DhSelect
+              :model-value="editor.packageTypeId"
+              :options="packageOptions"
+              searchable
+              label="Tipo de bulto"
+              @update:model-value="selectPackage(String($event))"
+            /><DhInput
+              v-model="formQuantity"
+              label="Cantidad de bultos"
+              type="number"
+              min="1"
+              step="1"
+            />
+          </div>
+          <p v-if="catalogError" role="alert" class="text-sm text-red-500">{{ catalogError }}</p>
+          <div
+            v-for="field in measureFields.filter(
+              (f) =>
+                f !== 'volume' ||
+                isFull ||
+                ![dim.length, dim.width, dim.height].some((v) => v.trim()),
+            )"
+            :key="field"
+            class="grid gap-2 sm:grid-cols-2"
+          >
+            <DhInput
+              v-model="formMeasures[field].value"
+              :label="measureNames[field] + ' total'"
+              type="number"
+              min="0"
+              step="any"
+            />
+            <DhSelect
+              v-model="formMeasures[field].unit"
+              label="Unidad"
+              :options="opts(field === 'volume' ? ['CBM', 'CFT'] : ['KG', 'LB'])"
+              @update:model-value="formMeasures[field].unit = String($event)"
+            />
+          </div>
+          <template v-if="!isFull">
+            <div class="grid gap-2 sm:grid-cols-4">
+              <DhInput
+                v-model="dim.length"
+                label="Largo unitario"
+                type="number"
+                min="0"
+                step="any"
+              /><DhInput
+                v-model="dim.width"
+                label="Ancho unitario"
+                type="number"
+                min="0"
+                step="any"
+              /><DhInput
+                v-model="dim.height"
+                label="Alto unitario"
+                type="number"
+                min="0"
+                step="any"
+              /><DhSelect
+                v-model="dim.unit"
+                label="Unidad de dimensión"
+                :options="opts(['CM', 'M', 'MM', 'IN', 'FT'])"
+                @update:model-value="dim.unit = String($event)"
+              />
+            </div>
+            <DhSelect
+              :model-value="editor.stackable == null ? 'unknown' : String(editor.stackable)"
+              label="Estibable"
+              :options="[
+                { value: 'unknown', label: 'Sin definir' },
+                { value: 'true', label: 'Sí' },
+                { value: 'false', label: 'No' },
+              ]"
+              @update:model-value="
+                editor.stackable = $event === 'unknown' ? null : $event === 'true'
+              "
+            />
+          </template>
+          <div
+            v-if="preview"
+            class="rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] bg-[var(--dh-input)] p-3 text-sm"
+          >
+            <p class="mb-1 font-semibold">Totales de la línea</p>
+            <p>
+              Bruto: {{ format(preview.grossKg) + ' ' + 'kg' }} ·
+              {{ format(preview.grossLb) + ' ' + 'lb' }}
+            </p>
+            <p>
+              Neto: {{ format(preview.netKg) + ' ' + 'kg' }} ·
+              {{ format(preview.netLb) + ' ' + 'lb' }}
+            </p>
+            <p>
+              Volumen: {{ format(preview.volumeCbm) + ' ' + 'CBM' }} ·
+              {{ format(preview.volumeCft) + ' ' + 'CFT' }}
+            </p>
+            <p v-if="airPreview">
+              Total aéreo estimado: volumétrico {{ format(airPreview.volumetric) }} kg · cobrable
+              {{ format(airPreview.chargeable) }} kg
+            </p>
+          </div>
+          <div class="flex flex-wrap justify-end gap-2">
+            <DhButton
+              variant="secondary"
+              label="Cancelar"
+              :disabled="saving"
+              @click="closeEditor"
+            /><DhButton
+              type="submit"
+              :label="managed ? 'Aplicar línea' : 'Guardar mercancía'"
+              :disabled="!preview || !canMutate || stale"
+              :loading="saving"
+            />
+          </div>
+        </form>
         <DhButton
           v-if="canConfirm && canEdit && !snapshot.confirmedAtUtc"
           class="mt-3"
@@ -937,182 +1608,14 @@ function canReorder(id: string, direction: -1 | 1) {
             <DhButton variant="secondary" label="Cancelar" @click="closeDetails" />
             <DhButton
               label="Aplicar cambios"
-              :disabled="!canMutate || !!editor || !!removeId"
+              :disabled="!canMutate || (!!editor && !preview) || !!removeId || !equipmentValid"
               @click="applyDetails"
             />
           </div>
         </template>
       </DhModal>
     </template>
-    <DhModal
-      :open="!!editor"
-      priority
-      :title="
-        editor && allLines.some((l) => l.id === editor?.id)
-          ? 'Editar mercancía'
-          : 'Agregar mercancía'
-      "
-      size="xl"
-      @close="closeEditor"
-    >
-      <form v-if="editor" class="grid min-w-0 gap-3" @submit.prevent="submitEditor">
-        <p v-if="editorError || stale" role="alert" class="text-sm text-red-500">
-          {{ editorError || 'La versión cambió. Cierre y actualice el expediente.' }}
-        </p>
-        <DhSelect
-          v-if="isFull"
-          :model-value="editor.equipmentId"
-          :options="equipmentOptions"
-          label="Equipo de transporte"
-          @update:model-value="editor.equipmentId = String($event)"
-        />
-        <DhSelect
-          v-if="snapshot?.teams && snapshot.teams.length > 1"
-          :model-value="teamId"
-          :options="snapshot.teams.map((t) => ({ label: t.name, value: t.id }))"
-          searchable
-          label="Equipo responsable de la modificación"
-          @update:model-value="teamId = String($event || '') || null"
-        />
-        <DhInput
-          v-model="cabysQuery"
-          label="Buscar CABYS de Hacienda"
-          placeholder="Código, descripción o palabra clave"
-        />
-        <p v-if="cabysBusy" role="status" class="text-xs">Buscando CABYS…</p>
-        <p v-if="cabysError" role="alert" class="text-sm text-red-500">{{ cabysError }}</p>
-        <DhSelect
-          v-if="cabysOptions.length"
-          :model-value="editor.cabysCode"
-          :options="cabysOptions"
-          searchable
-          label="Resultados CABYS"
-          @update:model-value="changeCabys(String($event))"
-        />
-        <div v-if="editor.cabysCode" class="flex flex-wrap items-center gap-2 text-sm">
-          <span>{{ editor.cabysCode }} · {{ editor.cabysDescription }}</span
-          ><DhButton size="sm" variant="ghost" label="Quitar CABYS" @click="clearCabys" />
-        </div>
-        <DhTextarea
-          v-model="editor.commercialDescription"
-          label="Descripción comercial"
-          :rows="2"
-        />
-        <div class="grid gap-3 sm:grid-cols-2">
-          <DhSelect
-            :model-value="editor.packageTypeId"
-            :options="packageOptions"
-            searchable
-            label="Tipo de bulto"
-            @update:model-value="selectPackage(String($event))"
-          /><DhInput
-            v-model="formQuantity"
-            label="Cantidad de bultos"
-            type="number"
-            min="1"
-            step="1"
-          />
-        </div>
-        <p v-if="catalogError" role="alert" class="text-sm text-red-500">{{ catalogError }}</p>
-        <div v-for="field in measureFields" :key="field" class="grid gap-2 sm:grid-cols-3">
-          <DhInput
-            v-model="formMeasures[field].value"
-            :label="measureNames[field]"
-            type="number"
-            min="0"
-            step="any"
-          />
-          <DhSelect
-            v-model="formMeasures[field].unit"
-            label="Unidad"
-            :options="opts(field === 'volume' ? ['CBM', 'CFT'] : ['KG', 'LB'])"
-            @update:model-value="formMeasures[field].unit = String($event)"
-          />
-          <DhSelect
-            :model-value="formMeasures[field].isTotal ? 'total' : 'unit'"
-            label="Base de cálculo"
-            :options="[
-              { value: 'unit', label: 'Unitario' },
-              { value: 'total', label: 'Total' },
-            ]"
-            @update:model-value="formMeasures[field].isTotal = $event === 'total'"
-          />
-        </div>
-        <template v-if="!isFull">
-          <div class="grid gap-2 sm:grid-cols-4">
-            <DhInput
-              v-model="dim.length"
-              label="Largo unitario"
-              type="number"
-              min="0"
-              step="any"
-            /><DhInput
-              v-model="dim.width"
-              label="Ancho unitario"
-              type="number"
-              min="0"
-              step="any"
-            /><DhInput
-              v-model="dim.height"
-              label="Alto unitario"
-              type="number"
-              min="0"
-              step="any"
-            /><DhSelect
-              v-model="dim.unit"
-              label="Unidad de dimensión"
-              :options="opts(['CM', 'M', 'MM', 'IN', 'FT'])"
-              @update:model-value="dim.unit = String($event)"
-            />
-          </div>
-          <DhSelect
-            :model-value="editor.stackable == null ? 'unknown' : String(editor.stackable)"
-            label="Estibable"
-            :options="[
-              { value: 'unknown', label: 'Sin definir' },
-              { value: 'true', label: 'Sí' },
-              { value: 'false', label: 'No' },
-            ]"
-            @update:model-value="editor.stackable = $event === 'unknown' ? null : $event === 'true'"
-          />
-        </template>
-        <div
-          v-if="preview"
-          class="rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] bg-[var(--dh-input)] p-3 text-sm"
-        >
-          <p class="mb-1 font-semibold">Cálculo estimado (unitario / total)</p>
-          <p>
-            Bruto: {{ pair(preview.grossUnitKg, preview.grossKg, 'kg') }} ·
-            {{ pair(preview.grossUnitLb, preview.grossLb, 'lb') }}
-          </p>
-          <p>
-            Neto: {{ pair(preview.netUnitKg, preview.netKg, 'kg') }} ·
-            {{ pair(preview.netUnitLb, preview.netLb, 'lb') }}
-          </p>
-          <p>
-            Volumen: {{ pair(preview.volumeUnitCbm, preview.volumeCbm, 'CBM') }} ·
-            {{ pair(preview.volumeUnitCft, preview.volumeCft, 'CFT') }}
-          </p>
-          <p v-if="airPreview">
-            Total aéreo estimado: volumétrico {{ format(airPreview.volumetric) }} kg · cobrable
-            {{ format(airPreview.chargeable) }} kg
-          </p>
-        </div>
-        <div class="flex flex-wrap justify-end gap-2">
-          <DhButton
-            variant="secondary"
-            label="Cancelar"
-            :disabled="saving"
-            @click="closeEditor"
-          /><DhButton
-            type="submit"
-            :label="managed ? 'Aplicar línea' : 'Guardar mercancía'"
-            :disabled="!preview || !canMutate || stale"
-            :loading="saving"
-          />
-        </div>
-      </form>
-    </DhModal>
+
     <DhModal
       :open="!!removeId"
       priority

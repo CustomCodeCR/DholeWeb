@@ -2,7 +2,7 @@ import { computed, onScopeDispose, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { GATEWAY_OPERATIONS_REALTIME_SCOPES } from '@/core/auth/scopes'
 import { resolveGatewayBaseUrl } from '@/core/api/sameOriginGateway'
-import { requestOperationsSocketUrl } from '../utils/operationsRealtimeTicket'
+import { OperationsTicketError, requestOperationsSocketUrlWithRenewal } from '../utils/operationsRealtimeTicket'
 import { createOperationsRealtimeReconciler, reconnectDelay, type RealtimeReason } from '../utils/realtimeReconciler'
 
 /**
@@ -40,14 +40,19 @@ function useOperationsRealtime(
   let reconnect: ReturnType<typeof setTimeout> | null = null
   let ping: ReturnType<typeof setInterval> | null = null
   let attempt = 0
+  let fallback: ReturnType<typeof setInterval> | null = null
+  let renewal = false
+  let ticketBlocked = false
   const canSubscribe = () => auth.hasScope(GATEWAY_OPERATIONS_REALTIME_SCOPES.ticketCreate) && auth.hasScope('operations.case.read') && (dashboard || auth.hasScope('operations.realtime.read'))
 
   function clearTimers() {
     if (reconnect !== null) { clearTimeout(reconnect); reconnect = null }
     if (ping !== null) { clearInterval(ping); ping = null }
+    if (fallback !== null) { clearInterval(fallback); fallback = null }
   }
   function stop() {
     ++generation
+    ticketBlocked = false
     clearTimers()
     const current = socket
     socket = null
@@ -75,7 +80,11 @@ function useOperationsRealtime(
       if (disposed || expected !== generation) return
       if (!token) { schedule(id, expected); return }
       const base = resolveGatewayBaseUrl(import.meta.env.VITE_API_URL) || window.location.origin
-      const socketUrl = await requestOperationsSocketUrl(base, token)
+      const socketUrl = await requestOperationsSocketUrlWithRenewal(base, token, async () => {
+        renewal = true
+        try { return await auth.refreshSession() ? auth.accessToken : null }
+        finally { renewal = false }
+      })
       if (disposed || expected !== generation || !canSubscribe()) return
       const ws = new WebSocket(socketUrl)
       socket = ws
@@ -165,7 +174,19 @@ function useOperationsRealtime(
         schedule(id, expected)
       }
       ws.onerror = () => { ws.close() }
-    } catch {
+    } catch (error) {
+      if (error instanceof OperationsTicketError && [400, 401, 403].includes(error.status)) {
+        if (disposed || expected !== generation) return
+        ticketBlocked = true
+        // Do not repeatedly POST a rejected ticket; retain authorized REST recovery.
+        const recover = () => {
+          if (!disposed && expected === generation && navigator.onLine && document.visibilityState !== 'hidden')
+            void Promise.resolve(onInvalidated(id, 'recovery')).catch(() => {})
+        }
+        recover()
+        if (fallback === null) fallback = setInterval(recover, 60000)
+        return
+      }
       schedule(id, expected)
     }
   }
@@ -176,6 +197,8 @@ function useOperationsRealtime(
     attempt = 0
     void connect(caseId.value, generation)
   }
+  function authRefreshed() { if (ticketBlocked && !renewal) resume() }
+  window.addEventListener('dhole:auth:refreshed', authRefreshed)
   window.addEventListener('online', resume)
   document.addEventListener('visibilitychange', resume)
   const stopWatch = watch([caseId, () => auth.userId, canSubscribe, () => auth.hasScope('operations.case.read')],
@@ -190,6 +213,7 @@ function useOperationsRealtime(
   onScopeDispose(() => {
     disposed = true
     stopWatch()
+    window.removeEventListener('dhole:auth:refreshed', authRefreshed)
     window.removeEventListener('online', resume)
     document.removeEventListener('visibilitychange', resume)
     stop()

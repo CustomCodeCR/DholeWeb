@@ -164,7 +164,8 @@ test('LTL and LCL use the shared itinerary selector; LTL never queries the Prici
 test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
   assert.match(view, /<DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
   assert.match(view, /label="Ver datos"/);
-  assert.match(view, /label="Datos históricos del equipo"/)
+  assert.match(view, /title="Equipos y mercancías"/)
+  assert.doesNotMatch(view, /label="Datos históricos del equipo"/)
   assert.match(view, /originContainerRows.length > 10/)
   assert.match(view, /originFclBento && originInstantFields.includes\(field.key\)/)
   assert.match(view, /originCutoffValue\(/)
@@ -180,7 +181,7 @@ test('FCL exposes date-only departure and automatic handoff', () => {
   assert.match(view, /Transferencia automática a Tránsito/)
   assert.match(view, /ORIGIN_2027_PREALERT/)
   assert.match(view, /ORIGIN_2027_HANDOVER/)
-  assert.match(view, /!originMaritimeBento && originEditing/)
+  assert.match(view, /patch.status = \{expectedVersion: origin.value.progress\?\.version \?\? 0,statusCode:originStatus.value\}/)
 })
 
 test('Origin shares the FCL layout and preserves a saved consolidation during catalog failures', () => {

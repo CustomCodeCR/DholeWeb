@@ -46,8 +46,21 @@ export type CargoTotals = {
   volumetricKg: number | null
   chargeableKg: number | null
 }
+export type CargoEquipmentFields = {
+  id: string
+  position: number
+  number: string | null
+  catalogId?: string | null
+  type?: string | null
+  seal?: string | null
+  loadedDate?: string | null
+  vehiclePlate?: string | null
+  imo?: boolean | null
+  overweight?: boolean | null
+  historical?: Record<string, unknown> | null
+}
 export type CargoEquipment = {
-  equipment: { id: string; position: number; number: string | null }
+  equipment: CargoEquipmentFields
   totals: CargoTotals
 }
 export type CargoSnapshot = {
@@ -72,6 +85,7 @@ export type CargoEdit = {
   teamId: string | null
   lines: CargoLine[]
   confirm: boolean
+  equipment?: Omit<CargoEquipmentFields, 'position' | 'type'>[]
 }
 export const fullCargo = (mode: string) => mode === 'FCL' || mode === 'FTL'
 const kgFactor = { KG: 1, LB: 0.45359237 }

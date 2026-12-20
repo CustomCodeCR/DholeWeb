@@ -15,7 +15,7 @@ test('one route editor is teleported to authorized inline stage host or origin h
   const save = detail.slice(detail.indexOf('async function saveOriginPlanning('),detail.indexOf('const weightUnitOptions'))
   assert.match(save,/isGeneral \? \{ expectedVersion: detail.version, generalEdit: true \}/)
   assert.match(save,/if \(!isGeneral\) \{\s*const originDetails/)
-  assert.match(save,/if \(!isGeneral && weightDirty.value\)/)
+  assert.match(save,/if \(!isGeneral && weightDirty.value && !cargoEdit.value\)/)
   assert.match(save,/patch.assignmentStageId = editableAssignmentStage.value.id/)
   assert.match(save,/await load\(true\)/)
 })
