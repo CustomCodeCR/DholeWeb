@@ -2,6 +2,7 @@ import { AUTH_SCOPES, OPERATIONS_SCOPES, OPERATIONS_CONFIG_SCOPES } from '@/core
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
+import type { CargoSnapshot, CargoEdit, CargoLine } from '../utils/cargoDetail'
 
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
 export interface OperationsMember {
@@ -249,7 +250,7 @@ export interface OperationsInternalNote {
   createdAtUtc: string; updatedAtUtc: string; version: number
 }
 export interface OperationsDocumentVersionV2 {
-  id: string; versionNumber: number; storageFileId: string; fileName: string; mimeType: string
+  id: string; versionNumber: number; storageFileId: string; storageArtifactVersionId?: string | null; cargoSnapshotId?: string | null; fileName: string; mimeType: string
   sizeInBytes?: number | null; uploadedBy: string | null; uploadedByName?: string | null; storageOwnerStageId?: string; departmentCode?: string; canRemove?: boolean; uploadedAtUtc: string; reviewStatus: string; comment?: string | null
 }
 export interface OperationsDocumentAudit { versionId?: string | null; actorId?: string | null; actorName?: string | null; action: string; occurredAtUtc: string; reason?: string | null; decision?: string | null; comment?: string | null }
@@ -540,6 +541,8 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
   ['DELETE', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/[^\/]+\/?$/, OPERATIONS_SCOPES.granular.collaborationDeleteTask],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/collaboration\/tasks\/[^\/]+\/completion\/?$/, OPERATIONS_SCOPES.granular.collaborationCompleteTask],
   ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsView],
+  ['GET', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/cargo-snapshots\/?$/, OPERATIONS_SCOPES.granular.documentsView],
+  ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/cargo-snapshots\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['PUT', /^\/api\/operations\/cases\/[^/]+\/house-bill-draft\/?$/, OPERATIONS_SCOPES.granular.documentsCreate],
   ['POST', /^\/api\/operations\/cases\/[^\/]+\/documents\/v2\/[^\/]+\/comments\/?$/, OPERATIONS_SCOPES.granular.documentsView],
@@ -626,6 +629,9 @@ export interface InventoryMovement {id:string;kind:'IN'|'OUT'|'ADJUSTMENT';delta
 export interface InventoryRow {item:InventoryItem;balance:number;count:InventoryCount|null;accuracy:number|null}
 export interface InventoryDetail {item:InventoryItem;balance:number;movements:InventoryMovement[];counts:InventoryCount[];checklist:{code:string;title:string;complete:boolean}[];total:number;page:number;pageSize:number}
 export const operationsApi = {
+  cargoDetail: (id: string) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/'),
+  saveCargoDetail: (id: string, body: CargoEdit) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/','PUT',body),
+  cargoCabys: (q: string, top = 20) => request<{ cabys: Array<{ codigo: string; descripcion: string }> }>('/api/operations/cargo/cabys?'+new URLSearchParams({q,top:String(top)})),
   regionalTaxes: (idtra:string,page=1) => request<Paged<RegionalTaxRow>>('/api/operations/regional-tax?'+new URLSearchParams({idtra,page:String(page)})),
   regionalTaxConfirm: (row:RegionalTaxRow,body:{paidAt:string;paymentReference:string;documentId:string}) => request<{caseId:string;caseVersion:number;stageVersion:number}>('/api/operations/regional-tax/'+row.caseId+'/'+row.stageId+'/'+encodeURIComponent(row.scopeKey),'POST',{...body,expectedCaseVersion:row.caseVersion,expectedStageVersion:row.stageVersion}),
   inventory: (country:string,page=1,pageSize=25) => request<Paged<InventoryRow>>('/api/operations/inventory?'+new URLSearchParams({country,page:String(page),pageSize:String(pageSize)})),
@@ -727,6 +733,12 @@ export const operationsApi = {
     (assertOperationsScope(OPERATIONS_SCOPES.granular.documentsView, '/api/operations/cases/' + id + '/documents/v2'), fetchProtectedBlob(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2?prepareOwnHbl=true&caseVersion=${caseVersion}&draftVersion=${draftVersion}&format=${format}`)),
   caseDocumentsV2: (id: string) => request<OperationsDocumentsV2>(
     `/api/operations/cases/${id}/documents/v2`),
+  cargoDocumentPreparation: (id: string, kind: string) => request<import('../utils/documentCargoSnapshots').CargoDocumentPreparation>(
+    `/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots?kind=${encodeURIComponent(kind)}`),
+  cargoDocumentSnapshot: (id: string, snapshotId: string) => request<import('../utils/documentCargoSnapshots').CargoDocumentEnvelope>(
+    `/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots?snapshotId=${encodeURIComponent(snapshotId)}`),
+  captureCargoDocument: (id: string, input: { kind: string; expectedFingerprint: string; expectedVersion: number; requestId: string }) =>
+    request<{ snapshotId: string; versionNumber: number; duplicate: boolean }>(`/api/operations/cases/${encodeURIComponent(id)}/documents/v2/cargo-snapshots`, 'POST', input),
   registerCaseDocument: (id: string, input: { ownerStageId: string; storageFileId: string; documentTypeCode: string; expectedVersion: number; documentDepartmentCode?: string; comment?: string | null; documentId?: string; expectedLatestVersionId?: string; documentNumber?: string | null; masterDocumentId?: string | null }) =>
     request<{ documentId: string; versionId: string; duplicate: boolean }>(`/api/operations/cases/${id}/documents/v2`, 'POST', input),
   reviewCaseDocument: (id: string, documentId: string, input: { expectedVersion: number; decision: OperationsDocumentDecision; reason: string }) =>
@@ -860,7 +872,7 @@ export const operationsApi = {
   openingCompleteness: (id: string) => request<OpeningCompleteness>(`/api/operations/cases/${id}/aperture/completeness`),
   previewOpeningCompleteness: (modality: string, accountId: string, openingData: Record<string, unknown>, caseId?: string) =>
     request<OpeningCompleteness>('/api/operations/apertures/drafts/completeness', 'POST', { modality, accountId, openingData, caseId }),
-  createContext: () => request<{ companyId: string | null }>('/api/operations/apertures/create-context'),
+  createContext: () => request<{ companyId: string | null; airCargoFactor?: number }>('/api/operations/apertures/create-context'),
   getManualOpeningDraft: () =>
     request<OperationsManualDraftSnapshot | Record<string, never>>(
       '/api/operations/apertures/drafts/current'),
@@ -879,7 +891,7 @@ export const operationsApi = {
   createAperture: (body: {
     companyId: string; accountId: string; modalityCode: string;
     priority: number; complexityPoints: number; originCountryCode?: string | null;
-    destinationCountryCode?: string | null; openingData?: Record<string, unknown>; quoteRateId?: string
+    destinationCountryCode?: string | null; openingData?: Record<string, unknown>; quoteRateId?: string; initialCargo?: { equipmentIds: string[]; lines: CargoLine[] }
   }) => request<{ id: string; idtra: string; status: string }>(
     '/api/operations/cases', 'POST', body),
   validations: (caseId: string) =>

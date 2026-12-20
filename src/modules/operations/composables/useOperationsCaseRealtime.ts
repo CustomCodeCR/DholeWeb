@@ -83,6 +83,7 @@ function useOperationsRealtime(
       let handshaken = false
       let joined = false
       let lastReceived = Date.now()
+      let lastRecovery = lastReceived
       const gate = createOperationsRealtimeReconciler(reason => {
         if (disposed || expected !== generation || socket !== ws) return
         return onInvalidated(id, reason)
@@ -97,6 +98,12 @@ function useOperationsRealtime(
         if (expected !== generation || socket !== ws) { gate.close(); return }
         if (Date.now() - lastReceived > 45000) { ws.close(); return }
         if (handshaken && ws.readyState === WebSocket.OPEN) ws.send(frame({ type: 6 }))
+        // A Redis relay can briefly disconnect while the browser socket survives.
+        // Reconcile authorized REST projections on a bounded interval, not a page reload.
+        if (joined && Date.now() - lastRecovery >= 60000 && document.visibilityState !== 'hidden') {
+          lastRecovery = Date.now()
+          void gate.invalidate('recovery')
+        }
       }, 15000)
       const frame = (value: unknown) => JSON.stringify(value) + '\u001e'
       ws.onopen = () => {
@@ -126,6 +133,7 @@ function useOperationsRealtime(
                 if (message.error) { revoke(); return }
                 joined = true
                 attempt = 0
+                lastRecovery = Date.now()
                 // Reconcile the REST snapshot after joining or reconnecting.
                 // A Pub/Sub invalidation may have been missed while offline.
                 void gate.invalidate('recovery')

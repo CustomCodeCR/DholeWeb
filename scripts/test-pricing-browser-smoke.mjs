@@ -105,6 +105,22 @@ try {
     console.error('Vite stderr:', viteLog.slice(-1000))
   }
   assert.equal(status, 'ready', 'Chrome did not render real Pricing wizard: ' + error)
+  if (productionBundle) {
+    await cdp.call('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'prefers-reduced-transparency',value:'no-preference'},{name:'forced-colors',value:'none'}]})
+    for (const mode of ['FCL','FTL','LCL','LTL','AIR']) {
+      for (const [width,dark] of [[390,true],[1280,false]]) {
+        await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false})
+        await cdp.call('Page.navigate',{url:base+'/tests/fixtures/cargo-detail-smoke.html?mode='+mode+'&dark='+(dark?'1':'0')})
+        await delay(300)
+        const state=await waitFor(async()=>{
+          const r=(await cdp.call('Runtime.evaluate',{expression:'({status:document.body?.dataset.smokeStatus,error:document.body?.dataset.smokeError,path:location.pathname,search:location.search})',returnByValue:true})).result?.value
+          return r?.path?.includes('cargo-detail-smoke') && r.search==='?mode='+mode+'&dark='+(dark?'1':'0') && ['ready','failed'].includes(r.status) ? r : null
+        },'cargo browser '+mode+'/'+width)
+        assert.equal(state.status,'ready','Cargo browser '+mode+'/'+width+': '+state.error)
+        console.log('Cargo browser:',mode,width,dark?'dark':'light','passed')
+      }
+    }
+  }
 } finally {
   try { ws?.close() } catch {}
   chrome?.kill('SIGTERM')

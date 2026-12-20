@@ -1,3 +1,18 @@
+## [7.22.2] - 2026-12-20
+
+- Compacta Datos de la carga, mantiene las acciones autorizadas visibles y usa el modal DH para consultar, editar y trasladar líneas por equipo.
+- Traslada la edición de Origen, los datos históricos de equipos, el seguimiento y la revisión de Tránsito y la edición común de Destino a modales DH; conserva validaciones, permisos y guardados.
+
+## [7.22.1] - 2026-12-20
+
+- Corrige el gate coordinado de staging: salud pública y evidencia de despliegue del SHA exacto para servicios sin versión en el health; mantiene la verificación autenticada obligatoria.
+
+## [7.22.0] - 2026-12-20
+
+- Fase 4: consulta y preparación de snapshots de carga documental con historial e identificación de posibles cambios.
+- Fase 3: reconciliación realtime de carga y comparación comercial sin reemplazar borradores ni recargar páginas.
+- Datos de la carga compartidos y edición de mercancías por modalidad, con cálculos y confirmación autorizada.
+
 ## [7.21.5] - 2026-12-19
 
 - Corrección del registro y versionado documental, historial, eliminación lógica y requisitos sin aprobación. Release candidato; CI y staging pendientes.

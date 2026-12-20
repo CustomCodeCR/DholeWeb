@@ -256,6 +256,8 @@ const props = withDefaults(defineProps<{
   operationsExwDraft?: OperationsExwDraftChange | null
   operationsHasWeightChange?: boolean
   operationsExpectedCostChanges?: number
+  operationsCargoDraft?: import('../utils/pricingReviewEvidence').OperationsCargoDraftLine[]
+  operationsEquipmentWeightDraft?: import('../utils/pricingReviewEvidence').OperationsEquipmentWeightGroup[]
   operationsOtherChanges?: string[]
   operationsLeaseValid?: boolean
   operationsEvidenceReady?: boolean
@@ -277,12 +279,15 @@ const props = withDefaults(defineProps<{
   operationsExwDraft: null,
   operationsHasWeightChange: false,
   operationsExpectedCostChanges: 0,
+  operationsCargoDraft: () => [],
+  operationsEquipmentWeightDraft: () => [],
   operationsOtherChanges: () => [],
   operationsLeaseValid: false,
   operationsEvidenceReady: false,
   operationsLeaseToken: null,
 })
 
+const operationsAirCargoFactor = ref<number | null>(null)
 const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
@@ -2557,7 +2562,8 @@ const incotermRoute = computed(() => incotermRouteVisualization(
   selectedIncotermCode.value, form.modality, shipmentModeForApi.value,
 ))
 const consolidatedCargoMode = computed(() =>
-  shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl',
+  shipmentModeForApi.value === 'Lcl' || shipmentModeForApi.value === 'Ltl' ||
+  shipmentModeForApi.value === 'AirConsol' || (Boolean(props.operationsReviewId) && shipmentModeForApi.value === 'Air'),
 )
 const ltlCargoMode = computed(() => shipmentModeForApi.value === 'Ltl')
 
@@ -5651,6 +5657,16 @@ function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChan
   void checkOnly
   return false
 }
+function applyVerifiedOperationsCargo(checkOnly: boolean): boolean {
+  // Replaced by consolidated-cargo runtime. Fail closed if not transformed.
+  void checkOnly
+  return !props.operationsCargoDraft.length
+}
+function applyVerifiedOperationsEquipmentWeights(checkOnly: boolean): boolean {
+  // Replaced by unit-weight runtime. Fail closed if not transformed.
+  void checkOnly
+  return !props.operationsEquipmentWeightDraft.length
+}
 function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = false): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
   const modalityForTransport = (transport: ReturnType<typeof operationsTransportForShipment>) =>
@@ -5747,8 +5763,9 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
   if (change.field === 'packageCount') {
     const parse = (value: string) => /^\d+ bultos$/i.test(value) ? Number.parseInt(value, 10) : NaN
     const requested = parse(change.requested)
-    if (!Number.isSafeInteger(requested) || consolidatedCargoMode.value) return false
+    if (!Number.isSafeInteger(requested)) return false
     if (number(form.cargoPackages) === requested) return true
+    if (consolidatedCargoMode.value) return false
     if (checkOnly || number(form.cargoPackages) !== parse(change.original)) return false
     form.cargoPackages = requested
     return true
@@ -5849,10 +5866,12 @@ async function applyOperationsCostDraft() {
   const reviewId = props.operationsReviewId
   operationsDraftApplying.value = true
   try {
+  const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
+  if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
   const priority = (field: string) => field === 'shipmentType' ? -2 : field === 'transportType' ? -1 : Number(field === 'volumeValue')
   const fields = [...props.operationsFieldDraft].sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
-  let unresolved = props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
+  let unresolved = !cargoApplied || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
     unresolved = true
@@ -5898,12 +5917,12 @@ async function applyOperationsCostDraft() {
   operationsDraftApplied.value = !unresolved
   } finally { operationsDraftApplying.value = false }
 }
-watch(() => [props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
   // Pricing cannot edit screens 1–4. An unrepresented difference must not
   // disappear merely because the remaining cost lines happen to match.
-  if (props.operationsOtherChanges.length ||
+  if (props.operationsOtherChanges.length || !applyVerifiedOperationsCargo(true) || !applyVerifiedOperationsEquipmentWeights(true) ||
       props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) return false
   if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
   if (props.operationsHasWeightChange && (!props.operationsWeightDraft ||
@@ -7377,6 +7396,17 @@ async function saveRate() {
       }
       rateId = editingRate.value.id
       if (props.operationsReviewId) {
+        if (props.operationsCargoDraft.length) {
+          const expected = props.operationsCargoDraft
+          const actual = persistedRate.cargoLines ?? []
+          const equal = (a: unknown,b:number) => Math.abs(Number(a)-b)<=0.00005
+          if (actual.length!==expected.length || expected.some((row,index)=>{
+            const saved=actual[index]!
+            return !equal(Math.max(saved.packages,saved.pallets),row.quantity) || !equal(saved.weightKg,row.grossKg) ||
+              !equal(saved.lengthCm,row.lengthCm) || !equal(saved.widthCm,row.widthCm) || !equal(saved.heightCm,row.heightCm) ||
+              saved.isStackable!==row.isStackable || saved.unitType!==row.unitType
+          })) throw new Error('La revisión guardada no coincide con las líneas solicitadas. Verifique la QUO antes de enviarla.')
+        }
         if (props.operationsWeightDraft && Math.abs(resolvePersistedCargoWeightKg(persistedRate.shipmentMode, persistedRate.totalWeightKg, persistedRate.cargoLines) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)
           throw new Error('La revisión guardada no contiene el peso solicitado. Verifique la QUO antes de enviarla.')
         const revisionNumber = Number(persistedRate.revisionNumber)

@@ -78,6 +78,10 @@ jobs:
         run: node --experimental-strip-types --test tests/operationsOperationalDocumentRows.test.mjs tests/operationsItineraryPresentation.test.mjs
       - name: CRM division contact filtering regression
         run: node --experimental-strip-types --test tests/operationsAccountDivisions.test.ts
+      - name: Cargo format and DH UI audit
+        run: |
+          pnpm exec prettier --check src/modules/operations/components/OperationsCargoDetail.vue src/modules/operations/utils/cargoDetail.ts src/modules/operations/utils/documentCargoSnapshots.ts tests/operationsCargoDetail7220.test.mjs tests/operationsCargoDocumentSnapshots7220.test.mjs
+          pnpm run audit:ui
       - name: Type-check and build
         run: pnpm run build
       - name: Mount transformed Pricing wizard in SSR (blocks blank pages)
