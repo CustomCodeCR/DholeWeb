@@ -107,6 +107,7 @@ function isEvent(value: unknown): value is RealtimeInvalidation {
 }
 
 export class RealtimeUnauthorized extends Error {}
+class RealtimeTicketRejected extends Error {}
 
 export class RealtimeManager {
   private watchers = new Map<string, Set<Watcher>>()
@@ -130,6 +131,8 @@ export class RealtimeManager {
   private pollFailures = 0
   private generation = 0
   private stopped = true
+  private ticketBlocked = false
+  private credentialRenewalEpoch: number | null = null
 
   private readonly runtime: RealtimeRuntime
   constructor(runtime: RealtimeRuntime) { this.runtime = runtime }
@@ -205,12 +208,16 @@ export class RealtimeManager {
     this.seen.clear()
     this.seenQueue.length = 0
     this.attempt = 0
+    this.ticketBlocked = false
     this.pollFailures = 0
     this.changeState('degraded')
   }
 
   refreshAuthentication() {
-    if (this.stopped) return
+    // Session renewal dispatches dhole:auth:refreshed synchronously; do not restart
+    // our own in-flight ticket attempt and accidentally create an endless refresh loop.
+    if (this.stopped || this.credentialRenewalEpoch === this.generation) return
+    this.ticketBlocked = false
     this.generation++
     this.clearTimers()
     this.closeSocket()
@@ -232,6 +239,7 @@ export class RealtimeManager {
       this.changeState('offline')
       return
     }
+    this.ticketBlocked = false
     this.changeState('reconnecting')
     void this.reconcileAll('reconnect')
     if (this.runtime.pageVisible()) void this.connect()
@@ -344,10 +352,11 @@ export class RealtimeManager {
     const id = value.connectionToken ?? value.connectionId
     if (value.error || !id || id.length > 200) throw new Error('Invalid SignalR negotiation.')
     const ticketResponse = await this.runtime.fetch(this.endpoint('/api/notifications/hub/ticket').toString(), {
-      method: 'POST', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store',
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type':'text/plain;charset=UTF-8' }, body: '', cache: 'no-store',
     })
     if (ticketResponse.status === 401 || ticketResponse.status === 403)
       throw new RealtimeUnauthorized()
+    if (ticketResponse.status === 400) throw new RealtimeTicketRejected('Realtime ticket request rejected (400)')
     if (!ticketResponse.ok) throw new Error('Realtime ticket request failed (' + ticketResponse.status + ')')
     const ticketData = await ticketResponse.json() as { ticket?: string }
     if (!ticketData.ticket || !/^[A-Za-z0-9_-]{43}$/.test(ticketData.ticket))
@@ -356,6 +365,7 @@ export class RealtimeManager {
   }
 
   private async connect(): Promise<void> {
+    if (this.ticketBlocked) { this.schedulePoll(); return }
     if (this.stopped || this.state === 'unauthorized' || !this.runtime.online() ||
       !this.runtime.pageVisible()) return
     if (this.runtime.canConnect?.() === false) {
@@ -376,8 +386,10 @@ export class RealtimeManager {
         try {
           session = await this.negotiate(token)
         } catch (error) {
-          if (!(error instanceof RealtimeUnauthorized) || !this.renewToken) throw error
-          token = await this.renewToken()
+          if (!(error instanceof RealtimeUnauthorized || error instanceof RealtimeTicketRejected) || !this.renewToken) throw error
+          this.credentialRenewalEpoch = epoch
+          try { token = await this.renewToken() }
+          finally { if (this.credentialRenewalEpoch === epoch) this.credentialRenewalEpoch = null }
           if (!token) throw new RealtimeUnauthorized()
           session = await this.negotiate(token)
         }
@@ -430,6 +442,13 @@ export class RealtimeManager {
           return
         }
         this.changeState(this.runtime.online() ? 'degraded' : 'offline')
+        if (error instanceof RealtimeTicketRejected) {
+          // A repeat 400 after credential renewal is not a transient socket failure.
+          // Keep REST reconciliation running; try again on auth/network changes.
+          this.ticketBlocked = true
+          this.schedulePoll()
+          return
+        }
         this.queueRetry()
       }
     })()

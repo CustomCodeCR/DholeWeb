@@ -722,3 +722,35 @@ test('Auth security events reuse the existing socket, without subscribing to oth
   assert.equal(host.sockets.length, 1)
   host.manager.stop()
 })
+
+test('F4: repeated 400 ticket rejection renews once and maintains REST until auth recovery', async () => {
+  const host = new FakeHost()
+  const original = host.runtime.fetch
+  let tickets = 0
+  let rejected = true
+  let renewals = 0
+  host.runtime.fetch = async (url, options) => {
+    if (url.includes('/ticket')) {
+      tickets++
+      if (rejected) return new Response('', { status: 400 })
+    }
+    return original(url, options)
+  }
+  await host.manager.start(USER_A, async () => host.bearer, async () => { renewals++; host.manager.refreshAuthentication(); return host.bearer })
+  await settle()
+  assert.equal(tickets, 2)
+  assert.equal(renewals, 1)
+  assert.equal(host.manager.status, 'degraded')
+  host.bind()
+  await settle()
+  const before = host.restFetches
+  await host.clock.advanceNext()
+  assert.equal(tickets, 2)
+  assert.ok(host.restFetches > before)
+  rejected = false
+  host.manager.refreshAuthentication()
+  await settle()
+  assert.equal(host.manager.status, 'connected')
+  assert.equal(tickets, 3)
+  host.manager.stop()
+})
