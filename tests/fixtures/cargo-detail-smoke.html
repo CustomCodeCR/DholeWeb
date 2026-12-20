@@ -84,7 +84,12 @@
       document.documentElement.style.setProperty('--dh-blur','20px')
       await tick()
       assert(getComputedStyle(card).backdropFilter.includes('20px'),'Changing blur did not affect card')
-      assert(getComputedStyle(card).getPropertyValue('--dh-text').trim()===(dark?'#ffffff':'#030202'),'Unexpected theme variable')
+      const probe=document.createElement('span')
+      probe.style.color='var(--dh-text)'
+      card.append(probe)
+      const textColor=getComputedStyle(probe).color
+      probe.remove()
+      assert(textColor===(dark?'rgb(255, 255, 255)':'rgb(3, 2, 2)'),'Unexpected computed theme color: '+textColor)
       assert(visible(card.querySelector(mobile?'.dh-data-table-mobile':'.dh-data-table-desktop')),'Responsive DH table not visible')
       assert(document.documentElement.scrollWidth<=innerWidth+1,'Page horizontal overflow')
       const edit=[...card.querySelectorAll('[aria-label="Editar o trasladar mercancía"]')].find(visible)

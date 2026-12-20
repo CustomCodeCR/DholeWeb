@@ -113,8 +113,8 @@ try {
         await cdp.call('Page.navigate',{url:base+'/tests/fixtures/cargo-detail-smoke.html?mode='+mode+'&dark='+(dark?'1':'0')})
         await delay(300)
         const state=await waitFor(async()=>{
-          const r=(await cdp.call('Runtime.evaluate',{expression:'({status:document.body?.dataset.smokeStatus,error:document.body?.dataset.smokeError,path:location.pathname})',returnByValue:true})).result?.value
-          return r?.path?.includes('cargo-detail-smoke') && ['ready','failed'].includes(r.status) ? r : null
+          const r=(await cdp.call('Runtime.evaluate',{expression:'({status:document.body?.dataset.smokeStatus,error:document.body?.dataset.smokeError,path:location.pathname,search:location.search})',returnByValue:true})).result?.value
+          return r?.path?.includes('cargo-detail-smoke') && r.search==='?mode='+mode+'&dark='+(dark?'1':'0') && ['ready','failed'].includes(r.status) ? r : null
         },'cargo browser '+mode+'/'+width)
         assert.equal(state.status,'ready','Cargo browser '+mode+'/'+width+': '+state.error)
         console.log('Cargo browser:',mode,width,dark?'dark':'light','passed')
