@@ -18,7 +18,7 @@ test('Destination uses full-width Origin-style cards for every authorized countr
   assert.ok(destination.includes('@click="startDestinationCommon(section)"'))
   assert.ok(destination.indexOf('data-destination-state-card') < destination.indexOf('v-for="phase in commonPhases(section)"'))
   assert.ok(destination.indexOf('data-destination-edit-footer') > destination.indexOf('v-for="phase in commonPhases(section)"'))
-  assert.ok(destination.includes('label="Finalizar edición"'))
+  assert.ok(destination.includes('label="Guardar cambios"'))
   assert.ok(!destination.includes('title="Guardar y validar gestiones locales"'))
   assert.ok(!destination.includes('label="Modificar"'))
   assert.ok(view.includes('data-destination-close-card'))
