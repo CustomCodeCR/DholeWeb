@@ -21,3 +21,31 @@ test('summary edits send only team IDs; realtime invalidation compares persisted
   assert.match(view, /snapshot.version !== base \|\| !snapshot.canManage/)
   assert.doesNotMatch(view, /patch.assignmentUserId =/)
 })
+
+test('equipment modal applies a copy to the parent draft and cancel keeps previously applied edits', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const { stripTypeScriptTypes } = await import('node:module')
+  const ref = value => ({ value })
+  const parent = ref({ equipment: [{ containerNumber: 'ABCD123', cargoDescription: 'Original', weightValue: '10' }] })
+  const scope = {
+    ref, computed: fn => ({ get value() { return fn() } }),
+    originDetailsDraft: parent, originEditing: ref(true), generalEditing: ref(false), originPlanningStale: ref(false)
+  }
+  const start = view.indexOf('const equipmentExtraIndex =')
+  const end = view.indexOf('watch(originEditing', start)
+  const api = runInNewContext(stripTypeScriptTypes(view.slice(start, end) +
+    '\n;({openEquipmentExtra,closeEquipmentExtra,applyEquipmentExtra,equipmentExtraDraft})'), scope)
+  api.openEquipmentExtra(0)
+  api.equipmentExtraDraft.value.cargoDescription = 'Aplicado'
+  assert.equal(parent.value.equipment[0].cargoDescription, 'Original')
+  api.applyEquipmentExtra()
+  assert.equal(parent.value.equipment[0].cargoDescription, 'Aplicado')
+  api.openEquipmentExtra(0)
+  api.equipmentExtraDraft.value.cargoDescription = 'Descartado'
+  api.closeEquipmentExtra()
+  assert.equal(parent.value.equipment[0].cargoDescription, 'Aplicado')
+  api.openEquipmentExtra(0)
+  api.equipmentExtraDraft.value.weightValue = '-1'
+  api.applyEquipmentExtra()
+  assert.equal(parent.value.equipment[0].weightValue, '10')
+})

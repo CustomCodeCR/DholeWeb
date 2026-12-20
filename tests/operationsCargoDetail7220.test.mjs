@@ -319,11 +319,19 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     const beforeManagedVersion = version
     const beforeManagedLines = JSON.stringify(lines)
     managedApp = renderer.createApp({
-      setup: () => () => h(component, {
-        caseId: 'idtra', version, mode: managedMode.value, managed: true,
-        applied: applied.value, appliedEdit: appliedEdit.value,
-        onApply: (edit, snapshot) => { appliedEdit.value = edit; applied.value = snapshot },
-      }),
+      setup: () => () =>
+        h(component, {
+          caseId: 'idtra',
+          version,
+          mode: managedMode.value,
+          managed: true,
+          applied: applied.value,
+          appliedEdit: appliedEdit.value,
+          onApply: (edit, snapshot) => {
+            appliedEdit.value = edit
+            applied.value = snapshot
+          },
+        }),
     })
     managedApp.mount(managedRoot)
     await settle()
@@ -346,7 +354,10 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(appliedEdit.value.lines[0].commercialDescription, 'Temporal, no persistir')
     await click(managedRoot, 'Gestionar mercancías')
     await click(managedRoot, 'Editar o trasladar mercancía')
-    assert.equal(get(managedRoot, 'input', 'Descripción comercial').props.value, 'Temporal, no persistir')
+    assert.equal(
+      get(managedRoot, 'input', 'Descripción comercial').props.value,
+      'Temporal, no persistir',
+    )
     await click(managedRoot, 'Cancelar')
     await click(managedRoot, 'Cancelar')
     applied.value = null

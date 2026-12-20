@@ -249,10 +249,18 @@ export function openingCargoSnapshot(
 // Recalculate a temporary snapshot without changing the persisted revision.
 export function previewCargoSnapshot(base: CargoSnapshot, lines: CargoLine[]): CargoSnapshot {
   const rows = lines.map(previewCargo)
-  const changed = JSON.stringify(base.lines.map(row => row.line)) !== JSON.stringify(lines)
+  const changed = JSON.stringify(base.lines.map((row) => row.line)) !== JSON.stringify(lines)
   return {
-    ...base, lines: rows,
-    equipment: base.equipment.map(e => ({ ...e, totals: previewTotals(rows.filter(r => r.line.equipmentId === e.equipment.id), base.modality, base.airFactor) })),
+    ...base,
+    lines: rows,
+    equipment: base.equipment.map((e) => ({
+      ...e,
+      totals: previewTotals(
+        rows.filter((r) => r.line.equipmentId === e.equipment.id),
+        base.modality,
+        base.airFactor,
+      ),
+    })),
     totals: rows.length ? previewTotals(rows, base.modality, base.airFactor) : null,
     totalsSource: rows.length ? 'DETAIL' : 'LEGACY',
     confirmedAtUtc: changed ? null : base.confirmedAtUtc,
