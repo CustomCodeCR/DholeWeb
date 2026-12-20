@@ -106,6 +106,7 @@ try {
   }
   assert.equal(status, 'ready', 'Chrome did not render real Pricing wizard: ' + error)
   if (productionBundle) {
+    await cdp.call('Emulation.setEmulatedMedia',{media:'screen',features:[{name:'prefers-reduced-transparency',value:'no-preference'},{name:'forced-colors',value:'none'}]})
     for (const mode of ['FCL','FTL','LCL','LTL','AIR']) {
       for (const [width,dark] of [[390,true],[1280,false]]) {
         await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false})

@@ -74,7 +74,16 @@
       assert(card.textContent.includes('Carga de prueba one')&&card.textContent.includes('1234567890123'),'Cargo lines not rendered')
       assert((modality==='AIR')===card.textContent.includes('Peso cobrable'),'Air totals missing/wrong')
       assert(card.classList.contains('dh-glass'),'DH glass card missing')
-      assert(getComputedStyle(card).backdropFilter.includes('12px'),'Configurable blur not applied')
+      // Apply the same root variables after mounting as the theme store does.
+      document.documentElement.classList.toggle('dark',dark)
+      document.documentElement.classList.remove('dh-glass-disabled')
+      document.documentElement.style.setProperty('--dh-blur','12px')
+      await tick()
+      const blur = getComputedStyle(card).backdropFilter
+      assert(blur.includes('12px'),'Configurable blur not applied: '+JSON.stringify({blur,variable:getComputedStyle(card).getPropertyValue('--dh-blur'),theme:document.documentElement.className,reduced:matchMedia('(prefers-reduced-transparency: reduce)').matches}))
+      document.documentElement.style.setProperty('--dh-blur','20px')
+      await tick()
+      assert(getComputedStyle(card).backdropFilter.includes('20px'),'Changing blur did not affect card')
       assert(getComputedStyle(card).getPropertyValue('--dh-text').trim()===(dark?'#ffffff':'#030202'),'Unexpected theme variable')
       assert(visible(card.querySelector(mobile?'.dh-data-table-mobile':'.dh-data-table-desktop')),'Responsive DH table not visible')
       assert(document.documentElement.scrollWidth<=innerWidth+1,'Page horizontal overflow')
