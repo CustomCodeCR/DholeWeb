@@ -277,6 +277,7 @@ export default defineConfig({
     ? { build: { rollupOptions: { input: {
         app: fileURLToPath(new URL('./index.html', import.meta.url)),
         pricingSmoke: fileURLToPath(new URL('./tests/fixtures/pricing-wizard-smoke.html', import.meta.url)),
+        cargoSmoke: fileURLToPath(new URL('./tests/fixtures/cargo-detail-smoke.html', import.meta.url)),
       } } } }
     : {}),
   server: { host: '0.0.0.0', port: 5173, strictPort: true },

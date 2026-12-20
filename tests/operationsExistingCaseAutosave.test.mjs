@@ -53,7 +53,7 @@ function openingHarness({ dirty = false, valid = true, reject = false, pending =
   const ctx = {
     editingId: ref('case-123'), editReady: ref(true), hydratedEditActor: 'actor',
     auth: { userId: 'actor' }, canEdit: ref(true), valid: ref(valid),
-    existingEditDirty: ref(dirty), existingSaveDisabled: ref(false),
+    cargoBusy: ref(false), existingEditDirty: ref(dirty), existingSaveDisabled: ref(false),
     existingEditPayload: ref({ modalityCode: 'FCL', openingData: { cargoDescription: 'Carga' } }),
     existingEditFingerprint: ref(JSON.stringify({ modalityCode: 'FCL', openingData: { cargoDescription: 'Carga' } })),
     savedEditFingerprint: ref(''), existingVersion: ref(7), saving: ref(false),
@@ -164,4 +164,11 @@ test('summary separates optional fields from approval authorization and exposes 
   assert.match(panel, /completeness.value\?\.version \?\? props.version/)
   assert.match(detail, /QUO · Datos por confirmar/)
   assert.match(detail, /@approved="onApertureApproved"/)
+})
+
+test('cargo editing prevents concurrent opening autosave', async () => {
+  const h = openingHarness({dirty:true})
+  h.ctx.cargoBusy.value = true
+  assert.equal(await h.persistExistingOpening(), false)
+  assert.equal(h.requests.length, 0)
 })
