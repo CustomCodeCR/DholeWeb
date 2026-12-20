@@ -50,6 +50,7 @@ interface PricingVariationPayload {
 }
 
 class SignalRAuthenticationError extends Error {}
+class SignalRTicketRejected extends Error {}
 
 const recordSeparator = '\u001e'
 const reconnectDelays = [0, 2_000, 5_000, 10_000, 30_000]
@@ -135,11 +136,13 @@ async function requestHubTicket(hubUrl: URL, accessToken: string): Promise<strin
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type':'text/plain;charset=UTF-8' },
+    body: '',
   })
   if (!response.ok) {
     const error = new Error(`SignalR ticket request failed (${response.status}).`)
     if (response.status === 401) throw new SignalRAuthenticationError(error.message)
+    if (response.status === 400) throw new SignalRTicketRejected(error.message)
     throw error
   }
 
@@ -353,7 +356,7 @@ async function connect() {
       try {
         ws = await openSignalRSocket(accessToken)
       } catch (error) {
-        if (!(error instanceof SignalRAuthenticationError)) throw error
+        if (!(error instanceof SignalRAuthenticationError || error instanceof SignalRTicketRejected)) throw error
 
         const refreshed = await authStore.refreshSession()
         accessToken = refreshed ? authStore.accessToken : null
@@ -396,7 +399,7 @@ async function connect() {
         )
       }
       window.dispatchEvent(new CustomEvent('dhole:notification:realtime-error', { detail: error }))
-      scheduleReconnect()
+      if (!(error instanceof SignalRTicketRejected)) scheduleReconnect()
     }
   })().finally(() => {
     connecting = null

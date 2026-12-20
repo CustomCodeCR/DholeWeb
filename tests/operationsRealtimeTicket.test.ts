@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { requestOperationsSocketUrl } from '../src/modules/operations/utils/operationsRealtimeTicket.ts'
+import { OperationsTicketError, requestOperationsSocketUrl, requestOperationsSocketUrlWithRenewal } from '../src/modules/operations/utils/operationsRealtimeTicket.ts'
 
 test('12 KB JWT travels in authorization, never in the WebSocket URL', async () => {
   const token = 'x'.repeat(12161)
@@ -27,4 +27,14 @@ test('each reconnect requests a fresh ticket and rejects unsafe ticket responses
   assert.notEqual(a, b)
   await assert.rejects(requestOperationsSocketUrl('https://example.test', 'jwt', async () => Response.json({ ticket: 'x'.repeat(12000) })), /Invalid/)
   await assert.rejects(requestOperationsSocketUrl('https://example.test', 'jwt', async () => new Response(null, { status: 401 })), /401/)
+})
+
+test('Operations ticket rejected with 400 renews once, then surfaces terminal rejection', async () => {
+  let renewals = 0, requests = 0
+  await assert.rejects(requestOperationsSocketUrlWithRenewal('https://example.test', 'jwt',
+    async () => { renewals++; return 'new-jwt' },
+    async () => { requests++; return new Response(null, { status: 400 }) }),
+    (error: unknown) => error instanceof OperationsTicketError && error.status === 400)
+  assert.equal(renewals, 1)
+  assert.equal(requests, 2)
 })
