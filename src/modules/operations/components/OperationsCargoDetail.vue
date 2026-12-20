@@ -779,8 +779,7 @@ async function addLine(equipmentId: string | null) {
 async function submitEditor() {
   const line = buildLine()
   if (!line) {
-    editorError.value =
-      'Revise cantidad, dimensiones, equipo y pesos. El neto no puede superar el bruto.'
+    editorError.value = 'Revise cantidad, dimensiones, equipo, peso bruto y volumen.'
     return
   }
   if (await save(upsertCargoLine(allLines.value, line))) closeEditor()
