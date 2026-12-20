@@ -29,11 +29,13 @@ const props = defineProps<{
   blocked?: boolean
   draft?: CargoSnapshot
   equipmentLabels?: readonly string[] | null
+  embedded?: boolean
+  stageDraft?: boolean
 }>()
 const emit = defineEmits<{
   saved: [version: number]
   busy: [busy: boolean]
-  draftSaved: [lines: CargoLine[]]
+  draftSaved: [lines: CargoLine[], teamId: string | null, confirm: boolean]
 }>()
 const snapshot = ref<CargoSnapshot | null>(null)
 const loading = ref(false),
@@ -77,7 +79,7 @@ const supported = computed(() =>
 const canEdit = computed(
   () =>
     !!snapshot.value?.canEdit &&
-    (props.mode === 'edit' || props.mode === 'summary') &&
+    (props.mode === 'edit' || (props.mode === 'summary' && props.aperture)) &&
     supported.value,
 )
 const canConfirm = computed(
@@ -266,8 +268,10 @@ async function save(lines: CargoLine[], confirm = false) {
       editorError.value = 'Máximo 2000 líneas.'
       return false
     }
-    emit('draftSaved', lines)
-    notice.value = 'Detalle guardado en el borrador de apertura.'
+    emit('draftSaved', lines, teamId.value, confirm)
+    notice.value = props.stageDraft
+      ? 'Cambios preparados. Guarde desde la etapa.'
+      : 'Detalle guardado en el borrador de apertura.'
     return true
   }
   const id = props.caseId,
@@ -517,8 +521,8 @@ function canReorder(id: string, direction: -1 | 1) {
 
 <template>
   <DhCard
-    title="Datos de la carga"
-    :icon="Box"
+    :title="embedded ? undefined : 'Datos de la carga'"
+    :icon="embedded ? undefined : Box"
     padding="sm"
     class="mb-3 min-w-0"
     data-operations-cargo-detail
@@ -639,6 +643,7 @@ function canReorder(id: string, direction: -1 | 1) {
           <DhButton
             variant="secondary"
             size="sm"
+            v-if="!embedded"
             :label="canEdit ? 'Gestionar mercancías' : 'Ver detalle'"
             @click="expanded = true"
           />
@@ -661,7 +666,15 @@ function canReorder(id: string, direction: -1 | 1) {
       <p v-if="canEdit && blocked" class="mt-2 text-xs text-[var(--dh-text-muted)]">
         Finalice la edición de los datos operativos antes de modificar las mercancías.
       </p>
-      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="expanded = false">
+      <component
+        :is="embedded ? 'div' : DhModal"
+        v-bind="
+          embedded
+            ? { class: 'mt-2' }
+            : { open: expanded, title: 'Detalle de mercancías', size: 'xl' }
+        "
+        @close="expanded = false"
+      >
         <p v-if="error || stale" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">
           {{ error || 'El expediente cambió. Actualice los datos.' }}
         </p>
@@ -828,12 +841,12 @@ function canReorder(id: string, direction: -1 | 1) {
         <DhButton
           v-if="canConfirm && canEdit && !snapshot.confirmedAtUtc"
           class="mt-3"
-          label="Confirmar datos de la carga"
+          :label="stageDraft ? 'Marcar carga como confirmada' : 'Confirmar datos de la carga'"
           :disabled="!canMutate || stale || !cargoComplete(snapshot)"
           :loading="saving"
           @click="save(allLines, true)"
         />
-      </DhModal>
+      </component>
     </template>
     <DhModal
       :open="!!editor"
@@ -997,7 +1010,7 @@ function canReorder(id: string, direction: -1 | 1) {
             @click="closeEditor"
           /><DhButton
             type="submit"
-            label="Guardar mercancía"
+            :label="stageDraft ? 'Aplicar línea' : 'Guardar mercancía'"
             :disabled="!preview || !canMutate || stale"
             :loading="saving"
           />

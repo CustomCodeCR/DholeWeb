@@ -1,3 +1,7 @@
+## [7.22.3] - 2026-12-20
+
+- Restituye edición cronológica inline; carga en modal con borrador y guardado de etapa, consulta en Tránsito/Destino y Resumen con timeline primero sin tracking.
+
 ## [7.22.2] - 2026-12-20
 
 - Compacta Datos de la carga, mantiene las acciones autorizadas visibles y usa el modal DH para consultar, editar y trasladar líneas por equipo.

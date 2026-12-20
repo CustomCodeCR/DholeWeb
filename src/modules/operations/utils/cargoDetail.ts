@@ -243,3 +243,24 @@ export function openingCargoSnapshot(
     confirmedBy: null,
   }
 }
+
+// Keep all stable equipment ids and real server permissions while staging line edits.
+export function stageCargoSnapshot(base: CargoSnapshot, lines: CargoLine[]): CargoSnapshot {
+  const rows = lines.map(previewCargo)
+  return {
+    ...base,
+    lines: rows,
+    equipment: base.equipment.map((item) => ({
+      ...item,
+      totals: previewTotals(
+        rows.filter((row) => row.line.equipmentId === item.equipment.id),
+        base.modality,
+        base.airFactor,
+      ),
+    })),
+    totals: rows.length ? previewTotals(rows, base.modality, base.airFactor) : null,
+    totalsSource: rows.length ? 'DETAIL' : 'LEGACY',
+    confirmedAtUtc: null,
+    confirmedBy: null,
+  }
+}

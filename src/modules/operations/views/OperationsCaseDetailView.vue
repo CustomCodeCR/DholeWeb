@@ -35,6 +35,7 @@ import OperationsStageTimeline from '../components/OperationsStageTimeline.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsTrackingNumber from '../components/OperationsTrackingNumber.vue'
 import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
+import { stageCargoSnapshot, type CargoSnapshot, type CargoLine } from '../utils/cargoDetail'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -2084,13 +2085,23 @@ async function finishOriginEditing() {
   if (!originAssignmentReady.value) { error.value = 'Seleccione un equipo operativo válido.'; return }
   if (!originRouteReady.value) { error.value = 'Seleccione las ubicaciones y el Incoterm compatibles con el transporte.'; return }
   if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
+  if (stageCargoDirty.value && (originPlannedEquipmentChanged.value || originClassificationDirty.value)) { error.value = 'Guarde los cambios de equipos o modalidad antes de editar las mercancías.'; return }
+  if (stageCargoDirty.value && stageCargoBase.value?.version !== record.value?.version) { error.value = 'El expediente cambió. Revise los cambios de mercancías antes de guardar.'; return }
   if (originPlanningDirty.value || weightDirty.value) await saveOriginPlanning()
-  if (!originPlanningDirty.value && !weightDirty.value && !originAutosaveFailed.value) { originEditing.value = false; generalEditing.value = false }
+  if (originPlanningStale.value || originWeightStale.value) return
+  if (!originPlanningDirty.value && !weightDirty.value && !originAutosaveFailed.value) {
+    if (stageCargoDirty.value) {
+      const version = record.value?.version
+      if (!await commitStageCargo(version)) { if (stageCargoBase.value && version !== undefined) stageCargoBase.value = { ...stageCargoBase.value, version }; return }
+    }
+    originEditing.value = false; generalEditing.value = false; clearStageCargo()
+  }
 }
 function discardOriginEditing() {
   if (originPlanningSaving.value) return
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
   const stale = originPlanningStale.value || originWeightStale.value
+  clearStageCargo()
   originEditing.value = false
   generalEditing.value = false
   hydrateOriginPlanning()
@@ -2556,6 +2567,59 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+const stageCargoOpen = ref(false)
+const stageCargoEditable = computed(() => ['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab.value))
+const stageCargoBase = ref<CargoSnapshot|null>(null)
+const stageCargoLines = ref<CargoLine[]|null>(null)
+const stageCargoTeam = ref<string|null>(null)
+const stageCargoConfirm = ref(false)
+const stageCargoLoading = ref(false)
+const stageCargoSaving = ref(false)
+const stageCargoError = ref('')
+const stageCargoDirty = computed(() => stageCargoLines.value !== null)
+const stageCargoDraft = computed(() => stageCargoBase.value && stageCargoLines.value !== null
+  ? stageCargoSnapshot(stageCargoBase.value, stageCargoLines.value) : stageCargoBase.value)
+function clearStageCargo() {
+  stageCargoOpen.value = false; stageCargoBase.value = null; stageCargoLines.value = null
+  stageCargoTeam.value = null; stageCargoConfirm.value = false; stageCargoError.value = ''
+}
+watch([caseId, selectedTab], () => { clearStageCargo(); cargoBusy.value = false })
+async function openStageCargo() {
+  if (!record.value || stageCargoLoading.value || stageCargoSaving.value) return
+  if (!stageCargoEditable.value || (selectedTab.value === 'COORDINACION_ORIGEN' && !originEditing.value)) {
+    stageCargoOpen.value = true; return
+  }
+  if (!stageCargoBase.value) {
+    const id=record.value.id, tab=selectedTab.value
+    stageCargoLoading.value=true; stageCargoError.value=''
+    try {
+      const result=await operationsApi.cargoDetail(id)
+      if (record.value?.id!==id || selectedTab.value!==tab) return
+      stageCargoBase.value=result
+    } catch (e) { stageCargoError.value=e instanceof Error ? e.message : 'No se pudo consultar la carga.'; return }
+    finally { stageCargoLoading.value=false }
+  }
+  stageCargoOpen.value=true
+}
+function stageCargoChanged(lines: CargoLine[], team: string|null, confirm: boolean) {
+  stageCargoLines.value=lines; stageCargoTeam.value=team; stageCargoConfirm.value=confirm
+}
+async function commitStageCargo(expectedVersion?: number): Promise<boolean> {
+  if (!stageCargoDirty.value) return true
+  const id=record.value?.id, base=stageCargoBase.value, lines=stageCargoLines.value
+  if (!id || !base || !lines || stageCargoSaving.value || !stageCargoEditable.value) return false
+  const version=expectedVersion ?? base.version
+  if (record.value?.version!==version) { stageCargoError.value='El expediente cambió. Descarte o revise el borrador antes de guardar.'; return false }
+  stageCargoSaving.value=true; stageCargoError.value=''
+  try {
+    await operationsApi.saveCargoDetail(id,{expectedVersion:version,teamId:stageCargoTeam.value,lines,confirm:stageCargoConfirm.value})
+    if(record.value?.id===id) { clearStageCargo(); await load(true) }
+    return true
+  } catch(e) {
+    if(record.value?.id===id) stageCargoError.value=e instanceof Error ? e.message : 'No se pudo guardar la carga. Se conserva el borrador.'
+    return false
+  } finally { stageCargoSaving.value=false }
+}
 watch([caseId, selectedTab], () => { equipmentExtraIndex.value = null })
 const directOriginTracking = computed(() => access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
 const selectedOwnerDepartment = computed(() => selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value)
@@ -4527,8 +4591,9 @@ const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
   title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : level(tab.code) === 'READ_ONLY' ? 'Solo lectura' : level(tab.code) === 'NOT_APPLICABLE' ? 'No aplica' : 'Aún no habilitado',
 })))
+function openCaseCosts() { selectCaseTab('QUO'); if (selectedTab.value === 'QUO') quoSection.value = 'costs' }
 function selectCaseTab(key: string) {
-  if (cargoBusy.value && key !== selectedTab.value) { error.value = 'Finalice o descarte la edición de mercancías antes de cambiar de sección.'; return }
+  if ((cargoBusy.value || stageCargoDirty.value || stageCargoSaving.value) && key !== selectedTab.value) { error.value = 'Finalice o descarte la edición de mercancías antes de cambiar de sección.'; return }
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
   // Legacy tab callers resolve to the same Origin workspace and permissions.
   if (key === 'USA') key = 'COORDINACION_ORIGEN'
@@ -5084,26 +5149,15 @@ watch([selectedTab, () => record.value?.id, () => record.value?.version, originM
 watch([selectedTab, () => record.value?.id, () => record.value?.version, originMaritimeProfile, originRoadProfile, originAirProfile, () => originRouteDraft.value.pol, () => originRouteDraft.value.poe, () => originProfileCurrent.value?.profile.isUnitedStates], () => {
   if (selectedTab.value === 'COORDINACION_ORIGEN' && (originMaritimeProfile.value || originRoadProfile.value || originAirProfile.value) && record.value) void loadOriginCatalogs()
 }, { flush: 'post' })
-// Debounced autosave uses the same versioned mutation, not a second endpoint.
+// Operational editing is explicit: exactly one save for the staged form.
 function queueOriginAutosave() {
   if (originAutosaveTimer) clearTimeout(originAutosaveTimer)
-  if (!originEditing.value || originClassificationDirty.value || originRouteChanged.value || originAssignmentChanged.value || originPlannedEquipmentChanged.value || loading.value || originPlanningSaving.value || selectedTab.value !== 'COORDINACION_ORIGEN' ||
-      level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningStale.value || originWeightStale.value ||
-      (!originPlanningDirty.value && !weightDirty.value) || !originExwPickupReady.value) return
-  originAutosaveFailed.value = false
-  const id = caseId.value, actor = auth.userId
-  originAutosaveTimer = setTimeout(() => {
-    if (!originEditing.value || caseId.value !== id || auth.userId !== actor || selectedTab.value !== 'COORDINACION_ORIGEN' || loading.value ||
-        (weightDirty.value && pendingWeightKg.value == null)) return
-    void saveOriginPlanning()
-  }, 1800)
 }
-watch([originPlanning, originDetailsDraft, originRouteDraft, originWeightValue, originWeightUnit], queueOriginAutosave, { deep: true, flush: 'post' })
 watch([() => originRouteDraft.value.transportType, () => originRouteDraft.value.pol, () => originRouteDraft.value.poe], () => {
   if (generalEditing.value && originEditing.value) void loadOriginCatalogs()
 }, { flush: 'post' })
 function canLeaveCaseEdit() {
-  if (cargoBusy.value) { error.value = 'Finalice o descarte la edición de mercancías antes de salir.'; return false }
+  if (cargoBusy.value || stageCargoDirty.value || stageCargoSaving.value || (originEditing.value && (originPlanningDirty.value || weightDirty.value))) { error.value = 'Finalice o descarte la edición de mercancías antes de salir.'; return false }
   if (originPlanningSaving.value || associatedTeamsBusy.value || (generalEditing.value && originPlanningDirty.value) || associatedTeamsEditing.value) {
     error.value = 'Guarde o descarte los cambios del expediente antes de salir.'
     return false
@@ -5491,30 +5545,16 @@ watch(() => route.query.commercialReview, value => {
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
-      <OperationsCargoDetail v-if="record && ['RESUMEN','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
-        :key="record.id" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes"
-        :mode="selectedTab==='RESUMEN'?'summary':['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab)?'edit':'read'"
-        :aperture="hasAperturePanel || ['DRAFT','PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)"
-        :blocked="originEditing || generalEditing || editing || saving" @busy="cargoBusy=$event" @saved="load(true)" />
-      <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
-          <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="selectCaseTab('QUO'); if (selectedTab === 'QUO') quoSection = 'costs'" />
-        </div>
-        <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
-      </DhCard>
+      <DhModal :open="stageCargoOpen" priority title="Datos de la carga" size="xl" @close="!cargoBusy && (stageCargoOpen = false)">
+        <OperationsCargoDetail v-if="record && stageCargoOpen" embedded
+          :key="record.id" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes"
+          :mode="stageCargoEditable && (selectedTab === 'DOCUMENTACION' || originEditing) ? 'edit' : 'read'"
+          :draft="stageCargoEditable && stageCargoDraft ? stageCargoDraft : undefined" :stage-draft="stageCargoEditable"
+          :aperture="hasAperturePanel || ['DRAFT','PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)"
+          :blocked="stageCargoEditable && (originPlanningSaving || generalEditing || editing || saving || ownHblDirty || ownHblSaving || originClassificationDirty || originPlannedEquipmentChanged)"
+          @busy="cargoBusy=$event" @draft-saved="stageCargoChanged" @saved="load(true)" />
+      </DhModal>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
-        <OperationsTrackingNumber v-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="trackingDirty" :error="trackingError" />
-        <DhCard v-if="statusSnapshot" padding="sm">
-          <DhTextarea :model-value="customerStatusDraft" label="Status Cliente / Notas para el cliente" :rows="8" :readonly="!statusSnapshot.canEdit" @update:model-value="updateCustomerStatusDraft" />
-          <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
-            <p role="status" class="mr-auto text-xs text-[var(--dh-text-muted)]">{{ customerStatusSaving ? 'Guardando…' : customerStatusDirty ? 'Cambios sin guardar' : 'Guardado' }}</p>
-            <DhButton v-if="statusSnapshot.canEdit" size="sm" label="Guardar" :icon="Save" :loading="customerStatusSaving" :disabled="!customerStatusDirty || customerStatusSaving" @click="persistCustomerStatus" />
-          </div>
-          <p v-if="customerStatusError" role="alert" class="text-sm text-red-500">{{ customerStatusError }}</p>
-          <DhButton v-if="customerStatusDirty && !customerStatusSaving" size="sm" variant="ghost" label="Descartar cambios" @click="discardCustomerStatusDraft" />
-          <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
-        </DhCard>
         <div data-operations-summary-bento ref="operationalTimelineAnchor" class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
           <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
@@ -5593,6 +5633,16 @@ watch(() => route.query.commercialReview, value => {
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="Users" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Responsables</h2></template>
             <div class="grid grid-cols-2 gap-2 xl:grid-cols-3"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.teamName || 'Por asignar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Operativo asignado</p><p class="break-words text-sm font-semibold">{{ responsibleName(currentResponsibility?.assignedUserId) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Supervisión</p><p class="break-words text-sm font-semibold">{{ currentResponsibility?.supervisorUserIds?.length ? currentResponsibility.supervisorUserIds.map(id => responsibleName(id)).join(', ') : 'Por asignar' }}</p></div></div><div class="mt-1 flex flex-wrap gap-1"><DhButton size="sm" variant="ghost" label="Gestionar equipos y responsables" @click="summaryDetail = 'responsables'" /><DhButton size="sm" variant="ghost" label="Notificaciones" @click="summaryDetail = 'notificaciones'" /><DhButton size="sm" variant="ghost" label="Historial" @click="summaryDetail = 'historial'" /></div>
           </DhCard>
+        <DhCard v-if="statusSnapshot" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
+          <DhTextarea :model-value="customerStatusDraft" label="Status Cliente / Notas para el cliente" :rows="4" :readonly="!statusSnapshot.canEdit" @update:model-value="updateCustomerStatusDraft" />
+          <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
+            <p role="status" class="mr-auto text-xs text-[var(--dh-text-muted)]">{{ customerStatusSaving ? 'Guardando…' : customerStatusDirty ? 'Cambios sin guardar' : 'Guardado' }}</p>
+            <DhButton v-if="statusSnapshot.canEdit" size="sm" label="Guardar" :icon="Save" :loading="customerStatusSaving" :disabled="!customerStatusDirty || customerStatusSaving" @click="persistCustomerStatus" />
+          </div>
+          <p v-if="customerStatusError" role="alert" class="text-sm text-red-500">{{ customerStatusError }}</p>
+          <DhButton v-if="customerStatusDirty && !customerStatusSaving" size="sm" variant="ghost" label="Descartar cambios" @click="discardCustomerStatusDraft" />
+          <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
+        </DhCard>
           <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 sm:col-span-2 xl:col-span-12">
             <div v-if="canCreateLogNote" class="mb-3 space-y-2">
               <DhSelect :model-value="selectedNoteTeam" :options="noteOptions" label="Equipo propietario" :disabled="collaborationBusy" @update:model-value="updateNoteTeam" />
@@ -6119,6 +6169,7 @@ watch(() => route.query.commercialReview, value => {
           </div>
         </DhCard>
         <DhCard v-if="!hasAuthorizedDestination" data-destination-stage-preview :icon="Layers3" title="Destino" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+          <template #actions><DhButton size="sm" variant="secondary" label="Consultar carga" @click="openStageCargo" /></template>
           <DhBadge variant="neutral">Solo lectura</DhBadge>
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
         </DhCard>
@@ -6129,7 +6180,8 @@ watch(() => route.query.commercialReview, value => {
           <DhCard data-destination-state-card padding="sm" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" :title="'Estado operativo · ' + destinationCountryName(section.scope.country)" :subtitle="section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia'">
             <template #actions>
               <DhButton v-if="section.canEdit && !commonEditing(section)" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
-              <DhButton v-else-if="commonEditing(section)" variant="secondary" size="sm" label="Salir de edición" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
+              <DhButton v-else-if="!section.canEdit" variant="secondary" size="sm" label="Consultar carga" @click="openStageCargo" />
+
             </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
@@ -6151,7 +6203,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="commonSaveError && (commonEditing(section) || !commonDraft)" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
             <p v-if="!section.canEdit" class="mt-2 text-xs text-[var(--dh-text-muted)]">La edición requiere una etapa activa y permisos operativos efectivos.</p>
           </DhCard>
-          <component :is="commonEditing(section) ? DhModal : 'div'" v-bind="commonEditing(section) ? { open: true, title: 'Modificar datos · ' + destinationCountryName(section.scope.country), size: 'xl' } : { class: 'contents' }" @close="!commonSaveBusy && cancelDestinationCommon()">
+          <DhButton v-if="commonEditing(section)" size="sm" variant="secondary" label="Consultar datos de la carga" @click="openStageCargo" />
           <DhCard v-for="phase in commonPhases(section)" :key="commonIdentity(section)+':'+phase"
             :data-destination-country="section.scope.country" :data-destination-phase="phase"
             :style="{ order: destinationCardOrder(section,phase) }"
@@ -6260,7 +6312,6 @@ watch(() => route.query.commercialReview, value => {
                </div>
              </div>
            </DhCard>
-          </component>
           </OperationsStageTimeline>
         </template>
         <template v-for="section in authorizedDestinations" :key="section.legId">
@@ -6418,9 +6469,11 @@ watch(() => route.query.commercialReview, value => {
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y participantes" :class="originBento ? 'min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3' : undefined" :padding="originBento ? 'compact' : undefined">
             <template v-if="level('COORDINACION_ORIGEN') === 'EDITABLE'" #actions>
               <DhButton v-if="!originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing" />
-              <DhButton v-else-if="originEditing" variant="secondary" size="sm" label="Salir de edición" :disabled="originPlanningSaving" @click="finishOriginEditing" />
+              <DhButton v-if="!originEditing" variant="secondary" size="sm" label="Consultar carga" @click="openStageCargo" />
+
             </template>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div v-if="originEditing && !generalEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" ref="originRouteHost" />
+            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
                 <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
@@ -6428,9 +6481,8 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </DhCard>
           <component :is="originBento ? 'div' : DhCard" v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" v-bind="originBento ? { class: 'contents', 'data-origin-maritime-bento-fields': '' } : { title: 'Coordinación del embarque', subtitle: 'Planificación, referencias, mercancía y participantes.' }">
-            <DhModal :open="originEditing && !generalEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" title="Modificar datos de Origen" size="xl" @close="!originPlanningSaving && discardOriginEditing()">
-            <div v-if="originEditing && !generalEditing" class="grid min-w-0 gap-3">
-              <DhCard title="Ruta y participantes" padding="sm" class="order-first"><div ref="originRouteHost" /></DhCard>
+            <div v-if="originEditing && level('COORDINACION_ORIGEN') === 'EDITABLE'" :class="originBento ? 'contents' : 'space-y-3'">
+              <DhCard title="Mercancías" padding="compact" class="order-[34] 2xl:col-span-2"><DhButton variant="secondary" size="sm" label="Datos de la carga" :disabled="originPlanningSaving || stageCargoLoading || stageCargoSaving" @click="openStageCargo" /><p v-if="stageCargoDirty" class="mt-2 text-xs">Cambios de carga pendientes de guardar.</p><p v-if="stageCargoError" role="alert" class="mt-2 text-sm">{{ stageCargoError }}</p></DhCard>
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'default', title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[60] 2xl:col-span-2 [&>header]:mb-3' } : {}">
               <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                 <div v-if="originAirProfile" class="min-w-0 space-y-2">
@@ -6598,6 +6650,7 @@ watch(() => route.query.commercialReview, value => {
                   </div></template>
                 </component>
               </template>
+              <p v-if="stageCargoError" role="alert" class="order-[95] text-sm">{{ stageCargoError }}</p>
               <p v-if="originPlanningStale || originWeightStale" role="alert" class="text-sm text-[var(--dh-text-muted)]" :class="originBento ? 'order-[95] 2xl:col-span-2' : ''">El expediente cambió. Actualice antes de guardar.</p>
               <DhCard v-if="originNeedsPlannedEquipment && record?.modalityCode !== 'FCL' && !originFtlProfile" title="Equipos de transporte" padding="compact" class="order-[35]">
                 <div ref="originCargoHost" />
@@ -6617,16 +6670,15 @@ watch(() => route.query.commercialReview, value => {
               </component>
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'default', padding: 'sm', class: 'order-[97] 2xl:col-span-2' } : {}">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : (originClassificationDirty || originRouteChanged || originAssignmentChanged) ? 'Cambios de ruta o equipo pendientes de confirmar' : originPlanningDirty || weightDirty ? 'Cambios pendientes · autoguardado' : 'Datos guardados' }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : (originClassificationDirty || originRouteChanged || originAssignmentChanged) ? 'Cambios de ruta o equipo pendientes de confirmar' : originPlanningDirty || weightDirty || stageCargoDirty ? 'Cambios pendientes de guardar' : 'Datos guardados' }}</p>
                 <div class="flex flex-wrap gap-2">
-                  <DhButton variant="secondary" label="Descartar pendientes" :disabled="originPlanningSaving" @click="discardOriginEditing" />
-                  <DhButton :icon="Save" label="Finalizar edición" :loading="originPlanningSaving" :disabled="originPlanningStale || originWeightStale || !originExwPickupReady || !originRouteReady || !originAssignmentReady || !originEquipmentReady" @click="finishOriginEditing" />
+                  <DhButton variant="secondary" label="Descartar pendientes" :disabled="originPlanningSaving || stageCargoSaving || cargoBusy" @click="discardOriginEditing" />
+                  <DhButton :icon="Save" label="Guardar cambios" :loading="originPlanningSaving || stageCargoSaving" :disabled="cargoBusy || stageCargoSaving || originPlanningStale || originWeightStale || !originExwPickupReady || !originRouteReady || !originAssignmentReady || !originEquipmentReady" @click="finishOriginEditing" />
                 </div>
               </div>
               </component>
             </div>
-            </DhModal>
-            <div :class="originBento ? 'contents' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'">
+            <div v-else :class="originBento ? 'contents' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'">
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'default', title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[60] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'contents' }">
               <div :class="originBento ? 'grid gap-3 sm:grid-cols-2' : 'contents'">
               <div v-for="field in [
@@ -6731,7 +6783,8 @@ watch(() => route.query.commercialReview, value => {
               <DhButton v-if="transitTrackingCurrent?.canReviewOrigin && !transitTrackingCurrent?.originReview?.isCurrent && !transitReviewOpen" size="sm" :disabled="transitFormOpen || transitReviewBusy" label="Revisar datos de Origen" @click="openTransitReview" />
             </template>
             <div v-if="transitTrackingCurrent?.originReview?.reviewedAt" class="mt-3 text-xs text-[var(--dh-text-muted)]">Última revisión: {{ dateLabel(transitTrackingCurrent.originReview.reviewedAt) }}<template v-if="transitTrackingCurrent.originReview.reason"> · {{ transitTrackingCurrent.originReview.reason }}</template></div>
-            <DhModal :open="transitReviewOpen" title="Revisar datos de Origen" size="lg" @close="!transitReviewBusy && (transitReviewOpen = false)"><div class="space-y-3">
+            <div v-if="transitReviewOpen" class="space-y-3">
+              <DhButton size="sm" variant="secondary" label="Consultar datos de la carga" @click="openStageCargo" />
               <p class="text-sm">Confirma que la ruta, naviera, buque, viaje, contenedores y referencias de Origen coinciden con la información operativa. Esta revisión no modifica los datos.</p>
               <DhTextarea v-model="transitReviewReason" :label="transitTrackingCurrent?.originReview?.reviewedAt ? 'Motivo de la nueva revisión (obligatorio)' : 'Observación (opcional)'" :rows="3" :disabled="transitReviewBusy" />
               <p v-if="transitReviewVersion !== transitTrackingCurrent?.caseVersion" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cancela y vuelve a revisar los datos vigentes.</p>
@@ -6740,9 +6793,12 @@ watch(() => route.query.commercialReview, value => {
                 <DhButton size="sm" variant="secondary" label="Cancelar" :disabled="transitReviewBusy" @click="transitReviewOpen = false" />
                 <DhButton size="sm" :icon="Check" label="Confirmar revisión" :loading="transitReviewBusy" :disabled="!transitTrackingCurrent?.canReviewOrigin || transitReviewVersion !== transitTrackingCurrent.caseVersion || (!!transitTrackingCurrent?.originReview?.reviewedAt && !transitReviewReason.trim()) || transitReviewReason.trim().length > 2000" @click="submitTransitReview" />
               </div>
-            </div></DhModal>
+            </div>
           </DhCard>
           <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Información del expediente" padding="sm" class="min-w-0 order-first 2xl:col-span-2">
+            <template #actions><DhButton :icon="Pencil" :label="stageCargoBase ? 'Datos de la carga' : 'Modificar datos'" size="sm" variant="secondary" :disabled="cargoBusy || stageCargoLoading || stageCargoSaving || ownHblDirty || ownHblSaving" @click="openStageCargo" /></template>
+            <div v-if="stageCargoDirty" class="mb-3 flex flex-wrap justify-end gap-2"><DhButton label="Descartar cambios" variant="secondary" :disabled="stageCargoSaving" @click="clearStageCargo" /><DhButton :icon="Save" label="Guardar cambios" :loading="stageCargoSaving" @click="commitStageCargo()" /></div>
+            <p v-if="stageCargoError" role="alert" class="text-sm">{{ stageCargoError }}</p>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in inheritedDocumentationFields" :key="field.label" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
@@ -7069,8 +7125,9 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card title="Estado operativo de Tránsito" padding="sm" class="min-w-0 order-[20] 2xl:col-span-2 [&>header]:mb-3">
-            <template v-if="transitTrackingCurrent?.canEdit && !transitFormOpen" #actions>
-              <DhButton :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || transitBusy" @click="openTransitForm" />
+            <template #actions>
+              <DhButton v-if="!transitTrackingCurrent?.canEdit" label="Consultar carga" size="sm" variant="secondary" @click="openStageCargo" />
+              <DhButton v-else-if="!transitFormOpen" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || transitBusy" @click="openTransitForm" />
             </template>
             <div v-if="directOriginTracking" class="mb-3 space-y-1 text-sm">
               <p class="text-[var(--dh-text-muted)]">Gestionado por el mismo equipo y operativo de Origen, sin reasignación.</p>
@@ -7098,8 +7155,8 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </template>
 
-            <DhModal :open="!!transitForm" size="xl" title="Registrar seguimiento de Tránsito" @close="!transitBusy && closeTransitForm()">
             <div v-if="transitForm" data-transit-inline-editor class="space-y-3">
+              <DhButton size="sm" variant="secondary" label="Consultar datos de la carga" @click="openStageCargo" />
                  <p class="text-sm font-semibold">{{ directOriginTracking ? 'Actualizar ETA y estado del transporte' : 'Editar datos de Tránsito' }}</p>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DhSelect v-model="transitForm.status" label="Estado operativo" :options="transitStatusOptions" :disabled="transitBusy || transitFormStale" />
@@ -7120,7 +7177,6 @@ watch(() => route.query.commercialReview, value => {
                 <DhButton :icon="Save" :label="transitForm ? 'Finalizar edición' : 'Confirmar y guardar'" :loading="transitBusy" :disabled="transitFormStale || (!transitPayload)" @click="submitTransitForm" />
               </div>
             </div>
-            </DhModal>
             <p v-if="transitTrackingError" role="alert" class="text-sm">{{ transitTrackingError }}</p>
           </DhCard>
           <DhCard v-if="selectedTab !== 'DOCUMENTACION' && (selectedTab !== 'COORDINACION_ORIGEN' || currentMilestones.length)"  title="Hitos y seguimiento" data-operations-milestones :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[30] 2xl:col-span-2' : originBento ? 'order-[92] 2xl:col-span-2' : undefined" subtitle="Fechas reales y planificadas registradas en Operations.">
@@ -7364,6 +7420,14 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
         </template>
         </OperationsStageTimeline>
+      <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
+          <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="openCaseCosts" />
+        </div>
+        <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
+      </DhCard>
+
       </div>
       </div>
       <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>

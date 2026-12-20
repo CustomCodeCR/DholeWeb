@@ -12,6 +12,7 @@ import {
   upsertCargoLine,
   openingCargoSnapshot,
   openingCargoTopology,
+  stageCargoSnapshot,
 } from '../src/modules/operations/utils/cargoDetail.ts'
 
 const basic = (id = 'line', equipmentId = null) => ({
@@ -215,7 +216,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
       cargoCabys: async () => ({ cabys: [] }),
     },
   }
-  let app, readOnly, draftApp
+  let app, readOnly, draftApp, stageApp
   try {
     writeFileSync(file, code)
     const component = (await import(file.href)).default
@@ -310,6 +311,35 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(draft.value.lines[0].quantity, 2)
     assert.equal(version, savedVersion)
     assert.equal(get(draftRoot, 'button', 'Confirmar datos de la carga'), undefined)
+    // Stage modal applies lines locally, preserving stable equipment and server permissions.
+    const stageRoot = node('root')
+    const stageBase = read()
+    const staged = ref(stageBase.lines.map((row) => row.line))
+    const stageVersion = version
+    stageApp = renderer.createApp({
+      setup: () => () =>
+        h(component, {
+          caseId: 'idtra',
+          version: stageVersion,
+          mode: 'edit',
+          embedded: true,
+          stageDraft: true,
+          draft: stageCargoSnapshot(stageBase, staged.value),
+          onDraftSaved: (rows) => {
+            staged.value = rows
+          },
+        }),
+    })
+    stageApp.mount(stageRoot)
+    await settle()
+    assert.equal(get(stageRoot, 'button', 'Gestionar mercancías'), undefined)
+    await click(stageRoot, 'Editar o trasladar mercancía')
+    await input(stageRoot, 'Descripción comercial', 'Edición pendiente de etapa')
+    assert.ok(get(stageRoot, 'button', 'Aplicar línea'))
+    await submit(stageRoot)
+    assert.equal(version, stageVersion)
+    assert.equal(staged.value[0].commercialDescription, 'Edición pendiente de etapa')
+    assert.equal(lines[0].commercialDescription, 'Cambio remoto')
     const ro = node('root')
     readOnly = renderer.createApp(component, { caseId: 'idtra', version, mode: 'read' })
     readOnly.mount(ro)
@@ -322,7 +352,30 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     app?.unmount()
     readOnly?.unmount()
     draftApp?.unmount()
+    stageApp?.unmount()
     unlinkSync(file)
     delete globalThis.__cargoMock
   }
+})
+
+test('case workspace places the timeline first and exposes cargo only inside stage controls', () => {
+  const source = readFileSync(
+    new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url),
+    'utf8',
+  )
+  const summary = source.slice(
+    source.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),
+    source.indexOf('<DhModal :open="summaryDetail !== null"'),
+  )
+  assert.ok(
+    summary.indexOf('Progreso del trámite') <
+      summary.indexOf('Status Cliente / Notas para el cliente'),
+  )
+  assert.doesNotMatch(summary, /OperationsTrackingNumber|OperationsCargoDetail/)
+  assert.match(source, /<DhModal :open="stageCargoOpen"/)
+  assert.match(
+    source,
+    /stageCargoEditable = computed\(\(\) => \['COORDINACION_ORIGEN','DOCUMENTACION'\]/,
+  )
+  assert.doesNotMatch(source, /title="Modificar datos de Origen"/)
 })

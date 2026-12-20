@@ -123,8 +123,8 @@ test('FCL and LCL reuse DH cards within the chronological timeline', () => {
   assert.match(readFileSync(new URL('../src/modules/operations/components/OperationsStageTimeline.vue', import.meta.url), 'utf8'), /'dh-operational-timeline'/)
   assert.match(view, /type="datetime-local"/)
   assert.match(view, /originInstantWithOffset/)
-  assert.match(view, /<DhModal :open="originEditing && !generalEditing/);
-  assert.match(view, /:class="originBento \? 'contents' : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3'"/)
+  assert.doesNotMatch(view, /title="Modificar datos de Origen"/);
+  assert.match(view, /:class="originBento \? 'contents' : 'space-y-3'"/)
 })
 
 
