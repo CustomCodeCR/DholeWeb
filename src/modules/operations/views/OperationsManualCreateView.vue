@@ -7,6 +7,7 @@ import { agentMatchesOrigin } from '@/modules/catalogs/utils/agentOriginCoverage
 import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs/utils/warehouseAgentOwnership'
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
+import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { packageTypeChoices } from '../utils/originOperationalFields'
@@ -46,6 +47,7 @@ const router = useRouter()
 const route = useRoute()
 const editingId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const existingVersion = ref(0)
+const cargoBusy = ref(false)
 const savedEditFingerprint = ref('')
 const canEdit = ref(false)
 const auth = useAuthStore()
@@ -1638,7 +1640,7 @@ const discardEditOpen = ref(false)
 let hydratedEditActor: string | null | undefined
 const manualSaveMessage = ref('')
 const finalizingOpening = ref(false)
-const existingSaveDisabled = computed(() => finalizingOpening.value || loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
+const existingSaveDisabled = computed(() => cargoBusy.value || finalizingOpening.value || loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
 let editTimer: ReturnType<typeof setTimeout> | undefined
 let editWrite: Promise<boolean> | null = null
 const existingEditPayload = computed(() => ({
@@ -1650,16 +1652,25 @@ const existingEditPayload = computed(() => ({
 }))
 const existingEditFingerprint = computed(() => JSON.stringify(existingEditPayload.value))
 const existingEditDirty = computed(() => editReady.value && existingEditFingerprint.value !== savedEditFingerprint.value)
+function setCargoBusy(value: boolean) {
+  cargoBusy.value = value
+  if (!value && existingEditDirty.value) scheduleExistingEdit()
+}
+function cargoSaved(version: number) {
+  existingVersion.value = version
+  retryCompleteness.value++
+}
 function scheduleExistingEdit() {
   if (editTimer) clearTimeout(editTimer)
   if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !existingEditDirty.value) return
   autosaveState.value = 'pending'
-  if (!valid.value || !canEdit.value || saving.value) return
+  if (!valid.value || !canEdit.value || saving.value || cargoBusy.value) return
   editTimer = setTimeout(() => { void persistExistingOpening() }, 1000)
 }
 function persistExistingOpening(force = false): Promise<boolean> {
   if (editTimer) clearTimeout(editTimer)
   if (editWrite) return editWrite
+  if (cargoBusy.value) return Promise.resolve(false)
   if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !canEdit.value || !valid.value) return Promise.resolve(false)
   // Only background autosave may skip an unchanged snapshot. An explicit save must be confirmed by the API.
   if (!force && !existingEditDirty.value) return Promise.resolve(true)
@@ -1770,9 +1781,10 @@ function retryExistingEditOnline() {
   if (existingEditDirty.value) scheduleExistingEdit()
 }
 function protectPendingExistingEdit(event: BeforeUnloadEvent) {
-  if (existingEditDirty.value || editWrite) { event.preventDefault(); event.returnValue = '' }
+  if (existingEditDirty.value || editWrite || cargoBusy.value) { event.preventDefault(); event.returnValue = '' }
 }
 onBeforeRouteLeave(async () => {
+  if (cargoBusy.value) { error.value = 'Finalice o descarte la edición de mercancías.'; return false }
   if (!existingEditDirty.value && !editWrite) return true
   await persistExistingOpening()
   if (!existingEditDirty.value && !editWrite) return true
@@ -2065,6 +2077,9 @@ onMounted(async () => {
       <DhButton variant="secondary" label="Inicializar equipos" :loading="initializing" @click="initializeWorkspace" />
     </DhCard>
 
+    <OperationsCargoDetail v-if="editingId && editReady" :key="editingId" :case-id="editingId" :version="existingVersion"
+      mode="summary" aperture :blocked="!canEdit || existingEditDirty || saving || finalizingOpening || addingOpeningService"
+      @busy="setCargoBusy" @saved="cargoSaved" />
     <PricingWizardStepper
       :steps="wizardSteps"
       :active-step="activeStep"

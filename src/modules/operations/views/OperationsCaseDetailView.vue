@@ -33,6 +33,7 @@ import PricingInlandServiceLocation from '@/modules/pricing/components/PricingIn
 import OperationsStageTimeline from '../components/OperationsStageTimeline.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsTrackingNumber from '../components/OperationsTrackingNumber.vue'
+import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -81,6 +82,7 @@ const saving = ref(false)
 const error = ref('')
 const message = ref('')
 const record = ref<OperationsCaseDetail | null>(null)
+const cargoBusy = ref(false)
 const completeness = ref<OpeningCompleteness | null>(null)
 const completenessError = ref(false)
 const completenessGroup = ref('PENDIENTE_PERMITIDO')
@@ -4446,6 +4448,7 @@ const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value
   title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : level(tab.code) === 'READ_ONLY' ? 'Solo lectura' : level(tab.code) === 'NOT_APPLICABLE' ? 'No aplica' : 'Aún no habilitado',
 })))
 function selectCaseTab(key: string) {
+  if (cargoBusy.value && key !== selectedTab.value) { error.value = 'Finalice o descarte la edición de mercancías antes de cambiar de sección.'; return }
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
   // Legacy tab callers resolve to the same Origin workspace and permissions.
   if (key === 'USA') key = 'COORDINACION_ORIGEN'
@@ -5019,6 +5022,7 @@ watch([() => originRouteDraft.value.transportType, () => originRouteDraft.value.
   if (generalEditing.value && originEditing.value) void loadOriginCatalogs()
 }, { flush: 'post' })
 function canLeaveCaseEdit() {
+  if (cargoBusy.value) { error.value = 'Finalice o descarte la edición de mercancías antes de salir.'; return false }
   if (originPlanningSaving.value || associatedTeamsBusy.value || (generalEditing.value && originPlanningDirty.value) || associatedTeamsEditing.value) {
     error.value = 'Guarde o descarte los cambios del expediente antes de salir.'
     return false
@@ -5388,6 +5392,11 @@ watch(() => route.query.commercialReview, value => {
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
+      <OperationsCargoDetail v-if="record && ['RESUMEN','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
+        :key="record.id" :case-id="record.id" :version="record.version"
+        :mode="selectedTab==='RESUMEN'?'summary':['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab)?'edit':'read'"
+        :aperture="hasAperturePanel || ['DRAFT','PENDING_VALIDATION','APERTURA_REQUIERE_CAMBIOS'].includes(record.status)"
+        :blocked="originEditing || generalEditing || editing || saving" @busy="cargoBusy=$event" @saved="load(true)" />
       <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>

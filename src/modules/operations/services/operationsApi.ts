@@ -2,6 +2,7 @@ import { AUTH_SCOPES, OPERATIONS_SCOPES, OPERATIONS_CONFIG_SCOPES } from '@/core
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
+import type { CargoSnapshot, CargoEdit } from '../utils/cargoDetail'
 
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
 export interface OperationsMember {
@@ -626,6 +627,9 @@ export interface InventoryMovement {id:string;kind:'IN'|'OUT'|'ADJUSTMENT';delta
 export interface InventoryRow {item:InventoryItem;balance:number;count:InventoryCount|null;accuracy:number|null}
 export interface InventoryDetail {item:InventoryItem;balance:number;movements:InventoryMovement[];counts:InventoryCount[];checklist:{code:string;title:string;complete:boolean}[];total:number;page:number;pageSize:number}
 export const operationsApi = {
+  cargoDetail: (id: string) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/'),
+  saveCargoDetail: (id: string, body: CargoEdit) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/','PUT',body),
+  cargoCabys: (q: string, top = 20) => request<{ cabys: Array<{ codigo: string; descripcion: string }> }>('/api/operations/cargo/cabys?'+new URLSearchParams({q,top:String(top)})),
   regionalTaxes: (idtra:string,page=1) => request<Paged<RegionalTaxRow>>('/api/operations/regional-tax?'+new URLSearchParams({idtra,page:String(page)})),
   regionalTaxConfirm: (row:RegionalTaxRow,body:{paidAt:string;paymentReference:string;documentId:string}) => request<{caseId:string;caseVersion:number;stageVersion:number}>('/api/operations/regional-tax/'+row.caseId+'/'+row.stageId+'/'+encodeURIComponent(row.scopeKey),'POST',{...body,expectedCaseVersion:row.caseVersion,expectedStageVersion:row.stageVersion}),
   inventory: (country:string,page=1,pageSize=25) => request<Paged<InventoryRow>>('/api/operations/inventory?'+new URLSearchParams({country,page:String(page),pageSize:String(pageSize)})),

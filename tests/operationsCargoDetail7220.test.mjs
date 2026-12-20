@@ -1,0 +1,113 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { parse, compileScript } from 'vue/compiler-sfc'
+import { transpileModule, ModuleKind, ScriptTarget } from 'typescript'
+import { createRenderer, h, nextTick } from 'vue'
+import { previewCargo, reorderCargoLine, moveCargoLine, cargoComplete, upsertCargoLine } from '../src/modules/operations/utils/cargoDetail.ts'
+
+const basic = (id = 'line', equipmentId = null) => ({
+  id, equipmentId, cabysCode: null, cabysDescription: null, commercialDescription: 'Mercancía',
+  packageTypeId: 'pkg', packageCode: 'BOX', packageName: 'Caja', quantity: 3,
+  gross: {value:350,unit:'KG',isTotal:false}, net:{value:300,unit:'KG',isTotal:false},
+  volume:null, size:{length:120,width:100,height:150,unit:'CM'}, stackable:true,
+})
+test('consolidated and air preview calculates per-box and line totals; unknown values stay unknown', () => {
+  const p=previewCargo(basic())
+  assert.equal(p.grossKg,1050)
+  assert.equal(p.netKg,900)
+  assert.ok(Math.abs(p.volumeCbm-5.4)<1e-10)
+  assert.equal(previewCargo({...basic(),gross:null,size:null}).grossKg,null)
+  assert.equal(previewCargo({...basic(),gross:{value:150,unit:'LB',isTotal:true}}).grossKg,150*0.45359237)
+})
+test('full equipment relocation and scoped reordering preserve identity and quantity', () => {
+  const rows=[basic('a','one'),basic('b','two'),basic('c','one')]
+  const order=reorderCargoLine(rows,'c',-1)
+  assert.deepEqual(order.map(r=>r.id),['c','b','a'])
+  const moved=moveCargoLine(order,'c','two')
+  assert.deepEqual(moved.map(r=>r.equipmentId),['two','two','one'])
+  assert.equal(new Set(moved.map(r=>r.id)).size,3)
+  assert.equal(upsertCargoLine(moved,{...moved[0],quantity:4}).length,3)
+})
+test('confirmation requires defined cargo values and each planned equipment',()=>{
+  const line={...basic('a','one'),size:null,stackable:null,volume:{value:2,unit:'CBM',isTotal:true}}
+  const snapshot={modality:'FCL',lines:[previewCargo(line)],equipment:[{equipment:{id:'one'}},{equipment:{id:'two'}}]}
+  assert.equal(cargoComplete(snapshot),false)
+  snapshot.lines.push(previewCargo({...line,id:'b',equipmentId:'two'}))
+  assert.equal(cargoComplete(snapshot),true)
+  snapshot.lines[0]=previewCargo({...line,net:null})
+  assert.equal(cargoComplete(snapshot),false)
+})
+// Compile and mount the production SFC with an in-memory Vue renderer. Only DH view
+// primitives and HTTP dependencies are substituted; all cargo form callbacks run.
+function node(type, text='') { return {type,text,props:{},children:[],parent:null} }
+const renderer=createRenderer({
+  createElement:tag=>node(tag),createText:text=>node('#text',text),createComment:text=>node('#comment',text),
+  insert(child,parent,anchor){if(child.parent){const old=child.parent.children;old.splice(old.indexOf(child),1)} child.parent=parent; const i=anchor?parent.children.indexOf(anchor):-1;i<0?parent.children.push(child):parent.children.splice(i,0,child)},
+  remove(child){if(child.parent){const a=child.parent.children;const i=a.indexOf(child);if(i>=0)a.splice(i,1);child.parent=null}},
+  setText(n,text){n.text=text},setElementText(n,text){n.text=text;n.children=[]},parentNode:n=>n.parent,nextSibling:n=>n.parent?.children[n.parent.children.indexOf(n)+1]||null,
+  patchProp(n,key,_previous,value){n.props[key]=value},
+})
+const tree=n=>[n,...n.children.flatMap(tree)]
+const settle=async()=>{await new Promise(resolve=>setImmediate(resolve));await nextTick();await nextTick()}
+const get=(root,kind,label)=>tree(root).find(n=>n.type===kind && (n.props.label===label||n.props['aria-label']===label)) || tree(root).find(n=>n.type===kind && n.props.title===label)
+const click=async(root,label)=>{const b=get(root,'button',label);assert.ok(b,'Missing '+label);assert.ok(!b.props.disabled,'Disabled '+label);b.props.onClick?.({});await settle()}
+const input=async(root,label,value)=>{const i=get(root,'input',label);assert.ok(i,'Missing input '+label);i.props.onInput(value);await settle()}
+const submit=async(root)=>{const f=tree(root).find(n=>n.type==='form');assert.ok(f);f.props.onSubmit({preventDefault(){}});await settle()}
+
+test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and enforces read-only',async()=>{
+  const source=readFileSync(new URL('../src/modules/operations/components/OperationsCargoDetail.vue',import.meta.url),'utf8')
+  const {descriptor,errors}=parse(source);assert.deepEqual(errors,[])
+  const compiled=compileScript(descriptor,{id:'cargo-detail-test',inlineTemplate:true})
+  const stubs=`
+    import {h} from 'vue';
+    const mock=globalThis.__cargoMock;
+    const operationsApi=mock.api, CatalogItemsService={select:async()=>[{id:'pkg',label:'Caja',code:'BOX',isActive:true}]};
+    class ApiError extends Error {}
+    const DhButton={inheritAttrs:false,props:['label','disabled','loading'],emits:['click'],setup(p,{attrs,emit,slots}){return()=>h('button',{...attrs,label:p.label,disabled:p.disabled||p.loading,onClick:e=>emit('click',e)},slots.default?.())}};
+    const field={props:['modelValue','label'],emits:['update:modelValue'],setup(p,{emit}){return()=>h('input',{label:p.label,value:p.modelValue,onInput:v=>emit('update:modelValue',v)})}};
+    const DhInput=field,DhSelect=field,DhTextarea=field;
+    const DhCard={props:['title'],setup(p,{slots}){return()=>h('section',{title:p.title},[slots.actions?.(),slots.default?.()])}};
+    const DhBadge={setup(_,{slots}){return()=>h('span',slots.default?.())}};
+    const DhModal={props:['open'],setup(p,{slots}){return()=>p.open?h('dialog',slots.default?.()):null}};
+    const DhDataTable={props:['columns','rows'],setup(p,{slots}){return()=>h('table',p.rows.flatMap(row=>p.columns.map(col=>h('cell',{key:row.id+col.key},slots['cell-'+col.key]?.({row})||[]))))}};
+  `
+  const script=compiled.content
+    .replace(/import\s*\{[^}]*\}\s*from\s*['"]@\/shared\/components\/(?:atoms|molecules|organisms)['"]/g,'')
+    .replace(/import\s*\{[^}]*\}\s*from\s*['"]@\/core\/services\/catalogItemsService['"]/g,'')
+    .replace(/import\s*\{[^}]*\}\s*from\s*['"]@\/core\/api\/apiErrorHandler['"]/g,'')
+    .replace(/import\s*\{[^}]*\}\s*from\s*['"]\.\.\/services\/operationsApi['"]/g,'')
+    .replace(/from\s*['"]\.\.\/utils\/cargoDetail['"]/g,"from '../src/modules/operations/utils/cargoDetail.ts'")
+  const code=transpileModule(stubs+script,{compilerOptions:{module:ModuleKind.ESNext,target:ScriptTarget.ESNext}}).outputText
+  const file=new URL('./.cargo-ui-'+process.pid+'.mjs',import.meta.url)
+  const equipment=['one','two'].map((id,position)=>({equipment:{id,position,number:null},totals:{packages:0}}))
+  let lines=[],version=1,confirmedAtUtc=null
+  const read=()=>({version,modality:'FCL',airFactor:6000,lines:lines.map(previewCargo),equipment,legacyTotals:{},totalsSource:lines.length?'DETAIL':'LEGACY',totals:null,canEdit:true,canConfirm:true,confirmedAtUtc,teams:[]})
+  globalThis.__cargoMock={api:{cargoDetail:async()=>read(),saveCargoDetail:async(_id,body)=>{assert.equal(body.expectedVersion,version);lines=body.lines;assert.equal(new Set(lines.map(l=>l.id)).size,lines.length);version++;if(body.confirm)confirmedAtUtc='2026-12-20T00:00:00Z';return read()},cargoCabys:async()=>({cabys:[]})}}
+  let app,readOnly
+  try {
+    writeFileSync(file,code)
+    const component=(await import(file.href)).default
+    const root=node('root'); app=renderer.createApp(component,{caseId:'idtra',version:1,mode:'edit'});app.mount(root);await settle()
+    await click(root,'Agregar mercancía')
+    await input(root,'Descripción comercial','Repuestos')
+    await input(root,'Cantidad de bultos','3')
+    await input(root,'Tipo de bulto','pkg')
+    await input(root,'Peso bruto','20')
+    await input(root,'Peso neto','15')
+    await input(root,'Volumen','2')
+    await submit(root)
+    assert.equal(lines.length,1);assert.equal(lines[0].equipmentId,'one');assert.equal(lines[0].quantity,3)
+    const id=lines[0].id
+    await click(root,'Duplicar mercancía');await submit(root)
+    assert.equal(lines.length,2);assert.notEqual(lines[1].id,id)
+    await click(root,'Bajar mercancía');assert.equal(lines[1].id,id)
+    await click(root,'Editar o trasladar mercancía');await input(root,'Equipo (trasladar mercancía)','two');await submit(root)
+    assert.equal(lines.filter(l=>l.equipmentId==='two').length,1)
+    await click(root,'Confirmar datos de la carga');assert.ok(confirmedAtUtc)
+    await click(root,'Eliminar mercancía');await click(root,'Eliminar');assert.equal(lines.length,1)
+    const ro=node('root');readOnly=renderer.createApp(component,{caseId:'idtra',version,mode:'read'});readOnly.mount(ro);await settle()
+    assert.equal(get(ro,'button','Agregar mercancía'),undefined)
+    assert.equal(get(ro,'button','Editar o trasladar mercancía'),undefined)
+  } finally {app?.unmount();readOnly?.unmount();unlinkSync(file);delete globalThis.__cargoMock}
+})
