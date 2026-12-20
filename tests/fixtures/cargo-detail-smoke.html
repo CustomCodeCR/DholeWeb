@@ -75,7 +75,7 @@
       assert(!findButton('Agregar mercancía'),'No add-line action outside modal')
       const manage=findButton(full?'Editar equipo':'Gestionar mercancías');assert(manage,'Missing manage action');manage.click();await tick()
       const detail=document.querySelector('[role="dialog"]')
-      assert(detail?.querySelectorAll('details').length===1,'Wrong equipment groups')
+      assert(detail?.querySelectorAll('main > details').length===1,'Wrong equipment groups')
       assert(detail.textContent.includes('Carga de prueba one')&&detail.textContent.includes('1234567890123'),'Cargo lines not rendered')
       assert((modality==='AIR')===card.textContent.includes('Peso cobrable'),'Air totals missing/wrong')
       assert(card.classList.contains('dh-glass'),'DH glass card missing')
