@@ -70,8 +70,12 @@
       await tick()
       const card=document.querySelector('[data-operations-cargo-detail]')
       assert(card?.textContent.includes('Datos de la carga'),'Missing shared cargo')
-      assert(card.querySelectorAll('details').length===(full?2:1),'Wrong equipment groups')
-      assert(card.textContent.includes('Carga de prueba one')&&card.textContent.includes('1234567890123'),'Cargo lines not rendered')
+      assert(card.querySelectorAll('details').length===0,'Cargo detail must not consume the expediente layout')
+      assert(findButton('Agregar mercancía')&&!findButton('Agregar mercancía').disabled,'Add action must be available')
+      const manage=findButton('Gestionar mercancías');assert(manage,'Missing manage action');manage.click();await tick()
+      const detail=document.querySelector('[role="dialog"][aria-label="Detalle de mercancías"]')
+      assert(detail?.querySelectorAll('details').length===(full?2:1),'Wrong equipment groups')
+      assert(detail.textContent.includes('Carga de prueba one')&&detail.textContent.includes('1234567890123'),'Cargo lines not rendered')
       assert((modality==='AIR')===card.textContent.includes('Peso cobrable'),'Air totals missing/wrong')
       assert(card.classList.contains('dh-glass'),'DH glass card missing')
       // Apply the same root variables after mounting as the theme store does.
@@ -90,11 +94,11 @@
       const textColor=getComputedStyle(probe).color
       probe.remove()
       assert(textColor===(dark?'rgb(255, 255, 255)':'rgb(3, 2, 2)'),'Unexpected computed theme color: '+textColor)
-      assert(visible(card.querySelector(mobile?'.dh-data-table-mobile':'.dh-data-table-desktop')),'Responsive DH table not visible')
+      assert(visible(detail.querySelector(mobile?'.dh-data-table-mobile':'.dh-data-table-desktop')),'Responsive DH table not visible')
       assert(document.documentElement.scrollWidth<=innerWidth+1,'Page horizontal overflow')
-      const edit=[...card.querySelectorAll('[aria-label="Editar o trasladar mercancía"]')].find(visible)
+      const edit=[...detail.querySelectorAll('[aria-label="Editar o trasladar mercancía"]')].find(visible)
       assert(edit,'Missing edit action');edit.click();await tick()
-      const modal=document.querySelector('[role="dialog"]')
+      const modal=document.querySelector('[role="dialog"][aria-label="Editar mercancía"]')
       assert(modal?.classList.contains('dh-glass-strong'),'DH glass modal missing')
       const bounds=modal.getBoundingClientRect()
       assert(bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1,'Modal outside viewport')
@@ -106,7 +110,7 @@
       const save=findButton('Guardar mercancía')
       assert(save&&!save.disabled,'Disabled cargo save');save.click();await tick()
       assert(version===2&&lines.some(l=>l.commercialDescription==='Descripción QA editada'),'Edit not saved')
-      assert(card.textContent.includes('Descripción QA editada'),'Rendered detail not reconciled')
+      assert(detail.textContent.includes('Descripción QA editada'),'Rendered detail not reconciled')
       document.body.dataset.smokeStatus='ready'
     } catch(error){report(error)}
   </script>

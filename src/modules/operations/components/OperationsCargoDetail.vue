@@ -28,6 +28,7 @@ const props = defineProps<{
   aperture?: boolean
   blocked?: boolean
   draft?: CargoSnapshot
+  equipmentLabels?: readonly string[] | null
 }>()
 const emit = defineEmits<{
   saved: [version: number]
@@ -76,15 +77,17 @@ const supported = computed(() =>
 const canEdit = computed(
   () =>
     !!snapshot.value?.canEdit &&
-    (props.mode === 'edit' || (props.mode === 'summary' && props.aperture)) &&
-    supported.value &&
-    !props.blocked,
+    (props.mode === 'edit' || props.mode === 'summary') &&
+    supported.value,
 )
 const canConfirm = computed(
   () => !props.aperture && props.mode === 'edit' && !!snapshot.value?.canConfirm && !props.blocked,
 )
 const hasTeam = computed(() => (snapshot.value?.teams?.length ?? 0) < 2 || !!teamId.value)
-const canMutate = computed(() => canEdit.value && !saving.value && !loading.value && hasTeam.value)
+const canOpenEditor = computed(
+  () => canEdit.value && !props.blocked && !saving.value && !loading.value && !stale.value,
+)
+const canMutate = computed(() => canOpenEditor.value && hasTeam.value)
 const allLines = computed(() => snapshot.value?.lines.map((r) => r.line) || [])
 const groups = computed(() =>
   isFull.value
@@ -93,6 +96,9 @@ const groups = computed(() =>
         title:
           'Equipo ' +
           (e.equipment.position + 1) +
+          (props.equipmentLabels?.[e.equipment.position]
+            ? ' · ' + props.equipmentLabels[e.equipment.position]
+            : '') +
           (e.equipment.number ? ' · ' + e.equipment.number : ''),
         totals: e.totals,
         rows: snapshot
@@ -237,7 +243,7 @@ watch(
 watch(
   () => props.mode,
   () => {
-    if (props.mode !== 'summary') expanded.value = true
+    expanded.value = false
     void load()
   },
 )
@@ -309,7 +315,7 @@ function seedMeasure(m: CargoMeasurement | null, unit: string) {
   }
 }
 function openEditor(line: CargoLine | null, equipmentId: string | null, duplicate = false) {
-  if (!canMutate.value) return
+  if (!canOpenEditor.value) return
   editor.value = line
     ? { ...line, id: duplicate ? crypto.randomUUID() : line.id }
     : {
@@ -522,7 +528,8 @@ function canReorder(id: string, direction: -1 | 1) {
         variant="ghost"
         size="sm"
         :icon="RefreshCw"
-        label="Actualizar"
+        title="Actualizar datos de carga"
+        aria-label="Actualizar datos de carga"
         :disabled="saving || !!editor || !!removeId"
         :loading="loading"
         @click="load"
@@ -616,15 +623,57 @@ function canReorder(id: string, direction: -1 | 1) {
           >{{ code }}: {{ format(count) }}</span
         >
       </p>
-      <DhButton
-        v-if="mode === 'summary'"
-        class="mt-3"
-        variant="secondary"
-        size="sm"
-        :label="expanded ? 'Ocultar detalle' : 'Ver detalle de mercancías'"
-        @click="expanded = !expanded"
-      />
-      <template v-if="mode !== 'summary' || expanded">
+      <div v-if="isFull && groups.length" class="mt-3 flex flex-wrap gap-2">
+        <DhBadge v-for="group in groups" :key="group.id || 'equipment'" variant="neutral"
+          >{{ group.title }} · {{ group.rows.length }} líneas</DhBadge
+        >
+      </div>
+      <div
+        class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dh-border)] pt-3"
+      >
+        <span class="text-xs text-[var(--dh-text-muted)]"
+          >{{ allLines.length }} {{ allLines.length === 1 ? 'mercancía' : 'mercancías'
+          }}<template v-if="isFull"> · {{ groups.length }} equipos</template></span
+        >
+        <div class="flex flex-wrap gap-2">
+          <DhButton
+            variant="secondary"
+            size="sm"
+            :label="canEdit ? 'Gestionar mercancías' : 'Ver detalle'"
+            @click="expanded = true"
+          />
+          <DhButton
+            v-if="canEdit"
+            size="sm"
+            :icon="Plus"
+            label="Agregar mercancía"
+            :disabled="!canOpenEditor || (isFull && !groups.length)"
+            @click="openEditor(null, groups.length === 1 ? groups[0]!.id : null)"
+          />
+        </div>
+      </div>
+      <p
+        v-if="mode === 'edit' && !snapshot.canEdit"
+        class="mt-2 text-xs text-[var(--dh-text-muted)]"
+      >
+        Solo lectura: el expediente no permite editar mercancías con los permisos actuales.
+      </p>
+      <p v-if="canEdit && blocked" class="mt-2 text-xs text-[var(--dh-text-muted)]">
+        Finalice la edición de los datos operativos antes de modificar las mercancías.
+      </p>
+      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="expanded = false">
+        <p v-if="error || stale" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">
+          {{ error || 'El expediente cambió. Actualice los datos.' }}
+        </p>
+        <div v-if="canEdit && !isFull" class="mb-3 flex justify-end">
+          <DhButton
+            size="sm"
+            :icon="Plus"
+            label="Agregar mercancía"
+            :disabled="!canOpenEditor"
+            @click="openEditor(null, null)"
+          />
+        </div>
         <div v-if="canEdit && snapshot.teams?.length > 1" class="mt-3 max-w-md">
           <DhSelect
             :model-value="teamId"
@@ -643,11 +692,14 @@ function canReorder(id: string, direction: -1 | 1) {
         <details
           v-for="group in groups"
           :key="group.id || 'consolidated'"
-          open
+          :open="group.rows.length > 0 || groups.length === 1"
           class="mt-3 min-w-0 rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)]"
         >
           <summary class="cursor-pointer px-3 py-3 text-sm font-semibold text-[var(--dh-text)]">
             {{ group.title }}
+            <span class="ml-2 text-xs font-normal text-[var(--dh-text-muted)]"
+              >{{ group.rows.length }} líneas · {{ format(group.totals?.packages) }} bultos</span
+            >
           </summary>
           <div class="space-y-3 px-3 pb-3">
             <div
@@ -672,10 +724,14 @@ function canReorder(id: string, direction: -1 | 1) {
               size="sm"
               :icon="Plus"
               label="Agregar mercancía"
-              :disabled="!canMutate || stale"
+              :disabled="!canOpenEditor"
               @click="openEditor(null, group.id)"
             />
+            <p v-if="!group.rows.length" class="text-sm text-[var(--dh-text-muted)]">
+              Sin mercancías registradas.
+            </p>
             <DhDataTable
+              v-else
               compact
               :columns="columns"
               :rows="group.rows"
@@ -725,7 +781,7 @@ function canReorder(id: string, direction: -1 | 1) {
                     :icon="Pencil"
                     title="Editar / trasladar"
                     aria-label="Editar o trasladar mercancía"
-                    :disabled="!canMutate || stale"
+                    :disabled="!canOpenEditor"
                     @click="openEditor(row.line, row.line.equipmentId)"
                   />
                   <DhButton
@@ -734,7 +790,7 @@ function canReorder(id: string, direction: -1 | 1) {
                     :icon="Copy"
                     title="Duplicar"
                     aria-label="Duplicar mercancía"
-                    :disabled="!canMutate || stale"
+                    :disabled="!canOpenEditor"
                     @click="openEditor(row.line, row.line.equipmentId, true)"
                   />
                   <DhButton
@@ -777,10 +833,11 @@ function canReorder(id: string, direction: -1 | 1) {
           :loading="saving"
           @click="save(allLines, true)"
         />
-      </template>
+      </DhModal>
     </template>
     <DhModal
       :open="!!editor"
+      priority
       :title="
         editor && allLines.some((l) => l.id === editor?.id)
           ? 'Editar mercancía'
@@ -797,9 +854,16 @@ function canReorder(id: string, direction: -1 | 1) {
           v-if="isFull"
           :model-value="editor.equipmentId"
           :options="equipmentOptions"
-          label="Equipo (trasladar mercancía)"
-          searchable
+          label="Equipo de transporte"
           @update:model-value="editor.equipmentId = String($event)"
+        />
+        <DhSelect
+          v-if="snapshot?.teams && snapshot.teams.length > 1"
+          :model-value="teamId"
+          :options="snapshot.teams.map((t) => ({ label: t.name, value: t.id }))"
+          searchable
+          label="Equipo responsable de la modificación"
+          @update:model-value="teamId = String($event || '') || null"
         />
         <DhInput
           v-model="cabysQuery"
@@ -940,7 +1004,12 @@ function canReorder(id: string, direction: -1 | 1) {
         </div>
       </form>
     </DhModal>
-    <DhModal :open="!!removeId" title="Eliminar mercancía" @close="!saving && (removeId = null)">
+    <DhModal
+      :open="!!removeId"
+      priority
+      title="Eliminar mercancía"
+      @close="!saving && (removeId = null)"
+    >
       <p v-if="error || stale" role="alert" class="text-sm text-red-500">
         {{ error || 'La versión cambió. Cierre y actualice.' }}
       </p>
@@ -954,7 +1023,7 @@ function canReorder(id: string, direction: -1 | 1) {
         /><DhButton
           label="Eliminar"
           variant="danger"
-          :disabled="stale"
+          :disabled="!canMutate || stale"
           :loading="saving"
           @click="removeLine"
         />
