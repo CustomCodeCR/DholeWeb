@@ -161,7 +161,6 @@ export function cargoComplete(snapshot: CargoSnapshot) {
         !!row.line.packageTypeId &&
         !!row.line.commercialDescription?.trim() &&
         row.grossKg != null &&
-        row.netKg != null &&
         row.volumeCbm != null &&
         (fullCargo(snapshot.modality) || (row.line.size != null && row.line.stackable != null)),
     )
