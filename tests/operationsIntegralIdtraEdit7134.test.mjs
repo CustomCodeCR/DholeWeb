@@ -32,14 +32,13 @@ test('existing opening selection updates label and canonical catalog identity in
 })
 
 test('route, classification, equipment and assignment changes are confirmed together through the existing versioned endpoint', () => {
-  const autosave = detail.slice(detail.indexOf('function queueOriginAutosave()'), detail.indexOf('watch([originPlanning, originDetailsDraft,'))
-  for (const key of ['originClassificationDirty','originRouteChanged','originAssignmentChanged','originPlannedEquipmentChanged']) assert.ok(autosave.includes(key + '.value'))
+  assert.doesNotMatch(detail, /function queueOriginAutosave/);
   const save = detail.slice(detail.indexOf('async function saveOriginPlanning('), detail.indexOf('const weightUnitOptions'))
   for (const field of ['route','incoterm','transportType','shipmentType','equipment','assignmentStageId','assignmentTeamId']) {
     assert.ok(save.includes('patch.' + field), 'missing patch field ' + field)
   }
-  assert.doesNotMatch(save,/patch\.(?:originUserId|assignmentUserId|originTeamId)\s*=/)
-  assert.match(save,/isGeneral && originAssignmentChanged.value && canEditOriginAssignment.value/)
+  assert.doesNotMatch(save,/patch\.(?:originUserId|assignmentUserId)\s*=/)
+  assert.match(save,/originAssignmentChanged.value && canEditOriginAssignment.value/)
   assert.match(save,/operationsApi.updateOriginPlanning\(detail.id, patch\)/)
-  assert.match(save,/refreshOriginSnapshot\(saved.version, submitted\)/)
+  assert.match(save,/await load\(true\)/)
 })

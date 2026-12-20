@@ -6,7 +6,8 @@ const opening = readFileSync(new URL('../src/modules/operations/views/Operations
 const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
 
 test('incomplete manual opening autosaves on PostgreSQL and keeps an offline fallback', () => {
-  assert.match(opening, /operationsApi\.saveManualOpeningDraft\(remoteDraftVersion, draft\)/)
+  assert.match(opening, /operationsApi\.saveManualOpeningDraft\(remoteDraftVersion, remoteDraft\)/)
+  assert.match(opening, /const \{ initialCargo: _localOnly, \.\.\.remoteDraft \} = draft/)
   assert.match(opening, /draftWriteQueue = draftWriteQueue\.catch\(\(\) => \{\}\)\.then/)
   assert.match(opening, /window\.localStorage\.setItem\(draftStorageKey\.value/)
   assert.match(opening, /await restoreDraft\(\)/)

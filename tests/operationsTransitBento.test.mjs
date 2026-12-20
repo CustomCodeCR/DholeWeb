@@ -28,10 +28,10 @@ test('Transit tracking uses versioned persisted observations and independent leg
   assert.ok(view.includes('transitFormStale'))
 })
 
-test('Transit edits in a shared DH modal and keeps stale drafts visible', () => {
-  assert.match(view, /<DhModal :open="!!transitForm" size="xl" title="Registrar seguimiento de Tránsito"/)
+test('Transit edits inline and keeps stale drafts visible', () => {
+  assert.doesNotMatch(view, /<DhModal :open="!!transitForm"/)
   const card = view.slice(view.indexOf('data-operations-tracking-card'), view.indexOf('data-operations-milestones'))
-  for (const token of ['#actions', 'label="Modificar datos"', 'data-transit-inline-editor', 'Finalizar edición', 'Descartar pendientes', 'transitFormStale', 'submitTransitForm']) assert.ok(card.includes(token), token)
+  for (const token of ['#actions', 'label="Modificar datos"', 'data-transit-inline-editor', 'Guardar cambios', 'Cancelar', 'transitFormStale', 'submitTransitForm']) assert.ok(card.includes(token), token)
   assert.ok(view.includes('Finalice o descarte los cambios de Tránsito antes de cambiar de sección.'))
   assert.ok(view.includes('if (transitFormOpen.value && !transitBusy.value)'))
 })

@@ -12,6 +12,8 @@ import {
   cargoComplete,
   fullCargo,
   previewCargo,
+  previewCargoSnapshot,
+  type CargoEdit,
   reorderCargoLine,
   upsertCargoLine,
   type CargoCalculatedLine,
@@ -29,17 +31,28 @@ const props = defineProps<{
   blocked?: boolean
   draft?: CargoSnapshot
   equipmentLabels?: readonly string[] | null
+  managed?: boolean
+  applied?: CargoSnapshot | null
+  appliedEdit?: CargoEdit | null
+  stage?: string
 }>()
 const emit = defineEmits<{
   saved: [version: number]
   busy: [busy: boolean]
   draftSaved: [lines: CargoLine[]]
+  apply: [edit: CargoEdit, snapshot: CargoSnapshot]
 }>()
 const snapshot = ref<CargoSnapshot | null>(null)
 const loading = ref(false),
   saving = ref(false),
   error = ref(''),
   notice = ref('')
+const modalBase = ref<CargoSnapshot | null>(null)
+const pendingConfirmation = ref(false)
+const modalTeamBase = ref<string | null>(null)
+const displayedSnapshot = computed(() =>
+  props.managed && modalBase.value ? modalBase.value : snapshot.value,
+)
 const expanded = ref(false),
   teamId = ref<string | null>(null)
 const editor = ref<CargoLine | null>(null),
@@ -77,7 +90,7 @@ const supported = computed(() =>
 const canEdit = computed(
   () =>
     !!snapshot.value?.canEdit &&
-    (props.mode === 'edit' || props.mode === 'summary') &&
+    (props.mode === 'edit' || (!props.managed && props.mode === 'summary')) &&
     supported.value,
 )
 const canConfirm = computed(
@@ -158,6 +171,11 @@ let generation = 0,
   searchGeneration = 0,
   timer: ReturnType<typeof setTimeout> | undefined
 async function load() {
+  if (props.managed && (expanded.value || props.applied)) {
+    if (props.applied && !expanded.value) snapshot.value = props.applied
+    if (snapshot.value && props.version !== snapshot.value.version) stale.value = true
+    return
+  }
   if (props.draft) {
     snapshot.value = props.draft
     stale.value = false
@@ -173,7 +191,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const data = await operationsApi.cargoDetail(id)
+    const data = await operationsApi.cargoDetail(id, props.stage)
     if (current !== generation || id !== props.caseId) return
     if (snapshot.value && data.version < snapshot.value.version) return
     if (editor.value || removeId.value) {
@@ -225,6 +243,13 @@ watch(
   { immediate: true },
 )
 watch(
+  () => props.applied,
+  (applied) => {
+    if (applied && !expanded.value) snapshot.value = applied
+    else if (!applied && !expanded.value) void load()
+  },
+)
+watch(
   () => props.draft,
   (draft) => {
     if (draft) snapshot.value = draft
@@ -243,12 +268,15 @@ watch(
 watch(
   () => props.mode,
   () => {
-    expanded.value = false
+    closeDetails()
     void load()
   },
 )
-watch([editor, removeId, saving], () => {
-  emit('busy', !!editor.value || !!removeId.value || saving.value)
+watch([editor, removeId, saving, expanded], () => {
+  emit(
+    'busy',
+    !!editor.value || !!removeId.value || saving.value || (!!props.managed && expanded.value),
+  )
   if (!editor.value && !removeId.value && !saving.value && stale.value && !loading.value)
     void load()
 })
@@ -259,8 +287,54 @@ onBeforeUnmount(() => {
   emit('busy', false)
 })
 
+function openDetails() {
+  if (props.managed && snapshot.value) {
+    modalBase.value = JSON.parse(JSON.stringify(snapshot.value))
+    modalTeamBase.value = teamId.value
+    pendingConfirmation.value = props.appliedEdit?.confirm ?? false
+    teamId.value = props.appliedEdit?.teamId ?? teamId.value
+  }
+  expanded.value = true
+}
+function closeDetails() {
+  if (props.managed && modalBase.value) {
+    snapshot.value = modalBase.value
+    teamId.value = modalTeamBase.value
+  }
+  modalBase.value = null
+  pendingConfirmation.value = false
+  expanded.value = false
+}
+function applyDetails() {
+  if (!snapshot.value || !modalBase.value || !canMutate.value || editor.value || removeId.value)
+    return
+  const next = snapshot.value
+  emit(
+    'apply',
+    {
+      expectedVersion: next.version,
+      teamId: teamId.value,
+      lines: allLines.value,
+      confirm: pendingConfirmation.value,
+    },
+    next,
+  )
+  modalBase.value = null
+  pendingConfirmation.value = false
+  expanded.value = false
+}
 async function save(lines: CargoLine[], confirm = false) {
   if (!snapshot.value || !canMutate.value || stale.value) return false
+  if (props.managed) {
+    if (!expanded.value || lines.length > 2000) return false
+    if (confirm) {
+      pendingConfirmation.value = true
+      return true
+    }
+    pendingConfirmation.value = false
+    snapshot.value = previewCargoSnapshot(snapshot.value, lines)
+    return true
+  }
   if (props.draft) {
     if (lines.length > 2000) {
       editorError.value = 'Máximo 2000 líneas.'
@@ -523,7 +597,7 @@ function canReorder(id: string, direction: -1 | 1) {
     class="mb-3 min-w-0"
     data-operations-cargo-detail
   >
-    <template #actions>
+    <template v-if="!managed || mode === 'read'" #actions>
       <DhButton
         variant="ghost"
         size="sm"
@@ -544,29 +618,33 @@ function canReorder(id: string, direction: -1 | 1) {
     <p v-if="!snapshot && loading" role="status" class="text-sm text-[var(--dh-text-muted)]">
       Cargando mercancías…
     </p>
-    <template v-if="snapshot">
+    <template v-if="snapshot && displayedSnapshot">
       <div class="mb-3 flex flex-wrap items-center gap-2">
         <DhBadge v-if="draft" variant="neutral">Borrador de apertura</DhBadge>
-        <DhBadge v-else :variant="snapshot.confirmedAtUtc ? 'success' : 'warning'">{{
-          snapshot.confirmedAtUtc ? 'Carga confirmada' : 'Carga sin confirmar'
+        <DhBadge v-else :variant="displayedSnapshot.confirmedAtUtc ? 'success' : 'warning'">{{
+          displayedSnapshot.confirmedAtUtc ? 'Carga confirmada' : 'Carga sin confirmar'
         }}</DhBadge>
-        <span v-if="snapshot.confirmedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{
-          new Date(snapshot.confirmedAtUtc).toLocaleString('es-CR', {
+        <span v-if="displayedSnapshot.confirmedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{
+          new Date(displayedSnapshot.confirmedAtUtc).toLocaleString('es-CR', {
             timeZone: 'America/Costa_Rica',
           })
         }}</span>
-        <DhBadge v-if="snapshot.totalsSource === 'LEGACY'" variant="neutral"
+        <DhBadge v-if="displayedSnapshot.totalsSource === 'LEGACY'" variant="neutral"
           >Totales históricos</DhBadge
         >
         <span v-if="isFull" class="text-xs text-[var(--dh-text-muted)]"
-          >{{ snapshot.equipment.length }} equipos</span
+          >{{ displayedSnapshot.equipment.length }} equipos</span
         >
       </div>
       <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Bultos</dt>
           <dd class="font-bold">
-            {{ format(snapshot.totals?.packages ?? snapshot.legacyTotals.packageCount) }}
+            {{
+              format(
+                displayedSnapshot.totals?.packages ?? displayedSnapshot.legacyTotals.packageCount,
+              )
+            }}
           </dd>
         </div>
         <div>
@@ -574,56 +652,70 @@ function canReorder(id: string, direction: -1 | 1) {
           <dd class="font-bold">
             {{
               format(
-                snapshot.totalsSource === 'LEGACY'
-                  ? snapshot.legacyTotals.grossKg
-                  : snapshot.totals?.grossKg,
+                displayedSnapshot.totalsSource === 'LEGACY'
+                  ? displayedSnapshot.legacyTotals.grossKg
+                  : displayedSnapshot.totals?.grossKg,
               )
             }}
             kg
           </dd>
-          <dd v-if="snapshot.totals" class="text-xs">{{ format(snapshot.totals.grossLb) }} lb</dd>
+          <dd v-if="displayedSnapshot.totals" class="text-xs">
+            {{ format(displayedSnapshot.totals.grossLb) }} lb
+          </dd>
         </div>
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso neto</dt>
-          <dd class="font-bold">{{ format(snapshot.totals?.netKg) }} kg</dd>
-          <dd v-if="snapshot.totals" class="text-xs">{{ format(snapshot.totals.netLb) }} lb</dd>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals?.netKg) }} kg</dd>
+          <dd v-if="displayedSnapshot.totals" class="text-xs">
+            {{ format(displayedSnapshot.totals.netLb) }} lb
+          </dd>
         </div>
         <div>
           <dt class="text-xs text-[var(--dh-text-muted)]">Volumen</dt>
           <dd class="font-bold">
             {{
               format(
-                snapshot.totalsSource === 'LEGACY'
-                  ? snapshot.legacyTotals.volumeCbm
-                  : snapshot.totals?.volumeCbm,
+                displayedSnapshot.totalsSource === 'LEGACY'
+                  ? displayedSnapshot.legacyTotals.volumeCbm
+                  : displayedSnapshot.totals?.volumeCbm,
               )
             }}
             CBM
           </dd>
-          <dd v-if="snapshot.totals" class="text-xs">
-            {{ format(snapshot.totals.volumeCft) }} CFT
+          <dd v-if="displayedSnapshot.totals" class="text-xs">
+            {{ format(displayedSnapshot.totals.volumeCft) }} CFT
           </dd>
         </div>
         <div v-if="isAir">
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico</dt>
-          <dd class="font-bold">{{ format(snapshot.totals?.volumetricKg) }} kg</dd>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals?.volumetricKg) }} kg</dd>
         </div>
         <div v-if="isAir">
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso cobrable</dt>
-          <dd class="font-bold">{{ format(snapshot.totals?.chargeableKg) }} kg</dd>
-          <dd class="text-xs">Factor {{ format(snapshot.airFactor) }}</dd>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals?.chargeableKg) }} kg</dd>
+          <dd class="text-xs">Factor {{ format(displayedSnapshot.airFactor) }}</dd>
         </div>
       </dl>
-      <p v-if="snapshot.totalsSource === 'LEGACY'" class="mt-2 text-xs text-[var(--dh-text-muted)]">
+      <p
+        v-if="displayedSnapshot.totalsSource === 'LEGACY'"
+        class="mt-2 text-xs text-[var(--dh-text-muted)]"
+      >
         Todavía no hay líneas detalladas. Los valores históricos se conservan sin inventar
         mercancías.
       </p>
-      <p v-if="snapshot.totals" class="mt-2 text-xs text-[var(--dh-text-muted)]">
-        <span v-for="(count, code) in snapshot.totals.packagesByType" :key="code" class="mr-3"
+      <p v-if="displayedSnapshot.totals && !isFull" class="text-xs">
+        Estibables: {{ format(displayedSnapshot.totals.stackable) }} · No estibables:
+        {{ format(displayedSnapshot.totals.nonStackable) }}
+      </p>
+      <p v-if="displayedSnapshot.totals" class="mt-2 text-xs text-[var(--dh-text-muted)]">
+        <span
+          v-for="(count, code) in displayedSnapshot.totals.packagesByType"
+          :key="code"
+          class="mr-3"
           >{{ code }}: {{ format(count) }}</span
         >
       </p>
-      <div v-if="isFull && groups.length" class="mt-3 flex flex-wrap gap-2">
+      <div v-if="isFull && groups.length && !modalBase" class="mt-3 flex flex-wrap gap-2">
         <DhBadge v-for="group in groups" :key="group.id || 'equipment'" variant="neutral"
           >{{ group.title }} · {{ group.rows.length }} líneas</DhBadge
         >
@@ -632,18 +724,21 @@ function canReorder(id: string, direction: -1 | 1) {
         class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dh-border)] pt-3"
       >
         <span class="text-xs text-[var(--dh-text-muted)]"
-          >{{ allLines.length }} {{ allLines.length === 1 ? 'mercancía' : 'mercancías'
+          >{{ displayedSnapshot.lines.length }}
+          {{ displayedSnapshot.lines.length === 1 ? 'mercancía' : 'mercancías'
           }}<template v-if="isFull"> · {{ groups.length }} equipos</template></span
         >
         <div class="flex flex-wrap gap-2">
           <DhButton
             variant="secondary"
             size="sm"
-            :label="canEdit ? 'Gestionar mercancías' : 'Ver detalle'"
-            @click="expanded = true"
+            :label="
+              canEdit ? 'Gestionar mercancías' : managed ? 'Consultar mercancías' : 'Ver detalle'
+            "
+            @click="openDetails"
           />
           <DhButton
-            v-if="canEdit"
+            v-if="canEdit && !managed"
             size="sm"
             :icon="Plus"
             label="Agregar mercancía"
@@ -653,7 +748,7 @@ function canReorder(id: string, direction: -1 | 1) {
         </div>
       </div>
       <p
-        v-if="mode === 'edit' && !snapshot.canEdit"
+        v-if="mode === 'edit' && !displayedSnapshot.canEdit"
         class="mt-2 text-xs text-[var(--dh-text-muted)]"
       >
         Solo lectura: el expediente no permite editar mercancías con los permisos actuales.
@@ -661,7 +756,7 @@ function canReorder(id: string, direction: -1 | 1) {
       <p v-if="canEdit && blocked" class="mt-2 text-xs text-[var(--dh-text-muted)]">
         Finalice la edición de los datos operativos antes de modificar las mercancías.
       </p>
-      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="expanded = false">
+      <DhModal :open="expanded" title="Detalle de mercancías" size="xl" @close="closeDetails">
         <p v-if="error || stale" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">
           {{ error || 'El expediente cambió. Actualice los datos.' }}
         </p>
@@ -828,11 +923,25 @@ function canReorder(id: string, direction: -1 | 1) {
         <DhButton
           v-if="canConfirm && canEdit && !snapshot.confirmedAtUtc"
           class="mt-3"
-          label="Confirmar datos de la carga"
+          :label="
+            pendingConfirmation
+              ? 'Confirmación pendiente de guardar'
+              : 'Confirmar datos de la carga'
+          "
           :disabled="!canMutate || stale || !cargoComplete(snapshot)"
           :loading="saving"
           @click="save(allLines, true)"
         />
+        <template v-if="managed && canEdit" #footer>
+          <div class="flex justify-end gap-2">
+            <DhButton variant="secondary" label="Cancelar" @click="closeDetails" />
+            <DhButton
+              label="Aplicar cambios"
+              :disabled="!canMutate || !!editor || !!removeId"
+              @click="applyDetails"
+            />
+          </div>
+        </template>
       </DhModal>
     </template>
     <DhModal
@@ -997,7 +1106,7 @@ function canReorder(id: string, direction: -1 | 1) {
             @click="closeEditor"
           /><DhButton
             type="submit"
-            label="Guardar mercancía"
+            :label="managed ? 'Aplicar línea' : 'Guardar mercancía'"
             :disabled="!preview || !canMutate || stale"
             :loading="saving"
           />

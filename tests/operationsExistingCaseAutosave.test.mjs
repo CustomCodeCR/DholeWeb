@@ -37,7 +37,7 @@ test('explicit opening save reports validation and server-confirmed changes', ()
   assert.match(editor, /const saveValidationIssues = computed/)
   assert.match(editor, /const valid = computed\(\(\) => saveValidationIssues.value.length === 0\)/)
   assert.match(editor, /const result: string\[\] = \[\.\.\.\(editingId.value \? saveValidationIssues.value : \[\]\)\]/)
-  assert.equal((editor.match(/:disabled="editingId \? existingSaveDisabled :/g) || []).length, 2)
+  assert.equal((editor.match(/:disabled="editingId \? existingSaveDisabled :/g) || []).length, 1)
   const save = editor.slice(editor.indexOf('async function save()'), editor.indexOf('watch(selectedPol'))
   assert.match(save, /saveValidationIssues.value.join/)
   assert.match(save, /await persistExistingOpening\(true\)/)
@@ -53,7 +53,7 @@ function openingHarness({ dirty = false, valid = true, reject = false, pending =
   const ctx = {
     editingId: ref('case-123'), editReady: ref(true), hydratedEditActor: 'actor',
     auth: { userId: 'actor' }, canEdit: ref(true), valid: ref(valid),
-    cargoBusy: ref(false), existingEditDirty: ref(dirty), existingSaveDisabled: ref(false),
+    cargoBusy: ref(false), existingCargoEdit: ref(null), existingCargoPreview: ref(null), cargoRefreshKey: ref(0), existingEditDirty: ref(dirty), existingSaveDisabled: ref(false),
     existingEditPayload: ref({ modalityCode: 'FCL', openingData: { cargoDescription: 'Carga' } }),
     existingEditFingerprint: ref(JSON.stringify({ modalityCode: 'FCL', openingData: { cargoDescription: 'Carga' } })),
     savedEditFingerprint: ref(''), existingVersion: ref(7), saving: ref(false),
@@ -80,7 +80,7 @@ function openingHarness({ dirty = false, valid = true, reject = false, pending =
   const fns = runInNewContext(stripTypeScriptTypes(persist + '\n' + save + '\n;({ persistExistingOpening, save })'), ctx)
   return { ...fns, ctx, requests, decisions, routes, order }
 }
-test('clicking either save button issues a versioned PATCH even with a clean autosaved snapshot', async () => {
+test('clicking the single save button issues a versioned PATCH even with a clean autosaved snapshot', async () => {
   const { save, ctx, requests } = openingHarness()
   await save()
   assert.equal(requests.length, 1)
