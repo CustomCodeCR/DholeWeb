@@ -7,7 +7,7 @@ test('GCF uses explicit generation and avoids sending a free text autosave for o
   assert.match(view, /originGcfFromConsolidation/)
   assert.match(view, /patch\.gcfMode = gcfMode/)
   assert.match(view, /patch\.gcfValue = originGcfManual\.value\.trim\(\)/)
-  assert.match(view, /@click="saveOriginPlanning\(originGcfMode\)"/)
+  assert.match(view, /@click="originGcfRequested = true"/)
 })
 test('GCF annual configuration and hierarchy retain existing DH components', () => {
   const cases = read('views/OperationsCasesView.vue')

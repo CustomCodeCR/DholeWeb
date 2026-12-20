@@ -8,6 +8,7 @@ import { warehouseAgentNames, warehouseAgentOwnership } from '@/modules/catalogs
 import { DhCard } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
+import type { CargoEdit, CargoSnapshot } from '../utils/cargoDetail'
 import { openingCargoTopology, openingCargoSnapshot, type InitialCargoDraft, type CargoLine } from '../utils/cargoDetail'
 import { operationsApi, type OpeningCompleteness, type ApertureChecklistItem, type OperationsServiceReviewDashboard, type OperationsCollaboration, type CollaborationTask } from '../services/operationsApi'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -49,6 +50,8 @@ const route = useRoute()
 const editingId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const existingVersion = ref(0)
 const cargoBusy = ref(false)
+const existingCargoEdit = ref<CargoEdit | null>(null)
+const existingCargoPreview = ref<CargoSnapshot | null>(null)
 const cargoRefreshKey = ref(0)
 const initialCargo = ref<InitialCargoDraft | null>(null)
 const initialCargoVersion = ref(0)
@@ -1295,7 +1298,8 @@ function persistDraft() {
   // confirmed server version. A 409 is not blindly overwritten.
   draftWriteQueue = draftWriteQueue.catch(() => {}).then(async () => {
     if (!autosaveReady.value || editingId.value) return
-    const saved = await operationsApi.saveManualOpeningDraft(remoteDraftVersion, draft)
+    const { initialCargo: _localOnly, ...remoteDraft } = draft
+    const saved = await operationsApi.saveManualOpeningDraft(remoteDraftVersion, remoteDraft)
     remoteDraftVersion = saved.version
     autosaveState.value = 'saved'
     lastAutoSaveAt.value = new Date(saved.updatedAtUtc).toLocaleTimeString([], {
@@ -1686,21 +1690,20 @@ const existingEditPayload = computed(() => ({
   openingData: buildOpeningData(),
 }))
 const existingEditFingerprint = computed(() => JSON.stringify(existingEditPayload.value))
-const existingEditDirty = computed(() => editReady.value && existingEditFingerprint.value !== savedEditFingerprint.value)
+const existingEditDirty = computed(() => editReady.value && (existingEditFingerprint.value !== savedEditFingerprint.value || !!existingCargoEdit.value))
 function setCargoBusy(value: boolean) {
   cargoBusy.value = value
   if (!value && existingEditDirty.value) scheduleExistingEdit()
 }
-function cargoSaved(version: number) {
-  existingVersion.value = version
-  retryCompleteness.value++
+function applyExistingCargo(edit: CargoEdit, snapshot: CargoSnapshot) {
+  if (edit.expectedVersion !== existingVersion.value) { error.value = 'El trámite cambió. Revisa la versión antes de editar.'; return }
+  existingCargoEdit.value = edit
+  existingCargoPreview.value = snapshot
+  autosaveState.value = 'pending'
 }
 function scheduleExistingEdit() {
   if (editTimer) clearTimeout(editTimer)
-  if (!editingId.value || !editReady.value || auth.userId !== hydratedEditActor || !existingEditDirty.value) return
-  autosaveState.value = 'pending'
-  if (!valid.value || !canEdit.value || saving.value || cargoBusy.value) return
-  editTimer = setTimeout(() => { void persistExistingOpening() }, 1000)
+  if (editReady.value && existingEditDirty.value) autosaveState.value = 'pending'
 }
 function persistExistingOpening(force = false): Promise<boolean> {
   if (editTimer) clearTimeout(editTimer)
@@ -1719,9 +1722,10 @@ function persistExistingOpening(force = false): Promise<boolean> {
   let succeeded = false
   editWrite = (async () => {
     try {
-      const saved = await operationsApi.updateCase(id, { ...payload, expectedVersion: existingVersion.value })
+      const saved = await operationsApi.updateCase(id, { ...payload, expectedVersion: existingVersion.value, ...(existingCargoEdit.value ? { cargo: { ...existingCargoEdit.value, stage: 'APERTURAS' } } : {}) })
       if (editingId.value !== id || auth.userId !== actor) return false
       existingVersion.value = saved.version
+      existingCargoEdit.value = null; existingCargoPreview.value = null; cargoRefreshKey.value++
       savedEditFingerprint.value = fingerprint
       lastAutoSaveAt.value = new Date(saved.updatedAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       autosaveState.value = existingEditDirty.value ? 'pending' : 'saved'
@@ -1765,7 +1769,7 @@ async function addOpeningService() {
   registeredServicesError.value = ''
   try {
     // Flush the opening before the versioned commercial command. Never overwrite concurrent edits.
-    if (existingEditDirty.value && !await persistExistingOpening()) throw new Error('Guarda las modificaciones pendientes antes de agregar el servicio.')
+    if (existingEditDirty.value) throw new Error('Guarda las modificaciones pendientes antes de agregar el servicio.')
     const fingerprint = JSON.stringify([id, item.id, reason])
     if (openingServiceRequestFingerprint !== fingerprint) {
       openingServiceRequestFingerprint = fingerprint
@@ -1809,6 +1813,7 @@ async function discardExistingEdit() {
   const id = editingId.value
   if (editTimer) clearTimeout(editTimer)
   discardEditOpen.value = false
+  existingCargoEdit.value = null; existingCargoPreview.value = null
   editReady.value = false
   await router.push({ name: 'operations-case-detail', params: { id } })
 }
@@ -1820,8 +1825,6 @@ function protectPendingExistingEdit(event: BeforeUnloadEvent) {
 }
 onBeforeRouteLeave(async () => {
   if (cargoBusy.value) { error.value = 'Finalice o descarte la edición de mercancías.'; return false }
-  if (!existingEditDirty.value && !editWrite) return true
-  await persistExistingOpening()
   if (!existingEditDirty.value && !editWrite) return true
   error.value ||= 'Hay cambios sin guardar. Corrija los datos o reintente antes de salir.'
   return false
@@ -2064,14 +2067,11 @@ onMounted(async () => {
         <div class="flex flex-wrap items-center gap-3">
           <span v-if="!editingId || editReady" role="status" aria-live="polite" class="text-xs font-semibold"
             :class="autosaveState === 'error' ? 'text-amber-500' : 'text-[var(--dh-text-muted)]'">
-            {{ manualSaveMessage || (autosaveState === 'error' ? 'Cambios sin guardar · reintentar' : autosaveState === 'pending' ? (editingId && !valid ? 'Cambios pendientes de validación' : 'Guardando cambios…') : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado') }}
+            {{ manualSaveMessage || (editingId ? (saving ? 'Guardando cambios…' : existingEditDirty ? 'Cambios sin guardar' : 'Guardado') : (autosaveState === 'error' ? 'Cambios sin guardar · reintentar' : autosaveState === 'pending' ? (editingId && !valid ? 'Cambios pendientes de validación' : 'Guardando cambios…') : lastAutoSaveAt ? 'Guardado automáticamente · ' + lastAutoSaveAt : 'Autoguardado activado')) }}
           </span>
           <RouterLink v-if="editingId && editReady" :to="{ name: 'operations-case-detail', params: { id: editingId } }"><DhButton variant="secondary" label="Ver trámite" /></RouterLink>
-          <DhButton v-if="editingId && existingEditDirty" variant="secondary" label="Descartar pendientes" :disabled="saving" @click="discardEditOpen = true" />
-          <DhButton v-if="editingId" :icon="Save"
-            :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
-            :loading="saving" :disabled="editingId ? existingSaveDisabled : (loading || saving || (!valid && !assignmentPendingId) || ((blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId))"
-            @click="save" />
+
+
         </div>
       </template>
     </DhPageHeader>
@@ -2117,11 +2117,11 @@ onMounted(async () => {
     </DhCard>
 
     <OperationsCargoDetail v-if="editingId && editReady && !cargoAccessRevoked" :key="editingId" :case-id="editingId" :version="existingVersion" :refresh-key="cargoRefreshKey"
-      mode="summary" aperture :blocked="!canEdit || existingEditDirty || saving || finalizingOpening || addingOpeningService"
-      @busy="setCargoBusy" @saved="cargoSaved" />
+      managed stage="APERTURAS" :mode="canEdit ? 'edit' : 'read'" aperture :blocked="!canEdit || saving || finalizingOpening || addingOpeningService" :applied="existingCargoPreview" :applied-edit="existingCargoEdit"
+      @busy="setCargoBusy" @apply="applyExistingCargo" />
     <OperationsCargoDetail v-else-if="!editingId && !assignmentPendingId && initialCargoPreview" case-id="opening-draft" :version="initialCargoVersion"
-      :draft="initialCargoPreview" mode="edit" aperture :blocked="saving || !auth.hasScope('operations.case.create')"
-      @busy="setCargoBusy" @draft-saved="saveInitialCargo" />
+      :draft="initialCargoPreview" managed mode="edit" aperture :blocked="saving || !auth.hasScope('operations.case.create')"
+      @busy="setCargoBusy" @apply="saveInitialCargo($event.lines)" />
     <DhCard v-else-if="!editingId && incompatibleInitialCargo" title="Datos de la carga">
       <p role="alert">Los equipos o la modalidad cambiaron después de registrar mercancías. Restablezca los equipos anteriores o descarte explícitamente el detalle antes de continuar.</p>
       <DhButton label="Descartar detalle de mercancías" variant="secondary" @click="resetInitialCargoOpen=true" />
@@ -2809,9 +2809,10 @@ onMounted(async () => {
         <p class="text-[11px] text-[var(--dh-text-muted)]">Paso {{ activeStep }} / {{ wizardSteps.length }}</p>
       </div>
       <div class="flex items-center gap-2">
+        <DhButton v-if="editingId" variant="secondary" label="Cancelar" :disabled="saving || cargoBusy" @click="discardEditOpen = true" />
         <DhButton v-if="activeStep < wizardSteps.length" :icon="ChevronRight" label="Siguiente" @click="goToStep(activeStep + 1)" />
-        <DhButton v-else :icon="editingId ? Save : FolderPlus"
-          :label="editingId ? 'Guardar modificaciones' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
+        <DhButton v-if="editingId || activeStep === wizardSteps.length" :icon="editingId ? Save : FolderPlus"
+          :label="editingId ? 'Guardar cambios' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
           :disabled="editingId ? existingSaveDisabled : (loading || saving || (!valid && !assignmentPendingId) || ((blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId))" :loading="saving" @click="save" />
       </div>
     </footer>
