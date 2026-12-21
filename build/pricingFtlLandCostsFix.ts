@@ -341,6 +341,8 @@ async function loadApplicableCosts() {
       importRateId: importRateId || undefined,
       containerTypeId: form.equipmentId || selectedEquipment.value?.id || undefined,
       weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : undefined,
+      volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : undefined,
+      operationalConditions: quotationOperationalConditions().join(',') || 'None',
       packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages))
         : consolidatedCargoMode.value && number(form.cargoPallets) > 0
           ? Math.trunc(number(form.cargoPallets)) : undefined,
@@ -365,6 +367,7 @@ async function loadApplicableCosts() {
     // selectWizardCosts validates both arrays. Empty is an authoritative result,
     // not a transport error; manual/persisted charges do not require a master.
     allCosts.value = fullCatalog
+    if (typeof historicalCatalogVerified !== 'undefined') historicalCatalogVerified.value = true
     activeCatalogValidatedContexts.add(activeContext)
     costs.value = [...mergedCosts.values()].map((cost) => ({
       ...cost,
@@ -373,6 +376,7 @@ async function loadApplicableCosts() {
     return true
   } catch (error) {
     if (serial !== applicableCostRequestSerial || !isCurrent()) return false
+    if (typeof historicalCatalogVerified !== 'undefined') historicalCatalogVerified.value = false
     // A failed refresh must never erase rates or user-edited amounts.
     toastStore.backendError(
       error,

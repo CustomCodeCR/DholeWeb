@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.22.5",
-  "ecosystemVersion": "7.22.5",
-  "releaseId": "DH-20261220-CARGO-PLANNING-7225",
+  "version": "7.22.6",
+  "ecosystemVersion": "7.22.6",
+  "releaseId": "DH-20261221-PRICING-HISTORICAL-COSTS-7226",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261220-CARGO-PLANNING-7225"
+  "businessReleaseId": "DH-20261221-PRICING-HISTORICAL-COSTS-7226"
 }

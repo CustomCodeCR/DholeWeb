@@ -83,6 +83,8 @@ async function loadOwnLclCrcMasterCosts391() {
       applicableToContext: true,
       serviceIds: form.serviceIds.join(',') || service.id,
       weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : undefined,
+      volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : undefined,
+      operationalConditions: quotationOperationalConditions().join(',') || 'None',
       packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages)) : undefined,
       storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : undefined,
     })
@@ -139,6 +141,7 @@ function syncOwnLclCrcAgencyLine(forceReprice = false) {
 
   const price = resolveCostPricing(configured, {
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : null,
+    volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : null,
     packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages)) : null,
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
     containerTypeId: selectedEquipment.value?.id ?? null,
@@ -362,7 +365,7 @@ function restoreOwnLclMatrixLines() {\n  // Own LCL keeps the consolidation matr
   code = replaceOne(
     code,
     `function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {\n  // Una tarifa persistida en modo vista es un snapshot autoritativo del response.`,
-    `function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {\n  if (shipmentModeForApi.value === 'Lcl' && lclSelectedSource.value?.kind === 'Coloader') return\n  if (isOwnLclMatrixContext()) {\n    restoreOwnLclMatrixLines()\n    return\n  }\n\n  // Una tarifa persistida en modo vista es un snapshot autoritativo del response.`,
+    `function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {\n  if (editingRate.value) return\n  if (shipmentModeForApi.value === 'Lcl' && lclSelectedSource.value?.kind === 'Coloader') return\n  if (isOwnLclMatrixContext()) {\n    restoreOwnLclMatrixLines()\n    return\n  }\n\n  // Una tarifa persistida en modo vista es un snapshot autoritativo del response.`,
     'own LCL merge guard',
   )
 
