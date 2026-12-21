@@ -1,3 +1,4 @@
+import { calculateCargoInsurance as calculateInsurance, cargoInsuranceNote as insuranceNote, replaceCargoInsuranceNote as replaceInsuranceNote, type CargoInsuranceSettings } from './cargoInsurancePricing'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import type { CostDetailType, CostType, ShipmentMode } from '@/core/interfaces/pricing'
 import { isInternationalTransportTerm } from './pricingTransportTermScope'
@@ -66,18 +67,29 @@ export function incotermBuyerPaysMainTransport(code?: string | null) {
   return incotermRateSections(code).includes('international_freight')
 }
 
-export function calculateCargoInsurance(fobValue: number, freightAmount: number) {
-  const fob = Math.max(0, Number(fobValue) || 0)
-  const freight = Math.max(0, Number(freightAmount) || 0)
-  const insuredValue = (fob + freight) * 1.1
-  const cost = Math.max(35, roundMoney(insuredValue * 0.002))
-  const sale = Math.max(125, roundMoney(insuredValue * 0.0085))
-  return { insuredValue: roundMoney(insuredValue), cost, sale }
+let insuranceSettings: CargoInsuranceSettings | undefined
+export async function loadCargoInsuranceSettings() {
+  insuranceSettings = await callEndpoint<CargoInsuranceSettings>({
+    method: 'GET', path: '/api/pricing/rates/cargo-insurance-settings',
+    headers: { Accept: 'application/json' },
+  })
+  return insuranceSettings
 }
 
-export function cargoInsuranceNote(fobValue: number, freightAmount: number) {
-  const calculated = calculateCargoInsurance(fobValue, freightAmount)
-  return `Seguro de carga · valor FOB USD ${roundMoney(fobValue)} · flete USD ${roundMoney(freightAmount)} · valor asegurado 110% USD ${calculated.insuredValue} · tasa 0.85% · mínimo USD 125`
+export function cargoInsuranceSettings() {
+  if (!insuranceSettings) throw new Error('No se ha cargado la configuración del seguro de carga.')
+  return insuranceSettings
+}
+
+export { isGeneratedCargoInsurance } from './cargoInsurancePricing'
+export function calculateCargoInsurance(cargoValue: number, _unusedFreight?: number, settings = cargoInsuranceSettings()) {
+  return calculateInsurance(cargoValue, settings)
+}
+export function cargoInsuranceNote(cargoValue: number, _unusedFreight?: number, settings = cargoInsuranceSettings()) {
+  return insuranceNote(cargoValue, settings)
+}
+export function replaceCargoInsuranceNote(notes: string | null | undefined, cargoValue: number, settings = cargoInsuranceSettings()) {
+  return replaceInsuranceNote(notes, cargoValue, settings)
 }
 
 export async function resolveCommercialTerms(query: {
@@ -465,8 +477,4 @@ function normalize(value: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-}
-
-function roundMoney(value: number) {
-  return Math.round((Number(value) + Number.EPSILON) * 100) / 100
 }
