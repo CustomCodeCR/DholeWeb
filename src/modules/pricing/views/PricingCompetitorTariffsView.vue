@@ -118,19 +118,19 @@ const reviewEquipmentOptions = computed(() => {
 })
 
 const columns: DhTableColumn<CompetitorTariffDto>[] = [
-  { key: 'source', label: 'Fuente' },
-  { key: 'file', label: 'Archivo' },
-  { key: 'shipmentMode', label: 'Modalidad', align: 'center' },
-  { key: 'observations', label: 'Tarifas', align: 'center' },
+  { key: 'source', group: 'Referencia', label: 'Fuente' },
+  { key: 'file', group: 'Referencia', label: 'Archivo' },
+  { key: 'shipmentMode', group: 'Referencia', label: 'Modalidad', align: 'center' },
+  { key: 'observations', group: 'Referencia', label: 'Tarifas', align: 'center' },
   { key: 'status', label: 'Estado', align: 'center' },
   { key: 'validity', label: 'Vigencia' },
   { key: 'actions', label: '', align: 'right', width: '280px' },
 ]
 
 const observationColumns: DhTableColumn<CompetitorRateObservationDto>[] = [
-  { key: 'route', label: 'Ruta' },
-  { key: 'carrier', label: 'Naviera' },
-  { key: 'equipment', label: 'Equipo' },
+  { key: 'route', group: 'Servicio', label: 'Ruta' },
+  { key: 'carrier', group: 'Servicio', label: 'Naviera' },
+  { key: 'equipment', group: 'Servicio', label: 'Equipo' },
   { key: 'amount', label: 'Monto comparable', align: 'right' },
   { key: 'validity', label: 'Vigencia' },
   { key: 'status', label: 'Average', align: 'center' },

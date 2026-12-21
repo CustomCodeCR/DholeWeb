@@ -285,16 +285,16 @@ const refreshError = ref('')
 const pageSize = ref(25)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
-  { key: 'idtra', label: 'IDTRA' },
-  { key: 'accountId', label: 'Cliente', width: '240px' },
-  { key: 'sourceQuoteId', label: 'Cotización' },
-  { key: 'modalityCode', label: 'Modalidad' },
-  { key: 'departmentCode', label: 'Departamento' },
-  { key: 'teamName', label: 'Equipo' },
-  { key: 'assignedUserId', label: 'Operativo' },
+  { key: 'idtra', group: 'IDTRA / cliente', label: 'IDTRA' },
+  { key: 'accountId', group: 'IDTRA / cliente', label: 'Cliente' },
+  { key: 'sourceQuoteId', group: 'IDTRA / cliente', label: 'Cotización' },
+  { key: 'modalityCode', group: 'Operación', label: 'Modalidad' },
+  { key: 'departmentCode', group: 'Operación', label: 'Departamento' },
+  { key: 'teamName', group: 'Responsables', label: 'Equipo' },
+  { key: 'assignedUserId', group: 'Responsables', label: 'Operativo' },
   { key: 'departmentStatus', label: 'Estado de etapa' },
-  { key: 'createdAtUtc', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
-  { key: 'updatedAtUtc', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'createdAtUtc', group: 'Fechas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'updatedAtUtc', group: 'Fechas', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'actions', label: '', align: 'right' },
 ])
 const typeOptions = [
@@ -586,7 +586,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
         </template>
         <template #cell-accountId="{ row }">
-          <span class="inline-block min-w-[12rem] break-normal text-sm font-semibold">{{ resolvedAccounts[row.accountId] || readable(caseClientNames[row.id]) || accountLabel(row.accountId) }}</span>
+          <span class="block break-words text-sm font-semibold">{{ resolvedAccounts[row.accountId] || readable(caseClientNames[row.id]) || accountLabel(row.accountId) }}</span>
         </template>
         <template #cell-sourceQuoteId="{ row }">
           <RouterLink v-if="row.sourceQuoteId" :to="`/pricing/rates/${row.sourceQuoteOptionId || row.sourceQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>{{ row.quoteNumber || 'Número pendiente de consulta' }}</RouterLink>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import {
   ContactRound,
@@ -381,40 +382,31 @@ onMounted(loadDirectory)
 
     <section class="hidden overflow-hidden rounded-[28px] border border-[var(--dh-border)] bg-[var(--dh-card)] lg:block">
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[1040px] text-sm">
-          <thead class="bg-black/[0.035] text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
-            <tr>
-              <th class="px-5 py-4 text-left">Empleado</th>
-              <th class="px-5 py-4 text-left">Departamento</th>
-              <th class="px-5 py-4 text-center">Extensión</th>
-              <th class="px-5 py-4 text-left">Correo</th>
-              <th class="px-5 py-4 text-left">Celular</th>
-              <th v-if="canBrowseAdmin" class="px-5 py-4 text-center">Estado</th>
-              <th v-if="canManage" class="px-5 py-4 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="entry in filteredEntries"
-              :key="entry.id"
-              class="border-t border-[var(--dh-border)] transition hover:bg-[var(--dh-card-hover)]"
-              :class="!entry.isActive ? 'opacity-50' : ''"
-            >
-              <td class="px-5 py-4">
+        <DhDataTable compact :rows="filteredEntries"
+          :columns="[
+            { key: 'field0', label: 'Empleado', group: 'Empleado' },
+            { key: 'field1', label: 'Departamento', group: 'Empleado' },
+            { key: 'field2', label: 'Extensión', group: 'Contacto', align: 'center' },
+            { key: 'field3', label: 'Correo', group: 'Contacto' },
+            { key: 'field4', label: 'Celular', group: 'Contacto' },
+            { key: 'field5', label: 'Estado', align: 'center' },
+            { key: 'actions', label: 'Acciones', align: 'right' }
+          ]" :row-key="(entry, rowIndex) => entry.id" :row-clickable="false" :row-class="(entry, rowIndex) => !entry.isActive ? 'opacity-50' : ''">
+          <template #cell-field0="{ row: entry, index: rowIndex }"><div>
                 <div class="flex items-center gap-3">
                   <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl dh-bg-primary-soft text-[var(--dh-primary)]">
                     <UserRound class="h-4 w-4" />
                   </div>
                   <strong class="text-[var(--dh-text)]">{{ entry.name }}</strong>
                 </div>
-              </td>
-              <td class="px-5 py-4 font-semibold text-[var(--dh-text-soft)]">{{ entry.department || '—' }}</td>
-              <td class="px-5 py-4 text-center">
+              </div></template>
+          <template #cell-field1="{ row: entry, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ entry.department || '—' }}</div></template>
+          <template #cell-field2="{ row: entry, index: rowIndex }"><div class="text-center">
                 <span class="inline-flex min-w-14 justify-center rounded-full dh-bg-primary-soft px-3 py-1.5 font-black text-[var(--dh-primary)]">
                   {{ entry.extension || '—' }}
                 </span>
-              </td>
-              <td class="px-5 py-4">
+              </div></template>
+          <template #cell-field3="{ row: entry, index: rowIndex }"><div>
                 <a
                   v-if="entry.email"
                   :href="`mailto:${entry.email}`"
@@ -424,8 +416,8 @@ onMounted(loadDirectory)
                   {{ entry.email }}
                 </a>
                 <span v-else>—</span>
-              </td>
-              <td class="px-5 py-4">
+              </div></template>
+          <template #cell-field4="{ row: entry, index: rowIndex }"><div>
                 <a
                   v-if="entry.mobile"
                   :href="phoneHref(entry.mobile)"
@@ -435,16 +427,16 @@ onMounted(loadDirectory)
                   {{ entry.mobile }}
                 </a>
                 <span v-else class="text-[var(--dh-text-muted)]">—</span>
-              </td>
-              <td v-if="canBrowseAdmin" class="px-5 py-4 text-center">
+              </div></template>
+          <template #cell-field5="{ row: entry, index: rowIndex }"><div class="text-center" v-if="canBrowseAdmin">
                 <span
                   class="rounded-full px-3 py-1 text-xs font-black"
                   :class="entry.isActive ? 'bg-emerald-500/10 text-emerald-500' : 'bg-zinc-500/10 text-[var(--dh-text-muted)]'"
                 >
                   {{ entry.isActive ? 'Activo' : 'Inactivo' }}
                 </span>
-              </td>
-              <td v-if="canManage" class="px-5 py-4">
+              </div></template>
+          <template #cell-actions="{ row: entry, index: rowIndex }"><div v-if="canManage">
                 <div class="flex justify-end gap-2">
                   <button
                     v-if="canUpdate"
@@ -464,10 +456,8 @@ onMounted(loadDirectory)
                     {{ entry.isActive ? 'Ocultar' : 'Activar' }}
                   </button>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div></template>
+        </DhDataTable>
       </div>
     </section>
 

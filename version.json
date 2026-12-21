@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.23.3",
-  "ecosystemVersion": "7.23.3",
-  "releaseId": "DH-20261221-PRICING-COMMERCIAL-ORDER-7233",
+  "version": "7.24.0",
+  "ecosystemVersion": "7.24.0",
+  "releaseId": "DH-20261221-GLOBAL-TABLES-7240",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261221-PRICING-COMMERCIAL-ORDER-7233"
+  "businessReleaseId": "DH-20261221-GLOBAL-TABLES-7240"
 }

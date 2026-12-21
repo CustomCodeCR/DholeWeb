@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { ClipboardList, Download, RefreshCw, Search } from 'lucide-vue-next'
 import { DhButton } from '@/shared/components/atoms'
@@ -275,33 +276,25 @@ onMounted(load)
         </div>
 
         <div class="hidden overflow-x-auto rounded-[24px] border border-[var(--dh-border)] md:block">
-          <table class="min-w-[1500px] w-full border-collapse text-sm">
-            <thead>
-              <tr class="bg-black/[0.035] dark:bg-white/[0.045]">
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Fecha</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Estado</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Motivo / cancelada por</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Prioridad</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Vendedor</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Cliente</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Modalidad</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Ruta</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Contenedor / Equipo</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Cantidad</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Incoterm</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Servicios</th>
-                <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Tarifa asociada</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in filteredRows"
-                :key="row.id"
-                class="border-t border-[var(--dh-border)] align-top hover:bg-black/[0.02] dark:hover:bg-white/[0.025]"
-              >
-                <td class="whitespace-nowrap px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ formatDate(row.requestedAtUtc) }}</td>
-                <td class="px-3 py-3 font-black text-[var(--dh-text)]">{{ statusLabel(row.status) }}</td>
-                <td class="max-w-[260px] px-3 py-3 text-xs font-semibold text-[var(--dh-text-soft)]">
+          <DhDataTable compact :rows="filteredRows"
+            :columns="[
+              { key: 'field0', label: 'Fecha', group: 'Solicitud' },
+              { key: 'field1', label: 'Estado', group: 'Solicitud' },
+              { key: 'field2', label: 'Motivo / cancelada por', group: 'Solicitud' },
+              { key: 'field3', label: 'Prioridad', group: 'Solicitud' },
+              { key: 'field4', label: 'Vendedor', group: 'Cliente' },
+              { key: 'field5', label: 'Cliente', group: 'Cliente' },
+              { key: 'field6', label: 'Modalidad', group: 'Embarque' },
+              { key: 'field7', label: 'Ruta', group: 'Embarque' },
+              { key: 'field8', label: 'Contenedor / Equipo', group: 'Embarque' },
+              { key: 'field9', label: 'Cantidad', group: 'Embarque' },
+              { key: 'field10', label: 'Incoterm', group: 'Condiciones' },
+              { key: 'field11', label: 'Servicios', group: 'Condiciones' },
+              { key: 'field12', label: 'Tarifa asociada' }
+            ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false">
+            <template #cell-field0="{ row: row, index: rowIndex }"><div class="whitespace-nowrap font-semibold text-[var(--dh-text-soft)]">{{ formatDate(row.requestedAtUtc) }}</div></template>
+            <template #cell-field1="{ row: row, index: rowIndex }"><div class="font-black text-[var(--dh-text)]">{{ statusLabel(row.status) }}</div></template>
+            <template #cell-field2="{ row: row, index: rowIndex }"><div class="max-w-[260px] text-xs font-semibold text-[var(--dh-text-soft)]">
                   <template v-if="row.status === 'Cancelled'">
                     <strong>{{ cancellationLabel(row.cancellationReason) }}</strong>
                     <p v-if="row.cancellationDetails" class="mt-1 whitespace-normal">{{ row.cancellationDetails }}</p>
@@ -309,23 +302,21 @@ onMounted(load)
                     <p v-if="row.cancelledAtUtc" class="mt-1">{{ formatDate(row.cancelledAtUtc) }}</p>
                   </template>
                   <span v-else>—</span>
-                </td>
-                <td class="px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ priorityLabel(row.priority) }}</td>
-                <td class="px-3 py-3">
+                </div></template>
+            <template #cell-field3="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ priorityLabel(row.priority) }}</div></template>
+            <template #cell-field4="{ row: row, index: rowIndex }"><div>
                   <p class="font-black text-[var(--dh-text)]">{{ row.sellerName || row.executiveName || '—' }}</p>
                   <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ row.sellerEmail || '—' }}</p>
-                </td>
-                <td class="px-3 py-3 font-bold text-[var(--dh-text)]">{{ row.clientName || '—' }}</td>
-                <td class="px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ row.shipmentMode || '—' }}</td>
-                <td class="px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ route(row) }}</td>
-                <td class="px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'equipmentType', 'containerType', 'truckType') }}</td>
-                <td class="px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'equipmentQuantity', 'quantity', 'containerQuantity', 'truckQuantity') }}</td>
-                <td class="px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'incoterm', 'incotermName') }}</td>
-                <td class="max-w-[260px] px-3 py-3 font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'services') }}</td>
-                <td class="px-3 py-3 font-mono text-xs font-bold text-[var(--dh-text-soft)]">{{ row.rateId || 'Pendiente' }}</td>
-              </tr>
-            </tbody>
-          </table>
+                </div></template>
+            <template #cell-field5="{ row: row, index: rowIndex }"><div class="font-bold text-[var(--dh-text)]">{{ row.clientName || '—' }}</div></template>
+            <template #cell-field6="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ row.shipmentMode || '—' }}</div></template>
+            <template #cell-field7="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ route(row) }}</div></template>
+            <template #cell-field8="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'equipmentType', 'containerType', 'truckType') }}</div></template>
+            <template #cell-field9="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'equipmentQuantity', 'quantity', 'containerQuantity', 'truckQuantity') }}</div></template>
+            <template #cell-field10="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'incoterm', 'incotermName') }}</div></template>
+            <template #cell-field11="{ row: row, index: rowIndex }"><div class="max-w-[260px] font-semibold text-[var(--dh-text-soft)]">{{ payloadText(row, 'services') }}</div></template>
+            <template #cell-field12="{ row: row, index: rowIndex }"><div class="font-mono text-xs font-bold text-[var(--dh-text-soft)]">{{ row.rateId || 'Pendiente' }}</div></template>
+          </DhDataTable>
         </div>
       </div>
     </section>

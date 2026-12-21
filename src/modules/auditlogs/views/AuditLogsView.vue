@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   CalendarDays,
@@ -530,16 +531,16 @@ onMounted(reloadAuditLogsView)
           <div class="mb-4"><h3 class="text-lg font-black text-[var(--dh-text)]">Cambios realizados</h3><p class="text-xs font-semibold text-[var(--dh-text-muted)]">Comparación legible de los valores antes y después.</p></div>
           <div v-if="selectedChanges.length === 0" class="rounded-2xl border border-dashed border-[var(--dh-border)] p-5 text-sm font-semibold text-[var(--dh-text-muted)]">Este evento no registró cambios de campos. Esto es normal para visualizaciones, inicio de sesión y otras acciones sin modificación.</div>
           <div v-else class="overflow-hidden rounded-2xl border border-[var(--dh-border)]">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-[var(--dh-input)] text-xs font-black uppercase text-[var(--dh-text-muted)]"><tr><th class="px-4 py-3">Campo</th><th class="px-4 py-3">Antes</th><th class="px-4 py-3">Después</th></tr></thead>
-              <tbody>
-                <tr v-for="change in selectedChanges" :key="change.fieldName" class="border-t border-[var(--dh-border)] align-top">
-                  <td class="px-4 py-3 font-black text-[var(--dh-text)]">{{ humanize(change.fieldName) }}</td>
-                  <td class="max-w-[240px] whitespace-pre-wrap break-words px-4 py-3 font-semibold text-[var(--dh-text-muted)]">{{ displayValue(change.fieldName, change.oldValue) }}</td>
-                  <td class="max-w-[240px] whitespace-pre-wrap break-words px-4 py-3 font-bold text-[var(--dh-text)]">{{ displayValue(change.fieldName, change.newValue) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <DhDataTable compact :rows="selectedChanges"
+              :columns="[
+                { key: 'field0', label: 'Campo' },
+                { key: 'field1', label: 'Antes' },
+                { key: 'field2', label: 'Después' }
+              ]" :row-key="(change, rowIndex) => change.fieldName" :row-clickable="false">
+              <template #cell-field0="{ row: change, index: rowIndex }"><div class="font-black text-[var(--dh-text)]">{{ humanize(change.fieldName) }}</div></template>
+              <template #cell-field1="{ row: change, index: rowIndex }"><div class="max-w-[240px] whitespace-pre-wrap break-words font-semibold text-[var(--dh-text-muted)]">{{ displayValue(change.fieldName, change.oldValue) }}</div></template>
+              <template #cell-field2="{ row: change, index: rowIndex }"><div class="max-w-[240px] whitespace-pre-wrap break-words font-bold text-[var(--dh-text)]">{{ displayValue(change.fieldName, change.newValue) }}</div></template>
+            </DhDataTable>
           </div>
         </section>
 

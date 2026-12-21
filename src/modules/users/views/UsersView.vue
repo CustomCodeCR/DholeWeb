@@ -49,9 +49,9 @@ const showRowActions = computed(
 
 const columns = computed<DhTableColumn<UserDto>[]>(() => {
   const base: DhTableColumn<UserDto>[] = [
-    { key: 'userName', label: t('users.userName') },
-    { key: 'displayName', label: t('users.displayName') },
-    { key: 'email', label: t('users.email') },
+    { key: 'userName', group: t('users.displayName'), label: t('users.userName') },
+    { key: 'displayName', group: t('users.displayName'), label: t('users.displayName') },
+    { key: 'email', group: t('users.displayName'), label: t('users.email') },
     { key: 'systems', label: 'Sistemas autorizados' },
     { key: 'lastLoginAt', label: t('users.lastLogin') },
     { key: 'isLocked', label: t('users.locked'), align: 'center' },

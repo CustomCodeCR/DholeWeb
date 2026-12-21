@@ -86,18 +86,18 @@ let detailGeneration = 0
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 const columns: DhTableColumn<ScheduleRow>[] = [
-  { key: 'name', label: 'Consolidado' },
-  { key: 'modality', label: 'Modalidad', width: '120px' },
-  { key: 'gcfMaster', label: 'GCF Master' },
+  { key: 'name', group: 'Consolidado', label: 'Consolidado' },
+  { key: 'modality', group: 'Consolidado', label: 'Modalidad', width: '120px' },
+  { key: 'gcfMaster', group: 'Consolidado', label: 'GCF Master' },
   { key: 'route', label: 'Ruta' },
-  { key: 'cutoff', label: 'Fecha de corte', width: '140px' },
-  { key: 'etd', label: 'Fecha de salida (ETD)', width: '160px' },
+  { key: 'cutoff', group: 'Fechas', label: 'Fecha de corte', width: '140px' },
+  { key: 'etd', group: 'Fechas', label: 'Fecha de salida (ETD)', width: '160px' },
   { key: 'actions', label: '', width: '90px', align: 'right' },
 ]
 const caseColumns: DhTableColumn<LinkedCase>[] = [
-  { key: 'idtra', label: 'Trámite' },
-  { key: 'gcf', label: 'GCF Hijo' },
-  { key: 'modalityCode', label: 'Modalidad' },
+  { key: 'idtra', group: 'Trámite', label: 'Trámite' },
+  { key: 'gcf', group: 'Trámite', label: 'GCF Hijo' },
+  { key: 'modalityCode', group: 'Trámite', label: 'Modalidad' },
   { key: 'status', label: 'Estado' },
   { key: 'actions', label: '', align: 'right' },
 ]

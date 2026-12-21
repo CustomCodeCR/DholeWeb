@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DhDataTable, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Building2, ChevronLeft, ChevronRight, ContactRound, CreditCard, Eye, FileCheck2, FolderOpen, Landmark, Pencil, Plus, RefreshCw, Search, ShieldAlert, Trash2, AlertTriangle } from 'lucide-vue-next'
@@ -29,6 +30,14 @@ const auth = useAuthStore()
 const toastStore = useToastStore()
 const { t, locale } = useI18n()
 const en = computed(() => locale.value === 'en')
+const supplierColumns = computed<DhTableColumn<Supplier>[]>(() => [
+  { key: 'name', label: en.value ? 'Supplier' : 'Proveedor' },
+  { key: 'categories', label: en.value ? 'Categories' : 'Categorías', group: en.value ? 'Coverage' : 'Cobertura' },
+  { key: 'countries', label: en.value ? 'Countries' : 'Países', group: en.value ? 'Coverage' : 'Cobertura' },
+  { key: 'contacts', label: en.value ? 'Contacts' : 'Contactos', align: 'center' },
+  { key: 'status', label: en.value ? 'Status' : 'Estado' },
+  { key: 'actions', label: en.value ? 'Actions' : 'Acciones', align: 'right' },
+])
 const canReadSection = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.suppliersView))
 const canAccessFollowups = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.followupsView) || auth.hasScope(SRM_CONFIG_SCOPES.followupsCreate))
 const canAccessRoutes = computed(() => auth.hasScope(SRM_CONFIG_SCOPES.routesView) || auth.hasScope(SRM_CONFIG_SCOPES.routesCreate))
@@ -75,7 +84,7 @@ const query = ref('')
 const category = ref('all')
 const statusFilter = ref('all')
 const currentPage = ref(1)
-const pageSize = 15
+const pageSize = ref(15)
 const supplierName = ref('')
 const supplierType = ref<string[]>([])
 const categoryOptions = [
@@ -507,9 +516,9 @@ const filteredSuppliers = computed(() => suppliers.value.filter(item =>
   [item.name, item.description || '', supplierCountries(item), ...supplierCategories(item).map(typeLabel)]
     .some(value => value.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())))
   .sort((a, b) => a.name.localeCompare(b.name, 'es')))
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredSuppliers.value.length / pageSize)))
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredSuppliers.value.length / pageSize.value)))
 const pagedSuppliers = computed(() => filteredSuppliers.value.slice(
-  (currentPage.value - 1) * pageSize, currentPage.value * pageSize))
+  (currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value))
 const categoryFilterOptions = computed(() => [
   { value: 'all', label: en.value ? 'All categories' : 'Todas las categorías' },
   ...categoryOptions,
@@ -519,7 +528,7 @@ const statusOptions = computed(() => [
   { value: 'active', label: en.value ? 'Active' : 'Activos' },
   { value: 'inactive', label: en.value ? 'Inactive' : 'Inactivos' },
 ])
-watch([query, category, statusFilter], () => { currentPage.value = 1 })
+watch([query, category, statusFilter, pageSize], () => { currentPage.value = 1 })
 watch(totalPages, pageCount => { if (currentPage.value > pageCount) currentPage.value = pageCount })
 const supplierContracts = computed(() => selected.value && auth.hasScope(SRM_CONFIG_SCOPES.contractsView)
   ? contracts.value.filter(item => item.supplierId === selected.value?.id) : [])
@@ -1100,20 +1109,8 @@ onMounted(() => {
           <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ en ? 'Try another search or register a supplier.' : 'Cambiá los filtros o registrá un proveedor.' }}</p>
         </div>
         <div v-else class="w-full overflow-x-auto">
-          <table class="w-full min-w-[840px] text-left text-sm">
-            <thead class="bg-[var(--dh-input)] text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
-              <tr>
-                <th scope="col" class="px-4 py-3 sm:px-5">{{ en ? 'Supplier' : 'Proveedor' }}</th>
-                <th scope="col" class="px-4 py-3">{{ en ? 'Categories' : 'Categorías' }}</th>
-                <th scope="col" class="px-4 py-3">{{ en ? 'Countries' : 'Países' }}</th>
-                <th scope="col" class="px-4 py-3 text-center">{{ en ? 'Contacts' : 'Contactos' }}</th>
-                <th scope="col" class="px-4 py-3">{{ en ? 'Status' : 'Estado' }}</th>
-                <th scope="col" class="px-4 py-3 text-right">{{ en ? 'Actions' : 'Acciones' }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr v-for="item in pagedSuppliers" :key="item.id" class="transition hover:bg-[var(--dh-card-hover)]">
-                <td class="px-4 py-3 sm:px-5">
+          <DhDataTable :columns="supplierColumns" :rows="pagedSuppliers" @row-click="openDetails">
+            <template #cell-name="{ row: item }">
                   <button type="button" class="flex min-w-0 items-center gap-3 text-left hover:text-[var(--dh-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dh-primary)]"
                     @click="openDetails(item)">
                     <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[rgb(var(--dh-primary-rgb)/0.1)] text-[var(--dh-primary)]">
@@ -1121,23 +1118,23 @@ onMounted(() => {
                     </span>
                     <span class="min-w-0 break-words font-bold">{{ item.name }}</span>
                   </button>
-                </td>
-                <td class="px-4 py-3">
+                </template>
+            <template #cell-categories="{ row: item }">
                   <div class="flex max-w-[270px] flex-wrap gap-1">
                     <span v-for="cat in supplierCategories(item)" :key="cat" class="rounded-md bg-[var(--dh-input)] px-2 py-1 text-xs font-semibold">
                       {{ typeLabel(cat) }}
                     </span>
                   </div>
-                </td>
-                <td class="max-w-[220px] px-4 py-3 text-xs font-semibold text-[var(--dh-text-muted)]">{{ supplierCountries(item) }}</td>
-                <td class="px-4 py-3 text-center tabular-nums">{{ supplierContacts(item).length }}</td>
-                <td class="px-4 py-3">
+                </template>
+            <template #cell-countries="{ row: item }">{{ supplierCountries(item) }}</template>
+            <template #cell-contacts="{ row: item }">{{ supplierContacts(item).length }}</template>
+            <template #cell-status="{ row: item }">
                   <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold"
                     :class="item.isActive ? 'bg-emerald-500/10 text-emerald-500' : 'bg-zinc-500/10 text-[var(--dh-text-muted)]'">
                     {{ en ? (item.isActive ? 'Active' : 'Inactive') : (item.isActive ? 'Activo' : 'Inactivo') }}
                   </span>
-                </td>
-                <td class="px-4 py-3">
+                </template>
+            <template #cell-actions="{ row: item }">
                   <div class="flex items-center justify-end gap-1.5">
                     <button type="button" class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--dh-border)] px-3 text-xs font-bold hover:border-[var(--dh-primary)] hover:text-[var(--dh-primary)]"
                       :aria-label="(en ? 'Details of ' : 'Detalles de ') + item.name" @click="openDetails(item)">
@@ -1154,26 +1151,11 @@ onMounted(() => {
                       <Trash2 class="h-4 w-4" />
                     </button>
                   </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </template>
+          </DhDataTable>
         </div>
-        <div v-if="filteredSuppliers.length > pageSize && !loading" class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--dh-border)] px-4 py-3 sm:px-5">
-          <span class="text-xs text-[var(--dh-text-muted)]">
-            {{ (currentPage - 1) * pageSize + 1 }}–{{ Math.min(currentPage * pageSize, filteredSuppliers.length) }}
-            {{ en ? 'of' : 'de' }} {{ filteredSuppliers.length }}
-          </span>
-          <div class="flex items-center gap-2">
-            <button type="button" :disabled="currentPage <= 1" :aria-label="en ? 'Previous page' : 'Página anterior'"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--dh-border)] disabled:opacity-40"
-              @click="currentPage--"><ChevronLeft class="h-4 w-4" /></button>
-            <span class="text-xs font-semibold">{{ currentPage }} / {{ totalPages }}</span>
-            <button type="button" :disabled="currentPage >= totalPages" :aria-label="en ? 'Next page' : 'Página siguiente'"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--dh-border)] disabled:opacity-40"
-              @click="currentPage++"><ChevronRight class="h-4 w-4" /></button>
-          </div>
-        </div>
+        <DhPagination v-if="filteredSuppliers.length && !loading" class="border-t border-[var(--dh-border)] px-4 py-3 sm:px-5"
+          v-model:page="currentPage" v-model:page-size="pageSize" :total="filteredSuppliers.length" />
 
         <details v-if="canReadLegacy && pendingLegacy.length" class="border-t border-[var(--dh-border)] px-4 py-4 sm:px-5">
           <summary class="cursor-pointer text-xs font-semibold text-[var(--dh-text-muted)] hover:text-[var(--dh-text)]">

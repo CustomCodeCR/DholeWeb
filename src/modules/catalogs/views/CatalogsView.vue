@@ -46,9 +46,9 @@ const showRowActions = computed(() => canUpdate.value || canDelete.value)
 
 const columns = computed<DhTableColumn<CatalogGroupDto>[]>(() => {
   const base: DhTableColumn<CatalogGroupDto>[] = [
-    { key: 'name', label: 'Catálogo' },
-    { key: 'slug', label: 'Slug' },
-    { key: 'code', label: 'Código' },
+    { key: 'name', group: 'Catálogo', label: 'Catálogo' },
+    { key: 'slug', group: 'Catálogo', label: 'Slug' },
+    { key: 'code', group: 'Catálogo', label: 'Código' },
     { key: 'isSystem', label: 'Tipo', align: 'center' },
     { key: 'isActive', label: 'Estado', align: 'center' },
   ]

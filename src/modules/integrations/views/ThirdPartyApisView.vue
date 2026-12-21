@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { THIRD_PARTY_SCOPES } from '@/core/auth/scopes'
@@ -959,33 +960,23 @@ onMounted(refreshPermissions)
         <div class="w-full max-w-xs"><DhInput v-model="search" type="search" placeholder="Buscar API..." /></div>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[760px] text-left text-sm">
-          <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
-            <tr><th class="p-3">Nombre y ruta</th><th class="p-3">Módulo</th><th class="p-3">Método</th><th class="p-3">Estado</th><th class="p-3 text-right">Acciones</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in filtered" :key="row.id" class="border-b border-[var(--dh-border)] last:border-0">
-              <td class="p-3"><strong class="block">{{ row.name }}</strong><code class="text-xs text-[var(--dh-text-muted)]">{{ '/api/external/v1/' + row.slug }}</code></td>
-              <td class="p-3 uppercase">{{ catalog.find(t => t.code === row.target)?.service || row.target }}</td>
-              <td class="p-3"><span class="rounded-lg border border-[var(--dh-border)] px-2 py-1 font-mono text-xs font-bold">{{ catalog.find(t => t.code === row.target)?.method || '—' }}</span></td>
-              <td class="p-3"><span class="text-xs font-semibold">{{ row.enabled ? 'Publicada' : 'Borrador' }}</span></td>
-              <td class="p-3"><div class="flex justify-end gap-2">
+        <DhDataTable compact :rows="filtered"
+          :columns="[
+            { key: 'field0', label: 'Nombre y ruta', group: 'Integración' },
+            { key: 'field1', label: 'Módulo', group: 'Integración' },
+            { key: 'field2', label: 'Método', group: 'Integración' },
+            { key: 'field3', label: 'Estado' },
+            { key: 'actions', label: 'Acciones', align: 'right' }
+          ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false">
+          <template #cell-field0="{ row: row, index: rowIndex }"><div><strong class="block">{{ row.name }}</strong><code class="text-xs text-[var(--dh-text-muted)]">{{ '/api/external/v1/' + row.slug }}</code></div></template>
+          <template #cell-field1="{ row: row, index: rowIndex }"><div class="uppercase">{{ catalog.find(t => t.code === row.target)?.service || row.target }}</div></template>
+          <template #cell-field2="{ row: row, index: rowIndex }"><div><span class="rounded-lg border border-[var(--dh-border)] px-2 py-1 font-mono text-xs font-bold">{{ catalog.find(t => t.code === row.target)?.method || '—' }}</span></div></template>
+          <template #cell-field3="{ row: row, index: rowIndex }"><div><span class="text-xs font-semibold">{{ row.enabled ? 'Publicada' : 'Borrador' }}</span></div></template>
+          <template #cell-actions="{ row: row, index: rowIndex }"><div><div class="flex justify-end gap-2">
                 <DhButton variant="secondary" :icon="Pencil" size="sm" v-if="can(S.edit)" label="Administrar" @click="edit(row)" />
                 <DhButton variant="ghost" v-if="can(S.edit)" :icon="Power" size="sm" :label="row.enabled ? 'Desactivar' : 'Publicar'" :disabled="saving" @click="toggle(row)" />
-              </div></td>
-            </tr>
-            <tr v-if="!filtered.length"><td colspan="5" class="p-10 text-center">
-              <div class="mx-auto flex max-w-sm flex-col items-center gap-3 text-[var(--dh-text-muted)]">
-                <Globe2 class="h-8 w-8 opacity-60" />
-                <strong class="text-[var(--dh-text)]">{{ loading ? 'Cargando rutas...' : !endpointsLoaded ? 'No se pudieron cargar las APIs' : search ? 'No hay coincidencias' : 'Aún no hay APIs creadas' }}</strong>
-                <span v-if="!loading && !endpointsLoaded" class="text-xs">Revisá el error de Gateway arriba y volvé a cargar el listado.</span>
-                <span v-else-if="!loading && !search" class="text-xs">Creá una ruta para compartir funciones de Dhole con otro sistema.</span>
-                <DhButton v-if="!loading && !endpointsLoaded" variant="secondary" :icon="RefreshCw" label="Reintentar carga" @click="load" />
-                <DhButton v-if="can(S.create) && !loading && endpointsLoaded && !search" :icon="Plus" label="Crear mi primera API" @click="create" />
-              </div>
-            </td></tr>
-          </tbody>
-        </table>
+              </div></div></template>
+        </DhDataTable>
       </div>
     </section>
 
