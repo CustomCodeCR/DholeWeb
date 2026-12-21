@@ -1,5 +1,5 @@
 type CostLine = { detailId?: string | null; costId?: string | null; name: string }
-type SavedCostLine = { id: string; costId?: string | null }
+type SavedCostLine = { id: string; costId?: string | null; catalogStatus?: string | null }
 type CatalogCost = { id: string; isActive?: boolean }
 
 export type CostValidationIssue = {
@@ -14,7 +14,12 @@ export type CostValidationIssue = {
 
 export function historicalCostBadge(line: CostLine, saved: readonly SavedCostLine[],
   catalog: readonly CatalogCost[] | null, applicable: readonly CatalogCost[] | null): string {
-  if (!line.costId || !line.detailId || !saved.some(d => d.id === line.detailId && d.costId === line.costId)) return ''
+  if (!line.costId || !line.detailId) return ''
+  const persisted = saved.find(d => d.id === line.detailId && d.costId === line.costId)
+  if (!persisted) return ''
+  if (persisted.catalogStatus === 'Deleted') return 'Eliminado del catálogo'
+  if (persisted.catalogStatus === 'Inactive') return 'Inactivo en catálogo'
+  if (persisted.catalogStatus === 'Missing') return 'No disponible en catálogo'
   if (!catalog) return 'Costo histórico'
   const master = catalog.find(c => c.id === line.costId)
   if (!master) return 'No disponible en catálogo activo'

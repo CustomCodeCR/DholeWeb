@@ -1102,6 +1102,25 @@ function currentRateLineRouteKey(): string {
   ])
 }
 
+// Quote flags, not catalog names, define the operational context for both reads and writes.
+function quotationOperationalConditions(): string[] {
+  const flags: string[] = []
+  if (!ltlCargoMode.value && form.dangerousCargo) flags.push('DangerousCargo')
+  if (!ltlCargoMode.value && form.overweight) flags.push('Overweight')
+  if (form.merchantHaulage) flags.push('MerchantHaulage')
+  if (form.carrierHaulage) flags.push('CarrierHaulage')
+  const operational = form as typeof form & { emptyReturn?: boolean; electronicSeal?: boolean; portHandlingMode?: string }
+  if (operational.emptyReturn) flags.push('EmptyReturn')
+  if (operational.electronicSeal) flags.push('ElectronicSeal')
+  if (operational.portHandlingMode) flags.push(operational.portHandlingMode)
+  if (selectedIncotermCode.value === 'EXW') {
+    for (const pickup of pickupLocations.value) {
+      if (pickup.cargoCondition) flags.push(pickup.cargoCondition)
+    }
+  }
+  return [...new Set(flags)].sort()
+}
+
 function activeCostContextKey(): string {
   // Sales belong to the CRM account, not merely the physical route. Never reuse
   // another customer's screen-7 quote lines from the alternative-cost cache.
@@ -1114,6 +1133,7 @@ function activeCostContextKey(): string {
     // Persisted quotation charges do not use live CRM preferential pricing.
     // Recovering/reselecting its CRM identity cannot invalidate a physical lookup.
     ...(props.rateId ? ['', ''] : [form.crmClientKind, form.clientId]),
+    quotationOperationalConditions().join(','), lclDimensionalCbm.value,
   ].join('|')
 }
 
@@ -6534,6 +6554,7 @@ async function saveOpenRequest() {
       pickupLongitude: selectedIncotermCode.value === 'EXW'
         ? primaryExwPickup.value?.longitude ?? null
         : selectedIncotermCode.value === 'FCA' ? form.pickupLongitude : null,
+      operationalConditions: quotationOperationalConditions(),
       pickupLocations: selectedIncotermCode.value === 'EXW' ? pickupLocationsPayload() : [],
       inlandPickupLocation: inlandPickupServiceSelected.value && form.inlandPickupLocation.address.trim()
         ? { ...form.inlandPickupLocation, address: form.inlandPickupLocation.address.trim() } : null,
@@ -7067,6 +7088,7 @@ async function saveRate() {
       pickupLongitude: selectedIncotermCode.value === 'EXW'
         ? primaryExwPickup.value?.longitude ?? null
         : selectedIncotermCode.value === 'FCA' ? form.pickupLongitude : null,
+      operationalConditions: quotationOperationalConditions(),
       pickupLocations: selectedIncotermCode.value === 'EXW' ? pickupLocationsPayload() : [],
       inlandPickupLocation: inlandPickupServiceSelected.value && form.inlandPickupLocation.address.trim()
         ? { ...form.inlandPickupLocation, address: form.inlandPickupLocation.address.trim() } : null,

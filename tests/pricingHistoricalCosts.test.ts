@@ -25,3 +25,13 @@ test('row errors do not leak to different persisted lines sharing a catalog cost
   assert.deepEqual(costIssuesForLine({ ...row, detailId: 'other' }, issues), [])
   assert.deepEqual(readCostValidationIssues(new Error('offline')), [])
 })
+
+test('explicit database catalog state distinguishes deletion, absence and inactivity', () => {
+  for (const [catalogStatus, label] of [
+    ['Deleted', 'Eliminado del catálogo'],
+    ['Inactive', 'Inactivo en catálogo'],
+    ['Missing', 'No disponible en catálogo'],
+  ]) {
+    assert.equal(historicalCostBadge(row, [{ ...saved[0]!, catalogStatus }], [], []), label)
+  }
+})

@@ -1787,6 +1787,7 @@ function costContextLabel(cost: CostSelectDto) {
 
 function resolvedConditionalCost(cost: CostSelectDto) {
   return resolveCostPricing(cost, {
+    volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : null,
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : null,
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
     packages: number(form.cargoPackages) > 0
@@ -1917,9 +1918,23 @@ function syncPersistedLinesWithChangedConfiguredCosts() {
   return 0
 }
 
+function quotationOperationalConditions(): string[] {
+  const flags: string[] = []
+  if (form.dangerousCargo) flags.push('DangerousCargo')
+  if (form.overweight) flags.push('Overweight')
+  if (form.merchantHaulage) flags.push('MerchantHaulage')
+  if (form.carrierHaulage) flags.push('CarrierHaulage')
+  return flags
+}
+
 async function loadApplicableCosts() {
   try {
     const bundle = await PricingService.selectWizardCosts({
+      operationalConditions: quotationOperationalConditions().join(',') || 'None',
+      volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : undefined,
+      weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : undefined,
+      packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages)) : undefined,
+      containerTypeId: form.equipmentId || undefined,
       carrierId: form.carrierId || undefined,
       agentId: form.agentId || undefined,
       polId: form.originId || undefined,
@@ -3637,6 +3652,7 @@ async function saveOpenRequest() {
     const equipmentName = displayValue(equipment)
     const supportText = supportSummaryText()
     const rateId = await PricingService.createRate({
+      operationalConditions: quotationOperationalConditions(),
       sourceImportFclRateId: null,
       agentId: null,
       agentName: null,
@@ -3897,6 +3913,7 @@ async function saveRate() {
     saving.value = true
     const equipmentName = displayValue(equipment!)
     const createPayload: CreateRateRequest = {
+      operationalConditions: quotationOperationalConditions(),
       sourceImportFclRateId: form.selectedImportRateId || null,
       agentId: agent!.id,
       agentName: displayValue(agent),

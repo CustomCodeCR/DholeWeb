@@ -1,6 +1,6 @@
 ## [7.22.6] - 2026-12-21
 
-- Preservar cargos históricos en el wizard e identificar advertencias y errores por fila, sin sincronizar montos automáticamente.
+- Preservar cargos históricos en el wizard e identificar advertencias y errores por fila, sin sincronizar montos automáticamente. Distinguir estados reales del catálogo y admitir condiciones por volumen CBM.
 
 ## [7.22.5] - 2026-12-20
 
