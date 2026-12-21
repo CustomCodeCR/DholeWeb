@@ -7,6 +7,7 @@ import { DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { useToastStore } from '@/core/stores/toastStore'
+import { OPERATIONS_SCOPES, PRICING_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage } from '../services/consolidationItineraryApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -15,13 +16,24 @@ import PricingLocationSearchSelect from '@/modules/pricing/components/PricingLoc
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { type RouteTerminal, routeOptions, resolveRouteId } from '../utils/routeCatalog'
+import { itineraryActionAllowed } from '../utils/consolidationItineraryPermissions'
 import { operationsLabel } from '../utils/caseOverview'
 
 const auth = useAuthStore()
 const toast = useToastStore()
 const { locale } = useI18n()
-const canManage = ref(false)
-const mayManage = computed(() => canManage.value && auth.hasScope('operations.consolidation-itinerary.manage'))
+const canCreate = ref(false)
+const canViewCases = ref(false)
+const scopes = OPERATIONS_SCOPES.granular
+const mayCreate = computed(() => itineraryActionAllowed(canCreate.value, auth.hasScope(scopes.consolidationItinerariesCreate)))
+const mayViewCases = computed(() => itineraryActionAllowed(canViewCases.value, auth.hasScope(scopes.consolidationItinerariesViewCases)))
+function mayEdit(row: ScheduleRow | null) {
+  return row ? itineraryActionAllowed(row.canEdit, auth.hasScope(row.source === 'PRICING'
+    ? PRICING_SCOPES.granularOwnLcl.ownLclSchedulesEdit : scopes.consolidationItinerariesEdit)) : mayCreate.value
+}
+function mayLink(row: ScheduleRow | null) {
+  return row?.source === 'OPERATIONS' && itineraryActionAllowed(row.canLink, auth.hasScope(scopes.consolidationItinerariesLinkCase))
+}
 const rows = ref<ScheduleRow[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -81,6 +93,7 @@ function changeModality(value: string | number) {
   if (routeTerminal.value !== previous) { form.originId = ''; form.destinationId = '' }
 }
 function refreshRouteCatalogs() { if (modal.value && !isPricing.value) void loadRouteCatalogs() }
+let authorizationGeneration = 0
 let listGeneration = 0
 let detailGeneration = 0
 let searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -132,20 +145,24 @@ async function loadList() {
   try {
     const result = await api.list(page.value, pageSize.value, search.value.trim())
     if (disposed || generation !== listGeneration) return
-    rows.value = result.items.map(overlay); total.value = result.total; canManage.value = result.canManage
+    rows.value = result.items.map(overlay); total.value = result.total; canCreate.value = result.canCreate === true; canViewCases.value = result.canViewCases === true
+    if (editRow.value) { const latest = rows.value.find(row => row.id === editRow.value?.id); editRow.value = { ...editRow.value, canEdit: latest?.canEdit === true, canLink: latest?.canLink === true } }
     if (selected.value) {
       const latest = rows.value.find(row => row.id === selected.value?.id)
       if (latest) selected.value = latest
+      else selected.value = { ...selected.value, canEdit: false, canLink: false }
     }
   } catch {
     if (disposed || generation !== listGeneration) return
-    rows.value = []; total.value = 0; canManage.value = false
+    rows.value = []; total.value = 0; canCreate.value = false; canViewCases.value = false
+    if (selected.value) selected.value = { ...selected.value, canEdit: false, canLink: false }
+    if (editRow.value) editRow.value = { ...editRow.value, canEdit: false, canLink: false }
     listError.value = 'No fue posible cargar los itinerarios. Verifique su acceso a Operaciones.'
   } finally { if (!disposed && generation === listGeneration) loading.value = false }
 }
 async function loadDetails() {
   const id = selected.value?.id
-  if (!id) return
+  if (!id || !mayViewCases.value) return
   const generation = ++detailGeneration
   detailLoading.value = true; detailError.value = ''
   try {
@@ -163,7 +180,7 @@ function openDetail(row: ScheduleRow) {
 }
 function closeDetail() { ++detailGeneration; selected.value = null; details.value = null; linkIdtra.value = '' }
 function openEdit(row: ScheduleRow | null) {
-  if (!mayManage.value) return
+  if (!mayEdit(row)) return
   editRow.value = row; formError.value = ''
   Object.assign(form, { name: row?.name ?? '', modality: row?.modality ?? 'LTL', originId: '',
     destinationId: '', cutoff: row?.cutoff ?? '', etd: row?.etd ?? '', cargoCutoffAt: row?.cargoCutoffAt ?? '', documentCutoffAt: row?.documentCutoffAt ?? '' })
@@ -174,13 +191,15 @@ function openEdit(row: ScheduleRow | null) {
   if (row?.source !== 'PRICING') void loadRouteCatalogs(true)
 }
 async function save() {
-  if (!mayManage.value || !validForm.value || saving.value) return
+  if (!mayEdit(editRow.value) || !validForm.value || saving.value) return
+  const generation = authorizationGeneration
   saving.value = true; formError.value = ''
   const row = editRow.value
   try {
     const dates = { cutoff: form.cutoff || null, etd: form.etd || null }
     if (row?.source === 'PRICING') {
       const result = await api.updatePricingDates(row.id, { ...dates, expectedVersion: row.version })
+      if (disposed || generation !== authorizationGeneration) return
       pendingPricing.set(row.id, result)
       rows.value = rows.value.map(item => item.id === row.id ? { ...item, ...result } : item)
       if (selected.value && selected.value.id === row.id) selected.value = { ...selected.value, ...result }
@@ -191,27 +210,31 @@ async function save() {
         destination: selectedPoe.value.label, ...dates, cargoCutoffAt: form.cargoCutoffAt, documentCutoffAt: form.documentCutoffAt, expectedVersion: row?.version }
       if (row) await api.update(row.id, body)
       else await api.create(body)
+      if (disposed || generation !== authorizationGeneration) return
       toast.success('Itinerario guardado')
     }
     modal.value = false
     await loadList()
     if (selected.value) await loadDetails()
   } catch (error) {
-    formError.value = 'No se guardó. Revise las fechas o actualice el itinerario si otro usuario lo modificó.'
+    if (disposed || generation !== authorizationGeneration) return
+    formError.value = 'No se guardó. Verifique el permiso, el equipo responsable de la ruta y las fechas, o actualice el itinerario si otro usuario lo modificó.'
     toast.backendError(error, formError.value)
-  } finally { saving.value = false }
+  } finally { if (generation === authorizationGeneration) saving.value = false }
 }
 async function link() {
   const id = selected.value?.id
-  if (!id || !mayManage.value || !linkIdtra.value.trim() || linking.value) return
+  if (!id || !mayLink(selected.value) || !linkIdtra.value.trim() || linking.value) return
+  const generation = authorizationGeneration
   linking.value = true
   try {
     await api.link(id, linkIdtra.value.trim())
+    if (disposed || generation !== authorizationGeneration) return
     linkIdtra.value = ''
     await loadDetails()
     toast.success('Trámite vinculado')
-  } catch (error) { toast.backendError(error, 'No fue posible vincular el trámite. Revise el IDTRA y la modalidad.') }
-  finally { linking.value = false }
+  } catch (error) { if (!disposed && generation === authorizationGeneration) toast.backendError(error, 'No fue posible vincular el trámite. Revise el IDTRA, la modalidad y el equipo responsable.') }
+  finally { if (generation === authorizationGeneration) linking.value = false }
 }
 function setPage(value: number) { page.value = value; void loadList() }
 function setSize(value: number) { pageSize.value = value; page.value = 1; void loadList() }
@@ -223,11 +246,21 @@ watch(search, () => {
   searchTimer = setTimeout(() => { page.value = 1; void loadList() }, 250)
 })
 async function reconcile() { await loadList(); if (selected.value) await loadDetails() }
+function resetAuthorizationContext() {
+  ++authorizationGeneration; ++listGeneration; ++detailGeneration; ++catalogGeneration
+  pendingPricing.clear(); loading.value = false; detailLoading.value = false; saving.value = false; linking.value = false
+  canCreate.value = false; canViewCases.value = false
+  rows.value = []; total.value = 0
+  closeDetail(); modal.value = false; editRow.value = null
+  if (auth.hasScope(scopes.consolidationItinerariesView)) void loadList()
+}
+watch(() => [auth.userId, auth.sessionId], resetAuthorizationContext)
+function refreshAuthorization() { resetAuthorizationContext() }
 useOperationsDashboardRealtime(reconcile)
 useRealtimeListRefresh({ prefixes: ['/api/pricing/rates', '/api/pricing', '/api/operations/consolidation-itineraries'],
   refresh: reconcile, isEditing: () => modal.value })
-onMounted(() => { void loadList(); window.addEventListener('dhole:catalog:changed', refreshRouteCatalogs) })
-onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refreshRouteCatalogs); ++catalogGeneration; disposed = true; ++listGeneration; ++detailGeneration; if (searchTimer) clearTimeout(searchTimer) })
+onMounted(() => { void loadList(); window.addEventListener('dhole:catalog:changed', refreshRouteCatalogs); window.addEventListener('dhole:auth:permissions-changed', refreshAuthorization) })
+onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refreshRouteCatalogs); window.removeEventListener('dhole:auth:permissions-changed', refreshAuthorization); ++catalogGeneration; disposed = true; ++listGeneration; ++detailGeneration; if (searchTimer) clearTimeout(searchTimer) })
 </script>
 
 <template>
@@ -235,7 +268,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
     <DhPageHeader title="Itinerarios" subtitle="Planificación de consolidados y trámites asociados." :icon="CalendarClock" :hide-excel-export="true">
       <template #actions>
         <DhButton label="Actualizar" variant="secondary" :icon="RefreshCw" :loading="loading" @click="reconcile" />
-        <DhButton v-if="mayManage" label="Crear itinerario" :icon="Plus" @click="openEdit(null)" />
+        <DhButton v-if="mayCreate" label="Crear itinerario" :icon="Plus" @click="openEdit(null)" />
       </template>
     </DhPageHeader>
     <DhCard padding="sm">
@@ -251,7 +284,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
         <template #cell-route="{ row }">{{ row.origin || 'Pendiente' }} → {{ row.destination || 'Pendiente' }}</template>
         <template #cell-cutoff="{ row }">{{ formatDate(row.cutoff) }}</template>
         <template #cell-etd="{ row }">{{ formatDate(row.etd) }}</template>
-        <template #cell-actions="{ row }"><DhButton v-if="mayManage" label="Editar" variant="secondary" :icon="Edit3" @click="openEdit(row)" /></template>
+        <template #cell-actions="{ row }"><DhButton v-if="mayEdit(row)" label="Editar" variant="secondary" :icon="Edit3" @click="openEdit(row)" /></template>
       </DhDataTable>
       <DhPagination class="mt-4" :page="page" :page-size="pageSize" :total="total" @update:page="setPage" @update:page-size="setSize" />
     </DhCard>
@@ -265,18 +298,19 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
             <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha de corte</p><p class="font-bold">{{ formatDate(selected.cutoff) }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">ETD</p><p class="font-bold">{{ formatDate(selected.etd) }}</p></div>
           </div>
-          <template #actions><DhButton v-if="mayManage" label="Editar" variant="secondary" :icon="Edit3" @click="openEdit(selected)" /></template>
+          <template #actions><DhButton v-if="mayEdit(selected)" label="Editar" variant="secondary" :icon="Edit3" @click="openEdit(selected)" /></template>
         </DhCard>
         <DhCard title="Trámites asociados" subtitle="Agrupados por país de destino, según su alcance operativo." padding="sm">
-          <div v-if="mayManage && selected.source === 'OPERATIONS'" class="mb-4 flex flex-wrap items-end gap-2">
+          <div v-if="mayLink(selected)" class="mb-4 flex flex-wrap items-end gap-2">
             <div class="min-w-0 flex-1"><DhInput v-model="linkIdtra" label="IDTRA" placeholder="Número de trámite" :disabled="linking" /></div>
             <DhButton label="Vincular trámite" :disabled="!linkIdtra.trim()" :loading="linking" @click="link" />
           </div>
-          <div class="mb-4 max-w-sm"><DhSelect label="País de destino" :model-value="country" :options="countryOptions" @update:model-value="setCountry" /></div>
-          <p v-if="detailError" role="alert" class="text-sm text-red-500">{{ detailError }}</p>
-          <p v-else-if="detailLoading && !details" class="text-sm text-[var(--dh-text-muted)]">Cargando trámites…</p>
-          <p v-else-if="!details?.total" class="text-sm text-[var(--dh-text-muted)]">No hay trámites asociados visibles.</p>
-          <div v-for="group in details?.groups ?? []" :key="group.countryCode" class="mb-4 space-y-2">
+          <p v-if="!mayViewCases" class="text-sm text-[var(--dh-text-muted)]">No tiene permiso para consultar los trámites asociados.</p>
+          <div v-if="mayViewCases" class="mb-4 max-w-sm"><DhSelect label="País de destino" :model-value="country" :options="countryOptions" @update:model-value="setCountry" /></div>
+          <p v-if="mayViewCases && detailError" role="alert" class="text-sm text-red-500">{{ detailError }}</p>
+          <p v-else-if="mayViewCases && detailLoading && !details" class="text-sm text-[var(--dh-text-muted)]">Cargando trámites…</p>
+          <p v-else-if="mayViewCases && !details?.total" class="text-sm text-[var(--dh-text-muted)]">No hay trámites asociados visibles.</p>
+          <div v-for="group in mayViewCases ? (details?.groups ?? []) : []" :key="group.countryCode" class="mb-4 space-y-2">
             <h3 class="font-black">{{ countryLabel(group.countryCode) }} <span class="text-xs text-[var(--dh-text-muted)]">({{ details?.countries.find(x => (x.countryCode || 'UNSPECIFIED') === group.countryCode)?.count ?? group.cases.length }})</span></h3>
             <p v-if="group.cases.find(row => row.gcfMasterCountry)?.gcfMasterCountry" class="text-sm text-[var(--dh-text-muted)]">Master país: {{ group.cases.find(row => row.gcfMasterCountry)?.gcfMasterCountry }}</p>
             <DhDataTable :columns="caseColumns" :rows="group.cases" :loading="detailLoading" @row-click="$router.push({name:'operations-case-detail',params:{id:$event.caseId}})">
@@ -285,7 +319,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
               <template #cell-actions="{ row }"><RouterLink :to="{name:'operations-case-detail',params:{id:row.caseId}}" class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]">Abrir <ArrowUpRight class="h-4 w-4" /></RouterLink></template>
             </DhDataTable>
           </div>
-          <DhPagination v-if="details" :page="detailPage" :page-size="detailSize" :total="details.total" @update:page="setDetailPage" @update:page-size="setDetailSize" />
+          <DhPagination v-if="mayViewCases && details" :page="detailPage" :page-size="detailSize" :total="details.total" @update:page="setDetailPage" @update:page-size="setDetailSize" />
         </DhCard>
       </div>
     </DhDrawer>
@@ -322,7 +356,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
         </div>
         <p v-if="formError" role="alert" class="text-sm text-red-500">{{ formError }}</p>
       </div>
-      <template #footer><div class="flex justify-end gap-2"><DhButton label="Cancelar" variant="secondary" :disabled="saving" @click="modal = false" /><DhButton label="Guardar" :disabled="!validForm" :loading="saving" @click="save" /></div></template>
+      <template #footer><div class="flex justify-end gap-2"><DhButton label="Cancelar" variant="secondary" :disabled="saving" @click="modal = false" /><DhButton label="Guardar" :disabled="!validForm || !mayEdit(editRow)" :loading="saving" @click="save" /></div></template>
     </DhModal>
   </div>
 </template>

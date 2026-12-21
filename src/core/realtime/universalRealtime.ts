@@ -201,6 +201,16 @@ function handleAuthSecuritySignal(raw: unknown) {
   if (event.action !== 'refreshPermissions' || event.targetSessionId != null ||
       authSecurityRefreshInFlight) return
   authSecurityRefreshInFlight = true
+  if (auth.isImpersonating) {
+    // Temporary tokens cannot refresh. Never report a successful permission
+    // refresh using the old target JWT or continue a mounted operation as admin.
+    stopUniversalRealtime()
+    void auth.stopImpersonation().finally(() => {
+      authSecurityRefreshInFlight = false
+      window.location.replace('/')
+    })
+    return
+  }
   void auth.refreshSession().then(ok => {
     if (!ok) {
       stopUniversalRealtime()
