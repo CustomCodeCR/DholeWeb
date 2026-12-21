@@ -2883,7 +2883,7 @@ function closeTransitForm() {
   if (transitBusy.value) return
   transitForm.value = null; transitArrivalForm.value = null; transitHandoffForm.value = null; transitFormError.value = ''
 }
-const transitRoutineUpdate = computed(() => transitTrackingCurrent.value?.transport === 'MARITIME' && transitForm.value?.kind === 'TRACKING')
+const transitRoutineUpdate = computed(() => transitForm.value?.kind === 'TRACKING')
 const transitPayload = computed<TransitTrackingInput | null>(() => {
   const form = transitForm.value, current = transitTrackingCurrent.value
   if (!form || !current?.canEdit || transitFormStale.value ||
@@ -2891,6 +2891,9 @@ const transitPayload = computed<TransitTrackingInput | null>(() => {
       form.detail.length > 4000 || form.reference.length > 250 ||
       !transitStatusOptions.value.some(x=>x.value===form.status) || !transitEventOptions.value.some(x=>x.value===form.kind)) return null
   const occurredAt = transitIso(form.occurred), nextUpdateAt = transitIso(form.next), legacyEta = current.hasLegs || form.eta === form.initialEta ? null : transitIso(form.eta)
+  if (transitRoutineUpdate.value && current.transport !== 'MARITIME' &&
+      !form.location.trim() && !form.detail.trim() && !form.reference.trim() && !nextUpdateAt && !legacyEta &&
+      form.status === (transitLatest.value?.status || 'IN_TRANSIT')) return null
   if (!occurredAt || Date.parse(occurredAt)>Date.now() || (form.next && (!nextUpdateAt || Date.parse(nextUpdateAt)<Date.parse(occurredAt))) ||
     (!current.hasLegs && form.eta !== form.initialEta && form.eta && (!legacyEta || (current.departureAt && Date.parse(legacyEta)<Date.parse(current.departureAt))))) return null
   return {requestId:form.requestId,expectedCaseVersion:form.expectedCaseVersion,status:form.status,location:form.location.trim(),occurredAt,
@@ -2939,7 +2942,14 @@ const destinationCommon = ref<DestinationCommonWorkspace|null>(null)
 const destinationCommonError = ref('')
 const destinationCommonLoading = ref(false)
 const destinationCommonRows = computed(() => destinationCommon.value?.caseId===caseId.value ? destinationCommon.value.sections : [])
-const commonDraft = ref<{caseId:string;caseVersion:number;stageId:string;stageVersion:number;key:string;fields:Record<string,string>;units:DestinationCommonUnit[]}|null>(null)
+const commonDraft = ref<{caseId:string;caseVersion:number;stageId:string;stageVersion:number;key:string;fields:Record<string,string>;units:DestinationCommonUnit[];baseFields:Record<string,string>;baseUnits:DestinationCommonUnit[]}|null>(null)
+const commonDraftPatch = computed(() => {
+  const draft=commonDraft.value
+  if(!draft) return null
+  const fields=Object.fromEntries(Object.entries(draft.fields).filter(([key,value]) => value !== (draft.baseFields[key] ?? '')))
+  const units=JSON.stringify(draft.units)===JSON.stringify(draft.baseUnits) ? undefined : draft.units
+  return {fields,units,dirty:Object.keys(fields).length>0 || units!==undefined}
+})
 const commonOptions = ref<DestinationCommonOptions|null>(null)
 const commonOptionsBusy = ref(false)
 const commonSaveBusy = ref(false)
@@ -2976,7 +2986,8 @@ async function editDestinationCommon(section:DestinationCommonSection) {
   if(section.scope.equipment&&!section.scope.explicitEquipmentAssociation)
     for(const number of section.scope.equipmentNumbers) if(!units.some(unit=>unit.number===number)) units.push(emptyDestinationUnit(number))
   commonDraft.value={caseId:id,caseVersion:snapshot.caseVersion,stageId:section.scope.stageId,stageVersion:section.stageVersion,
-    key:section.scope.key,fields:{...section.progress.fields},units}
+    key:section.scope.key,fields:{...section.progress.fields},units,
+    baseFields:{...section.progress.fields},baseUnits:units.map(unit=>({...unit}))}
   commonOptions.value=null; commonSaveError.value='';commonOptionsBusy.value=true
   try {
     const result=await operationsApi.destinationCommonOptions(id,section.scope.stageId,section.scope.key)
@@ -3090,11 +3101,12 @@ function commonDayStatus(section:DestinationCommonSection,unit:DestinationCommon
 const commonAlertLabel=(alert:string)=>({PENDING:'Pendiente de condición',RETURNED:'Devuelto a tiempo',RETURNED_LATE:'Devuelto fuera de plazo',EXPIRED:'Vencido',DUE_TODAY:'Vence hoy',DUE_SOON:'Próximo a vencer',OK:'Vigente'} as Record<string,string>)[alert]||alert
 async function saveDestinationCommon(validate=false) {
   const draft=commonDraft.value, actor=auth.userId
-  if(!draft||!commonDraftCurrent.value||commonSaveBusy.value||commonOptionsBusy.value) return
+  const patch=commonDraftPatch.value
+  if(!draft||!patch||!commonDraftCurrent.value||commonSaveBusy.value||(!validate&&!patch.dirty)) return
   commonSaveBusy.value=true;commonSaveError.value=''
   try {
     const saved=await operationsApi.saveDestinationCommon(draft.caseId,draft.stageId,draft.key,{expectedCaseVersion:draft.caseVersion,expectedStageVersion:draft.stageVersion,
-      fields:draft.fields,units:draft.units,validate,savePartialOnValidationFailure:validate})
+      fields:validate ? draft.fields : patch.fields,units:validate ? draft.units : patch.units,validate,partial:!validate})
     if(caseId.value!==draft.caseId||auth.userId!==actor) return
     cancelDestinationCommon()
     await load(true)
@@ -3156,14 +3168,14 @@ function destinationProfileValues(section:OperationsDestinationSection) {
   const common=destinationCommonForLeg(section.legId)
   return Object.fromEntries(section.fields.map(code=>[code,destinationProfileShared(section.legId,code)?common?.progress.fields[code]??'':section.draftFields?.[code]??'']))
 }
-const destinationDraft = ref<{ caseId: string; legId: string; caseVersion: number; legVersion: number; profileId: string; profileVersion: number; fields: Record<string,string> } | null>(null)
+const destinationDraft = ref<{ caseId: string; legId: string; caseVersion: number; legVersion: number; profileId: string; profileVersion: number; fields: Record<string,string>; baseFields: Record<string,string> } | null>(null)
 const destinationDraftBusy = ref(false)
 const destinationDraftError = ref('')
 function editDestinationDraft(section: OperationsDestinationSection) {
   const current = itineraryCurrent.value
   if (!canResolveDestinationProfiles.value || !current?.workflowEnabled || !section.canComplete || !section.profileId || !section.profileVersion || !section.legVersion || destinationDraftBusy.value || commonDraft.value) return
   destinationDraft.value = {caseId: current.caseId, legId:section.legId, caseVersion:current.caseVersion, legVersion:section.legVersion,
-    profileId:section.profileId, profileVersion:section.profileVersion, fields:destinationProfileValues(section)}
+    profileId:section.profileId, profileVersion:section.profileVersion, fields:destinationProfileValues(section),baseFields:destinationProfileValues(section)}
   destinationDraftError.value = ''
 }
 const destinationDraftCurrent = computed(() => {
@@ -3172,14 +3184,18 @@ const destinationDraftCurrent = computed(() => {
     current.destinations.some(section => section.legId === draft.legId && section.canComplete &&
       section.legVersion === draft.legVersion && section.profileId === draft.profileId && section.profileVersion === draft.profileVersion)
 })
+const destinationProfilePatch = computed(() => {
+  const draft=destinationDraft.value
+  return draft ? Object.fromEntries(Object.entries(draft.fields).filter(([key,value])=>value!==draft.baseFields[key])) : {}
+})
 async function saveDestinationDraft() {
   const draft = destinationDraft.value, actor = auth.userId
-  if (!draft || !destinationDraftCurrent.value || destinationDraftBusy.value || Object.values(draft.fields).some(value=>value.length>2000)) return
+  if (!draft || !destinationDraftCurrent.value || destinationDraftBusy.value || !Object.keys(destinationProfilePatch.value).length || Object.values(destinationProfilePatch.value).some(value=>value.length>2000)) return
   destinationDraftBusy.value = true
   destinationDraftError.value = ''
   try {
     await operationsApi.saveDestinationDraft(draft.caseId,draft.legId,{expectedCaseVersion:draft.caseVersion,expectedLegVersion:draft.legVersion,
-      profileId:draft.profileId,profileVersion:draft.profileVersion,fields:draft.fields})
+      profileId:draft.profileId,profileVersion:draft.profileVersion,fields:destinationProfilePatch.value,partial:true})
     if (caseId.value!==draft.caseId || auth.userId!==actor) return
     destinationDraft.value = null
     await load(true)
@@ -6477,7 +6493,7 @@ watch(() => route.query.commercialReview, value => {
                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ commonSaveBusy ? 'Guardando…' : 'Cambios en edición · el checklist se recalcula al guardar' }}</p>
                <div class="flex flex-wrap gap-2">
                  <DhButton variant="secondary" label="Cancelar" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
-                 <DhButton :icon="Save" label="Guardar cambios" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(false)" />
+                 <DhButton :icon="Save" label="Guardar cambios" :disabled="!commonDraftCurrent || !commonDraftPatch?.dirty || commonSaveBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(false)" />
                </div>
              </div>
            </DhCard>
@@ -6519,7 +6535,7 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="!destinationDraftCurrent" role="alert" class="text-sm">El expediente o el perfil cambió. Cancela y vuelve a abrir el avance para revisar la versión vigente.</p>
               <p v-if="destinationDraftError" role="alert" class="text-sm">{{ destinationDraftError }}</p>
               <div class="flex flex-wrap gap-2">
-                <DhButton label="Guardar cambios" :icon="Save" :disabled="!destinationDraftCurrent" :loading="destinationDraftBusy" @click="saveDestinationDraft" />
+                <DhButton label="Guardar cambios" :icon="Save" :disabled="!destinationDraftCurrent || !Object.keys(destinationProfilePatch).length || destinationDraftBusy" :loading="destinationDraftBusy" @click="saveDestinationDraft" />
                 <DhButton label="Cancelar" variant="secondary" :disabled="destinationDraftBusy" @click="destinationDraft = null; destinationDraftError = ''" />
               </div>
             </template>
