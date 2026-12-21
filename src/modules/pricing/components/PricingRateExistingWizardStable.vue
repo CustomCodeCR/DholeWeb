@@ -75,6 +75,9 @@ import {
   calculateCargoInsurance,
   canonicalServiceLine,
   cargoInsuranceNote,
+  replaceCargoInsuranceNote,
+  isGeneratedCargoInsurance,
+  loadCargoInsuranceSettings,
   commercialTermKey,
   incotermBuyerPaysMainTransport,
   resolveCommercialTerms,
@@ -1224,6 +1227,7 @@ const lineCurrencyOptions = computed(() => {
 })
 
 function setLineCurrency(line: RateLine, currencyId: string) {
+  if (line.costDetailType === 'Insurance' && (isGeneratedCargoInsurance(line.notes) || line.key === 'cargo-insurance:auto')) return
   const currency = findById(catalogs.currencies, currencyId)
   if (!currency) return
 
@@ -2125,6 +2129,7 @@ const insuranceRequested = insuranceServiceSelected || form.cargoValue > 0
 const existingInsurance = lines.find((line) => line.costDetailType === 'Insurance')
 
 if (insuranceRequested && visible.has('destination_charges')) {
+  const insuranceCurrency = catalogs.currencies.find(item => canonicalCurrencyCode({ currencyId: item.id, currencyCode: item.code, currencyName: displayValue(item) }) === 'USD') ?? currency
   const insurance = form.cargoValue > 0
     ? calculateCargoInsurance(form.cargoValue, form.freightCost)
     : null
@@ -2138,12 +2143,21 @@ if (insuranceRequested && visible.has('destination_charges')) {
     existingInsurance.chargeBasis = 'PerShipment'
     existingInsurance.section = 'destination_charges'
     if (insurance) {
+      const usd = catalogs.currencies.find(item => canonicalCurrencyCode({ currencyId: item.id, currencyCode: item.code, currencyName: displayValue(item) }) === 'USD')
+      if (usd) {
+        existingInsurance.currencyId = usd.id
+        existingInsurance.currencyName = displayValue(usd)
+        existingInsurance.currencyCode = 'USD'
+        existingInsurance.amountCurrencyCode = 'USD'
+      }
+      existingInsurance.notes = replaceCargoInsuranceNote(existingInsurance.notes, form.cargoValue)
       existingInsurance.costAmount = insurance.cost
       existingInsurance.saleAmount = insurance.sale
     }
   } else {
     lines.push({
       key: 'cargo-insurance:auto',
+      notes: form.cargoValue > 0 ? cargoInsuranceNote(form.cargoValue) : null,
       section: 'destination_charges',
       name: 'Seguro de carga',
       costDetailType: 'Insurance',
@@ -2152,9 +2166,10 @@ if (insuranceRequested && visible.has('destination_charges')) {
       contextLabel: form.cargoValue > 0
         ? 'Calculado automáticamente sobre el valor declarado de la carga.'
         : 'Ingrese el valor de la carga para calcular costo y venta del seguro.',
-      currencyId: currency.id,
-      currencyName: displayValue(currency),
-      currencyCode: currency.code,
+      currencyId: insuranceCurrency.id,
+      currencyName: displayValue(insuranceCurrency),
+      currencyCode: insuranceCurrency.code,
+      amountCurrencyCode: insuranceCurrency.code,
       costAmount: insurance?.cost ?? 0,
       saleAmount: insurance?.sale ?? 0,
       included: true,
@@ -2299,6 +2314,7 @@ function toggleCarrierHaulage() {
 async function loadCatalogs() {
   try {
     loadingCatalogs.value = true
+    await loadCargoInsuranceSettings()
     const select = (slug: string) => CatalogItemsService.select({ catalogGroupSlug: slug })
     const selectOptional = async (...slugs: string[]) => {
       for (const slug of slugs) {
@@ -3816,10 +3832,9 @@ async function saveRate() {
       Boolean(line.applyDestinationTax) && canApplyDestinationTax(line)
         ? lineDestinationTaxRate(line)
         : 0,
-    notes: line.costDetailType === 'Insurance'
+    notes: line.costDetailType === 'Insurance' && form.cargoValue > 0 && (isGeneratedCargoInsurance(line.notes) || line.key === 'cargo-insurance:auto' || line.key === 'quote-edit:insurance')
       ? [
-          stripGeneratedPodVatNotes(line.notes),
-          cargoInsuranceNote(form.cargoValue, form.freightCost),
+          replaceCargoInsuranceNote(stripGeneratedPodVatNotes(line.notes), form.cargoValue),
           line.applyDestinationTax ? `IVA ${lineDestinationTaxRate(line)}%: ${lineTaxAmount(line).toFixed(2)}; venta total: ${lineSaleWithTax(line).toFixed(2)}` : null,
         ].filter(Boolean).join(' · ')
       : line.applyDestinationTax

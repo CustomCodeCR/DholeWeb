@@ -669,35 +669,6 @@ function patchWizard(source: string) {
 
   ensureRuntimeFunction(
     code,
-    'calculateCargoInsurance',
-    [
-      "function calculateCargoInsurance(cargoValue: number, _freightAmount: number) {",
-      "  const value = Math.max(0, Number(cargoValue) || 0)",
-      "  const roundMoney = (amount: number) => Math.round((amount + Number.EPSILON) * 100) / 100",
-      "  return {",
-      "    insuredValue: roundMoney(value),",
-      "    cost: Math.max(35, roundMoney(value * 0.002)),",
-      "    sale: Math.max(95, roundMoney(value * 0.0065)),",
-      "  }",
-      "}",
-    ].join('\n'),
-    missingRuntimeDefinitions,
-  )
-
-  ensureRuntimeFunction(
-    code,
-    'cargoInsuranceNote',
-    [
-      "function cargoInsuranceNote(cargoValue: number, freightAmount: number) {",
-      "  const calculated = calculateCargoInsurance(cargoValue, freightAmount)",
-      "  return 'Seguro de carga · valor carga USD ' + calculated.insuredValue.toFixed(2) + ' · venta 0.65% · mínimo USD 95 · costo 0.20% · mínimo costo USD 35'",
-      "}",
-    ].join('\n'),
-    missingRuntimeDefinitions,
-  )
-
-  ensureRuntimeFunction(
-    code,
     'syncPersistedLinesWithChangedConfiguredCosts',
     [
       "function syncPersistedLinesWithChangedConfiguredCosts() {",

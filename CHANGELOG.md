@@ -1,3 +1,7 @@
+## [7.23.1] - 2026-12-21
+
+- Seguro de carga: valor declarado, porcentajes y mínimos configurables; descripción automática idempotente y cálculo decimal del backend. CI y staging pendientes.
+
 ## [7.23.0] - 2026-12-21
 
 - Modificar cliente y división del expediente mediante modal DH autorizado; conservar QUO, historial y equipo. Gestionar disponibilidad de divisiones CRM.
