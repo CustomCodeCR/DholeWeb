@@ -1147,6 +1147,7 @@ async function saveCostCheck() {
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
+  changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
   ++costBatchGeneration
   selectedMatchIds.value = []; costBatchError.value = ''
   costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
@@ -2441,6 +2442,118 @@ const postingNote = ref(false)
 const audit = ref<OperationsAudit[]>([])
 const actors = ref<OperationsUser[]>([])
 const accountName = ref('')
+type CustomerOption = { id: string; displayName: string; taxId?: string; divisions: Array<{ id: string; name: string; accountId: string }> }
+const changeCustomerOpen = ref(false)
+const changeCustomerBusy = ref(false)
+const changeCustomerLoading = ref(false)
+const changeCustomerError = ref('')
+const changeCustomerQuery = ref('')
+const changeCustomerOptions = ref<CustomerOption[]>([])
+const changeCustomerDraft = ref<{caseId: string; expectedVersion: number; accountId: string; divisionId: string; originalAccountId: string; originalDivisionId: string; reason: string} | null>(null)
+let customerLookupGeneration = 0
+const mayChangeAccount = computed(() => auth.hasScope(OPERATIONS_SCOPES.cases.changeAccount))
+const mayChangeDivision = computed(() => auth.hasScope(OPERATIONS_SCOPES.cases.changeDivision))
+const mayChangeCustomer = computed(() => Boolean(record.value && !['CANCELLED', 'COMPLETED'].includes(record.value.status) &&
+  (mayChangeAccount.value || mayChangeDivision.value) && auth.hasScope(OPERATIONS_SCOPES.crm.accountSelect)))
+const customerChangeDivisionOptions = computed(() => [
+  {value: 'general', label: 'Cuenta general (sin división)'},
+  ...changeCustomerOptions.value.flatMap(a => (mayChangeAccount.value || a.id === changeCustomerDraft.value?.originalAccountId)
+    ? a.divisions.map(d => ({value: d.id, label: d.name + ' · ' + a.displayName})) : []),
+])
+const customerChangeAccountOptions = computed(() => {
+  const draft = changeCustomerDraft.value
+  return changeCustomerOptions.value.filter(a => (!draft?.divisionId || a.divisions.some(d => d.id === draft.divisionId)) &&
+    (mayChangeAccount.value || a.id === draft?.originalAccountId))
+    .map(a => ({value: a.id, label: a.displayName + (a.taxId ? ' · ' + a.taxId : '')}))
+})
+const customerChangeValid = computed(() => {
+  const d = changeCustomerDraft.value
+  return Boolean(d && record.value?.id === d.caseId && record.value.version === d.expectedVersion &&
+    d.accountId && d.reason.trim() && d.reason.trim().length <= 1000 &&
+    (d.accountId !== d.originalAccountId || d.divisionId !== d.originalDivisionId) &&
+    (d.accountId === d.originalAccountId || mayChangeAccount.value) &&
+    (d.divisionId === d.originalDivisionId || mayChangeDivision.value) &&
+    customerChangeAccountOptions.value.some(a => a.value === d.accountId))
+})
+async function searchCustomerOptions() {
+  const d = changeCustomerDraft.value
+  if (!d) return
+  const seq = ++customerLookupGeneration
+  changeCustomerLoading.value = true
+  changeCustomerError.value = ''
+  try {
+    const path = crmPath('operations/customer-options')
+    const query = new URLSearchParams({q: changeCustomerQuery.value.trim(), pageSize: '50'})
+    const [page, original] = await Promise.all([
+      crmRequest<{items: CustomerOption[]}>(path + '?' + query),
+      crmRequest<{items: CustomerOption[]}>(path + '?' + new URLSearchParams({q: d.originalAccountId, pageSize: '1'})),
+    ])
+    if (seq !== customerLookupGeneration || !changeCustomerOpen.value) return
+    const entries = new Map([...original.items, ...page.items].map(a => [a.id, a]))
+    // Retain the selected canonical option when a later search hides it.
+    const selected = changeCustomerOptions.value.find(a => a.id === d.accountId)
+    if (selected && !entries.has(selected.id)) entries.set(selected.id, selected)
+    changeCustomerOptions.value = [...entries.values()]
+  } catch (cause) {
+    if (seq === customerLookupGeneration) changeCustomerError.value = cause instanceof Error ? cause.message : 'No se pudieron consultar cuentas y divisiones CRM.'
+  } finally { if (seq === customerLookupGeneration) changeCustomerLoading.value = false }
+}
+function openCustomerChange() {
+  const detail = record.value
+  if (!detail || !mayChangeCustomer.value || originEditing.value || documentationEditing.value || editing.value) return
+  const division = String(openingData.value.crmDivisionId || '')
+  changeCustomerDraft.value = {caseId: detail.id, expectedVersion: detail.version, accountId: detail.accountId,
+    divisionId: division, originalAccountId: detail.accountId, originalDivisionId: division, reason: ''}
+  changeCustomerQuery.value = ''; changeCustomerOptions.value = []; changeCustomerError.value = ''
+  changeCustomerOpen.value = true
+  void searchCustomerOptions()
+}
+function closeCustomerChange() {
+  if (changeCustomerBusy.value) return
+  ++customerLookupGeneration
+  changeCustomerOpen.value = false; changeCustomerDraft.value = null; changeCustomerOptions.value = []
+  changeCustomerLoading.value = false; changeCustomerQuery.value = ''; changeCustomerError.value = ''
+}
+function chooseCustomerDivision(value: string | number) {
+  const d = changeCustomerDraft.value
+  if (!d || !mayChangeDivision.value) return
+  const division = value === 'general' ? '' : String(value)
+  const owner = changeCustomerOptions.value.find(a => a.divisions.some(x => x.id === division))
+  if (division && (!owner || (!mayChangeAccount.value && owner.id !== d.originalAccountId))) return
+  d.divisionId = division
+  if (owner && owner.id !== d.accountId) d.accountId = owner.id
+}
+async function persistCustomerChange() {
+  const d = changeCustomerDraft.value
+  if (!d || !customerChangeValid.value || changeCustomerBusy.value) return
+  changeCustomerBusy.value = true
+  changeCustomerError.value = ''
+  try {
+    const result = await operationsApi.changeCaseCustomer(d.caseId, {accountId: d.accountId,
+      divisionId: d.divisionId || null, reason: d.reason.trim(), expectedVersion: d.expectedVersion})
+    if (record.value?.id === d.caseId) {
+      accountName.value = result.accountName
+      changeCustomerOpen.value = false
+      changeCustomerDraft.value = null
+      await load(true)
+    }
+  } catch (cause) {
+    changeCustomerError.value = cause instanceof Error ? cause.message : 'No se pudo modificar el cliente.'
+  } finally { changeCustomerBusy.value = false }
+}
+watch(() => record.value?.accountId, (account, previous) => {
+  if (!account || account === previous || !previous) return
+  const id = record.value?.id
+  accountName.value = readable(openingData.value.clientName)
+  clientExecutiveName.value = ''; accountDetails.value = {}
+  void crmRequest<Record<string, unknown>>(crmPath('operations/accounts', account))
+    .then(data => {
+      if (record.value?.id !== id || record.value?.accountId !== account) return
+      accountDetails.value = data
+      accountName.value = String(data.displayName || data.legalName || '').trim() || readable(openingData.value.clientName)
+      clientExecutiveName.value = String(data.executiveName || '').trim()
+    }).catch(() => {})
+})
 const accountDetails = ref<Record<string, unknown>>({})
 const notesUnavailable = ref(false)
 const notesAccessGranted = ref(false)
@@ -5058,6 +5171,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     // A former assignment cannot retain a visible private workspace or edit
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
+    changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
     record.value = null; workspace.value = null; access.value = []
     clearNoteDraft(); collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
     ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''; resetExtraDraft()
@@ -5397,6 +5511,27 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="collaborationBusy" :disabled="!followupText.trim()" label="Guardar seguimiento" @click="saveFollowup" /></template>
     </DhModal>
+    <DhModal :open="changeCustomerOpen && !!changeCustomerDraft" title="Modificar cliente" size="lg" @close="closeCustomerChange">
+      <div v-if="changeCustomerDraft" class="space-y-4">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div><p class="text-xs text-[var(--dh-text-muted)]">Cuenta actual</p><p class="font-semibold">{{ accountName || readable(openingData.clientName) }}</p></div>
+          <div><p class="text-xs text-[var(--dh-text-muted)]">División actual</p><p class="font-semibold">{{ openingData.crmDivisionName || 'Cuenta general' }}</p></div>
+        </div>
+        <div class="flex items-end gap-2">
+          <DhInput class="min-w-0 flex-1" v-model="changeCustomerQuery" label="Buscar cuenta o división" placeholder="Nombre, identificación o ID CRM" :disabled="changeCustomerBusy" @keyup.enter="searchCustomerOptions" />
+          <DhButton label="Buscar" variant="secondary" :loading="changeCustomerLoading" :disabled="changeCustomerBusy" @click="searchCustomerOptions" />
+        </div>
+        <DhSelect label="Nueva división" :model-value="changeCustomerDraft.divisionId || 'general'" :options="customerChangeDivisionOptions" :disabled="!mayChangeDivision || changeCustomerBusy || changeCustomerLoading" searchable @update:model-value="chooseCustomerDivision" />
+        <DhSelect label="Nueva cuenta CRM" :model-value="changeCustomerDraft.accountId" :options="customerChangeAccountOptions" :disabled="!mayChangeAccount || changeCustomerBusy || changeCustomerLoading" searchable @update:model-value="changeCustomerDraft.accountId = String($event)" />
+        <DhTextarea v-model="changeCustomerDraft.reason" label="Motivo obligatorio" :rows="3" :disabled="changeCustomerBusy" />
+        <p v-if="record?.version !== changeCustomerDraft.expectedVersion" role="alert" class="text-sm text-red-500">La versión del expediente cambió. Cancela y vuelve a abrir la modificación.</p>
+        <p v-if="changeCustomerError" role="alert" class="text-sm text-red-500">{{ changeCustomerError }}</p>
+      </div>
+      <template #footer>
+        <DhButton variant="secondary" label="Cancelar" :disabled="changeCustomerBusy" @click="closeCustomerChange" />
+        <DhButton label="Guardar cambios" :loading="changeCustomerBusy" :disabled="!customerChangeValid || changeCustomerLoading" @click="persistCustomerChange" />
+      </template>
+    </DhModal>
     <DhModal :open="customerDialog" title="Notificar estado al cliente" @close="!customerBusy && (customerDialog = false)">
       <div class="space-y-3">
         <p class="text-sm">Estado: <strong>{{ customerDraft?.label }}</strong></p>
@@ -5510,7 +5645,9 @@ watch(() => route.query.commercialReview, value => {
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Cliente</p>
           <p class="mt-1 break-words font-bold">{{ accountName || String(openingData.clientName || '') || 'Nombre pendiente de CRM' }}</p>
           <p class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">Ejecutivo: {{ clientExecutiveName || String(openingData.executiveName || '') || responsibleName(record.executiveUserId) }}</p>
+          <p class="text-xs text-[var(--dh-text-muted)]">División: {{ openingData.crmDivisionName || 'Cuenta general' }}</p>
           <RouterLink :to="`/crm/accounts/${record.accountId}`" class="text-xs text-[var(--dh-primary)] hover:underline">Consultar cuenta CRM</RouterLink>
+          <DhButton v-if="mayChangeCustomer" class="mt-2" label="Modificar cliente" variant="secondary" size="sm" :icon="Pencil" :disabled="editing || originEditing || documentationEditing" @click="openCustomerChange" />
         </div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Ruta y procedencia</p>
@@ -5532,7 +5669,13 @@ watch(() => route.query.commercialReview, value => {
       </div></DhCard>
 
       <div v-if="selectedTab === 'RESUMEN'" class="flex flex-wrap items-center justify-between gap-2">
-        <div class="min-w-0"><p class="break-words text-sm font-semibold">{{ accountName || readable(openingData.clientName) || 'Nombre pendiente de CRM' }}</p><p v-if="openingData.crmDivisionName" class="text-xs text-[var(--dh-text-muted)]">{{ openingData.crmDivisionName }}</p></div>
+        <div class="min-w-0">
+          <p class="break-words text-sm font-semibold">{{ accountName || readable(openingData.clientName) || 'Nombre pendiente de CRM' }}</p>
+          <p class="text-xs text-[var(--dh-text-muted)]">División: {{ openingData.crmDivisionName || 'Cuenta general' }}</p>
+          <p class="text-xs text-[var(--dh-text-muted)]">Ejecutivo: {{ clientExecutiveName || responsibleName(record.executiveUserId) }}</p>
+          <RouterLink :to="`/crm/accounts/${record.accountId}`" class="text-xs text-[var(--dh-primary)] hover:underline">Consultar cuenta CRM</RouterLink>
+        </div>
+        <DhButton v-if="mayChangeCustomer" label="Modificar cliente" variant="secondary" size="sm" :icon="Pencil" :disabled="editing || originEditing || documentationEditing" @click="openCustomerChange" />
         <div class="flex flex-wrap items-center gap-2"><DhBadge variant="neutral">{{ record.apertureType === 'AUTOMATIC' ? 'Automática' : 'Manual' }}</DhBadge></div>
       </div>
 

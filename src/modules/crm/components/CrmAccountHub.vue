@@ -27,7 +27,7 @@ import CrmRecordFollowups from './CrmRecordFollowups.vue'
 import CrmDocumentsPanel from './CrmDocumentsPanel.vue'
 import { DhDrawer } from '@/shared/components/organisms'
 import { DhPagination } from '@/shared/components/molecules'
-import { DhInput, DhTextarea, DhButton, DhMultiSelect, DhBadge } from '@/shared/components/atoms'
+import { DhInput, DhTextarea, DhButton, DhMultiSelect, DhBadge, DhCheckbox } from '@/shared/components/atoms'
 import {
   Activity, CalendarClock, CheckCircle2, ClipboardList, Clock3, FileText, MapPin, Phone,
   ArrowRight, ChevronDown, History, Plus, RefreshCw, Route, Truck, UserRound, UsersRound, Wallet, XCircle,
@@ -149,10 +149,11 @@ const accountChangesError = ref('')
 let accountChangesGeneration = 0
 
 const contacts = ref<CrmRow[]>([])
-type AccountDivision = { id: string; name: string; contactIds: string[] }
+type AccountDivision = { id: string; name: string; contactIds: string[]; isActive?: boolean }
 type DivisionDirectory = { accountVersion: number; divisions: AccountDivision[] }
 const divisionDirectory = ref<DivisionDirectory | null>(null)
 const divisionName = ref('')
+const divisionActive = ref(true)
 const divisionId = ref('')
 const divisionContactIds = ref<string[]>([])
 const divisionBusy = ref(false)
@@ -186,6 +187,7 @@ const divisionNamesForContact = (id: string) => (divisionDirectory.value?.divisi
 function editDivision(division?: AccountDivision) {
   divisionId.value = division?.id || ''
   divisionName.value = division?.name || ''
+  divisionActive.value = division?.isActive !== false
   divisionContactIds.value = [...(division?.contactIds || [])]
   divisionFormOpen.value = true
   divisionError.value = ''
@@ -200,6 +202,7 @@ async function saveDivision() {
     await crmRequest(divisionId.value ? path + '/' + encodeURIComponent(divisionId.value) : path,
       divisionId.value ? 'PUT' : 'POST', {
         name: divisionName.value.trim(),
+        isActive: divisionActive.value,
         contactIds: canEditDivisionContacts.value ? divisionContactIds.value : null,
         expectedVersion: divisionDirectory.value.accountVersion,
       })
@@ -1304,7 +1307,7 @@ async function saveRoute() {
       <div v-else-if="divisionDirectory" class="grid gap-3 sm:grid-cols-2">
         <div v-for="division in divisionDirectory.divisions" :key="division.id" class="rounded-xl border border-[var(--dh-border)] p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-bold">{{ division.name }}</h3>
+            <h3 class="text-sm font-bold">{{ division.name }} <DhBadge :variant="division.isActive === false ? 'neutral' : 'success'">{{ division.isActive === false ? 'Inactiva' : 'Activa' }}</DhBadge></h3>
             <DhButton v-if="has('crm.account.update')" size="sm" variant="secondary" :label="locale === 'en' ? 'Edit' : 'Editar'" :disabled="divisionBusy" @click="editDivision(division)" />
           </div>
           <div v-if="has('crm.contact.read')" class="mt-3 flex flex-wrap gap-1">
@@ -1316,6 +1319,7 @@ async function saveRoute() {
       <DhDrawer :open="divisionFormOpen && has('crm.account.update')" :title="divisionId ? (locale === 'en' ? 'Edit division' : 'Editar división') : (locale === 'en' ? 'New division' : 'Nueva división')" size="lg" @close="!divisionBusy && (divisionFormOpen = false)">
         <form class="space-y-4 p-2" @submit.prevent="saveDivision">
           <DhInput v-model="divisionName" :label="locale === 'en' ? 'Division name' : 'Nombre de la división'" :disabled="divisionBusy" />
+          <DhCheckbox v-model="divisionActive" label="División activa" :disabled="divisionBusy" />
           <DhMultiSelect v-if="canEditDivisionContacts" v-model="divisionContactIds" :options="operationalContactOptions" :label="locale === 'en' ? 'Operational contacts' : 'Contactos operativos logísticos'" :disabled="divisionBusy" show-selected-labels />
           <p class="text-xs text-[var(--dh-text-muted)]">{{ locale === 'en' ? 'One contact may belong to several divisions. Unassigned operational contacts are general account contacts.' : 'Un contacto puede pertenecer a varias divisiones. Los contactos operativos sin división son generales de la cuenta.' }}</p>
           <p v-if="divisionError" role="alert" class="text-sm text-red-500">{{ divisionError }}</p>
