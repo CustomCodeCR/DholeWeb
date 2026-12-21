@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -901,7 +902,7 @@ watch(
                   </div>
                 </div>
                 <div v-else class="overflow-x-auto p-2">
-                  <table class="w-full min-w-[480px] border-collapse text-xs">
+                  <DhDataTable native class="w-full min-w-[480px] border-collapse text-xs">
                     <thead>
                       <tr>
                         <th
@@ -924,7 +925,7 @@ watch(
                         </td>
                       </tr>
                     </tbody>
-                  </table>
+                  </DhDataTable>
                   <p class="mt-1 text-[10px] text-[var(--dh-text-muted)]">
                     {{ t('reports.designer.collection', { name: block.collection }) }}
                   </p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/core/stores/authStore'
 import { THIRD_PARTY_SCOPES } from '@/core/auth/scopes'
@@ -959,7 +960,7 @@ onMounted(refreshPermissions)
         <div class="w-full max-w-xs"><DhInput v-model="search" type="search" placeholder="Buscar API..." /></div>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[760px] text-left text-sm">
+        <DhDataTable native class="w-full min-w-[760px] text-left text-sm">
           <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
             <tr><th class="p-3">Nombre y ruta</th><th class="p-3">Módulo</th><th class="p-3">Método</th><th class="p-3">Estado</th><th class="p-3 text-right">Acciones</th></tr>
           </thead>
@@ -985,7 +986,7 @@ onMounted(refreshPermissions)
               </div>
             </td></tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
     </section>
 

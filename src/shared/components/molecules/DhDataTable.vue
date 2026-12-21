@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T extends Record<string, unknown>">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 export interface DhTableColumn<T> {
@@ -7,18 +8,41 @@ export interface DhTableColumn<T> {
   width?: string
   sort?: 'ascending' | 'descending' | 'none'
   align?: 'left' | 'center' | 'right'
+  /** Consecutive fields with the same group label share one visual column. */
+  group?: string
 }
 
-defineProps<{
-  columns: DhTableColumn<T>[]
-  rows: T[]
+defineOptions({ inheritAttrs: false })
+const props = withDefaults(defineProps<{
+  columns?: DhTableColumn<T>[]
+  rows?: T[]
+  native?: boolean
   compact?: boolean
   loading?: boolean
   emptyText?: string
-}>()
+  rowKey?: keyof T | ((row: T) => string | number)
+}>(), { columns: () => [], rows: () => [] })
 
 const emit = defineEmits<{ rowClick: [row: T]; sort: [key: string] }>()
 const { t } = useI18n()
+
+const groups = computed(() => {
+  const result: { key: string; label: string; columns: DhTableColumn<T>[] }[] = []
+  for (const column of props.columns) {
+    const previous = result.at(-1)
+    if (column.group && previous?.columns[0]?.group === column.group && !isStickyActionColumn(column.key)) {
+      previous.columns.push(column)
+    } else {
+      result.push({ key: String(column.key), label: column.group || column.label, columns: [column] })
+    }
+  }
+  return result
+})
+
+function rowIdentity(row: T): string | number {
+  const custom = typeof props.rowKey === 'function' ? props.rowKey(row) : props.rowKey ? row[props.rowKey] : row.id
+  return typeof custom === 'string' || typeof custom === 'number' ? custom : JSON.stringify(row)
+}
 
 function valueOf(row: T, key: keyof T | string): unknown {
   return row[key as keyof T]
@@ -35,7 +59,7 @@ function onRowClick(event: MouseEvent, row: T) {
 
   if (target instanceof Element && currentTarget instanceof Element) {
     const interactive = target.closest(
-      'button, a, input, select, textarea, [role="button"], [role="link"], [data-row-action]',
+      'button, a, input, select, textarea, [role="button"], [role="link"], summary, details, [contenteditable="true"], [data-row-action]',
     )
 
     if (interactive && interactive !== currentTarget) return
@@ -53,7 +77,9 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
 </script>
 
 <template>
-  <div class="min-w-0">
+  <!-- Native cells retain specialised editing/colspan/footers without a second table component. -->
+  <table v-if="native" class="dh-native-table w-full text-left text-sm" v-bind="$attrs"><slot /></table>
+  <div v-else class="min-w-0" v-bind="$attrs">
     <!-- Mobile: every generic table becomes a readable record card. This keeps
          the complete data set visible without forcing a 700+ px horizontal table. -->
     <div class="dh-data-table-mobile grid gap-3">
@@ -74,7 +100,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
       <template v-else>
         <article
           v-for="row in rows"
-          :key="String(row.id ?? JSON.stringify(row))"
+          :key="rowIdentity(row)"
           role="button"
           tabindex="0"
           class="min-w-0 touch-manipulation overflow-hidden rounded-[24px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 shadow-[var(--dh-shadow-sm)] transition active:scale-[0.995]"
@@ -114,63 +140,79 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
       class="dh-data-table-desktop dh-scrollbar max-w-full overflow-x-auto rounded-[28px] border border-[var(--dh-border)] sm:block"
       :class="compact ? '' : 'bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] backdrop-blur-xl'"
     >
-      <table class="w-full border-collapse text-left text-sm" :class="compact ? 'min-w-[760px]' : 'min-w-[680px] md:min-w-[760px]'">
+      <table class="w-full border-collapse text-left text-sm">
         <thead class="bg-black/[0.035] text-xs text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
           <tr>
             <th
-              v-for="column in columns"
-              :key="String(column.key)"
+              v-for="group in groups"
+              :key="group.key"
+              scope="col"
               class="font-black uppercase tracking-[0.1em]"
-              :aria-sort="column.sort"
-              :style="{ width: column.width }"
+              :aria-sort="group.columns.length === 1 ? group.columns[0]?.sort : undefined"
+              :style="{ width: group.columns.length === 1 ? group.columns[0]?.width : undefined }"
               :class="[
-                compact ? 'px-2 py-2 whitespace-nowrap' : 'px-4 py-3 md:px-5 md:py-4 md:tracking-[0.12em]',
-                column.align === 'center' && 'text-center',
-                column.align === 'right' && 'text-right',
-                !compact && isStickyActionColumn(column.key) &&
+                compact ? 'px-3 py-3' : 'px-4 py-3 md:px-5 md:py-4 md:tracking-[0.12em]',
+                group.columns[0]?.align === 'center' && 'text-center',
+                group.columns[0]?.align === 'right' && 'text-right',
+                isStickyActionColumn(group.key) &&
                   'sticky right-0 z-20 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
               ]"
             >
-              <button v-if="column.sort" type="button" class="inline-flex items-center gap-1 text-left dh-focus-primary" @click="emit('sort', String(column.key))">
-                {{ column.label }} <span aria-hidden="true">{{ column.sort === 'ascending' ? '↑' : column.sort === 'descending' ? '↓' : '↕' }}</span>
-              </button>
-              <template v-else>{{ column.label }}</template>
+              <template v-if="group.columns.length === 1 && group.columns[0]?.sort">
+                <button type="button" class="inline-flex items-center gap-1 text-left dh-focus-primary" @click="emit('sort', group.key)">
+                  {{ group.label }} <span aria-hidden="true">{{ group.columns[0].sort === 'ascending' ? '↑' : group.columns[0].sort === 'descending' ? '↓' : '↕' }}</span>
+                </button>
+              </template>
+              <template v-else>
+                {{ group.label }}
+                <div v-if="group.columns.some(column => column.sort)" class="mt-1 flex flex-wrap gap-2 normal-case tracking-normal">
+                  <template v-for="column in group.columns" :key="String(column.key)">
+                    <button v-if="column.sort" type="button" class="text-left dh-focus-primary" @click="emit('sort', String(column.key))">
+                      {{ column.label }} <span aria-hidden="true">{{ column.sort === 'ascending' ? '↑' : column.sort === 'descending' ? '↓' : '↕' }}</span>
+                    </button>
+                  </template>
+                </div>
+              </template>
             </th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="loading">
-            <td :colspan="columns.length" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">
+            <td :colspan="groups.length" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">
               {{ t('common.loading') }}
             </td>
           </tr>
           <tr v-else-if="rows.length === 0">
-            <td :colspan="columns.length" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">
+            <td :colspan="groups.length" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">
               {{ emptyText ?? t('common.noData') }}
             </td>
           </tr>
           <template v-else>
             <tr
               v-for="row in rows"
-              :key="String(row.id ?? JSON.stringify(row))"
+              :key="rowIdentity(row)"
               class="cursor-pointer border-t border-[var(--dh-border)] transition hover:bg-[var(--dh-card-hover)]"
               @click="onRowClick($event, row)"
             >
               <td
-                v-for="column in columns"
-                :key="String(column.key)"
-                class="text-[var(--dh-text-soft)]"
+                v-for="group in groups"
+                :key="group.key"
+                class="min-w-0 align-top break-words text-[var(--dh-text-soft)] [overflow-wrap:anywhere]"
                 :class="[
-                  compact ? 'px-2 py-2' : 'px-4 py-3 md:px-5 md:py-4',
-                  column.align === 'center' && 'text-center',
-                  column.align === 'right' && 'text-right',
-                  !compact && isStickyActionColumn(column.key) &&
+                  compact ? 'px-3 py-3' : 'px-4 py-3 md:px-5 md:py-4',
+                  group.columns[0]?.align === 'center' && 'text-center',
+                  group.columns[0]?.align === 'right' && 'text-right',
+                  isStickyActionColumn(group.key) &&
                     'sticky right-0 z-10 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
                 ]"
               >
-                <slot :name="`cell-${String(column.key)}`" :row="row" :value="valueOf(row, column.key)">
-                  {{ valueOf(row, column.key) }}
-                </slot>
+                <div v-for="(column, fieldIndex) in group.columns" :key="String(column.key)"
+                  :class="group.columns.length > 1 && (fieldIndex === 0 ? 'font-bold text-[var(--dh-text)]' : 'mt-1 text-xs text-[var(--dh-text-muted)]')">
+                  <span v-if="group.columns.length > 1 && fieldIndex > 0" class="mr-1 font-semibold">{{ column.label }}:</span>
+                  <slot :name="`cell-${String(column.key)}`" :row="row" :value="valueOf(row, column.key)">
+                    {{ valueOf(row, column.key) }}
+                  </slot>
+                </div>
               </td>
             </tr>
           </template>
@@ -182,6 +224,13 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
 
 
 <style scoped>
+/* Specialised tables keep their existing semantic rows and local editing controls. */
+.dh-native-table { border-collapse: collapse; color: var(--dh-text-soft); }
+.dh-native-table :deep(thead) { background: var(--dh-input); color: var(--dh-text-muted); }
+.dh-native-table :deep(th) { font-weight: 700; }
+.dh-native-table :deep(tbody tr) { border-top: 1px solid var(--dh-border); }
+.dh-native-table :deep(tbody tr:hover) { background: var(--dh-card-hover); }
+
 .dh-data-table-mobile {
   display: none;
 }

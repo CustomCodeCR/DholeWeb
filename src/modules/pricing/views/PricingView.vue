@@ -3148,7 +3148,7 @@ onMounted(() => {
               </header>
 
               <div class="overflow-x-auto">
-                <table class="w-full min-w-[860px] border-collapse text-sm">
+                <DhDataTable native class="w-full min-w-[860px] border-collapse text-sm">
                   <thead>
                     <tr
                       class="bg-[#111] text-left text-[11px] font-black uppercase tracking-[0.12em] text-white"
@@ -3228,7 +3228,7 @@ onMounted(() => {
                       </td>
                     </tr>
                   </tbody>
-                </table>
+                </DhDataTable>
               </div>
             </section>
           </div>
@@ -4572,7 +4572,7 @@ onMounted(() => {
           </article>
         </section>
 
-        <table class="quote-table">
+        <DhDataTable native class="quote-table">
           <thead>
             <tr>
               <th>{{ t('pricing.print.item') }}</th>
@@ -4615,7 +4615,7 @@ onMounted(() => {
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
 
         <section class="quote-total-box">
           <div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import SellerGuideButton from '@/modules/pricing/components/SellerGuideButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -517,7 +518,7 @@ onBeforeUnmount(() => {
         <section v-if="[7, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
           <h3 class="text-base font-black text-[var(--dh-text)]">Líneas de la cotización</h3>
           <div v-if="commercialLines.length" class="mt-3 overflow-x-auto">
-            <table class="w-full min-w-[480px] text-left text-sm">
+            <DhDataTable native class="w-full min-w-[480px] text-left text-sm">
               <thead class="text-xs uppercase text-[var(--dh-text-muted)]">
                 <tr><th scope="col" class="py-2">Concepto</th><th scope="col" class="py-2">Cantidad</th><th scope="col" class="py-2 text-right">Venta</th></tr>
               </thead>
@@ -528,7 +529,7 @@ onBeforeUnmount(() => {
                   <td class="py-3 text-right font-bold text-[var(--dh-text)]">{{ money(line.saleAmount, line, rate) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </DhDataTable>
           </div>
           <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">El desglose comercial está disponible en el PDF de la cotización.</p>
         </section>

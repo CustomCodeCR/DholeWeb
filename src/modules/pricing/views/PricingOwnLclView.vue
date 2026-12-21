@@ -1057,7 +1057,7 @@ onMounted(load)
                   <span class="text-xs font-black text-[var(--dh-text-muted)]">{{ group.rows.length }} líneas ▾</span>
                 </summary>
                 <div class="overflow-x-auto border-t border-[var(--dh-border)]">
-                  <table class="w-full min-w-[790px] text-sm">
+                  <DhDataTable native class="w-full min-w-[790px] text-sm">
                     <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                       <tr><th class="px-4 py-2 text-left">Concepto</th><th class="px-4 py-2 text-left">Base cobro</th><th class="px-4 py-2 text-right">Costo USD</th><th class="px-4 py-2 text-right">CBM cálculo</th><th class="px-4 py-2 text-right">{{ isMiamiMatrix ? 'Venta comercial' : 'Venta USD' }}</th></tr>
                     </thead>
@@ -1085,7 +1085,7 @@ onMounted(load)
                         </td>
                       </tr>
                     </tbody>
-                  </table>
+                  </DhDataTable>
                 </div>
               </details>
             </div>
@@ -1105,7 +1105,7 @@ onMounted(load)
               <details v-for="country in scenarioMatrix.countries" :key="country.destinationCode" class="group overflow-hidden rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]" :open="country.destinationCode === 'CR'">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-black"><span>{{ country.destinationName }} <span class="text-xs text-[var(--dh-text-muted)]">({{ country.destinationCode }})</span></span><span class="text-xs text-[var(--dh-text-muted)]">{{ country.ports.length }} {{ country.ports.length === 1 ? 'puerto' : 'puertos' }} ▾</span></summary>
                 <div class="overflow-x-auto border-t border-[var(--dh-border)]">
-                  <table class="w-full min-w-[620px] text-sm">
+                  <DhDataTable native class="w-full min-w-[620px] text-sm">
                     <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]"><tr><th class="px-4 py-2 text-left">{{ isSinglePolMatrix ? 'POL seleccionado' : 'Puerto China' }}</th><th class="px-4 py-2 text-right">Costo / CBM</th><th class="px-4 py-2 text-right">Venta / CBM</th><th class="px-4 py-2 text-right">Recomendada</th></tr></thead>
                     <tbody>
                       <tr v-for="port in country.ports" :key="`${country.destinationCode}-${port.polCode}`" class="border-t border-[var(--dh-border)] first:border-t-0">
@@ -1119,7 +1119,7 @@ onMounted(load)
                         <td class="px-4 py-2 text-right text-[var(--dh-text-muted)]">USD {{ money(port.recommendedSalePerCbm) }}</td>
                       </tr>
                     </tbody>
-                  </table>
+                  </DhDataTable>
                 </div>
               </details>
             </div>

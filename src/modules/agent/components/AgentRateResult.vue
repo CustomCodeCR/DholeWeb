@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DhBadge } from '@/shared/components/atoms'
@@ -347,7 +348,7 @@ function statusVariant(status: string): 'success' | 'danger' | 'warning' | 'neut
 
     <div class="hidden overflow-hidden rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-card)] md:block">
       <div class="overflow-x-auto">
-        <table class="min-w-[1500px] w-full text-sm">
+        <DhDataTable native class="min-w-[1500px] w-full text-sm">
           <thead class="border-b border-[var(--dh-border)] bg-black/[0.025] dark:bg-white/[0.025]">
             <tr class="text-left text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
               <th class="px-3 py-3">Estado</th>
@@ -418,7 +419,7 @@ function statusVariant(status: string): 'success' | 'danger' | 'warning' | 'neut
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
     </div>
   </div>

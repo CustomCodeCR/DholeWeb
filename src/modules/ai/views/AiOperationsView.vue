@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -562,7 +563,7 @@ onBeforeUnmount(() => {
           </article>
         </div>
         <div class="hidden overflow-x-auto md:block">
-          <table class="w-full min-w-[1180px] text-left text-sm">
+          <DhDataTable native class="w-full min-w-[1180px] text-left text-sm">
             <thead class="text-xs font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)]"><tr><th class="px-5 py-3">{{ t('common.status') }}</th><th class="px-4 py-3">{{ t('ai.operations.emailRequest') }}</th><th class="px-4 py-3">{{ t('ai.operations.execution') }}</th><th class="px-4 py-3">{{ t('ai.operations.model') }}</th><th class="px-4 py-3">{{ t('ai.operations.attempt') }}</th><th class="px-4 py-3">{{ t('ai.operations.time') }}</th><th class="px-4 py-3">{{ t('common.actions') }}</th></tr></thead>
             <tbody class="divide-y divide-[var(--dh-border)]">
               <template v-for="item in state.queue.items" :key="item.jobId">
@@ -578,7 +579,7 @@ onBeforeUnmount(() => {
                 <tr v-if="expandedJobId === item.jobId" class="bg-black/5 dark:bg-black/20"><td colspan="7" class="px-5 py-5"><div class="grid gap-4 lg:grid-cols-3"><div><div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--dh-text-muted)]"><Link2 class="h-4 w-4" />Trazabilidad origen</div><dl class="space-y-2 text-xs"><div><dt class="text-[var(--dh-text-muted)]">EmailMessageId</dt><dd class="break-all font-mono">{{ item.emailMessageId }}</dd></div><div><dt class="text-[var(--dh-text-muted)]">EmailAttachmentId</dt><dd class="break-all font-mono">{{ item.emailAttachmentId ?? '—' }}</dd></div><div><dt class="text-[var(--dh-text-muted)]">EmailExtractionJobId</dt><dd class="break-all font-mono">{{ item.emailExtractionJobId }}</dd></div><div><dt class="text-[var(--dh-text-muted)]">RequestId</dt><dd class="break-all font-mono">{{ item.requestId }}</dd></div></dl></div><div><div class="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--dh-text-muted)]">Correlación</div><dl class="space-y-2 text-xs"><div><dt class="text-[var(--dh-text-muted)]">CorrelationId</dt><dd class="break-all font-mono">{{ item.correlationId }}</dd></div><div><dt class="text-[var(--dh-text-muted)]">RequestHash</dt><dd class="break-all font-mono">{{ item.requestHash }}</dd></div><div><dt class="text-[var(--dh-text-muted)]">Lease</dt><dd class="break-all font-mono">{{ item.leaseOwner ?? '—' }}</dd></div><div><dt class="text-[var(--dh-text-muted)]">Heartbeat</dt><dd>{{ formatDate(item.lastHeartbeatAtUtc) }}</dd></div></dl></div><div><div class="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--dh-text-muted)]">Ejecuciones IA</div><p v-if="item.displayStatus === 'CompletedWithReview'" class="mb-2 text-amber-500">{{ t('ai.operations.reviewExplanation') }} <span v-if="item.errorCode">{{ item.errorCode }} · {{ item.errorMessage }}</span></p><div v-if="!item.executions?.length" class="text-xs text-[var(--dh-text-muted)]">Todavía no hay una AiExecution asociada.</div><div v-for="execution in item.executions" :key="execution.executionId" class="mb-2 rounded-lg border border-[var(--dh-border)] p-3 text-xs"><div class="flex justify-between gap-2"><span class="break-all font-mono">{{ execution.executionId }}</span><DhBadge :variant="badgeVariant(execution.status)">{{ statusLabel(execution.status) }}</DhBadge></div><div v-if="execution.attempt" class="mt-2 text-[var(--dh-text-muted)]">Attempt {{ execution.attempt.attemptNumber }} · {{ execution.attempt.externalModelId }} · {{ execution.attempt.providerType }}</div><div v-if="execution.errorCode" class="mt-2 text-red-400">{{ execution.errorCode }} · {{ execution.errorMessage }}</div></div></div></div></td></tr>
               </template>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </section>
 

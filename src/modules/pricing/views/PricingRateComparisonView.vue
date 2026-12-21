@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -312,7 +313,7 @@ onMounted(load)
           </p>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[900px] text-left text-sm">
+          <DhDataTable native class="w-full min-w-[900px] text-left text-sm">
             <thead class="bg-black/[0.035] text-xs uppercase tracking-[0.08em] text-[var(--dh-text-muted)] dark:bg-white/[0.04]">
               <tr>
                 <th class="px-4 py-3 font-black">Rubro</th>
@@ -339,7 +340,7 @@ onMounted(load)
                 <td colspan="6" class="px-4 py-8 text-center font-semibold text-[var(--dh-text-muted)]">No hay desglose disponible.</td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </article>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertTriangle, Database, RefreshCw, Search, ShieldCheck } from 'lucide-vue-next'
 import { fetchClient } from '@/core/api/fetchConfig'
@@ -1132,7 +1133,7 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
                 'Esta tabla no tiene columnas descubiertas. Abrí Campos para solicitarlas automáticamente.' }}
             </p>
             <p v-else-if="!entityEnabled(table.logicalName)" class="dynamics-subtitle">Habilitá primero la tabla para administrar sus columnas.</p>
-            <table class="dynamics-data-table">
+            <DhDataTable native class="dynamics-data-table">
               <thead><tr><th>Campo</th><th>Tipo</th><th>Habilitado</th><th>Leer</th><th>Crear</th><th>Editar</th><th></th></tr></thead>
               <tbody>
                 <tr v-for="field in table.columns" :key="field.logicalName">
@@ -1166,7 +1167,7 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
                   <td><button class="dynamics-outline-button" type="button" :disabled="busy || !entityEnabled(table.logicalName)" @click="saveField(table, field)">Guardar</button></td>
                 </tr>
               </tbody>
-            </table>
+            </DhDataTable>
             <details class="dynamics-disclosure"><summary>Relaciones de {{ table.logicalName }}</summary>
               <ul><li v-for="relation in table.relationships" :key="relation.schemaName">{{ relation.kind }} · {{ relation.schemaName }} · {{ relation.referencedEntity }}</li></ul>
             </details>
@@ -1354,10 +1355,10 @@ onBeforeUnmount(() => { if (monitorInterval) clearInterval(monitorInterval) })
         <div v-if="page" class="dynamics-data-card">
           <div class="dynamics-data-card-top"><strong>Resultados · página {{ page.page }}</strong><span>{{ page.items.length }} registros · {{ page.count ?? 'total no calculado' }}</span></div>
           <p class="dynamics-subtitle">Las opciones se muestran por su nombre de Dynamics. Colocá el cursor sobre el valor para ver el código interno.</p>
-          <div class="dynamics-scroll"><table class="dynamics-data-table">
+          <div class="dynamics-scroll"><DhDataTable native class="dynamics-data-table">
             <thead><tr><th v-for="name in lastQuery?.select ?? []" :key="name">{{ label(activeTable?.columns.find(f => f.logicalName === name)?.labels) || name }}</th></tr></thead>
             <tbody><tr v-for="(item, idx) in page.items" :key="idx"><td v-for="name in lastQuery?.select ?? []" :key="name"><span :title="formatReadCell(item, name).raw ? 'Valor interno: ' + formatReadCell(item, name).raw : undefined">{{ formatReadCell(item, name).text }}</span></td></tr></tbody>
-          </table></div>
+          </DhDataTable></div>
           <p v-if="page.truncated" class="dynamics-subtitle">Límite de páginas alcanzado: resultados truncados.</p>
           <button v-if="page.nextCursor" class="dynamics-outline-button" type="button" :disabled="busy" @click="searchRecords(page.nextCursor ?? undefined)">Siguiente página</button>
         </div>

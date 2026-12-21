@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { Edit3, Plus, RefreshCcw, Truck } from 'lucide-vue-next'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
@@ -236,7 +237,7 @@ onMounted(load)
         </div>
 
         <div class="hidden overflow-x-auto dh-scrollbar lg:block">
-          <table class="min-w-[1050px] w-full border-separate border-spacing-0 text-left text-sm">
+          <DhDataTable native class="min-w-[1050px] w-full border-separate border-spacing-0 text-left text-sm">
           <thead>
             <tr class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
               <th class="border-b border-[var(--dh-border)] px-3 py-3">Ruta</th>
@@ -272,7 +273,7 @@ onMounted(load)
               </td>
             </tr>
           </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </div>
 

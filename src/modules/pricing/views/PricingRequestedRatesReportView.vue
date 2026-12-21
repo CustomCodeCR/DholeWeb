@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { ClipboardList, Download, RefreshCw, Search } from 'lucide-vue-next'
 import { DhButton } from '@/shared/components/atoms'
@@ -275,7 +276,7 @@ onMounted(load)
         </div>
 
         <div class="hidden overflow-x-auto rounded-[24px] border border-[var(--dh-border)] md:block">
-          <table class="min-w-[1500px] w-full border-collapse text-sm">
+          <DhDataTable native class="min-w-[1500px] w-full border-collapse text-sm">
             <thead>
               <tr class="bg-black/[0.035] dark:bg-white/[0.045]">
                 <th class="px-3 py-3 text-left text-xs font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">Fecha</th>
@@ -325,7 +326,7 @@ onMounted(load)
                 <td class="px-3 py-3 font-mono text-xs font-bold text-[var(--dh-text-soft)]">{{ row.rateId || 'Pendiente' }}</td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </div>
     </section>

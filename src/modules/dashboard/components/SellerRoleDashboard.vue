@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import SellerGuideButton from '@/modules/pricing/components/SellerGuideButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -1042,7 +1043,7 @@ onBeforeUnmount(() => {
             </article>
           </div>
           <div class="hidden overflow-x-auto lg:block">
-            <table class="w-full min-w-[1060px] text-left text-xs">
+            <DhDataTable native class="w-full min-w-[1060px] text-left text-xs">
               <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
                 <tr>
                   <th class="px-4 py-3">Tarifa</th>
@@ -1085,7 +1086,7 @@ onBeforeUnmount(() => {
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </DhDataTable>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--dh-border)] px-4 py-3 text-xs font-semibold text-[var(--dh-text-muted)]">
             <span>{{ filteredRates.length }} tarifas · Página {{ currentPage }} de {{ totalPages }}</span>
@@ -1125,7 +1126,7 @@ onBeforeUnmount(() => {
           No hay solicitudes con el estado seleccionado.
         </p>
         <div v-else class="overflow-x-auto">
-          <table class="w-full min-w-[980px] text-left text-xs">
+          <DhDataTable native class="w-full min-w-[980px] text-left text-xs">
             <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
               <tr><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">QUO</th><th class="px-4 py-3">Origen → Destino</th><th class="px-4 py-3">Equipo</th><th class="px-4 py-3">Prioridad</th><th class="px-4 py-3">Solicitada</th><th class="px-4 py-3">Estado</th><th v-if="!props.adminPreview || props.enableSellerActions" class="px-4 py-3">Acción</th></tr>
             </thead>
@@ -1184,7 +1185,7 @@ onBeforeUnmount(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </section>
     </template>

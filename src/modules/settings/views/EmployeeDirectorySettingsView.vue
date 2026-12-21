@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import {
   ContactRound,
@@ -381,7 +382,7 @@ onMounted(loadDirectory)
 
     <section class="hidden overflow-hidden rounded-[28px] border border-[var(--dh-border)] bg-[var(--dh-card)] lg:block">
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[1040px] text-sm">
+        <DhDataTable native class="w-full min-w-[1040px] text-sm">
           <thead class="bg-black/[0.035] text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
             <tr>
               <th class="px-5 py-4 text-left">Empleado</th>
@@ -467,7 +468,7 @@ onMounted(loadDirectory)
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
     </section>
 

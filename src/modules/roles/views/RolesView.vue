@@ -40,8 +40,8 @@ const showRowActions = computed(() => canUpdate.value || canDelete.value)
 
 const columns = computed<DhTableColumn<RoleDto>[]>(() => {
   const base: DhTableColumn<RoleDto>[] = [
-    { key: 'name', label: t('common.name') },
-    { key: 'description', label: t('common.description') },
+    { key: 'name', group: 'Rol', label: t('common.name') },
+    { key: 'description', group: 'Rol', label: t('common.description') },
     { key: 'isSystemRole', label: t('roles.systemRole'), align: 'center' },
     { key: 'isActive', label: t('common.status'), align: 'center' },
   ]

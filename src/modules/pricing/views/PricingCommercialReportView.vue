@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Download, FileSpreadsheet, RefreshCcw } from 'lucide-vue-next'
 import { callEndpoint } from '@/core/api/callEndpoint'
@@ -404,7 +405,7 @@ onMounted(load)
       </div>
 
       <div class="mt-4 overflow-x-auto">
-        <table class="w-full min-w-[1170px] text-left text-sm">
+        <DhDataTable native class="w-full min-w-[1170px] text-left text-sm">
           <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
             <tr>
               <th class="px-3 py-3">Cotización</th>
@@ -444,7 +445,7 @@ onMounted(load)
               <td colspan="8" class="px-3 py-12 text-center text-[var(--dh-text-muted)]">Cargando cotizaciones...</td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
     </section>
   </section>

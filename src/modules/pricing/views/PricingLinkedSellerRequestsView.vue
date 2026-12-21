@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ClipboardList, RefreshCcw } from 'lucide-vue-next'
@@ -84,7 +85,7 @@ onMounted(() => { void load() })
     <p v-else-if="loading && !requests.length" class="text-sm text-[var(--dh-text-muted)]">Cargando historial…</p>
     <p v-else-if="!filtered.length" class="rounded-2xl border border-[var(--dh-border)] p-6 text-sm text-[var(--dh-text-muted)]">No hay solicitudes vinculadas que coincidan con la búsqueda.</p>
     <div v-else class="overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-      <table class="w-full min-w-[900px] text-left text-sm">
+      <DhDataTable native class="w-full min-w-[900px] text-left text-sm">
         <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
           <tr>
             <th class="p-4">QUO</th><th class="p-4">Cliente y ruta</th><th class="p-4">Solicitante</th><th class="p-4">Fecha solicitud</th><th class="p-4 text-right">Acciones</th>
@@ -107,7 +108,7 @@ onMounted(() => { void load() })
             </td>
           </tr>
         </tbody>
-      </table>
+      </DhDataTable>
     </div>
   </section>
 </template>

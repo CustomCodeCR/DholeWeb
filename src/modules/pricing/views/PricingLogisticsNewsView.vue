@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Eye, RefreshCw, Sparkles } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhTextarea } from '@/shared/components/atoms'
@@ -224,7 +225,7 @@ onMounted(() => void load())
       </div>
 
       <div class="overflow-x-auto">
-        <table class="min-w-full text-sm">
+        <DhDataTable native class="min-w-full text-sm">
           <thead class="bg-[var(--dh-input)] text-left text-xs uppercase tracking-wide text-[var(--dh-text-muted)]">
             <tr>
               <th class="px-4 py-3">Fecha / fuente</th>
@@ -305,7 +306,7 @@ onMounted(() => void load())
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
     </section>
 
@@ -327,7 +328,7 @@ onMounted(() => void load())
         Esta noticia todavía no ha sido aplicada a ninguna tarifa.
       </div>
       <div v-else class="overflow-x-auto">
-        <table class="min-w-full text-sm">
+        <DhDataTable native class="min-w-full text-sm">
           <thead class="bg-[var(--dh-input)] text-left text-xs uppercase tracking-wide text-[var(--dh-text-muted)]">
             <tr>
               <th class="px-4 py-3">Naviera</th>
@@ -352,7 +353,7 @@ onMounted(() => void load())
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
     </section>
   </div>

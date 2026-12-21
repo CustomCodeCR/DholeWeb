@@ -1,3 +1,7 @@
+## [7.24.0] - 2026-12-21
+
+- Base compartida DhDataTable para tablas del ERP; agrupaciones de contexto y paginación DH; migración de tablas especializadas manteniendo celdas editables y acciones.
+
 ## [7.23.3] - 2026-12-21
 
 - Tabla DH compacta, orden comercial por categoría, orden manual y conciliación de filas sin reinicio de controles.

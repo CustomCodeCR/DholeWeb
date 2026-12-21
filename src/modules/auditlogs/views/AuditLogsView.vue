@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   CalendarDays,
@@ -530,7 +531,7 @@ onMounted(reloadAuditLogsView)
           <div class="mb-4"><h3 class="text-lg font-black text-[var(--dh-text)]">Cambios realizados</h3><p class="text-xs font-semibold text-[var(--dh-text-muted)]">Comparación legible de los valores antes y después.</p></div>
           <div v-if="selectedChanges.length === 0" class="rounded-2xl border border-dashed border-[var(--dh-border)] p-5 text-sm font-semibold text-[var(--dh-text-muted)]">Este evento no registró cambios de campos. Esto es normal para visualizaciones, inicio de sesión y otras acciones sin modificación.</div>
           <div v-else class="overflow-hidden rounded-2xl border border-[var(--dh-border)]">
-            <table class="w-full text-left text-sm">
+            <DhDataTable native class="w-full text-left text-sm">
               <thead class="bg-[var(--dh-input)] text-xs font-black uppercase text-[var(--dh-text-muted)]"><tr><th class="px-4 py-3">Campo</th><th class="px-4 py-3">Antes</th><th class="px-4 py-3">Después</th></tr></thead>
               <tbody>
                 <tr v-for="change in selectedChanges" :key="change.fieldName" class="border-t border-[var(--dh-border)] align-top">
@@ -539,7 +540,7 @@ onMounted(reloadAuditLogsView)
                   <td class="max-w-[240px] whitespace-pre-wrap break-words px-4 py-3 font-bold text-[var(--dh-text)]">{{ displayValue(change.fieldName, change.newValue) }}</td>
                 </tr>
               </tbody>
-            </table>
+            </DhDataTable>
           </div>
         </section>
 

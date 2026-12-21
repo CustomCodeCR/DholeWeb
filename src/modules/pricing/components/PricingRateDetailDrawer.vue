@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   CheckCircle2,
@@ -744,7 +745,7 @@ onMounted(async () => {
         <DhBadge :label="String(group.rows.length)" variant="neutral" />
       </header>
       <div v-if="group.rows.length" class="overflow-x-auto">
-        <table class="w-full min-w-[680px] text-sm">
+        <DhDataTable native class="w-full min-w-[680px] text-sm">
           <thead>
             <tr class="text-xs font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
               <th class="px-5 py-3 text-left">Concepto</th>
@@ -814,7 +815,7 @@ onMounted(async () => {
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
       <p v-else class="px-5 py-8 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
         Sin rubros en esta sección.

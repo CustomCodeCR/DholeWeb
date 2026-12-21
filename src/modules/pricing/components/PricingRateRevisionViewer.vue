@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, ref, watch } from 'vue'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { StorageService } from '@/core/services/storageService'
@@ -475,7 +476,7 @@ const cargoAndOperation = computed(() => [
         <p class="text-xs font-black uppercase tracking-[0.12em]">Líneas completas de la tarifa · {{ details.length }}</p>
       </div>
       <div v-if="details.length" class="overflow-x-auto">
-        <table class="min-w-[1250px] w-full text-left text-xs">
+        <DhDataTable native class="min-w-[1250px] w-full text-left text-xs">
           <thead class="bg-[var(--dh-card)] text-[var(--dh-text-muted)]">
             <tr>
               <th class="px-3 py-2">Rubro</th>
@@ -508,7 +509,7 @@ const cargoAndOperation = computed(() => [
               <td class="max-w-[320px] whitespace-pre-wrap px-3 py-2 text-[var(--dh-text-muted)]">{{ textValue(pick(detail, 'Notes', 'notes'), '') }}</td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
       <p v-else class="p-4 text-xs text-[var(--dh-text-muted)]">Esta revisión no contiene líneas de costo en la instantánea.</p>
       <p v-if="details.length" class="border-t border-[var(--dh-border)] p-3 text-[10px] text-[var(--dh-text-muted)]">Los subtotales visibles de cada línea se obtienen de los montos unitarios, cantidades e IVA conservados en esta versión; no modifican la cotización.</p>

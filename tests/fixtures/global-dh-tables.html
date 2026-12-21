@@ -1,0 +1,47 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body data-result="pending"><div id="app"></div><script type="module">
+import { createApp, h, ref, computed, nextTick } from 'vue'
+import { createI18n } from 'vue-i18n'
+import DhDataTable from '../../src/shared/components/molecules/DhDataTable.vue'
+import '../../src/assets/main.css'
+import '../../src/assets/responsive-polish.css'
+const rows = ref([{id:'IDTRA001',name:'Cliente uno',date:'2026-12-21'},{id:'IDTRA002',name:'Cliente dos',date:'2026-12-20'}])
+const sort = ref('ascending'), selected = ref(''), action = ref(0)
+const columns = computed(() => [{key:'id',label:'IDTRA',group:'Expediente'},{key:'name',label:'Cliente',group:'Expediente'},{key:'date',label:'Fecha',sort:sort.value},{key:'actions',label:'Acciones'}])
+const app = createApp({render:()=>h('section',{class:'p-3'},[
+  h(DhDataTable,{columns:columns.value,rows:rows.value,onRowClick:row=>selected.value=row.id,onSort:key=>{if(key==='date')sort.value=sort.value==='ascending'?'descending':'ascending'}},{
+    'cell-actions':({row})=>h('button',{type:'button','data-action':row.id,onClick:()=>action.value++},'Acción')
+  }),
+  h(DhDataTable,{native:true,class:'mt-3'},{default:()=>h('tbody',[h('tr',[h('td',[h('input',{id:'edit',value:'42'})])])])})
+])})
+app.use(createI18n({legacy:false,locale:'es',messages:{es:{common:{loading:'Cargando',noData:'Sin datos'}}}}))
+app.mount('#app')
+function assert(value,message){if(!value)throw Error(message)}
+try {
+ await nextTick()
+ const mobile = innerWidth < 640
+ const shown = document.querySelector(mobile?'.dh-data-table-mobile':'.dh-data-table-desktop')
+ const hidden = document.querySelector(mobile?'.dh-data-table-desktop':'.dh-data-table-mobile')
+ assert(getComputedStyle(shown).display!=='none','visible layout')
+ assert(getComputedStyle(hidden).display==='none','hidden layout')
+ const candidate = shown.querySelector(mobile?'article':'tbody tr')
+ const button = candidate.querySelector('[data-action]')
+ button.click(); assert(action.value===1 && selected.value==='','action cannot propagate to row')
+ candidate.click(); assert(selected.value==='IDTRA001','row click')
+ if(!mobile){
+   assert(shown.querySelectorAll('thead th').length===3,'grouped headers')
+   shown.querySelector('thead button').click(); await nextTick()
+   assert(sort.value==='descending','sort event')
+ }
+ const previous = candidate
+ rows.value=[rows.value[1],{...rows.value[0],name:'Cliente actualizado'}]
+ await nextTick()
+ const last = shown.querySelectorAll(mobile?'article':'tbody tr')[1]
+ assert(last===previous && last.textContent.includes('Cliente actualizado'),'stable identity across realtime-style replacement and reorder')
+ const edit=document.querySelector('#edit'); edit.value='99'; edit.dispatchEvent(new Event('input',{bubbles:true}))
+ assert(edit.value==='99' && edit.closest('table.dh-native-table'),'native editing')
+ document.documentElement.classList.add('dark')
+ await nextTick()
+ assert(getComputedStyle(shown).display!=='none','dark layout')
+ document.body.dataset.result='passed'
+} catch(e){document.body.dataset.result=e.message;console.error(e)}
+</script></body></html>

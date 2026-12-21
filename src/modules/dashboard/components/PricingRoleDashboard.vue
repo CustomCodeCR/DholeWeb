@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import {
   BadgeCheck,
   Ban,
@@ -385,7 +386,7 @@ onMounted(loadDashboard)
         </div>
 
         <div v-if="acceptedModeRows.length" class="overflow-x-auto border-t border-[var(--dh-border)]">
-          <table class="w-full min-w-[790px] text-left text-xs">
+          <DhDataTable native class="w-full min-w-[790px] text-left text-xs">
             <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
               <tr>
                 <th class="px-4 py-3">Modalidad</th>
@@ -408,7 +409,7 @@ onMounted(loadDashboard)
                 <td class="px-4 py-3 text-right font-bold tabular-nums text-[var(--dh-text)]">{{ acceptedModeMargin(item.totalSaleAmount, item.totalUtilityAmount) }}</td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
         <p v-else class="border-t border-[var(--dh-border)] p-5 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
           No hay tarifas aceptadas dentro de los filtros seleccionados.
@@ -583,7 +584,7 @@ onMounted(loadDashboard)
         </div>
 
         <div class="hidden overflow-x-auto lg:block">
-          <table class="w-full min-w-[1260px] table-fixed text-left text-sm">
+          <DhDataTable native class="w-full min-w-[1260px] table-fixed text-left text-sm">
             <colgroup>
               <col class="w-[14%]" />
               <col class="w-[23%]" />
@@ -656,7 +657,7 @@ onMounted(loadDashboard)
                 </td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </section>
     </template>

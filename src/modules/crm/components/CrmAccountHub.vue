@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -1766,7 +1767,7 @@ async function saveRoute() {
       <CrmAccountQuotesDashboard :account-id="rowId(account.id)" :account-ids="groupAccountIds" :refresh-key="quoteRefreshKey" />
       <p v-if="pricingQuoteError" role="alert" class="text-xs text-amber-600">No se pudieron consultar las QUO vinculadas en Pricing: {{ pricingQuoteError }}</p>
       <p v-if="!recentQuotes.length" class="rounded-xl border border-dashed border-[var(--dh-border)] p-6 text-center text-sm text-[var(--dh-text-muted)]">No hay cotizaciones vinculadas a esta cuenta todavía.</p>
-      <div v-else class="overflow-x-auto"><table class="w-full min-w-[620px] text-left text-sm">
+      <div v-else class="overflow-x-auto"><DhDataTable native class="w-full min-w-[620px] text-left text-sm">
         <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]"><tr><th class="px-3 py-3">Cotización</th><th class="px-3 py-3">Modalidad</th><th class="px-3 py-3">Estado</th><th class="px-3 py-3">Vinculada</th><th class="px-3 py-3">Acción</th></tr></thead>
         <tbody><tr v-for="q in recentQuotes" :key="rowId(q.pricingQuoteId)" class="border-b border-[var(--dh-border)] last:border-0">
           <td class="px-3 py-3 font-bold">{{ text(q.quoteNumberSnapshot) }}</td>
@@ -1781,7 +1782,7 @@ async function saveRoute() {
             </div>
           </td>
         </tr></tbody>
-      </table></div>
+      </DhDataTable></div>
       <p class="mt-3 text-xs text-[var(--dh-text-muted)]">Mostrando {{ recentQuotes.length }} de {{ pricingQuoteTotal }} cotizaciones vinculadas desde Pricing (máximo 100 en esta vista).</p>
       <div v-if="overview.opportunities.length" class="mt-6 border-t border-[var(--dh-border)] pt-4">
         <h3 class="mb-2 font-bold">Oportunidades asociadas ({{ overview.opportunities.length }})</h3>

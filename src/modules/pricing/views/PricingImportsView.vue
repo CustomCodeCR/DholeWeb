@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -801,7 +802,7 @@ onUnmounted(() => {
       </div>
 
       <div class="hidden overflow-x-auto lg:block">
-        <table class="min-w-[1480px] w-full text-sm">
+        <DhDataTable native class="min-w-[1480px] w-full text-sm">
           <thead class="border-b border-[var(--dh-border)] bg-black/[0.025] dark:bg-white/[0.025]">
             <tr class="text-left text-xs font-black uppercase tracking-wide text-[var(--dh-text-muted)]">
               <th class="px-4 py-3">
@@ -904,7 +905,7 @@ onUnmounted(() => {
               </td>
             </tr>
           </tbody>
-        </table>
+        </DhDataTable>
       </div>
 
       <div

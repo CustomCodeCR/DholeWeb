@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { GAM_LTL_ORIGINS, gamLtlOrigin, isLtlCfzLocation, normalizeLandLocation } from '@/modules/pricing/utils/ltlGamRouting'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ChevronLeft, Edit3, Eye, Plus, RefreshCcw, Truck, X } from 'lucide-vue-next'
@@ -957,7 +958,7 @@ onMounted(load)
           </div>
 
           <div v-if="selectedPairRows.length" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
-            <table class="w-full min-w-[920px] text-sm">
+            <DhDataTable native class="w-full min-w-[920px] text-sm">
               <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                 <tr>
                   <th class="px-4 py-3 text-left">Origen</th>
@@ -1002,7 +1003,7 @@ onMounted(load)
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </DhDataTable>
           </div>
 
           <div v-else-if="!hasCostBackedOwnRoute" class="mt-4 rounded-2xl border border-dashed border-[var(--dh-border)] px-5 py-10 text-center">
@@ -1127,7 +1128,7 @@ onMounted(load)
             </div>
 
             <div class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <table class="w-full min-w-[760px] text-sm">
+              <DhDataTable native class="w-full min-w-[760px] text-sm">
                 <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                   <tr>
                     <th class="px-4 py-3 text-left">Concepto</th>
@@ -1157,7 +1158,7 @@ onMounted(load)
                     <td class="px-4 py-3 text-right text-xs font-bold text-[var(--dh-text-muted)]">—</td>
                   </tr>
                 </tbody>
-              </table>
+              </DhDataTable>
             </div>
           </section>
 
@@ -1170,7 +1171,7 @@ onMounted(load)
             </div>
 
             <div class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <table class="w-full min-w-[760px] text-sm">
+              <DhDataTable native class="w-full min-w-[760px] text-sm">
                 <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                   <tr>
                     <th class="px-4 py-3 text-left">Concepto</th>
@@ -1223,7 +1224,7 @@ onMounted(load)
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </DhDataTable>
             </div>
           </section>
 

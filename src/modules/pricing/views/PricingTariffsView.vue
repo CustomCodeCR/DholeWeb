@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BookOpen, CheckCircle2, Eye, RefreshCw, UserRoundPlus, XCircle } from 'lucide-vue-next'
@@ -366,7 +367,7 @@ onMounted(loadMasters)
             </div>
 
             <div v-else class="overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
-              <table class="w-full min-w-[850px] border-collapse text-left text-sm">
+              <DhDataTable native class="w-full min-w-[850px] border-collapse text-left text-sm">
                 <thead class="bg-black/[0.035] text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
                   <tr>
                     <th class="px-4 py-3">QUO cliente</th>
@@ -417,7 +418,7 @@ onMounted(loadMasters)
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </DhDataTable>
             </div>
           </div>
         </template>

@@ -68,12 +68,12 @@ const canDownload = computed(() => authStore.hasScope(STORAGE_SCOPES.files.downl
 const canDelete = computed(() => authStore.hasScope(STORAGE_SCOPES.files.delete))
 
 const columns = computed<DhTableColumn<StorageFileListItemDto>[]>(() => [
-  { key: 'originalFileName', label: t('storage.file') },
-  { key: 'contentType', label: t('storage.type') },
-  { key: 'sourceService', label: t('storage.source') },
-  { key: 'providerName', label: t('storage.provider') },
-  { key: 'sizeInBytes', label: t('storage.size'), align: 'right' },
-  { key: 'createdAt', label: t('storage.date') },
+  { key: 'originalFileName', group: t('storage.file'), label: t('storage.file') },
+  { key: 'contentType', group: t('storage.file'), label: t('storage.type') },
+  { key: 'sourceService', group: t('storage.source'), label: t('storage.source') },
+  { key: 'providerName', group: t('storage.source'), label: t('storage.provider') },
+  { key: 'sizeInBytes', group: t('storage.date'), label: t('storage.size'), align: 'right' },
+  { key: 'createdAt', group: t('storage.date'), label: t('storage.date') },
   { key: 'actions', label: '', align: 'right' },
 ])
 

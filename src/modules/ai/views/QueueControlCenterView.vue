@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { AlertTriangle, Cpu, Database, ExternalLink, Mail, RefreshCw, RotateCcw, Search, ShieldAlert } from 'lucide-vue-next'
@@ -367,7 +368,7 @@ onBeforeUnmount(() => {
 
       <DhCard padding="sm">
         <div class="overflow-x-auto">
-          <table class="min-w-[950px] w-full text-left text-sm">
+          <DhDataTable native class="min-w-[950px] w-full text-left text-sm">
             <thead class="border-b border-[var(--dh-border)] bg-black/5 text-xs uppercase tracking-wide text-[var(--dh-text-muted)] dark:bg-white/5">
               <tr><th class="p-3">Trabajo / origen</th><th class="p-3">Estado</th><th class="p-3">Intentos</th><th class="p-3">Inicio / antigüedad</th><th class="p-3">Diagnóstico</th><th class="p-3 text-right">Acciones</th></tr>
             </thead>
@@ -391,7 +392,7 @@ onBeforeUnmount(() => {
                 <td class="p-3 text-right"><div class="flex justify-end gap-1"><DhButton v-if="canOperate && job.status === 'Failed'" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryAi(job)">Reintentar</DhButton><DhButton v-if="canOperate && ['Pending','RetryScheduled'].includes(job.status)" size="sm" variant="secondary" :disabled="!!actionKey" @click="cancelAi(job)">Retirar</DhButton><DhButton size="sm" variant="secondary" @click="openAi(job)">Detalles</DhButton></div></td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
           <div v-if="!(active === 'ai' ? aiPage.items.length : extractionPage.items.length)" class="px-5 py-12 text-center text-sm text-[var(--dh-text-muted)]">No hay registros para los filtros seleccionados.</div>
         </div>
         <div class="flex items-center justify-between gap-3 p-4 text-sm text-[var(--dh-text-muted)]">

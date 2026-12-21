@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/stores/locale'
@@ -431,7 +432,7 @@ onMounted(load)
         </div>
 
         <div class="mt-4 overflow-x-auto">
-          <table class="w-full min-w-[650px] text-left text-xs">
+          <DhDataTable native class="w-full min-w-[650px] text-left text-xs">
             <thead class="bg-[var(--dh-input)] text-[var(--dh-text-muted)]">
               <tr><th class="px-3 py-2">Vendedor</th><th class="px-3 py-2">Cliente</th><th class="px-3 py-2">Solicitada</th><th class="px-3 py-2">Completada</th><th class="px-3 py-2 text-right">Tiempo</th><th class="px-3 py-2">SLA</th></tr>
             </thead>
@@ -446,7 +447,7 @@ onMounted(load)
               </tr>
               <tr v-if="!completed.length"><td colspan="6" class="px-3 py-5 text-center text-[var(--dh-text-muted)]">No hay solicitudes completadas en este periodo.</td></tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </section>
 
@@ -501,7 +502,7 @@ onMounted(load)
         </div>
 
         <div class="mt-4 overflow-x-auto">
-          <table class="w-full min-w-[720px] text-left text-xs">
+          <DhDataTable native class="w-full min-w-[720px] text-left text-xs">
             <thead class="bg-[var(--dh-input)] text-[var(--dh-text-muted)]">
               <tr><th class="px-3 py-2">QUO</th><th class="px-3 py-2">Vendedor</th><th class="px-3 py-2">Cliente</th><th class="px-3 py-2">Modalidad</th><th class="px-3 py-2">Pendiente</th><th class="px-3 py-2">Vigencia</th></tr>
             </thead>
@@ -518,7 +519,7 @@ onMounted(load)
               </tr>
               <tr v-if="!pendingRates.length"><td colspan="6" class="px-3 py-5 text-center text-[var(--dh-text-muted)]">No existen tarifas pendientes en este momento.</td></tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
         <p class="mt-3 text-xs text-[var(--dh-text-muted)]">
           El Excel incluye todos los registros del filtro, aunque aquí se muestran solo los primeros 10.

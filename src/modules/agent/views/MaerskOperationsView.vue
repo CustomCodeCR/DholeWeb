@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { isGenerationProfileName } from '@/modules/agent/utils/maerskGenerationProfileFilter'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -697,7 +698,7 @@ onUnmounted(() => {
         </div>
         <p v-if="!details.executions.length" class="text-sm text-[var(--dh-text-muted)]">{{ t('maerskOperations.empty') }}</p>
         <div v-else class="max-w-full overflow-x-auto">
-          <table class="w-full min-w-[650px] text-left text-sm">
+          <DhDataTable native class="w-full min-w-[650px] text-left text-sm">
             <thead class="text-xs text-[var(--dh-text-muted)]">
               <tr>
                 <th class="px-2 py-3">{{ t('maerskOperations.when') }}</th>
@@ -722,7 +723,7 @@ onUnmounted(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </section>
     </template>

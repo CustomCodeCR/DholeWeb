@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { Download, FileText, RefreshCw } from 'lucide-vue-next'
 import { DhButton } from '@/shared/components/atoms'
@@ -323,7 +324,7 @@ onMounted(() => { void load() })
           <span class="text-xs text-[var(--dh-text-muted)]">{{ report.items.length }} registros · Excel y PDF incluyen todo el período</span>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[900px] text-left text-sm">
+          <DhDataTable native class="w-full min-w-[900px] text-left text-sm">
             <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
               <tr><th class="p-3">Fecha</th><th class="p-3">Vendedor</th><th class="p-3">Cliente o prospecto</th>
                 <th class="p-3">Gestión</th><th class="p-3">Tipo</th><th class="p-3">Estado</th></tr>
@@ -339,7 +340,7 @@ onMounted(() => { void load() })
               </tr>
               <tr v-if="!visibleRows.length"><td colspan="6" class="p-6 text-center text-[var(--dh-text-muted)]">No hay gestiones que coincidan con los filtros.</td></tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
         <div v-if="report.items.length > visibleRows.length" class="mt-3 text-center">
           <DhButton label="Mostrar más registros" variant="secondary" @click="detailLimit += 100" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   AlertTriangle,
@@ -1173,7 +1174,7 @@ onMounted(() => {
             Fecha de comparación: {{ formatDate(marketCoverage.referenceDate) }}.
           </p>
           <div v-if="marketCoverageRows.length" class="mt-3 overflow-x-auto">
-            <table class="w-full text-left text-xs">
+            <DhDataTable native class="w-full text-left text-xs">
               <thead>
                 <tr class="border-b border-[var(--dh-border)] text-[var(--dh-text-muted)]">
                   <th class="px-2 py-2">Tarifario</th>
@@ -1201,7 +1202,7 @@ onMounted(() => {
                   <td class="px-2 py-2">{{ item.mainReason || 'Sin bloqueos detectados' }}</td>
                 </tr>
               </tbody>
-            </table>
+            </DhDataTable>
           </div>
           <p v-else class="mt-3 text-xs text-[var(--dh-text-muted)]">
             No hay tarifarios recientes de esta modalidad registrados en Pricing.
@@ -1422,7 +1423,7 @@ onMounted(() => {
           </p>
         </div>
         <div class="overflow-x-auto">
-          <table class="min-w-[1280px] w-full text-left text-xs">
+          <DhDataTable native class="min-w-[1280px] w-full text-left text-xs">
             <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
               <tr>
                 <th class="px-3 py-3">Empresa</th>
@@ -1483,7 +1484,7 @@ onMounted(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </DhDataTable>
         </div>
       </div>
 

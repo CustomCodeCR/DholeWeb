@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/stores/locale'
@@ -730,7 +731,7 @@ onBeforeUnmount(() => {
       No hay solicitudes abiertas pendientes de atender.
     </div>
     <div v-else class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
-      <table class="w-full min-w-[1850px] text-left text-xs sm:text-sm">
+      <DhDataTable native class="w-full min-w-[1850px] text-left text-xs sm:text-sm">
         <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
           <tr>
             <th class="px-4 py-3">Solicitante / origen</th>
@@ -851,7 +852,7 @@ onBeforeUnmount(() => {
             </td>
           </tr>
         </tbody>
-      </table>
+      </DhDataTable>
     </div>
     <Teleport to="body">
       <div v-if="returnTarget" data-dh-overlay="modal"
