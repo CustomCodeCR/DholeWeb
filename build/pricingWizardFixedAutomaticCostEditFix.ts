@@ -28,7 +28,7 @@ export function pricingWizardFixedAutomaticCostEditFix(): Plugin {
       )
 
       const lineStateAnchor = `const rateLines = ref<RateLine[]>([])`
-      code = replaceOne(
+      if (!code.includes('const explicitlyRemovedPersistedDetailIds = ref(')) code = replaceOne(
         code,
         lineStateAnchor,
         `${lineStateAnchor}\nconst explicitlyRemovedPersistedDetailIds = ref(new Set<string>())`,
