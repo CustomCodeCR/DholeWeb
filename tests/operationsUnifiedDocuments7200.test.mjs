@@ -14,7 +14,7 @@ test('one authorized, server-labelled registry is reused in all operational area
   assert.match(view,/currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\)/)
   assert.match(view,/data-unified-document-registry title="Documentación"/)
   assert.match(view,/label: 'Versión'/)
-  assert.match(view,/\{ key: 'uploadedBy', label: 'Subido por' \}/)
+  assert.match(view,/\{ key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' \}/)
   assert.match(view,/formatCaseLastUpdate\(row.uploadedAtUtc\)/)
   assert.doesNotMatch(view,/const documentTypeLabels:/)
 })
