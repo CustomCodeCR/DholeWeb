@@ -6684,11 +6684,11 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
-  costValidationIssues.value = []
   if (props.operationsReviewId && !props.operationsEvidenceReady) {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
   }
+  costValidationIssues.value = []
   if (!operationsKnownChangesMatch()) {
     toastStore.warning('Cambios solicitados pendientes', 'Hay datos o costos de Operations sin conciliar. Revise el comparativo; si faltan datos de las pantallas 1–4, solicite al operativo completar o actualizar la solicitud. No se guardó la QUO.')
     return
