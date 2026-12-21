@@ -113,48 +113,29 @@ test('explicit save with invalid data reports validation instead of sending an i
   assert.match(ctx.error.value, /Cantidad de equipos/)
 })
 
-test('assigned reviewer saves, approves, then returns to summary in order', async () => {
-  const h = openingHarness({ pending: true })
+test('assigned reviewer saves without approval or assignment and returns to summary', async () => {
+  const h = openingHarness({pending:true})
   await h.save()
-  assert.deepEqual(h.order, ['patch','approve','route'])
-  assert.equal(h.decisions[0].validationId, 'review-1')
-  assert.equal(h.routes[0].name, 'operations-case-detail')
+  assert.deepEqual(h.order, ['patch','route'])
+  assert.equal(h.decisions.length,0)
+  assert.equal(h.routes[0].name,'operations-case-detail')
 })
-test('blocked or unauthorized opening never approves', async () => {
-  const blocked = openingHarness({pending:true, complete:false})
-  await blocked.save()
-  assert.equal(blocked.decisions.length,0)
-  assert.equal(blocked.routes.length,0)
-  assert.match(blocked.ctx.error.value,/cargoDescription/)
-  const other = openingHarness({pending:true,reviewer:false})
-  await other.save()
-  assert.equal(other.decisions.length,0)
-  assert.equal(other.routes[0].name,'operations-case-detail')
-})
-test('approval error preserves saved data and does not navigate or report transfer', async () => {
-  const h = openingHarness({pending:true,approvalFails:true})
+test('incomplete checklist does not prevent saving, and approval remains explicit', async () => {
+  const h = openingHarness({pending:true,complete:false})
   await h.save()
-  assert.equal(h.ctx.existingVersion.value,8)
-  assert.equal(h.routes.length,0)
-  assert.match(h.ctx.error.value,/APERTURE_REVIEW_CLOSED/)
+  assert.equal(h.requests.length,1)
+  assert.equal(h.requests[0].body.openingDataPartial,true)
+  assert.equal(h.decisions.length,0)
+  assert.equal(h.routes[0].name,'operations-case-detail')
+  assert.equal(h.ctx.error.value,'')
 })
-test('completed approval respects revoked summary access and ordinary edits do not reapprove', async () => {
-  const h = openingHarness({pending:true,summaryAccess:false})
+test('ordinary save preserves the previous data when only one field changed', async () => {
+  const h = openingHarness({dirty:true})
+  h.ctx.savedEditFingerprint.value = JSON.stringify({modalityCode:'FCL',openingData:{cargoDescription:'Anterior',bookingNumber:'old'}})
   await h.save()
-  assert.equal(h.routes[0].name,'operations-cases')
-  const later = openingHarness()
-  await later.save()
-  assert.equal(later.decisions.length,0)
-  assert.equal(later.routes[0].name,'operations-case-detail')
+  assert.deepEqual(JSON.parse(JSON.stringify(h.requests[0].body.openingData)),{cargoDescription:'Carga'})
+  assert.equal(h.decisions.length,0)
 })
-
-test('pending pool assignment is not reported as completed', async () => {
-  const h = openingHarness({pending:true,assigned:false})
-  await h.save()
-  assert.equal(h.routes[0].query.openingApproved,'pending')
-  assert.match(h.ctx.manualSaveMessage.value,/pendiente/)
-})
-
 test('summary separates optional fields from approval authorization and exposes supervised decision', () => {
   const panel = read('src/modules/operations/components/OperationsApertureValidationPanel.vue')
   assert.match(panel, /reviewBlockedReason/)

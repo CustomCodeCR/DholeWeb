@@ -1,3 +1,8 @@
+## [7.24.1] - 2026-12-21 (candidato)
+
+- Guardado de Aperturas separado de aprobación; actualización parcial de Destino común y perfil por tramo; seguimiento ordinario de Tránsito sin exigir evidencia ajena al avance. 
+- Guardado progresivo de Origen: separar EXW histórico de cambios de participantes, habilitación por campos modificados y separar guardado de validación de Destino.
+
 ## [7.24.0] - 2026-12-21
 
 - Migración de las 51 tablas restantes: 37 listas de registros agrupadas y 14 matrices o vistas de impresión especializadas; se preservan edición inline, acciones, selección y expansiones.

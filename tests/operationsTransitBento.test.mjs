@@ -37,8 +37,10 @@ test('Transit edits inline and keeps stale drafts visible', () => {
 })
 
 
-test('Maritime routine ETA and status updates do not require location or evidence', () => {
-  assert.ok(view.includes("transitTrackingCurrent.value?.transport === 'MARITIME' && transitForm.value?.kind === 'TRACKING'"))
+test('Routine ETA and status updates are independent of evidence-required events', () => {
+  assert.ok(view.includes("transitForm.value?.kind === 'TRACKING'"))
+  assert.ok(view.includes("current.transport !== 'MARITIME'"))
+  assert.ok(view.includes("!nextUpdateAt && !legacyEta"))
   assert.ok(view.includes('(!transitRoutineUpdate.value && (!form.location.trim() || !form.detail.trim()))'))
   assert.ok(view.includes('Última ubicación (opcional)'))
   assert.ok(view.includes('Observaciones (opcional)'))

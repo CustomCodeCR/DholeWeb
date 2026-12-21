@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildOriginPlanningPatch, supportsOriginMaritimeBooking, supportsPersistedOriginMaritimeBooking } from '../src/modules/operations/utils/originPlanningPatch.ts'
+import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsOriginMaritimeBooking, supportsPersistedOriginMaritimeBooking } from '../src/modules/operations/utils/originPlanningPatch.ts'
 
 const baseline = {
   etd: '2026-11-28', eta: '2026-12-03', consolidationReference: 'CNCA-032',
@@ -74,4 +74,14 @@ test('shared itinerary selection sends only its identity for both LCL and LTL', 
     assert.deepEqual(buildOriginPlanningPatch(next, before, 9, mode, true), { expectedVersion: 9, itineraryId: 'new-itinerary' })
     assert.deepEqual(buildOriginPlanningPatch({ ...next, itineraryId: '' }, next, 10, mode, true), { expectedVersion: 10, itineraryId: '' })
   }
+})
+
+
+test('incomplete legacy EXW does not impose pickup on unrelated changes', () => {
+  const base = { incoterm: 'EXW', pickupPointsJson: '[]', pickupServiceId: '' }
+  assert.equal(requiresOriginPickupValidation({ ...base }, base), false)
+  assert.equal(requiresOriginPickupValidation({ ...base, pickupPointsJson: '[{"address":"A"}]' }, base), true)
+  assert.equal(requiresOriginPickupValidation({ ...base, pickupServiceId: 'service' }, base), true)
+  assert.equal(requiresOriginPickupValidation(base, { ...base, incoterm: 'FOB' }), true)
+  assert.equal(requiresOriginPickupValidation({ ...base, incoterm: 'FOB' }, base), false)
 })
