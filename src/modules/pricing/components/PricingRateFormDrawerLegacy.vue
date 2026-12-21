@@ -16,6 +16,7 @@ import { useToastStore } from '@/core/stores/toastStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { PRICING_SCOPES } from '@/core/auth/scopes'
 import { PricingService } from '@/core/services/pricingService'
+import { calculateCargoInsurance, cargoInsuranceSettings, loadCargoInsuranceSettings, replaceCargoInsuranceNote } from '../services/pricingCommercialRules'
 import { isConnectionFailure, queueRateCreate, queueRateUpdate } from '@/core/offline/pricingOfflineQueue'
 import type {
   ChargeBasis,
@@ -178,9 +179,9 @@ const form = reactive({
     props.rate?.transitTime ??
     (props.sourceImport?.transitDays != null ? `${props.sourceImport.transitDays} días` : ''),
   cargoValue: '',
-  insurancePercentage: '0.65',
-  insuranceMinimumAmount: '95',
-  insuranceAmount: '95',
+  insurancePercentage: '',
+  insuranceMinimumAmount: '',
+  insuranceAmount: '',
   manualInsurancePercentage: false,
   manualInsuranceMinimum: false,
   manualInsuranceAmount: false,
@@ -618,10 +619,7 @@ watch(
   { deep: true },
 )
 
-const defaultInsurancePercentage = 0.65
-const defaultInsuranceMinimumAmount = 95
-const insuranceCostPercentage = 0.2
-const insuranceCostMinimumAmount = 35
+
 
 function selectedTermText(ids: string[]) {
   return ids
@@ -1367,30 +1365,21 @@ function syncCargoInsurance() {
     return
   }
 
-  if (!form.manualInsurancePercentage) {
-    form.insurancePercentage = String(defaultInsurancePercentage)
+  const configured = cargoInsuranceSettings()
+  if (!form.manualInsurancePercentage) form.insurancePercentage = String(configured.salePercentage)
+  if (!form.manualInsuranceMinimum) form.insuranceMinimumAmount = String(configured.saleMinimumAmount)
+  const settings = { ...configured,
+    salePercentage: Math.max(0, Number(form.insurancePercentage)),
+    saleMinimumAmount: Math.max(0, Number(form.insuranceMinimumAmount)),
   }
-  const percentage = Math.max(0, Number(form.insurancePercentage || defaultInsurancePercentage))
-  if (!form.manualInsuranceMinimum) {
-    form.insuranceMinimumAmount = String(defaultInsuranceMinimumAmount)
-  }
-  const minimumAmount = Math.max(
-    0,
-    Number(form.insuranceMinimumAmount || defaultInsuranceMinimumAmount),
-  )
-  const calculated = Math.max(minimumAmount, cargoValue * (percentage / 100))
-  const costAmount = Math.max(
-    insuranceCostMinimumAmount,
-    cargoValue * (insuranceCostPercentage / 100),
-  )
-  if (!form.manualInsuranceAmount) {
-    form.insuranceAmount = calculated.toFixed(2)
-  }
-  const amount = Math.max(0, Number(form.insuranceAmount || calculated))
+  const { cost: costAmount, sale: amount } = calculateCargoInsurance(cargoValue, undefined, settings)
+  form.insuranceAmount = amount.toFixed(2)
   const usd = insuranceUsdCurrency()
   if (!usd) return
-
-  const notes = `Seguro de carga · valor carga USD ${cargoValue.toFixed(2)} · ${percentage.toFixed(4)}% · mínimo USD ${minimumAmount.toFixed(2)} · costo ${insuranceCostPercentage.toFixed(4)}% · mínimo costo USD ${insuranceCostMinimumAmount.toFixed(2)}${form.manualInsurancePercentage ? ' · porcentaje manual' : ''}${form.manualInsuranceMinimum ? ' · mínimo manual' : ''}${form.manualInsuranceAmount ? ' · tarifa manual' : ''}`
+  const note = replaceCargoInsuranceNote(existingIndex >= 0 ? details.value[existingIndex]?.notes : null, cargoValue, settings)
+  const notes = note.replace(/(mínimo costo USD [0-9.]+)/, '$1'
+    + (form.manualInsurancePercentage ? ' · porcentaje manual' : '')
+    + (form.manualInsuranceMinimum ? ' · mínimo manual' : ''))
   const detail: EditableDetail = {
     key: existingIndex >= 0 ? details.value[existingIndex]!.key : `cargo-insurance-${createUuid()}`,
     id: existingIndex >= 0 ? details.value[existingIndex]!.id : null,
@@ -1422,15 +1411,15 @@ function hydrateCargoInsuranceFromDetails() {
   if (!detail) return
 
   const cargoMatch = detail.notes.match(/valor carga USD\s+([0-9]+(?:\.[0-9]+)?)/i)
-  const percentageMatch = detail.notes.match(/·\s*([0-9]+(?:\.[0-9]+)?)%/i)
+  const percentageMatch = detail.notes.match(/·\s*(?:venta |tasa )?([0-9]+(?:\.[0-9]+)?)%/i)
   const minimumMatch = detail.notes.match(/mínimo USD\s+([0-9]+(?:\.[0-9]+)?)/i)
   if (cargoMatch?.[1]) form.cargoValue = cargoMatch[1]
   if (percentageMatch?.[1]) form.insurancePercentage = percentageMatch[1]
   if (minimumMatch?.[1]) form.insuranceMinimumAmount = minimumMatch[1]
-  form.insuranceAmount = String(detail.saleAmount || form.insuranceMinimumAmount || 95)
+  form.insuranceAmount = String(detail.saleAmount)
   form.manualInsurancePercentage = /porcentaje manual/i.test(detail.notes)
   form.manualInsuranceMinimum = /mínimo manual/i.test(detail.notes)
-  form.manualInsuranceAmount = /tarifa manual/i.test(detail.notes)
+  form.manualInsuranceAmount = false
   detail.insuranceGenerated = true
   detail.locked = true
   detail.estimated = true
@@ -1786,6 +1775,7 @@ async function submit() {
 }
 
 async function initialize() {
+  await loadCargoInsuranceSettings()
   await catalogs.loadAll()
 
   if (!form.currencyId) {
@@ -2916,8 +2906,7 @@ onMounted(initialize)
           <div>
             <h4 class="text-sm font-black text-[var(--dh-text)]">Seguro de carga</h4>
             <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-              Venta: 0.65% del valor de la carga, con mínimo de USD 95. Costo: 0.20%, con mínimo de
-              USD 35. El porcentaje, el mínimo y la tarifa final de venta se mantienen editables.
+              La prima se calcula sobre el valor declarado y los porcentajes y mínimos configurados.
             </p>
           </div>
           <DhBadge label="USD" variant="primary" />
@@ -2978,18 +2967,9 @@ onMounted(initialize)
               min="0"
               step="0.01"
               label="Tarifa de seguro (USD)"
-              :disabled="!form.manualInsuranceAmount"
+              :disabled="true"
             />
-            <label
-              class="mt-2 flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--dh-text-muted)]"
-            >
-              <input
-                v-model="form.manualInsuranceAmount"
-                type="checkbox"
-                class="h-4 w-4 accent-[var(--dh-primary)]"
-              />
-              Modificar tarifa manualmente
-            </label>
+
           </div>
           <div class="rounded-[18px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-3.5">
             <p

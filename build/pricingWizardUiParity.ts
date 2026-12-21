@@ -68,20 +68,7 @@ export function pricingWizardUiParity(): Plugin {
         'hydrated amount currency code',
       )
 
-      // PricingAlternativeWizardCrystal owns insurance activation. This parity layer
-      // only keeps the established pricing formula and presentation enhancements;
-      // it must never reintroduce the removed "Aplicar póliza" toggle or gate the line.
-      code = replaceOne(code, '  calculateCargoInsurance,\n', '', 'legacy Crystal insurance calculator import')
-      code = replaceOne(code, '  cargoInsuranceNote,\n', '', 'legacy Crystal insurance note import')
-
-      const stateAnchor = 'const draftCommercialTermsInitialized = ref(false)'
-      const sharedInsuranceLogic = `function calculateCargoInsurance(cargoValue: number, _freightAmount: number) {\n  const value = Math.max(0, Number(cargoValue) || 0)\n  const roundMoney = (amount: number) => Math.round((amount + Number.EPSILON) * 100) / 100\n  return {\n    insuredValue: roundMoney(value),\n    cost: Math.max(35, roundMoney(value * 0.002)),\n    sale: Math.max(95, roundMoney(value * 0.0065)),\n  }\n}\n\nfunction cargoInsuranceNote(cargoValue: number, freightAmount: number) {\n  const calculated = calculateCargoInsurance(cargoValue, freightAmount)\n  return \`Seguro de carga · valor carga USD \${calculated.insuredValue.toFixed(2)} · venta 0.65% · mínimo USD 95 · costo 0.20% · mínimo costo USD 35\`\n}`
-      code = replaceOne(
-        code,
-        stateAnchor,
-        `${stateAnchor}\n${sharedInsuranceLogic}`,
-        'shared cargo insurance business rule',
-      )
+      // The shared Pricing service owns insurance calculations; never inject a second formula.
 
       // Preserve cargo value when reopening an existing insured rate without adding
       // any build-time enable/disable state.
