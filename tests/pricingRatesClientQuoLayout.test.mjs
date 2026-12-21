@@ -11,8 +11,9 @@ test('the QUO and client header is present on desktop and mobile', () => {
 })
 
 test('desktop columns expand without removing revision or IDTRA', () => {
-  assert.match(source, /min-w-\[1900px\]/)
-  assert.match(source, /w-\[450px\]/)
+  assert.match(source, /<DhDataTable\s/ )
+  assert.doesNotMatch(source, /min-w-\[1900px\]/)
+  assert.match(source, /@sort="sortRates"/)
   assert.ok((source.match(/row.revisionNumber \|\| 1/g) || []).length >= 2)
   assert.match(source, /acceptedRateMissingIdtra\(row\)/)
 })

@@ -878,6 +878,9 @@ export interface RateDto extends Record<string, unknown> {
   pricingModificationActive?: boolean
   currentRateStatus?: RateStatus
   acceptedAtUtc?: string | null
+  commercialStatusChangedAtUtc?: string | null
+  sentAtUtc?: string | null
+  reapprovalRequestedAtUtc?: string | null
   pendingReapproval?: boolean
   reapprovalReason?: string | null
   includes?: string | null
@@ -1189,6 +1192,8 @@ export interface BrowseImportRatesQuery extends Record<string, unknown> {
 }
 
 export interface BrowseRatesQuery extends Record<string, unknown> {
+  sortBy?: string
+  sortDirection?: "asc" | "desc"
   executiveNames?: string[]
   statuses?: string[]
   agentIds?: string[]
