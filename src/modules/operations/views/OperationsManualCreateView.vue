@@ -970,7 +970,9 @@ const saveValidationIssues = computed(() => {
   }
   if (form.value.originCountryCode && !/^[A-Za-z]{2}$/.test(form.value.originCountryCode)) issues.push('Código de país de origen (ISO de dos letras)')
   if (form.value.destinationCountryCode && !/^[A-Za-z]{2}$/.test(form.value.destinationCountryCode)) issues.push('Código de país de destino (ISO de dos letras)')
-  if (needsEquipment.value) {
+  if (needsEquipment.value && (!editingId.value || !savedEditFingerprint.value ||
+      JSON.stringify(JSON.parse(savedEditFingerprint.value).openingData.equipment?.map((item: {equipmentType:string;quantity:number;weightKg?:number})=>[item.equipmentType,item.quantity,item.weightKg??null])) !== JSON.stringify(form.value.equipment.map(item=>[item.equipmentType,Number(item.quantity),item.weightKg??null])) ||
+      JSON.parse(savedEditFingerprint.value).modalityCode !== modality.value)) {
     if (!form.value.equipment.every(x => Number.isInteger(x.quantity) && x.quantity > 0 && (x.weightKg == null || Number(x.weightKg) >= 0))) issues.push('Cantidad o peso de los equipos')
     if (!uniqueEquipment.value) issues.push('Equipos duplicados: unifica las cantidades')
   }
@@ -1679,7 +1681,7 @@ const discardEditOpen = ref(false)
 let hydratedEditActor: string | null | undefined
 const manualSaveMessage = ref('')
 const finalizingOpening = ref(false)
-const existingSaveDisabled = computed(() => cargoBusy.value || finalizingOpening.value || loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor)
+const existingSaveDisabled = computed(() => cargoBusy.value || finalizingOpening.value || loading.value || saving.value || !editReady.value || !canEdit.value || auth.userId !== hydratedEditActor || !existingEditDirty.value)
 let editTimer: ReturnType<typeof setTimeout> | undefined
 let editWrite: Promise<boolean> | null = null
 const existingEditPayload = computed(() => ({
@@ -1716,13 +1718,15 @@ function persistExistingOpening(force = false): Promise<boolean> {
   const actor = auth.userId
   const fingerprint = existingEditFingerprint.value
   const payload = JSON.parse(fingerprint) as typeof existingEditPayload.value
+  const previous = savedEditFingerprint.value ? JSON.parse(savedEditFingerprint.value).openingData : {}
+  const openingData = Object.fromEntries(Object.entries(payload.openingData).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(previous[key])))
   saving.value = true
   autosaveState.value = 'pending'
   error.value = ''
   let succeeded = false
   editWrite = (async () => {
     try {
-      const saved = await operationsApi.updateCase(id, { ...payload, expectedVersion: existingVersion.value, ...(existingCargoEdit.value ? { cargo: { ...existingCargoEdit.value, stage: 'APERTURAS' } } : {}) })
+      const saved = await operationsApi.updateCase(id, { ...payload, openingData, openingDataPartial: true, expectedVersion: existingVersion.value, ...(existingCargoEdit.value ? { cargo: { ...existingCargoEdit.value, stage: 'APERTURAS' } } : {}) })
       if (editingId.value !== id || auth.userId !== actor) return false
       existingVersion.value = saved.version
       existingCargoEdit.value = null; existingCargoPreview.value = null; cargoRefreshKey.value++
@@ -1850,54 +1854,14 @@ async function save() {
     const id = editingId.value, actor = auth.userId
     const current = () => editingId.value === id && auth.userId === actor && editReady.value
     finalizingOpening.value = true
-    let approved = false
-    let originAssigned = false
     try {
       const saved = await persistExistingOpening(true)
       if (!(saved && !existingEditDirty.value && editReady.value) || !current()) return
       manualSaveMessage.value = 'Modificaciones guardadas correctamente.'
-      const detail = await operationsApi.caseDetail(id)
-      if (!current()) return
-      // Never repeat approval for a case already handed off or for a normal later-stage edit.
-      if (detail.apertureType === 'AUTOMATIC' && detail.status === 'PENDING_VALIDATION') {
-        const [pair, fields] = await Promise.all([operationsApi.validations(id), operationsApi.openingCompleteness(id)])
-        if (!current() || existingEditDirty.value) return
-        const reviewer = pair.validators.find(v => v.canReview === true && v.userId === actor && v.status === 'PENDING')
-        if (pair.stage.status === 'PENDING_VALIDATION' && reviewer) {
-          if (!fields.canPassFieldValidation || fields.missingFields.length) {
-            error.value = 'Modificaciones guardadas. No se puede enviar a Coordinación Origen: ' + fields.missingFields.map(openingFieldLabel).join('; ')
-            return
-          }
-          if (detail.version !== existingVersion.value || (fields.version != null && fields.version !== detail.version)) {
-            error.value = 'Modificaciones guardadas. El expediente cambió durante la validación; actualice antes de aprobar.'
-            return
-          }
-          const decision = await operationsApi.decide(id, reviewer.id, 'APPROVED', undefined, detail.version)
-          if (decision.status !== 'APPROVED' && decision.approved !== true) throw new Error('El servidor no confirmó la aprobación.')
-          approved = true
-          originAssigned = decision.originAssigned === true
-          if (!current()) return
-        }
-      }
-      if (existingEditDirty.value) { error.value = 'Hay cambios nuevos sin guardar. Guarde nuevamente antes de salir.'; return }
-      // The former reviewer may legitimately lose case access after the handoff.
-      if (approved) {
-        manualSaveMessage.value = originAssigned ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada; asignación a Coordinación Origen pendiente de confirmación del pool.'
-        try {
-          const tabs = await operationsApi.caseTabs(id)
-          if (!current()) return
-          if (!tabs.tabs.some(t => t.code === 'RESUMEN' && ['EDITABLE', 'READ_ONLY'].includes(t.accessLevel))) {
-            await router.replace({ name: 'operations-cases', query: { openingApproved: originAssigned ? 'assigned' : 'pending' } })
-            return
-          }
-        } catch {
-          if (current()) await router.replace({ name: 'operations-cases', query: { openingApproved: originAssigned ? 'assigned' : 'pending' } })
-          return
-        }
-      }
-      if (current()) await router.replace({ name: 'operations-case-detail', params: { id }, ...(approved ? { query: { openingApproved: originAssigned ? 'assigned' : 'pending' } } : {}) })
+      // Approval and assignment stay in the existing explicit Aperturas decision flow.
+      if (current()) await router.replace({ name: 'operations-case-detail', params: { id } })
     } catch (cause) {
-      if (current()) error.value = (approved ? 'La apertura fue aprobada; no se pudo abrir la vista de destino. ' : 'No se pudo finalizar la apertura. Los cambios confirmados se conservan. ') + (cause instanceof Error ? cause.message : '')
+      if (current()) error.value = 'Los cambios confirmados se conservan. ' + (cause instanceof Error ? cause.message : '')
     } finally {
       finalizingOpening.value = false
     }

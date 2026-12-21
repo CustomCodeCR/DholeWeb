@@ -207,3 +207,14 @@ test('every supported origin mode has one visible cutoff group; consolidation fi
     assert.throws(() => buildOriginDetailsPatch(draft,base,fields(mode),false))
   }
 })
+
+test('progressive shipper add, replace, remove sends only changed participants', () => {
+  const base = hydrateOriginDetails({ shippers: ['one'], volumeValue: 12, cargoValue: 100 })
+  const draft = structuredClone(base)
+  draft.parties.shippers.push('two')
+  assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('FCL'), true), { shippers: ['one', 'two'] })
+  draft.parties.shippers = ['two']
+  assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('FCL'), true), { shippers: ['two'] })
+  draft.parties.shippers = []
+  assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('FCL'), true), { shippers: [] })
+})

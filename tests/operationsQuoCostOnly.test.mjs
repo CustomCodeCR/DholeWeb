@@ -92,7 +92,9 @@ test('stage workspaces share commercial cost validation, EXW pickup and equipmen
   assert.match(source, /<PricingInlandServiceLocation[^>]*kind="pickup"/)
   assert.match(source, /patch\.pickupLocations = originPickupPoints\.value/)
   assert.match(source, /patch\.pickupServiceId = originPickupServiceSelection\.value/)
-  assert.match(source, /!originExwPickupReady\.value/)
+  assert.match(source, /!originPickupChanged\.value \|\| originExwPickupReady\.value/)
+  assert.match(source, /!originPickupSaveReady\.value/)
+  assert.match(source, /:disabled="!originCanSave"/)
   assert.match(source, /originEquipmentVolumeCbm/)
   assert.match(source, /equipmentExtraIndex.*originDetailsDraft\.equipment/);
   assert.match(source, /label="Unidad de peso"/)
