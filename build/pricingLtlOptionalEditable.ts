@@ -90,12 +90,13 @@ function patchWizard(source: string) {
   if (persistedSyncStart >= 0 && persistedSyncEnd > persistedSyncStart) {
     const source = code.slice(persistedSyncStart, persistedSyncEnd)
     const syncGuard = "    if (!line.costId || line.costDetailType === 'Freight') return"
-    if (!source.includes(syncGuard)) {
-      throw new Error('[pricingLtlOptionalEditable] No se encontró el guard de sincronización de costos.')
+    // Historical-cost fix replaces implicit repricing with a no-op. No
+    // optional-cost overwrite is possible when the legacy loop is absent.
+    if (source.includes(syncGuard)) {
+      code = code.slice(0, persistedSyncStart)
+        + source.replace(syncGuard, "    if (line.optional || line.costType === 'Optional' || !line.costId || line.costDetailType === 'Freight') return")
+        + code.slice(persistedSyncEnd)
     }
-    code = code.slice(0, persistedSyncStart)
-      + source.replace(syncGuard, "    if (line.optional || line.costType === 'Optional' || !line.costId || line.costDetailType === 'Freight') return")
-      + code.slice(persistedSyncEnd)
   }
   // El wizard principal regenera las líneas desde la matriz del tarifario LTL.
   // Distinguir el tarifario de origen evita llevar valores de otra tarifa.

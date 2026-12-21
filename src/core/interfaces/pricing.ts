@@ -719,6 +719,7 @@ export interface UpsertRateTermBlockRequest extends Record<string, unknown> {
 }
 
 export interface RateDetailDto extends Record<string, unknown> {
+  catalogStatus?: 'Active' | 'Inactive' | 'Deleted' | 'Missing' | null
   id: string
   rateHeaderId: string
   costId?: string | null
@@ -1002,6 +1003,7 @@ export interface RateInlandServiceLocation {
 }
 
 export interface CreateRateRequest extends Record<string, unknown> {
+  operationalConditions?: string[]
   lclGroupAgentId?: string | null
   sourceImportFclRateId?: string | null
   agentId?: string | null
@@ -1140,6 +1142,7 @@ export interface DeleteBatchRequest extends Record<string, unknown> {
 }
 
 export interface BrowseCostsQuery extends Record<string, unknown> {
+  operationalConditions?: string
   pageNumber?: number
   pageSize?: number
   search?: string | null
@@ -1160,6 +1163,7 @@ export interface BrowseCostsQuery extends Record<string, unknown> {
   serviceIds?: string | null
   containerTypeId?: string | null
   weightKg?: number | null
+  volumeCbm?: number | null
   packages?: number | null
   storageDays?: number | null
 }

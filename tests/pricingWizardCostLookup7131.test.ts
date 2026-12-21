@@ -21,6 +21,7 @@ function fixture() {
     costShipmentModeForApi: () => 'AirConsol',
     loadCustomerPreferentialRates: async () => {},
     selectedEquipment: { value: null }, consolidatedCargoMode: { value: false },
+    lclDimensionalCbm: { value: 0 }, quotationOperationalConditions: () => [],
     number: (x: unknown) => Number(x) || 0,
     PricingService: { selectWizardCosts: () => new Promise((resolve, reject) => calls.push({ resolve, reject })) },
     allCosts: { value: [] as any[] }, costs: { value: [] as any[] },

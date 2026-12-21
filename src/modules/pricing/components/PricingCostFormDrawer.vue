@@ -279,6 +279,7 @@ const pricingCalculationOptions = [
 const pricingDimensionOptions = [
   { label: 'Sin reglas · Monto fijo', value: '' },
   { label: 'Por rango de peso (kg)', value: 'WeightKg' },
+  { label: 'Por rango de volumen (CBM)', value: 'VolumeCbm' },
   { label: 'Por cantidad de bultos', value: 'Packages' },
   { label: 'Por tipo y tamaño de contenedor', value: 'ContainerType' },
 ]
@@ -854,10 +855,10 @@ onMounted(() => {
             </template>
             <template v-else>
               <DhInput v-model="rule.minValue" type="number" min="0" step="any"
-                :label="form.pricingDimension === 'WeightKg' ? 'Desde (kg) · incluido' : 'Desde (bultos) · incluido'"
+                :label="form.pricingDimension === 'WeightKg' ? 'Desde (kg) · incluido' : form.pricingDimension === 'VolumeCbm' ? 'Desde (CBM) · incluido' : 'Desde (bultos) · incluido'"
                 placeholder="Sin mínimo" />
               <DhInput v-model="rule.maxValue" type="number" min="0" step="any"
-                :label="form.pricingDimension === 'WeightKg' ? 'Hasta (kg) · incluido' : 'Hasta (bultos) · incluido'"
+                :label="form.pricingDimension === 'WeightKg' ? 'Hasta (kg) · incluido' : form.pricingDimension === 'VolumeCbm' ? 'Hasta (CBM) · incluido' : 'Hasta (bultos) · incluido'"
                 placeholder="Sin máximo" />
             </template>
             <DhSelect v-model="rule.calculationMode"
