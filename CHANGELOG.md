@@ -1,3 +1,7 @@
+## [7.23.2] - 2026-12-21
+
+- Sincronización de versión con la corrección del backend de moneda del seguro de carga.
+
 ## [7.23.1] - 2026-12-21
 
 - Seguro de carga: valor declarado, porcentajes y mínimos configurables; descripción automática idempotente y cálculo decimal del backend. CI y staging pendientes.
