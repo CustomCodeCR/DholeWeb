@@ -42,6 +42,8 @@ jobs:
         run: pnpm run test:agent
       - name: P7 sticky financial summary regression
         run: node --test tests/pricingP7StickySummary.test.mjs tests/pricingP7StickyBrowser.test.mjs
+      - name: Commercial quote ordering regression
+        run: node --experimental-strip-types --test tests/pricingCommercialOrder7233.test.ts
       - name: Pricing rate update regression tests
         run: pnpm run test:pricing-rate-update
       - name: Seller quotation cancellation role regression
