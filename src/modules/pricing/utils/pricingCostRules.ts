@@ -1,6 +1,6 @@
 import type { CostDto } from '@/core/interfaces/pricing'
 
-export type CostRuleDimension = 'WeightKg' | 'Packages' | 'ContainerType'
+export type CostRuleDimension = 'WeightKg' | 'VolumeCbm' | 'Packages' | 'ContainerType'
 
 export interface CostPricingRule {
   dimension: CostRuleDimension
@@ -15,6 +15,7 @@ export interface CostPricingRule {
 
 export interface CostCargoContext {
   weightKg?: number | null
+  volumeCbm?: number | null
   packages?: number | null
   containerTypeId?: string | null
   storageDays?: number | null
@@ -27,7 +28,7 @@ export function readCostPricingRules(json: string | null | undefined): CostPrici
     if (!Array.isArray(items)) return []
     return items.filter((item): item is CostPricingRule =>
       item !== null && typeof item === 'object'
-      && ['WeightKg', 'Packages', 'ContainerType'].includes(String(item.dimension)),
+      && ['WeightKg', 'VolumeCbm', 'Packages', 'ContainerType'].includes(String(item.dimension)),
     )
   } catch {
     return []
@@ -91,7 +92,7 @@ export function resolveCostPricing(
     if (rule.dimension === 'ContainerType') {
       return !!cargo.containerTypeId && rule.containerTypeId === cargo.containerTypeId
     }
-    const value = rule.dimension === 'WeightKg' ? cargo.weightKg : cargo.packages
+    const value = rule.dimension === 'WeightKg' ? cargo.weightKg : rule.dimension === 'VolumeCbm' ? cargo.volumeCbm : cargo.packages
     return value != null && value > 0
       && value >= (rule.minValue ?? -Infinity)
       && value <= (rule.maxValue ?? Infinity)

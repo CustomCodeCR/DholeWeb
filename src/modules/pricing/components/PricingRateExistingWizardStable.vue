@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { historicalCostBadge, readCostValidationIssues, costIssuesForLine, type CostValidationIssue } from '@/modules/pricing/utils/pricingHistoricalCosts'
+
 import { savedRateUsesAllIn, savedAllInSummary, shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -202,6 +204,13 @@ const step = ref(1)
 const loadingCatalogs = ref(false)
 const loadingRates = ref(false)
 const loadingCabys = ref(false)
+const costValidationIssues = ref<CostValidationIssue[]>([])
+const historicalCatalogVerified = ref(false)
+function historyBadge(line: RateLine) {
+  return historicalCostBadge(line, editingRate.value?.rateDetails ?? [],
+    historicalCatalogVerified.value ? allCosts.value : null,
+    historicalCatalogVerified.value ? applicableConfiguredCosts() : null)
+}
 const saving = ref(false)
 const exchangeRateLoading = ref(false)
 const exchangeRatePurchase = ref<number | null>(null)
@@ -1778,6 +1787,7 @@ function costContextLabel(cost: CostSelectDto) {
 
 function resolvedConditionalCost(cost: CostSelectDto) {
   return resolveCostPricing(cost, {
+    volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : null,
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : null,
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
     packages: number(form.cargoPackages) > 0
@@ -1901,122 +1911,30 @@ function latestMatchingRevisionDetails(rate: RateDto) {
   return [] as Record<string, unknown>[]
 }
 
-function applyConfiguredMetadataToPersistedLine(line: RateLine, configured: CostSelectDto) {
-  line.costId = configured.id
-  line.section = sectionForCost(configured)
-  line.name = configured.name
-  line.costDetailType = configured.costDetailType
-  line.costType = configured.costType
-  line.chargeBasis = configured.chargeBasis ?? defaultChargeBasis(configured.costDetailType)
-  line.contextLabel = costContextLabel(configured)
-  line.serviceIds = configured.services?.map((service) => service.id) ?? []
-  line.optional = configured.costType === 'Optional'
-  line.manual = false
-
-  const normalizedNotes = normalizeCatalogValue(String(line.notes ?? ''))
-  if (!line.notes || normalizedNotes === 'cargo manual agregado desde el wizard de pricing') {
-    line.notes = configured.notes?.trim() || null
-  }
+// Legacy Vite navigation hooks call this function. Existing quote rows are
+// never silently repriced from the master catalog.
+function syncPersistedLinesWithChangedConfiguredCosts() {
+  if (props.rateId || !editingRate.value || props.viewOnly) return 0
+  return 0
 }
 
-function syncPersistedLinesWithChangedConfiguredCosts() {
-  // Persisted values are the authority, not current master-catalog prices.
-  if (props.rateId) return 0
-  if (!editingRate.value || props.viewOnly) return 0
-
-  const configuredCosts = applicableConfiguredCosts()
-  const persistedById = new Map(
-    editingRate.value.rateDetails.map((detail) => [detail.id, detail] as const),
-  )
-
-  const resolveCurrentConfiguredCost = (line: RateLine) => {
-    const normalizedLineName = normalizeCatalogValue(line.name)
-
-    // A Costos y recargos row can be replaced/deactivated and recreated with a new id.
-    // The active applicable catalog is authoritative, so resolve the current logical
-    // charge by business identity first instead of requiring the historical CostId.
-    const sameLogicalCharge = configuredCosts.find(
-      (cost) =>
-        normalizeCatalogValue(cost.name) === normalizedLineName
-        && cost.costDetailType === line.costDetailType,
-    )
-    if (sameLogicalCharge) return sameLogicalCharge
-
-    const sameName = configuredCosts.filter(
-      (cost) => normalizeCatalogValue(cost.name) === normalizedLineName,
-    )
-    if (sameName.length === 1) return sameName[0]
-
-    return line.costId
-      ? configuredCosts.find((cost) => cost.id === line.costId) ?? null
-      : null
-  }
-
-  let changedCount = 0
-
-  rateLines.value.forEach((line) => {
-    if (!line.costId || line.costDetailType === 'Freight') return
-
-    const configured = resolveCurrentConfiguredCost(line)
-    if (!configured) return
-
-    const persisted = line.detailId
-      ? persistedById.get(line.detailId)
-      : editingRate.value?.rateDetails.find((detail) => detail.costId === line.costId)
-    if (!persisted) return
-
-    const configuredChargeBasis =
-      configured.chargeBasis ?? defaultChargeBasis(configured.costDetailType)
-    const persistedNotes = String(persisted.notes ?? '').trim()
-    const configuredNotes = String(configured.notes ?? '').trim()
-
-    // Compare against the persisted quote snapshot. This means a manual value typed
-    // during the current edit is not confused with a catalog change. If the active
-    // Costos y recargos version differs, only this linked tariff line is refreshed.
-    const catalogChanged =
-      persisted.name.trim() !== configured.name.trim() ||
-      persisted.costDetailType !== configured.costDetailType ||
-      persisted.costType !== configured.costType ||
-      persisted.chargeBasis !== configuredChargeBasis ||
-      persisted.currencyId !== configured.currencyId ||
-      persisted.currencyCode.trim().toUpperCase() !== configured.currencyCode.trim().toUpperCase() ||
-      number(persisted.costAmount) !== number(configured.costAmount) ||
-      number(persisted.saleAmount) !== number(configured.saleAmount) ||
-      persistedNotes !== configuredNotes
-
-    if (!catalogChanged) return
-
-    line.section = sectionForCost(configured)
-    line.name = configured.name
-    line.costDetailType = configured.costDetailType
-    line.costType = configured.costType
-    line.chargeBasis = configuredChargeBasis
-    line.contextLabel = costContextLabel(configured)
-    line.notes = configured.notes?.trim() || null
-    line.serviceIds = configured.services?.map((service) => service.id) ?? []
-    line.currencyId = configured.currencyId
-    line.currencyName = configured.currencyName
-    line.currencyCode = configured.currencyCode
-    line.amountCurrencyCode = configured.currencyCode
-    line.costAmount = number(configured.costAmount)
-    line.saleAmount = number(configured.saleAmount)
-    line.optional = configured.costType === 'Optional'
-    line.manual = false
-
-    // Keep the persisted CostId when the catalog row was recreated under a new id.
-    // Pricing treats automatic fixed CostId as immutable on an existing detail; the
-    // current catalog amounts still become the new snapshot without deleting/recreating
-    // unrelated tariff lines.
-    enforceLineCurrency(line)
-    changedCount += 1
-  })
-
-  return changedCount
+function quotationOperationalConditions(): string[] {
+  const flags: string[] = []
+  if (form.dangerousCargo) flags.push('DangerousCargo')
+  if (form.overweight) flags.push('Overweight')
+  if (form.merchantHaulage) flags.push('MerchantHaulage')
+  if (form.carrierHaulage) flags.push('CarrierHaulage')
+  return flags
 }
 
 async function loadApplicableCosts() {
   try {
-    costs.value = await PricingService.selectCosts({
+    const bundle = await PricingService.selectWizardCosts({
+      operationalConditions: quotationOperationalConditions().join(',') || 'None',
+      volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : undefined,
+      weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : undefined,
+      packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages)) : undefined,
+      containerTypeId: form.equipmentId || undefined,
       carrierId: form.carrierId || undefined,
       agentId: form.agentId || undefined,
       polId: form.originId || undefined,
@@ -2025,10 +1943,13 @@ async function loadApplicableCosts() {
       incotermId: form.incotermId || undefined,
       shipmentMode: shipmentModeForApi.value,
       isActive: true,
-      applicableToContext: true,
       serviceIds: form.serviceIds.join(',') || undefined,
     })
+    allCosts.value = bundle.catalog
+    costs.value = bundle.applicable
+    historicalCatalogVerified.value = true
   } catch (error) {
+    historicalCatalogVerified.value = false
     costs.value = []
     toastStore.backendError(
       error,
@@ -2039,6 +1960,7 @@ async function loadApplicableCosts() {
 
 function rebuildRateLines() {
   const currency = selectedCurrency.value ?? catalogs.currencies[0]
+  if (editingRate.value || props.rateId) return
   if (!currency) return
 
   const visible = new Set(visibleSections.value)
@@ -2256,6 +2178,7 @@ function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {
   // Never merge active catalog costs into an existing quotation snapshot.
   // New charges require explicit selection or a changed route/provider.
   if (props.rateId) return
+  if (editingRate.value) return
 
   const visible = new Set(visibleSections.value)
   const existingCostIds = new Set(
@@ -3102,7 +3025,6 @@ async function hydrateExistingRate() {
         destinationTaxRate: Number(detail.destinationTaxRate || 0),
       } as RateLine
     })
-    if (!props.viewOnly) syncPersistedLinesWithChangedConfiguredCosts()
     mergeConfiguredOptionalCostsIntoRateLines()
     step.value = props.viewOnly ? 9 : 8
   } catch (error) {
@@ -3730,6 +3652,7 @@ async function saveOpenRequest() {
     const equipmentName = displayValue(equipment)
     const supportText = supportSummaryText()
     const rateId = await PricingService.createRate({
+      operationalConditions: quotationOperationalConditions(),
       sourceImportFclRateId: null,
       agentId: null,
       agentName: null,
@@ -3833,6 +3756,7 @@ async function saveOpenRequest() {
 }
 
 async function saveRate() {
+  costValidationIssues.value = []
   if (saveIdtraBusy.value) return
   const chosenIdtra = saveIdtraChosen.value
   if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
@@ -3872,13 +3796,6 @@ async function saveRate() {
   if (missing.length) {
     toastStore.error(`No se pudo resolver: ${missing.join(', ')}.`)
     return
-  }
-
-  if (editingRate.value && !props.viewOnly) {
-    // Re-query immediately before saving so changes made in Costos y recargos while
-    // this quote was open are applied only to the linked detail that actually changed.
-    await loadApplicableCosts()
-    syncPersistedLinesWithChangedConfiguredCosts()
   }
 
   const details: CreateRateDetailRequest[] = includedLines.value.map((line) => ({
@@ -3996,6 +3913,7 @@ async function saveRate() {
     saving.value = true
     const equipmentName = displayValue(equipment!)
     const createPayload: CreateRateRequest = {
+      operationalConditions: quotationOperationalConditions(),
       sourceImportFclRateId: form.selectedImportRateId || null,
       agentId: agent!.id,
       agentName: displayValue(agent),
@@ -4135,6 +4053,8 @@ async function saveRate() {
     }
     await router.push({ name: 'pricing-rates' })
   } catch (error) {
+    costValidationIssues.value = readCostValidationIssues(error)
+    if (costValidationIssues.value.length) step.value = 7
     toastStore.backendError(error, isEditing.value ? 'No se pudo actualizar la tarifa.' : 'No se pudo crear la tarifa.')
   } finally {
     saving.value = false
@@ -5103,6 +5023,8 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="font-bold">{{ line.name }}</p>
+                  <DhBadge v-if="historyBadge(line)" variant="warning">{{ historyBadge(line) }}</DhBadge>
+                  <p v-for="message in costIssuesForLine(line, costValidationIssues)" :key="message" role="alert" class="w-full text-xs font-semibold text-[var(--dh-danger)]">{{ message }}</p>
                   <DhBadge v-if="line.optional" variant="neutral">Opcional</DhBadge>
                   <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
                 </div>
@@ -5183,6 +5105,8 @@ onMounted(async () => {
                 <div>
                   <div class="flex flex-wrap items-center gap-2">
                     <p class="font-bold">{{ line.name }}</p>
+                  <DhBadge v-if="historyBadge(line)" variant="warning">{{ historyBadge(line) }}</DhBadge>
+                  <p v-for="message in costIssuesForLine(line, costValidationIssues)" :key="message" role="alert" class="w-full text-xs font-semibold text-[var(--dh-danger)]">{{ message }}</p>
                     <DhBadge v-if="line.optional" variant="neutral">Opcional</DhBadge>
                     <DhBadge v-if="line.manual" variant="primary">Manual</DhBadge>
                     <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
