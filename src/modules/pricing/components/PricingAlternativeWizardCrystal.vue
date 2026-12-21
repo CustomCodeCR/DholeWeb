@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { historicalCostBadge, readCostValidationIssues, costIssuesForLine, type CostValidationIssue } from '@/modules/pricing/utils/pricingHistoricalCosts'
+
 import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
@@ -421,6 +423,13 @@ const step = ref(1)
 const loadingCatalogs = ref(false)
 const loadingRates = ref(false)
 const loadingCabys = ref(false)
+const costValidationIssues = ref<CostValidationIssue[]>([])
+const historicalCatalogVerified = ref(false)
+function historyBadge(line: RateLine) {
+  return historicalCostBadge(line, editingRate.value?.rateDetails ?? [],
+    historicalCatalogVerified.value ? allCosts.value : null,
+    historicalCatalogVerified.value ? applicableConfiguredCosts() : null)
+}
 const saving = ref(false)
 const pendingModificationDelivery = ref(false)
 const savedModificationRevision = ref<number | null>(null)
@@ -715,7 +724,6 @@ const pageDescription = computed(() => isEditing.value
 const costs = ref<CostSelectDto[]>([])
 const allCosts = ref<CostSelectDto[]>([])
 const rateLines = ref<RateLine[]>([])
-const allowCatalogRefreshForSavedQuote = ref(false)
 const availableRates = ref<ImportRateSelectDto[]>([])
 const importSourceByBatch = ref<Record<string, Awaited<ReturnType<typeof EmailExtractionService.getPricingImportSource>>>>({})
 const cabysResults = ref<CabysItem[]>([])
@@ -4009,131 +4017,6 @@ function latestMatchingRevisionDetails(rate: RateDto) {
   return [] as Record<string, unknown>[]
 }
 
-function applyConfiguredMetadataToPersistedLine(line: RateLine, configured: CostSelectDto) {
-  line.costId = configured.id
-  line.section = sectionForCost(configured)
-  line.name = configured.name
-  line.costDetailType = configured.costDetailType
-  line.costType = configured.costType
-  line.chargeBasis = configured.chargeBasis ?? defaultChargeBasis(configured.costDetailType)
-  line.contextLabel = costContextLabel(configured)
-  line.serviceIds = configured.services?.map((service) => service.id) ?? []
-  line.optional = configured.costType === 'Optional'
-  line.manual = false
-
-  const normalizedNotes = normalizeCatalogValue(String(line.notes ?? ''))
-  if (!line.notes || normalizedNotes === 'cargo manual agregado desde el wizard de pricing') {
-    line.notes = configured.notes?.trim() || null
-  }
-}
-
-function syncPersistedLinesWithChangedConfiguredCosts() {
-  // Editing a quotation is not an implicit re-application of the current
-  // master catalog. Persisted RateDetail amounts/IDs remain authoritative.
-  if (props.rateId || !editingRate.value || props.viewOnly) return 0
-
-  const configuredCosts = applicableConfiguredCosts()
-  const persistedById = new Map(
-    editingRate.value.rateDetails.map((detail) => [detail.id, detail] as const),
-  )
-
-  const resolveCurrentConfiguredCost = (line: RateLine) => {
-    const normalizedLineName = normalizeCatalogValue(line.name)
-
-    // A Costos y recargos row can be replaced/deactivated and recreated with a new id.
-    // The active applicable catalog is authoritative, so resolve the current logical
-    // charge by business identity first instead of requiring the historical CostId.
-    const sameLogicalCharge = configuredCosts.find(
-      (cost) =>
-        normalizeCatalogValue(cost.name) === normalizedLineName
-        && cost.costDetailType === line.costDetailType,
-    )
-    if (sameLogicalCharge) return sameLogicalCharge
-
-    const sameName = configuredCosts.filter(
-      (cost) => normalizeCatalogValue(cost.name) === normalizedLineName,
-    )
-    if (sameName.length === 1) return sameName[0]
-
-    return line.costId
-      ? configuredCosts.find((cost) => cost.id === line.costId) ?? null
-      : null
-  }
-
-  let changedCount = 0
-
-  rateLines.value.forEach((line) => {
-    if (!line.costId || line.costDetailType === 'Freight') return
-
-    // Manual edits (including destination charges, VAT and notes) win over
-    // automatic catalog re-hydration. Only untouched lines may be refreshed.
-    if (line.detailId) {
-      const baseline = persistedRateLineBaselines.get(line.detailId)
-      if (baseline !== undefined && baseline !== rateLineEditableSignature(line)) return
-    }
-
-    const configured = resolveCurrentConfiguredCost(line)
-    if (!configured) return
-    // Never compare or copy the zero-valued header of a configured tiered cost.
-    // Resolve the currently selected rule, while the user's edited snapshot
-    // remains protected by persistedRateLineBaselines above.
-    const resolvedConfiguredAmount = resolvedConditionalCost(configured)
-    if (!resolvedConfiguredAmount) return
-
-    const persisted = line.detailId
-      ? persistedById.get(line.detailId)
-      : editingRate.value?.rateDetails.find((detail) => detail.costId === line.costId)
-    if (!persisted) return
-
-    const configuredChargeBasis =
-      configured.chargeBasis ?? defaultChargeBasis(configured.costDetailType)
-    const persistedNotes = String(persisted.notes ?? '').trim()
-    const configuredNotes = String(configured.notes ?? '').trim()
-
-    // Compare against the persisted quote snapshot. This means a manual value typed
-    // during the current edit is not confused with a catalog change. If the active
-    // Costos y recargos version differs, only this linked tariff line is refreshed.
-    const catalogChanged =
-      persisted.name.trim() !== configured.name.trim() ||
-      persisted.costDetailType !== configured.costDetailType ||
-      persisted.costType !== configured.costType ||
-      persisted.chargeBasis !== configuredChargeBasis ||
-      persisted.currencyId !== configured.currencyId ||
-      persisted.currencyCode.trim().toUpperCase() !== configured.currencyCode.trim().toUpperCase() ||
-      number(persisted.costAmount) !== number(resolvedConfiguredAmount.costAmount) ||
-      number(persisted.saleAmount) !== number(resolvedConfiguredAmount.saleAmount) ||
-      persistedNotes !== configuredNotes
-
-    if (!catalogChanged) return
-
-    line.section = sectionForCost(configured)
-    line.name = configured.name
-    line.costDetailType = configured.costDetailType
-    line.costType = configured.costType
-    line.chargeBasis = configuredChargeBasis
-    line.contextLabel = costContextLabel(configured)
-    line.notes = configured.notes?.trim() || null
-    line.serviceIds = configured.services?.map((service) => service.id) ?? []
-    line.currencyId = configured.currencyId
-    line.currencyName = configured.currencyName
-    line.currencyCode = configured.currencyCode
-    line.amountCurrencyCode = configured.currencyCode
-    line.costAmount = number(resolvedConfiguredAmount.costAmount)
-    line.saleAmount = number(resolvedConfiguredAmount.saleAmount)
-    line.optional = configured.costType === 'Optional'
-    line.manual = false
-
-    // Keep the persisted CostId when the catalog row was recreated under a new id.
-    // Pricing treats automatic fixed CostId as immutable on an existing detail; the
-    // current catalog amounts still become the new snapshot without deleting/recreating
-    // unrelated tariff lines.
-    enforceLineCurrency(line)
-    changedCount += 1
-  })
-
-  return changedCount
-}
-
 async function loadCustomerPreferentialRates(): Promise<void> {
   const accountId = !props.rateId && form.crmClientKind === 'account' ? form.clientId : ''
   if (accountId && accountId === customerPreferentialAccountId.value && !customerPreferentialError.value) return
@@ -4195,7 +4078,7 @@ async function loadApplicableCosts(): Promise<boolean> {
   try {
     // One Pricing response contains a complete active catalog and route context.
     if (!verifySavedOperationsReview) {
-      if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true // Explicit P7 refresh only.
+      if (props.viewOnly) return true // Read-only snapshot.
     }
     const bundle = await PricingService.selectWizardCosts({
       carrierId: form.carrierId || undefined,
@@ -4228,9 +4111,11 @@ async function loadApplicableCosts(): Promise<boolean> {
     // but NEVER reintroduce unselected optional costs from the full catalog.
     // Only contextual Pricing candidates may generate rows, never global catalog.
     costs.value = bundle.applicable
+    historicalCatalogVerified.value = true
     return true
   } catch (error) {
     if (requestContext !== activeCostContextKey()) return false
+    historicalCatalogVerified.value = false
     toastStore.backendError(error,
       'No se pudieron cargar los costos que coinciden con Naviera, Agente, POL, POE, POD e Incoterm.')
     return false
@@ -4249,7 +4134,7 @@ function rebuildRateLines() {
     form.cargoPackages, form.cargoPallets, form.storageDays,
   ])
   const sameTierInputs = lastTierPricingInputKey.value === tierPricingInputKey
-  if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return // Never regenerate saved quotes.
+  if (editingRate.value || props.rateId) return // Never regenerate saved quotes.
   const previousOptionLines = !props.rateId
     && lastIncotermRateLinesRouteKey.value === routeKey
     // Screen 6 edits the source freight fields. Never let a stale P7 snapshot
@@ -4576,6 +4461,7 @@ function syncDeclaredCargoInsuranceOnEdit() {
 }
 
 function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {
+  if (editingRate.value) return
   // Una tarifa persistida en modo vista es un snapshot autoritativo del response.
   // No mezclar aquí costos/opcionales del catálogo porque pueden no formar parte
   // de RateDetails y terminar apareciendo visualmente como si estuvieran guardados.
@@ -6789,6 +6675,7 @@ async function retrySavedModificationDelivery() {
 }
 
 async function saveRate() {
+  costValidationIssues.value = []
   if (props.operationsReviewId && !props.operationsEvidenceReady) {
     toastStore.warning('Comparación comercial pendiente', 'Puede editar el borrador. Para guardar la revisión vinculada al trámite, se necesita la comparación verificada de Operations.')
     return
@@ -7622,6 +7509,8 @@ async function saveRate() {
     await router.replace({ name: 'pricing-rate-wizard', params: { rateId }, query: { mode: 'view' } })
     return
   } catch (error) {
+    costValidationIssues.value = readCostValidationIssues(error)
+    if (costValidationIssues.value.length) step.value = 7
     toastStore.backendError(error, createdRateId.value && props.rateRequestId
       ? 'La tarifa ya existe, pero no se pudo vincular la solicitud. No cree otra; recupere la tarifa existente desde el dashboard.'
       : isEditing.value ? 'No se pudo actualizar la tarifa.' : 'No se pudo crear la tarifa.')
@@ -9444,6 +9333,8 @@ onMounted(async () => {
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="font-bold">{{ line.name }}</p>
+                  <DhBadge v-if="historyBadge(line)" variant="warning">{{ historyBadge(line) }}</DhBadge>
+                  <p v-for="message in costIssuesForLine(line, costValidationIssues)" :key="message" role="alert" class="w-full text-xs font-semibold text-[var(--dh-danger)]">{{ message }}</p>
                   <DhBadge v-if="operationsCostStatus(line)" variant="success">{{ operationsCostStatus(line) }}</DhBadge>
                   <DhBadge v-if="line.optional" variant="neutral">Opcional</DhBadge>
                   <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
@@ -9531,6 +9422,8 @@ onMounted(async () => {
                 <div>
                   <div class="flex flex-wrap items-center gap-2">
                     <p class="font-bold">{{ line.name }}</p>
+                  <DhBadge v-if="historyBadge(line)" variant="warning">{{ historyBadge(line) }}</DhBadge>
+                  <p v-for="message in costIssuesForLine(line, costValidationIssues)" :key="message" role="alert" class="w-full text-xs font-semibold text-[var(--dh-danger)]">{{ message }}</p>
                   <DhBadge v-if="operationsCostStatus(line)" variant="success">{{ operationsCostStatus(line) }}</DhBadge>
                     <DhBadge v-if="line.optional" variant="neutral">Opcional</DhBadge>
                     <DhBadge v-if="line.manual" variant="primary">Manual</DhBadge>
