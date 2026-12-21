@@ -1068,8 +1068,8 @@ async function resolveCrmOpeningData(id: string, client: {
     if (contactsResponse.status === 'fulfilled') {
       const raw = contactsResponse.value
       const directory = raw && typeof raw === 'object' && !Array.isArray(raw)
-        ? raw as { divisions?: Array<{ id: string; name: string }>; contacts?: unknown[] } : null
-      crmDivisions.value = Array.isArray(directory?.divisions) ? directory.divisions : []
+        ? raw as { divisions?: Array<{ id: string; name: string; isActive?: boolean }>; contacts?: unknown[] } : null
+      crmDivisions.value = Array.isArray(directory?.divisions) ? directory.divisions.filter(d => d.isActive !== false) : []
       if (form.value.crmDivisionId) form.value.crmDivisionName =
         crmDivisions.value.find(d => d.id === form.value.crmDivisionId)?.name || form.value.crmDivisionName
       const entries = Array.isArray(directory?.contacts) ? directory.contacts : Array.isArray(raw) ? raw

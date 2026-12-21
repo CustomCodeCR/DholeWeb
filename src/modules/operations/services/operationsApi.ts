@@ -815,6 +815,9 @@ export const operationsApi = {
     `/api/operations/cases/${id}/internal-notes`),
   addCaseInternalNote: (id: string, body: string) =>
     request<{ id: string }>(`/api/operations/cases/${id}/internal-notes`, 'POST', { body }),
+  changeCaseCustomer: (id: string, body: {accountId: string; divisionId: string | null; reason: string; expectedVersion: number}) =>
+    request<{ id: string; accountId: string; accountName: string; divisionId: string | null; divisionName: string | null; version: number; updatedAtUtc: string }>(
+      `/api/operations/cases/${id}/customer`, 'PATCH', body),
   updateCase: (id: string, body: OperationsOpeningEdit) =>
     request<{ id: string; version: number; updatedAtUtc: string }>(
       `/api/operations/cases/${id}`, 'PATCH', body),
