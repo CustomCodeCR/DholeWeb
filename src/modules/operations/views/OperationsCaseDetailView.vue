@@ -42,7 +42,7 @@ import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../co
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
-import { buildOriginPlanningPatch, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
+import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { activeCommercialReview, submitCommercialReview } from '../utils/commercialReviewSubmission'
 import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
@@ -1627,8 +1627,8 @@ const originExwPickupReady = computed(() => originRouteDraft.value.incoterm !== 
   (originPickupPoints.value.length > 0 && originPickupPoints.value.every(point => point.address.trim() &&
     ['FiscalCargo','NationalizedCargo'].includes(point.cargoCondition || '')) &&
     (originPickupServicePresent.value || originPickupOptions.value.some(option => option.value === originPickupServiceSelection.value))))
-const originPickupNeedsRepair = computed(() => originRouteDraft.value.incoterm === 'EXW' &&
-  (!originPickupServicePresent.value || openingData.value.requiresPickup !== true || !Array.isArray(openingData.value.pickupLocations) || !openingData.value.pickupLocations.length))
+const originPickupChanged = computed(() => requiresOriginPickupValidation(originRouteDraft.value, originRouteBase.value))
+const originPickupSaveReady = computed(() => !originPickupChanged.value || originExwPickupReady.value)
 async function loadOriginPickupCatalog() {
   const id = caseId.value, actor = auth.userId
   originPickupCatalog.value = []; originPickupCatalogError.value = ''
@@ -2010,8 +2010,28 @@ const originGcfDirty = computed(() => originGcfRequested.value || originGcfMode.
   (originGcfMode.value === 'MANUAL' && originGcfManual.value !== String(openingData.value.gcf ?? '')))
 const originStatusDirty = computed(() => originEditing.value && !generalEditing.value && originStatus.value !== (origin.value?.progress?.statusCode || 'ORIGIN_COORDINATION'))
 const originPlanningDirty = computed(() => originStatusDirty.value || JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
-  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value) ||
-  (originEditing.value && originExwPickupReady.value && originPickupNeedsRepair.value))
+  JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value))
+const originSaveDirty = computed(() => originPlanningDirty.value || (!generalEditing.value && (weightDirty.value || !!cargoEdit.value || originGcfDirty.value)))
+const originSavePermission = computed(() => generalEditing.value ? canEditGeneral.value : canEditOriginPlanning.value && level('COORDINACION_ORIGEN') === 'EDITABLE')
+const originSaveError = computed(() => {
+  if (!originSavePermission.value) return 'No tiene permisos para guardar los cambios.'
+  if (originPlanningStale.value || originWeightStale.value) return 'El expediente cambió. Actualice antes de guardar.'
+  if (!originEquipmentReady.value) return 'Seleccione los tipos y cantidades de equipo compatibles.'
+  if (!originAssignmentReady.value) return 'Seleccione un equipo operativo válido.'
+  if (!originRouteReady.value) return 'Seleccione las ubicaciones y el Incoterm compatibles con el transporte.'
+  if (!originPickupSaveReady.value) return 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'
+  if (!generalEditing.value && originGcfDirty.value && originGcfMode.value === 'MANUAL' && !originGcfManual.value.trim()) return 'Ingrese una referencia GCF válida.'
+  if (!generalEditing.value && weightDirty.value && !cargoEdit.value && pendingWeightKg.value == null) return 'Indique un peso real válido o conserve el peso anterior.'
+  if (!generalEditing.value) {
+    try {
+      buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
+        originGroups.value.flatMap(group => group.fields).filter(field => !originInheritedCutoff(field.key)),
+        originMaritimeProfile.value && record.value?.modalityCode === 'FCL', originFtlProfile.value)
+    } catch (cause) { return cause instanceof Error ? cause.message : 'Revise los campos modificados.' }
+  }
+  return ''
+})
+const originCanSave = computed(() => originEditing.value && originSaveDirty.value && !originPlanningSaving.value && !cargoBusy.value && !originSaveError.value)
 const originConsolidationApplicable = computed(() => ['LCL','LTL'].includes(record.value?.modalityCode || ''))
 const originSelectedConsolidation = computed(() => consolidationRows.value.find(row => originPlanning.value.consolidationId ? row.id === originPlanning.value.consolidationId : originPlanning.value.consolidationNumber != null ? row.number === originPlanning.value.consolidationNumber : false))
 const originSelectedItinerary = computed(() => itineraryRows.value.find(row => row.id === originPlanning.value.itineraryId))
@@ -2123,12 +2143,8 @@ async function startOriginEditing() {
 }
 async function finishOriginEditing() {
   if (originPlanningSaving.value || cargoBusy.value) return
-  if (originGcfDirty.value && originGcfMode.value === 'MANUAL' && !originGcfManual.value.trim()) { error.value = 'Ingrese una referencia GCF válida.'; return }
-  if (!originEquipmentReady.value) { error.value = 'Seleccione los tipos y cantidades de equipo compatibles.'; return }
-  if (!originAssignmentReady.value) { error.value = 'Seleccione un equipo operativo válido.'; return }
-  if (!originRouteReady.value) { error.value = 'Seleccione las ubicaciones y el Incoterm compatibles con el transporte.'; return }
-  if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
-  if (originPlanningDirty.value || weightDirty.value || cargoEdit.value || originGcfDirty.value) await saveOriginPlanning(originGcfDirty.value ? originGcfMode.value : undefined)
+  if (originSaveError.value) { error.value = originSaveError.value; return }
+  if (originCanSave.value) await saveOriginPlanning(!generalEditing.value && originGcfDirty.value ? originGcfMode.value : undefined)
   if (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !originGcfDirty.value && !originAutosaveFailed.value) { originEditing.value = false; generalEditing.value = false }
 }
 function discardOriginEditing() {
@@ -2229,7 +2245,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
   if (isGeneral ? !canEditGeneral.value : !canEditOriginPlanning.value) return
   const detail = record.value
   if (!detail || !originEditing.value || (!isGeneral && level('COORDINACION_ORIGEN') !== 'EDITABLE') || (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
-  if (!originExwPickupReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
+  if (!originPickupSaveReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   const actor = auth.userId
   originPlanningSaving.value = true
   originAutosaveFailed.value = false
@@ -2265,8 +2281,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
       ;(patch.route ??= {})[key] = { id: item.id, code: item.code, label: item.value }
     }
     if (originRouteDraft.value.incoterm !== originRouteBase.value.incoterm) patch.incoterm = originRouteDraft.value.incoterm
-    if (originRouteDraft.value.incoterm === 'EXW' &&
-        (patch.incoterm === 'EXW' || originRouteDraft.value.pickupPointsJson !== originRouteBase.value.pickupPointsJson || originPickupNeedsRepair.value)) {
+    if (originPickupChanged.value) {
       patch.pickupLocations = originPickupPoints.value.map(point => ({address: point.address, latitude: point.latitude ?? null, longitude: point.longitude ?? null, cargoCondition: point.cargoCondition ?? null}))
       if (!originPickupServicePresent.value) patch.pickupServiceId = originPickupServiceSelection.value
     }
@@ -2394,7 +2409,7 @@ const draftVolumeEquivalence = computed(() => {
   return result ? `${amountLabel(result.cbm)} CBM · ${amountLabel(result.cft)} CFT` : ''
 })
 const weightDirty = computed(() => originFtlWeightFromEquipment.value
-  ? originEditing.value && originFtlEquipmentWeightKg.value != null && (confirmedWeightKg.value == null || Math.abs(originFtlEquipmentWeightKg.value - confirmedWeightKg.value) > 0.000001)
+  ? originEditing.value && JSON.stringify(originDetailsDraft.value.equipment.map(row => [row.weightValue, row.weightUnit])) !== JSON.stringify(originDetailsBase.value.equipment.map(row => [row.weightValue, row.weightUnit])) && originFtlEquipmentWeightKg.value != null && (confirmedWeightKg.value == null || Math.abs(originFtlEquipmentWeightKg.value - confirmedWeightKg.value) > 0.000001)
   : originWeightValue.value !== String(openingData.value.actualWeightValue ?? '') || originWeightUnit.value !== String(openingData.value.actualWeightUnit ?? 'KG'))
 function hydrateOriginWeight() {
   originWeightValue.value = String(openingData.value.actualWeightValue ?? '')
@@ -6297,10 +6312,11 @@ watch(() => route.query.commercialReview, value => {
       <p v-if="currentEditContext && !currentEditContext.itinerary.canReplanDraft" class="mb-2 text-sm text-[var(--dh-text-muted)]">El itinerario contiene ejecución o tramos confirmados. Los cambios deben conservar ese historial.</p>
       <p v-if="originPlanningStale" role="alert" class="mb-2 text-sm">El expediente cambió. Descarte y vuelva a abrir la edición para conciliar.</p>
       <div ref="generalRouteHost" />
+      <p v-if="originSaveDirty && originSaveError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ originSaveError }}</p>
       <div class="sticky bottom-0">
         <div class="flex justify-end gap-2">
           <DhButton variant="secondary" label="Cancelar" :disabled="originPlanningSaving" @click="discardOriginEditing" />
-          <DhButton :icon="Save" label="Guardar cambios" :loading="originPlanningSaving" :disabled="originPlanningStale || !canEditGeneral || !originRouteReady || !originAssignmentReady || !originEquipmentReady || !originExwPickupReady" @click="finishOriginEditing" />
+          <DhButton :icon="Save" label="Guardar cambios" :loading="originPlanningSaving" :disabled="!originCanSave" @click="finishOriginEditing" />
         </div>
       </div>
     </DhCard>
@@ -6461,7 +6477,7 @@ watch(() => route.query.commercialReview, value => {
                <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ commonSaveBusy ? 'Guardando…' : 'Cambios en edición · el checklist se recalcula al guardar' }}</p>
                <div class="flex flex-wrap gap-2">
                  <DhButton variant="secondary" label="Cancelar" :disabled="commonSaveBusy" @click="cancelDestinationCommon" />
-                 <DhButton :icon="Save" label="Guardar cambios" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(true)" />
+                 <DhButton :icon="Save" label="Guardar cambios" :disabled="!commonDraftCurrent || commonOptionsBusy" :loading="commonSaveBusy" @click="saveDestinationCommon(false)" />
                </div>
              </div>
            </DhCard>
@@ -6827,11 +6843,12 @@ watch(() => route.query.commercialReview, value => {
                 <p v-if="originFtlWeightFromEquipment && originFtlEquipmentWeightKg == null && confirmedWeightKg != null" class="text-xs text-[var(--dh-text-muted)]">Peso registrado anteriormente: {{ amountLabel(confirmedWeightKg) }} kg</p>
               </component>
               <DhCard padding="sm" class="sticky bottom-0 z-20 order-[1000] 2xl:col-span-2">
+              <p v-if="originSaveDirty && originSaveError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ originSaveError }}</p>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-xs text-[var(--dh-text-muted)]" aria-live="polite">{{ originPlanningSaving ? 'Guardando…' : originAutosaveFailed ? 'No guardado · revisar aviso' : (originClassificationDirty || originRouteChanged || originAssignmentChanged) ? 'Cambios de ruta o equipo pendientes de confirmar' : originPlanningDirty || weightDirty || cargoEdit || originGcfDirty ? 'Cambios sin guardar' : 'Datos guardados' }}</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Cancelar" :disabled="originPlanningSaving || cargoBusy" @click="discardOriginEditing" />
-                  <DhButton :icon="Save" label="Guardar cambios" :loading="originPlanningSaving" :disabled="cargoBusy || originPlanningStale || originWeightStale || !originExwPickupReady || !originRouteReady || !originAssignmentReady || !originEquipmentReady" @click="finishOriginEditing" />
+                  <DhButton :icon="Save" label="Guardar cambios" :loading="originPlanningSaving" :disabled="!originCanSave" @click="finishOriginEditing" />
                 </div>
               </div>
               </DhCard>

@@ -65,3 +65,12 @@ export function supportsPersistedOriginMaritimeBooking(modality: unknown, openin
     return supportsOriginMaritimeBooking(modality, (raw as Record<string, unknown>).transportType)
   } catch { return false }
 }
+
+/** EXW requirements apply to a pickup/Incoterm edit, not an unrelated draft field. */
+export function requiresOriginPickupValidation(
+  current: { incoterm: string; pickupPointsJson: string; pickupServiceId: string },
+  baseline: { incoterm: string; pickupPointsJson: string; pickupServiceId: string },
+): boolean {
+  return current.incoterm === 'EXW' && (current.incoterm !== baseline.incoterm ||
+    current.pickupPointsJson !== baseline.pickupPointsJson || current.pickupServiceId !== baseline.pickupServiceId)
+}
