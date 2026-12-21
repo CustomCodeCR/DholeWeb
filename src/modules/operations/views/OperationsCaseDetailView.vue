@@ -4061,13 +4061,13 @@ let cargoDocumentRequest: { identity: string; id: string } | null = null
 const cargoDocumentProjection = computed(() => cargoDocumentHistorical.value?.cargo ?? cargoDocumentData.value?.cargo ?? null)
 const cargoDocumentRows = computed(() => cargoDocumentTableRows(cargoDocumentProjection.value))
 const cargoDocumentColumns: DhTableColumn<(typeof cargoDocumentRows.value)[number]>[] = [
-  { key: 'idtra', label: 'IDTRA' }, { key: 'country', label: 'País' }, { key: 'equipment', label: 'Equipo · marchamo' },
-  { key: 'cabys', label: 'CABYS' }, { key: 'description', label: 'Mercancía' }, { key: 'package', label: 'Bulto' },
-  { key: 'quantity', label: 'Cantidad' }, { key: 'gross', label: 'Bruto KG' }, { key: 'net', label: 'Neto KG' },
-  { key: 'volume', label: 'CBM' }, { key: 'dimensions', label: 'Dimensiones' },
+  { key: 'idtra', group: 'Expediente', label: 'IDTRA' }, { key: 'country', group: 'Expediente', label: 'País' }, { key: 'equipment', group: 'Expediente', label: 'Equipo · marchamo' },
+  { key: 'cabys', group: 'Carga', label: 'CABYS' }, { key: 'description', group: 'Carga', label: 'Mercancía' }, { key: 'package', group: 'Carga', label: 'Bulto' },
+  { key: 'quantity', group: 'Carga', label: 'Cantidad' }, { key: 'gross', group: 'Medidas', label: 'Bruto KG' }, { key: 'net', group: 'Medidas', label: 'Neto KG' },
+  { key: 'volume', group: 'Medidas', label: 'CBM' }, { key: 'dimensions', group: 'Medidas', label: 'Dimensiones' },
 ]
 const cargoDocumentHistoryColumns: DhTableColumn<CargoDocumentHistory>[] = [
-  { key: 'versionNumber', label: 'Versión' }, { key: 'scopeKey', label: 'Alcance' }, { key: 'createdAtUtc', label: 'Fecha' }, { key: 'createdBy', label: 'Usuario' },
+  { key: 'versionNumber', group: 'Historial', label: 'Versión' }, { key: 'scopeKey', group: 'Historial', label: 'Alcance' }, { key: 'createdAtUtc', group: 'Registro', label: 'Fecha' }, { key: 'createdBy', group: 'Registro', label: 'Usuario' },
   { key: 'templateVersion', label: 'Plantilla' }, { key: 'potentiallyOutdated', label: 'Datos' }, { key: 'actions', label: '' },
 ]
 async function loadCargoDocument() {
@@ -4629,9 +4629,9 @@ const inheritedDocumentationFields = computed(() => {
   ]
 })
 const protectedDocumentColumns: DhTableColumn<DocumentRegistryRow>[] = [
-  { key: 'fileName', label: 'Documento', width: '35%' }, { key: 'area', label: 'Área', width: '15%' },
-  { key: 'version', label: 'Versión', align: 'center' }, { key: 'uploadedBy', label: 'Subido por' },
-  { key: 'uploadedAtUtc', label: 'Fecha de carga' }, { key: 'actions', label: 'Acciones', width: '1%' },
+  { key: 'fileName', group: 'Documento', label: 'Documento', width: '35%' }, { key: 'area', group: 'Documento', label: 'Área', width: '15%' },
+  { key: 'version', group: 'Documento', label: 'Versión', align: 'center' }, { key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' },
+  { key: 'uploadedAtUtc', group: 'Carga documental', label: 'Fecha de carga' }, { key: 'actions', label: 'Acciones', width: '1%' },
 ]
 async function downloadProtectedDocument(row: OperationalDocumentRow) {
   if (protectedDownloadBusy.value || !protectedDocumentRows.value.some(r => r.id === row.id && r.storageFileId === row.storageFileId && r.ownerStageId === row.ownerStageId)) return

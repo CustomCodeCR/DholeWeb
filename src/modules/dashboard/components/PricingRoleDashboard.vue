@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import {
   BadgeCheck,
   Ban,
@@ -385,30 +386,24 @@ onMounted(loadDashboard)
         </div>
 
         <div v-if="acceptedModeRows.length" class="overflow-x-auto border-t border-[var(--dh-border)]">
-          <table class="w-full min-w-[790px] text-left text-xs">
-            <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
-              <tr>
-                <th class="px-4 py-3">Modalidad</th>
-                <th class="px-4 py-3">Moneda</th>
-                <th class="px-4 py-3 text-right">Aceptadas</th>
-                <th class="px-4 py-3 text-right">Costo</th>
-                <th class="px-4 py-3 text-right">Venta</th>
-                <th class="px-4 py-3 text-right">Utilidad</th>
-                <th class="px-4 py-3 text-right">Margen</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr v-for="(item, index) in acceptedModeRows" :key="`${item.shipmentMode}:${item.currencyCode}:${index}`">
-                <td class="px-4 py-3 font-bold text-[var(--dh-text)]">{{ acceptedModeLabel(item.shipmentMode) }}</td>
-                <td class="px-4 py-3 font-semibold text-[var(--dh-text-muted)]">{{ item.currencyName }}</td>
-                <td class="px-4 py-3 text-right font-black tabular-nums text-[var(--dh-text)]">{{ item.rateCount }}</td>
-                <td class="px-4 py-3 text-right tabular-nums text-[var(--dh-text)]">{{ formatMoney(item.totalCostAmount, item.currencyName) }}</td>
-                <td class="px-4 py-3 text-right tabular-nums text-[var(--dh-text)]">{{ formatMoney(item.totalSaleAmount, item.currencyName) }}</td>
-                <td class="px-4 py-3 text-right font-bold tabular-nums text-green-600 dark:text-green-400">{{ formatMoney(item.totalUtilityAmount, item.currencyName) }}</td>
-                <td class="px-4 py-3 text-right font-bold tabular-nums text-[var(--dh-text)]">{{ acceptedModeMargin(item.totalSaleAmount, item.totalUtilityAmount) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <DhDataTable compact :rows="acceptedModeRows"
+            :columns="[
+              { key: 'field0', label: 'Modalidad', group: 'Modalidad' },
+              { key: 'field1', label: 'Moneda', group: 'Modalidad' },
+              { key: 'field2', label: 'Aceptadas', align: 'right' },
+              { key: 'field3', label: 'Costo', group: 'Importes', align: 'right' },
+              { key: 'field4', label: 'Venta', group: 'Importes', align: 'right' },
+              { key: 'field5', label: 'Utilidad', group: 'Importes', align: 'right' },
+              { key: 'field6', label: 'Margen', group: 'Importes', align: 'right' }
+            ]" :row-key="(item, index) => `${item.shipmentMode}:${item.currencyCode}:${index}`" :row-clickable="false">
+            <template #cell-field0="{ row: item, index: index }"><div class="font-bold text-[var(--dh-text)]">{{ acceptedModeLabel(item.shipmentMode) }}</div></template>
+            <template #cell-field1="{ row: item, index: index }"><div class="font-semibold text-[var(--dh-text-muted)]">{{ item.currencyName }}</div></template>
+            <template #cell-field2="{ row: item, index: index }"><div class="text-right font-black tabular-nums text-[var(--dh-text)]">{{ item.rateCount }}</div></template>
+            <template #cell-field3="{ row: item, index: index }"><div class="text-right tabular-nums text-[var(--dh-text)]">{{ formatMoney(item.totalCostAmount, item.currencyName) }}</div></template>
+            <template #cell-field4="{ row: item, index: index }"><div class="text-right tabular-nums text-[var(--dh-text)]">{{ formatMoney(item.totalSaleAmount, item.currencyName) }}</div></template>
+            <template #cell-field5="{ row: item, index: index }"><div class="text-right font-bold tabular-nums text-green-600 dark:text-green-400">{{ formatMoney(item.totalUtilityAmount, item.currencyName) }}</div></template>
+            <template #cell-field6="{ row: item, index: index }"><div class="text-right font-bold tabular-nums text-[var(--dh-text)]">{{ acceptedModeMargin(item.totalSaleAmount, item.totalUtilityAmount) }}</div></template>
+          </DhDataTable>
         </div>
         <p v-else class="border-t border-[var(--dh-border)] p-5 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
           No hay tarifas aceptadas dentro de los filtros seleccionados.
@@ -583,47 +578,28 @@ onMounted(loadDashboard)
         </div>
 
         <div class="hidden overflow-x-auto lg:block">
-          <table class="w-full min-w-[1260px] table-fixed text-left text-sm">
-            <colgroup>
-              <col class="w-[14%]" />
-              <col class="w-[23%]" />
-              <col class="w-[11%]" />
-              <col class="w-[13%]" />
-              <col class="w-[8%]" />
-              <col class="w-[16%]" />
-              <col class="w-[9%]" />
-              <col class="w-[6%]" />
-            </colgroup>
-            <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
-              <tr>
-                <th class="px-4 py-3">Tarifa</th>
-                <th class="px-4 py-3">Ruta</th>
-                <th class="px-4 py-3">Cotizado por</th>
-                <th class="px-4 py-3">Revisado por</th>
-                <th class="px-4 py-3">Estado</th>
-                <th class="px-4 py-3">Actividad</th>
-                <th class="px-4 py-3">Vigencia</th>
-                <th class="px-4 py-3 text-right">Utilidad</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr
-                v-for="rate in dashboard.recentRates"
-                :key="rate.id"
-                class="cursor-pointer transition hover:bg-black/[0.025] dark:hover:bg-white/[0.035]"
-                @click="openRate(rate.id)"
-              >
-                <td class="px-4 py-3 align-top">
+          <DhDataTable compact :rows="dashboard.recentRates"
+            :columns="[
+              { key: 'field0', label: 'Tarifa', group: 'Tarifa' },
+              { key: 'field1', label: 'Ruta', group: 'Tarifa' },
+              { key: 'field2', label: 'Cotizado por', group: 'Responsables' },
+              { key: 'field3', label: 'Revisado por', group: 'Responsables' },
+              { key: 'field4', label: 'Estado' },
+              { key: 'field5', label: 'Actividad', group: 'Actividad' },
+              { key: 'field6', label: 'Vigencia', group: 'Actividad' },
+              { key: 'field7', label: 'Utilidad', align: 'right' }
+            ]" :row-key="(rate, rowIndex) => rate.id" @row-click="rate => openRate(rate.id)" :empty-text="'No hay tarifas para mostrar.'">
+            <template #cell-field0="{ row: rate, index: rowIndex }"><div class="align-top">
                   <p class="break-all font-black text-[var(--dh-text)]">{{ rate.quoNumber || rate.rateCode }}</p>
                   <p class="mt-1 truncate text-xs font-semibold text-[var(--dh-text-muted)]">{{ rate.clientName || rate.carrierName || 'Sin cliente' }}</p>
-                </td>
-                <td class="px-4 py-3 align-top">
+                </div></template>
+            <template #cell-field1="{ row: rate, index: rowIndex }"><div class="align-top">
                   <p class="break-words font-semibold leading-5 text-[var(--dh-text)]">
                     {{ rate.polName }} → {{ rate.poeName }} → {{ rate.podName }}
                   </p>
                   <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ rate.containerTypeName }}</p>
-                </td>
-                <td class="px-4 py-3 align-top">
+                </div></template>
+            <template #cell-field2="{ row: rate, index: rowIndex }"><div class="align-top">
                   <p class="break-words font-black text-[var(--dh-text)]">{{ creatorDisplayName(rate) }}</p>
                   <p
                     v-if="creatorUserName(rate) && creatorUserName(rate).toLowerCase() !== creatorDisplayName(rate).toLowerCase()"
@@ -631,32 +607,25 @@ onMounted(loadDashboard)
                   >
                     @{{ creatorUserName(rate) }}
                   </p>
-                </td>
-                <td class="px-4 py-3 align-top">
+                </div></template>
+            <template #cell-field3="{ row: rate, index: rowIndex }"><div class="align-top">
                   <p class="break-words font-black text-[var(--dh-text)]">{{ reviewerDisplayName(rate) }}</p>
-                </td>
-                <td class="px-4 py-3 align-top">
+                </div></template>
+            <template #cell-field4="{ row: rate, index: rowIndex }"><div class="align-top">
                   <DhBadge :label="statusLabel(rate.status)" :variant="statusTone(rate.status)" />
-                </td>
-                <td class="px-4 py-3 align-top text-[11px] font-semibold leading-4 text-[var(--dh-text-muted)]">
+                </div></template>
+            <template #cell-field5="{ row: rate, index: rowIndex }"><div class="align-top text-[11px] font-semibold leading-4 text-[var(--dh-text-muted)]">
                   <p>Creada: {{ formatDateTime(rate.createdAtUtc) }}</p>
                   <p class="mt-1">Modificada: {{ formatDateTime(rate.updatedAtUtc) }}</p>
                   <p class="mt-1 break-words">Modificó: {{ lastModifierDisplayName(rate) }}</p>
-                </td>
-                <td class="px-4 py-3 align-top text-[11px] font-semibold leading-4 text-[var(--dh-text-muted)]">
+                </div></template>
+            <template #cell-field6="{ row: rate, index: rowIndex }"><div class="align-top text-[11px] font-semibold leading-4 text-[var(--dh-text-muted)]">
                   {{ formatDate(rate.validFrom) }} – {{ formatDate(rate.validTo) }}
-                </td>
-                <td class="px-4 py-3 text-right align-top font-black text-green-600 dark:text-green-400">
+                </div></template>
+            <template #cell-field7="{ row: rate, index: rowIndex }"><div class="text-right align-top font-black text-green-600 dark:text-green-400">
                   <span class="whitespace-nowrap">{{ formatMoney(rate.totalUtilityAmount, currencyDisplayValue(rate.currencyCode)) }}</span>
-                </td>
-              </tr>
-              <tr v-if="!dashboard.recentRates.length">
-                <td colspan="8" class="px-5 py-10 text-center font-semibold text-[var(--dh-text-muted)]">
-                  No hay tarifas para mostrar.
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div></template>
+          </DhDataTable>
         </div>
       </section>
     </template>

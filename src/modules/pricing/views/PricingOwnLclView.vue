@@ -1057,35 +1057,35 @@ onMounted(load)
                   <span class="text-xs font-black text-[var(--dh-text-muted)]">{{ group.rows.length }} líneas ▾</span>
                 </summary>
                 <div class="overflow-x-auto border-t border-[var(--dh-border)]">
-                  <table class="w-full min-w-[790px] text-sm">
+                  <DhDataTable matrix-stack layout="matrix" class="w-full min-w-[790px] text-sm">
                     <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                       <tr><th class="px-4 py-2 text-left">Concepto</th><th class="px-4 py-2 text-left">Base cobro</th><th class="px-4 py-2 text-right">Costo USD</th><th class="px-4 py-2 text-right">CBM cálculo</th><th class="px-4 py-2 text-right">{{ isMiamiMatrix ? 'Venta comercial' : 'Venta USD' }}</th></tr>
                     </thead>
                     <tbody>
                       <tr v-for="line in group.rows" :key="line.lineKey" class="border-t border-[var(--dh-border)] first:border-t-0">
-                        <td class="px-4 py-2 font-black">
+                        <td :data-dh-label="'Concepto'" class="px-4 py-2 font-black">
                           {{ line.name }}
                           <p v-if="line.lineKey === 'PA_DESTINATION_CHARGE'" class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Costo derivado de “Costos destino USD” ÷ capacidad CBM.</p>
                           <p v-else-if="line.lineKey === 'CA_TRANSSHIPMENT'" class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Inicial: costo destino Panamá/CBM + 9; venta destino Panamá/CBM + 9. Puede modificarse.</p>
                           <p v-else-if="line.lineKey === 'CA_STUFFING'" class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Costo inicial: USD 550 ÷ 60 CBM = USD {{ money(550 / 60) }}/CBM. Puede modificarse.</p>
                           <p v-else-if="isCentralAmericaInlandLine(line.lineKey)" class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Costo total ÷ CBM cálculo = USD {{ money(inlandCostPerCbm(line)) }}/CBM.</p>
                         </td>
-                        <td class="px-4 py-2 text-xs font-bold text-[var(--dh-text-muted)]">{{ line.chargeBasis }}</td>
-                        <td class="px-4 py-2 text-right">
+                        <td :data-dh-label="'Base cobro'" class="px-4 py-2 text-xs font-bold text-[var(--dh-text-muted)]">{{ line.chargeBasis }}</td>
+                        <td :data-dh-label="'Costo USD'" class="px-4 py-2 text-right">
                           <span v-if="line.lineKey === 'PA_DESTINATION_CHARGE'" class="inline-block min-w-28 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black">{{ money(previewDestinationPerCbm) }}</span>
                           <input v-else v-model.number="line.costUnit" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" />
                         </td>
-                        <td class="px-4 py-2 text-right">
+                        <td :data-dh-label="'CBM cálculo'" class="px-4 py-2 text-right">
                           <input v-if="isCentralAmericaInlandLine(line.lineKey)" v-model.number="line.calculationBaseCbm" type="number" min="0.01" step="0.01" :disabled="readOnly" class="w-28 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" />
                           <span v-else class="text-xs font-bold text-[var(--dh-text-muted)]">—</span>
                         </td>
-                        <td class="px-4 py-2 text-right">
+                        <td :data-dh-label="isMiamiMatrix ? 'Venta comercial' : 'Venta USD'" class="px-4 py-2 text-right">
                           <span v-if="isMiamiMatrix" class="inline-block min-w-32 rounded-xl border border-[var(--dh-primary)]/20 bg-[var(--dh-primary)]/5 px-3 py-2 text-center text-[11px] font-black text-[var(--dh-primary)]">Según tipo de cliente</span>
                           <input v-else v-model.number="line.saleUnit" type="number" min="0" step="0.01" :disabled="readOnly" @change="line.lineKey === 'PA_DESTINATION_CHARGE' && syncTransshipmentSaleFromPanama()" class="w-28 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" />
                         </td>
                       </tr>
                     </tbody>
-                  </table>
+                  </DhDataTable>
                 </div>
               </details>
             </div>
@@ -1105,21 +1105,21 @@ onMounted(load)
               <details v-for="country in scenarioMatrix.countries" :key="country.destinationCode" class="group overflow-hidden rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]" :open="country.destinationCode === 'CR'">
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-black"><span>{{ country.destinationName }} <span class="text-xs text-[var(--dh-text-muted)]">({{ country.destinationCode }})</span></span><span class="text-xs text-[var(--dh-text-muted)]">{{ country.ports.length }} {{ country.ports.length === 1 ? 'puerto' : 'puertos' }} ▾</span></summary>
                 <div class="overflow-x-auto border-t border-[var(--dh-border)]">
-                  <table class="w-full min-w-[620px] text-sm">
+                  <DhDataTable matrix-stack layout="matrix" class="w-full min-w-[620px] text-sm">
                     <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]"><tr><th class="px-4 py-2 text-left">{{ isSinglePolMatrix ? 'POL seleccionado' : 'Puerto China' }}</th><th class="px-4 py-2 text-right">Costo / CBM</th><th class="px-4 py-2 text-right">Venta / CBM</th><th class="px-4 py-2 text-right">Recomendada</th></tr></thead>
                     <tbody>
                       <tr v-for="port in country.ports" :key="`${country.destinationCode}-${port.polCode}`" class="border-t border-[var(--dh-border)] first:border-t-0">
-                        <td class="px-4 py-2 font-black">{{ port.polCode }}</td>
-                        <td class="px-4 py-2 text-right font-bold">USD {{ money(port.costPerCbm) }}</td>
-                        <td class="px-4 py-2 text-right">
+                        <td :data-dh-label="isSinglePolMatrix ? 'POL seleccionado' : 'Puerto China'" class="px-4 py-2 font-black">{{ port.polCode }}</td>
+                        <td :data-dh-label="'Costo / CBM'" class="px-4 py-2 text-right font-bold">USD {{ money(port.costPerCbm) }}</td>
+                        <td :data-dh-label="'Venta / CBM'" class="px-4 py-2 text-right">
                           <span class="inline-block min-w-28 rounded-xl border border-[var(--dh-primary)]/30 bg-[var(--dh-primary)]/5 px-3 py-2 text-right font-black text-[var(--dh-primary)]">
                             USD {{ money(Number(port.costPerCbm || 0) + Math.max(Number(form.freightProfitPerCbm || 0), 0)) }}
                           </span>
                         </td>
-                        <td class="px-4 py-2 text-right text-[var(--dh-text-muted)]">USD {{ money(port.recommendedSalePerCbm) }}</td>
+                        <td :data-dh-label="'Recomendada'" class="px-4 py-2 text-right text-[var(--dh-text-muted)]">USD {{ money(port.recommendedSalePerCbm) }}</td>
                       </tr>
                     </tbody>
-                  </table>
+                  </DhDataTable>
                 </div>
               </details>
             </div>

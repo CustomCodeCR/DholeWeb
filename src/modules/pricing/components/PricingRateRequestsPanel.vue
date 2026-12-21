@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/stores/locale'
@@ -730,29 +731,25 @@ onBeforeUnmount(() => {
       No hay solicitudes abiertas pendientes de atender.
     </div>
     <div v-else class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
-      <table class="w-full min-w-[1850px] text-left text-xs sm:text-sm">
-        <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
-          <tr>
-            <th class="px-4 py-3">Solicitante / origen</th>
-            <th class="px-4 py-3">Cliente</th>
-            <th class="px-4 py-3">Embarque / equipo</th>
-            <th class="px-4 py-3">Cant. equipos</th>
-            <th class="px-4 py-3">Modalidad</th>
-            <th class="px-4 py-3">POL</th>
-            <th class="px-4 py-3">POE</th>
-            <th class="px-4 py-3">POD</th>
-            <th class="px-4 py-3">Prioridad</th>
-            <th class="px-4 py-3">Estado de trabajo</th>
-            <th class="px-4 py-3">Atendida por</th>
-            <th class="px-4 py-3">Incoterm</th>
-            <th class="px-4 py-3">Tiempo</th>
-            <th class="px-4 py-3">Límite</th>
-            <th class="px-4 py-3 text-right">Acción</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="request in sortedRequests" :key="(request.operationsReview ? 'operations:' : 'sales:') + request.id" class="border-t border-[var(--dh-border)] align-top transition-colors hover:bg-[var(--dh-input)]">
-            <td class="px-4 py-3">
+      <DhDataTable compact :rows="sortedRequests"
+        :columns="[
+          { key: 'field0', label: 'Solicitante / origen', group: 'Solicitud' },
+          { key: 'field1', label: 'Cliente', group: 'Solicitud' },
+          { key: 'field2', label: 'Embarque / equipo', group: 'Embarque' },
+          { key: 'field3', label: 'Cant. equipos', group: 'Embarque' },
+          { key: 'field4', label: 'Modalidad', group: 'Embarque' },
+          { key: 'field5', label: 'POL', group: 'Ruta' },
+          { key: 'field6', label: 'POE', group: 'Ruta' },
+          { key: 'field7', label: 'POD', group: 'Ruta' },
+          { key: 'field8', label: 'Prioridad', group: 'Gestión' },
+          { key: 'field9', label: 'Estado de trabajo', group: 'Gestión' },
+          { key: 'field10', label: 'Atendida por', group: 'Gestión' },
+          { key: 'field11', label: 'Incoterm' },
+          { key: 'field12', label: 'Tiempo', group: 'SLA' },
+          { key: 'field13', label: 'Límite', group: 'SLA' },
+          { key: 'actions', label: 'Acción', align: 'right' }
+        ]" :row-key="(request, rowIndex) => (request.operationsReview ? 'operations:' : 'sales:') + request.id" :row-clickable="false">
+        <template #cell-field0="{ row: request, index: rowIndex }"><div>
               <template v-if="request.operationsReview">
                 <DhBadge label="Operations" variant="primary" />
                 <p class="mt-1 font-bold">{{ request.operationsReview.idtra }}</p>
@@ -761,8 +758,8 @@ onBeforeUnmount(() => {
                 <DhBadge label="Ventas" variant="neutral" />
                 <strong class="mt-1 block">{{ request.executiveName || request.sellerName || 'Vendedor' }}</strong>
               </template>
-            </td>
-            <td class="px-4 py-3">
+            </div></template>
+        <template #cell-field1="{ row: request, index: rowIndex }"><div>
               <strong class="block max-w-60 leading-5 text-[var(--dh-text)]">{{ request.clientName || 'Cliente sin definir' }}</strong>
               <div v-if="isModification(request)" class="mt-1 text-xs">
                 <DhBadge :label="`Modificación · ${request.payload?.modification?.quote || (request.operationsReview ? 'QUO vinculada' : 'REV ' + (request.payload?.modification?.sourceRevisionNumber || 1))}`" variant="warning" />
@@ -772,39 +769,39 @@ onBeforeUnmount(() => {
                 <p v-if="modificationItems(request).length > 3" class="mt-1">+ {{ modificationItems(request).length - 3 }} cambios</p>
                 <p v-if="request.operationsReview && !modificationItems(request).length" class="mt-1 max-w-72 truncate text-[var(--dh-text-muted)]" :title="request.operationsReview.reason">{{ request.operationsReview.reason }}</p>
               </div>
-            </td>
-            <td class="px-4 py-3"><strong>{{ equipmentLabel(request) }}</strong></td>
-            <td class="px-4 py-3 font-black">{{ request.operationsReview ? (isConsolidated(request) ? '—' : request.operationsReview.quotedContext?.containerQuantity ?? '—') : equipmentQuantity(request) }}</td>
-            <td class="px-4 py-3 font-bold">{{ request.operationsReview ? '—' : modalityLabel(request) }}</td>
-            <td class="px-4 py-3 font-bold">{{ request.originName || 'Origen no indicado' }}</td>
-            <td class="px-4 py-3 font-bold">{{ poeLabel(request) }}</td>
-            <td class="px-4 py-3">
+            </div></template>
+        <template #cell-field2="{ row: request, index: rowIndex }"><div><strong>{{ equipmentLabel(request) }}</strong></div></template>
+        <template #cell-field3="{ row: request, index: rowIndex }"><div class="font-black">{{ request.operationsReview ? (isConsolidated(request) ? '—' : request.operationsReview.quotedContext?.containerQuantity ?? '—') : equipmentQuantity(request) }}</div></template>
+        <template #cell-field4="{ row: request, index: rowIndex }"><div class="font-bold">{{ request.operationsReview ? '—' : modalityLabel(request) }}</div></template>
+        <template #cell-field5="{ row: request, index: rowIndex }"><div class="font-bold">{{ request.originName || 'Origen no indicado' }}</div></template>
+        <template #cell-field6="{ row: request, index: rowIndex }"><div class="font-bold">{{ poeLabel(request) }}</div></template>
+        <template #cell-field7="{ row: request, index: rowIndex }"><div>
               <span v-if="request.operationsReview && !request.podName" class="text-[var(--dh-text-muted)]">—</span>
               <DhBadge v-else-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
               <DhBadge v-else label="POD no indicado" variant="danger" />
-            </td>
-            <td class="border-l-4 px-4 py-3" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
-            <td class="px-4 py-3">
+            </div></template>
+        <template #cell-field8="{ row: request, index: rowIndex }"><div class="border-l-4" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></div></template>
+        <template #cell-field9="{ row: request, index: rowIndex }"><div>
               <DhBadge :label="request.workStatus === 'RequestedFromProvider' ? 'Solicitado a proveedor' : request.workStatus === 'Working' ? 'Trabajando' : 'Pendiente'"
                 :variant="request.workStatus === 'Working' ? 'success' : request.workStatus === 'RequestedFromProvider' ? 'warning' : 'neutral'" />
-            </td>
-            <td class="px-4 py-3">
+            </div></template>
+        <template #cell-field10="{ row: request, index: rowIndex }"><div>
               <span v-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
                 {{ request.lockedByName || 'Otro usuario' }}
                 <span class="block text-xs font-medium">{{ isOwnLock(request) ? 'Reservada por usted · Puede retomarla' : 'En proceso · Bloqueada' }}</span>
               </span>
               <span v-else class="font-semibold text-emerald-600 dark:text-emerald-400">Disponible</span>
-            </td>
-            <td class="px-4 py-3 font-bold">{{ incotermLabel(request) }}</td>
-            <td class="px-4 py-3"><strong>{{ elapsed(request) }}</strong><p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Recibida: {{ new Date(request.requestedAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p></td>
-            <td class="px-4 py-3">
+            </div></template>
+        <template #cell-field11="{ row: request, index: rowIndex }"><div class="font-bold">{{ incotermLabel(request) }}</div></template>
+        <template #cell-field12="{ row: request, index: rowIndex }"><div><strong>{{ elapsed(request) }}</strong><p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">Recibida: {{ new Date(request.requestedAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p></div></template>
+        <template #cell-field13="{ row: request, index: rowIndex }"><div>
               <span v-if="!request.dueAtUtc" class="text-[var(--dh-text-muted)]">SLA no disponible</span>
               <template v-else>
               <strong :class="isOverdue(request) ? 'text-red-600 dark:text-red-300' : 'text-[var(--dh-text)]'">{{ remaining(request) }}</strong>
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ new Date(request.dueAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p>
               </template>
-            </td>
-            <td class="px-4 py-3 text-right">
+            </div></template>
+        <template #cell-actions="{ row: request, index: rowIndex }"><div class="text-right">
               <div v-if="request.operationsReview" class="flex items-center justify-end gap-2">
                 <DhButton v-if="authStore.hasScope('pricing.rate.update')" :disabled="isLocked(request) && !isOwnLock(request)" @click="openOperationsReview(request.operationsReview)">
                   <PlayCircle class="h-4 w-4" /> {{ isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : 'Revisar cambios' }}
@@ -848,10 +845,8 @@ onBeforeUnmount(() => {
                   <Ban class="h-4 w-4" /> Cancelar
                 </DhButton>
               </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </div></template>
+      </DhDataTable>
     </div>
     <Teleport to="body">
       <div v-if="returnTarget" data-dh-overlay="modal"

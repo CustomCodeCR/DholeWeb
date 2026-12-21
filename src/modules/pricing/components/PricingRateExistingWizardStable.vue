@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { historicalCostBadge, readCostValidationIssues, costIssuesForLine, type CostValidationIssue } from '@/modules/pricing/utils/pricingHistoricalCosts'
 
 import { savedRateUsesAllIn, savedAllInSummary, shouldUseFclPanamaCostaRicaAllIn } from '@/modules/pricing/utils/pricingPanamaCostaRicaAllIn'
@@ -5616,12 +5617,12 @@ onMounted(async () => {
               <DhButton size="sm" variant="secondary" :aria-expanded="showAllInInternalLines" @click="showAllInInternalLines = !showAllInInternalLines">{{ showAllInInternalLines ? 'Ocultar desglose interno' : 'Ver desglose interno / Excel' }}</DhButton>
             </div>
             <div v-if="screen09AllInSummary" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <table class="w-full text-left text-sm">
+              <DhDataTable layout="matrix" class="w-full text-left text-sm">
                 <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
                   <tr><th class="px-4 py-3">Concepto</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Total</th></tr>
                 </thead>
                 <tbody><tr><td class="px-4 py-4 font-black">ALL IN</td><td class="px-4 py-4 text-right font-semibold">{{ formatMoney(screen09AllInSummary.subtotal, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right">{{ formatMoney(screen09AllInSummary.tax, screen09AllInSummary.currency) }}</td><td class="px-4 py-4 text-right font-black text-[var(--dh-primary)]">{{ formatMoney(screen09AllInSummary.total, screen09AllInSummary.currency) }}</td></tr></tbody>
-              </table>
+              </DhDataTable>
             </div>
             <p v-else class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">No se puede consolidar el importe con la información comercial y el tipo de cambio registrados. Consulte el desglose interno.</p>
           </div>
@@ -5631,7 +5632,7 @@ onMounted(async () => {
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Líneas completas de la tarifa</p>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-[1180px] w-full text-left text-xs">
+              <DhDataTable layout="matrix" class="min-w-[1180px] w-full text-left text-xs">
                 <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
                   <tr><th class="px-4 py-3">Rubro</th><th class="px-4 py-3">Base</th><th class="px-4 py-3">Cant.</th><th class="px-4 py-3">Divisa</th><th class="px-4 py-3">Facturar / cobrar a</th><th class="px-4 py-3 text-right">Costo unit.</th><th class="px-4 py-3 text-right">Venta unit.</th><th class="px-4 py-3 text-right">Venta subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Venta total</th></tr>
                 </thead>
@@ -5663,7 +5664,7 @@ onMounted(async () => {
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </DhDataTable>
             </div>
           </div>
 

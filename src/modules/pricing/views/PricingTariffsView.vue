@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { BookOpen, CheckCircle2, Eye, RefreshCw, UserRoundPlus, XCircle } from 'lucide-vue-next'
@@ -366,24 +367,16 @@ onMounted(loadMasters)
             </div>
 
             <div v-else class="overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
-              <table class="w-full min-w-[850px] border-collapse text-left text-sm">
-                <thead class="bg-black/[0.035] text-[10px] font-black uppercase tracking-[0.12em] text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
-                  <tr>
-                    <th class="px-4 py-3">QUO cliente</th>
-                    <th class="px-4 py-3">Cliente / ejecutivo</th>
-                    <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3">Vigencia</th>
-                    <th class="px-4 py-3 text-right">Venta</th>
-                    <th class="px-4 py-3 text-right"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="rate in derivedRates"
-                    :key="rate.id"
-                    class="border-t border-[var(--dh-border)] transition hover:bg-[var(--dh-card-hover)]"
-                  >
-                    <td class="px-4 py-4">
+              <DhDataTable compact :rows="derivedRates"
+                :columns="[
+                  { key: 'field0', label: 'QUO cliente', group: 'Cotización' },
+                  { key: 'field1', label: 'Cliente / ejecutivo', group: 'Cotización' },
+                  { key: 'field2', label: 'Estado' },
+                  { key: 'field3', label: 'Vigencia', group: 'Oferta' },
+                  { key: 'field4', label: 'Venta', group: 'Oferta', align: 'right' },
+                  { key: 'actions', label: 'Acciones', align: 'right' }
+                ]" :row-key="(rate, rowIndex) => rate.id" :row-clickable="false">
+                <template #cell-field0="{ row: rate, index: rowIndex }"><div>
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="font-black text-[var(--dh-text)]">{{ rate.quoNumber || rate.rateCode }}</span>
                         <DhBadge label="TARIFARIO · CLIENTE" variant="success" />
@@ -391,21 +384,21 @@ onMounted(loadMasters)
                       <p class="mt-1 text-[11px] font-semibold text-[var(--dh-text-muted)]">
                         REV origen {{ rate.sourceTariffRevisionNumber || 1 }}
                       </p>
-                    </td>
-                    <td class="px-4 py-4">
+                    </div></template>
+                <template #cell-field1="{ row: rate, index: rowIndex }"><div>
                       <p class="font-black text-[var(--dh-text)]">{{ rate.clientName || 'Sin cliente' }}</p>
                       <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ rate.executiveName || 'Sin ejecutivo' }}</p>
-                    </td>
-                    <td class="px-4 py-4">
+                    </div></template>
+                <template #cell-field2="{ row: rate, index: rowIndex }"><div>
                       <DhBadge :label="statusLabel(rate.status)" :variant="statusTone(rate.status)" />
-                    </td>
-                    <td class="px-4 py-4 text-xs font-bold text-[var(--dh-text-soft)]">
+                    </div></template>
+                <template #cell-field3="{ row: rate, index: rowIndex }"><div class="text-xs font-bold text-[var(--dh-text-soft)]">
                       {{ formatDate(rate.validFrom) }} → {{ formatDate(rate.validTo) }}
-                    </td>
-                    <td class="px-4 py-4 text-right font-black text-[var(--dh-primary)]">
+                    </div></template>
+                <template #cell-field4="{ row: rate, index: rowIndex }"><div class="text-right font-black text-[var(--dh-primary)]">
                       {{ formatMoney(rate.totalSaleUsd, 'USD') }}
-                    </td>
-                    <td class="px-4 py-4 text-right">
+                    </div></template>
+                <template #cell-actions="{ row: rate, index: rowIndex }"><div class="text-right">
                       <button
                         type="button"
                         class="rounded-xl p-2 hover:bg-black/5 dark:hover:bg-white/10"
@@ -414,10 +407,8 @@ onMounted(loadMasters)
                       >
                         <Eye class="h-4 w-4" />
                       </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                    </div></template>
+              </DhDataTable>
             </div>
           </div>
         </template>

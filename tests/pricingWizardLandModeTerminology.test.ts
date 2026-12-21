@@ -194,8 +194,8 @@ test('pricing dashboard shows LCL/LTL as consolidated without container or trail
   assert.match(source, /LTL · Consolidado terrestre/)
   assert.match(source, /LCL · Consolidado/)
   assert.match(source, /function equipmentQuantity\(request: RateRequestDto\) \{\s*if \(isConsolidated\(request\)\) return '—'/)
-  assert.match(source, />Embarque \/ equipo<\/th>/)
-  assert.match(source, />Cant\. equipos<\/th>/)
+  assert.match(source, /label: 'Embarque \/ equipo'/)
+  assert.match(source, /label: 'Cant\. equipos'/)
 })
 
 test('original Sales information stays visible during screen 5 even before its snapshot loads', () => {

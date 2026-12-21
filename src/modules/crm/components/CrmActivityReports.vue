@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { Download, FileText, RefreshCw } from 'lucide-vue-next'
 import { DhButton } from '@/shared/components/atoms'
@@ -323,23 +324,22 @@ onMounted(() => { void load() })
           <span class="text-xs text-[var(--dh-text-muted)]">{{ report.items.length }} registros · Excel y PDF incluyen todo el período</span>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[900px] text-left text-sm">
-            <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
-              <tr><th class="p-3">Fecha</th><th class="p-3">Vendedor</th><th class="p-3">Cliente o prospecto</th>
-                <th class="p-3">Gestión</th><th class="p-3">Tipo</th><th class="p-3">Estado</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in visibleRows" :key="item.source + ':' + item.id" class="border-b border-[var(--dh-border)]">
-                <td class="whitespace-nowrap p-3">{{ formatDate(item.at) }}</td>
-                <td class="p-3 font-semibold">{{ sellerName(item.ownerUserId) }}</td>
-                <td class="p-3">{{ clientName(item) }}</td>
-                <td class="max-w-[360px] p-3">{{ item.subject }}</td>
-                <td class="p-3">{{ typeName(item.type) }}</td>
-                <td class="p-3">{{ rowStatus(item) }}</td>
-              </tr>
-              <tr v-if="!visibleRows.length"><td colspan="6" class="p-6 text-center text-[var(--dh-text-muted)]">No hay gestiones que coincidan con los filtros.</td></tr>
-            </tbody>
-          </table>
+          <DhDataTable compact :rows="visibleRows"
+            :columns="[
+              { key: 'field0', label: 'Fecha', group: 'Gestión' },
+              { key: 'field1', label: 'Vendedor', group: 'Gestión' },
+              { key: 'field2', label: 'Cliente o prospecto', group: 'Gestión' },
+              { key: 'field3', label: 'Gestión', group: 'Actividad' },
+              { key: 'field4', label: 'Tipo', group: 'Actividad' },
+              { key: 'field5', label: 'Estado' }
+            ]" :row-key="(item, rowIndex) => item.source + ':' + item.id" :row-clickable="false" :empty-text="'No hay gestiones que coincidan con los filtros.'">
+            <template #cell-field0="{ row: item, index: rowIndex }"><div class="whitespace-nowrap">{{ formatDate(item.at) }}</div></template>
+            <template #cell-field1="{ row: item, index: rowIndex }"><div class="font-semibold">{{ sellerName(item.ownerUserId) }}</div></template>
+            <template #cell-field2="{ row: item, index: rowIndex }"><div>{{ clientName(item) }}</div></template>
+            <template #cell-field3="{ row: item, index: rowIndex }"><div class="max-w-[360px]">{{ item.subject }}</div></template>
+            <template #cell-field4="{ row: item, index: rowIndex }"><div>{{ typeName(item.type) }}</div></template>
+            <template #cell-field5="{ row: item, index: rowIndex }"><div>{{ rowStatus(item) }}</div></template>
+          </DhDataTable>
         </div>
         <div v-if="report.items.length > visibleRows.length" class="mt-3 text-center">
           <DhButton label="Mostrar más registros" variant="secondary" @click="detailLimit += 100" />

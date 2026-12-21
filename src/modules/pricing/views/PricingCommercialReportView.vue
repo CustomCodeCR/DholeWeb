@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Download, FileSpreadsheet, RefreshCcw } from 'lucide-vue-next'
 import { callEndpoint } from '@/core/api/callEndpoint'
@@ -404,47 +405,35 @@ onMounted(load)
       </div>
 
       <div class="mt-4 overflow-x-auto">
-        <table class="w-full min-w-[1170px] text-left text-sm">
-          <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
-            <tr>
-              <th class="px-3 py-3">Cotización</th>
-              <th class="px-3 py-3">Cliente / Vendedor</th>
-              <th class="px-3 py-3">Ruta / Equipo</th>
-              <th class="px-3 py-3">Creación</th>
-              <th class="px-3 py-3">Aprobación</th>
-              <th class="px-3 py-3">Venta</th>
-              <th class="px-3 py-3">Utilidad</th>
-              <th class="px-3 py-3">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in filtered" :key="row.id" class="border-b border-[var(--dh-border)]">
-              <td class="px-3 py-3">
+        <DhDataTable compact :rows="filtered"
+          :columns="[
+            { key: 'field0', label: 'Cotización', group: 'Cotización' },
+            { key: 'field1', label: 'Cliente / Vendedor', group: 'Cotización' },
+            { key: 'field2', label: 'Ruta / Equipo' },
+            { key: 'field3', label: 'Creación', group: 'Fechas' },
+            { key: 'field4', label: 'Aprobación', group: 'Fechas' },
+            { key: 'field5', label: 'Venta', group: 'Importes' },
+            { key: 'field6', label: 'Utilidad', group: 'Importes' },
+            { key: 'field7', label: 'Estado' }
+          ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false" :loading="loading" :empty-text="'No hay cotizaciones para los filtros seleccionados.'">
+          <template #cell-field0="{ row: row, index: rowIndex }"><div>
                 <strong class="block">{{ row.quoNumber || row.rateCode }}</strong>
                 <span class="text-xs text-[var(--dh-text-muted)]">{{ row.idtraNumber || row.rateCode }}</span>
-              </td>
-              <td class="px-3 py-3">
+              </div></template>
+          <template #cell-field1="{ row: row, index: rowIndex }"><div>
                 <span class="block font-semibold">{{ row.clientName || '—' }}</span>
                 <span class="text-xs text-[var(--dh-text-muted)]">{{ row.executiveName || 'Sin vendedor indicado' }}</span>
-              </td>
-              <td class="px-3 py-3">
+              </div></template>
+          <template #cell-field2="{ row: row, index: rowIndex }"><div>
                 <span class="block">{{ [row.polName, row.poeName, row.podName].filter(Boolean).join(' → ') }}</span>
                 <span class="text-xs text-[var(--dh-text-muted)]">{{ row.shipmentMode }} · {{ row.containerQuantity }} × {{ row.containerTypeName }}</span>
-              </td>
-              <td class="px-3 py-3">{{ date(row.createdAtUtc) }}</td>
-              <td class="px-3 py-3">{{ row.status === 'AcceptedByClient' ? (businessDateKey(row.acceptedAtUtc) ? date(row.acceptedAtUtc) : 'Sin fecha válida') : '—' }}<span v-if="reconcile" class="block text-xs text-[var(--dh-text-muted)]">{{ reconciliationReason(row) }}</span></td>
-              <td class="px-3 py-3 font-bold">{{ amount(row.totalSaleAmount, row.currencyValue) }}</td>
-              <td class="px-3 py-3">{{ amount(row.totalUtilityAmount, row.currencyValue) }}</td>
-              <td class="px-3 py-3 font-bold">{{ labels[row.status] }}</td>
-            </tr>
-            <tr v-if="!loading && !filtered.length">
-              <td colspan="8" class="px-3 py-12 text-center text-[var(--dh-text-muted)]">No hay cotizaciones para los filtros seleccionados.</td>
-            </tr>
-            <tr v-if="loading">
-              <td colspan="8" class="px-3 py-12 text-center text-[var(--dh-text-muted)]">Cargando cotizaciones...</td>
-            </tr>
-          </tbody>
-        </table>
+              </div></template>
+          <template #cell-field3="{ row: row, index: rowIndex }"><div>{{ date(row.createdAtUtc) }}</div></template>
+          <template #cell-field4="{ row: row, index: rowIndex }"><div>{{ row.status === 'AcceptedByClient' ? (businessDateKey(row.acceptedAtUtc) ? date(row.acceptedAtUtc) : 'Sin fecha válida') : '—' }}<span v-if="reconcile" class="block text-xs text-[var(--dh-text-muted)]">{{ reconciliationReason(row) }}</span></div></template>
+          <template #cell-field5="{ row: row, index: rowIndex }"><div class="font-bold">{{ amount(row.totalSaleAmount, row.currencyValue) }}</div></template>
+          <template #cell-field6="{ row: row, index: rowIndex }"><div>{{ amount(row.totalUtilityAmount, row.currencyValue) }}</div></template>
+          <template #cell-field7="{ row: row, index: rowIndex }"><div class="font-bold">{{ labels[row.status] }}</div></template>
+        </DhDataTable>
       </div>
     </section>
   </section>

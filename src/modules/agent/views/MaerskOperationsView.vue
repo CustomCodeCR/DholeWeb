@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { isGenerationProfileName } from '@/modules/agent/utils/maerskGenerationProfileFilter'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -697,32 +698,25 @@ onUnmounted(() => {
         </div>
         <p v-if="!details.executions.length" class="text-sm text-[var(--dh-text-muted)]">{{ t('maerskOperations.empty') }}</p>
         <div v-else class="max-w-full overflow-x-auto">
-          <table class="w-full min-w-[650px] text-left text-sm">
-            <thead class="text-xs text-[var(--dh-text-muted)]">
-              <tr>
-                <th class="px-2 py-3">{{ t('maerskOperations.when') }}</th>
-                <th class="px-2 py-3">{{ t('maerskOperations.status') }}</th>
-                <th class="px-2 py-3">{{ t('maerskOperations.attempts') }}</th>
-                <th class="px-2 py-3">{{ t('maerskOperations.reason') }}</th>
-                <th class="px-2 py-3">{{ t('maerskOperations.details') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="execution in details.executions" :key="execution.id"
-                class="border-t border-[var(--dh-border)]">
-                <td class="px-2 py-3 whitespace-nowrap">{{ date(execution.createdAtUtc) }}</td>
-                <td class="px-2 py-3"><DhBadge :label="execution.status" :variant="badgeVariant(execution.status)" /></td>
-                <td class="px-2 py-3 tabular-nums">{{ execution.attempt }}/{{ execution.maxAttempts }}</td>
-                <td class="max-w-[200px] break-all px-2 py-3">{{ execution.errorCode ?? '—' }}</td>
-                <td class="px-2 py-3">
+          <DhDataTable compact :rows="details.executions"
+            :columns="[
+              { key: 'field0', label: t('maerskOperations.when'), group: 'Ejecución' },
+              { key: 'field1', label: t('maerskOperations.status'), group: 'Ejecución' },
+              { key: 'field2', label: t('maerskOperations.attempts'), group: 'Ejecución' },
+              { key: 'field3', label: t('maerskOperations.reason'), group: 'Diagnóstico' },
+              { key: 'field4', label: t('maerskOperations.details'), group: 'Diagnóstico' }
+            ]" :row-key="(execution, rowIndex) => execution.id" :row-clickable="false">
+            <template #cell-field0="{ row: execution, index: rowIndex }"><div class="whitespace-nowrap">{{ date(execution.createdAtUtc) }}</div></template>
+            <template #cell-field1="{ row: execution, index: rowIndex }"><div><DhBadge :label="execution.status" :variant="badgeVariant(execution.status)" /></div></template>
+            <template #cell-field2="{ row: execution, index: rowIndex }"><div class="tabular-nums">{{ execution.attempt }}/{{ execution.maxAttempts }}</div></template>
+            <template #cell-field3="{ row: execution, index: rowIndex }"><div class="max-w-[200px] break-all">{{ execution.errorCode ?? '—' }}</div></template>
+            <template #cell-field4="{ row: execution, index: rowIndex }"><div>
                   <RouterLink :to="`/agents/executions/${execution.id}`"
                     class="font-semibold text-[var(--dh-primary)] underline underline-offset-2">
                     {{ t('maerskOperations.view') }}
                   </RouterLink>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div></template>
+          </DhDataTable>
         </div>
       </section>
     </template>

@@ -1,3 +1,8 @@
+## [7.24.0] - 2026-12-21
+
+- Migración de las 51 tablas restantes: 37 listas de registros agrupadas y 14 matrices o vistas de impresión especializadas; se preservan edición inline, acciones, selección y expansiones.
+- Base compartida DhDataTable para tablas del ERP; agrupaciones de contexto y paginación DH; migración de tablas especializadas manteniendo celdas editables y acciones.
+
 ## [7.23.3] - 2026-12-21
 
 - Tabla DH compacta, orden comercial por categoría, orden manual y conciliación de filas sin reinicio de controles.
