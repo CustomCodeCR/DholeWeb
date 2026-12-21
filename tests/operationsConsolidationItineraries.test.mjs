@@ -6,7 +6,7 @@ test('shared consolidation itinerary route and sidebar use dedicated scope and e
   const view = read('src/modules/operations/views/OperationsItinerariesView.vue')
   const layout = read('src/shared/components/layouts/MainLayout.vue')
   const router = read('src/core/router/index.ts')
-  assert.match(layout,/operations\.consolidation-itinerary\.read/)
+  assert.match(layout,/dhole\.operations\.consolidation-itineraries\.view/)
   assert.match(router,/operations\/itineraries/)
   for (const token of ['DhDataTable','DhPagination','DhDrawer','DhModal','useOperationsDashboardRealtime','countryLabel']) assert.ok(view.includes(token))
   assert.doesNotMatch(view,/setInterval\(/)
@@ -49,4 +49,12 @@ test('Origin and Aperturas select the same itineraries for both consolidation mo
   assert.ok(api.includes('row.modality === modality'))
   assert.doesNotMatch(origin,/Digite el número de consolidado/)
   assert.doesNotMatch(opening,/v-model="form\.consolidationReference"/)
+})
+
+test('each action requires its own scope and current resource capability, including revocation', async () => {
+  const { itineraryActionAllowed } = await import('../src/modules/operations/utils/consolidationItineraryPermissions.ts')
+  assert.equal(itineraryActionAllowed(true, true), true)
+  assert.equal(itineraryActionAllowed(true, false), false)
+  assert.equal(itineraryActionAllowed(false, true), false)
+  assert.equal(itineraryActionAllowed(undefined, true), false)
 })

@@ -1,3 +1,7 @@
+## [7.24.2] - 2026-12-21 (candidato)
+
+- Corrección de capacidades granulares de itinerarios por acción, empresa y equipo responsable de ruta; preserva DH, GCF, Pricing y Outbox. CI, staging y autorización efectiva pendientes.
+
 ## [7.24.1] - 2026-12-21 (candidato)
 
 - Guardado de Aperturas separado de aprobación; actualización parcial de Destino común y perfil por tramo; seguimiento ordinario de Tránsito sin exigir evidencia ajena al avance. 
