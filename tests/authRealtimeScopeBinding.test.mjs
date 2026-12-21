@@ -23,3 +23,13 @@ test('targeted security processing is separate from optional profile invalidatio
   assert.ok(security.includes('forceLogout'))
   assert.ok(security.includes('refreshPermissions'))
 })
+
+
+test('permission invalidation terminates a non-renewable impersonated session before normal refresh', () => {
+  const security = realtime.split('function handleAuthSecuritySignal(')[1].split('let onNotification')[0]
+  const branch = security.split('if (auth.isImpersonating)')[1].split('void auth.refreshSession()')[0]
+  assert.ok(branch.includes('stopUniversalRealtime()'))
+  assert.ok(branch.includes('auth.stopImpersonation()'))
+  assert.ok(branch.includes("window.location.replace('/')"))
+  assert.ok(branch.includes('return'))
+})
