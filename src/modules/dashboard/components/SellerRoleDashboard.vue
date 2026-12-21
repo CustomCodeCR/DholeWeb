@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import SellerGuideButton from '@/modules/pricing/components/SellerGuideButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -1042,32 +1043,28 @@ onBeforeUnmount(() => {
             </article>
           </div>
           <div class="hidden overflow-x-auto lg:block">
-            <table class="w-full min-w-[1060px] text-left text-xs">
-              <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
-                <tr>
-                  <th class="px-4 py-3">Tarifa</th>
-                  <th class="px-4 py-3">Cliente</th>
-                  <th class="px-4 py-3">Modalidad y ruta</th>
-                  <th class="px-4 py-3">Venta cotizada</th>
-                  <th class="px-4 py-3">Vigencia</th>
-                  <th class="px-4 py-3">Estado</th>
-                  <th class="px-4 py-3">Acción</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-[var(--dh-border)]">
-                <tr v-for="rate in pagedRates" :key="rate.id">
-                  <td class="px-4 py-3 font-black text-[var(--dh-text)]">{{ rate.quoNumber || rate.rateCode }}</td>
-                  <td class="px-4 py-3 font-semibold text-[var(--dh-text)]">{{ rate.clientName || 'Sin cliente' }}</td>
-                  <td class="px-4 py-3">
+            <DhDataTable compact :rows="pagedRates"
+              :columns="[
+                { key: 'field0', label: 'Tarifa', group: 'Cotización' },
+                { key: 'field1', label: 'Cliente', group: 'Cotización' },
+                { key: 'field2', label: 'Modalidad y ruta', group: 'Operación' },
+                { key: 'field3', label: 'Venta cotizada', group: 'Importes' },
+                { key: 'field4', label: 'Vigencia', group: 'Importes' },
+                { key: 'field5', label: 'Estado' },
+                { key: 'actions', label: 'Acción' }
+              ]" :row-key="(rate, rowIndex) => rate.id" :row-clickable="false">
+              <template #cell-field0="{ row: rate, index: rowIndex }"><div class="font-black text-[var(--dh-text)]">{{ rate.quoNumber || rate.rateCode }}</div></template>
+              <template #cell-field1="{ row: rate, index: rowIndex }"><div class="font-semibold text-[var(--dh-text)]">{{ rate.clientName || 'Sin cliente' }}</div></template>
+              <template #cell-field2="{ row: rate, index: rowIndex }"><div>
                     <p class="font-bold text-[var(--dh-text)]">{{ equipmentLabel(rate) }}</p>
                     <p class="mt-1 max-w-72 text-[11px] text-[var(--dh-text-muted)]">{{ routeLabel(rate) }}</p>
-                  </td>
-                  <td class="px-4 py-3 whitespace-nowrap font-black text-[var(--dh-text)]">
+                  </div></template>
+              <template #cell-field3="{ row: rate, index: rowIndex }"><div class="whitespace-nowrap font-black text-[var(--dh-text)]">
                     {{ money(rate.totalSaleAmount, currencyOf(rate)) }}
-                  </td>
-                  <td class="px-4 py-3 whitespace-nowrap text-[var(--dh-text)]">{{ formatDate(rate.validTo) }}</td>
-                  <td class="px-4 py-3"><DhBadge :label="sellerStatusLabel(rate)" :variant="statusVariant(rate)" /></td>
-                  <td class="px-4 py-3">
+                  </div></template>
+              <template #cell-field4="{ row: rate, index: rowIndex }"><div class="whitespace-nowrap text-[var(--dh-text)]">{{ formatDate(rate.validTo) }}</div></template>
+              <template #cell-field5="{ row: rate, index: rowIndex }"><div><DhBadge :label="sellerStatusLabel(rate)" :variant="statusVariant(rate)" /></div></template>
+              <template #cell-actions="{ row: rate, index: rowIndex }"><div>
                     <div v-if="canActOnRate(rate) || canRequestModification(rate) || editableModification(rate) || canRespondToRate(rate) || canEditCreatedPricingRate(rate)" class="flex flex-wrap gap-1.5">
                       <template v-if="canManageRate(rate)">
                         <DhButton v-if="canActOnRate(rate)" label="Ver tarifa" size="sm" variant="secondary" @click="openSellerRate(rate)" />
@@ -1082,10 +1079,8 @@ onBeforeUnmount(() => {
                       <DhButton v-if="canEditCreatedPricingRate(rate)" label="Modificar en Pricing" size="sm" variant="secondary" @click="editCreatedPricingRate(rate)" />
                     </div>
                     <span v-else class="whitespace-nowrap text-[11px] text-[var(--dh-text-muted)]">Solo lectura</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  </div></template>
+            </DhDataTable>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--dh-border)] px-4 py-3 text-xs font-semibold text-[var(--dh-text-muted)]">
             <span>{{ filteredRates.length }} tarifas · Página {{ currentPage }} de {{ totalPages }}</span>
@@ -1125,14 +1120,19 @@ onBeforeUnmount(() => {
           No hay solicitudes con el estado seleccionado.
         </p>
         <div v-else class="overflow-x-auto">
-          <table class="w-full min-w-[980px] text-left text-xs">
-            <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase tracking-[0.08em] text-[var(--dh-text-muted)]">
-              <tr><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">QUO</th><th class="px-4 py-3">Origen → Destino</th><th class="px-4 py-3">Equipo</th><th class="px-4 py-3">Prioridad</th><th class="px-4 py-3">Solicitada</th><th class="px-4 py-3">Estado</th><th v-if="!props.adminPreview || props.enableSellerActions" class="px-4 py-3">Acción</th></tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr v-for="request in filteredRequests" :key="request.id">
-                <td class="px-4 py-3 font-bold text-[var(--dh-text)]">{{ request.clientName || 'Sin cliente' }}<span v-if="request.kind === 'Modification'" class="mt-1 block text-xs text-amber-500">Modificación de tarifa</span></td>
-                <td class="px-4 py-3">
+          <DhDataTable compact :rows="filteredRequests"
+            :columns="[
+              { key: 'field0', label: 'Cliente', group: 'Solicitud' },
+              { key: 'field1', label: 'QUO', group: 'Solicitud' },
+              { key: 'field2', label: 'Origen → Destino', group: 'Operación' },
+              { key: 'field3', label: 'Equipo', group: 'Operación' },
+              { key: 'field4', label: 'Prioridad', group: 'Gestión' },
+              { key: 'field5', label: 'Solicitada', group: 'Gestión' },
+              { key: 'field6', label: 'Estado' },
+              { key: 'actions', label: 'Acción' }
+            ]" :row-key="(request, rowIndex) => request.id" :row-clickable="false">
+            <template #cell-field0="{ row: request, index: rowIndex }"><div class="font-bold text-[var(--dh-text)]">{{ request.clientName || 'Sin cliente' }}<span v-if="request.kind === 'Modification'" class="mt-1 block text-xs text-amber-500">Modificación de tarifa</span></div></template>
+            <template #cell-field1="{ row: request, index: rowIndex }"><div>
                   <button v-if="request.rateId && canOpenLinkedRate(request)" type="button"
                     class="text-left font-black text-[var(--dh-primary)] underline-offset-4 hover:underline focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]"
                     :aria-label="`Abrir ${linkedQuoNumber(request)}`"
@@ -1141,12 +1141,12 @@ onBeforeUnmount(() => {
                   </button>
                   <span v-else-if="request.rateId" class="font-semibold text-[var(--dh-text)]">{{ linkedQuoNumber(request) }}</span>
                   <span v-else class="text-[var(--dh-text-muted)]">Pendiente</span>
-                </td>
-                <td class="px-4 py-3 text-[var(--dh-text)]">{{ request.originName || 'Origen' }} → {{ request.destinationName || 'Destino' }}</td>
-                <td class="px-4 py-3 text-[var(--dh-text)]">{{ requestEquipmentLabel(request) }}</td>
-                <td class="px-4 py-3"><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></td>
-                <td class="px-4 py-3 whitespace-nowrap text-[var(--dh-text)]">{{ new Date(request.requestedAtUtc).toLocaleDateString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</td>
-                <td class="px-4 py-3">
+                </div></template>
+            <template #cell-field2="{ row: request, index: rowIndex }"><div class="text-[var(--dh-text)]">{{ request.originName || 'Origen' }} → {{ request.destinationName || 'Destino' }}</div></template>
+            <template #cell-field3="{ row: request, index: rowIndex }"><div class="text-[var(--dh-text)]">{{ requestEquipmentLabel(request) }}</div></template>
+            <template #cell-field4="{ row: request, index: rowIndex }"><div><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></div></template>
+            <template #cell-field5="{ row: request, index: rowIndex }"><div class="whitespace-nowrap text-[var(--dh-text)]">{{ new Date(request.requestedAtUtc).toLocaleDateString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</div></template>
+            <template #cell-field6="{ row: request, index: rowIndex }"><div>
                   <DhBadge :label="requestState(request)" :variant="requestStateVariant(request)" />
                   <DhButton
                     v-if="request.status === 'Returned' || request.payload?.pricingReturnHistory?.length"
@@ -1162,8 +1162,8 @@ onBeforeUnmount(() => {
                   <p v-if="request.workStatusUpdatedAtUtc && request.status === 'Open'" class="mt-1 text-[10px] font-semibold text-[var(--dh-text-muted)]">
                     Actualizado {{ new Date(request.workStatusUpdatedAtUtc).toLocaleTimeString((localeStore.locale === 'en' ? 'en-US' : 'es-CR'), { hour: '2-digit', minute: '2-digit' }) }}
                   </p>
-                </td>
-                <td v-if="!props.adminPreview || props.enableSellerActions" class="px-4 py-3">
+                </div></template>
+            <template #cell-actions="{ row: request, index: rowIndex }"><div v-if="!props.adminPreview || props.enableSellerActions">
                   <div class="flex flex-wrap items-center gap-2">
                     <DhButton
                       v-if="canEditRequest(request)"
@@ -1181,10 +1181,8 @@ onBeforeUnmount(() => {
                     />
                     <span v-if="!canEditRequest(request) && !canDuplicateRequest(request)" class="text-[11px] text-[var(--dh-text-muted)]">Solo lectura</span>
                   </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div></template>
+          </DhDataTable>
         </div>
       </section>
     </template>

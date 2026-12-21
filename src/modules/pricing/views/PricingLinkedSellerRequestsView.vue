@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ClipboardList, RefreshCcw } from 'lucide-vue-next'
@@ -84,30 +85,28 @@ onMounted(() => { void load() })
     <p v-else-if="loading && !requests.length" class="text-sm text-[var(--dh-text-muted)]">Cargando historial…</p>
     <p v-else-if="!filtered.length" class="rounded-2xl border border-[var(--dh-border)] p-6 text-sm text-[var(--dh-text-muted)]">No hay solicitudes vinculadas que coincidan con la búsqueda.</p>
     <div v-else class="overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-      <table class="w-full min-w-[900px] text-left text-sm">
-        <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]">
-          <tr>
-            <th class="p-4">QUO</th><th class="p-4">Cliente y ruta</th><th class="p-4">Solicitante</th><th class="p-4">Fecha solicitud</th><th class="p-4 text-right">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in filtered" :key="item.id" class="border-b border-[var(--dh-border)] last:border-0">
-            <td class="p-4 font-bold">{{ item.quoNumber || 'Tarifa vinculada' }}</td>
-            <td class="p-4">
+      <DhDataTable compact :rows="filtered"
+        :columns="[
+          { key: 'field0', label: 'QUO', group: 'Solicitud' },
+          { key: 'field1', label: 'Cliente y ruta', group: 'Solicitud' },
+          { key: 'field2', label: 'Solicitante', group: 'Gestión' },
+          { key: 'field3', label: 'Fecha solicitud', group: 'Gestión' },
+          { key: 'actions', label: 'Acciones', align: 'right' }
+        ]" :row-key="(item, rowIndex) => item.id" :row-clickable="false">
+        <template #cell-field0="{ row: item, index: rowIndex }"><div class="font-bold">{{ item.quoNumber || 'Tarifa vinculada' }}</div></template>
+        <template #cell-field1="{ row: item, index: rowIndex }"><div>
               <strong class="block">{{ item.clientName || 'Cliente no indicado' }}</strong>
               <span class="block text-xs text-[var(--dh-text-muted)]">{{ item.shipmentMode || '—' }} · {{ item.originName || 'Origen' }} → {{ item.destinationName || 'Destino' }}</span>
-            </td>
-            <td class="p-4">{{ item.sellerName || item.executiveName || '—' }}</td>
-            <td class="p-4 text-xs">{{ formatDate(item.requestedAtUtc) }}</td>
-            <td class="p-4">
+            </div></template>
+        <template #cell-field2="{ row: item, index: rowIndex }"><div>{{ item.sellerName || item.executiveName || '—' }}</div></template>
+        <template #cell-field3="{ row: item, index: rowIndex }"><div class="text-xs">{{ formatDate(item.requestedAtUtc) }}</div></template>
+        <template #cell-actions="{ row: item, index: rowIndex }"><div>
               <div class="flex justify-end gap-2">
                 <DhButton label="Ver solicitud" variant="secondary" size="sm" @click="openRate(item, true)" />
                 <DhButton label="Ver tarifa" variant="secondary" size="sm" @click="openRate(item, false)" />
               </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </div></template>
+      </DhDataTable>
     </div>
   </section>
 </template>

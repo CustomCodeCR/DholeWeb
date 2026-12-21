@@ -22,10 +22,10 @@ const statusFilter = ref('')
 const page = ref(1)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / 50)))
 const columns = computed<DhTableColumn<ApertureRow>[]>(() => [
-  { key: 'idtra', label: t('operations.validation.record') },
-  { key: 'apertureType', label: 'Origen' },
-  { key: 'sourceQuoteId', label: 'QUO' },
-  { key: 'modalityCode', label: t('operations.validation.modality') },
+  { key: 'idtra', group: 'Expediente', label: t('operations.validation.record') },
+  { key: 'apertureType', group: 'Expediente', label: 'Origen' },
+  { key: 'sourceQuoteId', group: 'Expediente', label: 'QUO' },
+  { key: 'modalityCode', group: 'Expediente', label: t('operations.validation.modality') },
   { key: 'status', label: t('operations.validation.status') },
   { key: 'validators', label: t('operations.validation.reviews') },
   { key: 'createdAtUtc', label: t('operations.validation.created') },

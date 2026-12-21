@@ -26,11 +26,11 @@ const error = ref('')
 const saved = ref('')
 const drawer = ref(false)
 const columns = computed<DhTableColumn<CrmRow>[]>(() => [
-  { key: 'name', label: en.value ? 'Full name' : 'Nombre completo' },
-  { key: 'accountName', label: en.value ? 'Account' : 'Cuenta / empresa' },
-  { key: 'jobTitle', label: en.value ? 'Position' : 'Puesto' },
-  { key: 'email', label: en.value ? 'Email' : 'Correo electrónico' },
-  { key: 'phone', label: en.value ? 'Phone' : 'Teléfono' },
+  { key: 'name', group: en.value ? 'Contact' : 'Contacto', label: en.value ? 'Full name' : 'Nombre completo' },
+  { key: 'accountName', group: en.value ? 'Contact' : 'Contacto', label: en.value ? 'Account' : 'Cuenta / empresa' },
+  { key: 'jobTitle', group: en.value ? 'Contact' : 'Contacto', label: en.value ? 'Position' : 'Puesto' },
+  { key: 'email', group: en.value ? 'Communication' : 'Comunicación', label: en.value ? 'Email' : 'Correo electrónico' },
+  { key: 'phone', group: en.value ? 'Communication' : 'Comunicación', label: en.value ? 'Phone' : 'Teléfono' },
   { key: 'relationRole', label: en.value ? 'Relationship' : 'Relación' },
   { key: 'actions', label: en.value ? 'Actions' : 'Acciones' },
 ])
