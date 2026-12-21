@@ -1,3 +1,7 @@
+## [7.23.3] - 2026-12-21
+
+- Tabla DH compacta, orden comercial por categoría, orden manual y conciliación de filas sin reinicio de controles.
+
 ## [7.23.2] - 2026-12-21
 
 - Sincronización de versión con la corrección del backend de moneda del seguro de carga.

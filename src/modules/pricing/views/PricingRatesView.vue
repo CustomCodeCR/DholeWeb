@@ -3,7 +3,7 @@ import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch
 import { useRoute, useRouter } from 'vue-router'
 import { Copy, Edit3, Eye, FileSpreadsheet, ReceiptText, Trash2 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhCheckbox, DhInput, DhMultiSelect } from '@/shared/components/atoms'
-import { DhCrudToolbar, DhPagination } from '@/shared/components/molecules'
+import { DhCrudToolbar, DhPagination, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader } from '@/shared/components/organisms'
 import { useAuthStore } from '@/core/stores/authStore'
 import { useModalStore } from '@/core/stores/modalStore'
@@ -26,6 +26,7 @@ import { historicalIdtra, confirmedRateIdtra, acceptedOpeningLabel, resolveRateO
 import PricingApplyTariffModal from '@/modules/pricing/components/PricingApplyTariffModal.vue'
 import DhConfirmDialog from '@/shared/components/molecules/DhConfirmDialog.vue'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
+import { orderCommercialRates, type CommercialSortKey } from '@/modules/pricing/utils/commercialRateOrder'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import {
   formatDate,
@@ -330,6 +331,27 @@ const filtersOpen = ref(false)
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
+const manualSort = ref<{ key: CommercialSortKey; direction: 'asc' | 'desc' }>()
+const sortState = (key: CommercialSortKey) => manualSort.value?.key === key
+  ? (manualSort.value.direction === 'asc' ? 'ascending' : 'descending') : 'none'
+const rateColumns = computed<DhTableColumn<RateDto>[]>(() => [
+  { key: 'selection', label: '', width: '32px' },
+  { key: 'quote', label: 'Cotización', sort: sortState('quote') },
+  { key: 'route', label: 'Ruta y operación', sort: sortState('route') },
+  { key: 'responsibles', label: 'Responsables' },
+  { key: 'sale', label: 'Resumen comercial', align: 'right', sort: sortState('sale') },
+  { key: 'validity', label: 'Vigencia', sort: sortState('validity') },
+  { key: 'status', label: 'Estado', sort: sortState('status') },
+  { key: 'actions', label: 'Acciones', align: 'right' },
+])
+function sortRates(key: string) {
+  const sortKey = key as CommercialSortKey
+  const previous = manualSort.value
+  manualSort.value = previous?.key === sortKey && previous.direction === 'desc'
+    ? undefined : { key: sortKey, direction: previous?.key === sortKey ? 'desc' : 'asc' }
+  applyFilters()
+}
+
 const selectedExecutiveNames = ref<string[]>([])
 const executiveOptions = ref<string[]>([])
 const executivesLoading = ref(false)
@@ -503,6 +525,7 @@ const activeFiltersCount = computed(
 )
 
 function applyQuickStatus(status: CommercialRateStatusFilter) {
+  manualSort.value = undefined
   selectedFilters.statuses = status ? [status] : []
   applyFilters()
 }
@@ -543,9 +566,11 @@ function statusLabel(status: string) {
   )
 }
 
-async function load() {
+let loadGeneration = 0
+async function load(background = false) {
+  const generation = ++loadGeneration
   try {
-    loading.value = true
+    if (background !== true) loading.value = true
     loadError.value = false
 
     if (isSellerUser.value) {
@@ -591,12 +616,14 @@ async function load() {
         ].some((value) => String(value || '').toLowerCase().includes(searchValue))
       })
 
+      sellerRows = orderCommercialRates(sellerRows, selectedFilters.statuses, manualSort.value)
+      if (generation !== loadGeneration) return
       const start = (page.value - 1) * pageSize.value
       const pageRows = sellerRows.slice(start, start + pageSize.value)
       rows.value = pageRows
-      await loadCreatorDirectory()
+      if (!background) await loadCreatorDirectory()
       total.value = sellerRows.length
-      selectedIds.value = selectedIds.value.filter((id) => pageRows.some((row) => row.id === id))
+      if (!background) selectedIds.value = selectedIds.value.filter((id) => pageRows.some((row) => row.id === id))
       return
     }
 
@@ -619,6 +646,8 @@ async function load() {
       validTo: filters.validTo || undefined,
       excludeTariffMasters: true,
       groupQuotes: true,
+      sortBy: manualSort.value?.key,
+      sortDirection: manualSort.value?.direction,
       executiveNames: selectedExecutiveNames.value.length ? selectedExecutiveNames.value : undefined,
     })
 
@@ -626,17 +655,25 @@ async function load() {
       ? result.items.filter((row): row is RateDto => Boolean(row && row.id))
       : []
 
-    rows.value = safeItems
-    await loadCreatorDirectory()
+    if (generation !== loadGeneration) return
+    // Reconcile keyed rows without emptying the table or resetting its controls.
+    const previous = new Map(rows.value.map(row => [row.id, row]))
+    const reconciled = safeItems.map(row => {
+      const existing = previous.get(row.id)
+      return existing && JSON.stringify(existing) === JSON.stringify(row) ? existing : row
+    })
+    if (reconciled.length !== rows.value.length || reconciled.some((row, i) => row !== rows.value[i])) rows.value = reconciled
+    if (!background) await loadCreatorDirectory()
     total.value = result?.totalCount ?? safeItems.length
-    selectedIds.value = selectedIds.value.filter((id) => safeItems.some((row) => row.id === id))
+    if (!background) selectedIds.value = selectedIds.value.filter((id) => safeItems.some((row) => row.id === id))
   } catch (error) {
+    if (generation !== loadGeneration || background === true) return
     rows.value = []
     total.value = 0
     loadError.value = true
     toastStore.backendError(error, 'No se pudieron cargar las tarifas.')
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 
@@ -692,10 +729,11 @@ async function exportCommercialExcel() {
 }
 
 function applyFilters() {
-  page.value = 1
-  load()
+  if (page.value !== 1) page.value = 1
+  else void load()
 }
 function clearFilters() {
+  manualSort.value = undefined
   selectedExecutiveNames.value = []
   for (const key of Object.keys(selectedFilters) as Array<keyof typeof selectedFilters>) {
     selectedFilters[key] = []
@@ -808,7 +846,7 @@ function confirmDelete() {
   })
 }
 
-watch([page, pageSize], load)
+watch([page, pageSize], () => void load())
 
 // La vista puede permanecer montada en una pestaña al navegar desde el dashboard.
 // Actualizar el filtro cuando cambie ?status= evita mostrar tarifas del estado anterior.
@@ -818,6 +856,7 @@ watch(
     const nextStatus = normalizeCommercialStatus(value)
     const updated = nextStatus ? [nextStatus] : []
     if (selectedFilters.statuses.length === updated.length && selectedFilters.statuses.every((item, index) => item === updated[index])) return
+    manualSort.value = undefined
     selectedFilters.statuses = updated
     applyFilters()
   },
@@ -849,7 +888,7 @@ watch(
 
 useRealtimeListRefresh({
   prefixes: ['/api/pricing'],
-  refresh: load,
+  refresh: () => load(true),
 })
 useRealtimeListRefresh({
   prefixes: ['/api/operations'],
@@ -921,7 +960,7 @@ onMounted(async () => {
         v-model:search="filters.search"
         title="Tarifas"
         :show-create="false"
-        @refresh="load"
+        @refresh="load()"
         @search="applyFilters"
         @filter="filtersOpen = !filtersOpen"
       >
@@ -1253,185 +1292,71 @@ onMounted(async () => {
           </article>
         </div>
 
-        <!-- Desktop: stable column widths prevent status/actions from collapsing letter-by-letter. -->
-        <div
-          class="hidden overflow-x-auto rounded-[28px] border border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] lg:block"
-        >
-          <table class="w-full min-w-[1900px] table-fixed border-collapse text-left text-sm">
-            <colgroup>
-              <col class="w-12" />
-              <col class="w-[450px]" />
-              <col class="w-[145px]" />
-              <col class="w-[125px]" />
-              <col class="w-[150px]" />
-              <col class="w-[245px]" />
-              <col class="w-[205px]" />
-              <col class="w-[130px]" />
-              <col class="w-[185px]" />
-              <col class="w-[190px]" />
-            </colgroup>
-            <thead class="bg-black/[0.035] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
-              <tr>
-                <th class="px-3 py-3"></th>
-                <th class="px-3 py-3 whitespace-nowrap">Tarifa</th>
-                <th class="px-3 py-3 whitespace-nowrap">Operación</th>
-                <th class="px-3 py-3 whitespace-nowrap">Cotizado por</th>
-                <th class="px-3 py-3 whitespace-nowrap">Revisado por</th>
-                <th class="px-3 py-3 whitespace-nowrap">Motivo de modificación</th>
-                <th class="px-3 py-3 whitespace-nowrap text-right">Resumen comercial</th>
-                <th class="px-3 py-3 whitespace-nowrap">Vigencia</th>
-                <th class="px-3 py-3 whitespace-nowrap text-center">Estado</th>
-                <th class="px-3 py-3 whitespace-nowrap text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="loading">
-                <td colspan="10" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">Cargando...</td>
-              </tr>
-              <tr v-else-if="loadError">
-                <td colspan="10" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">No se pudieron cargar las tarifas. Intente nuevamente desde Actualizar.</td>
-              </tr>
-              <tr v-else-if="rows.length === 0">
-                <td colspan="10" class="px-5 py-12 text-center font-semibold text-[var(--dh-text-muted)]">No hay tarifas que coincidan con los filtros.</td>
-              </tr>
-              <tr
-                v-for="row in rows"
-                v-else
-                :key="row.id"
-                class="cursor-pointer border-t border-[var(--dh-border)] transition hover:bg-[var(--dh-card-hover)]"
-                @click="openDetail(row)"
-              >
-                <td class="px-3 py-4 align-top" @click.stop>
-                  <DhCheckbox
-                    :model-value="selectedIds.includes(row.id)"
-                    @update:model-value="toggleSelection(row.id)"
-                  />
-                </td>
-
-                <td class="px-3 py-4 align-top">
-                  <div class="min-w-0">
-                    <div data-rate-quo-client class="flex min-w-0 flex-col items-start gap-2">
-                      <span data-rate-quo class="inline-flex max-w-full shrink-0 items-center whitespace-nowrap rounded-lg dh-bg-primary-soft px-3 py-1.5 text-sm font-black tracking-tight text-[var(--dh-primary)]">
-                        {{ visibleQuoteNumber(row) }}
-                      </span>
-                      <span data-rate-client class="block w-full min-w-0 break-words text-base font-black leading-snug text-[var(--dh-text)] sm:text-lg">
-                        {{ row.clientName || 'Sin cliente' }}
-                      </span>
-                    </div>
-                    <div class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
-                      <DhBadge :label="`REV ${row.revisionNumber || 1}`" variant="primary" />
-                  <DhBadge v-if="row.groupAlternativeCount && row.groupAlternativeCount > 1" :label="`${row.groupAlternativeCount} alternativas`" variant="neutral" />
-                      <DhBadge
-                        :label="isMasterTariff(row) ? 'TARIFARIO · MAESTRO' : row.rateType === 'Tariff' ? 'TARIFA' : 'SPOT'"
-                        :variant="row.rateType === 'Spot' ? 'warning' : isMasterTariff(row) ? 'neutral' : 'success'"
-                      />
-                    </div>
-                    <p class="mt-2 break-words font-black leading-5 text-[var(--dh-text)]">
-                      {{ [row.polName, row.poeName, row.podName].filter(Boolean).join(' → ') }}
-                    </p>
-                    <p v-if="displayIdtra(row) || idtraStatusLabel(row)" class="mt-1 break-words text-xs font-semibold text-[var(--dh-text-muted)]">
-                      <span v-if="displayIdtra(row)" class="font-black text-[var(--dh-primary)]"> · IDTRA: {{ displayIdtra(row) }}</span>
-                      <span v-else :class="acceptedRateMissingIdtra(row) ? 'font-black text-amber-600' : ''"> · {{ idtraStatusLabel(row) }}</span>
-                    </p>
-
-                  </div>
-                </td>
-
-                <td class="px-3 py-4 align-top">
-                  <p class="break-words font-black text-[var(--dh-text)]">{{ operationProvider(row) }}</p>
-                  <p class="mt-1 break-words text-xs font-bold text-[var(--dh-text-soft)]">{{ containerSummary(row) }}</p>
-                  <p class="mt-1 break-words text-[11px] font-semibold text-[var(--dh-text-muted)]">Agente: {{ operationAgent(row) }}</p>
-                </td>
-
-                <td class="px-3 py-4 align-top">
-                  <p class="break-words font-black text-[var(--dh-text)]">{{ creatorDisplayName(row) }}</p>
-                  <p
-                    v-if="creatorUserName(row) && creatorUserName(row).toLowerCase() !== creatorDisplayName(row).toLowerCase()"
-                    class="mt-1 break-all text-[11px] font-semibold text-[var(--dh-text-muted)]"
-                  >
-                    @{{ creatorUserName(row) }}
-                  </p>
-                </td>
-
-                <td class="px-3 py-4 align-top">
-                  <p class="break-words font-black text-[var(--dh-text)]">{{ reviewerDisplayName(row) }}</p>
-                  <p class="mt-1 break-words text-[11px] font-semibold text-[var(--dh-text-muted)]">
-                    Última modificación por: {{ lastModifierDisplayName(row) }}
-                  </p>
-                </td>
-
-                <td class="px-3 py-4 align-top">
-                  <p v-if="row.pendingReapproval" class="whitespace-pre-wrap break-words text-xs font-semibold leading-relaxed text-[var(--dh-text)]">
-                    {{ row.reapprovalReason || 'No registrado en revisiones anteriores; consultar auditoría.' }}
-                  </p>
-                  <span v-else class="text-xs font-semibold text-[var(--dh-text-muted)]">—</span>
-                </td>
-
-                <td class="px-3 py-4 text-right align-top">
-                  <p class="text-[11px] font-semibold text-[var(--dh-text-muted)]">Costo</p>
-                  <p class="whitespace-nowrap font-black">{{ formatMoney(row.totalCostUsd, 'USD') }}</p>
-                  <p class="mt-1 text-[11px] font-semibold text-[var(--dh-text-muted)]">Venta / Utilidad</p>
-                  <p class="whitespace-nowrap font-black text-[var(--dh-primary)]">
-                    {{ formatMoney(row.totalSaleUsd, 'USD') }}
-                    <span class="text-[var(--dh-text-soft)]"> / {{ formatMoney(row.totalUtilityUsd, 'USD') }}</span>
-                  </p>
-                  <div class="mt-2 flex justify-end">
-                    <DhBadge :label="`${Number(row.marginPercentage || 0).toFixed(2)}%`" :variant="marginTone(Number(row.marginPercentage || 0))" />
-                  </div>
-                </td>
-
-                <td class="px-3 py-4 align-top">
-                  <p class="whitespace-nowrap font-black">{{ formatDate(row.validFrom) }}</p>
-                  <p class="whitespace-nowrap text-[11px] font-semibold text-[var(--dh-text-muted)]">hasta {{ formatDate(row.validTo) }}</p>
-                  <p class="mt-1 whitespace-nowrap text-[11px] font-bold text-[var(--dh-text-soft)]">{{ row.freeDays }} días libres</p>
-                </td>
-
-                <td class="px-3 py-4 text-center align-top">
-                  <div class="flex justify-center whitespace-nowrap">
-                    <DhBadge :label="rowStatusLabel(row)" :variant="rowStatusTone(row)" />
-                  </div>
-                </td>
-
-                <td class="px-3 py-4 align-top" @click.stop>
-                  <div class="flex items-center justify-end gap-1 whitespace-nowrap">
-                    <button
-                      type="button"
-                      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10"
-                      title="Ver en wizard"
-                      @click="openDetail(row)"
-                    >
-                      <Eye class="h-4 w-4" />
-                    </button>
-                    <button
-                      v-if="canRequestExpiryApproval(row)"
-                      type="button"
-                      class="shrink-0 rounded-lg border border-amber-500/40 px-2.5 py-2 text-[11px] font-black text-amber-700 dark:text-amber-300"
-                      title="Solicitar autorización de jefatura para modificar tarifa vencida"
-                      @click="openExpiryApproval(row)"
-                    >Solicitar autorización</button>
-                    <button
-                      v-if="canUpdateRate(row)"
-                      type="button"
-                      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--dh-primary)] hover:bg-black/5 dark:hover:bg-white/10"
-                      title="Actualizar tarifa"
-                      @click="openEdit(row)"
-                    >
-                      <Edit3 class="h-4 w-4" />
-                    </button>
-                    <button
-                      v-if="canDuplicate"
-                      type="button"
-                      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10"
-                      title="Duplicar tarifa"
-                      @click="duplicate(row)"
-                    >
-                      <Copy class="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- Desktop reuses the shared DH table; no fixed 1900px layout. -->
+        <div class="hidden lg:block">
+          <DhDataTable :columns="rateColumns" :rows="rows" :loading="loading" compact
+            :empty-text="loadError ? 'No se pudieron cargar las tarifas. Intente nuevamente desde Actualizar.' : 'No hay tarifas que coincidan con los filtros.'"
+            @row-click="openDetail" @sort="sortRates">
+            <template #cell-selection="{ row }">
+              <div data-row-action @click.stop>
+                <DhCheckbox :model-value="selectedIds.includes(row.id)" @update:model-value="toggleSelection(row.id)" />
+              </div>
+            </template>
+            <template #cell-quote="{ row }">
+              <div data-rate-quo-client class="flex min-w-0 flex-col gap-1">
+                <span data-rate-quo class="font-black whitespace-nowrap text-[var(--dh-primary)]">{{ visibleQuoteNumber(row) }}</span>
+                <span data-rate-client class="block w-full break-normal font-bold leading-snug text-[var(--dh-text)]">{{ row.clientName || 'Sin cliente' }}</span>
+              </div>
+              <div class="flex flex-wrap gap-1 mt-1">
+                <DhBadge :label="`REV ${row.revisionNumber || 1}`" variant="primary" />
+                <DhBadge v-if="row.groupAlternativeCount && row.groupAlternativeCount > 1" :label="`${row.groupAlternativeCount} alternativas`" variant="neutral" />
+                <DhBadge :label="isMasterTariff(row) ? 'TARIFARIO · MAESTRO' : row.rateType === 'Tariff' ? 'TARIFA' : 'SPOT'"
+                  :variant="row.rateType === 'Spot' ? 'warning' : isMasterTariff(row) ? 'neutral' : 'success'" />
+              </div>
+              <p v-if="displayIdtra(row)" class="mt-1 text-xs font-bold text-[var(--dh-primary)]">IDTRA: {{ displayIdtra(row) }}</p>
+              <p v-else-if="idtraStatusLabel(row)" class="mt-1 text-xs text-[var(--dh-text-muted)]" :title="idtraStatusLabel(row)">
+                {{ acceptedRateMissingIdtra(row) ? 'Apertura sin confirmar' : idtraStatusLabel(row) }}
+              </p>
+            </template>
+            <template #cell-route="{ row }">
+              <p class="font-bold leading-snug text-[var(--dh-text)]">{{ [row.polName, row.poeName, row.podName].filter(Boolean).join(' → ') }}</p>
+              <p class="mt-1 text-xs">{{ row.operationType === 'Import' ? 'Importación' : row.operationType === 'Export' ? 'Exportación' : row.operationType === 'TransitDomestic' ? 'Tránsito nacional' : '' }} · {{ row.shipmentMode?.toUpperCase() }} · {{ containerSummary(row) }}</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">{{ operationProvider(row) }} · Agente: {{ operationAgent(row) }}</p>
+            </template>
+            <template #cell-responsibles="{ row }">
+              <p class="text-xs">Cotizó: <strong :title="creatorUserName(row)">{{ creatorDisplayName(row) }}</strong></p>
+              <p class="mt-1 text-xs">Revisó: <strong>{{ reviewerDisplayName(row) }}</strong></p>
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Modificó: {{ lastModifierDisplayName(row) }}</p>
+              <details v-if="row.pendingReapproval" data-row-action class="mt-1 text-xs" @click.stop>
+                <summary class="cursor-pointer text-[var(--dh-primary)]">Motivo</summary>
+                <p class="whitespace-pre-wrap break-words">{{ row.reapprovalReason || 'No registrado en revisiones anteriores; consultar auditoría.' }}</p>
+              </details>
+            </template>
+            <template #cell-sale="{ row }">
+              <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 whitespace-nowrap text-xs tabular-nums">
+                <dt class="text-left text-[var(--dh-text-muted)]">Costo</dt><dd class="font-bold">{{ formatMoney(row.totalCostUsd, 'USD') }}</dd>
+                <dt class="text-left text-[var(--dh-text-muted)]">Venta</dt><dd class="font-black text-[var(--dh-primary)]">{{ formatMoney(row.totalSaleUsd, 'USD') }}</dd>
+                <dt class="text-left text-[var(--dh-text-muted)]">Utilidad</dt><dd class="font-bold">{{ formatMoney(row.totalUtilityUsd, 'USD') }}</dd>
+              </dl>
+              <DhBadge class="mt-1" :label="`${Number(row.marginPercentage || 0).toFixed(2)}%`" :variant="marginTone(Number(row.marginPercentage || 0))" />
+            </template>
+            <template #cell-validity="{ row }">
+              <p class="whitespace-nowrap font-bold">{{ formatDate(row.validFrom) }}</p>
+              <p class="whitespace-nowrap text-xs text-[var(--dh-text-muted)]">hasta {{ formatDate(row.validTo) }}</p>
+              <p class="whitespace-nowrap text-xs">{{ row.freeDays }} días libres</p>
+            </template>
+            <template #cell-status="{ row }">
+              <DhBadge :label="rowStatusLabel(row)" :variant="rowStatusTone(row)" />
+            </template>
+            <template #cell-actions="{ row }">
+              <div data-row-action class="flex flex-wrap justify-end gap-1" @click.stop>
+                <DhButton :icon="Eye" variant="ghost" size="sm" title="Ver en wizard" aria-label="Ver en wizard" @click="openDetail(row)" />
+                <DhButton v-if="canRequestExpiryApproval(row)" label="Solicitar" variant="secondary" size="sm" @click="openExpiryApproval(row)" />
+                <DhButton v-if="canUpdateRate(row)" :icon="Edit3" variant="ghost" size="sm" title="Actualizar tarifa" aria-label="Actualizar tarifa" @click="openEdit(row)" />
+                <DhButton v-if="canDuplicate" :icon="Copy" variant="ghost" size="sm" title="Duplicar tarifa" aria-label="Duplicar tarifa" @click="duplicate(row)" />
+              </div>
+            </template>
+          </DhDataTable>
         </div>
       </div>
       <div class="mt-5">
