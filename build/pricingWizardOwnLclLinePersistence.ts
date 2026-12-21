@@ -362,7 +362,7 @@ function restoreOwnLclMatrixLines() {\n  // Own LCL keeps the consolidation matr
   code = replaceOne(
     code,
     `function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {\n  // Una tarifa persistida en modo vista es un snapshot autoritativo del response.`,
-    `function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {\n  if (shipmentModeForApi.value === 'Lcl' && lclSelectedSource.value?.kind === 'Coloader') return\n  if (isOwnLclMatrixContext()) {\n    restoreOwnLclMatrixLines()\n    return\n  }\n\n  // Una tarifa persistida en modo vista es un snapshot autoritativo del response.`,
+    `function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {\n  if (editingRate.value) return\n  if (shipmentModeForApi.value === 'Lcl' && lclSelectedSource.value?.kind === 'Coloader') return\n  if (isOwnLclMatrixContext()) {\n    restoreOwnLclMatrixLines()\n    return\n  }\n\n  // Una tarifa persistida en modo vista es un snapshot autoritativo del response.`,
     'own LCL merge guard',
   )
 

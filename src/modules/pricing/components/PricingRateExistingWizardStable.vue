@@ -1944,8 +1944,8 @@ async function loadApplicableCosts() {
 }
 
 function rebuildRateLines() {
-  if (editingRate.value || props.rateId) return
   const currency = selectedCurrency.value ?? catalogs.currencies[0]
+  if (editingRate.value || props.rateId) return
   if (!currency) return
 
   const visible = new Set(visibleSections.value)
@@ -2157,13 +2157,13 @@ if (insuranceRequested && visible.has('destination_charges')) {
 }
 
 function mergeConfiguredOptionalCostsIntoRateLines(includeFixed = false) {
-  if (editingRate.value) return
   // Una tarifa persistida en modo vista es un snapshot autoritativo del response.
   // No mezclar aquí costos/opcionales del catálogo porque pueden no formar parte
   // de RateDetails y terminar apareciendo visualmente como si estuvieran guardados.
   // Never merge active catalog costs into an existing quotation snapshot.
   // New charges require explicit selection or a changed route/provider.
   if (props.rateId) return
+  if (editingRate.value) return
 
   const visible = new Set(visibleSections.value)
   const existingCostIds = new Set(
