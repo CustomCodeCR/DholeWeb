@@ -802,42 +802,29 @@ onUnmounted(() => {
       </div>
 
       <div class="hidden overflow-x-auto lg:block">
-        <DhDataTable native class="min-w-[1480px] w-full text-sm">
-          <thead class="border-b border-[var(--dh-border)] bg-black/[0.025] dark:bg-white/[0.025]">
-            <tr class="text-left text-xs font-black uppercase tracking-wide text-[var(--dh-text-muted)]">
-              <th class="px-4 py-3">
+        <DhDataTable compact :rows="rows"
+          :columns="[
+            { key: 'selection', label: 'Selección' },
+            { key: 'field1', label: 'Cargada', group: 'Importación' },
+            { key: 'field2', label: 'Origen', group: 'Importación' },
+            { key: 'field3', label: 'Modalidad', group: 'Servicio' },
+            { key: 'field4', label: 'Naviera / Agente', group: 'Servicio' },
+            { key: 'field5', label: 'Ruta', group: 'Ruta y equipo' },
+            { key: 'field6', label: 'Equipo', group: 'Ruta y equipo' },
+            { key: 'field7', label: 'Flete', group: 'Oferta', align: 'right' },
+            { key: 'field8', label: 'Tránsito', group: 'Oferta', align: 'center' },
+            { key: 'field9', label: 'Vigencia', group: 'Oferta' },
+            { key: 'field10', label: 'Estado' },
+            { key: 'actions', label: 'Acción', align: 'right' }
+          ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false" :loading="loading" :empty-text="'No hay tarifas con esos filtros.'" selectable>
+          <template #header-selection>
                 <input type="checkbox" :checked="allSelected" :aria-label="t('pricing.imports.selectAllPage')" @change="toggleAll" />
-              </th>
-              <th class="px-4 py-3">Cargada</th>
-              <th class="px-4 py-3">Origen</th>
-              <th class="px-4 py-3">Modalidad</th>
-              <th class="px-4 py-3">Naviera / Agente</th>
-              <th class="px-4 py-3">Ruta</th>
-              <th class="px-4 py-3">Equipo</th>
-              <th class="px-4 py-3 text-right">Flete</th>
-              <th class="px-4 py-3 text-center">Tránsito</th>
-              <th class="px-4 py-3">Vigencia</th>
-              <th class="px-4 py-3">Estado</th>
-              <th class="px-4 py-3 text-right">Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading">
-              <td colspan="12" class="px-4 py-12 text-center font-semibold text-[var(--dh-text-muted)]">Cargando...</td>
-            </tr>
-            <tr v-else-if="!rows.length">
-              <td colspan="12" class="px-4 py-12 text-center font-semibold text-[var(--dh-text-muted)]">No hay tarifas con esos filtros.</td>
-            </tr>
-            <tr
-              v-for="row in rows"
-              :key="row.id"
-              class="border-b border-[var(--dh-border)] last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
-            >
-              <td :data-label="t('pricing.imports.columns.selection')" class="px-4 py-3">
+              </template>
+          <template #cell-selection="{ row: row, index: rowIndex }"><div :data-label="t('pricing.imports.columns.selection')">
                 <input type="checkbox" :checked="selectedIds.includes(row.id)" :aria-label="t('pricing.imports.selectRow', { name: row.carrier || row.id })" @change="toggle(row.id)" />
-              </td>
-              <td :data-label="t('pricing.imports.columns.loaded')" class="whitespace-nowrap px-4 py-3 font-semibold">{{ formatDate(row.createdAt) }}</td>
-              <td :data-label="t('pricing.imports.columns.source')" class="min-w-[220px] px-4 py-3">
+              </div></template>
+          <template #cell-field1="{ row: row, index: rowIndex }"><div class="whitespace-nowrap font-semibold" :data-label="t('pricing.imports.columns.loaded')">{{ formatDate(row.createdAt) }}</div></template>
+          <template #cell-field2="{ row: row, index: rowIndex }"><div :data-label="t('pricing.imports.columns.source')">
                 <DhBadge variant="neutral">{{ sourceLabel(row.sourceType) }}</DhBadge>
                 <p
                   v-if="sourceDetails(row)"
@@ -845,37 +832,27 @@ onUnmounted(() => {
                 >
                   {{ sourceDetails(row) }}
                 </p>
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 font-semibold">{{ formatDate(row.createdAt) }}</td>
-              <td class="min-w-[220px] px-4 py-3">
-                <DhBadge variant="neutral">{{ sourceLabel(row.sourceType) }}</DhBadge>
-                <p
-                  v-if="sourceDetails(row)"
-                  class="mt-1 max-w-[320px] text-[11px] font-semibold leading-4 text-[var(--dh-text-muted)]"
-                >
-                  {{ sourceDetails(row) }}
-                </p>
-              </td>
-              <td class="min-w-[180px] px-4 py-3">
+              </div></template>
+          <template #cell-field3="{ row: row, index: rowIndex }"><div>
                 <DhBadge :variant="shipmentModeVariant(row.shipmentMode)">
                   {{ shipmentModeLabel(row.shipmentMode) }}
                 </DhBadge>
-              </td>
-              <td class="px-4 py-3">
+              </div></template>
+          <template #cell-field4="{ row: row, index: rowIndex }"><div>
                 <p class="font-black text-[var(--dh-text)]">{{ row.carrier || '—' }}</p>
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ row.agent || 'Por asignar' }}</p>
-              </td>
-              <td :data-label="t('pricing.imports.columns.route')" class="min-w-[220px] px-4 py-3">
+              </div></template>
+          <template #cell-field5="{ row: row, index: rowIndex }"><div :data-label="t('pricing.imports.columns.route')">
                 <p class="font-semibold">{{ row.pol }} → {{ row.poe }} → {{ row.pod }}</p>
-              </td>
-              <td class="px-4 py-3 font-semibold">{{ row.containerType }}</td>
-              <td class="px-4 py-3 text-right font-black">{{ formatMoney(row.freight, row.currency || 'USD') }}</td>
-              <td class="whitespace-nowrap px-4 py-3 text-center font-black">
+              </div></template>
+          <template #cell-field6="{ row: row, index: rowIndex }"><div class="font-semibold">{{ row.containerType }}</div></template>
+          <template #cell-field7="{ row: row, index: rowIndex }"><div class="text-right font-black">{{ formatMoney(row.freight, row.currency || 'USD') }}</div></template>
+          <template #cell-field8="{ row: row, index: rowIndex }"><div class="whitespace-nowrap text-center font-black">
                 {{ row.transitDays == null ? '—' : `${Math.ceil(row.transitDays)} días` }}
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs font-semibold">{{ formatDate(row.validFrom) }} – {{ formatDate(row.validTo) }}</td>
-              <td class="px-4 py-3"><DhBadge :variant="statusVariant(row.status)">{{ statusLabel(row.status) }}</DhBadge></td>
-              <td class="px-4 py-3">
+              </div></template>
+          <template #cell-field9="{ row: row, index: rowIndex }"><div class="whitespace-nowrap text-xs font-semibold">{{ formatDate(row.validFrom) }} – {{ formatDate(row.validTo) }}</div></template>
+          <template #cell-field10="{ row: row, index: rowIndex }"><div><DhBadge :variant="statusVariant(row.status)">{{ statusLabel(row.status) }}</DhBadge></div></template>
+          <template #cell-actions="{ row: row, index: rowIndex }"><div>
                 <div class="flex justify-end gap-2">
                   <DhButton size="sm" variant="secondary" @click="openReview(row)">
                     <MessageSquareText class="h-4 w-4" /> {{ t('pricing.imports.review') }}
@@ -902,9 +879,7 @@ onUnmounted(() => {
                     <Check class="h-4 w-4" /> {{ t('pricing.imports.preapprove') }}
                   </DhButton>
                 </div>
-              </td>
-            </tr>
-          </tbody>
+              </div></template>
         </DhDataTable>
       </div>
 

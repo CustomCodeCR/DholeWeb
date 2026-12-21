@@ -902,7 +902,7 @@ watch(
                   </div>
                 </div>
                 <div v-else class="overflow-x-auto p-2">
-                  <DhDataTable native class="w-full min-w-[480px] border-collapse text-xs">
+                  <DhDataTable layout="matrix" class="w-full min-w-[480px] border-collapse text-xs">
                     <thead>
                       <tr>
                         <th

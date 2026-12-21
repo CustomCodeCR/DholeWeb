@@ -5617,7 +5617,7 @@ onMounted(async () => {
               <DhButton size="sm" variant="secondary" :aria-expanded="showAllInInternalLines" @click="showAllInInternalLines = !showAllInInternalLines">{{ showAllInInternalLines ? 'Ocultar desglose interno' : 'Ver desglose interno / Excel' }}</DhButton>
             </div>
             <div v-if="screen09AllInSummary" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <DhDataTable native class="w-full text-left text-sm">
+              <DhDataTable layout="matrix" class="w-full text-left text-sm">
                 <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
                   <tr><th class="px-4 py-3">Concepto</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Total</th></tr>
                 </thead>
@@ -5632,7 +5632,7 @@ onMounted(async () => {
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Líneas completas de la tarifa</p>
             </div>
             <div class="overflow-x-auto">
-              <DhDataTable native class="min-w-[1180px] w-full text-left text-xs">
+              <DhDataTable layout="matrix" class="min-w-[1180px] w-full text-left text-xs">
                 <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
                   <tr><th class="px-4 py-3">Rubro</th><th class="px-4 py-3">Base</th><th class="px-4 py-3">Cant.</th><th class="px-4 py-3">Divisa</th><th class="px-4 py-3">Facturar / cobrar a</th><th class="px-4 py-3 text-right">Costo unit.</th><th class="px-4 py-3 text-right">Venta unit.</th><th class="px-4 py-3 text-right">Venta subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Venta total</th></tr>
                 </thead>

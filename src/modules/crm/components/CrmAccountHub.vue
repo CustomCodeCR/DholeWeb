@@ -1767,22 +1767,26 @@ async function saveRoute() {
       <CrmAccountQuotesDashboard :account-id="rowId(account.id)" :account-ids="groupAccountIds" :refresh-key="quoteRefreshKey" />
       <p v-if="pricingQuoteError" role="alert" class="text-xs text-amber-600">No se pudieron consultar las QUO vinculadas en Pricing: {{ pricingQuoteError }}</p>
       <p v-if="!recentQuotes.length" class="rounded-xl border border-dashed border-[var(--dh-border)] p-6 text-center text-sm text-[var(--dh-text-muted)]">No hay cotizaciones vinculadas a esta cuenta todavía.</p>
-      <div v-else class="overflow-x-auto"><DhDataTable native class="w-full min-w-[620px] text-left text-sm">
-        <thead class="border-b border-[var(--dh-border)] text-xs uppercase text-[var(--dh-text-muted)]"><tr><th class="px-3 py-3">Cotización</th><th class="px-3 py-3">Modalidad</th><th class="px-3 py-3">Estado</th><th class="px-3 py-3">Vinculada</th><th class="px-3 py-3">Acción</th></tr></thead>
-        <tbody><tr v-for="q in recentQuotes" :key="rowId(q.pricingQuoteId)" class="border-b border-[var(--dh-border)] last:border-0">
-          <td class="px-3 py-3 font-bold">{{ text(q.quoteNumberSnapshot) }}</td>
-          <td class="px-3 py-3">{{ text(q.shipmentModeSnapshot) }}</td>
-          <td class="px-3 py-3">{{ commercialRateStatusLabel(q.commercialStatusSnapshot, locale) }}</td>
-          <td class="px-3 py-3">{{ date(q.linkedAt) }}</td>
-          <td class="px-3 py-3">
+      <div v-else class="overflow-x-auto"><DhDataTable compact :rows="recentQuotes"
+                                            :columns="[
+                                              { key: 'field0', label: 'Cotización', group: 'Cotización' },
+                                              { key: 'field1', label: 'Modalidad', group: 'Cotización' },
+                                              { key: 'field2', label: 'Estado' },
+                                              { key: 'field3', label: 'Vinculada' },
+                                              { key: 'actions', label: 'Acción' }
+                                            ]" :row-key="(q, rowIndex) => rowId(q.pricingQuoteId)" :row-clickable="false">
+                                            <template #cell-field0="{ row: q, index: rowIndex }"><div class="font-bold">{{ text(q.quoteNumberSnapshot) }}</div></template>
+                                            <template #cell-field1="{ row: q, index: rowIndex }"><div>{{ text(q.shipmentModeSnapshot) }}</div></template>
+                                            <template #cell-field2="{ row: q, index: rowIndex }"><div>{{ commercialRateStatusLabel(q.commercialStatusSnapshot, locale) }}</div></template>
+                                            <template #cell-field3="{ row: q, index: rowIndex }"><div>{{ date(q.linkedAt) }}</div></template>
+                                            <template #cell-actions="{ row: q, index: rowIndex }"><div>
             <div class="flex flex-wrap items-center gap-3">
               <RouterLink :to="quoteLink(q)" class="font-bold text-[var(--dh-primary)] hover:underline">Abrir tarifa</RouterLink>
 
               <button v-if="has('crm.analysis.manage') && has('crm.analysis.read') && hasOpportunityQuote(rowId(q.pricingQuoteId))" type="button" class="hub-text-link" @click="openRouteEvidence('QUOTE', rowId(q.pricingQuoteId))">Registrar ruta</button>
             </div>
-          </td>
-        </tr></tbody>
-      </DhDataTable></div>
+          </div></template>
+                                          </DhDataTable></div>
       <p class="mt-3 text-xs text-[var(--dh-text-muted)]">Mostrando {{ recentQuotes.length }} de {{ pricingQuoteTotal }} cotizaciones vinculadas desde Pricing (máximo 100 en esta vista).</p>
       <div v-if="overview.opportunities.length" class="mt-6 border-t border-[var(--dh-border)] pt-4">
         <h3 class="mb-2 font-bold">Oportunidades asociadas ({{ overview.opportunities.length }})</h3>

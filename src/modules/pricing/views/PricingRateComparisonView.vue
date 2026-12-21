@@ -313,33 +313,24 @@ onMounted(load)
           </p>
         </div>
         <div class="overflow-x-auto">
-          <DhDataTable native class="w-full min-w-[900px] text-left text-sm">
-            <thead class="bg-black/[0.035] text-xs uppercase tracking-[0.08em] text-[var(--dh-text-muted)] dark:bg-white/[0.04]">
-              <tr>
-                <th class="px-4 py-3 font-black">Rubro</th>
-                <th class="px-4 py-3 font-black">Tipo</th>
-                <th class="px-4 py-3 text-right font-black">Costo anterior</th>
-                <th class="px-4 py-3 text-right font-black">Costo nuevo</th>
-                <th class="px-4 py-3 text-right font-black">Venta anterior</th>
-                <th class="px-4 py-3 text-right font-black">Venta nueva</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr v-for="detail in comparison.details" :key="detail.id">
-                <td class="px-4 py-3">
+          <DhDataTable compact :rows="comparison.details"
+            :columns="[
+              { key: 'field0', label: 'Rubro', group: 'Concepto' },
+              { key: 'field1', label: 'Tipo', group: 'Concepto' },
+              { key: 'field2', label: 'Costo anterior', group: 'Costo', align: 'right' },
+              { key: 'field3', label: 'Costo nuevo', group: 'Costo', align: 'right' },
+              { key: 'field4', label: 'Venta anterior', group: 'Venta', align: 'right' },
+              { key: 'field5', label: 'Venta nueva', group: 'Venta', align: 'right' }
+            ]" :row-key="(detail, rowIndex) => detail.id" :row-clickable="false" :empty-text="'No hay desglose disponible.'">
+            <template #cell-field0="{ row: detail, index: rowIndex }"><div>
                   <p class="font-black text-[var(--dh-text)]">{{ detail.name }}</p>
                   <p v-if="detail.notes" class="mt-0.5 max-w-[320px] truncate text-xs font-semibold text-[var(--dh-text-muted)]">{{ detail.notes }}</p>
-                </td>
-                <td class="px-4 py-3 font-semibold text-[var(--dh-text-muted)]">{{ detailTypeLabel(detail.costDetailType) }}</td>
-                <td class="px-4 py-3 text-right font-bold">{{ formatMoney(detail.baselineCostAmount, detail.currencyCode) }}</td>
-                <td class="px-4 py-3 text-right font-bold">{{ formatMoney(detail.candidateCostAmount, detail.currencyCode) }}</td>
-                <td class="px-4 py-3 text-right font-bold">{{ formatMoney(detail.baselineSaleAmount, detail.currencyCode) }}</td>
-                <td class="px-4 py-3 text-right font-bold">{{ formatMoney(detail.candidateSaleAmount, detail.currencyCode) }}</td>
-              </tr>
-              <tr v-if="comparison.details.length === 0">
-                <td colspan="6" class="px-4 py-8 text-center font-semibold text-[var(--dh-text-muted)]">No hay desglose disponible.</td>
-              </tr>
-            </tbody>
+                </div></template>
+            <template #cell-field1="{ row: detail, index: rowIndex }"><div class="font-semibold text-[var(--dh-text-muted)]">{{ detailTypeLabel(detail.costDetailType) }}</div></template>
+            <template #cell-field2="{ row: detail, index: rowIndex }"><div class="text-right font-bold">{{ formatMoney(detail.baselineCostAmount, detail.currencyCode) }}</div></template>
+            <template #cell-field3="{ row: detail, index: rowIndex }"><div class="text-right font-bold">{{ formatMoney(detail.candidateCostAmount, detail.currencyCode) }}</div></template>
+            <template #cell-field4="{ row: detail, index: rowIndex }"><div class="text-right font-bold">{{ formatMoney(detail.baselineSaleAmount, detail.currencyCode) }}</div></template>
+            <template #cell-field5="{ row: detail, index: rowIndex }"><div class="text-right font-bold">{{ formatMoney(detail.candidateSaleAmount, detail.currencyCode) }}</div></template>
           </DhDataTable>
         </div>
       </article>

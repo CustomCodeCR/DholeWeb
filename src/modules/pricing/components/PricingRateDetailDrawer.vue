@@ -745,24 +745,16 @@ onMounted(async () => {
         <DhBadge :label="String(group.rows.length)" variant="neutral" />
       </header>
       <div v-if="group.rows.length" class="overflow-x-auto">
-        <DhDataTable native class="w-full min-w-[680px] text-sm">
-          <thead>
-            <tr class="text-xs font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
-              <th class="px-5 py-3 text-left">Concepto</th>
-              <th class="px-5 py-3 text-left">Aplicación</th>
-              <th class="px-5 py-3 text-right">Cantidad</th>
-              <th class="px-5 py-3 text-right">Costo</th>
-              <th class="px-5 py-3 text-right">Venta</th>
-              <th class="px-5 py-3 text-right">Utilidad</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="detail in group.rows"
-              :key="detail.id"
-              class="border-t border-[var(--dh-border)]"
-            >
-              <td class="px-5 py-4">
+        <DhDataTable compact :rows="group.rows"
+          :columns="[
+            { key: 'field0', label: 'Concepto', group: 'Concepto' },
+            { key: 'field1', label: 'Aplicación', group: 'Concepto' },
+            { key: 'field2', label: 'Cantidad', group: 'Concepto', align: 'right' },
+            { key: 'field3', label: 'Costo', group: 'Importes', align: 'right' },
+            { key: 'field4', label: 'Venta', group: 'Importes', align: 'right' },
+            { key: 'field5', label: 'Utilidad', group: 'Importes', align: 'right' }
+          ]" :row-key="(detail, rowIndex) => detail.id" :row-clickable="false">
+          <template #cell-field0="{ row: detail, index: rowIndex }"><div>
                 <p class="font-black text-[var(--dh-text)]">{{ detail.name }}</p>
                 <p
                   v-if="resolvedDetailNotes(detail)"
@@ -771,8 +763,8 @@ onMounted(async () => {
                   <span class="font-black text-[var(--dh-text-soft)]">Nota operativa:</span>
                   {{ resolvedDetailNotes(detail) }}
                 </p>
-              </td>
-              <td class="px-5 py-4">
+              </div></template>
+          <template #cell-field1="{ row: detail, index: rowIndex }"><div>
                 <DhBadge
                   :label="detail.costType"
                   :variant="
@@ -783,38 +775,33 @@ onMounted(async () => {
                         : 'warning'
                   "
                 />
-              </td>
-              <td class="px-5 py-4 text-right font-bold">
+              </div></template>
+          <template #cell-field2="{ row: detail, index: rowIndex }"><div class="text-right font-bold">
                 {{ detail.commercialQuantity ?? Math.max(1, detail.quantity || 1) }}
-              </td>
-              <td class="px-5 py-4 text-right font-bold">
+              </div></template>
+          <template #cell-field3="{ row: detail, index: rowIndex }"><div class="text-right font-bold">
                 {{
                   formatMoney(
                     detail.commercialCostSubtotal ?? detail.costAmount * Math.max(1, detail.quantity || 1),
                     detail.currencyName,
                   )
                 }}
-              </td>
-              <td class="px-5 py-4 text-right font-bold">
+              </div></template>
+          <template #cell-field4="{ row: detail, index: rowIndex }"><div class="text-right font-bold">
                 {{
                   formatMoney(
                     detail.commercialSaleSubtotal ?? detail.saleAmount * Math.max(1, detail.quantity || 1),
                     detail.currencyName,
                   )
                 }}
-              </td>
-              <td
-                class="px-5 py-4 text-right font-black"
-                :class="
+              </div></template>
+          <template #cell-field5="{ row: detail, index: rowIndex }"><div class="text-right font-black" :class="
                   (detail.commercialUtilitySubtotal ?? detail.utilityAmount) >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-red-500'
-                "
-              >
+                ">
                 {{ formatMoney(detail.commercialUtilitySubtotal ?? detail.utilityAmount, detail.currencyName) }}
-              </td>
-            </tr>
-          </tbody>
+              </div></template>
         </DhDataTable>
       </div>
       <p v-else class="px-5 py-8 text-center text-sm font-semibold text-[var(--dh-text-muted)]">

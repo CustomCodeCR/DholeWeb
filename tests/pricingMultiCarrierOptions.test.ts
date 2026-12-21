@@ -154,7 +154,7 @@ test('FCL route review follows standard full-width collapsible layout per subtar
   assert.match(wizard, /v-for="preview in alternativePreviewCards"/)
   assert.match(wizard, /<details v-for="preview in alternativePreviewCards"/)
   assert.match(wizard, /Desglose comercial/)
-  assert.match(wizard, /<DhDataTable native class="w-full min-w-\[650px\]/)
+  assert.match(wizard, /<DhDataTable compact :rows="preview\.rate\.rateDetails"/)
   assert.match(wizard, /Las tarifas son opciones independientes/)
 })
 

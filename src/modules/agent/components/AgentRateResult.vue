@@ -348,36 +348,28 @@ function statusVariant(status: string): 'success' | 'danger' | 'warning' | 'neut
 
     <div class="hidden overflow-hidden rounded-[22px] border border-[var(--dh-border)] bg-[var(--dh-card)] md:block">
       <div class="overflow-x-auto">
-        <DhDataTable native class="min-w-[1500px] w-full text-sm">
-          <thead class="border-b border-[var(--dh-border)] bg-black/[0.025] dark:bg-white/[0.025]">
-            <tr class="text-left text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
-              <th class="px-3 py-3">Estado</th>
-              <th class="px-3 py-3">Ruta</th>
-              <th class="px-3 py-3">Equipo</th>
-              <th class="px-3 py-3">Producto</th>
-              <th class="px-3 py-3 text-right">Flete</th>
-              <th class="px-3 py-3 text-right">All-in</th>
-              <th class="px-3 py-3">CCC</th>
-              <th class="px-3 py-3">ETD</th>
-              <th class="px-3 py-3">ETA</th>
-              <th class="px-3 py-3 text-center">Tránsito</th>
-              <th class="px-3 py-3">Buque / Viaje</th>
-              <th class="px-3 py-3">Extraído</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in rows"
-              :key="row.key"
-              class="border-b border-[var(--dh-border)] last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
-            >
-              <td class="px-3 py-3 align-top">
+        <DhDataTable compact :rows="rows"
+          :columns="[
+            { key: 'field0', label: 'Estado' },
+            { key: 'field1', label: 'Ruta', group: 'Operación' },
+            { key: 'field2', label: 'Equipo', group: 'Operación' },
+            { key: 'field3', label: 'Producto', group: 'Operación' },
+            { key: 'field4', label: 'Flete', group: 'Importes', align: 'right' },
+            { key: 'field5', label: 'All-in', group: 'Importes', align: 'right' },
+            { key: 'field6', label: 'CCC', group: 'Importes' },
+            { key: 'field7', label: 'ETD', group: 'Itinerario' },
+            { key: 'field8', label: 'ETA', group: 'Itinerario' },
+            { key: 'field9', label: 'Tránsito', group: 'Itinerario', align: 'center' },
+            { key: 'field10', label: 'Buque / Viaje', group: 'Itinerario' },
+            { key: 'field11', label: 'Extraído' }
+          ]" :row-key="(row, rowIndex) => row.key" :row-clickable="false">
+          <template #cell-field0="{ row: row, index: rowIndex }"><div class="align-top">
                 <DhBadge :label="displayStatus(row.status)" :variant="statusVariant(row.status)" />
                 <p v-if="row.error" class="mt-1 max-w-[220px] text-[11px] font-semibold text-red-600">
                   {{ row.error }}
                 </p>
-              </td>
-              <td class="min-w-[260px] px-3 py-3 align-top font-bold text-[var(--dh-text)]">
+              </div></template>
+          <template #cell-field1="{ row: row, index: rowIndex }"><div class="align-top font-bold text-[var(--dh-text)]">
                 <p>{{ row.route }}</p>
                 <p
                   v-if="row.externalRouteId"
@@ -385,40 +377,38 @@ function statusVariant(status: string): 'success' | 'danger' | 'warning' | 'neut
                 >
                   {{ row.externalRouteId }}
                 </p>
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 align-top font-semibold">
+              </div></template>
+          <template #cell-field2="{ row: row, index: rowIndex }"><div class="whitespace-nowrap align-top font-semibold">
                 {{ row.equipment }}
-              </td>
-              <td class="min-w-[180px] px-3 py-3 align-top text-xs font-semibold">
+              </div></template>
+          <template #cell-field3="{ row: row, index: rowIndex }"><div class="align-top text-xs font-semibold">
                 {{ row.products || '—' }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right align-top font-black">
+              </div></template>
+          <template #cell-field4="{ row: row, index: rowIndex }"><div class="whitespace-nowrap text-right align-top font-black">
                 {{ formatMoney(row.oceanFreight, row.currency) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right align-top font-black">
+              </div></template>
+          <template #cell-field5="{ row: row, index: rowIndex }"><div class="whitespace-nowrap text-right align-top font-black">
                 {{ formatMoney(row.allIn, row.currency) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 align-top text-xs font-semibold">
+              </div></template>
+          <template #cell-field6="{ row: row, index: rowIndex }"><div class="whitespace-nowrap align-top text-xs font-semibold">
                 {{ formatDateTime(row.cargoCutoff) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 align-top text-xs font-semibold">
+              </div></template>
+          <template #cell-field7="{ row: row, index: rowIndex }"><div class="whitespace-nowrap align-top text-xs font-semibold">
                 {{ formatDateTime(row.etd) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 align-top text-xs font-semibold">
+              </div></template>
+          <template #cell-field8="{ row: row, index: rowIndex }"><div class="whitespace-nowrap align-top text-xs font-semibold">
                 {{ formatDateTime(row.eta) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-center align-top font-black">
+              </div></template>
+          <template #cell-field9="{ row: row, index: rowIndex }"><div class="whitespace-nowrap text-center align-top font-black">
                 {{ row.transitDays == null ? '—' : t('agent.rateResult.days', { count: Math.ceil(row.transitDays) }) }}
-              </td>
-              <td class="min-w-[170px] px-3 py-3 align-top">
+              </div></template>
+          <template #cell-field10="{ row: row, index: rowIndex }"><div class="align-top">
                 <p class="font-bold">{{ row.vessel || '—' }}</p>
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ row.voyage || '—' }}</p>
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 align-top text-xs font-semibold">
+              </div></template>
+          <template #cell-field11="{ row: row, index: rowIndex }"><div class="whitespace-nowrap align-top text-xs font-semibold">
                 {{ formatExtractionTime(extractedAt) }}
-              </td>
-            </tr>
-          </tbody>
+              </div></template>
         </DhDataTable>
       </div>
     </div>

@@ -745,10 +745,24 @@ onMounted(loadAll)
 
       <div class="panel">
         <h2>Consolidados propios activos</h2>
-        <div class="table-wrap"><DhDataTable native><thead><tr><th>Booking</th><th>ETD</th><th>Naviera</th><th>Ruta</th><th>Equipo</th><th>Máx. CBM</th><th>Base / CBM</th></tr></thead><tbody>
-          <tr v-for="source in ownSources" :key="source.id"><td>{{ source.bookingNumber }}</td><td>{{ source.etd?.slice(0, 10) || '—' }}</td><td>{{ source.carrierName }}</td><td>{{ source.polName }} → {{ source.poeName }}</td><td>{{ source.containerTypeName || '—' }}</td><td>{{ source.maxCbm ?? '—' }}</td><td><strong>{{ money(source.baseRatePerCbm, source.currencyCode) }}</strong></td></tr>
-          <tr v-if="!ownSources.length"><td colspan="7" class="empty">No hay consolidados propios todavía.</td></tr>
-        </tbody></DhDataTable></div>
+        <div class="table-wrap"><DhDataTable compact :rows="ownSources"
+                                  :columns="[
+                                    { key: 'field0', label: 'Booking', group: 'Reserva' },
+                                    { key: 'field1', label: 'ETD', group: 'Reserva' },
+                                    { key: 'field2', label: 'Naviera', group: 'Servicio' },
+                                    { key: 'field3', label: 'Ruta', group: 'Servicio' },
+                                    { key: 'field4', label: 'Equipo', group: 'Servicio' },
+                                    { key: 'field5', label: 'Máx. CBM', group: 'Capacidad' },
+                                    { key: 'field6', label: 'Base / CBM', group: 'Capacidad' }
+                                  ]" :row-key="(source, rowIndex) => source.id" :row-clickable="false" :empty-text="'No hay consolidados propios todavía.'">
+                                  <template #cell-field0="{ row: source, index: rowIndex }"><div>{{ source.bookingNumber }}</div></template>
+                                  <template #cell-field1="{ row: source, index: rowIndex }"><div>{{ source.etd?.slice(0, 10) || '—' }}</div></template>
+                                  <template #cell-field2="{ row: source, index: rowIndex }"><div>{{ source.carrierName }}</div></template>
+                                  <template #cell-field3="{ row: source, index: rowIndex }"><div>{{ source.polName }} → {{ source.poeName }}</div></template>
+                                  <template #cell-field4="{ row: source, index: rowIndex }"><div>{{ source.containerTypeName || '—' }}</div></template>
+                                  <template #cell-field5="{ row: source, index: rowIndex }"><div>{{ source.maxCbm ?? '—' }}</div></template>
+                                  <template #cell-field6="{ row: source, index: rowIndex }"><div><strong>{{ money(source.baseRatePerCbm, source.currencyCode) }}</strong></div></template>
+                                </DhDataTable></div>
       </div>
     </template>
 
@@ -775,8 +789,8 @@ onMounted(loadAll)
 
       <div v-else-if="step === 2" class="panel">
         <div class="panel-title"><div><h2>2. Información de la carga</h2><p>CBM dimensional vs. peso / 500. Dhole toma el mayor como CBM cobrable.</p></div><button class="ghost" @click="addCargoLine">+ Línea</button></div>
-        <div class="table-wrap"><DhDataTable native><thead><tr><th>Descripción</th><th>Unidades</th><th>Tarimas</th><th>Peso kg</th><th>Largo cm</th><th>Ancho cm</th><th>Alto cm</th><th></th></tr></thead><tbody>
-          <tr v-for="(line, index) in cargoLines" :key="index"><td><input v-model="line.description" /></td><td><input v-model.number="line.units" type="number" min="0" /></td><td><input v-model.number="line.pallets" type="number" min="0" /></td><td><input v-model.number="line.weightKg" type="number" min="0" step="0.01" /></td><td><input v-model.number="line.lengthCm" type="number" min="0" step="0.01" /></td><td><input v-model.number="line.widthCm" type="number" min="0" step="0.01" /></td><td><input v-model.number="line.heightCm" type="number" min="0" step="0.01" /></td><td><button class="icon" @click="removeCargoLine(index)">×</button></td></tr>
+        <div class="table-wrap"><DhDataTable matrix-stack layout="matrix"><thead><tr><th>Descripción</th><th>Unidades</th><th>Tarimas</th><th>Peso kg</th><th>Largo cm</th><th>Ancho cm</th><th>Alto cm</th><th></th></tr></thead><tbody>
+          <tr v-for="(line, index) in cargoLines" :key="index"><td :data-dh-label="'Descripción'"><input v-model="line.description" /></td><td :data-dh-label="'Unidades'"><input v-model.number="line.units" type="number" min="0" /></td><td :data-dh-label="'Tarimas'"><input v-model.number="line.pallets" type="number" min="0" /></td><td :data-dh-label="'Peso kg'"><input v-model.number="line.weightKg" type="number" min="0" step="0.01" /></td><td :data-dh-label="'Largo cm'"><input v-model.number="line.lengthCm" type="number" min="0" step="0.01" /></td><td :data-dh-label="'Ancho cm'"><input v-model.number="line.widthCm" type="number" min="0" step="0.01" /></td><td :data-dh-label="'Alto cm'"><input v-model.number="line.heightCm" type="number" min="0" step="0.01" /></td><td :data-dh-label="'Acciones'"><button class="icon" @click="removeCargoLine(index)">×</button></td></tr>
         </tbody></DhDataTable></div>
         <button class="ghost" :disabled="calculating" @click="calculateCargo">{{ calculating ? 'Calculando…' : 'Calcular CBM' }}</button>
         <div v-if="cargoCalculation" class="metrics"><div><small>CBM dimensional</small><strong>{{ cargoCalculation.dimensionalCbm.toFixed(3) }}</strong></div><div><small>CBM por peso</small><strong>{{ cargoCalculation.weightCbm.toFixed(3) }}</strong></div><div><small>CBM cobrable</small><strong>{{ cargoCalculation.chargeableCbm.toFixed(3) }}</strong></div><div><small>CBM para flete</small><strong>{{ cargoCalculation.freightChargeableCbm.toFixed(3) }}</strong></div></div>
@@ -801,16 +815,25 @@ onMounted(loadAll)
 
       <div v-else-if="step === 4" class="panel">
         <div class="panel-title"><div><h2>4. Líneas de costo y venta</h2><p>EXW incluye pick up; FCA/FOB no. HBL/SET se cobran una vez por documento; CBM se multiplica por CBM cobrable.</p></div><button class="ghost" @click="buildQuoteLines">Recalcular</button></div>
-        <div class="table-wrap"><DhDataTable native><thead><tr><th>Fuente</th><th>Rubro</th><th>Base</th><th>Costo</th><th>Venta editable</th></tr></thead><tbody>
-          <tr v-for="(line, index) in quoteLines" :key="`${line.name}-${index}`"><td><span class="pill">{{ line.source }}</span></td><td><strong>{{ line.name }}</strong><small v-if="line.notes">{{ line.notes }}</small></td><td>{{ line.chargeBasis }}</td><td>{{ money(line.costAmount, line.currencyCode) }}</td><td><input v-model.number="line.saleAmount" class="money-input" type="number" min="0" step="0.01" /></td></tr>
-        </tbody><tfoot><tr><th colspan="3">Totales</th><th>{{ money(totalCost, selectedSource?.currencyCode || 'USD') }}</th><th>{{ money(totalSale, selectedSource?.currencyCode || 'USD') }}</th></tr></tfoot></DhDataTable></div>
+        <div class="table-wrap"><DhDataTable matrix-stack layout="matrix"><thead><tr><th>Fuente</th><th>Rubro</th><th>Base</th><th>Costo</th><th>Venta editable</th></tr></thead><tbody>
+          <tr v-for="(line, index) in quoteLines" :key="`${line.name}-${index}`"><td :data-dh-label="'Fuente'"><span class="pill">{{ line.source }}</span></td><td :data-dh-label="'Rubro'"><strong>{{ line.name }}</strong><small v-if="line.notes">{{ line.notes }}</small></td><td :data-dh-label="'Base'">{{ line.chargeBasis }}</td><td :data-dh-label="'Costo'">{{ money(line.costAmount, line.currencyCode) }}</td><td :data-dh-label="'Venta editable'"><input v-model.number="line.saleAmount" class="money-input" type="number" min="0" step="0.01" /></td></tr>
+        </tbody><tfoot><tr><th :data-dh-label="'Totales'" colspan="3">Totales</th><th :data-dh-label="'Costo'">{{ money(totalCost, selectedSource?.currencyCode || 'USD') }}</th><th :data-dh-label="'Venta editable'">{{ money(totalSale, selectedSource?.currencyCode || 'USD') }}</th></tr></tfoot></DhDataTable></div>
         <div class="metrics"><div><small>Utilidad</small><strong>{{ money(utility, selectedSource?.currencyCode || 'USD') }}</strong></div><div><small>Margen</small><strong>{{ margin.toFixed(2) }}%</strong></div><div><small>Costos de matriz agregados</small><strong>{{ operationalCosts.length }}</strong></div></div>
       </div>
 
       <div v-else class="panel draft">
         <h2>5. Borrador LCL</h2>
         <div class="summary-grid"><div><small>Cliente</small><strong>{{ quote.clientName }}</strong></div><div><small>Ejecutivo</small><strong>{{ quote.executiveName }}</strong></div><div><small>Agente origen</small><strong>{{ selectedAgent?.name || '—' }}</strong></div><div><small>Incoterm</small><strong>{{ selectedIncoterm?.code }}</strong></div><div><small>Ruta</small><strong>{{ selectedPol?.name }} → {{ selectedPoe?.name }} → {{ selectedPod?.name }}</strong></div><div><small>Fuente</small><strong>{{ selectedSource?.sourceType }} · {{ selectedSource?.bookingNumber || selectedSource?.providerName }}</strong></div><div><small>CBM cobrable</small><strong>{{ cargoCalculation?.chargeableCbm.toFixed(3) }}</strong></div></div>
-        <div class="table-wrap"><DhDataTable native><thead><tr><th>Rubro</th><th>Costo</th><th>Venta</th></tr></thead><tbody><tr v-for="(line, index) in quoteLines" :key="index"><td>{{ line.name }}</td><td>{{ money(line.costAmount, line.currencyCode) }}</td><td>{{ money(line.saleAmount, line.currencyCode) }}</td></tr></tbody></DhDataTable></div>
+        <div class="table-wrap"><DhDataTable compact :rows="quoteLines"
+                                  :columns="[
+                                    { key: 'field0', label: 'Rubro', group: 'Concepto' },
+                                    { key: 'field1', label: 'Costo', group: 'Importes' },
+                                    { key: 'field2', label: 'Venta', group: 'Importes' }
+                                  ]" :row-key="(line, index) => index" :row-clickable="false">
+                                  <template #cell-field0="{ row: line, index: index }"><div>{{ line.name }}</div></template>
+                                  <template #cell-field1="{ row: line, index: index }"><div>{{ money(line.costAmount, line.currencyCode) }}</div></template>
+                                  <template #cell-field2="{ row: line, index: index }"><div>{{ money(line.saleAmount, line.currencyCode) }}</div></template>
+                                </DhDataTable></div>
         <div class="form-grid two"><label>Válida desde<input v-model="quote.validFrom" type="date" /></label><label>Válida hasta<input v-model="quote.validTo" type="date" /></label></div>
         <div class="draft-total"><span>Total venta</span><strong>{{ money(totalSale, selectedSource?.currencyCode || 'USD') }}</strong><small>Margen {{ margin.toFixed(2) }}%</small></div>
       </div>

@@ -958,51 +958,45 @@ onMounted(load)
           </div>
 
           <div v-if="selectedPairRows.length" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
-            <DhDataTable native class="w-full min-w-[920px] text-sm">
-              <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
-                <tr>
-                  <th class="px-4 py-3 text-left">Origen</th>
-                  <th class="px-4 py-3 text-left">Destino</th>
-                  <th class="px-4 py-3 text-right">Costo / CBM</th>
-                  <th class="px-4 py-3 text-right">Venta / CBM</th>
-                  <th class="px-4 py-3 text-right">Mínimo</th>
-                  <th class="px-4 py-3 text-right">Documentos</th>
-                  <th class="px-4 py-3 text-center">Tránsito</th>
-                  <th class="px-4 py-3 text-center">Estado</th>
-                  <th class="px-4 py-3 text-right"></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in selectedPairRows" :key="row.id" class="border-t border-[var(--dh-border)] first:border-t-0">
-                  <td class="px-4 py-3">
+            <DhDataTable compact :rows="selectedPairRows"
+              :columns="[
+                { key: 'field0', label: 'Origen', group: 'Ruta' },
+                { key: 'field1', label: 'Destino', group: 'Ruta' },
+                { key: 'field2', label: 'Costo / CBM', group: 'Tarifa', align: 'right' },
+                { key: 'field3', label: 'Venta / CBM', group: 'Tarifa', align: 'right' },
+                { key: 'field4', label: 'Mínimo', group: 'Tarifa', align: 'right' },
+                { key: 'field5', label: 'Documentos', group: 'Condiciones', align: 'right' },
+                { key: 'field6', label: 'Tránsito', group: 'Condiciones', align: 'center' },
+                { key: 'field7', label: 'Estado', align: 'center' },
+                { key: 'actions', label: 'Acciones', align: 'right' }
+              ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false">
+              <template #cell-field0="{ row: row, index: rowIndex }"><div>
                     <p class="font-black">{{ row.originName }}</p>
                     <p class="mt-0.5 text-[11px] text-[var(--dh-text-muted)]">{{ row.warehouseName || 'Sin almacén' }}</p>
-                  </td>
-                  <td class="px-4 py-3 font-black">{{ row.destinationName }}</td>
-                  <td class="px-4 py-3 text-right">
+                  </div></template>
+              <template #cell-field1="{ row: row, index: rowIndex }"><div class="font-black">{{ row.destinationName }}</div></template>
+              <template #cell-field2="{ row: row, index: rowIndex }"><div class="text-right">
                     <p class="font-black">USD {{ money(effectiveRowCost(row)) }}</p>
                     <p v-if="isPanamaOrigin(row)" class="text-[10px] text-[var(--dh-text-muted)]">incluye +USD {{ money(row.panamaCostSurchargePerCbm ?? DEFAULT_PANAMA_SURCHARGE_PER_CBM) }}</p>
-                  </td>
-                  <td class="px-4 py-3 text-right font-black text-[var(--dh-primary)]">USD {{ money(row.priceAmount) }}</td>
-                  <td class="px-4 py-3 text-right font-black">USD {{ money(row.minimumAmount) }}</td>
-                  <td class="px-4 py-3 text-right text-xs font-bold">
+                  </div></template>
+              <template #cell-field3="{ row: row, index: rowIndex }"><div class="text-right font-black text-[var(--dh-primary)]">USD {{ money(row.priceAmount) }}</div></template>
+              <template #cell-field4="{ row: row, index: rowIndex }"><div class="text-right font-black">USD {{ money(row.minimumAmount) }}</div></template>
+              <template #cell-field5="{ row: row, index: rowIndex }"><div class="text-right text-xs font-bold">
                     <p>DUA {{ money(row.duaCost ?? DEFAULT_DUA_COST) }}</p>
                     <p class="text-[var(--dh-text-muted)]">DUCA-T {{ money(row.ducaTCost ?? DEFAULT_DUCA_T_COST) }}</p>
                     <p class="text-[var(--dh-text-muted)]">Impuesto DUA (venta) {{ money(flatLtlSale(row, 'impuesto-dua')) }}</p>
                     <p class="text-[var(--dh-text-muted)]">Manifiesto (venta) {{ money(flatLtlSale(row, 'manifiesto')) }}</p>
-                  </td>
-                  <td class="px-4 py-3 text-center font-bold">{{ row.transitDays == null ? '—' : row.transitDays + ' días' }}</td>
-                  <td class="px-4 py-3 text-center">
+                  </div></template>
+              <template #cell-field6="{ row: row, index: rowIndex }"><div class="text-center font-bold">{{ row.transitDays == null ? '—' : row.transitDays + ' días' }}</div></template>
+              <template #cell-field7="{ row: row, index: rowIndex }"><div class="text-center">
                     <DhBadge :label="row.isActive ? 'Activa' : 'Inactiva'" :variant="row.isActive ? 'success' : 'neutral'" />
-                  </td>
-                  <td class="px-4 py-3">
+                  </div></template>
+              <template #cell-actions="{ row: row, index: rowIndex }"><div>
                     <div class="flex justify-end gap-1">
                       <DhButton :icon="Eye" variant="ghost" size="sm" aria-label="Ver ruta" @click.stop="openRow(row, 'view')" />
                       <DhButton v-if="canUpdate" :icon="Edit3" variant="ghost" size="sm" aria-label="Editar ruta" @click.stop="openRow(row, 'edit')" />
                     </div>
-                  </td>
-                </tr>
-              </tbody>
+                  </div></template>
             </DhDataTable>
           </div>
 
@@ -1128,7 +1122,7 @@ onMounted(load)
             </div>
 
             <div class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <DhDataTable native class="w-full min-w-[760px] text-sm">
+              <DhDataTable matrix-stack layout="matrix" class="w-full min-w-[760px] text-sm">
                 <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                   <tr>
                     <th class="px-4 py-3 text-left">Concepto</th>
@@ -1140,22 +1134,22 @@ onMounted(load)
                 </thead>
                 <tbody>
                   <tr class="border-t border-[var(--dh-border)]">
-                    <td class="px-4 py-3">
+                    <td :data-dh-label="'Concepto'" class="px-4 py-3">
                       <p class="font-black">Flete terrestre LTL</p>
                       <p v-if="formIsPanamaOrigin" class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Al costo base se suma el recargo de salida Panamá.</p>
                     </td>
-                    <td class="px-4 py-3 text-xs font-bold text-[var(--dh-text-muted)]">CBM</td>
-                    <td class="px-4 py-3 text-right"><input v-model="form.costPerCbm" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
-                    <td class="px-4 py-3 text-right"><input v-model="form.priceAmount" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
-                    <td class="px-4 py-3 text-right"><input v-model="form.minimumAmount" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
+                    <td :data-dh-label="'Base cobro'" class="px-4 py-3 text-xs font-bold text-[var(--dh-text-muted)]">CBM</td>
+                    <td :data-dh-label="'Costo USD'" class="px-4 py-3 text-right"><input v-model="form.costPerCbm" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
+                    <td :data-dh-label="'Venta USD'" class="px-4 py-3 text-right"><input v-model="form.priceAmount" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
+                    <td :data-dh-label="'Mínimo USD'" class="px-4 py-3 text-right"><input v-model="form.minimumAmount" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
                   </tr>
 
                   <tr class="border-t border-[var(--dh-border)]">
-                    <td class="px-4 py-3"><p class="font-black">Recargo salida Panamá</p><p class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Solo se aplica cuando el origen es Panamá.</p></td>
-                    <td class="px-4 py-3 text-xs font-bold text-[var(--dh-text-muted)]">CBM</td>
-                    <td class="px-4 py-3 text-right"><input v-model="form.panamaCostSurchargePerCbm" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
-                    <td class="px-4 py-3 text-right text-xs font-bold text-[var(--dh-text-muted)]">—</td>
-                    <td class="px-4 py-3 text-right text-xs font-bold text-[var(--dh-text-muted)]">—</td>
+                    <td :data-dh-label="'Concepto'" class="px-4 py-3"><p class="font-black">Recargo salida Panamá</p><p class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">Solo se aplica cuando el origen es Panamá.</p></td>
+                    <td :data-dh-label="'Base cobro'" class="px-4 py-3 text-xs font-bold text-[var(--dh-text-muted)]">CBM</td>
+                    <td :data-dh-label="'Costo USD'" class="px-4 py-3 text-right"><input v-model="form.panamaCostSurchargePerCbm" type="number" min="0" step="0.01" :disabled="readOnly" class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60" /></td>
+                    <td :data-dh-label="'Venta USD'" class="px-4 py-3 text-right text-xs font-bold text-[var(--dh-text-muted)]">—</td>
+                    <td :data-dh-label="'Mínimo USD'" class="px-4 py-3 text-right text-xs font-bold text-[var(--dh-text-muted)]">—</td>
                   </tr>
                 </tbody>
               </DhDataTable>
@@ -1171,7 +1165,7 @@ onMounted(load)
             </div>
 
             <div class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <DhDataTable native class="w-full min-w-[760px] text-sm">
+              <DhDataTable matrix-stack layout="matrix" class="w-full min-w-[760px] text-sm">
                 <thead class="bg-black/[0.025] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)] dark:bg-white/[0.03]">
                   <tr>
                     <th class="px-4 py-3 text-left">Concepto</th>
@@ -1183,7 +1177,7 @@ onMounted(load)
                 </thead>
                 <tbody>
                   <tr v-for="charge in form.ltlCharges" :key="charge.key" class="border-t border-[var(--dh-border)]">
-                    <td class="px-4 py-3">
+                    <td :data-dh-label="'Concepto'" class="px-4 py-3">
                       <p class="font-black">{{ charge.name }}</p>
                       <p v-if="charge.key === 'manifiesto'" class="mt-0.5 text-[10px] font-semibold text-[var(--dh-text-muted)]">
                         Mismo precio de venta que Carta Porte.
@@ -1192,11 +1186,11 @@ onMounted(load)
                         Costo por CBM = USD 550 ÷ 60. Venta = USD 10 / CBM.
                       </p>
                     </td>
-                    <td class="px-4 py-3">
+                    <td :data-dh-label="'Tipo'" class="px-4 py-3">
                       <DhBadge :label="charge.isFlat ? 'Flat' : 'Variable'" :variant="charge.isFlat ? 'success' : 'warning'" />
                     </td>
-                    <td class="px-4 py-3 text-xs font-bold text-[var(--dh-text-muted)]">{{ ltlChargeBasisLabel(charge.chargeBasis) }}</td>
-                    <td class="px-4 py-3 text-right">
+                    <td :data-dh-label="'Base'" class="px-4 py-3 text-xs font-bold text-[var(--dh-text-muted)]">{{ ltlChargeBasisLabel(charge.chargeBasis) }}</td>
+                    <td :data-dh-label="'Costo USD'" class="px-4 py-3 text-right">
                       <span v-if="charge.isFlat" class="font-black">USD {{ money(charge.costAmount) }}</span>
                       <input
                         v-else
@@ -1209,7 +1203,7 @@ onMounted(load)
                         class="w-32 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-input)] px-3 py-2 text-right font-black outline-none focus:border-[var(--dh-primary)] disabled:opacity-60"
                       />
                     </td>
-                    <td class="px-4 py-3 text-right">
+                    <td :data-dh-label="'Venta USD'" class="px-4 py-3 text-right">
                       <span v-if="charge.isFlat" class="font-black text-[var(--dh-primary)]">USD {{ money(charge.saleAmount) }}</span>
                       <input
                         v-else

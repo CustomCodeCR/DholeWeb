@@ -9633,21 +9633,21 @@ onMounted(async () => {
                   </div>
                   <div class="mb-3"><h5 class="text-sm font-black">Desglose comercial</h5><p class="text-[11px] text-[var(--dh-text-muted)]">Rubros persistidos en Pricing para esta subQUO, en solo lectura.</p></div>
                   <div class="overflow-x-auto rounded-xl border border-[var(--dh-border)]">
-                    <DhDataTable native class="w-full min-w-[650px] text-left text-xs">
-                      <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
-                        <tr><th class="px-3 py-3">Rubro</th><th class="px-3 py-3">Base</th><th class="px-3 py-3 text-right">Cantidad</th><th class="px-3 py-3">Divisa</th><th class="px-3 py-3 text-right">Costo</th><th class="px-3 py-3 text-right">Venta</th></tr>
-                      </thead>
-                      <tbody>
-                        <tr v-for="line in preview.rate.rateDetails" :key="preview.key + ':' + line.id" class="border-t border-[var(--dh-border)]">
-                          <td class="px-3 py-3"><strong>{{ line.name }}</strong><p v-if="line.notes" class="mt-1 max-w-[280px] whitespace-pre-wrap text-[10px] text-[var(--dh-text-muted)]">{{ line.notes }}</p></td>
-                          <td class="px-3 py-3">{{ chargeBasisLabel(line.chargeBasis) }}</td>
-                          <td class="px-3 py-3 text-right">{{ Number(line.commercialQuantity ?? line.quantity ?? 1).toLocaleString('es-CR') }}</td>
-                          <td class="px-3 py-3">{{ detailCurrencyValue(line) }}</td>
-                          <td class="px-3 py-3 text-right">{{ formatMoney(Number(line.commercialCostSubtotal ?? (Number(line.costAmount || 0) * Number(line.commercialQuantity ?? line.quantity ?? 1))), detailCurrencyValue(line)) }}</td>
-                          <td class="px-3 py-3 text-right font-black">{{ formatMoney(Number(line.commercialSaleSubtotal ?? (Number(line.saleAmount || 0) * Number(line.commercialQuantity ?? line.quantity ?? 1))), detailCurrencyValue(line)) }}</td>
-                        </tr>
-                        <tr v-if="!preview.rate.rateDetails.length"><td colspan="6" class="px-3 py-5 text-center text-[var(--dh-text-muted)]">Esta subQUO no tiene líneas registradas.</td></tr>
-                      </tbody>
+                    <DhDataTable compact :rows="preview.rate.rateDetails"
+                      :columns="[
+                        { key: 'field0', label: 'Rubro', group: 'Concepto' },
+                        { key: 'field1', label: 'Base', group: 'Concepto' },
+                        { key: 'field2', label: 'Cantidad', group: 'Concepto', align: 'right' },
+                        { key: 'field3', label: 'Divisa', group: 'Importes' },
+                        { key: 'field4', label: 'Costo', group: 'Importes', align: 'right' },
+                        { key: 'field5', label: 'Venta', group: 'Importes', align: 'right' }
+                      ]" :row-key="(line, rowIndex) => preview.key + ':' + line.id" :row-clickable="false" :empty-text="'Esta subQUO no tiene líneas registradas.'">
+                      <template #cell-field0="{ row: line, index: rowIndex }"><div><strong>{{ line.name }}</strong><p v-if="line.notes" class="mt-1 max-w-[280px] whitespace-pre-wrap text-[10px] text-[var(--dh-text-muted)]">{{ line.notes }}</p></div></template>
+                      <template #cell-field1="{ row: line, index: rowIndex }"><div>{{ chargeBasisLabel(line.chargeBasis) }}</div></template>
+                      <template #cell-field2="{ row: line, index: rowIndex }"><div class="text-right">{{ Number(line.commercialQuantity ?? line.quantity ?? 1).toLocaleString('es-CR') }}</div></template>
+                      <template #cell-field3="{ row: line, index: rowIndex }"><div>{{ detailCurrencyValue(line) }}</div></template>
+                      <template #cell-field4="{ row: line, index: rowIndex }"><div class="text-right">{{ formatMoney(Number(line.commercialCostSubtotal ?? (Number(line.costAmount || 0) * Number(line.commercialQuantity ?? line.quantity ?? 1))), detailCurrencyValue(line)) }}</div></template>
+                      <template #cell-field5="{ row: line, index: rowIndex }"><div class="text-right font-black">{{ formatMoney(Number(line.commercialSaleSubtotal ?? (Number(line.saleAmount || 0) * Number(line.commercialQuantity ?? line.quantity ?? 1))), detailCurrencyValue(line)) }}</div></template>
                     </DhDataTable>
                   </div>
                   <p class="mt-4 text-right text-xs font-semibold text-[var(--dh-text-muted)]">Cotización {{ preview.rate.quoNumber || preview.rate.rateCode }} · Datos guardados</p>
@@ -9710,18 +9710,19 @@ onMounted(async () => {
                     <span :class="preview.ready ? 'text-[var(--dh-primary)]' : 'text-amber-500'" class="text-xs font-bold">{{ preview.ready ? 'Configurada' : 'Revisar datos' }}</span>
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-[var(--dh-border)]">
-                    <DhDataTable native class="w-full min-w-[650px] text-left text-xs">
-                      <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]"><tr><th class="px-3 py-3">Rubro</th><th class="px-3 py-3">Base</th><th class="px-3 py-3 text-right">Cantidad</th><th class="px-3 py-3 text-right">Costo</th><th class="px-3 py-3 text-right">Venta</th></tr></thead>
-                      <tbody>
-                        <tr v-for="line in preview.lines" :key="preview.key + ':' + line.key" class="border-t border-[var(--dh-border)]">
-                          <td class="px-3 py-3"><strong>{{ line.name }}</strong><p v-if="line.notes" class="mt-1 max-w-[280px] whitespace-pre-wrap text-[10px] text-[var(--dh-text-muted)]">{{ line.notes }}</p></td>
-                          <td class="px-3 py-3">{{ chargeBasisLabel(line.chargeBasis) }}</td>
-                          <td class="px-3 py-3 text-right">{{ quantityForRateLine(line) }}</td>
-                          <td class="px-3 py-3 text-right">{{ formatMoney(number(line.costAmount) * quantityForRateLine(line), canonicalCurrencyCode(line)) }}</td>
-                          <td class="px-3 py-3 text-right font-black">{{ formatMoney(number(line.saleAmount) * quantityForRateLine(line), canonicalCurrencyCode(line)) }}</td>
-                        </tr>
-                        <tr v-if="!preview.lines.length"><td colspan="5" class="px-3 py-5 text-center text-amber-500">No se han registrado cargos para esta alternativa.</td></tr>
-                      </tbody>
+                    <DhDataTable compact :rows="preview.lines"
+                      :columns="[
+                        { key: 'field0', label: 'Rubro', group: 'Concepto' },
+                        { key: 'field1', label: 'Base', group: 'Concepto' },
+                        { key: 'field2', label: 'Cantidad', group: 'Concepto', align: 'right' },
+                        { key: 'field3', label: 'Costo', group: 'Importes', align: 'right' },
+                        { key: 'field4', label: 'Venta', group: 'Importes', align: 'right' }
+                      ]" :row-key="(line, rowIndex) => preview.key + ':' + line.key" :row-clickable="false" :empty-text="'No se han registrado cargos para esta alternativa.'">
+                      <template #cell-field0="{ row: line, index: rowIndex }"><div><strong>{{ line.name }}</strong><p v-if="line.notes" class="mt-1 max-w-[280px] whitespace-pre-wrap text-[10px] text-[var(--dh-text-muted)]">{{ line.notes }}</p></div></template>
+                      <template #cell-field1="{ row: line, index: rowIndex }"><div>{{ chargeBasisLabel(line.chargeBasis) }}</div></template>
+                      <template #cell-field2="{ row: line, index: rowIndex }"><div class="text-right">{{ quantityForRateLine(line) }}</div></template>
+                      <template #cell-field3="{ row: line, index: rowIndex }"><div class="text-right">{{ formatMoney(number(line.costAmount) * quantityForRateLine(line), canonicalCurrencyCode(line)) }}</div></template>
+                      <template #cell-field4="{ row: line, index: rowIndex }"><div class="text-right font-black">{{ formatMoney(number(line.saleAmount) * quantityForRateLine(line), canonicalCurrencyCode(line)) }}</div></template>
                     </DhDataTable>
                   </div>
                   <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -10011,14 +10012,21 @@ onMounted(async () => {
                   <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-[10px] font-black uppercase">Ruta de la naviera</p><strong class="break-words text-xs">{{ subRate.carrierRoute || 'Por confirmar' }}</strong></div>
                 </div>
                 <div class="mt-4 overflow-x-auto rounded-xl border border-[var(--dh-border)]">
-                  <DhDataTable native class="w-full min-w-[700px] text-left text-xs">
-                    <thead class="bg-[var(--dh-input)] text-[10px] font-black uppercase"><tr><th class="px-3 py-2">Rubro</th><th class="px-3 py-2">Base</th><th class="px-3 py-2">Cantidad</th><th class="px-3 py-2">Moneda</th><th class="px-3 py-2 text-right">Costo</th><th class="px-3 py-2 text-right">Venta</th></tr></thead>
-                    <tbody><tr v-for="line in subRate.rateDetails" :key="line.id" class="border-t border-[var(--dh-border)]">
-                      <td class="px-3 py-2"><strong>{{ line.name }}</strong><p v-if="line.notes" class="mt-1 whitespace-pre-wrap text-[10px]">{{ line.notes }}</p></td>
-                      <td class="px-3 py-2">{{ line.chargeBasis }}</td><td class="px-3 py-2">{{ line.quantity }}</td><td class="px-3 py-2">{{ detailCurrencyValue(line) }}</td>
-                      <td class="px-3 py-2 text-right">{{ formatMoney(Number(line.costAmount) * Number(line.quantity || 1), detailCurrencyValue(line)) }}</td>
-                      <td class="px-3 py-2 text-right font-black">{{ formatMoney(Number(line.saleAmount) * Number(line.quantity || 1), detailCurrencyValue(line)) }}</td>
-                    </tr></tbody>
+                  <DhDataTable compact :rows="subRate.rateDetails"
+                    :columns="[
+                      { key: 'field0', label: 'Rubro', group: 'Concepto' },
+                      { key: 'field1', label: 'Base', group: 'Concepto' },
+                      { key: 'field2', label: 'Cantidad', group: 'Concepto' },
+                      { key: 'field3', label: 'Moneda', group: 'Importes' },
+                      { key: 'field4', label: 'Costo', group: 'Importes', align: 'right' },
+                      { key: 'field5', label: 'Venta', group: 'Importes', align: 'right' }
+                    ]" :row-key="(line, rowIndex) => line.id" :row-clickable="false">
+                    <template #cell-field0="{ row: line, index: rowIndex }"><div><strong>{{ line.name }}</strong><p v-if="line.notes" class="mt-1 whitespace-pre-wrap text-[10px]">{{ line.notes }}</p></div></template>
+                    <template #cell-field1="{ row: line, index: rowIndex }"><div>{{ line.chargeBasis }}</div></template>
+                    <template #cell-field2="{ row: line, index: rowIndex }"><div>{{ line.quantity }}</div></template>
+                    <template #cell-field3="{ row: line, index: rowIndex }"><div>{{ detailCurrencyValue(line) }}</div></template>
+                    <template #cell-field4="{ row: line, index: rowIndex }"><div class="text-right">{{ formatMoney(Number(line.costAmount) * Number(line.quantity || 1), detailCurrencyValue(line)) }}</div></template>
+                    <template #cell-field5="{ row: line, index: rowIndex }"><div class="text-right font-black">{{ formatMoney(Number(line.saleAmount) * Number(line.quantity || 1), detailCurrencyValue(line)) }}</div></template>
                   </DhDataTable>
                 </div>
                 <div class="mt-4 flex justify-end">
@@ -10313,7 +10321,7 @@ onMounted(async () => {
               <DhButton size="sm" variant="secondary" :aria-expanded="showAllInInternalLines" @click="showAllInInternalLines = !showAllInInternalLines">{{ showAllInInternalLines ? 'Ocultar desglose interno' : 'Ver desglose interno / Excel' }}</DhButton>
             </div>
             <div v-if="screen09AllInSummary" class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)]">
-              <DhDataTable native class="w-full text-left text-sm">
+              <DhDataTable layout="matrix" class="w-full text-left text-sm">
                 <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase text-[var(--dh-text-muted)]">
                   <tr><th class="px-4 py-3">Concepto</th><th class="px-4 py-3 text-right">Subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Total</th></tr>
                 </thead>
@@ -10328,7 +10336,7 @@ onMounted(async () => {
               <p class="text-xs font-black uppercase tracking-[0.14em] text-[var(--dh-text-muted)]">Líneas completas de la tarifa</p>
             </div>
             <div class="overflow-x-auto">
-              <DhDataTable native class="min-w-[1180px] w-full text-left text-xs">
+              <DhDataTable layout="matrix" class="min-w-[1180px] w-full text-left text-xs">
                 <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
                   <tr><th class="px-4 py-3">Rubro</th><th class="px-4 py-3">Base</th><th class="px-4 py-3">Cant.</th><th class="px-4 py-3">Divisa</th><th class="px-4 py-3">Facturar / cobrar a</th><th class="px-4 py-3 text-right">Costo unit.</th><th class="px-4 py-3 text-right">Venta unit.</th><th class="px-4 py-3 text-right">Venta subtotal</th><th class="px-4 py-3 text-right">IVA</th><th class="px-4 py-3 text-right">Venta total</th></tr>
                 </thead>

@@ -1174,34 +1174,24 @@ onMounted(() => {
             Fecha de comparación: {{ formatDate(marketCoverage.referenceDate) }}.
           </p>
           <div v-if="marketCoverageRows.length" class="mt-3 overflow-x-auto">
-            <DhDataTable native class="w-full text-left text-xs">
-              <thead>
-                <tr class="border-b border-[var(--dh-border)] text-[var(--dh-text-muted)]">
-                  <th class="px-2 py-2">Tarifario</th>
-                  <th class="px-2 py-2">Estado</th>
-                  <th class="px-2 py-2 text-right">POL</th>
-                  <th class="px-2 py-2 text-right">Elegibles</th>
-                  <th class="px-2 py-2">Motivo principal</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="item in marketCoverageRows"
-                  :key="item.competitorTariffId"
-                  class="border-b border-[var(--dh-border)]"
-                >
-                  <td class="max-w-44 px-2 py-2">
+            <DhDataTable compact :rows="marketCoverageRows"
+              :columns="[
+                { key: 'field0', label: 'Tarifario', group: 'Tarifario' },
+                { key: 'field1', label: 'Estado', group: 'Tarifario' },
+                { key: 'field2', label: 'POL', group: 'Cobertura', align: 'right' },
+                { key: 'field3', label: 'Elegibles', group: 'Cobertura', align: 'right' },
+                { key: 'field4', label: 'Motivo principal' }
+              ]" :row-key="(item, rowIndex) => item.competitorTariffId" :row-clickable="false">
+              <template #cell-field0="{ row: item, index: rowIndex }"><div class="max-w-44">
                     <span class="block font-bold">{{ item.competitorCompanyName }}</span>
                     <span class="block truncate text-[var(--dh-text-muted)]" :title="item.originalFileName">
                       {{ item.originalFileName }}
                     </span>
-                  </td>
-                  <td class="px-2 py-2">{{ item.importStatus }}</td>
-                  <td class="px-2 py-2 text-right">{{ item.matchingPolCount }}</td>
-                  <td class="px-2 py-2 text-right">{{ item.eligibleCount }}</td>
-                  <td class="px-2 py-2">{{ item.mainReason || 'Sin bloqueos detectados' }}</td>
-                </tr>
-              </tbody>
+                  </div></template>
+              <template #cell-field1="{ row: item, index: rowIndex }"><div>{{ item.importStatus }}</div></template>
+              <template #cell-field2="{ row: item, index: rowIndex }"><div class="text-right">{{ item.matchingPolCount }}</div></template>
+              <template #cell-field3="{ row: item, index: rowIndex }"><div class="text-right">{{ item.eligibleCount }}</div></template>
+              <template #cell-field4="{ row: item, index: rowIndex }"><div>{{ item.mainReason || 'Sin bloqueos detectados' }}</div></template>
             </DhDataTable>
           </div>
           <p v-else class="mt-3 text-xs text-[var(--dh-text-muted)]">
@@ -1423,31 +1413,23 @@ onMounted(() => {
           </p>
         </div>
         <div class="overflow-x-auto">
-          <DhDataTable native class="min-w-[1280px] w-full text-left text-xs">
-            <thead class="bg-[var(--dh-card-hover)] text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
-              <tr>
-                <th class="px-3 py-3">Empresa</th>
-                <th class="px-3 py-3">Incoterm</th>
-                <th class="px-3 py-3">POL</th>
-                <th class="px-3 py-3">POE</th>
-                <th class="px-3 py-3">POD</th>
-                <th class="px-3 py-3">Equipo</th>
-                <th class="px-3 py-3">Modalidad</th>
-                <th class="px-3 py-3">Naviera</th>
-                <th class="px-3 py-3 text-right">Tarifa</th>
-                <th class="px-3 py-3">Vigencia</th>
-                <th class="px-3 py-3 text-right">Match %</th>
-                <th class="px-3 py-3 text-right">Peso</th>
-                <th class="px-3 py-3">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="observation in marketObservations"
-                :key="observation.competitorRateObservationId"
-                class="border-t border-[var(--dh-border)]"
-              >
-                <td class="px-3 py-3">
+          <DhDataTable compact :rows="marketObservations"
+            :columns="[
+              { key: 'field0', label: 'Empresa', group: 'Referencia' },
+              { key: 'field1', label: 'Incoterm', group: 'Referencia' },
+              { key: 'field2', label: 'POL', group: 'Ruta' },
+              { key: 'field3', label: 'POE', group: 'Ruta' },
+              { key: 'field4', label: 'POD', group: 'Ruta' },
+              { key: 'field5', label: 'Equipo', group: 'Servicio' },
+              { key: 'field6', label: 'Modalidad', group: 'Servicio' },
+              { key: 'field7', label: 'Naviera', group: 'Servicio' },
+              { key: 'field8', label: 'Tarifa', group: 'Oferta', align: 'right' },
+              { key: 'field9', label: 'Vigencia', group: 'Oferta' },
+              { key: 'field10', label: 'Match %', group: 'Evaluación', align: 'right' },
+              { key: 'field11', label: 'Peso', group: 'Evaluación', align: 'right' },
+              { key: 'field12', label: 'Estado' }
+            ]" :row-key="(observation, rowIndex) => observation.competitorRateObservationId" :row-clickable="false" :empty-text="'No hay observaciones comparables para mostrar.'">
+            <template #cell-field0="{ row: observation, index: rowIndex }"><div>
                   <button
                     type="button"
                     class="text-left font-bold text-sky-700 underline decoration-dotted underline-offset-4 hover:text-sky-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 disabled:cursor-wait disabled:opacity-60 dark:text-sky-300 dark:hover:text-sky-200"
@@ -1457,33 +1439,26 @@ onMounted(() => {
                   >
                     {{ sourceFileLoadingId === observation.competitorRateObservationId ? 'Abriendo…' : (observation.competitorCompanyName || '—') }}
                   </button>
-                </td>
-                <td class="px-3 py-3">{{ observationIncotermValue(observation) }}</td>
-                <td class="px-3 py-3">{{ observation.polName || observation.polCode || '—' }}</td>
-                <td class="px-3 py-3">{{ observation.poeName || observation.poeCode || '—' }}</td>
-                <td class="px-3 py-3">{{ observation.podName || observation.podCode || '—' }}</td>
-                <td class="px-3 py-3">{{ observation.containerTypeCode || '—' }}</td>
-                <td class="px-3 py-3">{{ observation.mode || '—' }}</td>
-                <td class="px-3 py-3">{{ observation.carrierName || observation.carrierCode || '—' }}</td>
-                <td class="px-3 py-3 text-right font-black">{{ money(observation.normalizedAmount) }}</td>
-                <td class="px-3 py-3">{{ observation.validFrom ? formatDate(observation.validFrom) : '—' }} → {{ observation.validTo ? formatDate(observation.validTo) : '—' }}</td>
-                <td class="px-3 py-3 text-right">{{ Number(observation.comparabilityScore || 0).toFixed(1) }}%</td>
-                <td class="px-3 py-3 text-right">{{ weight(observation.finalWeight) }}</td>
-                <td class="px-3 py-3">
+                </div></template>
+            <template #cell-field1="{ row: observation, index: rowIndex }"><div>{{ observationIncotermValue(observation) }}</div></template>
+            <template #cell-field2="{ row: observation, index: rowIndex }"><div>{{ observation.polName || observation.polCode || '—' }}</div></template>
+            <template #cell-field3="{ row: observation, index: rowIndex }"><div>{{ observation.poeName || observation.poeCode || '—' }}</div></template>
+            <template #cell-field4="{ row: observation, index: rowIndex }"><div>{{ observation.podName || observation.podCode || '—' }}</div></template>
+            <template #cell-field5="{ row: observation, index: rowIndex }"><div>{{ observation.containerTypeCode || '—' }}</div></template>
+            <template #cell-field6="{ row: observation, index: rowIndex }"><div>{{ observation.mode || '—' }}</div></template>
+            <template #cell-field7="{ row: observation, index: rowIndex }"><div>{{ observation.carrierName || observation.carrierCode || '—' }}</div></template>
+            <template #cell-field8="{ row: observation, index: rowIndex }"><div class="text-right font-black">{{ money(observation.normalizedAmount) }}</div></template>
+            <template #cell-field9="{ row: observation, index: rowIndex }"><div>{{ observation.validFrom ? formatDate(observation.validFrom) : '—' }} → {{ observation.validTo ? formatDate(observation.validTo) : '—' }}</div></template>
+            <template #cell-field10="{ row: observation, index: rowIndex }"><div class="text-right">{{ Number(observation.comparabilityScore || 0).toFixed(1) }}%</div></template>
+            <template #cell-field11="{ row: observation, index: rowIndex }"><div class="text-right">{{ weight(observation.finalWeight) }}</div></template>
+            <template #cell-field12="{ row: observation, index: rowIndex }"><div>
                   <DhBadge :variant="observation.wasIncluded ? 'success' : observation.isOutlier ? 'warning' : 'neutral'">
                     {{ observation.wasIncluded ? 'Included' : observation.isOutlier ? 'Outlier' : 'Excluded' }}
                   </DhBadge>
                   <p v-if="observation.exclusionReason" class="mt-1 max-w-[240px] text-[10px] text-[var(--dh-text-muted)]">
                     {{ observation.exclusionReason }}
                   </p>
-                </td>
-              </tr>
-              <tr v-if="!marketObservations.length">
-                <td colspan="13" class="px-4 py-8 text-center font-semibold text-[var(--dh-text-muted)]">
-                  No hay observaciones comparables para mostrar.
-                </td>
-              </tr>
-            </tbody>
+                </div></template>
           </DhDataTable>
         </div>
       </div>

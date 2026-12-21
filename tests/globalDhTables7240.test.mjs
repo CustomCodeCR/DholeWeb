@@ -4,7 +4,7 @@ import { createSSRApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { renderToString } from 'vue/server-renderer'
 import { createServer } from 'vite'
-import { parse } from '@vue/compiler-sfc'
+import { parse } from 'vue/compiler-sfc'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -13,12 +13,12 @@ test('live templates use the shared DH table, excluding archived wizard and gene
   const files = readdirSync(root, { recursive: true }).filter(file => file.endsWith('.vue') && !file.includes('/existing/'))
   const violations = files.filter(file => {
     const template = parse(readFileSync(join(root, file), 'utf8')).descriptor.template
-    return template && /<table(?=[\s>])/.test(template.content)
+    return template && /<(?:table(?=[\s>])|DhDataTable\b[^>]*\bnative(?=[\s=>]))/.test(template.content)
   })
   assert.deepEqual(violations, [])
 })
 
-test('real DH table renders grouped slots, sort controls, native editable rows and empty state', { timeout: 120000 }, async () => {
+test('real DH table renders grouped slots, sort controls, matrix editable rows and empty state', { timeout: 120000 }, async () => {
   const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, plugins: [(await import('@vitejs/plugin-vue')).default()], server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'warn' })
   try {
     const { default: Table } = await server.ssrLoadModule('/src/shared/components/molecules/DhDataTable.vue')
@@ -37,8 +37,8 @@ test('real DH table renders grouped slots, sort controls, native editable rows a
     assert.match(html, /aria-sort="ascending"/)
     assert.match(html, /Consultar/)
     assert.equal((html.match(/<th /g) || []).length, 3, 'desktop grouping reduces the visible column count without losing fields')
-    const native = await render({ native: true, class: 'cost-editor' }, { default: () => [h('thead', [h('tr', [h('th','Costo')])]), h('tbody', [h('tr', [h('td',[h('input',{value:'42'})])])]), h('tfoot',[h('tr',[h('td','Total')])])] })
-    assert.match(native, /<table[^>]*dh-native-table[^>]*cost-editor/)
+    const native = await render({ layout: 'matrix', class: 'cost-editor' }, { default: () => [h('thead', [h('tr', [h('th','Costo')])]), h('tbody', [h('tr', [h('td',[h('input',{value:'42'})])])]), h('tfoot',[h('tr',[h('td','Total')])])] })
+    assert.match(native, /<table[^>]*dh-matrix-table[^>]*cost-editor/)
     assert.match(native, /<input[^>]*value="42"/)
     assert.match(native, /<tfoot>/)
     assert.equal((native.match(/<table/g) || []).length,1)

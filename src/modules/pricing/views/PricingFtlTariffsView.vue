@@ -237,21 +237,17 @@ onMounted(load)
         </div>
 
         <div class="hidden overflow-x-auto dh-scrollbar lg:block">
-          <DhDataTable native class="min-w-[1050px] w-full border-separate border-spacing-0 text-left text-sm">
-          <thead>
-            <tr class="text-[10px] font-black uppercase tracking-[0.1em] text-[var(--dh-text-muted)]">
-              <th class="border-b border-[var(--dh-border)] px-3 py-3">Ruta</th>
-              <th class="border-b border-[var(--dh-border)] px-3 py-3">Equipos aplicables</th>
-              <th class="border-b border-[var(--dh-border)] px-3 py-3 text-right">Tarifa</th>
-              <th class="border-b border-[var(--dh-border)] px-3 py-3 text-center">Tránsito</th>
-              <th class="border-b border-[var(--dh-border)] px-3 py-3">Vigencia</th>
-              <th class="border-b border-[var(--dh-border)] px-3 py-3 text-center">Estado</th>
-              <th class="border-b border-[var(--dh-border)] px-3 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in filteredRows" :key="row.id">
-              <td class="border-b border-[var(--dh-border)] px-3 py-4">
+          <DhDataTable compact :rows="filteredRows"
+            :columns="[
+              { key: 'field0', label: 'Ruta', group: 'Servicio' },
+              { key: 'field1', label: 'Equipos aplicables', group: 'Servicio' },
+              { key: 'field2', label: 'Tarifa', group: 'Oferta', align: 'right' },
+              { key: 'field3', label: 'Tránsito', group: 'Oferta', align: 'center' },
+              { key: 'field4', label: 'Vigencia', group: 'Oferta' },
+              { key: 'field5', label: 'Estado', align: 'center' },
+              { key: 'actions', label: 'Acciones' }
+            ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false">
+            <template #cell-field0="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)]">
                 <p class="font-black text-[var(--dh-text)]">{{ routeLabel(row) }}</p>
                 <p
                   v-if="(row.applicableOriginIds?.length || 0) > 1 || (row.applicableDestinationIds?.length || 0) > 1"
@@ -260,19 +256,17 @@ onMounted(load)
                   {{ row.applicableOriginIds?.length || 1 }} POL · {{ row.applicableDestinationIds?.length || 1 }} POE
                 </p>
                 <p v-if="row.source" class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ row.source }}</p>
-              </td>
-              <td class="border-b border-[var(--dh-border)] px-3 py-4 font-bold">{{ equipmentLabels(row) || row.equipmentLabel }}</td>
-              <td class="border-b border-[var(--dh-border)] px-3 py-4 text-right text-base font-black">{{ money(row) }}</td>
-              <td class="border-b border-[var(--dh-border)] px-3 py-4 text-center font-bold">{{ row.transitDays == null ? '—' : row.transitDays + ' días' }}</td>
-              <td class="border-b border-[var(--dh-border)] px-3 py-4 text-xs font-bold text-[var(--dh-text-muted)]">{{ date(row.validFrom) }} → {{ date(row.validTo) }}</td>
-              <td class="border-b border-[var(--dh-border)] px-3 py-4 text-center">
+              </div></template>
+            <template #cell-field1="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)] font-bold">{{ equipmentLabels(row) || row.equipmentLabel }}</div></template>
+            <template #cell-field2="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)] text-right text-base font-black">{{ money(row) }}</div></template>
+            <template #cell-field3="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)] text-center font-bold">{{ row.transitDays == null ? '—' : row.transitDays + ' días' }}</div></template>
+            <template #cell-field4="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)] text-xs font-bold text-[var(--dh-text-muted)]">{{ date(row.validFrom) }} → {{ date(row.validTo) }}</div></template>
+            <template #cell-field5="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)] text-center">
                 <DhBadge :variant="row.isActive ? 'success' : 'neutral'">{{ row.isActive ? 'Activa' : 'Inactiva' }}</DhBadge>
-              </td>
-              <td class="border-b border-[var(--dh-border)] px-3 py-4 text-right">
+              </div></template>
+            <template #cell-actions="{ row: row, index: rowIndex }"><div class="border-b border-[var(--dh-border)] text-right">
                 <DhButton v-if="canUpdate" label="Editar" :icon="Edit3" variant="secondary" size="sm" @click="openForm(row)" />
-              </td>
-            </tr>
-          </tbody>
+              </div></template>
           </DhDataTable>
         </div>
       </div>

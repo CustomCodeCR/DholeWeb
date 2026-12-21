@@ -432,21 +432,21 @@ onMounted(load)
         </div>
 
         <div class="mt-4 overflow-x-auto">
-          <DhDataTable native class="w-full min-w-[650px] text-left text-xs">
-            <thead class="bg-[var(--dh-input)] text-[var(--dh-text-muted)]">
-              <tr><th class="px-3 py-2">Vendedor</th><th class="px-3 py-2">Cliente</th><th class="px-3 py-2">Solicitada</th><th class="px-3 py-2">Completada</th><th class="px-3 py-2 text-right">Tiempo</th><th class="px-3 py-2">SLA</th></tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr v-for="row in completed.slice(0, 8)" :key="row.id">
-                <td class="px-3 py-2 font-semibold text-[var(--dh-text)]">{{ row.sellerName || '—' }}</td>
-                <td class="px-3 py-2 text-[var(--dh-text)]">{{ row.clientName || '—' }}</td>
-                <td class="px-3 py-2">{{ dateTime(row.requestedAtUtc) }}</td>
-                <td class="px-3 py-2">{{ dateTime(row.completedAtUtc) }}</td>
-                <td class="px-3 py-2 text-right font-bold tabular-nums">{{ formatHours(hoursBetween(row.requestedAtUtc, row.completedAtUtc)) }}</td>
-                <td class="px-3 py-2">{{ isLate(row) ? 'Fuera de plazo' : 'En plazo' }}</td>
-              </tr>
-              <tr v-if="!completed.length"><td colspan="6" class="px-3 py-5 text-center text-[var(--dh-text-muted)]">No hay solicitudes completadas en este periodo.</td></tr>
-            </tbody>
+          <DhDataTable compact :rows="completed.slice(0, 8)"
+            :columns="[
+              { key: 'field0', label: 'Vendedor', group: 'Solicitud' },
+              { key: 'field1', label: 'Cliente', group: 'Solicitud' },
+              { key: 'field2', label: 'Solicitada', group: 'Fechas' },
+              { key: 'field3', label: 'Completada', group: 'Fechas' },
+              { key: 'field4', label: 'Tiempo', group: 'Desempeño', align: 'right' },
+              { key: 'field5', label: 'SLA', group: 'Desempeño' }
+            ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false" :empty-text="'No hay solicitudes completadas en este periodo.'">
+            <template #cell-field0="{ row: row, index: rowIndex }"><div class="font-semibold text-[var(--dh-text)]">{{ row.sellerName || '—' }}</div></template>
+            <template #cell-field1="{ row: row, index: rowIndex }"><div class="text-[var(--dh-text)]">{{ row.clientName || '—' }}</div></template>
+            <template #cell-field2="{ row: row, index: rowIndex }"><div>{{ dateTime(row.requestedAtUtc) }}</div></template>
+            <template #cell-field3="{ row: row, index: rowIndex }"><div>{{ dateTime(row.completedAtUtc) }}</div></template>
+            <template #cell-field4="{ row: row, index: rowIndex }"><div class="text-right font-bold tabular-nums">{{ formatHours(hoursBetween(row.requestedAtUtc, row.completedAtUtc)) }}</div></template>
+            <template #cell-field5="{ row: row, index: rowIndex }"><div>{{ isLate(row) ? 'Fuera de plazo' : 'En plazo' }}</div></template>
           </DhDataTable>
         </div>
       </section>
@@ -502,23 +502,23 @@ onMounted(load)
         </div>
 
         <div class="mt-4 overflow-x-auto">
-          <DhDataTable native class="w-full min-w-[720px] text-left text-xs">
-            <thead class="bg-[var(--dh-input)] text-[var(--dh-text-muted)]">
-              <tr><th class="px-3 py-2">QUO</th><th class="px-3 py-2">Vendedor</th><th class="px-3 py-2">Cliente</th><th class="px-3 py-2">Modalidad</th><th class="px-3 py-2">Pendiente</th><th class="px-3 py-2">Vigencia</th></tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--dh-border)]">
-              <tr v-for="row in pendingRates.slice(0, 10)" :key="row.rateId">
-                <td class="px-3 py-2">
+          <DhDataTable compact :rows="pendingRates.slice(0, 10)"
+            :columns="[
+              { key: 'field0', label: 'QUO', group: 'Cotización' },
+              { key: 'field1', label: 'Vendedor', group: 'Cotización' },
+              { key: 'field2', label: 'Cliente', group: 'Cotización' },
+              { key: 'field3', label: 'Modalidad', group: 'Operación' },
+              { key: 'field4', label: 'Pendiente', group: 'Operación' },
+              { key: 'field5', label: 'Vigencia' }
+            ]" :row-key="(row, rowIndex) => row.rateId" :row-clickable="false" :empty-text="'No existen tarifas pendientes en este momento.'">
+            <template #cell-field0="{ row: row, index: rowIndex }"><div>
                   <button type="button" class="font-bold text-[var(--dh-primary)] hover:underline" @click="openRate(row.rateId)">{{ row.quoNumber }}</button>
-                </td>
-                <td class="px-3 py-2 text-[var(--dh-text)]">{{ row.sellerName }}</td>
-                <td class="px-3 py-2 text-[var(--dh-text)]">{{ row.clientName || '—' }}</td>
-                <td class="px-3 py-2">{{ modeLabel(row.shipmentMode) }}</td>
-                <td class="px-3 py-2">{{ pendingLabel(row.pendingStage) }}</td>
-                <td class="px-3 py-2">{{ dateOnly(row.validToUtc) }}</td>
-              </tr>
-              <tr v-if="!pendingRates.length"><td colspan="6" class="px-3 py-5 text-center text-[var(--dh-text-muted)]">No existen tarifas pendientes en este momento.</td></tr>
-            </tbody>
+                </div></template>
+            <template #cell-field1="{ row: row, index: rowIndex }"><div class="text-[var(--dh-text)]">{{ row.sellerName }}</div></template>
+            <template #cell-field2="{ row: row, index: rowIndex }"><div class="text-[var(--dh-text)]">{{ row.clientName || '—' }}</div></template>
+            <template #cell-field3="{ row: row, index: rowIndex }"><div>{{ modeLabel(row.shipmentMode) }}</div></template>
+            <template #cell-field4="{ row: row, index: rowIndex }"><div>{{ pendingLabel(row.pendingStage) }}</div></template>
+            <template #cell-field5="{ row: row, index: rowIndex }"><div>{{ dateOnly(row.validToUtc) }}</div></template>
           </DhDataTable>
         </div>
         <p class="mt-3 text-xs text-[var(--dh-text-muted)]">

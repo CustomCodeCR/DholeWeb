@@ -225,36 +225,22 @@ onMounted(() => void load())
       </div>
 
       <div class="overflow-x-auto">
-        <DhDataTable native class="min-w-full text-sm">
-          <thead class="bg-[var(--dh-input)] text-left text-xs uppercase tracking-wide text-[var(--dh-text-muted)]">
-            <tr>
-              <th class="px-4 py-3">Fecha / fuente</th>
-              <th class="px-4 py-3">Noticia</th>
-              <th class="px-4 py-3">IA</th>
-              <th class="px-4 py-3">Tarifas</th>
-              <th class="px-4 py-3">Estado</th>
-              <th class="px-4 py-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[var(--dh-border)]">
-            <tr v-if="loading">
-              <td colspan="6" class="px-4 py-10 text-center font-semibold text-[var(--dh-text-muted)]">
-                Cargando noticias...
-              </td>
-            </tr>
-            <tr v-else-if="rows.length === 0">
-              <td colspan="6" class="px-4 py-10 text-center font-semibold text-[var(--dh-text-muted)]">
-                Todavía no hay noticias logísticas registradas.
-              </td>
-            </tr>
-            <tr v-for="row in rows" :key="row.id" class="align-top">
-              <td class="whitespace-nowrap px-4 py-4">
+        <DhDataTable compact :rows="rows"
+          :columns="[
+            { key: 'field0', label: 'Fecha / fuente', group: 'Noticia' },
+            { key: 'field1', label: 'Noticia', group: 'Noticia' },
+            { key: 'field2', label: 'IA', group: 'Análisis' },
+            { key: 'field3', label: 'Tarifas', group: 'Análisis' },
+            { key: 'field4', label: 'Estado' },
+            { key: 'actions', label: 'Acciones', align: 'right' }
+          ]" :row-key="(row, rowIndex) => row.id" :row-clickable="false" :loading="loading" :empty-text="'Todavía no hay noticias logísticas registradas.'">
+          <template #cell-field0="{ row: row, index: rowIndex }"><div class="whitespace-nowrap">
                 <p class="font-black text-[var(--dh-text)]">{{ formatDate(row.receivedAtUtc) }}</p>
                 <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
                   {{ row.sourceCountry || 'Sin país' }}<span v-if="row.sourceOffice"> · {{ row.sourceOffice }}</span>
                 </p>
-              </td>
-              <td class="max-w-[420px] px-4 py-4">
+              </div></template>
+          <template #cell-field1="{ row: row, index: rowIndex }"><div class="max-w-[420px]">
                 <p class="font-black text-[var(--dh-text)]">{{ row.title }}</p>
                 <p class="mt-1 line-clamp-3 text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
                   {{ row.content }}
@@ -262,8 +248,8 @@ onMounted(() => void load())
                 <p v-if="row.processingError" class="mt-2 text-xs font-bold text-red-600 dark:text-red-400">
                   {{ row.processingError }}
                 </p>
-              </td>
-              <td class="max-w-[330px] px-4 py-4">
+              </div></template>
+          <template #cell-field2="{ row: row, index: rowIndex }"><div class="max-w-[330px]">
                 <div class="flex flex-wrap items-center gap-2">
                   <DhBadge v-if="row.severity" :label="severityLabel(row.severity)" :variant="severityVariant(row.severity)" />
                   <DhBadge v-if="row.eventType" :label="row.eventType" variant="neutral" />
@@ -271,15 +257,15 @@ onMounted(() => void load())
                 <p v-if="row.aiSummary" class="mt-2 text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
                   {{ row.aiSummary }}
                 </p>
-              </td>
-              <td class="whitespace-nowrap px-4 py-4">
+              </div></template>
+          <template #cell-field3="{ row: row, index: rowIndex }"><div class="whitespace-nowrap">
                 <p class="font-black text-[var(--dh-text)]">{{ row.appliedRateCount }} aplicadas</p>
                 <p class="text-xs font-semibold text-[var(--dh-text-muted)]">{{ row.matchedRateCount }} coincidencias actuales</p>
-              </td>
-              <td class="whitespace-nowrap px-4 py-4">
+              </div></template>
+          <template #cell-field4="{ row: row, index: rowIndex }"><div class="whitespace-nowrap">
                 <DhBadge :label="statusLabel(row.status)" :variant="statusVariant(row.status)" />
-              </td>
-              <td class="px-4 py-4">
+              </div></template>
+          <template #cell-actions="{ row: row, index: rowIndex }"><div>
                 <div class="flex justify-end gap-2">
                   <DhButton variant="ghost" size="sm" @click="showImpacts(row)">
                     <Eye class="h-4 w-4" />
@@ -303,9 +289,7 @@ onMounted(() => void load())
                     {{ row.isActive ? 'Desactivar' : 'Activar' }}
                   </DhButton>
                 </div>
-              </td>
-            </tr>
-          </tbody>
+              </div></template>
         </DhDataTable>
       </div>
     </section>
@@ -328,31 +312,25 @@ onMounted(() => void load())
         Esta noticia todavía no ha sido aplicada a ninguna tarifa.
       </div>
       <div v-else class="overflow-x-auto">
-        <DhDataTable native class="min-w-full text-sm">
-          <thead class="bg-[var(--dh-input)] text-left text-xs uppercase tracking-wide text-[var(--dh-text-muted)]">
-            <tr>
-              <th class="px-4 py-3">Naviera</th>
-              <th class="px-4 py-3">Ruta</th>
-              <th class="px-4 py-3">Equipo</th>
-              <th class="px-4 py-3">Vigencia</th>
-              <th class="px-4 py-3">Comentario aplicado</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[var(--dh-border)]">
-            <tr v-for="impact in impacts" :key="impact.id" class="align-top">
-              <td class="px-4 py-4 font-black text-[var(--dh-text)]">{{ impact.carrier }}</td>
-              <td class="px-4 py-4 font-semibold text-[var(--dh-text)]">
+        <DhDataTable compact :rows="impacts"
+          :columns="[
+            { key: 'field0', label: 'Naviera', group: 'Servicio' },
+            { key: 'field1', label: 'Ruta', group: 'Servicio' },
+            { key: 'field2', label: 'Equipo', group: 'Servicio' },
+            { key: 'field3', label: 'Vigencia', group: 'Vigencia' },
+            { key: 'field4', label: 'Comentario aplicado', group: 'Vigencia' }
+          ]" :row-key="(impact, rowIndex) => impact.id" :row-clickable="false">
+          <template #cell-field0="{ row: impact, index: rowIndex }"><div class="font-black text-[var(--dh-text)]">{{ impact.carrier }}</div></template>
+          <template #cell-field1="{ row: impact, index: rowIndex }"><div class="font-semibold text-[var(--dh-text)]">
                 {{ impact.pol }} → {{ impact.poe }} → {{ impact.pod }}
-              </td>
-              <td class="px-4 py-4 font-semibold text-[var(--dh-text)]">{{ impact.containerType }}</td>
-              <td class="whitespace-nowrap px-4 py-4 text-xs font-semibold text-[var(--dh-text-muted)]">
+              </div></template>
+          <template #cell-field2="{ row: impact, index: rowIndex }"><div class="font-semibold text-[var(--dh-text)]">{{ impact.containerType }}</div></template>
+          <template #cell-field3="{ row: impact, index: rowIndex }"><div class="whitespace-nowrap text-xs font-semibold text-[var(--dh-text-muted)]">
                 {{ formatDate(impact.validFrom) }} – {{ formatDate(impact.validTo) }}
-              </td>
-              <td class="max-w-[520px] px-4 py-4 text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
+              </div></template>
+          <template #cell-field4="{ row: impact, index: rowIndex }"><div class="max-w-[520px] text-xs font-semibold leading-5 text-[var(--dh-text-muted)]">
                 {{ impact.appliedComment }}
-              </td>
-            </tr>
-          </tbody>
+              </div></template>
         </DhDataTable>
       </div>
     </section>

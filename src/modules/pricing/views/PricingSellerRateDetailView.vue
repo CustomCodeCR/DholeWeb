@@ -518,17 +518,15 @@ onBeforeUnmount(() => {
         <section v-if="[7, 9].includes(activeStep)" class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-input)] p-4">
           <h3 class="text-base font-black text-[var(--dh-text)]">Líneas de la cotización</h3>
           <div v-if="commercialLines.length" class="mt-3 overflow-x-auto">
-            <DhDataTable native class="w-full min-w-[480px] text-left text-sm">
-              <thead class="text-xs uppercase text-[var(--dh-text-muted)]">
-                <tr><th scope="col" class="py-2">Concepto</th><th scope="col" class="py-2">Cantidad</th><th scope="col" class="py-2 text-right">Venta</th></tr>
-              </thead>
-              <tbody class="divide-y divide-[var(--dh-border)]">
-                <tr v-for="line in commercialLines" :key="line.id">
-                  <td class="py-3 font-semibold text-[var(--dh-text)]">{{ line.name }}</td>
-                  <td class="py-3 text-[var(--dh-text-muted)]">{{ line.quantity }}</td>
-                  <td class="py-3 text-right font-bold text-[var(--dh-text)]">{{ money(line.saleAmount, line, rate) }}</td>
-                </tr>
-              </tbody>
+            <DhDataTable compact :rows="commercialLines"
+              :columns="[
+                { key: 'field0', label: 'Concepto', group: 'Concepto' },
+                { key: 'field1', label: 'Cantidad', group: 'Concepto' },
+                { key: 'field2', label: 'Venta', align: 'right' }
+              ]" :row-key="(line, rowIndex) => line.id" :row-clickable="false">
+              <template #cell-field0="{ row: line, index: rowIndex }"><div class="font-semibold text-[var(--dh-text)]">{{ line.name }}</div></template>
+              <template #cell-field1="{ row: line, index: rowIndex }"><div class="text-[var(--dh-text-muted)]">{{ line.quantity }}</div></template>
+              <template #cell-field2="{ row: line, index: rowIndex }"><div class="text-right font-bold text-[var(--dh-text)]">{{ money(line.saleAmount, line, rate) }}</div></template>
             </DhDataTable>
           </div>
           <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">El desglose comercial está disponible en el PDF de la cotización.</p>

@@ -368,32 +368,22 @@ onBeforeUnmount(() => {
 
       <DhCard padding="sm">
         <div class="overflow-x-auto">
-          <DhDataTable native class="min-w-[950px] w-full text-left text-sm">
-            <thead class="border-b border-[var(--dh-border)] bg-black/5 text-xs uppercase tracking-wide text-[var(--dh-text-muted)] dark:bg-white/5">
-              <tr><th class="p-3">Trabajo / origen</th><th class="p-3">Estado</th><th class="p-3">Intentos</th><th class="p-3">Inicio / antigüedad</th><th class="p-3">Diagnóstico</th><th class="p-3 text-right">Acciones</th></tr>
-            </thead>
-            <tbody v-if="active === 'extraction'">
-              <tr v-for="job in extractionPage.items" :key="job.id" class="border-b border-[var(--dh-border)] align-top hover:bg-black/5 dark:hover:bg-white/5">
-                <td class="p-3"><button class="max-w-[300px] text-left font-semibold text-[var(--dh-text)] hover:underline" @click="openExtraction(job)">{{ job.subject || 'Sin asunto' }}</button><div class="max-w-[300px] truncate text-xs text-[var(--dh-text-muted)]">{{ job.sender }}</div><div class="mt-1 font-mono text-[10px] text-[var(--dh-text-muted)]">{{ job.id }}</div></td>
-                <td class="p-3"><DhBadge :variant="color(job.status)">{{ label(job.status) }}</DhBadge><div v-if="stuck(job)" class="mt-1 text-xs font-bold text-red-500">Lease vencido</div></td>
-                <td class="p-3">{{ job.attemptCount }}</td>
-                <td class="p-3 text-xs">{{ formatDate(job.createdAtUtc) }}<div class="mt-1 text-[var(--dh-text-muted)]">{{ elapsed(job.createdAtUtc) }}</div></td>
-                <td class="max-w-[260px] p-3 text-xs"><div class="truncate text-red-500">{{ job.lastErrorCode || job.errorMessage || 'Sin errores' }}</div><div class="mt-1 text-[var(--dh-text-muted)]">AI: {{ job.aiRequestId ? job.aiRequestId.slice(0, 8) : '—' }}</div></td>
-                <td class="p-3 text-right"><DhButton v-if="canRetryExtraction && ['Failed', 'NeedsReview'].includes(job.status) && !job.pricingRequestId && !job.pricingImportBatchId" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryExtraction(job)"><RotateCcw class="h-3.5 w-3.5" /> Reintentar</DhButton><DhButton v-else size="sm" variant="secondary" @click="openExtraction(job)">Detalles</DhButton></td>
-              </tr>
-            </tbody>
-            <tbody v-else>
-              <tr v-for="job in aiPage.items" :key="job.jobId" class="border-b border-[var(--dh-border)] align-top hover:bg-black/5 dark:hover:bg-white/5">
-                <td class="p-3"><button class="text-left font-mono text-xs font-semibold text-[var(--dh-text)] hover:underline" @click="openAi(job)">{{ job.jobId }}</button><div class="mt-1 text-xs text-[var(--dh-text-muted)]">Correo: {{ job.emailMessageId }}</div><div class="truncate text-xs text-[var(--dh-text-muted)]">{{ job.correlationId }}</div></td>
-                <td class="p-3"><DhBadge :variant="color(job.status)">{{ label(job.status) }}</DhBadge><div v-if="stuck(job)" class="mt-1 text-xs font-bold text-red-500">Lease vencido</div></td>
-                <td class="p-3">{{ job.attemptCount }} / {{ job.maxAttemptCount }}</td>
-                <td class="p-3 text-xs">{{ formatDate(job.createdAtUtc) }}<div class="mt-1 text-[var(--dh-text-muted)]">{{ elapsed(job.createdAtUtc) }}</div></td>
-                <td class="max-w-[260px] p-3 text-xs"><div class="truncate text-red-500">{{ job.errorCode || job.errorMessage || 'Sin errores' }}</div><div class="mt-1 text-[var(--dh-text-muted)]">Lease: {{ formatDate(job.leaseExpiresAtUtc) }}</div></td>
-                <td class="p-3 text-right"><div class="flex justify-end gap-1"><DhButton v-if="canOperate && job.status === 'Failed'" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryAi(job)">Reintentar</DhButton><DhButton v-if="canOperate && ['Pending','RetryScheduled'].includes(job.status)" size="sm" variant="secondary" :disabled="!!actionKey" @click="cancelAi(job)">Retirar</DhButton><DhButton size="sm" variant="secondary" @click="openAi(job)">Detalles</DhButton></div></td>
-              </tr>
-            </tbody>
+          <DhDataTable v-if="active === 'extraction'" compact :rows="extractionPage.items" :columns="[{key:'job',label:'Trabajo / origen'},{key:'status',label:'Estado',group:'Procesamiento'},{key:'attempt',label:'Intentos',group:'Procesamiento'},{key:'date',label:'Inicio / antigüedad',group:'Procesamiento'},{key:'diagnostic',label:'Diagnóstico'},{key:'actions',label:'Acciones',align:'right'}]" :row-key="job => job.id" :row-clickable="false" empty-text="No hay registros para los filtros seleccionados.">
+            <template #cell-job="{ row: job }"><button class="max-w-[300px] text-left font-semibold text-[var(--dh-text)] hover:underline" @click="openExtraction(job)">{{ job.subject || 'Sin asunto' }}</button><div class="max-w-[300px] truncate text-xs text-[var(--dh-text-muted)]">{{ job.sender }}</div><div class="mt-1 font-mono text-[10px] text-[var(--dh-text-muted)]">{{ job.id }}</div></template>
+            <template #cell-status="{ row: job }"><DhBadge :variant="color(job.status)">{{ label(job.status) }}</DhBadge><div v-if="stuck(job)" class="mt-1 text-xs font-bold text-red-500">Lease vencido</div></template>
+            <template #cell-attempt="{ row: job }">{{ job.attemptCount }}</template>
+            <template #cell-date="{ row: job }">{{ formatDate(job.createdAtUtc) }}<div class="mt-1 text-[var(--dh-text-muted)]">{{ elapsed(job.createdAtUtc) }}</div></template>
+            <template #cell-diagnostic="{ row: job }"><div class="truncate text-red-500">{{ job.lastErrorCode || job.errorMessage || 'Sin errores' }}</div><div class="mt-1 text-[var(--dh-text-muted)]">AI: {{ job.aiRequestId ? job.aiRequestId.slice(0, 8) : '—' }}</div></template>
+            <template #cell-actions="{ row: job }"><DhButton v-if="canRetryExtraction && ['Failed', 'NeedsReview'].includes(job.status) && !job.pricingRequestId && !job.pricingImportBatchId" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryExtraction(job)"><RotateCcw class="h-3.5 w-3.5" /> Reintentar</DhButton><DhButton v-else size="sm" variant="secondary" @click="openExtraction(job)">Detalles</DhButton></template>
           </DhDataTable>
-          <div v-if="!(active === 'ai' ? aiPage.items.length : extractionPage.items.length)" class="px-5 py-12 text-center text-sm text-[var(--dh-text-muted)]">No hay registros para los filtros seleccionados.</div>
+          <DhDataTable v-else compact :rows="aiPage.items" :columns="[{key:'job',label:'Trabajo / origen'},{key:'status',label:'Estado',group:'Procesamiento'},{key:'attempt',label:'Intentos',group:'Procesamiento'},{key:'date',label:'Inicio / antigüedad',group:'Procesamiento'},{key:'diagnostic',label:'Diagnóstico'},{key:'actions',label:'Acciones',align:'right'}]" :row-key="job => job.jobId" :row-clickable="false" empty-text="No hay registros para los filtros seleccionados.">
+            <template #cell-job="{ row: job }"><button class="text-left font-mono text-xs font-semibold text-[var(--dh-text)] hover:underline" @click="openAi(job)">{{ job.jobId }}</button><div class="mt-1 text-xs text-[var(--dh-text-muted)]">Correo: {{ job.emailMessageId }}</div><div class="truncate text-xs text-[var(--dh-text-muted)]">{{ job.correlationId }}</div></template>
+            <template #cell-status="{ row: job }"><DhBadge :variant="color(job.status)">{{ label(job.status) }}</DhBadge><div v-if="stuck(job)" class="mt-1 text-xs font-bold text-red-500">Lease vencido</div></template>
+            <template #cell-attempt="{ row: job }">{{ job.attemptCount }} / {{ job.maxAttemptCount }}</template>
+            <template #cell-date="{ row: job }">{{ formatDate(job.createdAtUtc) }}<div class="mt-1 text-[var(--dh-text-muted)]">{{ elapsed(job.createdAtUtc) }}</div></template>
+            <template #cell-diagnostic="{ row: job }"><div class="truncate text-red-500">{{ job.errorCode || job.errorMessage || 'Sin errores' }}</div><div class="mt-1 text-[var(--dh-text-muted)]">Lease: {{ formatDate(job.leaseExpiresAtUtc) }}</div></template>
+            <template #cell-actions="{ row: job }"><div class="flex justify-end gap-1"><DhButton v-if="canOperate && job.status === 'Failed'" size="sm" variant="secondary" :disabled="!!actionKey" @click="retryAi(job)">Reintentar</DhButton><DhButton v-if="canOperate && ['Pending','RetryScheduled'].includes(job.status)" size="sm" variant="secondary" :disabled="!!actionKey" @click="cancelAi(job)">Retirar</DhButton><DhButton size="sm" variant="secondary" @click="openAi(job)">Detalles</DhButton></div></template>
+          </DhDataTable>
         </div>
         <div class="flex items-center justify-between gap-3 p-4 text-sm text-[var(--dh-text-muted)]">
           <span>Página {{ page }} de {{ totalPages }}</span>

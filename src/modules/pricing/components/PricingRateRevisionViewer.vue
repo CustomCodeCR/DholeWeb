@@ -476,39 +476,33 @@ const cargoAndOperation = computed(() => [
         <p class="text-xs font-black uppercase tracking-[0.12em]">Líneas completas de la tarifa · {{ details.length }}</p>
       </div>
       <div v-if="details.length" class="overflow-x-auto">
-        <DhDataTable native class="min-w-[1250px] w-full text-left text-xs">
-          <thead class="bg-[var(--dh-card)] text-[var(--dh-text-muted)]">
-            <tr>
-              <th class="px-3 py-2">Rubro</th>
-              <th class="px-3 py-2">Base</th>
-              <th class="px-3 py-2">Tipo de cargo</th>
-              <th class="px-3 py-2">Moneda</th>
-              <th class="px-3 py-2">Facturar / cobrar a</th>
-              <th class="px-3 py-2 text-right">Cant.</th>
-              <th class="px-3 py-2 text-right">Costo unit.</th>
-              <th class="px-3 py-2 text-right">Venta unit.</th>
-              <th class="px-3 py-2 text-right">Venta subtotal</th>
-              <th class="px-3 py-2 text-right">IVA</th>
-              <th class="px-3 py-2 text-right">Venta total</th>
-              <th class="px-3 py-2">Notas</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(detail, index) in details" :key="String(pick(detail, 'Id', 'id') ?? index)" class="border-t border-[var(--dh-border)]">
-              <td class="px-3 py-2 font-bold">{{ textValue(pick(detail, 'Name', 'name')) }}</td>
-              <td class="px-3 py-2">{{ historicalChargeBasisLabel(pick(detail, 'ChargeBasis', 'chargeBasis')) }}</td>
-              <td class="px-3 py-2">{{ lineDetailType(detail) }}</td>
-              <td class="px-3 py-2">{{ lineCurrency(detail) }}</td>
-              <td class="px-3 py-2">{{ textValue(pick(detail, 'BillToClient', 'billToClient')) }}</td>
-              <td class="px-3 py-2 text-right">{{ storedNumber(pick(detail, 'Quantity', 'quantity'), 3) }}</td>
-              <td class="px-3 py-2 text-right">{{ money(pick(detail, 'CostAmount', 'costAmount'), lineCurrency(detail)) }}</td>
-              <td class="px-3 py-2 text-right">{{ money(pick(detail, 'SaleAmount', 'saleAmount'), lineCurrency(detail)) }}</td>
-              <td class="px-3 py-2 text-right">{{ money(lineSubtotal(detail), lineCurrency(detail)) }}</td>
-              <td class="px-3 py-2 text-right">{{ money(lineTax(detail), lineCurrency(detail)) }}</td>
-              <td class="px-3 py-2 text-right font-bold">{{ money(lineSubtotal(detail) + lineTax(detail), lineCurrency(detail)) }}</td>
-              <td class="max-w-[320px] whitespace-pre-wrap px-3 py-2 text-[var(--dh-text-muted)]">{{ textValue(pick(detail, 'Notes', 'notes'), '') }}</td>
-            </tr>
-          </tbody>
+        <DhDataTable compact :rows="details"
+          :columns="[
+            { key: 'field0', label: 'Rubro', group: 'Concepto' },
+            { key: 'field1', label: 'Base', group: 'Concepto' },
+            { key: 'field2', label: 'Tipo de cargo', group: 'Concepto' },
+            { key: 'field3', label: 'Moneda', group: 'Facturación' },
+            { key: 'field4', label: 'Facturar / cobrar a', group: 'Facturación' },
+            { key: 'field5', label: 'Cant.', group: 'Facturación', align: 'right' },
+            { key: 'field6', label: 'Costo unit.', group: 'Importes', align: 'right' },
+            { key: 'field7', label: 'Venta unit.', group: 'Importes', align: 'right' },
+            { key: 'field8', label: 'Venta subtotal', group: 'Importes', align: 'right' },
+            { key: 'field9', label: 'IVA', group: 'Importes', align: 'right' },
+            { key: 'field10', label: 'Venta total', group: 'Importes', align: 'right' },
+            { key: 'field11', label: 'Notas' }
+          ]" :row-key="(detail, index) => String(pick(detail, 'Id', 'id') ?? index)" :row-clickable="false">
+          <template #cell-field0="{ row: detail, index: index }"><div class="font-bold">{{ textValue(pick(detail, 'Name', 'name')) }}</div></template>
+          <template #cell-field1="{ row: detail, index: index }"><div>{{ historicalChargeBasisLabel(pick(detail, 'ChargeBasis', 'chargeBasis')) }}</div></template>
+          <template #cell-field2="{ row: detail, index: index }"><div>{{ lineDetailType(detail) }}</div></template>
+          <template #cell-field3="{ row: detail, index: index }"><div>{{ lineCurrency(detail) }}</div></template>
+          <template #cell-field4="{ row: detail, index: index }"><div>{{ textValue(pick(detail, 'BillToClient', 'billToClient')) }}</div></template>
+          <template #cell-field5="{ row: detail, index: index }"><div class="text-right">{{ storedNumber(pick(detail, 'Quantity', 'quantity'), 3) }}</div></template>
+          <template #cell-field6="{ row: detail, index: index }"><div class="text-right">{{ money(pick(detail, 'CostAmount', 'costAmount'), lineCurrency(detail)) }}</div></template>
+          <template #cell-field7="{ row: detail, index: index }"><div class="text-right">{{ money(pick(detail, 'SaleAmount', 'saleAmount'), lineCurrency(detail)) }}</div></template>
+          <template #cell-field8="{ row: detail, index: index }"><div class="text-right">{{ money(lineSubtotal(detail), lineCurrency(detail)) }}</div></template>
+          <template #cell-field9="{ row: detail, index: index }"><div class="text-right">{{ money(lineTax(detail), lineCurrency(detail)) }}</div></template>
+          <template #cell-field10="{ row: detail, index: index }"><div class="text-right font-bold">{{ money(lineSubtotal(detail) + lineTax(detail), lineCurrency(detail)) }}</div></template>
+          <template #cell-field11="{ row: detail, index: index }"><div class="max-w-[320px] whitespace-pre-wrap text-[var(--dh-text-muted)]">{{ textValue(pick(detail, 'Notes', 'notes'), '') }}</div></template>
         </DhDataTable>
       </div>
       <p v-else class="p-4 text-xs text-[var(--dh-text-muted)]">Esta revisión no contiene líneas de costo en la instantánea.</p>

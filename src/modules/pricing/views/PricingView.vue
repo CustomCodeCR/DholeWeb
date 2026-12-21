@@ -3148,55 +3148,41 @@ onMounted(() => {
               </header>
 
               <div class="overflow-x-auto">
-                <DhDataTable native class="w-full min-w-[860px] border-collapse text-sm">
-                  <thead>
-                    <tr
-                      class="bg-[#111] text-left text-[11px] font-black uppercase tracking-[0.12em] text-white"
-                    >
-                      <th class="px-4 py-3">{{ t('pricing.matrix.item') }}</th>
-                      <th class="px-4 py-3">{{ t('pricing.common.carrier') }}</th>
-                      <th class="px-4 py-3 text-right">{{ t('pricing.matrix.cost') }}</th>
-                      <th class="px-4 py-3 text-right">{{ t('pricing.matrix.sale') }}</th>
-                      <th class="px-4 py-3 text-right">{{ t('pricing.matrix.profit') }}</th>
-                      <th class="px-4 py-3 text-center">{{ t('common.status') }}</th>
-                      <th class="sticky right-0 z-20 border-l border-white/10 bg-[#111] px-4 py-3 text-right">{{ t('common.actions') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="cost in group.rows"
-                      :key="cost.id"
-                      class="cursor-pointer border-t border-[var(--dh-border)] hover:bg-[var(--dh-card)]"
-                      @click="openEditCostDrawer(cost)"
-                    >
-                      <td class="px-4 py-3">
+                <DhDataTable compact :rows="group.rows"
+                  :columns="[
+                    { key: 'field0', label: t('pricing.matrix.item'), group: 'Rubro' },
+                    { key: 'field1', label: t('pricing.common.carrier'), group: 'Rubro' },
+                    { key: 'field2', label: t('pricing.matrix.cost'), group: 'Importes', align: 'right' },
+                    { key: 'field3', label: t('pricing.matrix.sale'), group: 'Importes', align: 'right' },
+                    { key: 'field4', label: t('pricing.matrix.profit'), group: 'Importes', align: 'right' },
+                    { key: 'field5', label: t('common.status'), align: 'center' },
+                    { key: 'actions', label: t('common.actions'), align: 'right' }
+                  ]" :row-key="(cost, rowIndex) => cost.id" @row-click="cost => openEditCostDrawer(cost)">
+                  <template #cell-field0="{ row: cost, index: rowIndex }"><div>
                         <p class="font-black text-[var(--dh-text)]">{{ cost.name }}</p>
                         <p class="text-xs font-semibold text-[var(--dh-text-muted)]">
                           {{ String(cost.rateType).toUpperCase() }} ·
                           {{ t(`pricing.portRoles.${String(cost.portRole)}`) }}
                         </p>
-                      </td>
-                      <td class="px-4 py-3 font-semibold text-[var(--dh-text)]">
+                      </div></template>
+                  <template #cell-field1="{ row: cost, index: rowIndex }"><div class="font-semibold text-[var(--dh-text)]">
                         {{ cost.carrierNameSnapshot || t('pricing.common.notLinked') }}
-                      </td>
-                      <td class="px-4 py-3 text-right font-bold text-[var(--dh-text)]">
+                      </div></template>
+                  <template #cell-field2="{ row: cost, index: rowIndex }"><div class="text-right font-bold text-[var(--dh-text)]">
                         {{ money(cost.amount, cost.currencyCodeSnapshot) }}
-                      </td>
-                      <td class="px-4 py-3 text-right font-bold text-[var(--dh-text)]">
+                      </div></template>
+                  <template #cell-field3="{ row: cost, index: rowIndex }"><div class="text-right font-bold text-[var(--dh-text)]">
                         {{
                           money(
                             cost.saleAmount ?? minimumSaleAmount(Number(cost.amount ?? 0)),
                             cost.currencyCodeSnapshot,
                           )
                         }}
-                      </td>
-                      <td
-                        class="px-4 py-3 text-right font-black"
-                        :class="costProfit(cost) < 0 ? 'text-red-500' : 'text-emerald-500'"
-                      >
+                      </div></template>
+                  <template #cell-field4="{ row: cost, index: rowIndex }"><div class="text-right font-black" :class="costProfit(cost) < 0 ? 'text-red-500' : 'text-emerald-500'">
                         {{ money(costProfit(cost), cost.currencyCodeSnapshot) }}
-                      </td>
-                      <td class="px-4 py-3 text-center">
+                      </div></template>
+                  <template #cell-field5="{ row: cost, index: rowIndex }"><div class="text-center">
                         <button
                           type="button"
                           :disabled="!canSetCostActive"
@@ -3207,8 +3193,8 @@ onMounted(() => {
                             :label="statusLabel(cost.isActive)"
                           />
                         </button>
-                      </td>
-                      <td class="sticky right-0 z-10 border-l border-[var(--dh-border)] bg-[var(--dh-surface)] px-4 py-3 shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]">
+                      </div></template>
+                  <template #cell-actions="{ row: cost, index: rowIndex }"><div class="sticky right-0 z-10 border-l border-[var(--dh-border)] bg-[var(--dh-surface)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]">
                         <div class="flex justify-end gap-2">
                           <DhButton
                             size="sm"
@@ -3225,9 +3211,7 @@ onMounted(() => {
                             @click.stop="confirmDeleteCost(cost)"
                           />
                         </div>
-                      </td>
-                    </tr>
-                  </tbody>
+                      </div></template>
                 </DhDataTable>
               </div>
             </section>
@@ -4572,7 +4556,7 @@ onMounted(() => {
           </article>
         </section>
 
-        <DhDataTable native class="quote-table">
+        <DhDataTable layout="print" class="quote-table">
           <thead>
             <tr>
               <th>{{ t('pricing.print.item') }}</th>
