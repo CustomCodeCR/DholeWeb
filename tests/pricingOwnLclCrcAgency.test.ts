@@ -49,6 +49,7 @@ function fixture() {
   const env: Record<string, any> = {
     props: { viewOnly: false },
     shipmentModeForApi: { value: 'Lcl' },
+    lclDimensionalCbm: { value: 1 }, quotationOperationalConditions: () => [],
     isOwnLclMatrixContext: () => true,
     crcImportContext: { value: true },
     selectedCrcCustomsService: { value: { id: 'AGENCIA-CRC' } },
