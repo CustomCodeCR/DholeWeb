@@ -1910,6 +1910,13 @@ function latestMatchingRevisionDetails(rate: RateDto) {
   return [] as Record<string, unknown>[]
 }
 
+// Legacy Vite navigation hooks call this function. Existing quote rows are
+// never silently repriced from the master catalog.
+function syncPersistedLinesWithChangedConfiguredCosts() {
+  if (props.rateId || !editingRate.value || props.viewOnly) return 0
+  return 0
+}
+
 async function loadApplicableCosts() {
   try {
     const bundle = await PricingService.selectWizardCosts({

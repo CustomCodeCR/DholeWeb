@@ -723,6 +723,7 @@ const pageDescription = computed(() => isEditing.value
 // The previous ordering left `costs` in TDZ when an injected early effect ran.
 const costs = ref<CostSelectDto[]>([])
 const allCosts = ref<CostSelectDto[]>([])
+const allowCatalogRefreshForSavedQuote = ref(false)
 const rateLines = ref<RateLine[]>([])
 const availableRates = ref<ImportRateSelectDto[]>([])
 const importSourceByBatch = ref<Record<string, Awaited<ReturnType<typeof EmailExtractionService.getPricingImportSource>>>>({})
@@ -4017,6 +4018,13 @@ function latestMatchingRevisionDetails(rate: RateDto) {
   return [] as Record<string, unknown>[]
 }
 
+// Legacy Vite navigation hooks call this function. Existing quote rows are
+// never silently repriced from the master catalog.
+function syncPersistedLinesWithChangedConfiguredCosts() {
+  if (props.rateId || !editingRate.value || props.viewOnly) return 0
+  return 0
+}
+
 async function loadCustomerPreferentialRates(): Promise<void> {
   const accountId = !props.rateId && form.crmClientKind === 'account' ? form.clientId : ''
   if (accountId && accountId === customerPreferentialAccountId.value && !customerPreferentialError.value) return
@@ -4078,7 +4086,7 @@ async function loadApplicableCosts(): Promise<boolean> {
   try {
     // One Pricing response contains a complete active catalog and route context.
     if (!verifySavedOperationsReview) {
-      if (props.viewOnly) return true // Read-only snapshot.
+      if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return true // Explicit P7 refresh only.
     }
     const bundle = await PricingService.selectWizardCosts({
       carrierId: form.carrierId || undefined,
@@ -4134,7 +4142,8 @@ function rebuildRateLines() {
     form.cargoPackages, form.cargoPallets, form.storageDays,
   ])
   const sameTierInputs = lastTierPricingInputKey.value === tierPricingInputKey
-  if (editingRate.value || props.rateId) return // Never regenerate saved quotes.
+  if (props.rateId && !allowCatalogRefreshForSavedQuote.value) return // Never regenerate saved quotes.
+  if (editingRate.value && !allowCatalogRefreshForSavedQuote.value) return
   const previousOptionLines = !props.rateId
     && lastIncotermRateLinesRouteKey.value === routeKey
     // Screen 6 edits the source freight fields. Never let a stale P7 snapshot

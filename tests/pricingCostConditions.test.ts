@@ -219,13 +219,13 @@ test('tiered master header zero resolves 20DV and 40HC costs without changing st
   assert.equal(origin.costAmount, 0, 'do not mutate the tiered master record')
 })
 
-test('screen 6 summary and persisted refresh resolve cost tiers instead of header zero', async () => {
+test('screen 6 summary resolves cost tiers without automatic repricing of persisted lines', async () => {
   const source = await readFile(new URL('../src/modules/pricing/components/PricingAlternativeWizardCrystal.vue', import.meta.url), 'utf8')
   assert.match(source, /providerAgentCosts\.value\.reduce\(\(sum, cost\) => sum \+ number\(resolvedConditionalCost\(cost\)\?\.costAmount\)/)
   assert.match(source, /providerAgentCosts\.value\.reduce\(\(sum, cost\) => sum \+ number\(resolvedConditionalCost\(cost\)\?\.saleAmount\)/)
-  assert.match(source, /const resolvedConfiguredAmount = resolvedConditionalCost\(configured\)/)
-  assert.match(source, /line\.costAmount = number\(resolvedConfiguredAmount\.costAmount\)/)
-  assert.match(source, /line\.saleAmount = number\(resolvedConfiguredAmount\.saleAmount\)/)
+  const sync = source.slice(source.indexOf('function syncPersistedLinesWithChangedConfiguredCosts()'), source.indexOf('async function loadCustomerPreferentialRates()'))
+  assert.match(sync, /return 0/)
+  assert.doesNotMatch(sync, /line\.(costAmount|saleAmount|costId)\s*=/)
   assert.doesNotMatch(source, /line\.costAmount = number\(configured\.costAmount\)/)
   assert.doesNotMatch(source, /line\.saleAmount = number\(configured\.saleAmount\)/)
 })
