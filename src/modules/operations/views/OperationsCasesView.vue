@@ -308,28 +308,37 @@ const statusOptions = [
     .map(value => ({ label: operationsLabel(value), value })),
 ]
 let listSequence = 0
-async function load() {
+async function load(background = false) {
   const range = dateRange.value
   if (!range) return
   const current = ++listSequence
-  loading.value = true
-  error.value = ''
+  // Realtime is an invalidation, not an initial load: keep the rendered rows.
+  // A pending foreground search still owns its visible loading state.
+  if (!background) {
+    loading.value = true
+    error.value = ''
+  }
   try {
     const result = await operationsApi.cases(page.value, {
       ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, q: search.value, status: status.value, apertureType: apertureType.value, accountIds: accountIds.value, unassigned: assignmentFilter.value === 'PENDING', teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
     }, pageSize.value)
     if (current !== listSequence) return
+    error.value = ''
     rows.value = result.items
     total.value = result.total
-    if (page.value > pages.value) { page.value = pages.value; await load(); return }
+    if (page.value > pages.value) { page.value = pages.value; await load(background); return }
     caseClientNames.value = result.clientNames || {}
     resolvedPeople.value = { ...resolvedPeople.value, ...(result.people || {}) }
     void resolveAccountNames(result.items.map(x => x.accountId))
     void resolvePeople(result.items.flatMap(x => [x.assignedUserId, ...(x.pendingValidatorIds || [])]))
   } catch (cause) {
     if (current !== listSequence) return
-    rows.value = []
-    total.value = 0
+    // Transient background failures leave the last authorized snapshot visible.
+    // Never retain data when access was explicitly denied or it was removed.
+    if (!background || (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0))) {
+      rows.value = []
+      total.value = 0
+    }
     error.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los trámites.'
   } finally { if (current === listSequence) loading.value = false }
 }
@@ -425,7 +434,7 @@ async function refreshSelected() {
 }
 useOperationsCaseRealtime(selectedCaseId, async (_id, reason) => {
   if (reason === 'revoked') { closeDrawer(); await load(); return }
-  await Promise.all([load(), refreshSelected()])
+  await Promise.all([load(true), refreshSelected()])
 })
 useOperationsDashboardRealtime(() => {
   window.dispatchEvent(new CustomEvent('dhole:data:changed', {
@@ -434,7 +443,7 @@ useOperationsDashboardRealtime(() => {
 })
 useRealtimeListRefresh({
   prefixes: ['/api/operations'],
-  refresh: load,
+  refresh: () => load(true),
   isEditing: () => false,
 })
 function closeDrawer() {
@@ -494,7 +503,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <RouterLink v-if="auth.hasScope('operations.finance.manage') && auth.hasScope('operations.closure.financial.approve')" :to="{name:'operations-regional-tax'}"><DhButton variant="secondary" label="Impuestos regionales" /></RouterLink>
         <RouterLink v-if="auth.hasScope('operations.inventory.read')" :to="{name:'operations-inventory'}"><DhButton variant="secondary" label="Inventario regional" /></RouterLink>
         <DhButton v-if="canConfigureIdtra" variant="secondary" label="Consecutivos" @click="openSequence" />
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" />
         <RouterLink v-if="canCreate" :to="{ name: 'operations-case-create' }"><DhButton :icon="Plus" label="Nuevo trámite" /></RouterLink>
       </template>
     </DhPageHeader>

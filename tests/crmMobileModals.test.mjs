@@ -13,8 +13,10 @@ test('Dhole modal supports opaque surfaces without changing glass defaults', () 
   assert.match(modal, /:data-dh-modal-surface="surface"/)
   assert.match(modal, /surface === 'solid'/)
   assert.match(modal, /bg-\[var\(--dh-card-solid\)\]/)
-  assert.match(modal, /priority \? 'z-\[110\] bg-black\/60'/)
-  assert.match(modal, /flex items-center justify-center p-2 backdrop-blur-sm/)
+  assert.match(modal, /priority \? 'z-\[110\]'/)
+  assert.match(modal, /priority \? 'bg-black\/60'/)
+  assert.match(modal, /flex items-center justify-center p-2/)
+  assert.match(modal, /dh-overlay-backdrop pointer-events-none absolute inset-0 backdrop-blur-sm/)
 })
 
 test('modal header, content and footer stay legible inside a mobile viewport', () => {
