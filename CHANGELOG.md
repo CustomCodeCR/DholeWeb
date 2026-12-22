@@ -1,3 +1,7 @@
+## [7.25.3] - 2026-12-22 (candidato)
+
+- Sin cambio visual: listado respeta filtros solicitados y reinicia consultas al impersonar; sincronización de versión con corrección de autorización backend.
+
 ## [7.25.2] - 2026-12-22 (candidato)
 
 - Permiso específico para confirmar salida y zarpe, validación por responsabilidad operativa y empresa; bloqueo de QUO temporalmente configurable con recuperación idempotente. CI y staging pendientes.
