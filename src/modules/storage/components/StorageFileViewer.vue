@@ -10,12 +10,18 @@ import {
 } from 'lucide-vue-next'
 import { StorageService, storagePreviewKind } from '@/core/services/storageService'
 import type { StorageFileDescriptor } from '@/core/interfaces/storage'
+import { DhButton } from '@/shared/components/atoms'
 import { useToastStore } from '@/core/stores/toastStore'
 
 const props = defineProps<StorageFileDescriptor & { operationsOwnerStageId?: string }>()
 let disposed = false
 const toastStore = useToastStore()
 const loading = ref(true)
+const zoom = ref(1)
+const rotation = ref(0)
+const imageFrame = ref<HTMLElement | null>(null)
+function resetImageView() { zoom.value = 1; rotation.value = 0 }
+async function fullscreenImage() { if (imageFrame.value?.requestFullscreen) await imageFrame.value.requestFullscreen().catch(() => {}) }
 const objectUrl = ref<string | null>(null)
 const textContent = ref('')
 const errorMessage = ref<string | null>(null)
@@ -185,12 +191,18 @@ onBeforeUnmount(() => { disposed = true; revokeObjectUrl() })
       <p class="font-black text-[var(--dh-text)]">{{ errorMessage }}</p>
     </div>
 
-    <img
-      v-else-if="kind === 'image' && objectUrl"
-      :src="objectUrl"
-      :alt="fileName"
-      class="mx-auto max-h-[72vh] max-w-full rounded-[24px] object-contain shadow-[var(--dh-shadow-lg)]"
-    />
+    <div v-else-if="kind === 'image' && objectUrl" ref="imageFrame" class="space-y-2 bg-[var(--dh-card)]">
+      <div class="flex flex-wrap items-center gap-2">
+        <DhButton size="sm" variant="secondary" label="Reducir" :disabled="zoom <= 0.5" @click="zoom = Math.max(0.5, zoom - 0.25)" />
+        <DhButton size="sm" variant="secondary" label="Ampliar" :disabled="zoom >= 4" @click="zoom = Math.min(4, zoom + 0.25)" />
+        <DhButton size="sm" variant="secondary" label="Rotar" @click="rotation = (rotation + 90) % 360" />
+        <DhButton size="sm" variant="secondary" label="Restablecer" @click="resetImageView" />
+        <DhButton size="sm" variant="secondary" label="Pantalla completa" @click="fullscreenImage" />
+      </div>
+      <div class="max-h-[72vh] overflow-auto p-2">
+        <img :src="objectUrl" :alt="fileName" :style="{ transform: 'rotate(' + rotation + 'deg) scale(' + zoom + ')', transformOrigin: 'center' }" class="mx-auto max-h-[70vh] max-w-full rounded-[24px] object-contain shadow-[var(--dh-shadow-lg)]" />
+      </div>
+    </div>
 
     <iframe
       v-else-if="kind === 'pdf' && pdfPreviewUrl"
