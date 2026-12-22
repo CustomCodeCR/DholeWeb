@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.24.5",
-  "ecosystemVersion": "7.24.5",
-  "releaseId": "DH-20261221-SYSTEM-F10-SCOPE-7245",
+  "version": "7.24.6",
+  "ecosystemVersion": "7.24.6",
+  "releaseId": "DH-20261221-ITINERARY-COMPANY-CAPABILITIES-7246",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261221-SYSTEM-F10-SCOPE-7245"
+  "businessReleaseId": "DH-20261221-ITINERARY-COMPANY-CAPABILITIES-7246"
 }

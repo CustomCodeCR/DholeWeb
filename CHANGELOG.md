@@ -1,3 +1,7 @@
+## [7.24.6] - 2026-12-21 (candidato)
+
+- Sin cambios visuales: sincronizar metadatos con la corrección de capacidades de edición de itinerarios de Operations. Se conservan los componentes DH, validaciones de sesión y reconciliación realtime.
+
 ## [7.24.5] - 2026-12-21 (candidato)
 
 - Sin cambios funcionales ni visuales: sincronización de versiones con la corrección de despliegue de DholeSystem.
