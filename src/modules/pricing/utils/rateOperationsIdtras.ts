@@ -12,11 +12,27 @@ export function historicalIdtra(value: string | null | undefined): string {
   return /^(pendiente(?: de asignar)?|sin idtra|sin asignar|no asignado|n\/a)$/i.test(trimmed) ? '' : trimmed
 }
 
-// Only exact identifier matches are removed; legacy aliases are not assumed.
+// Normalize only the explicit, supported IDTRA numeric formats. Unknown legacy labels remain distinct.
+export function idtraIdentity(value: string): string {
+  const raw = value.trim().toUpperCase()
+  const numeric = /^(?:IDTRA(?:\s*[:.\-]?\s*)?)?(?:999\.)?([0-9]+(?:-[0-9]+)*)$/.exec(raw)
+  return numeric ? `IDTRA999.${numeric[1]}` : raw
+}
+
+export function distinctIdtras(values: readonly string[]): string[] {
+  return unverifiedHistoricalIdtras(values.join(', '), [])
+}
+
+type RateIdtraFields = { confirmedOperationsIdtras?: string | null; idtraNumber?: string | null; operationalIdtraOverride?: boolean; operationalIdtraNumber?: string | null }
+
+// An explicit unlink is authoritative; never fall back to the historical field.
+export function registeredRateIdtras(rate: RateIdtraFields): string {
+  return distinctIdtras([historicalIdtra(rate.operationalIdtraOverride ? rate.operationalIdtraNumber : rate.idtraNumber)]).join(', ')
+}
 export function unverifiedHistoricalIdtras(value: string | null | undefined, confirmed: readonly string[]): string[] {
-  const seen = new Set(confirmed.map(id => id.trim().toUpperCase()))
+  const seen = new Set(confirmed.map(idtraIdentity))
   return String(value ?? '').split(',').map(historicalIdtra).filter(id => {
-    const key = id.toUpperCase()
+    const key = idtraIdentity(id)
     if (!key || seen.has(key)) return false
     seen.add(key)
     return true
@@ -36,18 +52,18 @@ export async function resolveRateOperationsIdtras(
     if (group && !belongs) return { state: 'error' }
     const parent = group?.parentRateId || rate.id
     const option = group?.selectedRateId || rate.id
-    const identifiers = new Set<string>()
+    const identifiers = new Map<string, string>()
     const pageSize = 25
     for (let page = 1; ; page++) {
       const result = await getCases(page, { q: parent }, pageSize)
       for (const row of result.items) {
         if (row.sourceQuoteId !== parent || row.sourceQuoteOptionId !== option) continue
         const idtra = historicalIdtra(row.idtra)
-        if (idtra) identifiers.add(idtra)
+        if (idtra && !identifiers.has(idtraIdentity(idtra))) identifiers.set(idtraIdentity(idtra), idtra)
       }
       if (page * pageSize >= result.total || result.items.length === 0) break
     }
-    return identifiers.size ? { state: 'found', idtras: [...identifiers].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) } : { state: 'missing' }
+    return identifiers.size ? { state: 'found', idtras: [...identifiers.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) } : { state: 'missing' }
   } catch (error) {
     return { state: 'error', reason: operationsLookupFailureLabel(error) }
   }
@@ -71,8 +87,15 @@ export function operationsLookupFailureLabel(error: unknown): string {
 
 // The server's confirmed projection is visible under the existing Pricing ACL.
 // A historical/typed IDTRA is not evidence that Operations actually opened a case.
-export function confirmedRateIdtra(rate: { confirmedOperationsIdtras?: string | null; idtraNumber?: string | null }): string {
-  return historicalIdtra(rate.confirmedOperationsIdtras)
+export function confirmedRateIdtra(rate: RateIdtraFields): string {
+  return confirmedIdentities(rate, distinctIdtras([historicalIdtra(rate.confirmedOperationsIdtras)])).join(', ')
+}
+
+export function confirmedIdentities(rate: RateIdtraFields, candidates: readonly string[]): string[] {
+  const ids = distinctIdtras(candidates)
+  if (!rate.operationalIdtraOverride) return ids
+  const active = new Set(distinctIdtras([registeredRateIdtras(rate)]).map(idtraIdentity))
+  return ids.filter(id => active.has(idtraIdentity(id)))
 }
 
 export function acceptedOpeningLabel(rate: { confirmedOperationsIdtras?: string | null }, lookup?: RateIdtraLookup): string {
