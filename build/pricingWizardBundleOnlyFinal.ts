@@ -43,6 +43,7 @@ async function pricingWizardBundleSelectCosts(
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : undefined,
       volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : undefined,
       operationalConditions: quotationOperationalConditions().join(',') || 'None',
+      compareHaulageAlternatives: ['Maritime', 'Multimodal'].includes(String(form.modality)) && costShipmentModeForApi() === 'Fcl',
     packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages))
       : consolidatedCargoMode.value && number(form.cargoPallets) > 0
         ? Math.trunc(number(form.cargoPallets)) : undefined,

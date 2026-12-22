@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import { inlandFullRateUnits } from '../src/modules/pricing/utils/pricingHaulageCosts.ts'
 import { isPanamaOverweightSupplement } from '../src/modules/pricing/utils/panamaMultimodalOverweight.ts'
 
 const source = readFileSync(
@@ -56,6 +57,10 @@ const carrier = {
 function environment() {
   const state = {
     isPanamaOverweightSupplement,
+    inlandFullRateUnits,
+    shipmentModeForApi: { value: 'Fcl' },
+    quantityForChargeBasis: () => 1,
+    fclOverweightUnitCount: { value: 0 },
     normalizeCatalogValue: (text: unknown) => String(text ?? '').toLowerCase(),
     dholeHaulageContextCosts: { value: [merchant, carrier] },
     dholeHaulageOtherConditionsMatch: () => true,
