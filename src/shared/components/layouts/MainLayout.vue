@@ -381,12 +381,12 @@ const sidebarItems = computed<SidebarItem[]>(() => {
       items.push({ label: t('crm.title'), icon: Users, children: crmChildren })
   }
 
-  if ((canView('operations.team.read') || canView('operations.team.manage')) || canView('operations.case.read')) {
+  if ((canView('operations.team.read') || canView('operations.team.manage')) || canView('operations.case.read') || canView('dhole.operations.consolidation-itineraries.view')) {
     const operationsChildren: SidebarItem[] = []
     if (canView('operations.case.read')) {
       operationsChildren.push({ label: t('operations.cases'), path: '/operations/cases', icon: FolderOpen })
     }
-    if (canView('operations.case.read') && canView('dhole.operations.consolidation-itineraries.view'))
+    if (canView('dhole.operations.consolidation-itineraries.view'))
       operationsChildren.push({ label: t('operations.itineraries'), path: '/operations/itineraries', icon: CalendarClock })
     if (canView('operations.case.read'))
       operationsChildren.push({ label: t('operations.gcf'), path: '/operations/gcf', icon: History })
