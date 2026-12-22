@@ -277,7 +277,7 @@ watch(
   // Todos los importes de sobrepeso se multiplican solo por los equipos afectados.
   const quantity = 'function quantityForRateLine(line: RateLine) {'
   if (code.includes(quantity))
-    code = code.replace(quantity, quantity + '\n  if ((shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl")\n    && /sobrepeso|overweight/.test(normalizeCatalogValue(line.name)))\n    return Math.max(1, fclOverweightUnitCount.value)')
+    code = code.replace(quantity, quantity + '\n  const fullInlandQuantity = dholeFullInlandLineQuantity(line)\n  if (fullInlandQuantity !== undefined) return fullInlandQuantity\n  if ((shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl")\n    && /sobrepeso|overweight/.test(normalizeCatalogValue(line.name)))\n    return Math.max(1, fclOverweightUnitCount.value)')
 
   // El indicador de pantalla 4 ya no es una opción global editable.
   code = code.replace(
