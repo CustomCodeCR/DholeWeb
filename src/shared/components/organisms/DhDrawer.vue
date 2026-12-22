@@ -26,14 +26,15 @@ const { t } = useI18n()
       <div
         v-if="open"
         data-dh-overlay="drawer"
-        class="fixed inset-0 z-[80] flex min-w-0 items-end justify-end overflow-hidden bg-black/20 backdrop-blur-sm sm:items-stretch"
+        class="fixed inset-0 z-[80] flex min-w-0 items-end justify-end overflow-hidden sm:items-stretch"
         @click.self="emit('close')"
       >
+        <div aria-hidden="true" class="dh-overlay-backdrop pointer-events-none absolute inset-0 backdrop-blur-sm bg-black/20" />
         <aside
           role="dialog"
           aria-modal="true"
           :aria-label="title || t('common.drawer')"
-          class="flex bg-[var(--dh-bg)] h-[calc(100dvh-0.5rem)] w-full min-w-0 flex-col overflow-hidden rounded-t-[28px] border border-[var(--dh-border)] shadow-[var(--dh-shadow-lg)] sm:h-full sm:rounded-none sm:border-y-0 sm:border-r-0 sm:border-l"
+          class="relative flex bg-[var(--dh-bg)] h-[calc(100dvh-0.5rem)] w-full min-w-0 flex-col overflow-hidden rounded-t-[28px] border border-[var(--dh-border)] shadow-[var(--dh-shadow-lg)] sm:h-full sm:rounded-none sm:border-y-0 sm:border-r-0 sm:border-l"
           :class="[
             size === 'sm' && 'max-w-sm',
             size === 'md' && 'max-w-xl',
@@ -76,11 +77,16 @@ const { t } = useI18n()
 <style scoped>
 .drawer-backdrop-enter-active,
 .drawer-backdrop-leave-active {
-  transition: all 220ms ease;
+  transition: opacity 220ms ease;
 }
 
-.drawer-backdrop-enter-from,
-.drawer-backdrop-leave-to {
+.drawer-backdrop-enter-from > *,
+.drawer-backdrop-leave-to > * {
   opacity: 0;
 }
+.drawer-backdrop-enter-active > *,
+.drawer-backdrop-leave-active > * {
+  transition: opacity 220ms ease;
+}
+.drawer-backdrop-leave-active { pointer-events: none; }
 </style>

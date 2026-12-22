@@ -34,6 +34,8 @@
     "updateRequiredUnsaved": "Si estás editando un formulario, guarda los cambios antes de actualizar.",
     "updateNow": "Actualizar ahora",
     "updateLater": "Más tarde",
+    "updateConfirm": "Guarda los cambios antes de actualizar. ¿Confirmas que deseas continuar? Los cambios no guardados podrían perderse.",
+    "updateFailed": "No se pudo cargar la versión disponible. Reintenta cuando hayas guardado tus cambios.",
     "updateInstalled": "Versión actual",
     "updateAvailable": "Versión disponible"
   },
