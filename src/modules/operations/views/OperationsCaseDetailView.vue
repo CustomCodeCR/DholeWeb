@@ -2263,17 +2263,17 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
     const patch: Parameters<typeof operationsApi.updateOriginPlanning>[1] = isGeneral ? { expectedVersion: detail.version, generalEdit: true } : buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
       detail.version, detail.modalityCode, originHasShippingReferences.value)
     if (!isGeneral) {
-      if (invoiceEditDirty.value) {
-        if (!invoiceEditTo.value.trim()) throw new Error('Introduzca el número de factura; no se eliminan referencias desde Origen.')
-        patch.invoiceReference = invoiceEditTo.value.trim()
-        if (invoiceEditFrom.value) patch.previousInvoiceReference = invoiceEditFrom.value
-      }
       const originDetails = buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
         originGroups.value.flatMap(group => group.fields).filter(field => !originInheritedCutoff(field.key)), originMaritimeProfile.value && detail.modalityCode === 'FCL', originFtlProfile.value)
       if (originDetailsDraft.value.values.tracking !== originDetailsBase.value.values.tracking)
         originDetails.tracking = originDetailsDraft.value.values.tracking || null
       delete originDetails.invoiceReference
       if (Object.keys(originDetails).length) patch.originDetails = originDetails
+      if (invoiceEditDirty.value) {
+        if (!invoiceEditTo.value.trim()) throw new Error('Introduzca el número de factura; no se eliminan referencias desde Origen.')
+        patch.invoiceReference = invoiceEditTo.value.trim()
+        if (invoiceEditFrom.value) patch.previousInvoiceReference = invoiceEditFrom.value
+      }
       if (cargoEdit.value) patch.cargo = { ...cargoEdit.value, stage: 'COORDINACION_ORIGEN' }
       if (originStatusDirty.value) {
         if (!origin.value || !canEditOriginProgress.value) throw new Error('No tiene permisos para cambiar el estado de Origen.')
