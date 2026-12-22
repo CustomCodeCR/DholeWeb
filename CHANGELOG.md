@@ -1,6 +1,6 @@
 ## [7.24.6] - 2026-12-21 (candidato)
 
-- Sin cambios visuales: sincronizar metadatos con la corrección de capacidades de edición de itinerarios de Operations. Se conservan los componentes DH, validaciones de sesión y reconciliación realtime.
+- El acceso al calendario depende de su scope de consulta, no de lectura de IDTRA. La edición conserva la capacidad canEdit del backend y el scope efectivo. Sin cambios visuales; componentes DH y reconciliación realtime intactos.
 
 ## [7.24.5] - 2026-12-21 (candidato)
 

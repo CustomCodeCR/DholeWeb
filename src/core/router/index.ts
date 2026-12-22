@@ -156,8 +156,7 @@ export const router = createRouter({
           name: 'operations-itineraries',
           component: () => import('@/modules/operations/views/OperationsItinerariesView.vue'),
           meta: { tabTitleKey: 'operations.itineraries', closable: true,
-            requiredScope: 'dhole.operations.consolidation-itineraries.view',
-            requiredAnyScopes: ['operations.case.read'] },
+            requiredScope: 'dhole.operations.consolidation-itineraries.view' },
         },
         {
           path: 'operations/regional-tax',
