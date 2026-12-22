@@ -32,9 +32,10 @@ test('P6: unchanged MSC Caldera context accepts returned Merchant and Carrier ro
     crmClientKind: 'Account', clientId: 'customer-a',
   }
   let poe = 'caldera'
+  let flags: string[] = []
   const key = new Function('form', 'costShipmentModeForApi', 'costContextPoeId',
-    'costContextAgentId', 'costContextImportRateId', source + '\nreturn currentCostContextKey()')
-  const current = () => key(form, () => 'Fcl', () => poe, () => 'WWL', () => '')
+    'costContextAgentId', 'costContextImportRateId', 'quotationOperationalConditions', source + '\nreturn currentCostContextKey()')
+  const current = () => key(form, () => 'Fcl', () => poe, () => 'WWL', () => '', () => flags)
   const captured = current()
   const rows = [
     { id: '66b0460d-ef01-4123-b5b6-4d78d6bc5361', name: 'Inland Caldera a GAM (Merchant)', costAmount: 590 },
@@ -50,6 +51,11 @@ test('P6: unchanged MSC Caldera context accepts returned Merchant and Carrier ro
     assert.equal(accepted().length, 0, field)
     Reflect.set(form, field, original)
   }
+  flags = ['MerchantHaulage']
+  assert.equal(accepted().length, 2, 'changing selected mode does not discard comparison candidates')
+  flags = ['CarrierHaulage', 'Overweight']
+  assert.equal(accepted().length, 0, 'changed cargo conditions invalidate candidates')
+  flags = []
   poe = 'moin'
   assert.equal(accepted().length, 0)
 })
