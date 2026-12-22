@@ -44,7 +44,7 @@ async function inspectPage(port,url){
 test('actual DH overlays and update dialog: hit targets, realtime identity, failed preflight recovery', {timeout:150000}, async()=>{
   const server=await createServer({
     plugins:[{name:'test-version-policy-boundary',enforce:'pre',
-      resolveId(id){if(id==='@/core/stores/versionUpdateNotificationStore')return '\0dh-test-version-policy'},
+      resolveId(id){if(id==='@/core/stores/versionUpdateNotificationStore'||/\/src\/core\/stores\/versionUpdateNotificationStore(?:\.ts)?$/.test(id))return '\0dh-test-version-policy'},
       load(id){if(id==='\0dh-test-version-policy')return 'export const useVersionUpdateNotificationStore=()=>({effectiveEnabled:true,refresh:async()=>{}})'},
       configureServer(server){server.middlewares.use((req,res,next)=>{if(req.url?.split('?')[0]!=='/version.json')return next();res.setHeader('Content-Type','application/json');res.end(JSON.stringify({version:'99.0.0',commit:'next'}))})}
     }],
