@@ -27,6 +27,7 @@ const visible = computed(() =>
   notificationSettings.effectiveEnabled && availableBuild.value !== null && webBuildKey(availableBuild.value) !== dismissedKey.value,
 )
 const dialog = ref<HTMLDialogElement | null>(null)
+const confirming = ref(false)
 const updating = ref(false)
 const updateError = ref(false)
 let navigationTimer: number | undefined
@@ -73,7 +74,11 @@ async function updateNow() {
   if (updating.value || !availableBuild.value) return
   // There is no universal dirty-form registry. Require explicit consent before
   // leaving this document; the existing form guards remain active.
-  if (!window.confirm(t('app.updateConfirm'))) return
+  if (!confirming.value) {
+    confirming.value = true
+    return
+  }
+  confirming.value = false
   updating.value = true
   updateError.value = false
   try {
@@ -126,6 +131,7 @@ function verifyAttempt() {
 function updateLater() {
   if (updating.value) return
   updateError.value = false
+  confirming.value = false
   if (availableBuild.value) dismissedKey.value = webBuildKey(availableBuild.value)
 }
 
@@ -186,6 +192,7 @@ onBeforeUnmount(() => {
           <div>{{ t('app.updateAvailable') }}<strong class="mt-1 block text-sm text-[var(--dh-text)]">v{{ availableBuild.version }}</strong></div>
         </div>
         <p class="mb-5 text-xs leading-relaxed text-[var(--dh-text-muted)]">{{ t('app.updateRequiredUnsaved') }}</p>
+        <p v-if="confirming" role="status" class="mb-3 text-sm text-[var(--dh-text)]">{{ t('app.updateConfirm') }}</p>
         <p v-if="updateError" role="alert" class="mb-3 text-sm text-red-500">{{ t('app.updateFailed') }}</p>
         <div class="flex flex-wrap justify-end gap-2">
           <DhButton variant="secondary" :disabled="updating" :label="t('app.updateLater')" @click="updateLater" />

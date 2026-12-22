@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-test('actual DH overlays and update dialog: hit targets, realtime identity, failed reload recovery', {timeout:120000}, async()=>{
+test('actual DH overlays and update dialog: hit targets, realtime identity, failed preflight recovery', {timeout:120000}, async()=>{
   const server=await createServer({
     plugins:[{name:'test-version-policy-boundary',enforce:'pre',
       resolveId(id){if(id==='@/core/stores/versionUpdateNotificationStore')return '\0dh-test-version-policy'},
@@ -27,7 +27,7 @@ test('actual DH overlays and update dialog: hit targets, realtime identity, fail
           let stdout='',stderr='';chrome.stdout.on('data',v=>stdout+=v);chrome.stderr.on('data',v=>stderr+=v)
           chrome.on('error',reject);chrome.on('close',code=>code===0?resolve(stdout):reject(Error(stderr.slice(-1000))))
         })
-        assert.match(output,/data-result="passed"/,output.match(/data-result="[^"]*"/)?.[0]||output.slice(-1000))
+        assert.match(output,/data-result="passed"/,output.match(/data-result="[^"]*"/)?.[0]||output.slice(-3500))
       }finally{rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100})}
     }
   }finally{await server.close()}
