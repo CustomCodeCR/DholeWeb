@@ -280,7 +280,7 @@ export interface OperationsTransitionCheck {
 }
 export interface OperationsOriginTransitionChecklist {
   caseId: string; caseVersion: number; stageVersion: number
-  executionEnabled: boolean; canExecute: boolean; commercialReady?: boolean
+  executionEnabled: boolean; canExecute: boolean; commercialReady?: boolean; commercialBlockingEnabled?: boolean
   evaluation: {
     state: 'READY' | 'BLOCKED' | 'NO_APPROVED_RULE' | 'RULE_CONFLICT' | 'INVALID_CONFIGURATION' | 'CONFIG_UNAVAILABLE' | 'LEG_UNRESOLVED'
     ruleId: string | null; ruleVersion: number | null; ruleFingerprint: string | null
@@ -383,6 +383,8 @@ export interface OperationsOriginProfile {
 }
 export interface OperationsOriginProgress {
   caseId: string
+  canConfirmDeparture?: boolean
+  commercialBlockingEnabled?: boolean
   stage: { id: string; status: string; version: number }
   progress: {
     statusCode: string; actualDepartureAtUtc: string | null
