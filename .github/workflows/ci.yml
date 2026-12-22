@@ -59,7 +59,7 @@ jobs:
       - name: CRM and SRM navigation/integration tests
         run: pnpm run test:crm
       - name: Web update dialog and build-version regression tests
-        run: node --experimental-strip-types --test tests/webBuildUpdate.test.mjs
+        run: node --experimental-strip-types --test tests/webBuildUpdate.test.mjs tests/dhOverlaysBrowser7261.test.mjs
       - name: Workspace tabs and service-version regression tests
         run: pnpm run test:workspace-tabs
       - name: Mobile layout and locale compliance

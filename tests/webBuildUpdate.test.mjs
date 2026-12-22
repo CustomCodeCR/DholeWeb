@@ -18,3 +18,18 @@ test('a changed SemVer or deployment commit requires user-initiated refresh', ()
   assert.equal(requiresWebUpdate(installed, {}), false)
   assert.equal(webBuildKey(installed), '1.89.0:ab1234')
 })
+
+
+test('update navigation keeps the current route and adds a unique document cache key', async () => {
+  const { webUpdateUrl } = await import('../src/core/version/webBuildUpdate.ts')
+  assert.equal(typeof webUpdateUrl, 'function', 'a plain reload cannot guarantee a fresh entrypoint')
+  assert.equal(webUpdateUrl('https://erp.example/operations/cases?teamId=42#summary', 'attempt-1'), 'https://erp.example/operations/cases?teamId=42&__dhole_update=attempt-1#summary')
+})
+
+test('update verification compares both version and deployed commit and does not loop on failure', async () => {
+  const { verifyWebUpdate } = await import('../src/core/version/webBuildUpdate.ts')
+  assert.equal(typeof verifyWebUpdate, 'function')
+  assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.1',commit:'old'}), false)
+  assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.2',commit:'newer'}), false)
+  assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.1',commit:'new'}), true)
+})

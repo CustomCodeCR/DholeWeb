@@ -10,12 +10,14 @@ const drawerStore = useDrawerStore()
     <Transition name="drawer-backdrop">
       <div
         v-if="drawerStore.isOpen"
-        class="fixed inset-0 z-[80] flex justify-end bg-black/35 backdrop-blur-sm"
+        data-dh-overlay="drawer"
+        class="fixed inset-0 z-[80] flex justify-end"
         @click.self="drawerStore.close()"
       >
+        <div aria-hidden="true" class="dh-overlay-backdrop pointer-events-none absolute inset-0 backdrop-blur-sm bg-black/35" />
         <Transition name="drawer-panel" appear>
           <aside
-            class="dh-glass-strong flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden border-l border-[var(--dh-border)] max-sm:border-l-0"
+            class="relative dh-glass-strong flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden border-l border-[var(--dh-border)] max-sm:border-l-0"
             :class="[
               drawerStore.size === 'sm' && 'w-full max-w-sm',
               drawerStore.size === 'md' && 'w-full max-w-xl',
@@ -59,11 +61,11 @@ const drawerStore = useDrawerStore()
 .drawer-backdrop-leave-active,
 .drawer-panel-enter-active,
 .drawer-panel-leave-active {
-  transition: all 220ms ease;
+  transition: opacity 220ms ease;
 }
 
-.drawer-backdrop-enter-from,
-.drawer-backdrop-leave-to {
+.drawer-backdrop-enter-from > *,
+.drawer-backdrop-leave-to > * {
   opacity: 0;
 }
 
@@ -71,4 +73,11 @@ const drawerStore = useDrawerStore()
 .drawer-panel-leave-to {
   transform: translateX(100%);
 }
+.drawer-backdrop-enter-active > *,
+.drawer-backdrop-leave-active > * {
+  transition: opacity 220ms ease;
+}
+.drawer-backdrop-leave-active { pointer-events: none; }
+.drawer-panel-enter-active,
+.drawer-panel-leave-active { transition: opacity 220ms ease, transform 220ms ease; }
 </style>
