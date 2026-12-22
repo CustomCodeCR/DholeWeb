@@ -4052,6 +4052,8 @@ function recoverDocumentRegistration(id: string, actor: string | null | undefine
 }
 const documentUploadBusy = ref(false)
 const documentUploadCompleted = ref(0)
+const documentFileProgress = ref(new Map<File, 'Pendiente' | 'Cargando' | 'Registrando' | 'Error'>())
+const documentUploadedNames = ref<string[]>([])
 const documentUploadTotal = ref(0)
 const documentUploadError = ref('')
 const documentUploadMessage = ref('')
@@ -4192,6 +4194,7 @@ function generationStatus(code: string) {
 function openDocumentAction(action: 'upload' | 'generate') {
   if (documentUploadBusy.value || documentGenerateBusy.value || (action === 'generate' && (!canInspectGeneration.value || documentUploadPending.value || documentUploadFiles.value.length))) return
   documentUploadError.value = ''; documentUploadMessage.value = ''; documentGenerateError.value = ''
+  if (!documentUploadFiles.value.length && !documentUploadPending.value) { documentUploadedNames.value = []; documentFileProgress.value = new Map() }
   documentAction.value = action
   transitNoticeGeneration.value = false
   if (documentUploadPending.value) { documentUploadOwner.value = documentUploadPending.value.documentDepartmentCode; documentUploadType.value = documentUploadPending.value.documentTypeCode }
@@ -4218,7 +4221,7 @@ function openTransitNotice(action: 'upload' | 'generate') {
 function closeDocumentAction() {
   if (documentUploadBusy.value || documentGenerateBusy.value || documentUploadPending.value) return
   if (documentUploadTarget.value) {
-    documentUploadTarget.value = null; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''; documentUploadOwner.value = ''; documentUploadType.value = ''
+    documentUploadedNames.value = []; documentFileProgress.value = new Map(); documentUploadTarget.value = null; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''; documentUploadOwner.value = ''; documentUploadType.value = ''
   }
   documentAction.value = null; resetGeneratedFile()
 }
@@ -4528,6 +4531,7 @@ function removeQueuedDocument(file: File) {
   documentFileTypes.value.delete(file)
   documentFileNumbers.value.delete(file)
   documentFileMasters.value.delete(file)
+  documentFileProgress.value.delete(file)
 }
 async function uploadCaseDocuments() {
   if (documentUploadBusy.value || (!documentUploadFiles.value.length && !documentUploadPending.value) || documentCommentError.value) return
@@ -4545,8 +4549,9 @@ async function uploadCaseDocuments() {
     return
   }
   documentUploadBusy.value = true
-  documentUploadCompleted.value = 0
-  documentUploadTotal.value = Math.max(documentUploadFiles.value.length, documentUploadPending.value ? 1 : 0)
+  documentUploadCompleted.value = documentUploadedNames.value.length
+  documentUploadTotal.value = documentUploadCompleted.value + Math.max(documentUploadFiles.value.length, documentUploadPending.value ? 1 : 0)
+  for (const file of documentUploadFiles.value) documentFileProgress.value.set(file, 'Pendiente')
   documentUploadError.value = ''
   documentUploadMessage.value = ''
   let registered = 0
@@ -4555,6 +4560,7 @@ async function uploadCaseDocuments() {
       if (!documentUploadPending.value) {
         const file = documentUploadFiles.value[0]
         if (!file) break
+        documentFileProgress.value.set(file, 'Cargando')
         const documentTypeCode = documentFileType(file)
         const fields = { ownerStageId, documentTypeCode, documentDepartmentCode, comment: documentUploadComment.value.trim() || null, documentNumber: documentFileNumber(file).trim() || null, masterDocumentId: documentFileMaster(file) || null }
         const target = documentUploadTarget.value
@@ -4564,6 +4570,8 @@ async function uploadCaseDocuments() {
         if (!current()) return
         documentUploadPending.value = pending
       }
+      const registeringFile = documentUploadFiles.value[0]
+      if (registeringFile) documentFileProgress.value.set(registeringFile, 'Registrando')
       const fresh = await operationsApi.caseDetail(id)
       if (!current() || fresh.id !== id) return
       const pending = documentUploadPending.value
@@ -4573,20 +4581,22 @@ async function uploadCaseDocuments() {
       if (!current()) return
       documentUploadPending.value = null
       const completedFile = documentUploadFiles.value[0]
-      if (completedFile) { documentFileTypes.value.delete(completedFile); documentFileNumbers.value.delete(completedFile); documentFileMasters.value.delete(completedFile) }
+      if (completedFile) { documentUploadedNames.value.push(completedFile.name); documentFileProgress.value.delete(completedFile); documentFileTypes.value.delete(completedFile); documentFileNumbers.value.delete(completedFile); documentFileMasters.value.delete(completedFile) }
+      else documentUploadedNames.value.push('Archivo recuperado')
       documentUploadFiles.value = documentUploadFiles.value.slice(1)
       registered++
-      documentUploadCompleted.value = registered
+      documentUploadCompleted.value = documentUploadedNames.value.length
       // Refresh only the document projection; don't navigate or reload the page.
       const documents = await operationsApi.caseDocumentsV2(id)
       if (!current()) return
       if (documents.caseId === id) protectedDocuments.value = documents
     }
-    if (current() && registered) { documentUploadMessage.value = `${registered} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null; await refreshDocumentProjection() }
+    if (current() && registered) { documentUploadMessage.value = `${documentUploadCompleted.value} documento(s) registrado(s).`; documentAction.value = null; documentUploadComment.value = ''; documentUploadTarget.value = null; await refreshDocumentProjection() }
   } catch (cause) {
     const errorCode = cause instanceof ApiError && cause.code && /^[A-Z][A-Z0-9_]{2,100}$/.test(cause.code) ? cause.code : ''
     const httpStatus = cause instanceof ApiError && cause.status ? 'HTTP ' + cause.status : ''
     const diagnostic = [httpStatus, errorCode].filter(Boolean).join(' · ')
+    if (current() && documentUploadFiles.value[0]) documentFileProgress.value.set(documentUploadFiles.value[0], 'Error')
     if (current()) documentUploadError.value = (documentUploadPending.value
       ? 'El archivo ya se cargó. Reintente registrar su asociación sin volver a subirlo.'
       : 'No se pudo completar la carga. Revise el expediente documental antes de reintentar.')
@@ -4597,7 +4607,7 @@ async function uploadCaseDocuments() {
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
-  documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''
+  documentUploadedNames.value = []; documentFileProgress.value = new Map(); documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''
   documentUploadPending.value = recoverDocumentRegistration(caseId.value, auth.userId); documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; openingRemovalTarget.value = null; documentHistoryTarget.value = null; masterLinkTarget.value = null; documentRemovalReason.value = ''
   documentUploadError.value = ''; documentUploadMessage.value = ''
   documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
@@ -4607,6 +4617,13 @@ watch([caseId, () => auth.userId], () => {
 const protectedDocumentRows = computed(() => operationalDocumentRows(protectedDocuments.value, caseId.value))
 const masterDocumentOptions = computed(() => protectedDocumentRows.value.filter(row => documentDefinition(row.documentTypeCode)?.classification === 'MASTER' && isLatestDocumentVersion(row)).map(row => ({value: row.documentId, label: [row.documentNumber, documentLabel(row.documentTypeCode), row.fileName].filter(Boolean).join(' · ')})))
 const isLatestDocumentVersion = (row: OperationalDocumentRow) => isLatestOperationalDocumentVersion(protectedDocuments.value, caseId.value, row)
+const previewImageRows = computed(() => protectedDocumentRows.value.filter(row => row.documentTypeCode === 'IMAGES' && isLatestDocumentVersion(row)))
+const previewImageIndex = computed(() => previewImageRows.value.findIndex(row => row.storageFileId === previewFile.value?.id && row.storageOwnerStageId === previewFile.value?.operationsOwnerStageId))
+function navigatePreviewImage(delta: number) {
+  if (previewImageIndex.value < 0) return
+  const target = previewImageRows.value[previewImageIndex.value + delta]
+  if (target) previewProtectedDocument(target)
+}
 const canReplaceDocument = (row: OperationalDocumentRow) => row.canReplace && documentDefinition(row.documentTypeCode)?.versioned === true && row.documentStatus !== 'REMOVED' && canUploadCaseDocuments.value && isLatestDocumentVersion(row) &&
   !documentDefinition(row.documentTypeCode)?.legacy &&
   !documentUploadBusy.value && !documentGenerateBusy.value && !documentUploadPending.value && !documentUploadFiles.value.length
@@ -7703,14 +7720,15 @@ watch(() => route.query.commercialReview, value => {
               </div>
               <DhDropZone title="Arrastre los documentos aquí" :accept="documentAccept" :multiple="!documentUploadTarget" :disabled="documentUploadBusy || !!documentUploadPending" browse-label="Seleccionar archivos" @files="queueCaseDocuments" @rejected="documentUploadError = 'Formato no admitido.'" />
               <div v-for="(file,index) in documentUploadFiles" :key="index" class="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] text-sm">
-                <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
+                <div class="min-w-0"><span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span><p role="status" class="text-xs text-[var(--dh-text-muted)]">{{ documentFileProgress.get(file) || 'Pendiente' }}</p></div>
                 <DhSelect :model-value="documentFileType(file)" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" @update:model-value="documentFileTypes.set(file, String($event || ''))" />
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="removeQueuedDocument(file)" />
                 <DhSelect v-if="documentFileType(file) === 'COMMERCIAL_INVOICE' && invoiceReferences.length > 1 && !documentUploadTarget" class="sm:col-span-2" label="Factura existente (opcional)" :options="invoiceReferences.map(value => ({ value, label: value }))" :model-value="invoiceReferences.includes(documentFileNumber(file)) ? documentFileNumber(file) : ''" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
                 <DhInput v-if="requiredNumberField(file)" class="sm:col-span-2" :model-value="documentFileNumber(file)"  :label="documentFileType(file) === 'COMMERCIAL_INVOICE' ? 'Número de factura *' : 'Número del documento'" :maxlength="160" :disabled="documentUploadBusy || !!documentUploadPending || (documentFileType(file) === 'COMMERCIAL_INVOICE' && !!documentUploadTarget?.documentNumber)" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
                 <DhSelect v-if="documentDefinition(documentFileType(file))?.classification === 'CHILD' && masterDocumentOptions.length" class="sm:col-span-2" :model-value="documentFileMaster(file)" label="Master vinculado" :options="masterDocumentOptions" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileMasters.set(file, String($event || ''))" />
               </div>
-              <p v-if="documentUploadBusy" role="status" class="text-sm">{{ documentUploadCompleted }} de {{ documentUploadTotal }} archivos registrados</p>
+              <p v-if="documentUploadBusy || documentUploadedNames.length" role="status" class="text-sm">{{ documentUploadCompleted }} de {{ documentUploadTotal }} archivos registrados</p>
+              <ul v-if="documentUploadedNames.length" class="space-y-1 text-xs text-[var(--dh-text-muted)]"><li v-for="(name, index) in documentUploadedNames" :key="index" class="break-all">{{ name }} — Registrado</li></ul>
               <DhTextarea v-model="documentUploadComment" label="Comentario (opcional)" placeholder="Observaciones sobre los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
               <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!!documentCommentError || (!documentUploadPending && (!documentUploadOwner || !documentUploadFiles.length || documentUploadFiles.some(file => !documentFileType(file) || (requiredNumberField(file) && !documentFileNumber(file).trim()))))" @click="uploadCaseDocuments" />
               <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
@@ -7963,6 +7981,11 @@ watch(() => route.query.commercialReview, value => {
       </div>
     </template>
             <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
+              <div v-if="previewImageIndex >= 0 && previewImageRows.length > 1" class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <DhButton label="Anterior" variant="secondary" size="sm" :disabled="previewImageIndex === 0" @click="navigatePreviewImage(-1)" />
+                <span class="text-sm text-[var(--dh-text-muted)]">{{ previewImageIndex + 1 }} de {{ previewImageRows.length }}</span>
+                <DhButton label="Siguiente" variant="secondary" size="sm" :disabled="previewImageIndex === previewImageRows.length - 1" @click="navigatePreviewImage(1)" />
+              </div>
               <StorageFileViewer v-if="previewFile" :key="previewFile.id" v-bind="previewFile" />
             </DhModal>
   </div>
