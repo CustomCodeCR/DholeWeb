@@ -1,3 +1,7 @@
+## [7.25.2] - 2026-12-22 (candidato)
+
+- Permiso específico para confirmar salida y zarpe, validación por responsabilidad operativa y empresa; bloqueo de QUO temporalmente configurable con recuperación idempotente. CI y staging pendientes.
+
 ## [7.25.1] - 2026-12-22 (candidato)
 
 - Hotfix P0 Inland: comparación contextual independiente Merchant/Naviera en FCL sin relajar validación financiera al guardar. CI y staging pendientes.
