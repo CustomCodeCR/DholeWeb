@@ -25,3 +25,21 @@ export function requiresWebUpdate(current: WebBuildVersion, remote: unknown): bo
   // A rebuild can replace hashed chunks while SemVer stays the same.
   return Boolean(current.commit && next.commit && current.commit !== next.commit)
 }
+
+
+/** Cache-bust only this document; preserve the path, route query and hash. */
+export const WEB_UPDATE_QUERY = '__dhole_update'
+export const WEB_UPDATE_ATTEMPT = 'dhole.web.update-attempt.v1'
+
+export function webUpdateUrl(href: string, attempt: string): string {
+  const url = new URL(href)
+  url.searchParams.set(WEB_UPDATE_QUERY, attempt)
+  return url.toString()
+}
+
+export function verifyWebUpdate(target: WebBuildVersion, installed: WebBuildVersion): boolean {
+  const expected = normalizeWebBuild(target)
+  const actual = normalizeWebBuild(installed)
+  if (!expected || !actual) return false
+  return expected.version === actual.version && (!expected.commit || expected.commit === actual.commit)
+}

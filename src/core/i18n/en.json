@@ -34,6 +34,8 @@
     "updateRequiredUnsaved": "If you are editing a form, save your changes before refreshing.",
     "updateNow": "Update now",
     "updateLater": "Later",
+    "updateConfirm": "Save your changes before updating. Continue? Unsaved changes could be lost.",
+    "updateFailed": "The available version could not be loaded. Retry after saving your changes.",
     "updateInstalled": "Current version",
     "updateAvailable": "Available version"
   },

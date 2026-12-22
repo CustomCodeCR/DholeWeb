@@ -1,3 +1,11 @@
+## [7.26.2] - 2026-12-22 (candidato)
+
+- Evita reemplazar la tabla de trámites por un indicador de carga durante la reconciliación realtime del drawer y dashboard. Conserva datos ante fallos temporales; limpia en denegaciones explícitas. Sin modificar Glass ni permisos. Regresión local 3/3; CI y validación visual autenticada pendientes.
+
+## [7.26.1] - 2026-12-22 (candidato)
+
+- Separa las capas de desenfoque de los contenedores animados DH y sitúa el aviso de versión en la capa modal nativa. Actualización con confirmación, revalidación, verificación posterior y reintento; conserva sesión y preferencias. Pendientes CI y validación visual autenticada.
+
 ## [7.26.0] - 2026-12-22 (candidato)
 
 - Ampliación documental coordinada: contacto Shipper, formatos protegidos sin visor y comentarios por archivo y versión. CI y staging pendientes.

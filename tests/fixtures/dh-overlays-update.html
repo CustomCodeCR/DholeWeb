@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body data-result="pending"><div id="app"></div><script type="module">
+import { createApp, h, ref, nextTick } from 'vue'
+import { createI18n } from 'vue-i18n'
+import DhDrawer from '../../src/shared/components/organisms/DhDrawer.vue'
+import DhModal from '../../src/shared/components/organisms/DhModal.vue'
+import DholeVersionUpdateDialog from '../../src/shared/components/containers/DholeVersionUpdateDialog.vue'
+import '../../src/assets/main.css'
+import '../../src/assets/browser-compat.css'
+const open = ref(true), showModal = ref(true), value = ref(0)
+const app = createApp({render:()=>h('main',[
+  h(DhDrawer,{open:open.value,title:'Case summary',onClose:()=>{open.value=false}},{default:()=>h('p',{id:'case-value'},String(value.value))}),
+  h(DhModal,{open:showModal.value,title:'Nested',onClose:()=>{showModal.value=false}},{default:()=>h('button',{id:'nested-action'},'Nested action')}),
+  h('div',{id:'high-layer',style:'position:fixed;inset:0;z-index:9999;pointer-events:auto;'},'Competing overlay'),
+  h(DholeVersionUpdateDialog),
+])})
+app.use(createI18n({legacy:false,locale:'en',messages:{en:{common:{close:'Close',dialog:'Dialog',drawer:'Drawer'},app:{updateRequiredTitle:'Update required',updateRequiredDescription:'Version {version}',updateRequiredUnsaved:'Save first',updateInstalled:'Current',updateAvailable:'Available',updateLater:'Later',updateNow:'Update now',updateConfirm:'Continue?',updateFailed:'Retry update'}}}}))
+app.mount('#app')
+function assert(ok,msg){if(!ok)throw Error(msg)}
+async function until(fn){for(let i=0;i<150;i++){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,30))}throw Error('Timed out awaiting dialog')}
+function hit(button){const r=button.getBoundingClientRect();const el=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return el===button||button.contains(el)}
+try {
+ const drawer = await until(()=>document.querySelector('[data-dh-overlay="drawer"]'))
+ const backdrop = drawer.querySelector('.dh-overlay-backdrop')
+ assert(backdrop && getComputedStyle(backdrop).pointerEvents==='none','visual backdrop must not intercept controls')
+ for(let i=0;i<10;i++){value.value=i;await nextTick();assert(drawer===document.querySelector('[data-dh-overlay="drawer"]')&&backdrop===drawer.querySelector('.dh-overlay-backdrop'),'real-time refresh must preserve overlay identity')}
+ const dlg = await until(()=>document.querySelector('dialog[open]'))
+ const buttons = Array.from(dlg.querySelectorAll('button'))
+ const later = buttons.find(b=>b.textContent.includes('Later')), update=buttons.find(b=>b.textContent.includes('Update now'))
+ assert(later&&update&&hit(later)&&hit(update),'both update controls must be hit-testable above competing z-index')
+ // Simulate a server failure at the update preflight boundary, without
+ // navigating the test page (the cache-key/commit contract is tested separately).
+ const fetchOriginal=window.fetch.bind(window)
+ window.fetch=(input, options)=>String(input).startsWith('/version.json')?Promise.resolve(new Response(null,{status:503})):fetchOriginal(input,options)
+ update.click();await nextTick()
+ assert(dlg.querySelector('[role="status"]'),'confirmation required before navigation')
+ update.click()
+ await until(()=>dlg.querySelector('[role="alert"]'))
+ assert(!update.disabled,'failed update must permit retry')
+ window.fetch=fetchOriginal
+ later.click();await nextTick()
+ assert(!dlg.open,'Later must close the top-layer dialog')
+ document.getElementById('high-layer').remove()
+ const action=document.getElementById('nested-action')
+ assert(hit(action),'interaction must return to nested modal')
+ showModal.value=false;open.value=false
+ await until(()=>!document.querySelector('[data-dh-overlay]'))
+ document.body.dataset.result='passed'
+} catch(e){document.body.dataset.result=e.message;console.error(e)}
+</script></body></html>

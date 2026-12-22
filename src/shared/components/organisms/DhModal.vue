@@ -30,16 +30,17 @@ const { t } = useI18n()
       <div
         v-if="open"
         data-dh-overlay="modal"
-        class="fixed inset-0 flex items-center justify-center p-2 backdrop-blur-sm sm:p-4"
-        :class="priority ? 'z-[110] bg-black/60' : 'z-[90] bg-black/45'"
+        class="fixed inset-0 flex items-center justify-center p-2 sm:p-4"
+        :class="priority ? 'z-[110]' : 'z-[90]'"
         @click.self="emit('close')"
       >
+        <div aria-hidden="true" class="dh-overlay-backdrop pointer-events-none absolute inset-0 backdrop-blur-sm" :class="priority ? 'bg-black/60' : 'bg-black/45'" />
         <section
           role="dialog"
           aria-modal="true"
           :aria-label="title || t('common.dialog')"
           :data-dh-modal-surface="surface"
-          class="flex min-h-0 min-w-0 flex-col max-h-[calc(100dvh-1rem)] overflow-hidden rounded-[22px] sm:max-h-[90vh] sm:rounded-[var(--dh-radius-xl)]"
+          class="relative flex min-h-0 min-w-0 flex-col max-h-[calc(100dvh-1rem)] overflow-hidden rounded-[22px] sm:max-h-[90vh] sm:rounded-[var(--dh-radius-xl)]"
           :class="[
             surface === 'solid'
               ? 'border border-[var(--dh-border-strong)] bg-[var(--dh-card-solid)] shadow-[var(--dh-shadow-lg)]'
@@ -83,11 +84,16 @@ const { t } = useI18n()
 <style scoped>
 .modal-backdrop-enter-active,
 .modal-backdrop-leave-active {
-  transition: all 200ms ease;
+  transition: opacity 200ms ease;
 }
 
-.modal-backdrop-enter-from,
-.modal-backdrop-leave-to {
+.modal-backdrop-enter-from > *,
+.modal-backdrop-leave-to > * {
   opacity: 0;
 }
+.modal-backdrop-enter-active > *,
+.modal-backdrop-leave-active > * {
+  transition: opacity 200ms ease;
+}
+.modal-backdrop-leave-active { pointer-events: none; }
 </style>
