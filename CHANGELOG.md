@@ -1,3 +1,7 @@
+## [7.25.1] - 2026-12-22 (candidato)
+
+- Hotfix P0 Inland: comparación contextual independiente Merchant/Naviera en FCL sin relajar validación financiera al guardar. CI y staging pendientes.
+
 ## [7.25.0] - 2026-12-22 (candidato, no promover)
 
 - Candidato parcial: campo de factura obligatorio, referencias múltiples, selector y registro explícito de versiones, eliminación autorizada y controles del visor.

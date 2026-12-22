@@ -35,6 +35,7 @@ watch(
     step.value, fclInlandPerCarrier.value, form.originId, costContextPoeId(),
     form.podId, form.incotermId, costContextAgentId(),
     [...form.serviceIds].sort().join(','),
+    quotationOperationalConditions().filter(flag => flag !== 'CarrierHaulage' && flag !== 'MerchantHaulage').join(','),
     fclCarriersByEquipment.value.map((unit) => unit.containerTypeId + ':' + unit.id).join('|'),
   ].join('~'),
   async () => {
@@ -60,6 +61,7 @@ watch(
         applicableToContext: true,
         serviceIds: form.serviceIds.join(',') || undefined,
         importRateId: fclSelectedImportRateIds.value[unit.containerTypeId] || undefined,
+        containerTypeId: unit.containerTypeId,
       })
       return { unitId: unit.containerTypeId, rows }
     }))
@@ -131,18 +133,22 @@ const fclInlandCarrierRows = computed(() => {
         && (specific.carrierId || specific.carriers?.length)
         && normalizeCatalogValue(specific.name) === normalizeCatalogValue(cost.name))
     })
-    return chosen.map((cost) => {
+    return chosen.flatMap((cost) => {
       const pricing = fclInlandPriceForEquipment(cost, unit.containerTypeId)
-      return {
+      const overweight = fclGroupOverweightUnits(unit.containerTypeId, unit.quantity)
+      const quantity = inlandFullRateUnits(cost, chosen, unit.quantity, overweight)
+        ?? (cost.chargeBasis === 'PerContainer' && cost.operationalConditions?.includes('Overweight') ? overweight : unit.quantity)
+      if (quantity <= 0) return []
+      return [{
         typeId: unit.containerTypeId,
         carrierId: unit.id,
         carrierName: unit.name,
-        quantity: unit.quantity,
+        quantity,
         equipment,
         cost,
         pricedCost: number(pricing?.costAmount ?? cost.costAmount),
         pricedSale: number(pricing?.saleAmount ?? cost.saleAmount),
-      }
+      }]
     })
   })
 })
