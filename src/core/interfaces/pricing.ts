@@ -1145,6 +1145,8 @@ export interface DeleteBatchRequest extends Record<string, unknown> {
 }
 
 export interface BrowseCostsQuery extends Record<string, unknown> {
+  /** Read-only FCL wizard bundle comparison; not a persisted operational flag. */
+  compareHaulageAlternatives?: boolean
   operationalConditions?: string
   pageNumber?: number
   pageSize?: number

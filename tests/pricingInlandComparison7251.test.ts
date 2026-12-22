@@ -15,7 +15,7 @@ test('P6/P7 wizard requests read-only alternatives without changing saved operat
   assert.match(comparison, /dholeHaulageOtherConditionsMatch\(cost\)/)
   assert.match(comparison, /line.included = Boolean\(selected && applicable\)/)
   assert.match(comparison, /new Map\(/)
-  assert.match(read('src/core/services/pricingService.ts'), /compareHaulageAlternatives\?: boolean/)
+  assert.match(read('src/core/interfaces/pricing.ts'), /compareHaulageAlternatives\?: boolean/)
 })
 
 import { inlandFullRateUnits } from '../src/modules/pricing/utils/pricingHaulageCosts.ts'

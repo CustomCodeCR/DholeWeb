@@ -151,7 +151,7 @@ export const PricingService = {
   },
 
   /** One Pricing GET with both the complete active catalog and eligible charges. */
-  async selectWizardCosts(query?: BrowseCostsQuery & { compareHaulageAlternatives?: boolean }): Promise<{ catalog: CostSelectDto[]; applicable: CostSelectDto[] }> {
+  async selectWizardCosts(query?: BrowseCostsQuery): Promise<{ catalog: CostSelectDto[]; applicable: CostSelectDto[] }> {
     const response = await callEndpoint<unknown>({
       ...Endpoints.selectWizardCosts,
       path: withQuery(Endpoints.selectWizardCosts.path, query),
