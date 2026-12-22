@@ -1,3 +1,7 @@
+## [7.24.6] - 2026-12-21 (candidato)
+
+- El acceso al calendario depende de su scope de consulta, no de lectura de IDTRA. La edición conserva la capacidad canEdit del backend y el scope efectivo. Sin cambios visuales; componentes DH y reconciliación realtime intactos.
+
 ## [7.24.5] - 2026-12-21 (candidato)
 
 - Sin cambios funcionales ni visuales: sincronización de versiones con la corrección de despliegue de DholeSystem.
