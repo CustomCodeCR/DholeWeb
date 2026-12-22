@@ -145,3 +145,10 @@ test('registry shows server-selected version and independent unlimited documents
   assert.equal(all.length,4)
   assert.deepEqual(currentDocumentRegistryRows(snapshot,'case-other',all),[])
 })
+
+test('historical comments are searchable for an authorized current document',()=>{
+ const row={id:'operational:v2',area:'Origen',type:'Información contacto Shipper',fileName:'contacto.doc',uploadedBy:'Operador',operational:{comment:'Actual',documentId:'doc-1'},linked:null};
+ const history=[{documentId:'doc-1',comment:'Teléfono anterior'},{documentId:'other',comment:'Confidencial ajeno'}];
+ assert.equal(filterDocumentRegistry([row],'ALL','telefono anterior',history).length,1);
+ assert.equal(filterDocumentRegistry([row],'ALL','confidencial ajeno',history).length,0);
+});

@@ -148,9 +148,16 @@ export function unifiedDocumentRows(
   }
   return rows
 }
-export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string): DocumentRegistryRow[] {
+export function filterDocumentRegistry(rows: DocumentRegistryRow[], selected: string, search: string, history: Pick<OperationalDocumentRow, 'documentId' | 'comment'>[] = []): DocumentRegistryRow[] {
+  const historicalComments = new Map<string, string[]>()
+  for (const version of history) {
+    if (!version.comment) continue
+    const comments = historicalComments.get(version.documentId) || []
+    comments.push(version.comment)
+    historicalComments.set(version.documentId, comments)
+  }
   return rows.filter(row => matchesDocumentFilter(row.type, [
-    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', row.linked?.item.label || '', row.linked?.source || '',
+    row.fileName, row.area, row.uploadedBy, row.operational?.comment || '', ...(row.operational ? historicalComments.get(row.operational.documentId) || [] : []), row.linked?.item.label || '', row.linked?.source || '',
   ], selected, search))
 }
 
