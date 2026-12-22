@@ -11,7 +11,7 @@ import { fetchProtectedBlob } from '@/core/api/fetchConfig'
 import type { RateDto } from '@/core/interfaces/pricing'
 import type { CatalogItemSelectDto } from '@/core/interfaces/catalogs'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { acceptedOpeningLabel, confirmedRateIdtra, historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { acceptedOpeningLabel, confirmedRateIdtra, registeredRateIdtras } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { sellerRateCurrencyValue, type SellerRateCurrency } from '@/modules/pricing/utils/sellerRateCurrency'
 import { formatDate, formatMoney } from '@/modules/pricing/utils/pricingFormat'
 import { canDecideSellerQuote, unpublishedSellerWorkflowLabel } from '@/modules/pricing/utils/sellerRateWorkflowStatus'
@@ -367,7 +367,7 @@ onBeforeUnmount(() => {
         </h2>
         <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
           <template v-if="confirmedRateIdtra(rate)">IDTRA: {{ confirmedRateIdtra(rate) }}</template>
-          <template v-else-if="historicalIdtra(rate.idtraNumber)">IDTRA registrado (sin confirmar): {{ historicalIdtra(rate.idtraNumber) }}</template>
+          <template v-else-if="registeredRateIdtras(rate)">IDTRA registrado (sin confirmar): {{ registeredRateIdtras(rate) }}</template>
           <template v-else>IDTRA: Sin confirmación</template>
           · QUO: {{ rate.quoNumber || rate.rateCode }}
           <template v-if="rate.status === 'AcceptedByClient' && !confirmedRateIdtra(rate)"> · {{ acceptedOpeningLabel(rate) }}</template>
