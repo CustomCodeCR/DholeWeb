@@ -22,7 +22,7 @@ import PricingExpiredRateApprovalModal from '@/modules/pricing/components/Pricin
 import { expiredRateApprovalService } from '@/modules/pricing/services/expiredRateApprovalService'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
-import { historicalIdtra, confirmedRateIdtra, acceptedOpeningLabel, resolveRateOperationsIdtras, type RateIdtraLookup } from '@/modules/pricing/utils/rateOperationsIdtras'
+import { confirmedRateIdtra, confirmedIdentities, registeredRateIdtras, acceptedOpeningLabel, resolveRateOperationsIdtras, type RateIdtraLookup } from '@/modules/pricing/utils/rateOperationsIdtras'
 import PricingApplyTariffModal from '@/modules/pricing/components/PricingApplyTariffModal.vue'
 import DhConfirmDialog from '@/shared/components/molecules/DhConfirmDialog.vue'
 import { usePricingCatalogs } from '@/modules/pricing/composables/usePricingCatalogs'
@@ -233,13 +233,13 @@ let idtraRefreshTimer: ReturnType<typeof setTimeout> | undefined
 
 function displayIdtra(rate: RateDto): string {
   const lookup = idtraLookups.value[rate.id]
-  return confirmedRateIdtra(rate) || (lookup?.state === 'found' ? lookup.idtras.join(', ') : normalizeCommercialStatus(rate.status) === 'AcceptedByClient' ? '' : historicalIdtra(rate.idtraNumber))
+  return confirmedRateIdtra(rate) || (lookup?.state === 'found' ? confirmedIdentities(rate, lookup.idtras).join(', ') : normalizeCommercialStatus(rate.status) === 'AcceptedByClient' ? '' : registeredRateIdtras(rate))
 }
 
 function idtraStatusLabel(rate: RateDto): string {
   if (normalizeCommercialStatus(rate.status) !== 'AcceptedByClient' || displayIdtra(rate)) return ''
   const label = acceptedOpeningLabel(rate, idtraLookups.value[rate.id])
-  const reference = historicalIdtra(rate.idtraNumber)
+  const reference = registeredRateIdtras(rate)
   return reference ? label + ' · IDTRA registrado (sin confirmar): ' + reference : label
 }
 
@@ -249,7 +249,7 @@ async function refreshOperationsIdtras() {
     idtraLookups.value = {}
     return
   }
-  const accepted = rows.value.filter(rate => normalizeCommercialStatus(rate.status) === 'AcceptedByClient')
+  const accepted = rows.value.filter(rate => !!rate.quoNumber && (normalizeCommercialStatus(rate.status) === 'AcceptedByClient' || !!confirmedRateIdtra(rate) || !!registeredRateIdtras(rate)))
   const ids = new Set(accepted.map(rate => rate.id))
   idtraLookups.value = Object.fromEntries(Object.entries(idtraLookups.value).filter(([id]) => ids.has(id)))
   // Keep the visible page responsive and bound the number of simultaneous REST calls.

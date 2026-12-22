@@ -1,3 +1,7 @@
+## [7.25.4] - 2026-12-22 (candidato parcial, no promover)
+
+- Separar la consulta operativa del estado comercial, normalizar alias IDTRA y distinguir relaciones confirmadas de referencias registradas.
+
 ## [7.25.3] - 2026-12-22 (candidato)
 
 - Sin cambio visual: listado respeta filtros solicitados y reinicia consultas al impersonar; sincronización de versión con corrección de autorización backend.
