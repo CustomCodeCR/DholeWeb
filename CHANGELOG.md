@@ -1,3 +1,7 @@
+## [7.24.5] - 2026-12-21 (candidato)
+
+- Sin cambios funcionales ni visuales: sincronización de versiones con la corrección de despliegue de DholeSystem.
+
 ## [7.24.4] - 2026-12-21 (candidato)
 
 - Sin cambios de interfaz: sincronización con el PATCH de despliegue de itinerarios.
