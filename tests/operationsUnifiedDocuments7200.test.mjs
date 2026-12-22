@@ -64,3 +64,10 @@ test('all system-generated types remain visible without authorizing unapproved t
   assert.match(view,/return 'Sin plantilla'/)
   assert.match(view,/v-if="canGenerateCaseDocuments" class="space-y-3"/)
 })
+
+test('upload comments are per-file with general fallback and rendered only on authorized rows', () => {
+  assert.match(view, /documentFileComments\.value\.get\(file\)\?\.trim\(\) \|\| documentUploadComment\.value\.trim\(\)/)
+  assert.match(view, /comment: documentFileComment\(file\) \|\| null/)
+  assert.match(view, /row\.operational\?\.comment/)
+  assert.match(view, /filterDocumentRegistry\(unifiedRegistryRows\.value, documentTypeFilter\.value, documentSearch\.value, protectedDocumentRows\.value\)/)
+})
