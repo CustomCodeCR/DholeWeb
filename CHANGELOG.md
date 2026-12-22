@@ -1,3 +1,7 @@
+## [7.25.4] - 2026-12-22 (candidato)
+
+- Consulta global de resumen: read + read-all autorizan exclusivamente detalle, workspace y pestañas; mantiene ACL de empresa y scopes separados para costos, documentación, edición y acciones. CI, staging y validación autenticada pendientes.
+
 ## [7.25.3] - 2026-12-22 (candidato)
 
 - Sin cambio visual: listado respeta filtros solicitados y reinicia consultas al impersonar; sincronización de versión con corrección de autorización backend.
