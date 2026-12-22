@@ -16,7 +16,6 @@ export type LinkedCasesPage = {
 }
 export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number; cargoCutoffAt?: string; documentCutoffAt?: string }
 const root = '/api/operations/consolidation-itineraries'
-const pricing = '/api/pricing/own-lcl-consolidations/schedules'
 export type RoadManifestPreparationRow = { number: string; level: 'Master' | 'Country' | 'Cargo'; country: string | null; cargoCount: number; packages: number; grossWeightKg: number }
 export type RoadManifestPreparation = {
   scheduleId: string; scheduleVersion: number; masterGcf: string
@@ -38,8 +37,9 @@ export const consolidationItineraryApi = {
   update: (id: string, body: SaveSchedule) =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id)), fetchClient<{ id: string; version: number }>(root + '/' + encodeURIComponent(id), { method: 'PUT', body })),
   updatePricingDates: (id: string, body: { expectedVersion: number; cutoff: string | null; etd: string | null }) =>
-    fetchClient<{ id: string; version: number; cutoff: string | null; etd: string | null }>(
-      pricing + '/' + encodeURIComponent(id), { method: 'PATCH', body }),
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id) + '/dates'),
+      fetchClient<{ id: string; version: number; cutoff: string | null; etd: string | null }>(
+        root + '/' + encodeURIComponent(id) + '/dates', { method: 'PATCH', body })),
   link: (id: string, idtra: string) =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesLinkCase, root + '/' + encodeURIComponent(id) + '/cases'), fetchClient<{ caseId: string }>(root + '/' + encodeURIComponent(id) + '/cases', { method: 'POST', body: { idtra } })),
 }

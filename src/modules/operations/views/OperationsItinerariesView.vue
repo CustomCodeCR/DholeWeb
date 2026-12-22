@@ -7,7 +7,7 @@ import { DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { useToastStore } from '@/core/stores/toastStore'
-import { OPERATIONS_SCOPES, PRICING_SCOPES } from '@/core/auth/scopes'
+import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
 import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage } from '../services/consolidationItineraryApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
@@ -28,11 +28,10 @@ const scopes = OPERATIONS_SCOPES.granular
 const mayCreate = computed(() => itineraryActionAllowed(canCreate.value, auth.hasScope(scopes.consolidationItinerariesCreate)))
 const mayViewCases = computed(() => itineraryActionAllowed(canViewCases.value, auth.hasScope(scopes.consolidationItinerariesViewCases)))
 function mayEdit(row: ScheduleRow | null) {
-  return row ? itineraryActionAllowed(row.canEdit, auth.hasScope(row.source === 'PRICING'
-    ? PRICING_SCOPES.granularOwnLcl.ownLclSchedulesEdit : scopes.consolidationItinerariesEdit)) : mayCreate.value
+  return row ? itineraryActionAllowed(row.canEdit, auth.hasScope(scopes.consolidationItinerariesEdit)) : mayCreate.value
 }
 function mayLink(row: ScheduleRow | null) {
-  return row?.source === 'OPERATIONS' && itineraryActionAllowed(row.canLink, auth.hasScope(scopes.consolidationItinerariesLinkCase))
+  return row !== null && itineraryActionAllowed(row.canLink, auth.hasScope(scopes.consolidationItinerariesLinkCase))
 }
 const rows = ref<ScheduleRow[]>([])
 const total = ref(0)
@@ -203,7 +202,7 @@ async function save() {
       pendingPricing.set(row.id, result)
       rows.value = rows.value.map(item => item.id === row.id ? { ...item, ...result } : item)
       if (selected.value && selected.value.id === row.id) selected.value = { ...selected.value, ...result }
-      toast.success('Fechas guardadas en Pricing', 'Los trámites vinculados se actualizan automáticamente.')
+      toast.success('Fechas del itinerario guardadas', 'Los trámites vinculados se actualizan automáticamente.')
     } else {
       if (!selectedPol.value || !selectedPoe.value) return
       const body = { name: form.name.trim(), modality: form.modality, origin: selectedPol.value.label,
@@ -325,7 +324,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
     </DhDrawer>
     <DhModal :open="modal" :title="editRow ? 'Editar itinerario' : 'Crear itinerario'" size="lg" @close="!saving && (modal = false)">
       <div class="space-y-4">
-        <p v-if="isPricing" class="text-sm text-[var(--dh-text-muted)]">Las fechas se guardan directamente en Pricing y se propagan a los trámites asociados.</p>
+        <p v-if="isPricing" class="text-sm text-[var(--dh-text-muted)]">Las fechas se actualizan en el calendario oficial y se propagan a los trámites asociados.</p>
         <DhInput v-model="form.name" label="Nombre del consolidado" :disabled="isPricing || saving" />
         <DhSelect :model-value="form.modality" label="Modalidad" :options="modalities" :disabled="Boolean(editRow) || saving" @update:model-value="changeModality" />
         <div class="grid gap-3 sm:grid-cols-2">
