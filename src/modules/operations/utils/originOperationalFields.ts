@@ -274,11 +274,13 @@ export function originTransportCode(value: unknown, shipment: unknown) {
   if (['AIR','AEREO'].includes(key)) return 'AIR'
   if (['ROAD','LAND','TERRESTRE'].includes(key)) return 'ROAD'
   if (key === 'MULTIMODAL') return key
-  return ['FTL','LTL'].includes(String(shipment)) ? 'ROAD' : ['AIR','AIRCONSOL'].includes(String(shipment)) ? 'AIR' : shipment === 'MULTIMODAL' ? 'MULTIMODAL' : ['FCL','LCL'].includes(String(shipment)) ? 'MARITIME' : ''
+  const mode = String(shipment ?? '').trim().toUpperCase()
+  return ['FTL','LTL'].includes(mode) ? 'ROAD' : ['AIR','AIRCONSOL'].includes(mode) ? 'AIR' : mode === 'MULTIMODAL' ? 'MULTIMODAL' : ['FCL','LCL'].includes(mode) ? 'MARITIME' : ''
 }
 export function originShipmentSeed(data: Record<string,unknown>, modality: string) {
-  const shipmentType = String(data.shipmentType || modality).trim().toUpperCase()
-  const transportType = originTransportCode(data.transportType, modality)
+  const mode = String(data.shipmentType || modality).trim().toUpperCase()
+  const transportType = originTransportCode(data.transportType, mode)
+  const shipmentType = transportType === 'AIR' && ['AIR','AIRCONSOL','LCL'].includes(mode) ? 'AIR' : mode
   const provider = (key: 'carrier'|'agent') => String(data[key+'Id'] ?? '').trim() || (String(data[key+'Reference'] ?? '').trim() ? 'saved:'+key : '')
   return { shipmentType, transportType, carrier:provider('carrier'), agent:provider('agent') }
 }
