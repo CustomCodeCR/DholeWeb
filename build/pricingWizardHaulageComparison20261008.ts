@@ -5,6 +5,8 @@ const WIZARD_PATH = '/src/modules/pricing/components/PricingAlternativeWizardCry
 const MARKER = '// dhole-haulage-choice-screen6-20261008'
 
 const HELPERS = `// dhole-haulage-choice-screen6-20261008
+import { inlandFullRateUnits } from '@/modules/pricing/utils/pricingHaulageCosts'
+
 type DholeHaulageChoice = 'merchant' | 'carrier'
 
 const dholeHaulageVisible = computed(() =>
@@ -142,7 +144,30 @@ function dholeHaulageCostsFor(mode: DholeHaulageChoice) {
       || label.includes('transporte interno')
       || label.includes('transporte terrestre')
   })) return []
-  return rows
+  return rows.filter(cost => dholeFullInlandQuantity(cost, rows) !== 0)
+}
+
+// Use the same quantity for P6 estimates, P7 included rows and saved totals.
+// Historical quotes retain their established detail quantities.
+function dholeFullInlandQuantity(cost: CostSelectDto, rows: readonly CostSelectDto[]) {
+  if (shipmentModeForApi.value !== 'Fcl') return undefined
+  return inlandFullRateUnits(cost, rows, quantityForChargeBasis('PerContainer'),
+    fclOverweightUnitCount.value)
+    ?? (cost.chargeBasis === 'PerContainer' && cost.operationalConditions?.includes('Overweight')
+      ? fclOverweightUnitCount.value : undefined)
+}
+
+function dholeFullInlandLineQuantity(line: RateLine) {
+  if (props.rateId || shipmentModeForApi.value !== 'Fcl' || !line.costId
+    || String(line.key ?? '').startsWith('fcl-inland:')) return undefined
+  const cost = dholeHaulageContextCosts.value.find(item => item.id === line.costId)
+  if (!cost || !dholeHaulageOptionalAssociation(cost)) return undefined
+  const mode = dholeHaulageOptionalAssociation(cost)
+  const rows = dholeHaulageContextCosts.value.filter(item =>
+    dholeHaulageOptionalAssociation(item) === mode
+    && dholeHaulageOtherConditionsMatch(item)
+    && dholeHaulageMatchesSelectedTerminal(item))
+  return dholeFullInlandQuantity(cost, rows)
 }
 
 const dholeMerchantCosts = computed(() => dholeHaulageCostsFor('merchant'))
@@ -211,7 +236,11 @@ function dholeEnsureSelectedHaulageLines() {
 }
 
 function dholeHaulageCostAmount(cost: CostSelectDto, field: 'costAmount' | 'saleAmount') {
-  const quantity = quantityForChargeBasis(
+  const mode = dholeHaulageOptionalAssociation(cost)
+  const rows = mode ? dholeHaulageContextCosts.value.filter(item =>
+    dholeHaulageOptionalAssociation(item) === mode && dholeHaulageOtherConditionsMatch(item)
+    && dholeHaulageMatchesSelectedTerminal(item)) : []
+  const quantity = (mode ? dholeFullInlandQuantity(cost, rows) : undefined) ?? quantityForChargeBasis(
     cost.chargeBasis ?? defaultChargeBasis(cost.costDetailType),
     cost.operationalConditions,
   )
