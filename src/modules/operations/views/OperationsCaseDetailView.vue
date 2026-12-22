@@ -1589,6 +1589,13 @@ const originWeightValue = ref('')
 const originWeightUnit = ref('KG')
 const originWeightSaving = ref(false)
 const originWeightStale = ref(false)
+const invoiceEditFrom = ref('')
+const invoiceEditTo = ref('')
+function chooseInvoiceReference(value: unknown) {
+  invoiceEditFrom.value = String(value ?? '')
+  invoiceEditTo.value = invoiceEditFrom.value
+}
+const invoiceEditDirty = computed(() => invoiceEditTo.value.trim() !== invoiceEditFrom.value)
 const originPlanning = ref({ etd: '', eta: '', consolidationReference: '', consolidationId: '', itineraryId: '', consolidationNumber: null as number | null, clientPoReference: '', invoiceReference: '', bookingNumber: '', bookingConfirmedDate: '', shippingOrderDate: '' })
 const originPlanningBase = ref({ ...originPlanning.value })
 const originRouteKeys = ['pol', 'poe', 'pod'] as const
@@ -2009,7 +2016,7 @@ const originGcfRequested = ref(false)
 const originGcfDirty = computed(() => originGcfRequested.value || originGcfMode.value !== (openingData.value.gcfMode === 'MANUAL' || (!openingData.value.gcfMode && openingData.value.gcf) ? 'MANUAL' : 'AUTO') ||
   (originGcfMode.value === 'MANUAL' && originGcfManual.value !== String(openingData.value.gcf ?? '')))
 const originStatusDirty = computed(() => originEditing.value && !generalEditing.value && originStatus.value !== (origin.value?.progress?.statusCode || 'ORIGIN_COORDINATION'))
-const originPlanningDirty = computed(() => originStatusDirty.value || JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
+const originPlanningDirty = computed(() => invoiceEditDirty.value || originStatusDirty.value || JSON.stringify(originPlanning.value) !== JSON.stringify(originPlanningBase.value) ||
   JSON.stringify(originDetailsDraft.value) !== JSON.stringify(originDetailsBase.value) || JSON.stringify(originRouteDraft.value) !== JSON.stringify(originRouteBase.value))
 const originSaveDirty = computed(() => originPlanningDirty.value || (!generalEditing.value && (weightDirty.value || !!cargoEdit.value || originGcfDirty.value)))
 const originSavePermission = computed(() => generalEditing.value ? canEditGeneral.value : canEditOriginPlanning.value && level('COORDINACION_ORIGEN') === 'EDITABLE')
@@ -2089,6 +2096,8 @@ function hydrateOriginPlanning() {
   const air = ['AIR','AIRCONSOL'].includes(record.value?.modalityCode || '')
   originPlanningBase.value = { etd: air ? String(data.etm ?? '') : date(data.etm), eta: air ? String(data.eta ?? '') : date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), itineraryId: String(data.sharedItineraryId || data.consolidationId || ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
   originPlanning.value = { ...originPlanningBase.value }
+  invoiceEditFrom.value = ''
+  invoiceEditTo.value = ''
   const count = originEquipmentTypes.value?.length
   originDetailsBase.value = hydrateSharedOriginDetails(data, count)
   originDetailsDraft.value = hydrateSharedOriginDetails(data, count)
@@ -2254,10 +2263,16 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
     const patch: Parameters<typeof operationsApi.updateOriginPlanning>[1] = isGeneral ? { expectedVersion: detail.version, generalEdit: true } : buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
       detail.version, detail.modalityCode, originHasShippingReferences.value)
     if (!isGeneral) {
+      if (invoiceEditDirty.value) {
+        if (!invoiceEditTo.value.trim()) throw new Error('Introduzca el número de factura; no se eliminan referencias desde Origen.')
+        patch.invoiceReference = invoiceEditTo.value.trim()
+        if (invoiceEditFrom.value) patch.previousInvoiceReference = invoiceEditFrom.value
+      }
       const originDetails = buildOriginDetailsPatch(originDetailsDraft.value, originDetailsBase.value,
         originGroups.value.flatMap(group => group.fields).filter(field => !originInheritedCutoff(field.key)), originMaritimeProfile.value && detail.modalityCode === 'FCL', originFtlProfile.value)
       if (originDetailsDraft.value.values.tracking !== originDetailsBase.value.values.tracking)
         originDetails.tracking = originDetailsDraft.value.values.tracking || null
+      delete originDetails.invoiceReference
       if (Object.keys(originDetails).length) patch.originDetails = originDetails
       if (cargoEdit.value) patch.cargo = { ...cargoEdit.value, stage: 'COORDINACION_ORIGEN' }
       if (originStatusDirty.value) {
@@ -6732,7 +6747,10 @@ watch(() => route.query.commercialReview, value => {
                   <DhInput :model-value="originDetailsDraft.values.departureVoyage ?? ''" @update:model-value="originDetailsDraft.values.departureVoyage = $event" label="Viaje" />
                 </template>
                 <DhInput v-if="originHasShippingReferences && !originFclBento && !originFtlBento" v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
-                <DhInput v-if="originHasShippingReferences && !originFclBento && !originFtlBento" v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
+                <div v-if="originHasShippingReferences && !originFclBento && !originFtlBento" class="space-y-2">
+                        <DhSelect label="Factura a corregir (opcional)" :model-value="invoiceEditFrom" :options="[{ value: '', label: 'Nueva factura' }, ...invoiceReferences.map(value => ({ value, label: value }))]" @update:model-value="chooseInvoiceReference" />
+                        <DhInput v-model="invoiceEditTo" label="Número de factura" :maxlength="160" />
+                      </div>
               </div>
               </component>
               <DhCard v-if="originMaritimeBento" title="Preparación · Carga lista" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3">
@@ -6794,6 +6812,10 @@ watch(() => route.query.commercialReview, value => {
                         <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }} · Itinerario</p>
                         <p class="text-sm font-semibold">{{ originFieldLabelValue(field) }}</p>
                       </div>
+<div v-else-if="field.key === 'invoiceReference'" class="space-y-2">
+                        <DhSelect label="Factura a corregir (opcional)" :model-value="invoiceEditFrom" :options="[{ value: '', label: 'Nueva factura' }, ...invoiceReferences.map(value => ({ value, label: value }))]" @update:model-value="chooseInvoiceReference" />
+                        <DhInput v-model="invoiceEditTo" label="Número de factura" :maxlength="160" />
+                      </div>
                       <DhInput v-else :model-value="originDetailsDraft.values[field.key] ?? ''" :label="field.label"
                         :type="field.type === 'number' || field.type === 'date' ? field.type : 'text'"
                         :min="field.type === 'number' ? 0 : undefined" :step="['packageCount','warehouseReceivedPackageCount'].includes(field.key) ? 1 : 'any'"
@@ -6821,7 +6843,10 @@ watch(() => route.query.commercialReview, value => {
                     <div v-if="originLclBento && group.title === 'Carga recibida y condiciones' && pricingDimensions.length" class="col-span-full"><p class="text-xs text-[var(--dh-text-muted)]">Dimensiones heredadas de la cotización (cm)</p><p v-for="(dimension, index) in pricingDimensions" :key="index" class="text-sm font-semibold">{{ dimension.lengthCm }} × {{ dimension.widthCm }} × {{ dimension.heightCm }}</p></div>
                     <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences">
                       <DhInput v-model="originPlanning.clientPoReference" label="PO / referencia del cliente (opcional)" :maxlength="250" />
-                      <DhInput v-model="originPlanning.invoiceReference" label="Factura (opcional)" :maxlength="250" />
+                      <div class="space-y-2">
+                        <DhSelect label="Factura a corregir (opcional)" :model-value="invoiceEditFrom" :options="[{ value: '', label: 'Nueva factura' }, ...invoiceReferences.map(value => ({ value, label: value }))]" @update:model-value="chooseInvoiceReference" />
+                        <DhInput v-model="invoiceEditTo" label="Número de factura" :maxlength="160" />
+                      </div>
                     </template>
                   </div>
                 </component>
