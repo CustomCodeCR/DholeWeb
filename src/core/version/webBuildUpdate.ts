@@ -41,11 +41,5 @@ export function verifyWebUpdate(target: WebBuildVersion, installed: WebBuildVers
   const expected = normalizeWebBuild(target)
   const actual = normalizeWebBuild(installed)
   if (!expected || !actual) return false
-  if (expected.version === actual.version) return !expected.commit || expected.commit === actual.commit
-  const a = actual.version.split('.').map(Number)
-  const b = expected.version.split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i]! > b[i]!
-  }
-  return false
+  return expected.version === actual.version && (!expected.commit || expected.commit === actual.commit)
 }

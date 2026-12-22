@@ -30,6 +30,6 @@ test('update verification compares both version and deployed commit and does not
   const { verifyWebUpdate } = await import('../src/core/version/webBuildUpdate.ts')
   assert.equal(typeof verifyWebUpdate, 'function')
   assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.1',commit:'old'}), false)
-  assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.2',commit:'newer'}), true)
+  assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.2',commit:'newer'}), false)
   assert.equal(verifyWebUpdate({version:'7.26.1',commit:'new'}, {version:'7.26.1',commit:'new'}), true)
 })
