@@ -218,3 +218,10 @@ test('progressive shipper add, replace, remove sends only changed participants',
   draft.parties.shippers = []
   assert.deepEqual(buildOriginDetailsPatch(draft, base, fields('FCL'), true), { shippers: [] })
 })
+
+test('air aliases use supported selection and never default to maritime LCL', () => {
+  assert.deepEqual(originShipmentSeed({shipmentType:'AirConsol'}, 'AIRCONSOL'), {shipmentType:'AIR',transportType:'AIR',carrier:'',agent:''})
+  assert.deepEqual(originShipmentSeed({shipmentType:'LCL',transportType:'Air'}, 'LCL'), {shipmentType:'AIR',transportType:'AIR',carrier:'',agent:''})
+  assert.deepEqual(originShipmentSeed({shipmentType:'LCL',transportType:'Sea'}, 'LCL'), {shipmentType:'LCL',transportType:'MARITIME',carrier:'',agent:''})
+  assert.equal(originShipmentSeed({}, 'airconsol').transportType, 'AIR')
+})

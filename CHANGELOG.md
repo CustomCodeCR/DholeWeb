@@ -1,3 +1,7 @@
+## [7.25.6] - 2026-12-22 (candidato)
+
+- Normaliza los alias aéreos para la selección de transporte y tipo de embarque en Origen sin rediseñar la interfaz. Regresión local 20/20; CI y staging pendientes.
+
 ## [7.25.5] - 2026-12-22 (hotfix de alcance reducido)
 
 - Consulta IDTRA independiente del estado comercial, deduplicación y distinción de referencias registradas.
