@@ -3972,10 +3972,19 @@ const documentFileMasters = ref(new Map<File, string>())
 const documentNumberFields: Record<string, string> = {
   MBL: 'mblNumber', SEA_WAYBILL: 'mblNumber', HBL: 'hblNumber', TELEX_RELEASE: 'hblNumber',
   EXTERNAL_ORIGINAL_HBL: 'hblNumber', MAWB: 'mawb', EXTERNAL_ORIGINAL_MAWB: 'mawb',
-  HAWB: 'hawb', EXTERNAL_ORIGINAL_HAWB: 'hawb',
+  HAWB: 'hawb', EXTERNAL_ORIGINAL_HAWB: 'hawb', COMMERCIAL_INVOICE: 'invoiceReference',
 }
 function requiredNumberField(file: File) { return documentNumberFields[documentFileType(file)] }
+const invoiceReferences = computed(() => {
+  const fromDocuments = protectedDocuments.value?.caseId === caseId.value ? protectedDocuments.value.invoiceReferences : undefined
+  const stored = Array.isArray(openingData.value.invoiceReferences) ? openingData.value.invoiceReferences : []
+  return [...new Set((fromDocuments ?? [...stored, openingData.value.invoiceReference])
+    .filter((value): value is string => typeof value === 'string' && !!value.trim()))]
+})
+const invoiceReferenceLabel = computed(() => invoiceReferences.value.join(' · ') || 'Sin referencia')
 function documentFileNumber(file: File) {
+  if (documentFileType(file) === 'COMMERCIAL_INVOICE')
+    return documentFileNumbers.value.get(file) ?? documentUploadTarget.value?.documentNumber ?? (documentUploadTarget.value ? '' : invoiceReferences.value.length === 1 ? (invoiceReferences.value[0] ?? '') : '')
   return documentFileNumbers.value.get(file) ?? documentUploadTarget.value?.documentNumber ?? openingField(requiredNumberField(file) || '', openingData.value) ?? ''
 }
 function documentFileMaster(file: File) { return documentFileMasters.value.get(file) ?? documentUploadTarget.value?.masterDocumentId ?? '' }
@@ -4010,6 +4019,7 @@ async function changeMasterLink() {
 }
 const documentUploadTarget = ref<OperationalDocumentRow | null>(null)
 const documentRemovalTarget = ref<OperationalDocumentRow | null>(null)
+const openingRemovalTarget = ref<{ id: string; fileName: string; label: string } | null>(null)
 const documentRemovalReason = ref('')
 const documentRemovalBusy = ref(false)
 type PendingDocumentRegistration = { ownerStageId: string; storageFileId: string; documentTypeCode: string; documentDepartmentCode: string; comment: string | null; documentId?: string; expectedLatestVersionId?: string; documentNumber?: string | null; masterDocumentId?: string | null }
@@ -4026,6 +4036,8 @@ function recoverDocumentRegistration(id: string, actor: string | null | undefine
   try { const raw = sessionStorage.getItem(key); return raw ? JSON.parse(raw) as PendingDocumentRegistration : null } catch { return null }
 }
 const documentUploadBusy = ref(false)
+const documentUploadCompleted = ref(0)
+const documentUploadTotal = ref(0)
 const documentUploadError = ref('')
 const documentUploadMessage = ref('')
 const documentAction = ref<'upload' | 'generate' | null>(null)
@@ -4512,8 +4524,14 @@ async function uploadCaseDocuments() {
     documentUploadError.value = 'Seleccione un área autorizada y el tipo de documento.'
     return
   }
-  if (!documentUploadPending.value && documentUploadFiles.value.some(file => requiredNumberField(file) && !documentFileNumber(file).trim())) { documentUploadError.value = 'Ingrese el número del documento de transporte.'; return }
+  if (!documentUploadPending.value && documentUploadFiles.value.some(file => requiredNumberField(file) && !documentFileNumber(file).trim())) { documentUploadError.value = 'Ingrese el número del documento o factura.'; return }
+  if (!documentUploadPending.value && documentUploadFiles.value.some(file => documentFileType(file) === 'IMAGES' && !/\.(jpe?g|png|webp|gif|tiff?|bmp|heic|heif)$/i.test(file.name))) {
+    documentUploadError.value = 'El tipo Imágenes solo admite archivos de imagen.'
+    return
+  }
   documentUploadBusy.value = true
+  documentUploadCompleted.value = 0
+  documentUploadTotal.value = Math.max(documentUploadFiles.value.length, documentUploadPending.value ? 1 : 0)
   documentUploadError.value = ''
   documentUploadMessage.value = ''
   let registered = 0
@@ -4524,8 +4542,9 @@ async function uploadCaseDocuments() {
         if (!file) break
         const documentTypeCode = documentFileType(file)
         const fields = { ownerStageId, documentTypeCode, documentDepartmentCode, comment: documentUploadComment.value.trim() || null, documentNumber: documentFileNumber(file).trim() || null, masterDocumentId: documentFileMaster(file) || null }
+        const target = documentUploadTarget.value
         const uploaded = await StorageService.uploadProtectedOperationsDocument(ownerStageId, file)
-        const pending = { ...fields, storageFileId: uploaded.id }
+        const pending = { ...fields, storageFileId: uploaded.id, ...(target ? { documentId: target.documentId, expectedLatestVersionId: target.id } : {}) }
         persistDocumentRegistration(id, actor, pending)
         if (!current()) return
         documentUploadPending.value = pending
@@ -4542,6 +4561,7 @@ async function uploadCaseDocuments() {
       if (completedFile) { documentFileTypes.value.delete(completedFile); documentFileNumbers.value.delete(completedFile); documentFileMasters.value.delete(completedFile) }
       documentUploadFiles.value = documentUploadFiles.value.slice(1)
       registered++
+      documentUploadCompleted.value = registered
       // Refresh only the document projection; don't navigate or reload the page.
       const documents = await operationsApi.caseDocumentsV2(id)
       if (!current()) return
@@ -4563,7 +4583,7 @@ async function uploadCaseDocuments() {
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''
-  documentUploadPending.value = recoverDocumentRegistration(caseId.value, auth.userId); documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; documentHistoryTarget.value = null; masterLinkTarget.value = null; documentRemovalReason.value = ''
+  documentUploadPending.value = recoverDocumentRegistration(caseId.value, auth.userId); documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; openingRemovalTarget.value = null; documentHistoryTarget.value = null; masterLinkTarget.value = null; documentRemovalReason.value = ''
   documentUploadError.value = ''; documentUploadMessage.value = ''
   documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
   documentGenerateError.value = ''; documentGenerateBusy.value = false
@@ -4590,7 +4610,28 @@ function openDocumentRemoval(row: OperationalDocumentRow, mode: 'document' | 've
   documentRemovalMode.value = mode
   documentRemovalTarget.value = row; documentRemovalReason.value = ''; protectedDownloadError.value = ''
 }
+function canRemoveOpeningDocument(entry: { source: string; item: { storageId: string | null } } | null) {
+  return entry?.source === 'Apertura' && !!entry.item.storageId &&
+    protectedDocuments.value?.caseId === caseId.value &&
+    protectedDocuments.value.removableOpeningStorageIds?.includes(entry.item.storageId) === true && !documentRemovalBusy.value
+}
 async function removeCaseDocument() {
+  if (openingRemovalTarget.value) {
+    const target = openingRemovalTarget.value, id = caseId.value, actor = auth.userId
+    const version = protectedDocuments.value?.caseVersion
+    if (!version || documentRemovalBusy.value || !protectedDocuments.value?.removableOpeningStorageIds?.includes(target.id)) return
+    documentRemovalBusy.value = true
+    try {
+      await operationsApi.reviewCaseDocument(id, target.id, { expectedVersion: version, decision: 'REMOVED', reason: documentRemovalReason.value.trim() || 'Eliminación confirmada por el usuario' })
+      if (id !== caseId.value || actor !== auth.userId) return
+      openingRemovalTarget.value = null
+      await refreshDocumentProjection()
+      if (!originEditing.value && !documentationEditing.value && !editing.value) await load(true)
+    } catch {
+      if (id === caseId.value && actor === auth.userId) protectedDownloadError.value = 'No se pudo retirar la referencia de Aperturas.'
+    } finally { documentRemovalBusy.value = false }
+    return
+  }
   const row = documentRemovalTarget.value
   const reason = documentRemovalReason.value.trim() || 'Eliminación confirmada por el usuario'
   if (!row || !(documentRemovalMode.value === 'version' ? canRemoveDocumentVersion(row) : canRemoveDocument(row)) || !reason || reason.length > 500) return
@@ -6877,7 +6918,7 @@ watch(() => route.query.commercialReview, value => {
                 { label: 'Llegada estimada (ETA)', value: originPlanningBase.eta },
                 { label: 'Días de tránsito estimados', value: estimatedTransitLabel },
                 ...(originMaritimeBento ? [{ label: 'Buque', value: originDetailsBase.values.departureVessel }, { label: 'Viaje', value: originDetailsBase.values.departureVoyage }] : []),
-                ...(originHasShippingReferences && !originFclBento && !originFtlBento ? [{ label: 'PO / referencia del cliente', value: originPlanningBase.clientPoReference || 'Sin referencia' }, { label: 'Factura', value: originPlanningBase.invoiceReference || 'Sin referencia' }] : []),
+                ...(originHasShippingReferences && !originFclBento && !originFtlBento ? [{ label: 'PO / referencia del cliente', value: originPlanningBase.clientPoReference || 'Sin referencia' }, { label: 'Factura', value: invoiceReferenceLabel }] : []),
                 ...(originConsolidationApplicable && !originLclBento && originDetailsBase.values.consolidationType !== 'EXTERNAL' ? (originLtlProfile ? [{ label: 'Número de consolidado propio', value: consolidationName || originPlanningBase.consolidationReference || String(originPlanningBase.consolidationNumber ?? '') }] : [{ label: 'Consolidado', value: consolidationName || originPlanningBase.consolidationReference }, { label: 'Número de consolidado', value: String(originPlanningBase.consolidationNumber ?? '') }]) : []),
                 ...(originMaritimeProfile && !originBento ? [{ label: 'Número de booking', value: originPlanningBase.bookingNumber }, { label: 'Fecha de confirmación de booking', value: originPlanningBase.bookingConfirmedDate }, { label: 'Fecha de Shipping Order', value: originPlanningBase.shippingOrderDate }] : [])
               ]" :key="field.label" class="min-w-0">
@@ -6899,12 +6940,12 @@ watch(() => route.query.commercialReview, value => {
               <component :is="originBento ? DhCard : 'section'" v-for="group in visibleOriginGroups" :key="group.title" v-bind="originBento ? { surface: 'default', title: originGroupTitle(group.title), padding: 'sm', class: originMaritimeGroupClass(group.title) } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">{{ group.title }}</h3>
                 <p v-if="originFclBento && group.title === 'Control de cutoffs'" class="text-xs text-[var(--dh-text-muted)]">Fechas y horas de Costa Rica.</p>
-                <div class="grid gap-3 sm:grid-cols-2" :class="originBento ? originLayoutGroup(group.title).fieldClass : 'lg:grid-cols-3'"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ originFclBento && originInstantFields.includes(field.key) ? field.label.replace(' (fecha, hora y zona)', '') : field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div><div v-if="group.title === 'Peso cobrable aéreo'"><p class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico (kg)</p><p class="font-semibold">{{ amountLabel(airVolumetricWeight) }}</p></div>
+                <div class="grid gap-3 sm:grid-cols-2" :class="originBento ? originLayoutGroup(group.title).fieldClass : 'lg:grid-cols-3'"><div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ originFclBento && originInstantFields.includes(field.key) ? field.label.replace(' (fecha, hora y zona)', '') : field.label }}</p><p class="break-words text-sm font-semibold">{{ field.key === 'invoiceReference' ? invoiceReferenceLabel : originFieldLabelValue(field) }}</p></div><div v-if="group.title === 'Peso cobrable aéreo'"><p class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico (kg)</p><p class="font-semibold">{{ amountLabel(airVolumetricWeight) }}</p></div>
                   <template v-if="originInlineWeight && originCargoGroup(group.title)"><div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(confirmedWeightKg) }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div><div v-if="!originMaritimeBento"><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(weightDifference) }}</p></div></template>
                   <div v-if="originLclBento && group.title === 'Consolidación LCL' && originDetailsBase.values.consolidationType === 'OWN'" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Consolidado propio</p><p class="break-words text-sm font-semibold">{{ [originPlanningBase.consolidationNumber, consolidationName || originPlanningBase.consolidationReference].filter(Boolean).join(' · ') || 'Por confirmar' }}</p></div>
                   <div v-if="originLclBento && group.title === 'Consolidación LCL' && originConsolidationReferenceFacts.length" class="col-span-full grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div v-for="fact in originConsolidationReferenceFacts" :key="fact.label"><p class="text-xs text-[var(--dh-text-muted)]">{{ fact.label }}</p><p class="break-words text-sm font-semibold">{{ fact.value }}</p></div><p class="col-span-full text-xs text-[var(--dh-text-muted)]">Datos compartidos de Pricing; no sustituyen las referencias propias del IDTRA.</p></div>
                     <div v-if="originLclBento && group.title === 'Carga recibida y condiciones' && pricingDimensions.length" class="col-span-full"><p class="text-xs text-[var(--dh-text-muted)]">Dimensiones heredadas de la cotización (cm)</p><p v-for="(dimension, index) in pricingDimensions" :key="index" class="text-sm font-semibold">{{ dimension.lengthCm }} × {{ dimension.widthCm }} × {{ dimension.heightCm }}</p></div>
-                    <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ originPlanningBase.invoiceReference || 'Sin referencia' }}</p></div></template>
+                    <template v-if="originFclBento && group.title === 'Documentación y seguimiento' && originHasShippingReferences"><div><p class="text-xs text-[var(--dh-text-muted)]">PO / referencia del cliente</p><p class="font-semibold">{{ originPlanningBase.clientPoReference || 'Sin referencia' }}</p></div><div><p class="text-xs text-[var(--dh-text-muted)]">Factura</p><p class="font-semibold">{{ invoiceReferenceLabel }}</p></div></template>
                 </div>
               </component>
               <component v-if="!originInlineWeight" :is="originBento ? DhCard : 'section'" v-bind="originBento ? { surface: 'default', title: 'Información real de mercancía', padding: 'sm', class: 'min-w-0 order-[34] 2xl:col-span-2 [&>header]:mb-3' } : { class: 'col-span-full space-y-2 border-t border-[var(--dh-border)] pt-3' }">
@@ -7587,7 +7628,7 @@ watch(() => route.query.commercialReview, value => {
               <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? draftWeightDifference : weightDifference) }}</p></div>
             </div>
             <div v-for="group in visibleOriginGroups.filter(item=>originCargoGroup(item.title))" :key="group.title" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ originFieldLabelValue(field) }}</p></div>
+              <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.key === 'invoiceReference' ? invoiceReferenceLabel : originFieldLabelValue(field) }}</p></div>
             </div>
           </DhCard>
           </div>
@@ -7640,9 +7681,11 @@ watch(() => route.query.commercialReview, value => {
                 <span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span>
                 <DhSelect :model-value="documentFileType(file)" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" @update:model-value="documentFileTypes.set(file, String($event || ''))" />
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="removeQueuedDocument(file)" />
-                <DhInput v-if="requiredNumberField(file)" class="sm:col-span-2" :model-value="documentFileNumber(file)" label="Número del documento" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
+                <DhSelect v-if="documentFileType(file) === 'COMMERCIAL_INVOICE' && invoiceReferences.length > 1 && !documentUploadTarget" class="sm:col-span-2" label="Factura existente (opcional)" :options="invoiceReferences.map(value => ({ value, label: value }))" :model-value="invoiceReferences.includes(documentFileNumber(file)) ? documentFileNumber(file) : ''" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
+                <DhInput v-if="requiredNumberField(file)" class="sm:col-span-2" :model-value="documentFileNumber(file)"  :label="documentFileType(file) === 'COMMERCIAL_INVOICE' ? 'Número de factura *' : 'Número del documento'" :maxlength="160" :disabled="documentUploadBusy || !!documentUploadPending || (documentFileType(file) === 'COMMERCIAL_INVOICE' && !!documentUploadTarget?.documentNumber)" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
                 <DhSelect v-if="documentDefinition(documentFileType(file))?.classification === 'CHILD' && masterDocumentOptions.length" class="sm:col-span-2" :model-value="documentFileMaster(file)" label="Master vinculado" :options="masterDocumentOptions" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileMasters.set(file, String($event || ''))" />
               </div>
+              <p v-if="documentUploadBusy" role="status" class="text-sm">{{ documentUploadCompleted }} de {{ documentUploadTotal }} archivos registrados</p>
               <DhTextarea v-model="documentUploadComment" label="Comentario (opcional)" placeholder="Observaciones sobre los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
               <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!!documentCommentError || (!documentUploadPending && (!documentUploadOwner || !documentUploadFiles.length || documentUploadFiles.some(file => !documentFileType(file) || (requiredNumberField(file) && !documentFileNumber(file).trim()))))" @click="uploadCaseDocuments" />
               <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
@@ -7650,8 +7693,8 @@ watch(() => route.query.commercialReview, value => {
 
               </div>
             </DhModal>
-            <DhModal :open="!!documentRemovalTarget" :title="documentRemovalMode === 'version' ? 'Eliminar versión' : 'Eliminar documento'" size="md" priority @close="!documentRemovalBusy && (documentRemovalTarget = null)">
-              <p class="text-sm">{{ documentRemovalTarget?.fileName }} · Se conservará el historial.</p>
+            <DhModal :open="!!documentRemovalTarget || !!openingRemovalTarget" :title="documentRemovalMode === 'version' ? 'Eliminar versión' : 'Eliminar documento'" size="md" priority @close="!documentRemovalBusy && (documentRemovalTarget = null, openingRemovalTarget = null)">
+              <p class="text-sm">{{ documentRemovalTarget?.fileName || openingRemovalTarget?.fileName }} · {{ documentRemovalTarget ? documentLabel(documentRemovalTarget.documentTypeCode) + ' · V' + documentRemovalTarget.versionNumber : openingRemovalTarget?.label }}. Se conservará el historial.</p>
               <DhTextarea v-model="documentRemovalReason" label="Motivo de eliminación (opcional)" :rows="3" :disabled="documentRemovalBusy" />
               <p v-if="protectedDownloadError" role="alert" class="text-sm">{{ protectedDownloadError }}</p>
               <template #footer><DhButton variant="danger" label="Confirmar eliminación" :loading="documentRemovalBusy" :disabled="documentRemovalReason.trim().length > 500" @click="removeCaseDocument" /></template>
@@ -7763,6 +7806,7 @@ watch(() => route.query.commercialReview, value => {
                     <DhButton v-if="documentIsVersioned(row.operational)" :icon="History" size="sm" variant="ghost" title="Historial de versiones" aria-label="Historial de versiones" @click="documentHistoryTarget = row.operational" />
                     <DhButton v-if="canRemoveDocument(row.operational)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar documento" aria-label="Eliminar documento" @click="openDocumentRemoval(row.operational)" />
                   </template>
+                  <DhButton v-else-if="row.linked && canRemoveOpeningDocument(row.linked)" :icon="Trash2" size="sm" variant="ghost" title="Eliminar documento de Aperturas" aria-label="Eliminar documento de Aperturas" @click="documentRemovalMode = 'document'; openingRemovalTarget = { id: row.linked.item.storageId!, fileName: row.fileName, label: row.type }; documentRemovalReason = ''; protectedDownloadError = ''" />
                 </div>
               </template>
             </DhDataTable>

@@ -269,6 +269,9 @@ export interface OperationsDocumentsV2 {
   documentDepartments?: string[]
   documentCatalog?: OperationsDocumentCatalogEntry[]
   registeredStorageIds?: string[]
+  invoiceReferences?: string[]
+  removableOpeningStorageIds?: string[]
+  caseVersion?: number
 }
 export interface OperationsTransitionCheck {
   code: string; requirement: 'REQUIRED' | 'BLOCKING' | 'PENDING_ALLOWED' | 'NOT_APPLICABLE'

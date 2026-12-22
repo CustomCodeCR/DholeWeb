@@ -1,3 +1,8 @@
+## [7.25.0] - 2026-12-22 (candidato, no promover)
+
+- Candidato parcial: campo de factura obligatorio, referencias múltiples, selector y registro explícito de versiones, eliminación autorizada y controles del visor.
+- Validación integral y CI pendientes.
+
 ## [7.24.6] - 2026-12-21 (candidato)
 
 - El acceso al calendario depende de su scope de consulta, no de lectura de IDTRA. La edición conserva la capacidad canEdit del backend y el scope efectivo. Sin cambios visuales; componentes DH y reconciliación realtime intactos.
