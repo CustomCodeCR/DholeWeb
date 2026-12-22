@@ -41,8 +41,8 @@ test('desktop and mobile use the resolved display and never show manual assignme
   assert.match(source, /prefixes: \['\/api\/operations'\]/)
 })
 
-test('historical references never duplicate confirmed identifiers or invent aliases', () => {
-  assert.deepEqual(unverifiedHistoricalIdtras('IDTRA1, idtra1, IDTRA2, IDTRA999.2, pendiente', ['IDTRA2']), ['IDTRA1', 'IDTRA999.2'])
+test('historical references deduplicate supported numeric aliases without conflating distinct IDTRAs', () => {
+  assert.deepEqual(unverifiedHistoricalIdtras('IDTRA1, idtra1, IDTRA2, IDTRA999.2, pendiente', ['IDTRA2']), ['IDTRA1'])
   assert.deepEqual(unverifiedHistoricalIdtras('idtra1', ['IDTRA1']), [])
   assert.deepEqual(unverifiedHistoricalIdtras(null, []), [])
 })
@@ -83,4 +83,13 @@ test('accepted quote surfaces registered IDTRA separately and wizard reconciles 
   assert.match(wizard, /operationsLookupDeferred/)
   assert.doesNotMatch(wizard, /operationsRetryDelays|operationsLookupTimer/)
   assert.match(wizard, /operationsLookupFailureLabel\(error\)/)
+})
+
+test('explicit operational unlink suppresses obsolete Pricing IDTRA and verified replacement wins', async () => {
+  const { registeredRateIdtras, distinctIdtras, confirmedIdentities } = await import('../src/modules/pricing/utils/rateOperationsIdtras.ts')
+  assert.equal(registeredRateIdtras({ operationalIdtraOverride: true, operationalIdtraNumber: null, idtraNumber: 'IDTRA999.13044' }), '')
+  assert.equal(registeredRateIdtras({ operationalIdtraOverride: true, operationalIdtraNumber: 'IDTRA13114', idtraNumber: 'IDTRA999.13044' }), 'IDTRA13114')
+  assert.deepEqual(confirmedIdentities({ operationalIdtraOverride: true, operationalIdtraNumber: null }, ['IDTRA13044']), [])
+  assert.deepEqual(confirmedIdentities({ operationalIdtraOverride: true, operationalIdtraNumber: 'IDTRA13114' }, ['IDTRA13044', 'IDTRA999.13114']), ['IDTRA999.13114'])
+  assert.deepEqual(distinctIdtras(['13112', 'IDTRA13112', '999.13112', 'IDTRA999.13112', 'IDTRA13044']), ['13112', 'IDTRA13044'])
 })
