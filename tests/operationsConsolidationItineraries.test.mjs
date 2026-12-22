@@ -14,7 +14,12 @@ test('shared consolidation itinerary route and sidebar use dedicated scope and e
 test('both modules use the same Pricing cutoff and ETD with optimistic version', () => {
   const api = read('src/modules/operations/services/consolidationItineraryApi.ts')
   const pricing = read('src/modules/pricing/views/PricingOwnLclView.vue')
-  assert.ok(api.includes('/api/pricing/own-lcl-consolidations/schedules'))
+  assert.ok(api.includes("root + '/' + encodeURIComponent(id) + '/dates'"))
+  assert.doesNotMatch(api, /\/api\/pricing\/own-lcl-consolidations\/schedules/)
+  const view = read('src/modules/operations/views/OperationsItinerariesView.vue')
+  assert.doesNotMatch(view, /PRICING_SCOPES|ownLclSchedulesEdit/)
+  assert.match(view, /itineraryActionAllowed\(row.canEdit, auth.hasScope\(scopes.consolidationItinerariesEdit\)\)/)
+  assert.match(view, /itineraryActionAllowed\(row.canLink, auth.hasScope\(scopes.consolidationItinerariesLinkCase\)\)/)
   assert.ok(api.includes('expectedVersion'))
   assert.ok(pricing.includes('scheduleCutoff'))
   assert.ok(pricing.includes('expectedScheduleVersion'))

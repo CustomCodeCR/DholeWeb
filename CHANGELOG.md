@@ -1,3 +1,13 @@
+## [7.24.4] - 2026-12-21 (candidato)
+
+- Sin cambios de interfaz: sincronización con el PATCH de despliegue de itinerarios.
+- CI y staging pendientes.
+
+## [7.24.3] - 2026-12-21 (candidato)
+
+- Itinerarios: autorización granular de Operations para ambos orígenes, actualización del calendario vía API operativa y vinculación según capacidad por fila.
+- CI y staging pendientes; sin validación autenticada de producción por autorización expresa.
+
 ## [7.24.2] - 2026-12-21 (candidato)
 
 - Corrección de capacidades granulares de itinerarios por acción, empresa y equipo responsable de ruta; preserva DH, GCF, Pricing y Outbox. CI, staging y autorización efectiva pendientes.
