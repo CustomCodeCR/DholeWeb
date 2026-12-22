@@ -3978,7 +3978,9 @@ const protectedDownloadBusy = ref<string | null>(null)
 const documentUploadOwner = ref('')
 const documentUploadType = ref('')
 const documentUploadComment = ref('')
-const documentCommentError = computed(() => documentUploadComment.value.trim().length > 2000 ? 'Máximo 2000 caracteres.' : '')
+const documentFileComments = ref(new Map<File, string>())
+const documentFileComment = (file: File) => documentFileComments.value.get(file)?.trim() || documentUploadComment.value.trim()
+const documentCommentError = computed(() => documentUploadComment.value.trim().length > 2000 || [...documentFileComments.value.values()].some(comment => comment.trim().length > 2000) ? 'Máximo 2000 caracteres por comentario.' : '')
 const documentUploadFiles = ref<File[]>([])
 const documentFileTypes = ref(new Map<File, string>())
 const documentFileType = (file: File) => documentFileTypes.value.get(file) ?? documentUploadType.value
@@ -4069,8 +4071,8 @@ const documentGeneratedUrl = ref('')
 const documentGeneratedVersion = ref<number | null>(null)
 const previewFile = ref<(StorageFileDescriptor & { operationsOwnerStageId?: string }) | null>(null)
 let previewSequence = 0
-const documentAccept = '.doc,.docx,.xls,.xlsx,.pdf,.jpg,.jpeg,.png,.webp,.gif,.tiff,.tif,.bmp,.heic,.heif'
-const uploadableFileName = (name: string) => /\.(docx?|xlsx?|pdf|jpe?g|png|webp|gif|tiff?|bmp|heic|heif)$/i.test(name)
+const documentAccept = '.doc,.docx,.xls,.xlsx,.pdf,.jpg,.jpeg,.png,.webp,.gif,.tiff,.tif,.bmp,.heic,.heif,.docm,.dot,.dotx,.dotm,.xlsm,.xlsb,.xlt,.xltx,.xltm,.xlw,.pptx,.ppt,.pptm,.pps,.ppsx,.ppsm,.txt,.rtf,.csv,.tsv,.log,.odt,.ods,.odp,.eml,.msg,.mht,.mhtml,.vcf,.ics,.ico,.svg,.zip,.rar,.7z,.tar,.gz,.xml,.json,.edi,.dat,.djvu,.xps,.oxps,.wps,.wks,.wpd,.123,.dbf,.sxw,.sxc,.sxi,.dwg,.dxf,.ai,.eps,.psd,.mp3,.wav,.m4a,.ogg,.mp4,.mov,.avi,.wmv,.mkv'
+const uploadableFileName = (name: string) => documentAccept.split(',').includes(name.slice(name.lastIndexOf('.')).toLowerCase()) && name.lastIndexOf('.') > 0
 const previewableFileName = (name: string) => /\.(pdf|png|jpe?g|gif|webp)$/i.test(name)
 function closeDocumentPreview() { ++previewSequence; previewFile.value = null }
 function previewProtectedDocument(row: OperationalDocumentRow) {
@@ -4221,7 +4223,7 @@ function openTransitNotice(action: 'upload' | 'generate') {
 function closeDocumentAction() {
   if (documentUploadBusy.value || documentGenerateBusy.value || documentUploadPending.value) return
   if (documentUploadTarget.value) {
-    documentUploadedNames.value = []; documentFileProgress.value = new Map(); documentUploadTarget.value = null; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''; documentUploadOwner.value = ''; documentUploadType.value = ''
+    documentUploadedNames.value = []; documentFileProgress.value = new Map(); documentUploadTarget.value = null; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileComments.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''; documentUploadOwner.value = ''; documentUploadType.value = ''
   }
   documentAction.value = null; resetGeneratedFile()
 }
@@ -4282,7 +4284,7 @@ async function registerGeneratedDocument() {
     documentUploadType.value = 'GENERATED_' + documentGenerateType.value
     documentUploadComment.value = ''
     documentUploadFiles.value = [documentGeneratedFile.value]
-    documentFileTypes.value = new Map()
+    documentFileTypes.value = new Map(); documentFileComments.value = new Map()
     resetGeneratedFile()
     documentAction.value = 'upload'
     await uploadCaseDocuments()
@@ -4518,7 +4520,7 @@ function queueCaseDocuments(files: File[]) {
   const next = [...documentUploadFiles.value, ...files]
   if (documentUploadTarget.value && next.length !== 1) { documentUploadError.value = 'Seleccione un único archivo para la nueva versión.'; return }
   if (next.some(file => !uploadableFileName(file.name))) {
-    documentUploadError.value = 'Seleccione archivos Word, Excel, PDF o imágenes.'
+    documentUploadError.value = 'Seleccione un formato documental admitido. Los archivos sin visor se podrán descargar.'
     return
   }
   for (const file of files) {
@@ -4529,6 +4531,7 @@ function queueCaseDocuments(files: File[]) {
 function removeQueuedDocument(file: File) {
   documentUploadFiles.value = documentUploadFiles.value.filter(item => item !== file)
   documentFileTypes.value.delete(file)
+  documentFileComments.value.delete(file)
   documentFileNumbers.value.delete(file)
   documentFileMasters.value.delete(file)
   documentFileProgress.value.delete(file)
@@ -4562,7 +4565,7 @@ async function uploadCaseDocuments() {
         if (!file) break
         documentFileProgress.value.set(file, 'Cargando')
         const documentTypeCode = documentFileType(file)
-        const fields = { ownerStageId, documentTypeCode, documentDepartmentCode, comment: documentUploadComment.value.trim() || null, documentNumber: documentFileNumber(file).trim() || null, masterDocumentId: documentFileMaster(file) || null }
+        const fields = { ownerStageId, documentTypeCode, documentDepartmentCode, comment: documentFileComment(file) || null, documentNumber: documentFileNumber(file).trim() || null, masterDocumentId: documentFileMaster(file) || null }
         const target = documentUploadTarget.value
         const uploaded = await StorageService.uploadProtectedOperationsDocument(ownerStageId, file)
         const pending = { ...fields, storageFileId: uploaded.id, ...(target ? { documentId: target.documentId, expectedLatestVersionId: target.id } : {}) }
@@ -4581,7 +4584,7 @@ async function uploadCaseDocuments() {
       if (!current()) return
       documentUploadPending.value = null
       const completedFile = documentUploadFiles.value[0]
-      if (completedFile) { documentUploadedNames.value.push(completedFile.name); documentFileProgress.value.delete(completedFile); documentFileTypes.value.delete(completedFile); documentFileNumbers.value.delete(completedFile); documentFileMasters.value.delete(completedFile) }
+      if (completedFile) { documentUploadedNames.value.push(completedFile.name); documentFileProgress.value.delete(completedFile); documentFileTypes.value.delete(completedFile); documentFileComments.value.delete(completedFile); documentFileNumbers.value.delete(completedFile); documentFileMasters.value.delete(completedFile) }
       else documentUploadedNames.value.push('Archivo recuperado')
       documentUploadFiles.value = documentUploadFiles.value.slice(1)
       registered++
@@ -4607,7 +4610,7 @@ async function uploadCaseDocuments() {
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
-  documentUploadedNames.value = []; documentFileProgress.value = new Map(); documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''
+  documentUploadedNames.value = []; documentFileProgress.value = new Map(); documentUploadOwner.value = ''; documentUploadType.value = ''; documentUploadFiles.value = []; documentFileTypes.value = new Map(); documentFileComments.value = new Map(); documentFileNumbers.value = new Map(); documentFileMasters.value = new Map(); documentUploadComment.value = ''
   documentUploadPending.value = recoverDocumentRegistration(caseId.value, auth.userId); documentUploadTarget.value = null; documentUploadBusy.value = false; documentRemovalTarget.value = null; openingRemovalTarget.value = null; documentHistoryTarget.value = null; masterLinkTarget.value = null; documentRemovalReason.value = ''
   documentUploadError.value = ''; documentUploadMessage.value = ''
   documentAction.value = null; documentSearch.value = ''; documentTypeFilter.value = 'ALL'; documentGenerateType.value = ''
@@ -4707,7 +4710,7 @@ const documentFilterOptions = computed(() => {
   const types = new Set(unifiedRegistryRows.value.map(row => row.type))
   return [{ value: 'ALL', label: 'Todos los tipos' }, ...[...types].sort((a,b) => a.localeCompare(b,'es')).map(label => ({ value: label, label }))]
 })
-const filteredRegistryRows = computed(() => filterDocumentRegistry(unifiedRegistryRows.value, documentTypeFilter.value, documentSearch.value))
+const filteredRegistryRows = computed(() => filterDocumentRegistry(unifiedRegistryRows.value, documentTypeFilter.value, documentSearch.value, protectedDocumentRows.value))
 const registryHasRows = computed(() => unifiedRegistryRows.value.length > 0)
 const documentPage = ref(1)
 const documentPageSize = ref(10)
@@ -7723,13 +7726,14 @@ watch(() => route.query.commercialReview, value => {
                 <div class="min-w-0"><span class="break-all">{{ file.name }} · {{ (file.size / 1024).toFixed(0) }} KB</span><p role="status" class="text-xs text-[var(--dh-text-muted)]">{{ documentFileProgress.get(file) || 'Pendiente' }}</p></div>
                 <DhSelect :model-value="documentFileType(file)" label="Tipo de documento" :options="documentTypeOptions" searchable :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadTarget" @update:model-value="documentFileTypes.set(file, String($event || ''))" />
                 <DhButton variant="secondary" size="sm" label="Quitar" :disabled="documentUploadBusy || !!documentUploadPending" @click="removeQueuedDocument(file)" />
+                <DhTextarea class="sm:col-span-3" :model-value="documentFileComments.get(file) || ''" label="Comentario individual (opcional)" placeholder="Si está vacío, se usa el comentario general" :rows="2" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileComments.set(file, String($event || ''))" />
                 <DhSelect v-if="documentFileType(file) === 'COMMERCIAL_INVOICE' && invoiceReferences.length > 1 && !documentUploadTarget" class="sm:col-span-2" label="Factura existente (opcional)" :options="invoiceReferences.map(value => ({ value, label: value }))" :model-value="invoiceReferences.includes(documentFileNumber(file)) ? documentFileNumber(file) : ''" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
                 <DhInput v-if="requiredNumberField(file)" class="sm:col-span-2" :model-value="documentFileNumber(file)"  :label="documentFileType(file) === 'COMMERCIAL_INVOICE' ? 'Número de factura *' : 'Número del documento'" :maxlength="160" :disabled="documentUploadBusy || !!documentUploadPending || (documentFileType(file) === 'COMMERCIAL_INVOICE' && !!documentUploadTarget?.documentNumber)" @update:model-value="documentFileNumbers.set(file, String($event || ''))" />
                 <DhSelect v-if="documentDefinition(documentFileType(file))?.classification === 'CHILD' && masterDocumentOptions.length" class="sm:col-span-2" :model-value="documentFileMaster(file)" label="Master vinculado" :options="masterDocumentOptions" :disabled="documentUploadBusy || !!documentUploadPending" @update:model-value="documentFileMasters.set(file, String($event || ''))" />
               </div>
               <p v-if="documentUploadBusy || documentUploadedNames.length" role="status" class="text-sm">{{ documentUploadCompleted }} de {{ documentUploadTotal }} archivos registrados</p>
               <ul v-if="documentUploadedNames.length" class="space-y-1 text-xs text-[var(--dh-text-muted)]"><li v-for="(name, index) in documentUploadedNames" :key="index" class="break-all">{{ name }} — Registrado</li></ul>
-              <DhTextarea v-model="documentUploadComment" label="Comentario (opcional)" placeholder="Observaciones sobre los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
+              <DhTextarea v-model="documentUploadComment" label="Comentario general (opcional)" placeholder="Observaciones comunes a los documentos adjuntos" :rows="3" :error="documentCommentError" :disabled="documentUploadBusy || !!documentUploadPending" />
               <DhButton :icon="Plus" :label="documentUploadPending ? 'Reintentar registro' : 'Guardar documentos'" :loading="documentUploadBusy" :disabled="!!documentCommentError || (!documentUploadPending && (!documentUploadOwner || !documentUploadFiles.length || documentUploadFiles.some(file => !documentFileType(file) || (requiredNumberField(file) && !documentFileNumber(file).trim()))))" @click="uploadCaseDocuments" />
               <p v-if="documentUploadError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ documentUploadError }}</p>
               <p v-if="documentUploadMessage" role="status" class="text-sm">{{ documentUploadMessage }}</p>
@@ -7835,6 +7839,7 @@ watch(() => route.query.commercialReview, value => {
                   <div class="min-w-0 max-w-64">
                     <p class="truncate font-semibold" :title="row.fileName">{{ row.fileName }}</p>
                     <p class="truncate text-xs text-[var(--dh-text-muted)]" :title="row.type">{{ row.type }}</p>
+                    <details v-if="row.operational?.comment" class="mt-1 text-xs"><summary class="cursor-pointer text-[var(--dh-text-muted)]">Comentario: {{ row.operational.comment.length > 100 ? row.operational.comment.slice(0, 100) + '…' : row.operational.comment }}</summary><p class="select-text whitespace-pre-wrap break-words">{{ row.operational.comment }}</p><p class="text-[var(--dh-text-muted)]">{{ row.uploadedBy }} · {{ formatCaseLastUpdate(row.uploadedAtUtc) }}</p></details>
                   </div>
                 </div>
               </template>

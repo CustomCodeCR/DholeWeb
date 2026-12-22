@@ -1,3 +1,7 @@
+## [7.26.0] - 2026-12-22 (candidato)
+
+- Ampliación documental coordinada: contacto Shipper, formatos protegidos sin visor y comentarios por archivo y versión. CI y staging pendientes.
+
 ## [7.25.6] - 2026-12-22 (candidato)
 
 - Normaliza los alias aéreos para la selección de transporte y tipo de embarque en Origen sin rediseñar la interfaz. Regresión local 20/20; CI y staging pendientes.
