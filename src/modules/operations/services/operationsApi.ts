@@ -580,9 +580,15 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown): Promi
     const auth = useAuthStore()
     const isGeneralEdit = scope === OPERATIONS_SCOPES.granular.originEditPlanning
       && typeof body === 'object' && body !== null && 'generalEdit' in body && body.generalEdit === true
+    // Global read is a case-navigation permission, not a grant of departmental or write scopes.
+    // Operations still enforces the signed user and company/resource ACL for every request.
+    const globalCaseNavigation = method === 'GET' &&
+      ([OPERATIONS_SCOPES.granular.casesViewDetail, OPERATIONS_SCOPES.granular.casesViewTabs,
+        OPERATIONS_SCOPES.granular.casesViewTabsV2, OPERATIONS_SCOPES.granular.casesViewWorkspace] as readonly string[]).includes(scope) &&
+      auth.hasScope(OPERATIONS_SCOPES.cases.read) && auth.hasScope(OPERATIONS_SCOPES.cases.readAll)
     const authorized = isGeneralEdit
       ? auth.hasScope(OPERATIONS_SCOPES.cases.editGeneral) || auth.hasScope(OPERATIONS_SCOPES.cases.update)
-      : auth.hasScope(scope) || (scope === OPERATIONS_SCOPES.granular.collaborationCreateInstruction && auth.hasScope(OPERATIONS_SCOPES.cases.editAll) && ['Jefe Operaciones', 'Jefe de Operaciones', 'Supervisor Operaciones', 'Supervisor Operativo'].some(role => auth.hasRole(role)))
+      : globalCaseNavigation || auth.hasScope(scope) || (scope === OPERATIONS_SCOPES.granular.collaborationCreateInstruction && auth.hasScope(OPERATIONS_SCOPES.cases.editAll) && ['Jefe Operaciones', 'Jefe de Operaciones', 'Supervisor Operaciones', 'Supervisor Operativo'].some(role => auth.hasRole(role)))
     if (!authorized && !auth.hasRole('SuperAdmin'))
       return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
   }

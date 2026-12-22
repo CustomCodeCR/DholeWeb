@@ -14,3 +14,29 @@ test('Operations routes and origin actions use granular permissions', () => {
  assert.ok(view.includes('if (!canEditOriginPlanning.value) return'))
  assert.ok(view.includes('if (!canEditOriginProgress.value) return'))
 })
+
+test('global case reader can open core summary routes without granular grants, not costs, documents or writes', async () => {
+ const { runInNewContext } = await import('node:vm')
+ const { stripTypeScriptTypes } = await import('node:module')
+ const { OPERATIONS_SCOPES } = await import('../src/core/auth/scopes.ts')
+ const api = source('src/modules/operations/services/operationsApi.ts')
+ const body = api.slice(api.indexOf('type Method ='), api.indexOf('export interface CollaborationTeam'))
+ let grants = new Set(['operations.case.read', 'operations.case.read-all'])
+ const request = runInNewContext(stripTypeScriptTypes(body.replace('export function assertOperationsScope', 'function assertOperationsScope')) + '\nrequest', {
+   OPERATIONS_SCOPES, useAuthStore: () => ({hasScope: value => grants.has(value), hasRole: () => false}),
+   ApiError: class extends Error { constructor(message, path, method, status, code) { super(message); this.status = status; this.code = code } },
+   fetchClient: async (path, options) => ({path, method: options.method}),
+ })
+ const base = '/api/operations/cases/example'
+ for (const suffix of ['', '/workspace', '/tabs', '/tabs/v2'])
+   assert.equal((await request(base + suffix)).path, base + suffix)
+ for (const suffix of ['/commercial/costs', '/commercial/costs/v2', '/documents/v2', '/origin/profile'])
+   await assert.rejects(request(base + suffix), {code:'OPERATIONS_SCOPE_REQUIRED'})
+ await assert.rejects(request(base + '/origin/progress', 'POST', {}), {code:'OPERATIONS_SCOPE_REQUIRED'})
+ grants = new Set(['operations.case.read-all'])
+ await assert.rejects(request(base + '/workspace'), {code:'OPERATIONS_SCOPE_REQUIRED'})
+ grants = new Set(['operations.case.read'])
+ await assert.rejects(request(base + '/workspace'), {code:'OPERATIONS_SCOPE_REQUIRED'})
+ grants.add('dhole.operations.cases.view-workspace')
+ assert.equal((await request(base + '/workspace')).path, base + '/workspace')
+})
