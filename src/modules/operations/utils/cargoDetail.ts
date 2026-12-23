@@ -1,6 +1,11 @@
 // API model mirrors the Operations-owned phase 1 contract. Server results remain authoritative.
 export type CargoMeasurement = { value: number; unit: string; isTotal: boolean }
-export type CargoDimensions = { length: number; width: number; height: number; unit: string }
+export type CargoDimensions = {
+  length: number | null
+  width: number | null
+  height: number | null
+  unit: string | null
+}
 export type CargoLine = {
   id: string
   equipmentId: string | null
@@ -103,13 +108,12 @@ export function previewCargo(line: CargoLine): CargoCalculatedLine {
   const [netUnitKg, netKg] = measure(line.net, line.quantity, kgFactor)
   let [volumeUnitCbm, volumeCbm] = measure(line.volume, line.quantity, volumeFactor)
   const d = line.size
-  if (d) {
+  if (d && d.unit && d.length != null && d.width != null && d.height != null) {
     const f = metres[d.unit as keyof typeof metres]
-    volumeUnitCbm =
-      f && [d.length, d.width, d.height].every((n) => Number.isFinite(n) && n > 0)
-        ? d.length * d.width * d.height * f ** 3
-        : null
-    volumeCbm = volumeUnitCbm == null ? null : volumeUnitCbm * line.quantity
+    if (f && [d.length, d.width, d.height].every((n) => Number.isFinite(n) && n > 0)) {
+      volumeUnitCbm = d.length * d.width * d.height * f ** 3
+      volumeCbm = volumeUnitCbm * line.quantity
+    }
   }
   return {
     line,
@@ -162,7 +166,7 @@ export function cargoComplete(snapshot: CargoSnapshot) {
         !!row.line.commercialDescription?.trim() &&
         row.grossKg != null &&
         row.volumeCbm != null &&
-        (fullCargo(snapshot.modality) || (row.line.size != null && row.line.stackable != null)),
+        (fullCargo(snapshot.modality) || row.line.stackable != null),
     )
   )
 }
