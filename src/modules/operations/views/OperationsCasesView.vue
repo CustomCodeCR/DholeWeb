@@ -611,7 +611,13 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <span class="block break-words text-sm font-semibold">{{ resolvedAccounts[row.accountId] || readable(caseClientNames[row.id]) || accountLabel(row.accountId) }}</span>
         </template>
         <template #cell-sourceQuoteId="{ row }">
-          <RouterLink v-if="row.currentQuoteId === undefined ? row.sourceQuoteId : row.currentQuoteId" :to="`/pricing/rates/${row.currentQuoteId === undefined ? row.sourceQuoteOptionId || row.sourceQuoteId : row.currentQuoteOptionId || row.currentQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>{{ (row.currentQuoteId === undefined ? row.quoteNumber : row.currentQuoteNumber) || 'Número pendiente de consulta' }}</RouterLink>
+          <template v-if="row.currentQuotes !== undefined">
+            <div v-if="row.currentQuotes.length" class="flex flex-col gap-1">
+              <RouterLink v-for="quote in row.currentQuotes" :key="quote.id" :to="`/pricing/rates/${quote.quoteOptionId || quote.quoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>{{ quote.quoteNumber || 'Número pendiente de consulta' }}</RouterLink>
+            </div>
+            <DhBadge v-else variant="neutral">Sin QUO</DhBadge>
+          </template>
+          <RouterLink v-else-if="row.currentQuoteId === undefined ? row.sourceQuoteId : row.currentQuoteId" :to="`/pricing/rates/${row.currentQuoteId === undefined ? row.sourceQuoteOptionId || row.sourceQuoteId : row.currentQuoteOptionId || row.currentQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>{{ (row.currentQuoteId === undefined ? row.quoteNumber : row.currentQuoteNumber) || 'Número pendiente de consulta' }}</RouterLink>
           <DhBadge v-else variant="neutral">Sin QUO</DhBadge>
         </template>
         <template #cell-modalityCode="{ row }"><DhBadge variant="neutral">{{ row.modalityCode }}</DhBadge></template>
@@ -656,7 +662,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
             <DhBadge :variant="['HOLD', 'ON_HOLD', 'CANCELLED'].includes(selected.status) ? 'danger' : selectedStage?.status === 'COMPLETED' ? 'success' : selectedStage?.status === 'PENDING' ? 'warning' : 'primary'">{{ selectedStatusLabel }}</DhBadge>
           </div>
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div><p class="text-xs text-[var(--dh-text-muted)]">QUO</p><p class="text-sm font-semibold">{{ selectedWorkspace?.quotes.find(q => q.isPrimary)?.quoteNumber || selectedWorkspace?.quotes[0]?.quoteNumber || (selected.sourceQuoteId ? 'Número pendiente de consulta' : 'Sin QUO') }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">QUO</p><p class="text-sm font-semibold">{{ selectedWorkspace?.quotes.filter(q => q.status === 'ACCEPTED' || q.status === 'LINKED').map(q => q.quoteNumber || 'Número pendiente de consulta').join(', ') || (selectedWorkspace ? 'Sin QUO' : 'Consultando QUO…') }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia del cliente</p><p class="break-words text-sm font-semibold">{{ openingText('clientPoReference') || 'Sin referencia' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="text-sm font-semibold">{{ selectedStage?.teamName || 'Por asignar' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Operativo</p><p class="text-sm font-semibold">{{ personName(selectedStage?.assignedUserId) }}</p></div>
