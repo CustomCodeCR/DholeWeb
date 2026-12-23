@@ -75,3 +75,32 @@ test('hub labels show the reference of that exact leg and never a case-wide fall
   assert.equal(presentation.hubLegLabel({ ...cr, consolidationReference: null }), 'HUB CRC')
   assert.equal(presentation.hubLegLabel({ sequence: 1, fromCountryCode: 'CN', mblReference: 'MBL-001' }), 'Ruta inicial · MBL MBL-001')
 })
+
+test('POL correction sends only verified selection, reason and optimistic revision', () => {
+  const selected = { id: 'catalog-qingdao', code: 'POL-QA', label: 'Qingdao, China' }
+  const draft = { caseId: 'case-a', version: 21, selected, reason: ' Corrección documental ' }
+  assert.deepEqual(presentation.buildPolCorrectionPayload(draft, 'case-a', 21), {
+    expectedVersion: 21, generalEdit: true, route: { pol: selected }, routeCorrectionReason: 'Corrección documental'
+  })
+  assert.equal(presentation.buildPolCorrectionPayload(draft, 'case-a', 22), null)
+  assert.equal(presentation.buildPolCorrectionPayload(draft, 'case-b', 21), null)
+  assert.equal(presentation.buildPolCorrectionPayload({ ...draft, reason: ' ' }, 'case-a', 21), null)
+})
+
+test('regional plan generates exact three LCL legs, with both real HUB services and no estimated actuals', () => {
+  const stops=[{id:'cn',countryCode:'CN',terminalType:'CY'},{id:'pa',countryCode:'PA',terminalType:'CY'},
+    {id:'cr',countryCode:'CR',terminalType:'SD'},{id:'hn',countryCode:'HN',terminalType:'SD'}]
+  const stages=[{id:'pa-stage',departmentCode:'PANAMA',status:'WAITING_ARRIVAL'},
+    {id:'cr-stage',departmentCode:'COSTA_RICA',status:'WAITING_ARRIVAL'},
+    {id:'hn-stage',departmentCode:'DESTINO_HN',status:'WAITING_ARRIVAL'}]
+  const legs=presentation.buildStandardHubLegs(['CN','PA','CR','HN'],stops,['p-service','c-service'],stages,'transit','LCL')
+  assert.deepEqual(legs.map(x=>[x.fromLocationId,x.toLocationId,x.transportCode,x.destinationStageId,x.destinationServiceLineId]),[
+    ['cn','pa','MARITIME','pa-stage','p-service'],['pa','cr','ROAD','cr-stage','c-service'],['cr','hn','ROAD','hn-stage',null]
+  ])
+  assert.equal(presentation.buildStandardHubLegs(['CN','PA','CR','HN'],stops,['p-service','p-service'],stages,'transit','LCL'),null)
+  assert.equal(presentation.buildStandardHubLegs(['CN','PA','CR','HN'],stops.slice(0,3),['p-service','c-service'],stages,'transit','LCL'),null)
+  const fcl=presentation.buildStandardHubLegs(['CN','PA','HN'],[stops[0],stops[1],stops[3]],['p-service'],stages,'transit','FCL')
+  assert.equal(fcl.length,2)
+  const ltl=presentation.buildStandardHubLegs(['PA','CR','HN'],stops.slice(1),['c-service'],stages,'transit','LTL')
+  assert.deepEqual(ltl.map(x=>x.transportCode),['ROAD','ROAD'])
+})

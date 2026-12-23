@@ -331,7 +331,7 @@ export interface OperationsItineraryLeg {
   consolidationScheduleId?: string | null; consolidationReference?: string | null; canLinkConsolidation?: boolean
   canConfirmActuals?: boolean
   actualConfirmationBlockCode?: string | null
-  transitStageId?: string; ownerStageId?: string; ownerDepartment?: 'TRANSITO' | 'PANAMA'; checklistHandoffRequired?: boolean
+  transitStageId?: string; ownerStageId?: string; ownerDepartment?: 'TRANSITO' | 'PANAMA' | 'COSTA_RICA'; checklistHandoffRequired?: boolean
   actualTransit?: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
   arrivalDeviationDays?: number | null
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
@@ -379,6 +379,7 @@ export interface OperationsItinerary {
   workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null; panamaHandoff?: boolean
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
   routeOverview?: OperationsRouteOverviewLeg[]
+  expectedHubRoute?: string[] | null; regionalHub?: boolean
 }
 export interface OperationsLegEstimatePatch {
   expectedCaseVersion: number; expectedLegVersion: number; etd?: string; eta?: string
@@ -835,7 +836,7 @@ export const operationsApi = {
   confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
       `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { status?: { expectedVersion: number; statusCode: string }; cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; previousInvoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
+  updateOriginPlanning: (id: string, input: { status?: { expectedVersion: number; statusCode: string }; cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; previousInvoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; routeCorrectionReason?: string; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
     request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
   updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
     request<{ statusCode: string; version: number }>(

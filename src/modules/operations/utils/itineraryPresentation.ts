@@ -117,3 +117,33 @@ export function hubLegLabel(leg: Pick<OperationsRouteOverviewLeg, 'sequence' | '
   return [base, leg.consolidationReference?.trim() ? 'Consolidado ' + leg.consolidationReference.trim() : null,
     leg.mblReference?.trim() ? 'MBL ' + leg.mblReference.trim() : null].filter(Boolean).join(' · ')
 }
+
+export interface PolCorrectionDraft {
+  caseId: string; version: number; selected: {id:string;code:string;label:string} | null; reason: string
+}
+export function buildPolCorrectionPayload(draft: PolCorrectionDraft | null, caseId?: string, version?: number) {
+  const reason=draft?.reason.trim()
+  if (!draft?.selected || draft.caseId!==caseId || draft.version!==version || !reason || reason.length>1000) return null
+  return {expectedVersion:draft.version,generalEdit:true,route:{pol:draft.selected},routeCorrectionReason:reason}
+}
+
+export type HubStop = { id:string; countryCode:string; terminalType:string }
+export function buildStandardHubLegs(countries:readonly string[], stops:readonly HubStop[], services:readonly string[],
+  stages:readonly {id:string;departmentCode:string;status:string}[], transitId:string, shipment:string) {
+  if(!transitId||countries.length<2||countries.length>4||stops.length!==countries.length||
+    services.length!==countries.length-2||services.some(x=>!x)||new Set(services).size!==services.length||
+    new Set(stops.map(x=>x.id)).size!==stops.length||stops.some((x,i)=>!x.id||x.countryCode!==countries[i])) return null
+  if(!['FCL','LCL','LTL'].includes(shipment)) return null
+  const department=(country:string)=>country==='PA'?'PANAMA':country==='CR'?'COSTA_RICA':'DESTINO_'+country
+  const legs=[]
+  for(let i=0;i<stops.length-1;i++){
+    const from=stops[i],to=stops[i+1],final=i===stops.length-2
+    const mode=shipment==='LTL'||i>0?'ROAD':'MARITIME'
+    if(mode==='MARITIME'?(from.terminalType!=='CY'||to.terminalType!=='CY'):!['SD','CY','APT'].includes(from.terminalType)||!['SD','CY','APT'].includes(to.terminalType))return null
+    const receiver=stages.find(x=>x.departmentCode===department(to.countryCode)&&x.status==='WAITING_ARRIVAL')
+    if(!receiver)return null
+    legs.push({fromLocationId:from.id,toLocationId:to.id,transportCode:mode,transitStageId:transitId,
+      destinationKind:final?'FINAL' as const:'ENTRY_TRANSFER' as const,destinationStageId:receiver.id,destinationServiceLineId:final?null:services[i]})
+  }
+  return legs
+}

@@ -2,6 +2,7 @@
 
 - Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). Pendientes editor contextual de corrección, asociaciones por tramo y validaciones.
 - Muestra el consolidado seleccionado por tramo y MBL FCL regional en el resumen; formulario DH compartido para asociar consolidados en Tránsito y Panamá. Pruebas enfocadas 16/16.
+- Acción contextual Rectificar POL para roles autorizados, motivo y revisión optimista; generación de rutas HUB estándar a partir de terminales verificadas y servicios reales; visualización y confirmación de tramo terrestre del equipo CRC o Panamá. Regresiones enfocadas 18/18.
 
 ## [7.27.5] - 2026-12-22 (candidato)
 
