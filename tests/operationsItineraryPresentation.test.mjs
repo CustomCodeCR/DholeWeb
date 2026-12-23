@@ -108,7 +108,7 @@ test('regional plan generates exact three LCL legs, with both real HUB services 
 test('shared planning estimate does not require execution projection and rejects stale version', () => {
   const shared = {...leg, canConfirmActuals:false, canLinkConsolidation:false}
   const response = {...itinerary, transit:[], sharedPlanningLegs:[shared]}
-  const draft = {...estimateDraft(shared, 7), eta:'2026-12-03T18:00:00+08:00'}
+  const draft = {...estimateDraft(shared, 7), eta:'2026-12-03'}
   assert.deepEqual(buildLegEstimatePatch(response,draft),{expectedCaseVersion:7,expectedLegVersion:3,eta:draft.eta})
   assert.equal(buildLegEstimatePatch({...response,caseVersion:8},draft),null)
   assert.equal(buildLegEstimatePatch({...response,sharedPlanningLegs:[{...shared,canEditEstimates:false}]},draft),null)
