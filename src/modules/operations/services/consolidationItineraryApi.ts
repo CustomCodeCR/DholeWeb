@@ -27,8 +27,8 @@ export const consolidationItineraryApi = {
   downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string, format: 'docx' | 'pdf' = 'docx') =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format }))),
   roadManifestPreparation: (id: string) => (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' })),
-  list: (page: number, pageSize: number, search: string, modality?: string) =>
-    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesView, root), fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}) }), { method: 'GET' })),
+  list: (page: number, pageSize: number, search: string, modality?: string, planning?: { planningCaseId: string; planningLegId: string }) =>
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesView, root), fetchClient<SchedulePage>(root + '?' + new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(modality ? { modality } : {}), ...planning }), { method: 'GET' })),
   cases: (id: string, page: number, pageSize: number, countryCode: string) =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesViewCases, root + '/' + encodeURIComponent(id) + '/cases'), fetchClient<LinkedCasesPage>(root + '/' + encodeURIComponent(id) + '/cases?' + new URLSearchParams({
       page: String(page), pageSize: String(pageSize), countryCode,
@@ -47,11 +47,11 @@ export const consolidationItineraryApi = {
 }
 
 /** Same paginated catalog as Operations → Itinerarios, never a second consolidation directory. */
-export async function consolidationItinerariesForModality(modality: string): Promise<ScheduleRow[]> {
+export async function consolidationItinerariesForModality(modality: string, planning?: { planningCaseId: string; planningLegId: string }): Promise<ScheduleRow[]> {
   if (!['LCL', 'LTL'].includes(modality)) return []
   const items = new Map<string, ScheduleRow>()
   for (let page = 1; page <= 1000; page++) {
-    const result = await consolidationItineraryApi.list(page, 100, '', modality)
+    const result = await consolidationItineraryApi.list(page, 100, '', modality, planning)
     for (const row of result.items) if (row.modality === modality) items.set(row.id, row)
     if (!result.items.length || page * 100 >= result.total) return [...items.values()]
   }
