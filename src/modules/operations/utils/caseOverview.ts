@@ -52,7 +52,8 @@ export function departmentStatusLabel(
     return operationsLabel('IN_TRANSIT')
   if (departmentCode === 'APERTURAS' && caseStatus && apertureLabels[caseStatus])
     return apertureLabels[caseStatus]
-  return operationsLabel(departmentStatus || caseStatus)
+  const status = departmentStatus || caseStatus
+  return operationsLabel(status === 'ACTIVE' || status === 'OPEN' ? 'PENDING' : status)
 }
 
 /** Use the server's selected persisted stage, including an explicit null.

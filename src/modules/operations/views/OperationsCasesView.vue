@@ -206,9 +206,13 @@ const equipmentSummary = computed(() => quickSummaryEquipment(selected.value?.mo
 const openingInstructions = computed(() => typeof opening.value.observations === 'string' ? opening.value.observations : '')
 
 const search = ref('')
-const status = ref('')
+const statuses = ref<string[]>([])
+const availableStatuses = ref<string[]>([])
+const availableOperators = ref<Record<string, string>>({})
+const filtersReady = ref(false)
 const apertureType = ref('')
-const assignmentFilter = ref('')
+const operators = ref<string[]>([])
+const quotePresence = ref('')
 const accountIds = ref<string[]>([])
 const clientSearch = ref('')
 const crmOptions = ref<CrmAccountOption[]>([])
@@ -261,7 +265,7 @@ const dateRange = computed(() => caseDateRanges(createdFrom.value, createdTo.val
 function clearCreation() { createdFrom.value = ''; createdTo.value = '' }
 function clearUpdate() { updatedFrom.value = ''; updatedTo.value = '' }
 function clearFilters() {
-  search.value = ''; status.value = ''; apertureType.value = ''; assignmentFilter.value = ''
+  search.value = ''; statuses.value = []; apertureType.value = ''; operators.value = []; quotePresence.value = ''
   selectClients([]); clearCreation(); clearUpdate(); createdSort.value = undefined; updatedSort.value = undefined
 }
 function sortDates(key: string) {
@@ -302,11 +306,15 @@ const typeOptions = [
   { label: 'Apertura manual', value: 'MANUAL' },
   { label: 'Desde Pricing', value: 'AUTOMATIC' },
 ]
-const statusOptions = [
-  { label: 'Todos los estados', value: '' },
-  ...['DRAFT','PENDING_VALIDATION','APERTURA_VALIDADA','APERTURA_REQUIERE_CAMBIOS','ACTIVE','ON_HOLD','COMPLETED','CANCELLED']
-    .map(value => ({ label: operationsLabel(value), value })),
-]
+const statusOptions = computed(() => [...new Set([...availableStatuses.value, ...statuses.value])]
+  .map(value => ({ label: value === 'ORIGIN_TRANSFER_PENDING' ? 'Zarpe confirmado · transferencia pendiente' : operationsLabel(value), value }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'es')))
+const operatorOptions = computed(() => [
+  { label: 'Sin operativo asignado', value: 'unassigned' },
+  ...Object.entries({ ...Object.fromEntries(operators.value.filter(id => id !== 'unassigned').map(id => [id, 'Operativo no disponible'])), ...availableOperators.value }).map(([value, label]) => ({ label, value }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'es')),
+])
+const quoteOptions = [{ label: 'Todos los trámites', value: '' }, { label: 'Con QUO', value: 'with' }, { label: 'Sin QUO', value: 'without' }]
 let listSequence = 0
 async function load(background = false) {
   const range = dateRange.value
@@ -320,12 +328,15 @@ async function load(background = false) {
   }
   try {
     const result = await operationsApi.cases(page.value, {
-      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, q: search.value, status: status.value, apertureType: apertureType.value, accountIds: accountIds.value, unassigned: assignmentFilter.value === 'PENDING', teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
+      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, q: search.value, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
     }, pageSize.value)
     if (current !== listSequence) return
     error.value = ''
     rows.value = result.items
     total.value = result.total
+    filtersReady.value = Array.isArray(result.availableStatuses) && !!result.availableOperators
+    availableStatuses.value = result.availableStatuses || []
+    availableOperators.value = result.availableOperators || {}
     if (page.value > pages.value) { page.value = pages.value; await load(background); return }
     caseClientNames.value = result.clientNames || {}
     resolvedPeople.value = { ...resolvedPeople.value, ...(result.people || {}) }
@@ -338,6 +349,7 @@ async function load(background = false) {
     if (!background || (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0))) {
       rows.value = []
       total.value = 0
+      availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false
     }
     error.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los trámites.'
   } finally { if (current === listSequence) loading.value = false }
@@ -468,14 +480,14 @@ async function changePageSize(next: number) {
 let filterTimer: ReturnType<typeof setTimeout> | undefined
 watch(search, () => {
   clearTimeout(filterTimer)
-  filterTimer = setTimeout(() => { page.value = 1; void load() }, 250)
+  filterTimer = setTimeout(() => { page.value = 1; void load(rows.value.length > 0) }, 250)
 })
-watch([status, apertureType, accountIds, assignmentFilter, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort], () => {
+watch([statuses, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort], () => {
   clearTimeout(filterTimer)
   listSequence++
   loading.value = false
   page.value = 1
-  void load()
+  void load(rows.value.length > 0)
 })
 let crmTimer: ReturnType<typeof setTimeout> | undefined
 watch(clientSearch, () => {
@@ -485,7 +497,7 @@ watch(clientSearch, () => {
   clearTimeout(crmTimer)
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
-watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
+watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
 watch(canReadCollaboration, allowed => {
   if (!allowed) selectedCollaboration.value = null
   else if (selectedCaseId.value) void refreshSelected()
@@ -553,7 +565,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
       <div class="mb-3">
         <DhSearchInput v-model="search" placeholder="Buscar IDTRA, QUO o modalidad…" />
       </div>
-      <div class="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div class="min-w-0">
           <DhMultiSelect :model-value="accountIds" :options="clientChoices" remote-search :loading="fetchingClients"
             label="Clientes" placeholder="Todos los clientes" search-placeholder="Buscar por nombre o identificación…" :empty-text="clientLookupError || 'No hay clientes disponibles.'"
@@ -561,8 +573,9 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <DhButton v-if="accountIds.length" size="sm" variant="secondary" label="Limpiar clientes" @click="selectClients([])" />
         </div>
         <DhSelect searchable v-model="apertureType" label="Procedencia" :options="typeOptions" />
-        <DhSelect searchable v-model="status" label="Estado" :options="statusOptions" />
-        <DhSelect searchable v-model="assignmentFilter" label="Asignación" :options="[{label:'Todas las asignaciones',value:''},{label:'Etapas sin operativo',value:'PENDING'}]" />
+        <DhMultiSelect v-model="statuses" label="Estado" :options="statusOptions" placeholder="Todos los estados" search-placeholder="Buscar Status…" :disabled="!filtersReady" />
+        <DhMultiSelect v-model="operators" label="Operativo" :options="operatorOptions" placeholder="Todos los operativos" search-placeholder="Buscar por nombre…" :disabled="!filtersReady" />
+        <DhSelect v-model="quotePresence" label="Cotización (QUO)" :options="quoteOptions" :disabled="!filtersReady" />
       </div>
       <div class="mb-4 grid gap-3 lg:grid-cols-2">
         <div class="space-y-2">
@@ -598,7 +611,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <span class="block break-words text-sm font-semibold">{{ resolvedAccounts[row.accountId] || readable(caseClientNames[row.id]) || accountLabel(row.accountId) }}</span>
         </template>
         <template #cell-sourceQuoteId="{ row }">
-          <RouterLink v-if="row.sourceQuoteId" :to="`/pricing/rates/${row.sourceQuoteOptionId || row.sourceQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>{{ row.quoteNumber || 'Número pendiente de consulta' }}</RouterLink>
+          <RouterLink v-if="row.currentQuoteId === undefined ? row.sourceQuoteId : row.currentQuoteId" :to="`/pricing/rates/${row.currentQuoteId === undefined ? row.sourceQuoteOptionId || row.sourceQuoteId : row.currentQuoteOptionId || row.currentQuoteId}/wizard?mode=view`" class="font-semibold text-[var(--dh-primary)] hover:underline" @click.stop>{{ (row.currentQuoteId === undefined ? row.quoteNumber : row.currentQuoteNumber) || 'Número pendiente de consulta' }}</RouterLink>
           <DhBadge v-else variant="neutral">Sin QUO</DhBadge>
         </template>
         <template #cell-modalityCode="{ row }"><DhBadge variant="neutral">{{ row.modalityCode }}</DhBadge></template>
