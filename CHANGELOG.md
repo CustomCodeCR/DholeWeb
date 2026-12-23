@@ -1,3 +1,7 @@
+## [7.29.0] - 2026-12-23 (borrador, no integrar)
+
+- Contrato tipado de lectura y guardado del transporte de itinerarios LCL/LTL con revisiones de calendario y transporte, fechas y equipos. No activa formularios ni afirma sincronización; pendientes UX DH, asignación y propagación completa. No desplegar.
+
 ## [7.28.3] - 2026-12-23 (candidato)
 
 - Aclara que guardar el número activa Booking listo; conserva guardado progresivo y refresco autorizado del estado sin recarga de página.

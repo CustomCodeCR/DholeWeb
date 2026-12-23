@@ -15,6 +15,15 @@ export type LinkedCasesPage = {
   total: number; page: number; pageSize: number
 }
 export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number; cargoCutoffAt?: string; documentCutoffAt?: string }
+export type ConsolidationEquipment = { id: string; number: string; seal: string | null }
+export type ConsolidationTransport = {
+  scheduleId: string; scheduleVersion: number; transportVersion: number; modality: 'LCL' | 'LTL'
+  etd: string | null; eta: string | null; vessel: string | null; voyage: string | null
+  booking: string | null; equipment: ConsolidationEquipment[]
+}
+export type SaveConsolidationTransport = Pick<ConsolidationTransport, 'eta' | 'vessel' | 'voyage' | 'booking' | 'equipment'> & {
+  expectedScheduleVersion: number; expectedTransportVersion: number
+}
 const root = '/api/operations/consolidation-itineraries'
 export type RoadManifestPreparationRow = { number: string; level: 'Master' | 'Country' | 'Cargo'; country: string | null; cargoCount: number; packages: number; grossWeightKg: number }
 export type RoadManifestPreparation = {
@@ -24,6 +33,13 @@ export type RoadManifestPreparation = {
   snapshotToken?: string; previewBlockers?: string[]; previewManifests?: RoadManifestPreparationRow[]
 }
 export const consolidationItineraryApi = {
+  transport: (id: string) =>
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesView, root + '/' + encodeURIComponent(id) + '/transport'),
+      fetchClient<ConsolidationTransport>(root + '/' + encodeURIComponent(id) + '/transport', { method: 'GET' })),
+  saveTransport: (id: string, body: SaveConsolidationTransport) =>
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id) + '/transport'),
+      fetchClient<ConsolidationTransport>(root + '/' + encodeURIComponent(id) + '/transport', { method: 'PUT', body })),
+
   downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string, format: 'docx' | 'pdf' = 'docx') =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format }))),
   roadManifestPreparation: (id: string) => (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' })),
