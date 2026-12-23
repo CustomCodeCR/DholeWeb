@@ -5515,7 +5515,7 @@ async function hydrateExistingRate() {
     const hasOwnSource = sourceNotes.some((note) => /Fuente LCL:\s*Propio|LCL\s*PROPIO|ConsolidadoId:/i.test(note))
     const isColoaderRate = String(rate.shipmentMode).toLowerCase() === 'lcl'
       && (hasColoaderSource || !hasOwnSource)
-    form.carrierId = isColoaderRate ? '' : (rate.carrierId ?? '')
+    form.carrierId = isColoaderRate || ['Air', 'AirConsol'].includes(rate.shipmentMode) ? '' : (rate.carrierId ?? '')
     form.currencyId = rate.currencyId
     exchangeRatePurchase.value = Number(rate.exchangeRatePurchase || rate.exchangeRateApplied || 0) || null
     exchangeRateSale.value = Number(rate.exchangeRateSale || rate.exchangeRateApplied || 0) || null
@@ -7324,7 +7324,8 @@ async function saveRate() {
       }
       const unchangedContext = (
         String(editingRate.value.agentId ?? '') === String(updatePayload.agentId ?? '')
-        && String(editingRate.value.carrierId ?? '') === String(updatePayload.carrierId ?? '')
+        && ((['Air', 'AirConsol'].includes(shipmentModeForApi.value) && ['Air', 'AirConsol'].includes(editingRate.value.shipmentMode))
+          || String(editingRate.value.carrierId ?? '') === String(updatePayload.carrierId ?? ''))
         && String(editingRate.value.polId ?? '') === String(updatePayload.polId ?? '')
         && String(editingRate.value.poeId ?? '') === String(updatePayload.poeId ?? '')
         && String(editingRate.value.podId ?? '') === String(updatePayload.podId ?? '')
