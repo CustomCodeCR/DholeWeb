@@ -504,6 +504,7 @@ const departmentCanAdvance = (department: string) => {
   return stages.length > 0 && stages.every(stage => stageCanAdvance(stage.id))
 }
 const checklistGatePending = computed(() => [...checklistStageIds.value].reduce((total,id) => total + (stageChecklistGate(id)?.pendingCount ?? 0),0))
+const checklistGateReasons = computed(() => [...new Set([...checklistStageIds.value].flatMap(id => stageChecklistGate(id)?.pendingCodes ?? []))].map(code => collaboration.value?.tasks.find(task => (task.ruleCode === code || task.id === code) && task.caseStageId && checklistStageIds.value.has(task.caseStageId))?.title || (code === 'TEAM_NOT_ASSIGNED' ? 'Asignar equipo responsable' : code)))
 const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [...checklistStageIds.value].every(id => stageCanAdvance(id)))
 const departmentChecklistTasks = computed(() => {
   const tasks = collaboration.value?.caseId === caseId.value ? collaborationTasks.value : []
@@ -2974,7 +2975,7 @@ const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
 const destinationEstimateLeg = (legId: string | null) => authorizedDestinations.value.find(section => section.legId === legId)
 const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
-const hubRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => ['PANAMA','COSTA_RICA'].includes(leg.ownerDepartment || '') && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
+const hubRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => !!leg.ownerDepartment && leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => !leg.ownerDepartment || leg.ownerDepartment === 'TRANSITO'))
 const transitRouteOverview = computed(() => itineraryCurrent.value?.routeOverview ?? [])
 const sharedItineraryLegs = computed(() => {
@@ -6657,7 +6658,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <div v-for="leg in sharedItineraryLegs" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
+                <div><p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p><p v-if="leg.ownerDepartment" class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ summaryDepartmentLabel(leg.ownerDepartment) }}</p></div>
                 <DhBadge variant="neutral">{{ statusLabel(leg.status) }} · {{ leg.transportCode }}</DhBadge>
               </div>
               <div v-if="leg.consolidationReference || leg.canLinkConsolidation" class="space-y-2">
@@ -6676,7 +6677,7 @@ watch(() => route.query.commercialReview, value => {
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Tránsito real</p><p class="text-sm font-semibold">{{ leg.actualTransit?.state === 'CALCULATED' && leg.actualTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(leg.actualTransit.days) + ' días' : 'Por confirmar' }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Desviación vs. llegada planificada</p><p class="text-sm font-semibold">{{ leg.arrivalDeviationDays == null ? 'Sin base de comparación' : new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(leg.arrivalDeviationDays) + ' días' }}</p><DhBadge v-if="leg.arrivalDeviationDays != null" :variant="leg.arrivalDeviationDays > 0 ? 'warning' : 'success'">{{ leg.actualArrivalAtUtc ? 'Real' : 'Estimada' }}</DhBadge></div>
               </div>
-              <DhButton v-if="leg.canConfirmActuals" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
+              <DhButton v-if="leg.canConfirmActuals && (!leg.ownerDepartment || leg.ownerDepartment === 'TRANSITO')" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
               <p v-if="leg.actualConfirmationBlockCode || (leg.canConfirmActuals && !workflowActualScope)" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode || 'OPERATIONS_SCOPE_REQUIRED'] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
               <div v-if="leg.actualConfirmationBlockCode === 'OPERATIONS_PREVIOUS_DESTINATION_REQUIRED'" class="space-y-2">
                 <p class="text-sm">Gestión intermedia pendiente: {{ intermediateDestinationLabel(leg) }}. El equipo responsable debe confirmar la transferencia local antes de iniciar este tramo.</p>
@@ -6953,7 +6954,7 @@ watch(() => route.query.commercialReview, value => {
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
         <div v-if="hasAuthorizedDestination" class="contents">
-          <DhCard v-for="leg in hubRoadLegs" :key="'hub-road:' + leg.id" data-panama-road-card :title="(leg.ownerDepartment === 'COSTA_RICA' ? 'Costa Rica' : 'Panamá') + ' · Continuación terrestre'" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="La gestión local y el seguimiento permanecen con el HUB responsable hasta el siguiente arribo real.">
+          <DhCard v-for="leg in hubRoadLegs" :key="'hub-road:' + leg.id" data-panama-road-card :title="summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="La ejecución y el seguimiento corresponden al equipo propietario del tramo.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
@@ -8162,6 +8163,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
           <p v-if="checklistStageIds.size && selectedTab !== 'DOCUMENTACION'" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? 'Checklist listo para avanzar' : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
+          <ul v-if="!checklistGateReady && checklistGateReasons.length && selectedTab !== 'DOCUMENTACION'" class="list-disc pl-5 text-xs text-[var(--dh-text-muted)]" role="status"><li v-for="reason in checklistGateReasons" :key="reason">{{ reason }}</li></ul>
           <div :class="selectedTab === 'RESUMEN' ? 'flex flex-wrap items-center gap-1 text-xs' : 'flex flex-wrap items-center gap-1'">
             <DhButton v-for="filter in departmentChecklistFilters" :key="filter.value" size="sm"
               :variant="departmentChecklistFilter === filter.value ? 'secondary' : 'ghost'"
