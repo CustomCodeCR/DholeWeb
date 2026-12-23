@@ -4941,7 +4941,8 @@ watch(canPreviewDestination, allowed => {
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
-const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map(tab => ({
+const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')
+  .filter(tab => !['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'].includes(tab.code) || ['READ_ONLY', 'EDITABLE'].includes(level(tab.code))).map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
