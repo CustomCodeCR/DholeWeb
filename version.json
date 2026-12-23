@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.29.4",
-  "ecosystemVersion": "7.29.4",
-  "releaseId": "DH-20261223-ACCEPTED-AIR-RECOVERY-7294",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261223-ACCEPTED-AIR-RECOVERY-7294"
+  "version": "7.29.5",
+  "ecosystemVersion": "7.29.5",
+  "releaseId": "DH-20261223-PRICING-AIR-P6-EDIT-7295",
+  "releaseStatus": "candidate-ci-staging-validated",
+  "businessReleaseId": "DH-20261223-PRICING-AIR-P6-EDIT-7295"
 }
