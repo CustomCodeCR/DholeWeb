@@ -81,6 +81,6 @@ test('Transit route overview includes read-only connections without operational 
   const card=detail.slice(detail.indexOf('data-transit-itinerary-card'),detail.indexOf('data-operations-tracking-card'))
   assert.match(card,/v-for="leg in transitRouteOverview"/)
   assert.match(card,/hubLegLabel\(leg\)/)
-  const overview=card.slice(card.indexOf('v-for="leg in transitRouteOverview"'),card.indexOf('v-for="leg in transitOwnedLegs"'))
+  const overview=card.slice(card.indexOf('v-for="leg in transitRouteOverview"'),card.indexOf('v-for="leg in sharedItineraryLegs"'))
   assert.doesNotMatch(overview,/@click=|canConfirmActuals|canEditEstimates/)
 })

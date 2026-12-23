@@ -160,7 +160,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
   assert.ok(view.includes('Confirmar llegada y transferir a destino'))
   assert.ok(view.includes("operationsApi.caseTransitTracking(detail.id, 'PANAMA')"))
   assert.ok(view.includes("transitTrackingCurrent.value?.ownerDepartment === 'PANAMA'"))
-  assert.ok(view.includes('v-for="leg in transitOwnedLegs"'))
+  assert.ok(view.includes('v-for="leg in sharedItineraryLegs"'))
   assert.ok(view.includes('v-if="selectedTab === \'TRANSITO\'" data-transit-arrival-card'))
   assert.ok(!view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))
 })
@@ -202,10 +202,24 @@ test('Shared HUB itinerary is rendered once in all authorized operational worksp
   assert.ok(card.includes('Ruta HUB prevista'))
   assert.ok(card.includes('standardHubDraft'))
   assert.ok(view.includes("['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab)"))
-  assert.ok(card.includes('<template v-if="selectedTab === \'TRANSITO\'">\n            <div v-for="leg in transitOwnedLegs"'))
+  assert.ok(card.includes('v-for="leg in sharedItineraryLegs"'))
 })
 test('Refreshing the case retains an edited estimate draft and prevents stale writes', () => {
   assert.ok(view.includes('if (legDirty.value || legSaving.value)'))
   assert.ok(view.includes('legStale.value = legStale.value || !retain'))
   assert.ok(view.includes('@click="cancelLegEstimates"'))
+})
+
+test('Shared planner estimates use the existing DH editor while execution remains owner-projected', () => {
+  assert.ok(view.includes('const sharedItineraryLegs = computed'))
+  assert.ok(view.includes('current.sharedPlanningLegs ?? []'))
+  assert.ok(view.includes("selectedTab.value === 'TRANSITO' ? transitOwnedLegs.value : []"))
+  assert.ok(view.includes('v-for="leg in sharedItineraryLegs"'))
+})
+
+test('HUB plan revision uses the same editor and an explicit optimistic replan contract',()=>{
+  assert.ok(view.includes('current.canRevisePlan'))
+  assert.ok(view.includes('Modificar planificación HUB'))
+  assert.ok(view.includes('reviseExisting:d.reviseExisting'))
+  assert.ok(view.includes('fixedEntryId'))
 })

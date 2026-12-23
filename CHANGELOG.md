@@ -2,6 +2,7 @@
 
 - El checklist lateral deja de ofrecer acciones de cierre y transferencia de Tránsito; se conserva el panel operativo y sus validaciones de servidor. Oculta pestañas operativas bloqueadas o no aplicables según la respuesta de autorización. Regresión enfocada 20/20. Pendientes las restantes correcciones coordinadas y el manifiesto de release.
 - Comparte la tarjeta HUB de Origen, Tránsito y Destino, distingue rutas previstas de movimientos confirmados y conserva borradores ETD/ETA frente a refrescos; bloqueo de versión obsoleta. Acciones de ejecución permanecen en la etapa autorizada.
+- Edición de estimaciones y rectificación de planificación HUB sin acciones de ejecución ajenas; mantiene datos locales durante refresh, impide guardado obsoleto y conserva terminales comerciales.
 
 ## [7.28.1] - 2026-12-22 (candidato)
 
