@@ -1133,6 +1133,7 @@ export interface SetRateStatusRequest extends Record<string, unknown> {
   >
   reason?: string | null
   idtraNumber?: string | null
+  expectedOperationalIdtraCaseId?: string | null
   otherReferences?: string | null
   observations?: string | null
   deliveryTarget?: 'seller' | 'client' | null

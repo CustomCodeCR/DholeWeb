@@ -1,3 +1,7 @@
+## [7.29.7] - 2026-12-23 (PATCH P0; candidato)
+
+- Corrige búsqueda y reserva QUO ↔ IDTRA AIR/AirConsol, conserva LCL marítimo, evita aceptación con búsqueda pendiente. CI y validación real pendientes; sin Dynamics, F10 ni migración relacional.
+
 ## [7.29.6] - 2026-12-23 (PATCH P0)
 
 - AIR/AirConsol no rehidratan ni envían naviera marítima; el guardado mantiene comprobación de cargos y navegación 6→7. Cobertura de las seis modalidades, sin cambios en otros módulos. CI y staging pendientes.

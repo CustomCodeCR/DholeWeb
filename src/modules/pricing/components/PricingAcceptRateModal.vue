@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { unresolvedIdtraSearch, pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
 import { CircleCheck, FileCheck2 } from 'lucide-vue-next'
 import { DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { PricingService } from '@/core/services/pricingService'
@@ -30,6 +31,10 @@ const search = ref('')
 const candidates = ref<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>([])
 const selection = ref('')
 const reserved = ref('')
+const reservedCaseId = ref<string>()
+const searchUnresolved = computed(() => unresolvedIdtraSearch(search.value, selection.value, ''))
+watch(search, () => { candidates.value = []; selection.value = ''; linkError.value = '' }, { flush: 'sync' })
+function clearSearch() { search.value = ''; candidates.value = []; selection.value = ''; linkError.value = '' }
 const linking = ref(false)
 const linkError = ref('')
 const canLink = computed(() => ['Pricing', 'SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role))
@@ -40,7 +45,7 @@ async function searchIdtra() {
   if (!canLink.value || linking.value || !props.rate.clientAccountId || !search.value.trim()) return
   linking.value = true; linkError.value = ''; selection.value = ''; candidates.value = []
   try {
-    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, props.rate.shipmentMode, search.value.trim(), props.rate.id)
+    candidates.value = await operationsApi.pricingIdtraCandidates(props.rate.clientAccountId, pricingIdtraMode(props.rate), search.value.trim(), props.rate.id)
     if (!candidates.value.length) linkError.value = 'No se encontraron expedientes compatibles.'
   } catch { linkError.value = 'No se pudieron consultar los IDTRA autorizados.' }
   finally { linking.value = false }
@@ -52,13 +57,14 @@ async function reserveIdtra() {
   try {
     await reservePricingIdtra(props.rate.id, target, reserved.value || existingIdtra.value)
     reserved.value = target.idtra
-    selection.value = ''; candidates.value = []
+    reservedCaseId.value = target.id
+    clearSearch()
   } catch (error) { linkError.value = 'No se pudo reservar el IDTRA. Reintente la selección o borre la selección.'; throw error }
   finally { linking.value = false }
 }
 
 async function submit() {
-  if (form.saving || linking.value) return
+  if (form.saving || linking.value || searchUnresolved.value) return
   if (form.observations.trim().length > 2000) {
     toastStore.warning('Observaciones demasiado extensas', 'Máximo 2000 caracteres para apertura de trámite.')
     return
@@ -85,6 +91,7 @@ async function submit() {
       status: 'AcceptedByClient',
       otherReferences: form.otherReferences.trim(),
       observations: form.observations.trim() || null,
+      expectedOperationalIdtraCaseId: reservedCaseId.value,
     })
     toastStore.success('Tarifa aceptada por el cliente', reserved.value || existingIdtra.value ? 'Se reutilizará el IDTRA existente.' : 'Operations generará automáticamente la apertura.')
     modalStore.close()
@@ -125,6 +132,7 @@ async function submit() {
           <DhButton type="button" label="Buscar" variant="secondary" :loading="linking" :disabled="form.saving || linking || !search.trim()" @click="searchIdtra" />
         </div>
         <DhSelect v-if="candidates.length" searchable v-model="selection" label="IDTRA existente (opcional)" :disabled="form.saving || linking" :options="candidates.map(row => ({ value: row.id, label: row.idtra + ' · ' + row.modalityCode }))" />
+        <DhButton v-if="search.trim()" type="button" label="Cancelar búsqueda" variant="secondary" :disabled="form.saving || linking" @click="clearSearch" />
         <DhButton v-if="selection" type="button" label="Quitar selección" variant="secondary" :disabled="form.saving || linking" @click="selection = ''; linkError = ''" />
         <p v-if="linkError" role="alert" class="text-xs font-semibold">{{ linkError }}</p>
       </div>
@@ -155,7 +163,7 @@ async function submit() {
         type="submit"
         label="Aceptar tarifa"
         :loading="form.saving"
-        :disabled="form.saving || linking"
+        :disabled="form.saving || linking || searchUnresolved"
       />
     </div>
   </form>

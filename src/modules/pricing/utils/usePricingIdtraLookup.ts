@@ -1,3 +1,4 @@
+import { pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
 import { computed, ref, watch } from 'vue'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useAuthStore } from '@/core/stores/authStore'
@@ -9,7 +10,7 @@ import { executeOperationalIdtraChange, type OperationalIdtraCandidate as Candid
 export async function changePricingIdtra(rateId: string, target: Candidate | null) {
   const rate = await PricingService.getRate(rateId)
   if (!rate.clientAccountId) throw new Error('La QUO no tiene una cuenta CRM vinculada.')
-  const current = () => operationsApi.pricingIdtraCandidates(rate.clientAccountId!, rate.shipmentMode, '', rateId, true)
+  const current = () => operationsApi.pricingIdtraCandidates(rate.clientAccountId!, pricingIdtraMode(rate), '', rateId, true)
   return executeOperationalIdtraChange(target, current, () => PricingService.getRate(rateId),
     (selected, previousId, unlink) => operationsApi.linkQuote(selected.id, rateId, selected.version, false, undefined,
       { expectedPreviousCaseId: previousId, unlink }),
@@ -47,6 +48,9 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
   }
   watch(key, () => {
     generation++; search.value = ''; candidates.value = []; clear(); busy.value = false
+  }, { flush: 'sync' })
+  watch(search, () => {
+    generation++; candidates.value = []; clear(); busy.value = false
   }, { flush: 'sync' })
   async function lookup() {
     const value = context()
