@@ -1,3 +1,7 @@
+## [7.28.1] - 2026-12-22 (candidato)
+
+- Alineación de versión con el PATCH de despliegue de la asociación HUB de Operations 1.27.1; sin cambios adicionales de interfaz.
+
 ## [7.28.0] - 2026-12-22 (candidato)
 
 - Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). 
