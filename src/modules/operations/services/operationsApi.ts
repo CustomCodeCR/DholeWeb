@@ -373,13 +373,15 @@ export interface OperationsRouteOverviewLeg {
   estimatedDepartureAtUtc?: string | null; estimatedArrivalAtUtc?: string | null
   actualDepartureAtUtc?: string | null; actualArrivalAtUtc?: string | null
   consolidationReference?: string | null; mblReference?: string | null
+  fromLocationId?: string | null; toLocationId?: string | null; destinationServiceLineId?: string | null
 }
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean
   workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null; panamaHandoff?: boolean
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
   routeOverview?: OperationsRouteOverviewLeg[]
-  expectedHubRoute?: string[] | null; regionalHub?: boolean
+  sharedPlanningLegs?: OperationsItineraryLeg[]
+  expectedHubRoute?: string[] | null; regionalHub?: boolean; canRevisePlan?: boolean
 }
 export interface OperationsLegEstimatePatch {
   expectedCaseVersion: number; expectedLegVersion: number; etd?: string; eta?: string
@@ -809,7 +811,7 @@ export const operationsApi = {
   caseItinerary: (id: string) => request<OperationsItinerary>(`/api/operations/cases/${id}/itinerary`),
   prepareWorkflow: (id: string, input: { expectedCaseVersion: number; transfers?: { countryCode: string; serviceLineId: string }[] }) =>
     request<{ caseId: string; caseVersion: number; duplicate: boolean; stages: { id: string; departmentCode: string; status: string }[] }>(`/api/operations/cases/${id}/workflow/prepare`, 'POST', input),
-  createItineraryDraft: (id: string, input: { requestId: string; expectedCaseVersion: number; legs: {
+  createItineraryDraft: (id: string, input: { requestId: string; expectedCaseVersion: number; reviseExisting?: boolean; legs: {
     fromLocationId: string; toLocationId: string; transportCode: string; transitStageId: string;
     destinationKind: 'NONE' | 'FINAL' | 'ENTRY_TRANSFER'; destinationStageId: string | null; destinationServiceLineId: string | null
   }[] }) => request<unknown>(`/api/operations/cases/${id}/itinerary/draft`, 'POST', input),

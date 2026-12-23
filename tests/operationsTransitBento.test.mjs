@@ -62,7 +62,7 @@ test('Transit review displays the persisted case-level consolidation without inv
 
 test('Direct land and air retain Transit tab and use the existing Origin assignment', () => {
   assert.ok(view.includes("ownerDepartment === 'COORDINACION_ORIGEN'"))
-  assert.ok(view.includes("const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION').map"))
+  assert.ok(view.includes("const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')"))
   assert.ok(view.includes("selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN'"))
   assert.ok(view.includes(`v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card`))
   assert.ok(view.includes('Gestionado por el mismo equipo y operativo de Origen, sin reasignación.'))
@@ -160,7 +160,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
   assert.ok(view.includes('Confirmar llegada y transferir a destino'))
   assert.ok(view.includes("operationsApi.caseTransitTracking(detail.id, 'PANAMA')"))
   assert.ok(view.includes("transitTrackingCurrent.value?.ownerDepartment === 'PANAMA'"))
-  assert.ok(view.includes('v-for="leg in transitOwnedLegs"'))
+  assert.ok(view.includes('v-for="leg in sharedItineraryLegs"'))
   assert.ok(view.includes('v-if="selectedTab === \'TRANSITO\'" data-transit-arrival-card'))
   assert.ok(!view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))
 })
@@ -179,8 +179,9 @@ test('Destination handoff remains visible and uses the server-authorized Panama 
 })
 
 
-test('Transit closure is independent of itinerary and is actionable directly from the sticky checklist', () => {
-  assert.ok(view.includes('data-transit-checklist-handoff'))
+test('Transit closure stays in the operational panel and outside the sticky checklist', () => {
+  assert.equal(view.includes('data-transit-checklist-handoff'), false)
+  assert.doesNotMatch(view.slice(view.indexOf('ref="departmentChecklistAnchor"')), /@click="openTransitHandoff"/)
   assert.ok(view.includes('title="Cierre de Tránsito y transferencia"'))
   assert.ok(view.includes(':open="!!transitHandoffForm"'))
   assert.ok(view.includes('label="Confirmar transferencia" @click="submitTransitForm"'))
@@ -188,4 +189,37 @@ test('Transit closure is independent of itinerary and is actionable directly fro
   assert.ok(view.includes('transitTrackingCurrent.value?.handoffCompleted'))
   assert.ok(view.includes("transitHandoffStageStatus.value === 'COMPLETED'"))
   assert.ok(!view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))
+})
+
+
+test('Unauthorized operational departments are omitted from the navigation', () => {
+  assert.ok(view.includes(".filter(tab => !['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'].includes(tab.code) || ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
+  assert.ok(view.includes("if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return"))
+})
+
+test('Shared HUB itinerary is rendered once in all authorized operational workspaces', () => {
+  const card = view.slice(view.indexOf('data-transit-itinerary-card'), view.indexOf('data-operations-destination-bento'))
+  assert.ok(card.includes('Ruta HUB prevista'))
+  assert.ok(card.includes('standardHubDraft'))
+  assert.ok(view.includes("['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab)"))
+  assert.ok(card.includes('v-for="leg in sharedItineraryLegs"'))
+})
+test('Refreshing the case retains an edited estimate draft and prevents stale writes', () => {
+  assert.ok(view.includes('if (legDirty.value || legSaving.value)'))
+  assert.ok(view.includes('legStale.value = legStale.value || !retain'))
+  assert.ok(view.includes('@click="cancelLegEstimates"'))
+})
+
+test('Shared planner estimates use the existing DH editor while execution remains owner-projected', () => {
+  assert.ok(view.includes('const sharedItineraryLegs = computed'))
+  assert.ok(view.includes('current.sharedPlanningLegs ?? []'))
+  assert.ok(view.includes("selectedTab.value === 'TRANSITO' ? transitOwnedLegs.value : []"))
+  assert.ok(view.includes('v-for="leg in sharedItineraryLegs"'))
+})
+
+test('HUB plan revision uses the same editor and an explicit optimistic replan contract',()=>{
+  assert.ok(view.includes('current.canRevisePlan'))
+  assert.ok(view.includes('Modificar planificación HUB'))
+  assert.ok(view.includes('reviseExisting:d.reviseExisting'))
+  assert.ok(view.includes('fixedEntryId'))
 })
