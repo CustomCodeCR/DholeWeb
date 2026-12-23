@@ -74,6 +74,9 @@ export type OperationsCaseRow = {
   sourceQuoteId: string | null
   sourceQuoteOptionId: string | null
   quoteNumber?: string | null
+  currentQuoteId?: string | null
+  currentQuoteOptionId?: string | null
+  currentQuoteNumber?: string | null
   executiveUserId: string
   originCountryCode?: string | null
   destinationCountryCode?: string | null
@@ -454,11 +457,16 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string; taxId?: string | null }
-export interface OperationsCaseFilters { q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc" }
+export interface OperationsCaseFilters { stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc" }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
   if (filters.status) params.set('status', filters.status)
+  if (filters.stageStatuses?.length) params.set('stageStatuses', filters.stageStatuses.join(','))
+  if (filters.operatorIds?.length) params.set('operatorIds', filters.operatorIds.join(','))
+  if (filters.withoutOperator) params.set('withoutOperator', 'true')
+  if (filters.quotePresence) params.set('quotePresence', filters.quotePresence)
+  if (filters.includeFilterOptions) params.set('includeFilterOptions', 'true')
   if (filters.apertureType) params.set('apertureType', filters.apertureType)
   if (filters.accountId) params.set('accountId', filters.accountId)
   if (filters.accountIds?.length) params.set('accountIds', filters.accountIds.join(','))
@@ -691,7 +699,7 @@ export const operationsApi = {
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
   dashboard: (teamId?: string) => request<OperationsDashboard>(
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
-  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch> }>(
+  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; availableOperators?: Record<string, string> | null }>(
     '/api/operations/cases?' + caseQuery(page, pageSize, filters)),
   pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false) =>
     request<Array<{ id: string; idtra: string; modalityCode: string; version: number }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}) })),
