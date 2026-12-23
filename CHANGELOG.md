@@ -1,3 +1,7 @@
+## [7.28.2] - 2026-12-23 (borrador, no integrar)
+
+- El checklist lateral deja de ofrecer acciones de cierre y transferencia de Tránsito; se conserva el panel operativo y sus validaciones de servidor. Regresión enfocada 19/19. Pendientes las restantes correcciones coordinadas y el manifiesto de release.
+
 ## [7.28.1] - 2026-12-22 (candidato)
 
 - Alineación de versión con el PATCH de despliegue de la asociación HUB de Operations 1.27.1; sin cambios adicionales de interfaz.

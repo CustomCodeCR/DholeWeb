@@ -179,8 +179,9 @@ test('Destination handoff remains visible and uses the server-authorized Panama 
 })
 
 
-test('Transit closure is independent of itinerary and is actionable directly from the sticky checklist', () => {
-  assert.ok(view.includes('data-transit-checklist-handoff'))
+test('Transit closure stays in the operational panel and outside the sticky checklist', () => {
+  assert.equal(view.includes('data-transit-checklist-handoff'), false)
+  assert.doesNotMatch(view.slice(view.indexOf('ref="departmentChecklistAnchor"')), /@click="openTransitHandoff"/)
   assert.ok(view.includes('title="Cierre de Tránsito y transferencia"'))
   assert.ok(view.includes(':open="!!transitHandoffForm"'))
   assert.ok(view.includes('label="Confirmar transferencia" @click="submitTransitForm"'))

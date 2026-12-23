@@ -8082,11 +8082,6 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
           <p v-if="checklistStageIds.size && selectedTab !== 'DOCUMENTACION'" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? 'Checklist listo para avanzar' : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
-          <div v-if="selectedTab === 'TRANSITO' && !directOriginTracking && transitTrackingCurrent" data-transit-checklist-handoff class="space-y-1">
-            <DhButton v-if="!transitHandoffDone" :label="transitHandoffLabel" :disabled="!transitHandoffReady || transitBusy || transitFormOpen" @click="openTransitHandoff" />
-            <DhButton v-else-if="hasAuthorizedDestination" :label="transitHandoffPanama ? 'Ir a gestión de Panamá' : 'Ir a Destino'" @click="selectCaseTab('DESTINO')" />
-            <p v-if="!transitHandoffDone && !transitHandoffReady" class="text-xs text-[var(--dh-text-muted)]">{{ transitTrackingCurrent?.arrivalAt ? 'El servidor aún no habilita la transferencia. Consulta Cierre de Tránsito.' : 'Confirma el arribo real antes de transferir.' }}</p>
-          </div>
           <div :class="selectedTab === 'RESUMEN' ? 'flex flex-wrap items-center gap-1 text-xs' : 'flex flex-wrap items-center gap-1'">
             <DhButton v-for="filter in departmentChecklistFilters" :key="filter.value" size="sm"
               :variant="departmentChecklistFilter === filter.value ? 'secondary' : 'ghost'"
