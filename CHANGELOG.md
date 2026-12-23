@@ -1,3 +1,7 @@
+## [7.29.2] - 2026-12-23 (candidato P0, CI/staging pendientes)
+
+- Corrige la clasificación de cotizaciones Air-LCL: QUO-00000-001013 / IDTRA999.13066. Conserva el snapshot y exige evidencia independiente para LCL histórico; sin reparación masiva, Dynamics ni F10.
+
 ## [7.29.1] - 2026-12-23 (borrador, no integrar)
 
 - Identifica el propietario de cada tramo y mantiene planificación compartida; muestra motivos de bloqueo del checklist proporcionados por Operations. CI y staging pendientes.

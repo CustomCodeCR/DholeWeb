@@ -2535,7 +2535,7 @@ const salesExecutiveOptions = computed(() => catalogs.salesExecutives.map((item)
 
 const shipmentModeForApi = computed<ShipmentMode>(() => {
   const value = form.shipmentMode.toUpperCase().replace(/[\s_-]+/g, '')
-  if (value === 'LCL') return 'Lcl'
+  if (value === 'LCL') return form.modality === 'Air' ? 'AirConsol' : 'Lcl'
   if (value === 'FTL') return 'Ftl'
   if (value === 'LTL') return 'Ltl'
   if (value === 'AIRCONSOL' || value === 'AEREOCONSOL' || value === 'AÉREOCONSOL') return 'AirConsol'
@@ -5278,6 +5278,7 @@ function isOwnMaritimeLclRate(rate: RateDto): boolean {
 }
 
 function modalityForRate(rate: RateDto): Modality {
+  if (rate.shipmentMode === 'Air' || rate.shipmentMode === 'AirConsol') return 'Air'
   if (rate.shipmentMode === 'Ftl' || rate.shipmentMode === 'Ltl') return 'Land'
   if (rate.shipmentMode === 'Lcl') {
     // The source of the maritime consolidation is stronger evidence than an
@@ -5429,7 +5430,7 @@ async function hydrateExistingRate() {
     const equipmentMeta = metadata(equipment)
     form.rateType = rate.rateType
     form.modality = modality
-    form.shipmentMode = String(rate.shipmentMode).toUpperCase()
+    form.shipmentMode = modality === 'Air' ? 'LCL' : String(rate.shipmentMode).toUpperCase()
     form.originId = rate.polId
     form.destinationId = rate.poeId
     form.podId = rate.podId ?? ''
@@ -7260,7 +7261,7 @@ async function saveRate() {
       // In an air LCL quotation, the price entered per KG must persist as the
       // actual freight detail unit cost/sale. Never report success just because
       // Pricing accepted the PUT while retaining the old provider freight.
-      if (shipmentModeForApi.value === 'Lcl' && form.modality === 'Air') {
+      if (form.modality === 'Air' && consolidatedCargoMode.value) {
         const requestedAirFreight = updatePayload.extraDetails.find((detail) =>
           detail.costDetailType === 'Freight' && detail.chargeBasis === 'PerKg')
         if (requestedAirFreight) {
