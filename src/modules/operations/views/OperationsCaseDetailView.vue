@@ -3466,7 +3466,11 @@ async function saveStandardHubPlan(){
   if(!d||!standardHubCanSave.value||workflowBusy.value)return
   workflowBusy.value=true;workflowError.value=''
   try{
-    const transfers=d.services.map((serviceLineId,i)=>({countryCode:d.countries[i+1],serviceLineId}))
+    const transfers=d.services.map((serviceLineId,i)=>{
+      const countryCode=d.countries[i+1]
+      if(!countryCode||!serviceLineId)throw new Error('Servicio HUB no verificado')
+      return {countryCode,serviceLineId}
+    })
     const prepared=await operationsApi.prepareWorkflow(d.caseId,{expectedCaseVersion:d.version,transfers})
     if(caseId.value!==d.caseId||auth.userId!==actor)return
     if(prepared.caseVersion>d.version+1)throw new Error('Expediente actualizado')
@@ -7562,7 +7566,7 @@ watch(() => route.query.commercialReview, value => {
                   <template v-for="(country,index) in standardHubDraft.countries" :key="country">
                     <p v-if="standardHubDraft.stops[index]" class="text-sm">{{ standardHubDraft.stops[index]?.label }}</p>
                     <DhSelect v-else :model-value="''" :label="'Terminal HUB '+country" searchable :options="hubLocationOptions(country)" :disabled="workflowBusy" @update:model-value="chooseStandardHubStop(index,String($event))" />
-                    <DhSelect v-if="index>0&&index<standardHubDraft.countries.length-1" v-model="standardHubDraft.services[index-1]" :label="'Servicio operativo HUB '+country" searchable :options="hubServiceOptions" :disabled="workflowBusy" />
+                    <DhSelect v-if="index>0&&index<standardHubDraft.countries.length-1" :model-value="standardHubDraft.services[index-1] ?? ''" @update:model-value="standardHubDraft.services[index-1]=String($event ?? '')" :label="'Servicio operativo HUB '+country" searchable :options="hubServiceOptions" :disabled="workflowBusy" />
                   </template>
                   <p class="text-xs text-[var(--dh-text-muted)]">Selecciona las terminales verificadas y los servicios reales para cada HUB. El sistema genera los tramos según la modalidad; no registra movimientos reales.</p>
                   <div class="flex flex-wrap gap-2"><DhButton variant="secondary" label="Cancelar" :disabled="workflowBusy" @click="standardHubDraft=null"/><DhButton label="Guardar itinerario HUB" :disabled="!standardHubCanSave||workflowBusy" :loading="workflowBusy" @click="saveStandardHubPlan"/></div>

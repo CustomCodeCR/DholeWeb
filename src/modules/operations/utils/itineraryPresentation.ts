@@ -138,12 +138,15 @@ export function buildStandardHubLegs(countries:readonly string[], stops:readonly
   const legs=[]
   for(let i=0;i<stops.length-1;i++){
     const from=stops[i],to=stops[i+1],final=i===stops.length-2
+    if(!from||!to)return null
+    const service=final?null:services[i]
+    if(!final&&!service)return null
     const mode=shipment==='LTL'||i>0?'ROAD':'MARITIME'
     if(mode==='MARITIME'?(from.terminalType!=='CY'||to.terminalType!=='CY'):!['SD','CY','APT'].includes(from.terminalType)||!['SD','CY','APT'].includes(to.terminalType))return null
     const receiver=stages.find(x=>x.departmentCode===department(to.countryCode)&&x.status==='WAITING_ARRIVAL')
     if(!receiver)return null
     legs.push({fromLocationId:from.id,toLocationId:to.id,transportCode:mode,transitStageId:transitId,
-      destinationKind:final?'FINAL' as const:'ENTRY_TRANSFER' as const,destinationStageId:receiver.id,destinationServiceLineId:final?null:services[i]})
+      destinationKind:final?'FINAL' as const:'ENTRY_TRANSFER' as const,destinationStageId:receiver.id,destinationServiceLineId:service??null})
   }
   return legs
 }
