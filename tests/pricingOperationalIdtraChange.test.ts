@@ -74,3 +74,13 @@ test('same already confirmed reservation is idempotent', async () => {
     async () => { throw new Error('unexpected write') }, async () => {})
   assert.equal(result.duplicate, true)
 })
+
+test('an in-flight same-case upgrade does not falsely return a confirmed legacy reservation', async () => {
+  let reads = 0, writes = 0
+  await executeOperationalIdtraChange(newCase, async () => [{ ...newCase, linkPending: ++reads < 3 }],
+    async () => ({ operationalIdtraOverride: true, operationalIdtraCaseId: newCase.id }),
+    async () => { writes++; return { status: 'PENDING_OPERATIONAL', duplicate: true, requestId: 'request' } },
+    async () => {})
+  assert.equal(reads, 3)
+  assert.equal(writes, 1)
+})

@@ -1,4 +1,4 @@
-export type OperationalIdtraCandidate = { id: string; idtra: string; modalityCode: string; version: number }
+export type OperationalIdtraCandidate = { id: string; idtra: string; modalityCode: string; version: number; linkPending?: boolean }
 type RateBinding = { operationalIdtraOverride?: boolean; operationalIdtraCaseId?: string | null }
 type LinkResult = { status: string; duplicate: boolean; requestId?: string }
 
@@ -13,7 +13,7 @@ export async function executeOperationalIdtraChange(
   const previous = await readCurrent()
   if (previous.length > 1) throw new Error('La QUO tiene múltiples vínculos operativos; seleccione la relación individual mediante el flujo autorizado.')
   if (!target && !previous.length) return { status: 'ACCEPTED', duplicate: true }
-  if (target && previous[0]?.id === target.id) {
+  if (target && previous[0]?.id === target.id && !previous[0].linkPending) {
     const pricing = await readPricing()
     if (pricing.operationalIdtraOverride && pricing.operationalIdtraCaseId === target.id)
       return { status: 'ACCEPTED', duplicate: true }
@@ -29,7 +29,7 @@ export async function executeOperationalIdtraChange(
     if (request && !['PENDING_LINK', 'ACCEPTED', 'UNLINK_CONFIRMED'].includes(request.status)) continue
     if (updated.operationalIdtraOverride &&
         (updated.operationalIdtraCaseId ?? null) === (target?.id ?? null) &&
-        (target ? actual.length === 1 && actual[0]?.id === target.id : actual.length === 0)) return result
+        (target ? actual.length === 1 && actual[0]?.id === target.id && !actual[0]?.linkPending : actual.length === 0)) return result
   }
   throw new Error('El cambio está en proceso o no fue confirmado por ambos servicios. Verifique la QUO antes de reintentar.')
 }
