@@ -1,3 +1,7 @@
+## [7.27.5] - 2026-12-22 (candidato)
+
+- Corrige la presencia de QUO confirmadas (ACCEPTED y LINKED), múltiples asociaciones vigentes, búsqueda y reconciliación realtime del listado. Sin migraciones, cambios comerciales, permisos, Dynamics ni F10. CI y staging pendientes.
+
 ## [7.27.4] - 2026-12-22 (candidato)
 
 - Filtros de trámites por Status operativo vigente, operativo responsable y vínculo QUO vigente. Respeta el alcance autorizado, la paginación y reconciliación realtime. CI y staging pendientes.
