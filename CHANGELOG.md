@@ -1,6 +1,6 @@
-## [7.29.0] - 2026-12-23 (borrador, no integrar)
+## [7.29.0] - 2026-12-23 (candidato CI/staging)
 
-- Contrato tipado de lectura y guardado del transporte de itinerarios LCL/LTL con revisiones de calendario y transporte, fechas y equipos. Añade formulario DH, asignación por tramo y referencias heredadas en el expediente; conserva planificación compartida y servicios de 7.28.4. CI y staging pendientes; no desplegar.
+- Contrato tipado de lectura y guardado del transporte de itinerarios LCL/LTL con revisiones de calendario y transporte, fechas y equipos. Añade formulario DH, asignación por tramo y referencias heredadas en el expediente; conserva planificación compartida y servicios de 7.28.4. Promoción condicionada al CI y staging verificados.
 
 ## [7.28.5] - 2026-12-23 (candidato)
 
