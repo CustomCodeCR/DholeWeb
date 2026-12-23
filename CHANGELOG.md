@@ -1,3 +1,7 @@
+## [7.27.4] - 2026-12-22 (candidato)
+
+- Filtros de trámites por Status operativo vigente, operativo responsable y vínculo QUO vigente. Respeta el alcance autorizado, la paginación y reconciliación realtime. CI y staging pendientes.
+
 ## [7.26.2] - 2026-12-22 (candidato)
 
 - Evita reemplazar la tabla de trámites por un indicador de carga durante la reconciliación realtime del drawer y dashboard. Conserva datos ante fallos temporales; limpia en denegaciones explícitas. Sin modificar Glass ni permisos. Regresión local 3/3; CI y validación visual autenticada pendientes.
