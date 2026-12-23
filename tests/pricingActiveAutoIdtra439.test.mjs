@@ -46,7 +46,7 @@ test('P8 displays historic IDs without modification and P9 explains the automati
 test('acceptance can reserve an existing manual IDTRA without automatic creation or direct dual write', () => {
   assert.match(active, /reservePricingIdtra\(identity.option, target, manualReservedIdtra.value \|\| manualLinkRate.value\?\.idtraNumber\)/)
   assert.match(active, /linkedOperationsCases\.value\.map\(item => item\.idtra\)/)
-  assert.match(active, /operationsApi\.pricingIdtraCandidates\(rate.clientAccountId, rate.shipmentMode, manualIdtraSearch.value.trim\(\), rate.id\)/)
+  assert.match(active, /operationsApi\.pricingIdtraCandidates\(rate.clientAccountId, pricingIdtraMode\(rate\), manualIdtraSearch.value.trim\(\), rate.id\)/)
   assert.match(active, /pricing\.idtra\.search/)
   assert.match(active, /pricing\.idtra\.link/)
   const panel = region('<div v-if="commercialAction === \'accept\'"', '<div v-if="commercialAction === \'reject\'"')
