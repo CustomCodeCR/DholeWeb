@@ -1,3 +1,7 @@
+## [7.28.3] - 2026-12-23 (candidato)
+
+- Aclara que guardar el número activa Booking listo; conserva guardado progresivo y refresco autorizado del estado sin recarga de página.
+
 ## [7.28.2] - 2026-12-23 (borrador, no integrar)
 
 - El checklist lateral deja de ofrecer acciones de cierre y transferencia de Tránsito; se conserva el panel operativo y sus validaciones de servidor. Oculta pestañas operativas bloqueadas o no aplicables según la respuesta de autorización. Regresión enfocada 20/20. Pendientes las restantes correcciones coordinadas y el manifiesto de release.
