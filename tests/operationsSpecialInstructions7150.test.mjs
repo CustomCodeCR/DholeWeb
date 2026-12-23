@@ -6,7 +6,7 @@ const api = readFileSync(new URL('../src/modules/operations/services/operationsA
 test('special instructions are shown once directly below the case header independently of the selected stage', () => {
   const card = view.indexOf('data-operations-special-instructions')
   assert.ok(card > view.indexOf('</DhPageHeader>'))
-  assert.ok(card < view.indexOf('title="Editar expediente IDTRA"'))
+  assert.ok(card < view.indexOf('data-operational-workspace'))
   assert.equal(view.match(/data-operations-special-instructions/g).length,1)
   assert.doesNotMatch(view,/summaryDetail = 'instrucciones'/)
   assert.match(view,/Sin instrucciones especiales/)
