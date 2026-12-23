@@ -338,7 +338,7 @@ export interface OperationsItineraryLeg {
   consolidationScheduleId?: string | null; consolidationReference?: string | null; canLinkConsolidation?: boolean
   canConfirmActuals?: boolean
   actualConfirmationBlockCode?: string | null
-  transitStageId?: string; ownerStageId?: string; ownerDepartment?: 'TRANSITO' | 'PANAMA' | 'COSTA_RICA'; checklistHandoffRequired?: boolean
+  transitStageId?: string; ownerStageId?: string; ownerDepartment?: string; checklistHandoffRequired?: boolean
   actualTransit?: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
   arrivalDeviationDays?: number | null
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
