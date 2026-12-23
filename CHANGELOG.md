@@ -1,3 +1,7 @@
+## [7.29.2] - 2026-12-23 (PATCH P0)
+
+- Aviso de arribo opcional, no bloqueante; revisión de Origen coherente con la confirmación registrada y reparación idempotente del checklist. Regresión de transferencia sin aviso, sin alterar permisos ni historial. CI y staging obligatorios.
+
 ## [7.29.1] - 2026-12-23 (borrador, no integrar)
 
 - Identifica el propietario de cada tramo y mantiene planificación compartida; muestra motivos de bloqueo del checklist proporcionados por Operations. CI y staging pendientes.
