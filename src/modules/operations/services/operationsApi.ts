@@ -381,6 +381,7 @@ export interface OperationsItinerary {
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
   routeOverview?: OperationsRouteOverviewLeg[]
   sharedPlanningLegs?: OperationsItineraryLeg[]
+  planningServices?: { id: string; serviceName: string; serviceCode: string }[] | null
   expectedHubRoute?: string[] | null; regionalHub?: boolean; canRevisePlan?: boolean
 }
 export interface OperationsLegEstimatePatch {
