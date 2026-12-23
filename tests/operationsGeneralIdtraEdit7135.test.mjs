@@ -6,12 +6,14 @@ import { runInNewContext } from 'node:vm'
 const detail = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
 
-test('one route editor is teleported to authorized inline stage host or origin host', () => {
+test('origin route editor remains available without generic expediente edit UI', () => {
   assert.equal((detail.match(/v-for="key in visibleOriginRouteKeys"/g)||[]).length,1)
   assert.match(detail,/canEditGeneral.value = detail.status !== 'CANCELLED' && tabResponse.canEditGeneral === true/)
-  assert.match(detail,/v-if="record && canEditGeneral && selectedTab !== 'RESUMEN' && selectedTab !== 'QUO'[^\"]*"[^>]+@click="startGeneralEditing"/)
-  assert.match(detail,/generalEditing.value \? generalRouteHost.value : originRouteHost.value/)
-  assert.match(detail,/generalEditing && originEditing/)
+  assert.doesNotMatch(detail,/label="Editar expediente"/)
+  assert.doesNotMatch(detail,/title="Editar expediente IDTRA"/)
+  assert.doesNotMatch(detail,/@click="startGeneralEditing"/)
+  assert.match(detail,/@click="startOriginEditing"/)
+  assert.match(detail,/ref="originRouteHost"/)
   const save = detail.slice(detail.indexOf('async function saveOriginPlanning('),detail.indexOf('const weightUnitOptions'))
   assert.match(save,/isGeneral \? \{ expectedVersion: detail.version, generalEdit: true \}/)
   assert.match(save,/if \(!isGeneral\) \{\s*const originDetails/)
@@ -72,4 +74,14 @@ test('request authorizes general case edits without Origin privilege and retains
   await request(planning, 'POST', { generalEdit: true })
   await request(teams, 'PUT', { teams: [] })
   assert.equal(sent, 7)
+})
+
+test('Transit route overview includes read-only connections without operational actions', () => {
+  assert.match(api,/routeOverview\?: OperationsRouteOverviewLeg\[\]/)
+  const card=detail.slice(detail.indexOf('data-transit-itinerary-card'),detail.indexOf('data-operations-tracking-card'))
+  assert.match(card,/v-for="leg in transitRouteOverview"/)
+  assert.match(card,/HUB Panamá/)
+  assert.match(card,/HUB CRC/)
+  const overview=card.slice(card.indexOf('v-for="leg in transitRouteOverview"'),card.indexOf('v-for="leg in transitOwnedLegs"'))
+  assert.doesNotMatch(overview,/@click=|canConfirmActuals|canEditEstimates/)
 })

@@ -2117,19 +2117,6 @@ function hydrateOriginPlanning() {
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
-async function startGeneralEditing() {
-  if (!record.value || !canEditGeneral.value || loading.value || originPlanningSaving.value || originEditing.value || documentationEditing.value || transitFormOpen.value || commonDraft.value || destinationDraft.value) return
-  generalEditing.value = true
-  hydrateOriginPlanning()
-  hydrateOriginWeight()
-  originAutosaveFailed.value = false
-  originEditing.value = true
-  error.value = ''
-  void loadOriginRouteCatalogs()
-  void loadOriginPickupCatalog()
-  void loadOriginAssignmentOptions()
-  void loadOriginCatalogs()
-}
 async function startOriginEditing() {
   if (originEditing.value || documentationEditing.value || commonDraft.value || destinationDraft.value || transitFormOpen.value || cargoBusy.value) return
   generalEditing.value = false
@@ -2950,6 +2937,7 @@ const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
 const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment !== 'PANAMA'))
+const transitRouteOverview = computed(() => itineraryCurrent.value?.routeOverview ?? [])
 const isPanamaEntry = (section: OperationsDestinationSection) => section.countryCode === 'PA' && section.kind === 'ENTRY_TRANSFER' && !!itineraryCurrent.value?.panamaHandoff
 const previousDestination = (leg: OperationsItineraryLeg) => authorizedDestinations.value.find(section => section.sequence === leg.sequence - 1 && section.kind === 'ENTRY_TRANSFER' && !section.destinationCompleted)
 const intermediateDestinationLabel = (leg: OperationsItineraryLeg) => itineraryCurrent.value?.transit.find(previous => previous.sequence === leg.sequence - 1)?.toLabel || 'destino intermedio'
@@ -5434,7 +5422,6 @@ watch(() => route.query.commercialReview, value => {
         <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" :disabled="originEditing || documentationEditing || transitFormOpen || !!commonDraft || !!destinationDraft || cargoBusy" @click="load()" />
-        <DhButton v-if="record && canEditGeneral && selectedTab !== 'RESUMEN' && selectedTab !== 'QUO' && !(selectedTab === 'COORDINACION_ORIGEN' && canEditOriginPlanning && level('COORDINACION_ORIGEN') === 'EDITABLE')" :icon="Pencil" label="Editar expediente" :disabled="originEditing || documentationEditing || !!transitForm || !!commonDraft || !!destinationDraft || loading || cargoBusy" @click="startGeneralEditing" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
           <DhButton :icon="Pencil" label="Completar o modificar apertura" />
         </RouterLink>
@@ -6399,19 +6386,7 @@ watch(() => route.query.commercialReview, value => {
       </div>
 
       <div v-else data-operational-workspace ref="operationalTimelineAnchor">
-    <DhCard v-if="generalEditing && originEditing" title="Editar expediente IDTRA" padding="sm">
-      <p v-if="error" role="alert" class="mb-2 text-sm text-red-500">{{ error }}</p>
-      <p v-if="currentEditContext && !currentEditContext.itinerary.canReplanDraft" class="mb-2 text-sm text-[var(--dh-text-muted)]">El itinerario contiene ejecución o tramos confirmados. Los cambios deben conservar ese historial.</p>
-      <p v-if="originPlanningStale" role="alert" class="mb-2 text-sm">El expediente cambió. Descarte y vuelva a abrir la edición para conciliar.</p>
-      <div ref="generalRouteHost" />
-      <p v-if="originSaveDirty && originSaveError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ originSaveError }}</p>
-      <div class="sticky bottom-0">
-        <div class="flex justify-end gap-2">
-          <DhButton variant="secondary" label="Cancelar" :disabled="originPlanningSaving" @click="discardOriginEditing" />
-          <DhButton :icon="Save" label="Guardar cambios" :loading="originPlanningSaving" :disabled="!originCanSave" @click="finishOriginEditing" />
-        </div>
-      </div>
-    </DhCard>
+
 
         <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
           :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' || selectedTab === 'DESTINO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
@@ -7334,10 +7309,28 @@ watch(() => route.query.commercialReview, value => {
           <DhCard v-if="selectedTab === 'DOCUMENTACION' && itineraryCurrent?.canCompleteDocumentation" title="6. Finalización documental" padding="sm" class="min-w-0 2xl:col-span-2 order-last [&>header]:mb-3" subtitle="Requiere etapas de destino y documentos obligatorios registrados.">
             <DhButton label="Completar documentación" :disabled="workflowBusy || !departmentCanAdvance('DOCUMENTACION')" @click="openDocumentation" />
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && (!directOriginTracking || itineraryCurrent?.transit.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
+          <DhCard v-if="selectedTab === 'TRANSITO' && (!directOriginTracking || itineraryCurrent?.transit.length || transitRouteOverview.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-if="transitHandoffPanama && transitTrackingCurrent?.arrivalAt" class="space-y-2 pb-3">
               <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Arribo a Panamá confirmado · Tránsito completado' : 'Arribo a Panamá confirmado · Transferencia pendiente' }}</DhBadge>
               <p class="text-sm">La transferencia administrativa se gestiona en el panel Cierre de Tránsito, no en el itinerario.</p>
+            </div>
+            <div v-if="transitRouteOverview.length" class="space-y-2 pb-3">
+              <div v-for="leg in transitRouteOverview" :key="'overview:' + leg.id" class="rounded-xl border border-[var(--dh-border)] p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-sm font-semibold">{{ leg.sequence === 1 ? 'Ruta inicial' : leg.fromCountryCode === 'PA' ? 'HUB Panamá' : leg.fromCountryCode === 'CR' ? 'HUB CRC' : 'Conexión' }} · {{ leg.sequence }}</p>
+                  <DhBadge variant="neutral">{{ statusLabel(leg.status) }}</DhBadge>
+                </div>
+                <p class="text-sm break-words">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
+                <template v-if="!transitOwnedLegs.some(row => row.id === leg.id)">
+                  <p class="text-xs text-[var(--dh-text-muted)]">Seguimiento de otro equipo · Solo lectura</p>
+                  <div class="grid gap-2 sm:grid-cols-2 text-sm">
+                    <p>ETD: {{ dateLabel(leg.estimatedDepartureAtUtc) }}</p>
+                    <p>ETA: {{ dateLabel(leg.estimatedArrivalAtUtc) }}</p>
+                    <p>ATD: {{ dateLabel(leg.actualDepartureAtUtc) }}</p>
+                    <p>ATA: {{ dateLabel(leg.actualArrivalAtUtc) }}</p>
+                  </div>
+                </template>
+              </div>
             </div>
             <div v-for="leg in transitOwnedLegs" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -7380,8 +7373,8 @@ watch(() => route.query.commercialReview, value => {
             <template v-if="directOriginTracking">
               <p class="text-sm text-[var(--dh-text-muted)]">Operación directa. Registra el ETA, estado y llegada real en las secciones de seguimiento y confirmación de llegada.</p>
             </template>
-            <template v-else-if="itineraryCurrent && !itineraryCurrent.transit.length">
-              <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos autorizados registrados. En operaciones directas, utiliza el seguimiento de Tránsito y la llegada real; las conexiones requieren un itinerario verificado.</p>
+            <template v-else-if="itineraryCurrent && !itineraryCurrent.transit.length && !transitRouteOverview.length">
+              <p class="text-sm text-[var(--dh-text-muted)]">No hay tramos visibles para este perfil. Esto no confirma que el expediente carezca de itinerario. Para operaciones directas, utiliza el seguimiento de Tránsito y la llegada real.</p>
               <div v-if="itineraryCurrent.canPrepare" class="mt-3 space-y-3">
                 <DhButton v-if="connectionRoute && !connectionDraft" label="Configurar itinerario por tramos" :loading="workflowBusy" @click="openConnectionPlan" />
                 <DhButton v-else-if="directItineraryInput" label="Registrar itinerario directo" :disabled="workflowBusy" @click="prepareDirectItinerary" />

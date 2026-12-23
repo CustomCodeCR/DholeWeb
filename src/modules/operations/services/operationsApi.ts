@@ -366,10 +366,17 @@ export interface DestinationCommonSection {
 }
 export interface DestinationCommonWorkspace {caseId:string; caseVersion:number; sections:DestinationCommonSection[]; costs:DestinationOption[]}
 export interface DestinationCommonOptions {caseId:string; stageId:string; scopeKey:string; options:Record<string,DestinationOption[]>; unavailable:string[]}
+export interface OperationsRouteOverviewLeg {
+  id: string; sequence: number; transportCode: string; fromLabel: string; toLabel: string
+  fromCountryCode: string; toCountryCode: string; status: string
+  estimatedDepartureAtUtc?: string | null; estimatedArrivalAtUtc?: string | null
+  actualDepartureAtUtc?: string | null; actualArrivalAtUtc?: string | null
+}
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean
   workflowEnabled?: boolean; canPrepare?: boolean; canCompleteDocumentation?: boolean; documentationStageVersion?: number | null; panamaHandoff?: boolean
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
+  routeOverview?: OperationsRouteOverviewLeg[]
 }
 export interface OperationsLegEstimatePatch {
   expectedCaseVersion: number; expectedLegVersion: number; etd?: string; eta?: string

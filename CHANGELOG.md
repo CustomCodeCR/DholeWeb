@@ -1,3 +1,7 @@
+## [7.28.0] - 2026-12-22 (borrador, no integrar)
+
+- Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). Pendientes editor contextual de corrección, asociaciones por tramo y validaciones.
+
 ## [7.27.5] - 2026-12-22 (candidato)
 
 - Corrige la presencia de QUO confirmadas (ACCEPTED y LINKED), múltiples asociaciones vigentes, búsqueda y reconciliación realtime del listado. Sin migraciones, cambios comerciales, permisos, Dynamics ni F10. CI y staging pendientes.
