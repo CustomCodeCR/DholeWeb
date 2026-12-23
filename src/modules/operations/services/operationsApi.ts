@@ -340,7 +340,7 @@ export interface OperationsDestinationSection {
   legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
   kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
   profileId: string | null; profileVersion: number | null; fields: string[]; completedFields?: Record<string,string>; draftFields?: Record<string,string>
-  legStatus?: string; legVersion?: number; estimatedArrivalAtUtc?: string | null; actualArrivalAtUtc?: string | null; transportCode?: 'MARITIME' | 'ROAD' | 'AIR'; destinationCompleted?: boolean; canComplete?: boolean
+  legStatus?: string; legVersion?: number; estimatedDepartureAtUtc?: string | null; estimatedDepartureOffsetMinutes?: number | null; estimatedArrivalOffsetMinutes?: number | null; estimatedArrivalAtUtc?: string | null; actualArrivalAtUtc?: string | null; transportCode?: 'MARITIME' | 'ROAD' | 'AIR'; destinationCompleted?: boolean; canComplete?: boolean
 }
 export interface DestinationOption { value: string; label: string }
 export interface DestinationCommonUnit {
@@ -371,6 +371,7 @@ export interface OperationsRouteOverviewLeg {
   id: string; sequence: number; transportCode: string; fromLabel: string; toLabel: string
   fromCountryCode: string; toCountryCode: string; status: string
   estimatedDepartureAtUtc?: string | null; estimatedArrivalAtUtc?: string | null
+  estimatedDepartureOffsetMinutes?: number | null; estimatedArrivalOffsetMinutes?: number | null
   actualDepartureAtUtc?: string | null; actualArrivalAtUtc?: string | null
   consolidationReference?: string | null; mblReference?: string | null
   fromLocationId?: string | null; toLocationId?: string | null; destinationServiceLineId?: string | null

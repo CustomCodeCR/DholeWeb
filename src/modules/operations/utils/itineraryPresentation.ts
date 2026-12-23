@@ -20,14 +20,19 @@ export function formatLegEstimate(value: string | null, offset: number | null): 
   return local + (offset < 0 ? '-' : '+') + String(Math.floor(magnitude / 60)).padStart(2, '0') + ':' + String(magnitude % 60).padStart(2, '0')
 }
 
+/** A calendar date reflects the stored local offset, never the browser's timezone. */
+export function formatLegCalendarDate(value: string | null | undefined, offset: number | null | undefined): string {
+  return formatLegEstimate(value ?? null, offset ?? null).slice(0, 10)
+}
+
 export interface LegEstimateDraft { legId: string; caseVersion: number; legVersion: number; etd: string; eta: string; initialEtd: string; initialEta: string }
 export function estimateDraft(leg: OperationsItineraryLeg, caseVersion: number): LegEstimateDraft {
-  const etd = formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes)
-  const eta = formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes)
+  const etd = formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes)
+  const eta = formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes)
   return { legId: leg.id, caseVersion, legVersion: leg.version, etd, eta, initialEtd: etd, initialEta: eta }
 }
 
-const hasOffset = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value))
+const isCalendarDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
 
 export function buildLegEstimatePatch(response: OperationsItinerary | null, draft: LegEstimateDraft): OperationsLegEstimatePatch | null {
   const leg = response?.transit.find(x => x.id === draft.legId) ?? response?.sharedPlanningLegs?.find(x => x.id === draft.legId)
@@ -35,14 +40,14 @@ export function buildLegEstimatePatch(response: OperationsItinerary | null, draf
     leg.version !== draft.legVersion) return null
   const patch: OperationsLegEstimatePatch = { expectedCaseVersion: draft.caseVersion, expectedLegVersion: draft.legVersion }
   if (draft.etd !== draft.initialEtd) {
-    if (!hasOffset(draft.etd)) return null
+    if (draft.etd && !isCalendarDate(draft.etd)) return null
     patch.etd = draft.etd
   }
   if (draft.eta !== draft.initialEta) {
-    if (!hasOffset(draft.eta)) return null
+    if (draft.eta && !isCalendarDate(draft.eta)) return null
     patch.eta = draft.eta
   }
-  if (draft.etd && draft.eta && Date.parse(draft.eta) < Date.parse(draft.etd)) return null
+  if (draft.etd && draft.eta && draft.eta < draft.etd) return null
   return patch.etd !== undefined || patch.eta !== undefined ? patch : null
 }
 
