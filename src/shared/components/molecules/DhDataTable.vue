@@ -27,7 +27,10 @@ const props = withDefaults(defineProps<{
   rowExpanded?: (row: T, index: number) => boolean
   matrixStack?: boolean
   selectable?: boolean
-}>(), { columns: () => [], rows: () => [], layout: 'records', rowClickable: true })
+  /** Wide embedded tables scroll as a unit, without sticky cells masking measurements. */
+  stickyActions?: boolean
+  tableMinWidth?: string
+}>(), { columns: () => [], rows: () => [], layout: 'records', rowClickable: true, stickyActions: true })
 
 const emit = defineEmits<{ rowClick: [row: T]; sort: [key: string] }>()
 const { t } = useI18n()
@@ -151,7 +154,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
       class="dh-data-table-desktop dh-scrollbar max-w-full overflow-x-auto rounded-[28px] border border-[var(--dh-border)] sm:block"
       :class="compact ? '' : 'bg-[var(--dh-card)] shadow-[var(--dh-shadow-sm)] backdrop-blur-xl'"
     >
-      <table class="w-full border-collapse text-left text-sm">
+      <table class="w-full border-collapse text-left text-sm" :style="{ minWidth: tableMinWidth }">
         <thead class="bg-black/[0.035] text-xs text-[var(--dh-text-muted)] dark:bg-white/[0.05]">
           <tr>
             <th
@@ -165,7 +168,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
                 compact ? 'px-3 py-3' : 'px-4 py-3 md:px-5 md:py-4 md:tracking-[0.12em]',
                 group.columns[0]?.align === 'center' && 'text-center',
                 group.columns[0]?.align === 'right' && 'text-right',
-                isStickyActionColumn(group.key) &&
+                stickyActions && isStickyActionColumn(group.key) &&
                   'sticky right-0 z-20 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
               ]"
             >
@@ -214,7 +217,7 @@ function onCardKeydown(event: KeyboardEvent, row: T) {
                   compact ? 'px-3 py-3' : 'px-4 py-3 md:px-5 md:py-4',
                   group.columns[0]?.align === 'center' && 'text-center',
                   group.columns[0]?.align === 'right' && 'text-right',
-                  isStickyActionColumn(group.key) &&
+                  stickyActions && isStickyActionColumn(group.key) &&
                     'sticky right-0 z-10 border-l border-[var(--dh-border)] bg-[var(--dh-card)] shadow-[-10px_0_18px_-18px_rgba(0,0,0,0.45)]',
                 ]"
               >
