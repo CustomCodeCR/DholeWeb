@@ -1,6 +1,7 @@
 ## [7.28.0] - 2026-12-22 (borrador, no integrar)
 
 - Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). Pendientes editor contextual de corrección, asociaciones por tramo y validaciones.
+- Muestra el consolidado seleccionado por tramo y MBL FCL regional en el resumen; formulario DH compartido para asociar consolidados en Tránsito y Panamá. Pruebas enfocadas 16/16.
 
 ## [7.27.5] - 2026-12-22 (candidato)
 

@@ -5535,6 +5535,17 @@ watch(() => route.query.commercialReview, value => {
     </Teleport>
 
     <p v-if="collaborationError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ collaborationError }}</p>
+    <DhModal :open="!!legConsolidationDraft" title="Asociar consolidado al tramo" @close="!legConsolidationBusy && (legConsolidationDraft=null)">
+      <div v-if="legConsolidationDraft" class="space-y-3">
+        <DhSelect v-model="legConsolidationDraft.scheduleId" label="Consolidado" searchable :options="legConsolidationOptions.map(row=>({value:row.id,label:itineraryOptionLabel(row)}))" :disabled="legConsolidationBusy" />
+        <p v-if="legConsolidationError" role="alert" class="text-sm">{{ legConsolidationError }}</p>
+        <p v-if="itineraryCurrent?.caseVersion!==legConsolidationDraft.caseVersion" role="alert" class="text-sm">El expediente cambió. Cancela y vuelve a consultar el tramo.</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <DhButton label="Cancelar" variant="secondary" :disabled="legConsolidationBusy" @click="legConsolidationDraft=null" />
+          <DhButton label="Guardar" :loading="legConsolidationBusy" :disabled="!legConsolidationDraft.scheduleId || itineraryCurrent?.caseVersion!==legConsolidationDraft.caseVersion" @click="saveLegConsolidation" />
+        </div>
+      </div>
+    </DhModal>
     <DhModal :open="equipmentExtraIndex !== null && !generalEditing" priority size="lg" title="Detalle histórico del equipo" @close="closeEquipmentExtra">
       <template v-if="equipmentExtraIndex !== null && originDetailsDraft.equipment[equipmentExtraIndex]">
         <p class="mb-3 text-sm text-[var(--dh-text-muted)]">Estos valores históricos no sustituyen las líneas de mercancías. Para registrar mercancías, use Datos de la carga.</p>
@@ -6639,6 +6650,10 @@ watch(() => route.query.commercialReview, value => {
                 <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
                 <DhBadge :variant="leg.actualArrivalAtUtc ? 'success' : 'neutral'">{{ leg.actualArrivalAtUtc ? 'Llegada confirmada' : leg.actualDepartureAtUtc ? 'En tránsito terrestre' : 'Pendiente de salida' }}</DhBadge>
               </div>
+              <div v-if="leg.consolidationReference || leg.canLinkConsolidation" class="space-y-2">
+                <p class="text-sm">Consolidado del tramo: {{ leg.consolidationReference || 'Sin asociar' }}</p>
+                <DhButton v-if="leg.canLinkConsolidation && !legConsolidationDraft" label="Asociar consolidado" :disabled="legConsolidationBusy" @click="openLegConsolidation(leg)" />
+              </div>
               <div class="grid gap-2 sm:grid-cols-2 text-sm">
                 <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
                 <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
@@ -7371,14 +7386,7 @@ watch(() => route.query.commercialReview, value => {
               <div v-if="leg.consolidationReference || leg.canLinkConsolidation" class="space-y-2">
                 <p class="text-sm">Consolidado del tramo: {{ leg.consolidationReference || 'Sin asociar' }}</p>
                 <DhButton v-if="leg.canLinkConsolidation && !legConsolidationDraft" label="Asociar consolidado" :disabled="legConsolidationBusy" @click="openLegConsolidation(leg)" />
-                <div v-if="legConsolidationDraft?.legId===leg.id" class="space-y-2">
-                  <DhSelect v-model="legConsolidationDraft.scheduleId" label="Consolidado" searchable :options="legConsolidationOptions.map(row=>({value:row.id,label:itineraryOptionLabel(row)}))" :disabled="legConsolidationBusy" />
-                  <p v-if="legConsolidationError" class="text-sm">{{ legConsolidationError }}</p>
-                  <div class="flex flex-wrap gap-2">
-                    <DhButton label="Guardar" :loading="legConsolidationBusy" :disabled="!legConsolidationDraft.scheduleId || itineraryCurrent?.caseVersion!==legConsolidationDraft.caseVersion" @click="saveLegConsolidation" />
-                    <DhButton label="Cancelar" :disabled="legConsolidationBusy" @click="legConsolidationDraft=null" />
-                  </div>
-                </div>
+
               </div>
               <div class="grid gap-2 sm:grid-cols-2 text-sm">
                 <p>Salida planificada: {{ leg.plannedDepartureAtUtc ? dateLabel(leg.plannedDepartureAtUtc) : 'No registrada' }}</p><p>Llegada planificada: {{ leg.plannedArrivalAtUtc ? dateLabel(leg.plannedArrivalAtUtc) : 'No registrada' }}</p>
