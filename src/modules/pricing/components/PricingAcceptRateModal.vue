@@ -8,7 +8,7 @@ import type { RateDto } from '@/core/interfaces/pricing'
 import { operationsApi } from '@/modules/operations/services/operationsApi'
 import { useAuthStore } from '@/core/stores/authStore'
 import { historicalIdtra } from '@/modules/pricing/utils/rateOperationsIdtras'
-import { reservePricingIdtra } from '@/modules/pricing/utils/usePricingIdtraLookup'
+import { reservePricingIdtra, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { useModalStore } from '@/core/stores/modalStore'
 import { useToastStore } from '@/core/stores/toastStore'
 
@@ -59,7 +59,7 @@ async function reserveIdtra() {
     reserved.value = target.idtra
     reservedCaseId.value = target.id
     clearSearch()
-  } catch (error) { linkError.value = 'No se pudo reservar el IDTRA. Reintente la selección o borre la selección.'; throw error }
+  } catch (error) { linkError.value = pricingIdtraLinkError(error); throw error }
   finally { linking.value = false }
 }
 
