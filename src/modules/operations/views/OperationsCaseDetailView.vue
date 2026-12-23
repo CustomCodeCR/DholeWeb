@@ -7072,7 +7072,7 @@ watch(() => route.query.commercialReview, value => {
               </DhCard>
               <component :is="originBento ? DhCard : 'section'" v-if="originMaritimeProfile" v-bind="originBento ? { surface: 'default', title: 'Preparación y booking', padding: 'sm', class: originMaritimeBento ? 'min-w-0 order-[20] 2xl:col-span-2 space-y-2 [&>header]:mb-3' : 'min-w-0 order-[20] 2xl:col-span-1 space-y-2 [&>header]:mb-3' } : { class: 'space-y-3 border-t border-[var(--dh-border)] pt-4' }">
                 <h3 v-if="!originBento" class="text-sm font-bold">Booking y Shipping Order</h3>
-                <p class="text-xs text-[var(--dh-text-muted)]">Booking listo se actualiza con el número, la fecha de confirmación y la fecha de Shipping Order. Los documentos se validan por separado.</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">Al guardar un número de booking válido, el estado cambia automáticamente a Booking listo si aún no se ha alcanzado un estado posterior. Las fechas y los documentos se validan por separado.</p>
                 <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
                   <template v-if="originMaritimeBento">
                     <DhInput v-if="originFclBento" :model-value="originDetailsDraft.values.bookingRequestedDate ?? ''" @update:model-value="originDetailsDraft.values.bookingRequestedDate = $event" type="date" label="Solicitud de booking" />
