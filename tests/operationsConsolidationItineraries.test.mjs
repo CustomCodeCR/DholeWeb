@@ -67,3 +67,16 @@ test('each action requires its own scope and current resource capability, includ
   assert.equal(itineraryActionAllowed(false, true), false)
   assert.equal(itineraryActionAllowed(undefined, true), false)
 })
+
+test('shared transport editor preserves modality, optimistic revisions, and allocation scope', () => {
+  const view = read('src/modules/operations/views/OperationsItinerariesView.vue')
+  const api = read('src/modules/operations/services/consolidationItineraryApi.ts')
+  const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
+  assert.match(view, /form\.modality === 'LCL' \? 'Contenedor' : 'Furgón'/)
+  assert.match(view, /expectedTransportVersion: loadedTransport\.value\?\.transportVersion/)
+  assert.match(view, /legId: allocationScope\.value === 'origin' \? null : allocationScope\.value/)
+  assert.ok(view.includes('DhMultiSelect'))
+  assert.ok(api.includes('/transport/assignments'))
+  assert.ok(detail.includes('originTransportInherited'))
+  assert.ok(detail.includes('Transporte por tramos y HUB'))
+})

@@ -39,20 +39,20 @@ test('preserves original local time and offset across date boundaries', () => {
 test('changed ETA sends only ETA and optimistic versions', () => {
   const draft = estimateDraft(leg, 7)
   assert.equal(buildLegEstimatePatch(itinerary, draft), null)
-  draft.eta = '2026-12-03T18:00:00+08:00'
+  draft.eta = '2026-12-03'
   assert.deepEqual(buildLegEstimatePatch(itinerary, draft), { expectedCaseVersion: 7, expectedLegVersion: 3, eta: draft.eta })
   assert.equal(leg.actualArrivalAtUtc, null)
 })
 
-test('reject cleared, timezone-less, and incoherent estimates', () => {
-  for (const eta of ['', '2026-12-01T10:00:00', '2026-11-28T14:00:00Z']) {
+test('reject invalid, time-bearing and incoherent estimates', () => {
+  for (const eta of ['2026-02-30', '2026-12-01T10:00:00', '2026-11-27']) {
     const draft = { ...estimateDraft(leg, 7), eta }
     assert.equal(buildLegEstimatePatch(itinerary, draft), null)
   }
 })
 
 test('stale leg revision or missing edit grant cannot construct a patch', () => {
-  const draft = { ...estimateDraft(leg, 7), eta: '2026-12-03T18:00:00+08:00' }
+  const draft = { ...estimateDraft(leg, 7), eta: '2026-12-03' }
   assert.equal(buildLegEstimatePatch({ ...itinerary, caseVersion: 8 }, draft), null)
   assert.equal(buildLegEstimatePatch({ ...itinerary, transit: [{ ...leg, version: 4 }] }, draft), null)
   assert.equal(buildLegEstimatePatch({ ...itinerary, transit: [{ ...leg, canEditEstimates: false }] }, draft), null)
@@ -108,8 +108,18 @@ test('regional plan generates exact three LCL legs, with both real HUB services 
 test('shared planning estimate does not require execution projection and rejects stale version', () => {
   const shared = {...leg, canConfirmActuals:false, canLinkConsolidation:false}
   const response = {...itinerary, transit:[], sharedPlanningLegs:[shared]}
-  const draft = {...estimateDraft(shared, 7), eta:'2026-12-03T18:00:00+08:00'}
+  const draft = {...estimateDraft(shared, 7), eta:'2026-12-03'}
   assert.deepEqual(buildLegEstimatePatch(response,draft),{expectedCaseVersion:7,expectedLegVersion:3,eta:draft.eta})
   assert.equal(buildLegEstimatePatch({...response,caseVersion:8},draft),null)
   assert.equal(buildLegEstimatePatch({...response,sharedPlanningLegs:[{...shared,canEditEstimates:false}]},draft),null)
+})
+
+test('date-only editing preserves the historical local day and explicit clearing', () => {
+  assert.equal(presentation.formatLegCalendarDate('2026-11-28T02:00:00Z', -360), '2026-11-27')
+  assert.equal(presentation.formatLegCalendarDate('2026-11-28T22:00:00Z', 480), '2026-11-29')
+  const draft = estimateDraft(leg, 7)
+  assert.equal(draft.etd, '2026-11-28')
+  assert.equal(draft.eta, '2026-12-01')
+  draft.eta = ''
+  assert.deepEqual(buildLegEstimatePatch(itinerary, draft), { expectedCaseVersion: 7, expectedLegVersion: 3, eta: '' })
 })

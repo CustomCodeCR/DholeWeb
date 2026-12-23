@@ -3,13 +3,13 @@ import { originCutoffLocal, originCutoffValue } from '../utils/originOperational
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { CalendarClock, Plus, RefreshCw, Edit3, ArrowUpRight } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
-import { DhButton, DhInput, DhSelect } from '@/shared/components/atoms'
+import { DhButton, DhInput, DhSelect, DhMultiSelect, DhSkeleton } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhModal, DhPageHeader } from '@/shared/components/organisms'
 import { useToastStore } from '@/core/stores/toastStore'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { useAuthStore } from '@/core/stores/authStore'
-import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage } from '../services/consolidationItineraryApi'
+import { consolidationItineraryApi as api, type ScheduleRow, type LinkedCase, type LinkedCasesPage, type ConsolidationTransport, type ConsolidationEquipment, type SaveConsolidationTransport } from '../services/consolidationItineraryApi'
 import { useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import PricingLocationSearchSelect from '@/modules/pricing/components/PricingLocationSearchSelect.vue'
@@ -56,6 +56,90 @@ const editRow = ref<ScheduleRow | null>(null)
 const formError = ref('')
 const pendingPricing = new Map<string, {version: number; cutoff: string | null; etd: string | null}>()
 const form = reactive({ name: '', modality: 'LTL', originId: '', destinationId: '', cutoff: '', etd: '', cargoCutoffAt: '', documentCutoffAt: '' })
+const transportDraft = reactive({ eta: '', vessel: '', voyage: '', booking: '', equipment: [] as ConsolidationEquipment[] })
+const loadedTransport = ref<ConsolidationTransport | null>(null)
+const transportLoading = ref(false)
+const transportError = ref('')
+const detailTransport = ref<ConsolidationTransport | null>(null)
+const detailTransportLoading = ref(false)
+const detailTransportError = ref('')
+const allocationCase = ref<LinkedCase | null>(null)
+const allocationScope = ref<string>('')
+const allocationIds = ref<string[]>([])
+const allocationSaving = ref(false)
+const allocationError = ref('')
+let transportGeneration = 0
+let detailTransportGeneration = 0
+const isConsolidated = computed(() => ['LCL', 'LTL'].includes(form.modality))
+function resetTransport() {
+  Object.assign(transportDraft, { eta: '', vessel: '', voyage: '', booking: '', equipment: [] })
+  loadedTransport.value = null
+  transportError.value = ''
+}
+function addEquipment() { transportDraft.equipment.push({ id: crypto.randomUUID(), number: '', seal: '' }) }
+function removeEquipment(id: string) { transportDraft.equipment = transportDraft.equipment.filter(e => e.id !== id) }
+async function loadEditTransport(row: ScheduleRow) {
+  const generation = ++transportGeneration
+  transportLoading.value = true; transportError.value = ''
+  try {
+    const data = await api.transport(row.id)
+    if (disposed || generation !== transportGeneration || editRow.value?.id !== row.id) return
+    loadedTransport.value = data
+    Object.assign(transportDraft, { eta: data.eta ?? '', vessel: data.vessel ?? '', voyage: data.voyage ?? '',
+      booking: data.booking ?? '', equipment: data.equipment.map(e => ({ ...e, seal: e.seal ?? '' })) })
+  } catch {
+    if (!disposed && generation === transportGeneration) transportError.value = 'No fue posible cargar el transporte. Reintente antes de editar.'
+  } finally { if (!disposed && generation === transportGeneration) transportLoading.value = false }
+}
+async function loadDetailTransport() {
+  const row = selected.value
+  const generation = ++detailTransportGeneration
+  detailTransportError.value = ''; detailTransportLoading.value = false
+  if (detailTransport.value?.scheduleId !== row?.id) detailTransport.value = null
+  if (!row || !['LCL','LTL'].includes(row.modality)) return
+  detailTransportLoading.value = true
+  try {
+    const data = await api.transport(row.id)
+    if (!disposed && generation === detailTransportGeneration && selected.value?.id === row.id) detailTransport.value = data
+  } catch { if (!disposed && generation === detailTransportGeneration) detailTransportError.value = 'No fue posible cargar los datos del transporte.' }
+  finally { if (!disposed && generation === detailTransportGeneration) detailTransportLoading.value = false }
+}
+function transportPayload(version: number): SaveConsolidationTransport {
+  return { expectedScheduleVersion: version, expectedTransportVersion: loadedTransport.value?.transportVersion ?? 0,
+    eta: transportDraft.eta || null, vessel: form.modality === 'LCL' ? transportDraft.vessel.trim() || null : null,
+    voyage: form.modality === 'LCL' ? transportDraft.voyage.trim() || null : null, booking: transportDraft.booking.trim() || null,
+    equipment: transportDraft.equipment.map(e => ({id: e.id, number: e.number.trim(), seal: e.seal?.trim() || null})) }
+}
+const transportValid = computed(() => !isConsolidated.value ||
+  (!transportLoading.value && !transportError.value && (!editRow.value || Boolean(loadedTransport.value)) &&
+  (!transportDraft.eta || !form.etd || transportDraft.eta >= form.etd) &&
+  transportDraft.equipment.every(e => e.number.trim() && e.number.trim().length <= 250 && (e.seal?.trim().length ?? 0) <= 250) &&
+  new Set(transportDraft.equipment.map(e => e.number.trim().toUpperCase())).size === transportDraft.equipment.length))
+function changeAllocationScope(value: string | number) {
+  allocationScope.value = String(value)
+  const scope = allocationCase.value?.allocationScopes?.find(x => (x.legId || 'origin') === allocationScope.value)
+  allocationIds.value = [...(scope?.equipmentIds ?? [])]
+}
+function openAllocation(row: LinkedCase) {
+  if (!selected.value || !mayEdit(selected.value) || !detailTransport.value || !row.allocationScopes?.length) return
+  allocationCase.value = row; allocationError.value = ''
+  changeAllocationScope(row.allocationScopes[0]?.legId || 'origin')
+}
+async function saveAllocation() {
+  const row = selected.value, data = detailTransport.value, item = allocationCase.value
+  if (!row || !data || !item || !mayEdit(row) || !allocationScope.value || allocationSaving.value) return
+  allocationSaving.value = true; allocationError.value = ''
+  try {
+    await api.assignEquipment(row.id, { caseId: item.caseId, legId: allocationScope.value === 'origin' ? null : allocationScope.value,
+      expectedTransportVersion: data.transportVersion, equipmentIds: allocationIds.value })
+    allocationCase.value = null
+    await Promise.all([loadDetails(), loadDetailTransport()])
+    toast.success('Equipos asignados')
+  } catch (error) {
+    allocationError.value = 'No se guardó la asignación. Actualice el itinerario y verifique los equipos.'
+    toast.backendError(error, allocationError.value)
+  } finally { allocationSaving.value = false }
+}
 const polItems = ref<CatalogItemSelectDto[]>([])
 const poeItems = ref<CatalogItemSelectDto[]>([])
 const catalogLoading = ref(false)
@@ -90,6 +174,7 @@ function changeModality(value: string | number) {
   const previous = routeTerminal.value
   form.modality = String(value)
   if (routeTerminal.value !== previous) { form.originId = ''; form.destinationId = '' }
+  if (form.modality !== 'LCL') { transportDraft.vessel = ''; transportDraft.voyage = '' }
 }
 function refreshRouteCatalogs() { if (modal.value && !isPricing.value) void loadRouteCatalogs() }
 let authorizationGeneration = 0
@@ -125,8 +210,8 @@ const countryOptions = computed(() => [
     label: countryLabel(row.countryCode) + ' (' + row.count + ')' })),
 ])
 const isPricing = computed(() => editRow.value?.source === 'PRICING')
-const validForm = computed(() => Boolean(form.etd && (!form.cutoff || form.cutoff <= form.etd)
-  && (isPricing.value || (form.name.trim() && !catalogLoading.value && !catalogError.value && selectedPol.value && selectedPoe.value))))
+const validForm = computed(() => Boolean((form.etd || (isConsolidated.value && !isPricing.value)) && (!form.cutoff || !form.etd || form.cutoff <= form.etd)
+  && transportValid.value && (isPricing.value || (form.name.trim() && !catalogLoading.value && !catalogError.value && selectedPol.value && selectedPoe.value))))
 function formatDate(value: string | null) {
   if (!value) return '—'
   const [year, month, day] = value.slice(0, 10).split('-')
@@ -175,19 +260,20 @@ async function loadDetails() {
 }
 function openDetail(row: ScheduleRow) {
   selected.value = row; details.value = null; detailPage.value = 1; country.value = ''; linkIdtra.value = ''
-  void loadDetails()
+  void loadDetails(); void loadDetailTransport()
 }
-function closeDetail() { ++detailGeneration; selected.value = null; details.value = null; linkIdtra.value = '' }
+function closeDetail() { ++detailGeneration; ++detailTransportGeneration; selected.value = null; details.value = null; detailTransport.value = null; allocationCase.value = null; linkIdtra.value = '' }
 function openEdit(row: ScheduleRow | null) {
   if (!mayEdit(row)) return
   editRow.value = row; formError.value = ''
   Object.assign(form, { name: row?.name ?? '', modality: row?.modality ?? 'LTL', originId: '',
     destinationId: '', cutoff: row?.cutoff ?? '', etd: row?.etd ?? '', cargoCutoffAt: row?.cargoCutoffAt ?? '', documentCutoffAt: row?.documentCutoffAt ?? '' })
-  ++catalogGeneration
+  ++catalogGeneration; ++transportGeneration; resetTransport(); transportLoading.value = false
   catalogLoading.value = false; catalogError.value = ''
   polItems.value = []; poeItems.value = []
   modal.value = true
   if (row?.source !== 'PRICING') void loadRouteCatalogs(true)
+  if (row && ['LCL','LTL'].includes(row.modality)) void loadEditTransport(row)
 }
 async function save() {
   if (!mayEdit(editRow.value) || !validForm.value || saving.value) return
@@ -197,16 +283,49 @@ async function save() {
   try {
     const dates = { cutoff: form.cutoff || null, etd: form.etd || null }
     if (row?.source === 'PRICING') {
-      const result = await api.updatePricingDates(row.id, { ...dates, expectedVersion: row.version })
+      const previous = loadedTransport.value
+      if (!previous) return
+      const datesDirty = dates.cutoff !== row.cutoff || dates.etd !== row.etd
+      const payload = transportPayload(previous.scheduleVersion)
+      const transportDirty = JSON.stringify([payload.eta,payload.vessel,payload.voyage,payload.booking,payload.equipment]) !==
+        JSON.stringify([previous.eta,previous.vessel,previous.voyage,previous.booking,previous.equipment])
+      // Pricing is the canonical source of calendar dates. Keep the two revision
+      // contracts separate and never report success until both requested writes succeeded.
+      let dateResult: Awaited<ReturnType<typeof api.updatePricingDates>> | null = null
+      const datesFirst = Boolean(datesDirty && transportDirty && payload.eta && previous.etd && payload.eta < previous.etd)
+      const saveDates = async () => {
+        const result = await api.updatePricingDates(row.id, { ...dates, expectedVersion: row.version })
+        dateResult = result
+        pendingPricing.set(row.id, result)
+        rows.value = rows.value.map(item => item.id === row.id ? { ...item, ...result } : item)
+        if (selected.value?.id === row.id) selected.value = { ...selected.value, ...result }
+        // If a later operation fails, retry only the remaining write from this revision.
+        if (editRow.value?.id === row.id) editRow.value = { ...editRow.value, ...result }
+        return result
+      }
+      if (datesFirst) {
+        const result = await saveDates()
+        let refreshed = await api.transport(row.id)
+        for (let attempt = 0; refreshed.scheduleVersion < result.version && attempt < 10; attempt++) {
+          await new Promise<void>(resolve => setTimeout(resolve, 400))
+          refreshed = await api.transport(row.id)
+        }
+        if (refreshed.scheduleVersion !== result.version || refreshed.transportVersion !== previous.transportVersion)
+          throw new Error('Las fechas se guardaron; falta confirmar la proyección del calendario y guardar transporte.')
+        payload.expectedScheduleVersion = refreshed.scheduleVersion
+      }
+      if (transportDirty) {
+        const result = await api.saveTransport(row.id, payload)
+        loadedTransport.value = result
+      }
+      if (datesDirty && !dateResult) await saveDates()
       if (disposed || generation !== authorizationGeneration) return
-      pendingPricing.set(row.id, result)
-      rows.value = rows.value.map(item => item.id === row.id ? { ...item, ...result } : item)
-      if (selected.value && selected.value.id === row.id) selected.value = { ...selected.value, ...result }
-      toast.success('Fechas del itinerario guardadas', 'Los trámites vinculados se actualizan automáticamente.')
+      toast.success('Itinerario guardado', 'Datos compartidos actualizados.')
     } else {
       if (!selectedPol.value || !selectedPoe.value) return
       const body = { name: form.name.trim(), modality: form.modality, origin: selectedPol.value.label,
-        destination: selectedPoe.value.label, ...dates, cargoCutoffAt: form.cargoCutoffAt, documentCutoffAt: form.documentCutoffAt, expectedVersion: row?.version }
+        destination: selectedPoe.value.label, ...dates, cargoCutoffAt: form.cargoCutoffAt, documentCutoffAt: form.documentCutoffAt, expectedVersion: row?.version,
+        ...(isConsolidated.value ? {transport: transportPayload(row?.version ?? 1)} : {}) }
       if (row) await api.update(row.id, body)
       else await api.create(body)
       if (disposed || generation !== authorizationGeneration) return
@@ -214,10 +333,10 @@ async function save() {
     }
     modal.value = false
     await loadList()
-    if (selected.value) await loadDetails()
+    if (selected.value) await Promise.all([loadDetails(),loadDetailTransport()])
   } catch (error) {
     if (disposed || generation !== authorizationGeneration) return
-    formError.value = 'No se guardó. Verifique el permiso, el equipo responsable de la ruta y las fechas, o actualice el itinerario si otro usuario lo modificó.'
+    formError.value = isPricing.value ? 'No se completó el guardado. Alguna parte puede haberse guardado; verifique el calendario y transporte antes de reintentar.' : 'No se guardó. Verifique permisos, datos y revisiones del itinerario.'
     toast.backendError(error, formError.value)
   } finally { if (generation === authorizationGeneration) saving.value = false }
 }
@@ -244,9 +363,9 @@ watch(search, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => { page.value = 1; void loadList() }, 250)
 })
-async function reconcile() { await loadList(); if (selected.value) await loadDetails() }
+async function reconcile() { await loadList(); if (selected.value && !allocationCase.value) await Promise.all([loadDetails(),loadDetailTransport()]) }
 function resetAuthorizationContext() {
-  ++authorizationGeneration; ++listGeneration; ++detailGeneration; ++catalogGeneration
+  ++authorizationGeneration; ++listGeneration; ++detailGeneration; ++catalogGeneration; ++transportGeneration; ++detailTransportGeneration
   pendingPricing.clear(); loading.value = false; detailLoading.value = false; saving.value = false; linking.value = false
   canCreate.value = false; canViewCases.value = false
   rows.value = []; total.value = 0
@@ -257,7 +376,7 @@ watch(() => [auth.userId, auth.sessionId], resetAuthorizationContext)
 function refreshAuthorization() { resetAuthorizationContext() }
 useOperationsDashboardRealtime(reconcile)
 useRealtimeListRefresh({ prefixes: ['/api/pricing/rates', '/api/pricing', '/api/operations/consolidation-itineraries'],
-  refresh: reconcile, isEditing: () => modal.value })
+  refresh: reconcile, isEditing: () => modal.value || Boolean(allocationCase.value) })
 onMounted(() => { void loadList(); window.addEventListener('dhole:catalog:changed', refreshRouteCatalogs); window.addEventListener('dhole:auth:permissions-changed', refreshAuthorization) })
 onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refreshRouteCatalogs); window.removeEventListener('dhole:auth:permissions-changed', refreshAuthorization); ++catalogGeneration; disposed = true; ++listGeneration; ++detailGeneration; if (searchTimer) clearTimeout(searchTimer) })
 </script>
@@ -299,6 +418,21 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
           </div>
           <template #actions><DhButton v-if="mayEdit(selected)" label="Editar" variant="secondary" :icon="Edit3" @click="openEdit(selected)" /></template>
         </DhCard>
+        <DhCard v-if="['LCL','LTL'].includes(selected.modality)" title="Datos compartidos del transporte" padding="sm">
+          <DhSkeleton v-if="detailTransportLoading" height="5rem" />
+          <p v-else-if="detailTransportError" role="alert" class="text-sm text-red-500">{{ detailTransportError }}</p>
+          <div v-else-if="detailTransport" class="space-y-3">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">ETA</p><p class="font-bold">{{ formatDate(detailTransport.eta) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Booking / reserva</p><p class="font-bold">{{ detailTransport.booking || '—' }}</p></div>
+              <template v-if="selected.modality === 'LCL'">
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Buque</p><p class="font-bold">{{ detailTransport.vessel || '—' }}</p></div>
+                <div><p class="text-xs text-[var(--dh-text-muted)]">Viaje</p><p class="font-bold">{{ detailTransport.voyage || '—' }}</p></div>
+              </template>
+            </div>
+            <div v-for="equipment in detailTransport.equipment" :key="equipment.id" class="flex justify-between gap-2 border-t border-[var(--dh-border)] pt-2"><span>{{ equipment.number }}</span><span>Marchamo: {{ equipment.seal || '—' }}</span></div>
+          </div>
+        </DhCard>
         <DhCard title="Trámites asociados" subtitle="Agrupados por país de destino, según su alcance operativo." padding="sm">
           <div v-if="mayLink(selected)" class="mb-4 flex flex-wrap items-end gap-2">
             <div class="min-w-0 flex-1"><DhInput v-model="linkIdtra" label="IDTRA" placeholder="Número de trámite" :disabled="linking" /></div>
@@ -315,13 +449,21 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
             <DhDataTable :columns="caseColumns" :rows="group.cases" :loading="detailLoading" @row-click="$router.push({name:'operations-case-detail',params:{id:$event.caseId}})">
               <template #cell-gcf="{ row }">{{ row.gcf || '—' }}</template>
               <template #cell-status="{ row }">{{ operationsLabel(row.status) }}</template>
-              <template #cell-actions="{ row }"><RouterLink :to="{name:'operations-case-detail',params:{id:row.caseId}}" class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]">Abrir <ArrowUpRight class="h-4 w-4" /></RouterLink></template>
+              <template #cell-actions="{ row }"><DhButton v-if="mayEdit(selected) && detailTransport?.equipment.length && row.allocationScopes?.length" label="Asignar equipo" variant="secondary" @click.stop="openAllocation(row)" /><RouterLink :to="{name:'operations-case-detail',params:{id:row.caseId}}" class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]">Abrir <ArrowUpRight class="h-4 w-4" /></RouterLink></template>
             </DhDataTable>
           </div>
           <DhPagination v-if="mayViewCases && details" :page="detailPage" :page-size="detailSize" :total="details.total" @update:page="setDetailPage" @update:page-size="setDetailSize" />
         </DhCard>
       </div>
     </DhDrawer>
+    <DhModal :open="Boolean(allocationCase)" title="Asignar equipo al trámite" size="md" @close="!allocationSaving && (allocationCase = null)">
+      <div v-if="allocationCase" class="space-y-3">
+        <DhSelect label="Tramo" :model-value="allocationScope" :options="(allocationCase.allocationScopes || []).map(x => ({value:x.legId || 'origin',label:x.label}))" :disabled="allocationSaving" @update:model-value="changeAllocationScope" />
+        <DhMultiSelect v-model="allocationIds" label="Equipos" :options="(detailTransport?.equipment || []).map(x => ({value:x.id,label:x.number + (x.seal ? ' · ' + x.seal : '')}))" :disabled="allocationSaving" />
+        <p v-if="allocationError" role="alert" class="text-sm text-red-500">{{ allocationError }}</p>
+      </div>
+      <template #footer><div class="flex justify-end gap-2"><DhButton label="Cancelar" variant="secondary" :disabled="allocationSaving" @click="allocationCase = null" /><DhButton label="Guardar asignación" :loading="allocationSaving" :disabled="!allocationScope || !mayEdit(selected)" @click="saveAllocation" /></div></template>
+    </DhModal>
     <DhModal :open="modal" :title="editRow ? 'Editar itinerario' : 'Crear itinerario'" size="lg" @close="!saving && (modal = false)">
       <div class="space-y-4">
         <p v-if="isPricing" class="text-sm text-[var(--dh-text-muted)]">Las fechas se actualizan en el calendario oficial y se propagan a los trámites asociados.</p>
@@ -352,6 +494,31 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
             <DhInput type="datetime-local" label="Cutoff documental (hora CR)" :model-value="originCutoffLocal(form.documentCutoffAt)" :disabled="saving" @update:model-value="form.documentCutoffAt = originCutoffValue(form.documentCutoffAt, $event)" />
           </template>
           <DhInput v-model="form.etd" type="date" label="Fecha de salida (ETD)" :min="form.cutoff || undefined" :disabled="saving" />
+        </div>
+        <div v-if="isConsolidated" class="space-y-3">
+          <DhSkeleton v-if="transportLoading" height="5rem" />
+          <div v-else-if="transportError" class="space-y-2"><p role="alert" class="text-sm text-red-500">{{ transportError }}</p><DhButton v-if="editRow" label="Reintentar" variant="secondary" @click="loadEditTransport(editRow)" /></div>
+          <template v-else>
+            <DhCard title="Información del transporte" padding="sm">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <DhInput v-model="transportDraft.eta" type="date" label="ETA" :min="form.etd || undefined" :disabled="saving" />
+                <DhInput v-model="transportDraft.booking" label="Booking / reserva" :disabled="saving" />
+                <template v-if="form.modality === 'LCL'">
+                  <DhInput v-model="transportDraft.vessel" label="Buque" :disabled="saving" />
+                  <DhInput v-model="transportDraft.voyage" label="Viaje" :disabled="saving" />
+                </template>
+              </div>
+            </DhCard>
+            <DhCard title="Equipos" padding="sm">
+              <div v-for="equipment in transportDraft.equipment" :key="equipment.id" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] items-end mb-3">
+                <DhInput v-model="equipment.number" :label="form.modality === 'LCL' ? 'Contenedor' : 'Furgón'" :disabled="saving" />
+                <DhInput  :model-value="equipment.seal ?? ''" @update:model-value="equipment.seal = $event" label="Marchamo" :disabled="saving" />
+                <DhButton label="Retirar" variant="secondary" :disabled="saving" @click="removeEquipment(equipment.id)" />
+              </div>
+              <DhButton label="Añadir equipo" :icon="Plus" variant="secondary" :disabled="saving" @click="addEquipment" />
+              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Los trámites asociados heredan los datos. Si hay varios equipos, asigne cada uno al trámite y tramo correspondiente.</p>
+            </DhCard>
+          </template>
         </div>
         <p v-if="formError" role="alert" class="text-sm text-red-500">{{ formError }}</p>
       </div>

@@ -122,14 +122,18 @@ test('Transit recovers historical catalog references, prefers the latest saved o
 })
 
 
-test('Operational instants use DH datetime selectors and preserve explicit offsets', () => {
-  for (const field of ['workflowAction.actualAt', 'legDraft.etd', 'legDraft.eta', 'originPlanning.etd', 'originPlanning.eta']) {
+test('Real movements retain offsets while itinerary estimates use DH date selectors', () => {
+  for (const field of ['workflowAction.actualAt']) {
     assert.ok(view.includes(':model-value="originInstantLocal(' + field + ')" type="datetime-local"'), field)
     assert.ok(view.includes('originInstantWithLocal(' + field + ', $event)'), field)
     assert.ok(view.includes('originInstantWithOffset(' + field + ', String($event'), field)
   }
   assert.ok(view.includes('actualAt: originInstantWithLocal(\'\', localTransitDate(new Date().toISOString()))'))
-  assert.doesNotMatch(view, /<DhInput v-model="(?:workflowAction\.actualAt|legDraft\.etd|legDraft\.eta)"/)
+  assert.doesNotMatch(view, /<DhInput v-model="workflowAction\.actualAt"/)
+  for (const field of ['legDraft.etd', 'legDraft.eta', 'originPlanning.etd', 'originPlanning.eta']) {
+    assert.ok(view.includes('v-model="' + field + '" type="date"'), field)
+    assert.ok(!view.includes('originInstantWithOffset(' + field), field)
+  }
   assert.ok(view.includes('action.evidence.trim().length < 10'))
   assert.ok(view.includes('actualAt: action.actualAt'))
 })

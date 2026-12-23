@@ -318,7 +318,14 @@ export interface TransitTrackingInput {
   requestId: string; expectedCaseVersion: number; status: string; location: string; occurredAt: string;
   nextUpdateAt: string | null; kind: string; detail: string; reference: string | null; legacyEta: string | null
 }
+export interface SharedConsolidationTransport {
+  scheduleId: string; scheduleVersion: number; transportVersion: number
+  modality: 'LCL' | 'LTL'; etd: string | null; eta: string | null
+  vessel: string | null; voyage: string | null; booking: string | null
+  equipmentResolved: boolean; equipment: { id: string; number: string; seal: string | null }[]
+}
 export interface OperationsItineraryLeg {
+  sharedTransport?: SharedConsolidationTransport | null
   id: string; sequence: number; transportCode: 'MARITIME' | 'ROAD' | 'AIR'
   fromLocationId: string; toLocationId: string; fromLabel: string; toLabel: string
   fromCountryCode: string; toCountryCode: string; status: string; version: number
@@ -337,10 +344,11 @@ export interface OperationsItineraryLeg {
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsDestinationSection {
+  sharedTransport?: SharedConsolidationTransport | null
   legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
   kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
   profileId: string | null; profileVersion: number | null; fields: string[]; completedFields?: Record<string,string>; draftFields?: Record<string,string>
-  legStatus?: string; legVersion?: number; estimatedArrivalAtUtc?: string | null; actualArrivalAtUtc?: string | null; transportCode?: 'MARITIME' | 'ROAD' | 'AIR'; destinationCompleted?: boolean; canComplete?: boolean
+  legStatus?: string; legVersion?: number; estimatedDepartureAtUtc?: string | null; estimatedDepartureOffsetMinutes?: number | null; estimatedArrivalOffsetMinutes?: number | null; estimatedArrivalAtUtc?: string | null; actualArrivalAtUtc?: string | null; transportCode?: 'MARITIME' | 'ROAD' | 'AIR'; destinationCompleted?: boolean; canComplete?: boolean
 }
 export interface DestinationOption { value: string; label: string }
 export interface DestinationCommonUnit {
@@ -368,9 +376,11 @@ export interface DestinationCommonSection {
 export interface DestinationCommonWorkspace {caseId:string; caseVersion:number; sections:DestinationCommonSection[]; costs:DestinationOption[]}
 export interface DestinationCommonOptions {caseId:string; stageId:string; scopeKey:string; options:Record<string,DestinationOption[]>; unavailable:string[]}
 export interface OperationsRouteOverviewLeg {
+  sharedTransport?: SharedConsolidationTransport | null
   id: string; sequence: number; transportCode: string; fromLabel: string; toLabel: string
   fromCountryCode: string; toCountryCode: string; status: string
   estimatedDepartureAtUtc?: string | null; estimatedArrivalAtUtc?: string | null
+  estimatedDepartureOffsetMinutes?: number | null; estimatedArrivalOffsetMinutes?: number | null
   actualDepartureAtUtc?: string | null; actualArrivalAtUtc?: string | null
   consolidationReference?: string | null; mblReference?: string | null
   fromLocationId?: string | null; toLocationId?: string | null; destinationServiceLineId?: string | null
@@ -381,6 +391,7 @@ export interface OperationsItinerary {
   transit: OperationsItineraryLeg[]; destinations: OperationsDestinationSection[]
   routeOverview?: OperationsRouteOverviewLeg[]
   sharedPlanningLegs?: OperationsItineraryLeg[]
+  planningServices?: { id: string; serviceName: string; serviceCode: string }[] | null
   expectedHubRoute?: string[] | null; regionalHub?: boolean; canRevisePlan?: boolean
 }
 export interface OperationsLegEstimatePatch {
