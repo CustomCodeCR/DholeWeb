@@ -8,7 +8,7 @@ export async function executeOperationalIdtraChange(
   readPricing: () => Promise<RateBinding>,
   send: (candidate: OperationalIdtraCandidate, previousId: string | undefined, unlink: boolean) => Promise<LinkResult>,
   delay: () => Promise<void>,
-  readRequest?: (requestId: string) => Promise<{ status: string }>,
+  readRequest?: (requestId: string) => Promise<{ status: string; reason?: string | null }>,
 ): Promise<LinkResult> {
   const previous = await readCurrent()
   if (previous.length > 1) throw new Error('La QUO tiene múltiples vínculos operativos; seleccione la relación individual mediante el flujo autorizado.')
@@ -25,7 +25,7 @@ export async function executeOperationalIdtraChange(
     const [updated, actual, request] = await Promise.all([readPricing(), readCurrent(),
       result.requestId && readRequest ? readRequest(result.requestId) : Promise.resolve(undefined)])
     if (request?.status === 'LINK_REJECTED')
-      throw new Error('Pricing rechazó el vínculo solicitado. Revise el estado comercial, cuenta CRM y modalidad; solicitud ' + result.requestId)
+      throw new Error('Pricing rechazó el vínculo solicitado' + (request.reason ? ': ' + request.reason : '. Revise estado comercial, cuenta CRM y modalidad') + '; solicitud ' + result.requestId)
     if (request && !['PENDING_LINK', 'ACCEPTED', 'UNLINK_CONFIRMED'].includes(request.status)) continue
     if (updated.operationalIdtraOverride &&
         (updated.operationalIdtraCaseId ?? null) === (target?.id ?? null) &&

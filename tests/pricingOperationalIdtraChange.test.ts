@@ -65,7 +65,7 @@ test('same AIR reservation repairs missing Pricing identity and uses fresh versi
 test('a rejected durable reservation stops acceptance; no extra request', async () => {
   await assert.rejects(executeOperationalIdtraChange(newCase, async () => [],
     async () => ({}), async () => ({ status: 'PENDING_OPERATIONAL', duplicate: false, requestId: 'request' }),
-    async () => {}, async () => ({ status: 'LINK_REJECTED' })), /Pricing rechazó/)
+    async () => {}, async () => ({ status: 'LINK_REJECTED', reason: 'QUOTE_CUSTOMER_MISMATCH' })), /QUOTE_CUSTOMER_MISMATCH/)
 })
 
 test('same already confirmed reservation is idempotent', async () => {
