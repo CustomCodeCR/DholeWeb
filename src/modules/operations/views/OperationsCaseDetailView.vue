@@ -7737,7 +7737,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="!currentMilestones.length && (selectedTab !== 'TRANSITO' || !transitHistory.length)" class="text-sm text-[var(--dh-text-muted)]">Todavía no hay hitos registrados para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-communications-card title="Documentación y comunicaciones" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta los documentos del expediente y las comunicaciones efectivamente registradas.">
+          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-communications-card title="Documentación y comunicaciones" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="Consulta documentos y comunicaciones. El aviso de arribo es opcional y no impide transferir a Destino.">
             <div class="flex flex-wrap gap-2">
               <DhButton v-if="['EDITABLE','READ_ONLY'].includes(level('DOCUMENTACION'))" size="sm" variant="secondary" label="Consultar documentos" @click="selectCaseTab('DOCUMENTACION')" />
               <DhButton v-if="canOpenTransitNotice && canGenerateCaseDocuments && generationOptions.some(x => x.value === 'ARRIVAL_NOTICE')" size="sm" label="Generar aviso de arribo" @click="openTransitNotice('generate')" />
@@ -8216,7 +8216,8 @@ watch(() => route.query.commercialReview, value => {
                   <div class="min-w-0 flex-1">
                     <p class="break-words text-sm font-semibold" :title="selectedTab === 'RESUMEN' ? row.task?.details || undefined : undefined" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
                     <template v-if="row.task">
-                      <p v-if="isPendingOperationsTask(row.task) && isAutomaticOriginTask(row.task)" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
+                      <p v-if="isPendingOperationsTask(row.task) && isAutomaticOriginTask(row.task) && row.task.isBlocking !== false" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
+                      <p v-if="row.task.ruleCode === 'TRANSIT_2027_ARRIVAL_NOTICE'" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Opcional · No bloqueante</p>
                       <p v-if="!row.task.ruleCode" class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ collabName(row.task.assignedUserId || null) }}<span v-if="row.task.dueAtUtc"> · Límite: {{ dateLabel(row.task.dueAtUtc) }}</span> · {{ row.task.isBlocking === false ? 'No bloqueante' : 'Bloqueante' }}</p>
                       <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
                       <p v-if="selectedTab !== 'RESUMEN' && row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
