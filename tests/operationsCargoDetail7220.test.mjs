@@ -41,6 +41,39 @@ test('consolidated and air preview calculates per-box and line totals; unknown v
     150 * 0.45359237,
   )
 })
+test('ENTREPISO confirms without dimensions and retains manual volume with partial dimensions in every modality', () => {
+  for (const modality of ['FCL', 'FTL', 'LCL', 'LTL', 'AIR']) {
+    const full = ['FCL', 'FTL'].includes(modality)
+    const line = {
+      ...basic('entrepiso', full ? 'one' : null),
+      commercialDescription: 'ENTREPISO',
+      quantity: 2,
+      gross: { value: 2368, unit: 'KG', isTotal: true },
+      net: null,
+      volume: { value: 10.35, unit: 'CBM', isTotal: true },
+      stackable: full ? null : true,
+    }
+    for (const size of [
+      null,
+      { length: 120, width: null, height: 150, unit: 'CM' },
+      { length: 120, width: 100, height: 150, unit: null },
+    ]) {
+      const row = previewCargo({ ...line, size })
+      assert.equal(row.grossKg, 2368)
+      assert.equal(row.volumeCbm, 10.35)
+      assert.equal(
+        cargoComplete({
+          modality,
+          lines: [row],
+          equipment: full ? [{ equipment: { id: 'one' } }] : [],
+        }),
+        true,
+      )
+    }
+    assert.ok(Math.abs(previewCargo(line).volumeCbm - 3.6) < 1e-10)
+    assert.equal(line.volume.value, 10.35)
+  }
+})
 test('full equipment relocation and scoped reordering preserve identity and quantity', () => {
   const rows = [basic('a', 'one'), basic('b', 'two'), basic('c', 'one')]
   const order = reorderCargoLine(rows, 'c', -1)
@@ -243,7 +276,10 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await input(root, 'Peso bruto total', '20')
     assert.equal(get(root, 'input', 'Peso neto total'), undefined)
     await input(root, 'Volumen total', '2')
+    await input(root, 'Largo unitario', '120')
     await submit(root)
+    assert.deepEqual(lines[0].size, { length: 120, width: null, height: null, unit: null })
+    assert.equal(previewCargo(lines[0]).volumeCbm, 2)
     assert.equal(lines.length, 1)
     assert.equal(lines[0].equipmentId, 'one')
     assert.equal(lines[0].quantity, 3)

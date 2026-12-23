@@ -77,7 +77,7 @@ const cabysSelectOptions = computed(() => {
   return options
 })
 const formQuantity = ref(''),
-  dim = ref({ length: '', width: '', height: '', unit: 'CM' })
+  dim = ref({ length: '', width: '', height: '', unit: '' })
 type MeasureField = 'gross' | 'volume'
 const measureFields = computed<MeasureField[]>(() => ['gross', 'volume'])
 const measureNames: Record<MeasureField, string> = {
@@ -204,7 +204,7 @@ type TableRow = CargoCalculatedLine & { id: string }
 const columns = computed<DhTableColumn<TableRow>[]>(() => [
   { key: 'goods', label: 'Mercancía / CABYS' },
   { key: 'packages', label: 'Bultos' },
-  ...(!isFull.value ? [{ key: 'dimensions', label: 'Dimensiones unitarias' }] : []),
+  { key: 'dimensions', label: 'Dimensiones unitarias (opcionales)' },
   { key: 'gross', label: 'Peso bruto total' },
   { key: 'volume', label: 'Volumen total' },
   ...(!isFull.value ? [{ key: 'stackable', label: 'Estibable' }] : []),
@@ -605,12 +605,12 @@ function openEditor(line: CargoLine | null, equipmentId: string | null, duplicat
   }
   dim.value = e.size
     ? {
-        length: String(e.size.length),
-        width: String(e.size.width),
-        height: String(e.size.height),
-        unit: e.size.unit,
+        length: e.size.length == null ? '' : String(e.size.length),
+        width: e.size.width == null ? '' : String(e.size.width),
+        height: e.size.height == null ? '' : String(e.size.height),
+        unit: e.size.unit ?? '',
       }
-    : { length: '', width: '', height: '', unit: 'CM' }
+    : { length: '', width: '', height: '', unit: '' }
   editorError.value = ''
   void nextTick(() => {
     if (typeof document !== 'undefined')
@@ -707,23 +707,27 @@ function buildLine(): CargoLine | null {
     return { value: Number(m.value), unit: m.unit, isTotal: true }
   }
   const gross = get('gross'),
-    volume =
-      isFull.value || ![dim.value.length, dim.value.width, dim.value.height].some((v) => v.trim())
-        ? get('volume')
-        : null
+    volume = get('volume')
   if (
     [gross, volume].some((m) => m && (!Number.isFinite(m.value) || m.value < 0 || m.value > 1e12))
   )
     return null
-  const d = dim.value,
-    hasDimensions = [d.length, d.width, d.height].some((v) => v.trim())
-  const size =
-    !isFull.value && hasDimensions
-      ? { length: Number(d.length), width: Number(d.width), height: Number(d.height), unit: d.unit }
-      : null
+  const d = dim.value
+  const optionalNumber = (value: string) => (value.trim() ? Number(value) : null)
+  const size = [d.length, d.width, d.height, d.unit].some((v) => v.trim())
+    ? {
+        length: optionalNumber(d.length),
+        width: optionalNumber(d.width),
+        height: optionalNumber(d.height),
+        unit: d.unit || null,
+      }
+    : null
   if (
     size &&
-    ![size.length, size.width, size.height].every((v) => Number.isFinite(v) && v > 0 && v <= 1e6)
+    ([size.length, size.width, size.height].some(
+      (v) => v != null && (!Number.isFinite(v) || v <= 0 || v > 1e6),
+    ) ||
+      (size.unit != null && !['CM', 'M', 'MM', 'IN', 'FT'].includes(size.unit)))
   )
     return null
   const line = {
@@ -750,6 +754,13 @@ function buildLine(): CargoLine | null {
   if (isFull.value && !equipmentOptions.value.some((e) => e.value === line.equipmentId)) return null
   return line
 }
+const dimensionsComplete = computed(
+  () =>
+    !!dim.value.unit &&
+    [dim.value.length, dim.value.width, dim.value.height].every(
+      (v) => v.trim() && Number.isFinite(Number(v)) && Number(v) > 0,
+    ),
+)
 const preview = computed(() => {
   const line = buildLine()
   return line ? previewCargo(line) : null
@@ -1262,7 +1273,10 @@ function canReorder(id: string, direction: -1 | 1) {
                   <DhSelect
                     v-model="dim.unit"
                     label="Unidad"
-                    :options="opts(['CM', 'M', 'MM', 'IN', 'FT'])"
+                    :options="[
+                      { value: '', label: 'Sin unidad' },
+                      ...opts(['CM', 'M', 'MM', 'IN', 'FT']),
+                    ]"
                   />
                 </div>
                 <span v-else>{{
@@ -1271,7 +1285,7 @@ function canReorder(id: string, direction: -1 | 1) {
                         .map(format)
                         .join(' × ') +
                       ' ' +
-                      row.line.size.unit
+                      (row.line.size.unit || '')
                     : '—'
                 }}</span>
               </template>
@@ -1299,11 +1313,7 @@ function canReorder(id: string, direction: -1 | 1) {
               >
               <template #cell-volume="{ row }"
                 ><div
-                  v-if="
-                    managed &&
-                    editor?.id === row.id &&
-                    (isFull || ![dim.length, dim.width, dim.height].some((v) => v.trim()))
-                  "
+                  v-if="managed && editor?.id === row.id && !dimensionsComplete"
                   class="min-w-28 space-y-1"
                 >
                   <DhInput
@@ -1465,12 +1475,7 @@ function canReorder(id: string, direction: -1 | 1) {
           </div>
           <p v-if="catalogError" role="alert" class="text-sm text-red-500">{{ catalogError }}</p>
           <div
-            v-for="field in measureFields.filter(
-              (f) =>
-                f !== 'volume' ||
-                isFull ||
-                ![dim.length, dim.width, dim.height].some((v) => v.trim()),
-            )"
+            v-for="field in measureFields.filter((f) => f !== 'volume' || !dimensionsComplete)"
             :key="field"
             class="grid gap-2 sm:grid-cols-2"
           >
@@ -1488,46 +1493,46 @@ function canReorder(id: string, direction: -1 | 1) {
               @update:model-value="formMeasures[field].unit = String($event)"
             />
           </div>
-          <template v-if="!isFull">
-            <div class="grid gap-2 sm:grid-cols-4">
-              <DhInput
-                v-model="dim.length"
-                label="Largo unitario"
-                type="number"
-                min="0"
-                step="any"
-              /><DhInput
-                v-model="dim.width"
-                label="Ancho unitario"
-                type="number"
-                min="0"
-                step="any"
-              /><DhInput
-                v-model="dim.height"
-                label="Alto unitario"
-                type="number"
-                min="0"
-                step="any"
-              /><DhSelect
-                v-model="dim.unit"
-                label="Unidad de dimensión"
-                :options="opts(['CM', 'M', 'MM', 'IN', 'FT'])"
-                @update:model-value="dim.unit = String($event)"
-              />
-            </div>
-            <DhSelect
-              :model-value="editor.stackable == null ? 'unknown' : String(editor.stackable)"
-              label="Estibable"
+          <div class="grid gap-2 sm:grid-cols-4">
+            <DhInput
+              v-model="dim.length"
+              label="Largo unitario"
+              type="number"
+              min="0"
+              step="any"
+            /><DhInput
+              v-model="dim.width"
+              label="Ancho unitario"
+              type="number"
+              min="0"
+              step="any"
+            /><DhInput
+              v-model="dim.height"
+              label="Alto unitario"
+              type="number"
+              min="0"
+              step="any"
+            /><DhSelect
+              v-model="dim.unit"
+              label="Unidad de dimensión"
               :options="[
-                { value: 'unknown', label: 'Sin definir' },
-                { value: 'true', label: 'Sí' },
-                { value: 'false', label: 'No' },
+                { value: '', label: 'Sin unidad' },
+                ...opts(['CM', 'M', 'MM', 'IN', 'FT']),
               ]"
-              @update:model-value="
-                editor.stackable = $event === 'unknown' ? null : $event === 'true'
-              "
+              @update:model-value="dim.unit = String($event)"
             />
-          </template>
+          </div>
+          <DhSelect
+            v-if="!isFull"
+            :model-value="editor.stackable == null ? 'unknown' : String(editor.stackable)"
+            label="Estibable"
+            :options="[
+              { value: 'unknown', label: 'Sin definir' },
+              { value: 'true', label: 'Sí' },
+              { value: 'false', label: 'No' },
+            ]"
+            @update:model-value="editor.stackable = $event === 'unknown' ? null : $event === 'true'"
+          />
           <div
             v-if="preview"
             class="rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)] bg-[var(--dh-input)] p-3 text-sm"

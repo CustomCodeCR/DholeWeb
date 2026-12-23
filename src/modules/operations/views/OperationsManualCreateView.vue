@@ -503,7 +503,7 @@ const form = ref({
   packageType: '', weightValue: '', weightUnit: 'KG',
   estimatedWeightValue: '', estimatedWeightUnit: 'KG',
   lengthCm: '', widthCm: '', heightCm: '', lengthValue: '', widthValue: '', heightValue: '',
-  lengthUnit: 'CM', widthUnit: 'CM', heightUnit: 'CM', operationDirection: '',
+  lengthUnit: '', widthUnit: '', heightUnit: '', operationDirection: '',
   clientCountryId: '', clientCountryOverrideId: '', operationOverride: '' as RateOperationType | '',
   pickupLocations: [] as InlandPoint[], deliveryLocations: [] as InlandPoint[], requiresDelivery: false, warehouseId: '', warehouseAddress: '',
   volumeValue: '', volumeUnit: 'CBM', consolidationReference: '', consolidationId: '', sharedItineraryId: '', itinerarySelectionId: null as string | null, consolidationNumber: null as number | null,
@@ -793,9 +793,9 @@ const deliveryPoint = computed<InlandPoint>({
 })
 const requiresExwPickup = computed(() => selectedIncoterm.value === 'EXW')
 const positive = (value: unknown) => Number.isFinite(Number(value)) && Number(value) > 0
-const dimensionOptions = [{ label: 'cm', value: 'CM' }, { label: 'm', value: 'M' }, { label: 'in', value: 'IN' }]
+const dimensionOptions = [{ label: 'Sin unidad', value: '' }, { label: 'cm', value: 'CM' }, { label: 'm', value: 'M' }, { label: 'in', value: 'IN' }]
 function toCm(value: unknown, unit: string) {
-  if (!positive(value)) return ''
+  if (!positive(value) || !['CM','M','IN'].includes(unit)) return ''
   const factor = unit === 'M' ? 100 : unit === 'IN' ? 2.54 : 1
   return String(Number(value) * factor)
 }
