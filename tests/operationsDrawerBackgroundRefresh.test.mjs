@@ -53,3 +53,15 @@ test('combined filters stay in the REST request and scoped options are returned 
   assert.deepEqual(f.availableStatuses.value,['IN_TRANSIT'])
   assert.equal(f.availableOperators.value['operator-id'],'Operativo')
 })
+
+test('confirmed quote rows are refreshed together with filtered counts; historical scalar cannot replace an explicit empty collection', async()=>{
+  const f=fixture(); f.quotePresence.value='with'
+  const first=f.load(true)
+  f.requests[0].resolve({items:[{id:'one',currentQuotes:[{id:'a',quoteNumber:'QUO-A'},{id:'b',quoteNumber:'QUO-B'}]}],total:1}); await first
+  assert.equal(f.rows.value[0].currentQuotes.length,2)
+  const next=f.load(true); f.requests[1].resolve({items:[],total:0}); await next
+  assert.equal(f.total.value,0); assert.deepEqual(f.rows.value,[])
+  assert.match(source,/v-if="row.currentQuotes !== undefined"/)
+  assert.match(source,/v-for="quote in row.currentQuotes"/)
+  assert.match(source,/v-else-if="row.currentQuoteId === undefined/)
+})

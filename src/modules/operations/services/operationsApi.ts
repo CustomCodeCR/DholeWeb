@@ -74,6 +74,7 @@ export type OperationsCaseRow = {
   sourceQuoteId: string | null
   sourceQuoteOptionId: string | null
   quoteNumber?: string | null
+  currentQuotes?: { id: string; quoteId: string; quoteOptionId: string | null; quoteNumber: string | null }[]
   currentQuoteId?: string | null
   currentQuoteOptionId?: string | null
   currentQuoteNumber?: string | null
