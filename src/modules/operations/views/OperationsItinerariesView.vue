@@ -94,7 +94,8 @@ async function loadEditTransport(row: ScheduleRow) {
 async function loadDetailTransport() {
   const row = selected.value
   const generation = ++detailTransportGeneration
-  detailTransportError.value = ''; detailTransportLoading.value = false; detailTransport.value = null
+  detailTransportError.value = ''; detailTransportLoading.value = false
+  if (detailTransport.value?.scheduleId !== row?.id) detailTransport.value = null
   if (!row || !['LCL','LTL'].includes(row.modality)) return
   detailTransportLoading.value = true
   try {
@@ -511,7 +512,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
             <DhCard title="Equipos" padding="sm">
               <div v-for="equipment in transportDraft.equipment" :key="equipment.id" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] items-end mb-3">
                 <DhInput v-model="equipment.number" :label="form.modality === 'LCL' ? 'Contenedor' : 'Furgón'" :disabled="saving" />
-                <DhInput v-model="equipment.seal" label="Marchamo" :disabled="saving" />
+                <DhInput  :model-value="equipment.seal ?? ''" @update:model-value="equipment.seal = $event" label="Marchamo" :disabled="saving" />
                 <DhButton label="Retirar" variant="secondary" :disabled="saving" @click="removeEquipment(equipment.id)" />
               </div>
               <DhButton label="Añadir equipo" :icon="Plus" variant="secondary" :disabled="saving" @click="addEquipment" />

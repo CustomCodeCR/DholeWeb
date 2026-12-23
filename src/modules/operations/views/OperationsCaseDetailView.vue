@@ -6027,13 +6027,13 @@ watch(() => route.query.commercialReview, value => {
                 <template v-if="originTransportSnapshot.modality === 'LCL'"><div><dt class="text-xs text-[var(--dh-text-muted)]">Buque</dt><dd>{{ originTransportSnapshot.vessel || 'Pendiente' }}</dd></div><div><dt class="text-xs text-[var(--dh-text-muted)]">Viaje</dt><dd>{{ originTransportSnapshot.voyage || 'Pendiente' }}</dd></div></template>
                 <div class="sm:col-span-2"><dt class="text-xs text-[var(--dh-text-muted)]">{{ originTransportSnapshot.modality === 'LCL' ? 'Contenedor / marchamo' : 'Furgón / marchamo' }}</dt>
                   <dd v-if="!originTransportSnapshot.equipmentResolved">Pendiente de asignación</dd>
-                  <dd v-else v-for="equipment in originTransportSnapshot.equipment" :key="equipment.id">{{ equipment.number }} · {{ equipment.seal || 'Sin marchamo' }}</dd>
+                  <template v-else><dd v-for="equipment in originTransportSnapshot.equipment" :key="equipment.id">{{ equipment.number }} · {{ equipment.seal || 'Sin marchamo' }}</dd></template>
                   <dd v-if="originTransportSnapshot.equipmentResolved && !originTransportSnapshot.equipment.length">Sin equipo registrado</dd>
                 </div>
               </dl>
             </DhCard>
           <DhCard v-if="itineraryCurrent?.routeOverview?.some(leg => leg.sharedTransport)" title="Transporte por tramos y HUB" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
-              <div v-for="leg in itineraryCurrent.routeOverview.filter(leg => leg.sharedTransport)" :key="leg.id" class="mb-3">
+              <div v-for="leg in (itineraryCurrent?.routeOverview ?? []).filter(leg => leg.sharedTransport)" :key="leg.id" class="mb-3">
                 <h3 class="mb-2 text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</h3>
                 <template v-if="leg.sharedTransport"><dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
                 <div><dt class="text-xs text-[var(--dh-text-muted)]">ETD</dt><dd>{{ leg.sharedTransport.etd || 'Pendiente' }}</dd></div>
@@ -6042,7 +6042,7 @@ watch(() => route.query.commercialReview, value => {
                 <template v-if="leg.sharedTransport.modality === 'LCL'"><div><dt class="text-xs text-[var(--dh-text-muted)]">Buque</dt><dd>{{ leg.sharedTransport.vessel || 'Pendiente' }}</dd></div><div><dt class="text-xs text-[var(--dh-text-muted)]">Viaje</dt><dd>{{ leg.sharedTransport.voyage || 'Pendiente' }}</dd></div></template>
                 <div class="sm:col-span-2"><dt class="text-xs text-[var(--dh-text-muted)]">{{ leg.sharedTransport.modality === 'LCL' ? 'Contenedor / marchamo' : 'Furgón / marchamo' }}</dt>
                   <dd v-if="!leg.sharedTransport.equipmentResolved">Pendiente de asignación</dd>
-                  <dd v-else v-for="equipment in leg.sharedTransport.equipment" :key="equipment.id">{{ equipment.number }} · {{ equipment.seal || 'Sin marchamo' }}</dd>
+                  <template v-else><dd v-for="equipment in leg.sharedTransport.equipment" :key="equipment.id">{{ equipment.number }} · {{ equipment.seal || 'Sin marchamo' }}</dd></template>
                   <dd v-if="leg.sharedTransport.equipmentResolved && !leg.sharedTransport.equipment.length">Sin equipo registrado</dd>
                 </div>
               </dl></template>
@@ -7066,7 +7066,7 @@ watch(() => route.query.commercialReview, value => {
                 <template v-if="originTransportSnapshot.modality === 'LCL'"><div><dt class="text-xs text-[var(--dh-text-muted)]">Buque</dt><dd>{{ originTransportSnapshot.vessel || 'Pendiente' }}</dd></div><div><dt class="text-xs text-[var(--dh-text-muted)]">Viaje</dt><dd>{{ originTransportSnapshot.voyage || 'Pendiente' }}</dd></div></template>
                 <div class="sm:col-span-2"><dt class="text-xs text-[var(--dh-text-muted)]">{{ originTransportSnapshot.modality === 'LCL' ? 'Contenedor / marchamo' : 'Furgón / marchamo' }}</dt>
                   <dd v-if="!originTransportSnapshot.equipmentResolved">Pendiente de asignación</dd>
-                  <dd v-else v-for="equipment in originTransportSnapshot.equipment" :key="equipment.id">{{ equipment.number }} · {{ equipment.seal || 'Sin marchamo' }}</dd>
+                  <template v-else><dd v-for="equipment in originTransportSnapshot.equipment" :key="equipment.id">{{ equipment.number }} · {{ equipment.seal || 'Sin marchamo' }}</dd></template>
                   <dd v-if="originTransportSnapshot.equipmentResolved && !originTransportSnapshot.equipment.length">Sin equipo registrado</dd>
                 </div>
               </dl>
