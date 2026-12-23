@@ -9,7 +9,7 @@ import { DhCard } from '@/shared/components/molecules'
 import { normalizeOperationsShipment, operationsTransportForShipment } from '@/modules/pricing/utils/pricingReviewEvidence'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unresolvedIdtraSearch, pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
-import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup } from '@/modules/pricing/utils/usePricingIdtraLookup'
+import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { historicalIdtra, unverifiedHistoricalIdtras, operationsLookupFailureLabel, confirmedRateIdtra, confirmedIdentities, registeredRateIdtras, idtraIdentity } from '@/modules/pricing/utils/rateOperationsIdtras'
 import { useOperationsDashboardRealtime } from '@/modules/operations/composables/useOperationsCaseRealtime'
 import { departmentStatusLabel } from '@/modules/operations/utils/caseOverview'
@@ -650,7 +650,7 @@ async function linkExistingManualIdtra() {
     manualLinkMessage.value = result.status === 'ACCEPTED' ? 'Vínculo confirmado.' : 'IDTRA reservado para esta QUO. Confirme la aceptación para completar el vínculo.'
     manualIdtraCandidates.value = []; manualIdtraSelection.value = ''
     await refreshOperationsIdtra()
-  } catch (error) { manualLinkError.value = 'No se pudo registrar el vínculo. Verifica el IDTRA, permisos y estado de la cotización.'; throw error }
+  } catch (error) { manualLinkError.value = pricingIdtraLinkError(error); throw error }
   finally { manualLinkBusy.value = false }
 }
 const expandedSavedQuotePanels = ref<Record<string, boolean>>({})
@@ -6122,7 +6122,7 @@ async function submitCommercialDecision() {
     }
   } catch (error) {
     commercialActionError.value = commercialAction.value === 'accept'
-      ? 'No se pudo aceptar la tarifa.'
+      ? pricingIdtraLinkError(error)
       : 'No se pudo rechazar la tarifa.'
     toastStore.backendError(error, commercialActionError.value)
   } finally {
