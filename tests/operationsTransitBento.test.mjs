@@ -227,3 +227,16 @@ test('HUB plan revision uses the same editor and an explicit optimistic replan c
   assert.ok(view.includes('reviseExisting:d.reviseExisting'))
   assert.ok(view.includes('fixedEntryId'))
 })
+
+
+test('Transit identifies responsible department and exposes server checklist blockers', () => {
+  assert.ok(view.includes('Responsable: {{ summaryDepartmentLabel(leg.ownerDepartment) }}'))
+  assert.ok(view.includes("leg.canConfirmActuals && (!leg.ownerDepartment || leg.ownerDepartment === 'TRANSITO')"))
+  assert.ok(view.includes('stageChecklistGate(id)?.pendingCodes'))
+  assert.ok(view.includes('v-for="reason in checklistGateReasons"'))
+})
+
+ test('destination road card uses the actual authorized owner rather than a fixed country list', () => {
+  assert.ok(view.includes("leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN'"))
+  assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'"))
+})
