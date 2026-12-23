@@ -235,3 +235,8 @@ test('Transit identifies responsible department and exposes server checklist blo
   assert.ok(view.includes('stageChecklistGate(id)?.pendingCodes'))
   assert.ok(view.includes('v-for="reason in checklistGateReasons"'))
 })
+
+ test('destination road card uses the actual authorized owner rather than a fixed country list', () => {
+  assert.ok(view.includes("leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN'"))
+  assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'"))
+})
