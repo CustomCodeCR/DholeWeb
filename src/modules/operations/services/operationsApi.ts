@@ -862,6 +862,9 @@ export const operationsApi = {
   changeCaseCustomer: (id: string, body: {accountId: string; divisionId: string | null; reason: string; expectedVersion: number}) =>
     request<{ id: string; accountId: string; accountName: string; divisionId: string | null; divisionName: string | null; version: number; updatedAtUtc: string }>(
       `/api/operations/cases/${id}/customer`, 'PATCH', body),
+  recoverAcceptedAir: (id: string, expectedVersion: number) =>
+    request<{ id: string; version: number; updatedAtUtc: string; recovered: boolean }>(
+      `/api/operations/cases/${id}/aperture/recover-accepted-air`, 'POST', { expectedVersion }),
   updateCase: (id: string, body: OperationsOpeningEdit) =>
     request<{ id: string; version: number; updatedAtUtc: string }>(
       `/api/operations/cases/${id}`, 'PATCH', body),

@@ -155,11 +155,17 @@ function clearQuote() {
   quoteBusy.value = false
 }
 watch([accountId, modality], () => { if (!applyingQuote) clearQuote() }, { flush: 'sync' })
+function quoteMode(rate: OperationsQuoteSummary) {
+  const mode = rate.shipmentMode.toUpperCase()
+  if (mode === 'AIRCONSOL') return 'AIR'
+  // Legacy LCL is intentionally resolved by the server recovery path, not guessed in the UI.
+  return mode
+}
 function quoteTransport(mode: string) {
   return ['FCL', 'LCL'].includes(mode) ? 'MARITIME' : ['FTL', 'LTL'].includes(mode) ? 'ROAD' : mode === 'AIR' ? 'AIR' : ''
 }
 function quoteMatchesOpening(rate: OperationsQuoteSummary) {
-  const mode = rate.shipmentMode.toUpperCase()
+  const mode = quoteMode(rate)
   const transport = quoteTransport(mode)
   return rate.status === 'AcceptedByClient' && Boolean(rate.quoNumber && rate.clientAccountId && transport) &&
     (!accountId.value || rate.clientAccountId === accountId.value) &&
@@ -203,7 +209,7 @@ function quoteInlandPoints(points: Array<{ address: string; latitude?: number | 
 
 function hydrateQuoteOpening(rate: OperationsQuoteDetail) {
   const warnings: string[] = []
-  const mode = rate.shipmentMode.toUpperCase()
+  const mode = quoteMode(rate)
   if (!accountId.value && rate.clientAccountId) {
     accountId.value = rate.clientAccountId
     onCrmClientSelected({ id: rate.clientAccountId, displayName: rate.clientName || '', executiveName: '' })
@@ -357,6 +363,18 @@ async function selectQuote(id: string) {
 const priority = ref(1)
 const complexity = ref(1)
 const saving = ref(false)
+const recoverAirAvailable = ref(false)
+async function recoverAcceptedAir() {
+  const id = editingId.value
+  if (!id || !canEdit.value || !editReady.value || existingEditDirty.value || saving.value || cargoBusy.value) return
+  saving.value = true; error.value = ''
+  try {
+    await operationsApi.recoverAcceptedAir(id, existingVersion.value)
+    editReady.value = false
+    await router.push({ name: 'operations-case-detail', params: { id } })
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'No fue posible recuperar la QUO aérea.' }
+  finally { saving.value = false }
+}
 const autosaveState = ref<'pending' | 'saved' | 'error'>('saved')
 const lastAutoSaveAt = ref('')
 const contactsTouched = ref(false)
@@ -1956,6 +1974,7 @@ onMounted(async () => {
       canEdit.value = tabs.tabs.some(x => x.code === 'RESUMEN' && x.accessLevel === 'EDITABLE')
       if (!canEdit.value) { error.value = 'No tiene permisos para modificar esta apertura.'; return }
       restoringOpening = true
+      recoverAirAvailable.value = detail.modalityCode === 'LCL' && Boolean(detail.sourceQuoteOptionId)
       existingVersion.value = detail.version
       accountId.value = detail.accountId
       lastSelectedAccountId = detail.accountId
@@ -2775,6 +2794,7 @@ onMounted(async () => {
       <div class="flex items-center gap-2">
         <DhButton v-if="editingId" variant="secondary" label="Cancelar" :disabled="saving || cargoBusy" @click="discardEditOpen = true" />
         <DhButton v-if="activeStep < wizardSteps.length" :icon="ChevronRight" label="Siguiente" @click="goToStep(activeStep + 1)" />
+        <DhButton v-if="editingId && recoverAirAvailable" label="Recuperar QUO aérea" :icon="RefreshCw" :disabled="saving || !canEdit || !editReady || existingEditDirty || cargoBusy" @click="recoverAcceptedAir" />
         <DhButton v-if="editingId || activeStep === wizardSteps.length" :icon="editingId ? Save : FolderPlus"
           :label="editingId ? 'Guardar cambios' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
           :disabled="editingId ? existingSaveDisabled : (loading || saving || (!valid && !assignmentPendingId) || ((blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId))" :loading="saving" @click="save" />
