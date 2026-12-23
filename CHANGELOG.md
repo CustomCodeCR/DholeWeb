@@ -1,3 +1,7 @@
+## [7.27.4] - 2026-12-22 (candidato master, filtros exclusivamente)
+
+- Promoción selectiva de los filtros de trámites por Status vigente, operativo y QUO. Se excluyen los cambios de arquitectura y migraciones relacionales de develop. CI y despliegue de producción pendientes.
+
 ## [7.26.2] - 2026-12-22 (candidato)
 
 - Evita reemplazar la tabla de trámites por un indicador de carga durante la reconciliación realtime del drawer y dashboard. Conserva datos ante fallos temporales; limpia en denegaciones explícitas. Sin modificar Glass ni permisos. Regresión local 3/3; CI y validación visual autenticada pendientes.

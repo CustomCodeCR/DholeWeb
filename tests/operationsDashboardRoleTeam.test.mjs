@@ -127,11 +127,14 @@ test('Organizational team overview deduplicates members and preserves role and a
 })
 
 
-test('Unstaffed workflow stages are filtered by the server, not just the current page', () => {
+test('Current operator and unassigned cases are filtered by the server, not just the current page', () => {
   const cases = read('src/modules/operations/views/OperationsCasesView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
-  assert.match(cases, /unassigned: assignmentFilter\.value === 'PENDING'/)
-  assert.match(cases, /v-model="assignmentFilter"/)
+  assert.match(cases, /withoutOperator: operators\.value\.includes\('unassigned'\)/)
+  assert.match(cases, /operatorIds: operators\.value\.filter/)
+  assert.match(api, /params\.set\('withoutOperator', 'true'\)/)
+  assert.match(api, /params\.set\('operatorIds', filters\.operatorIds\.join\(','\)\)/)
+  assert.match(cases, /v-model="operators" label="Operativo"/)
   assert.match(cases, /row\.unassignedDepartments/)
   assert.match(api, /params\.set\('unassigned', 'true'\)/)
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
