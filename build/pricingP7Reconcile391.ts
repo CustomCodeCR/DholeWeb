@@ -291,12 +291,54 @@ export function patchPersistedLclEditNavigation(source: string): string {
   ].join('\n'))
 }
 
+/** Review a persisted AIR quotation without re-applying new-quote catalog gates. */
+export function patchPersistedAirEditNavigation7295(source: string): string {
+  if (!source.includes('async function quoteEditApplyDelta387()')) return source
+  const anchor = 'async function next() {'
+  if (source.split(anchor).length !== 2) {
+    throw new Error('[AIR edit navigation] Missing unique next()')
+  }
+  return source.replace(anchor, [
+    anchor,
+    "  if (step.value === 6 && props.rateId && editingRate.value",
+    "      && !props.viewOnly && !props.sellerRequestMode && !props.operationsReviewId",
+    '      && !props.modificationRequestId && !props.rateRequestId && !props.sellerEditRequestId',
+    "      && form.modality === 'Air' && ['Air', 'AirConsol'].includes(shipmentModeForApi.value)) {",
+    '    if (hydratingExistingRate.value || saving.value) return',
+    '    // A saved agent is valid for local review at its unchanged POL.',
+    '    // Changed agents or origins still require current eligibility.',
+    '    const original = quoteEditOriginalContext387.value',
+    '    const agentId = quoteEditId387(form.agentId)',
+    '    const historicalAgent = Boolean(original && agentId',
+    '      && agentId === quoteEditId387(editingRate.value.agentId)',
+    '      && agentId === original.agentId && quoteEditId387(form.originId) === original.originId)',
+    '    if (!agentId || (!historicalAgent && !eligibleAgents.value.some(agent => quoteEditId387(agent.id) === agentId))',
+    '        || !form.currencyId || !Number.isFinite(Number(form.freightCost)) || Number(form.freightCost) < 0',
+    '        || !Number.isFinite(Number(form.freightSale)) || Number(form.freightSale) < 0) {',
+    "      toastStore.warning('Proveedor incompleto', 'Revise agente, moneda, costo y venta del flete.')",
+    '      return',
+    '    }',
+    '    // Review is not a save; retain negotiated rows during catalog failure.',
+    '    // quoteEditVerifyBeforeSave387 remains mandatory before persistence.',
+    '    try {',
+    '      if (!(await quoteEditApplyDelta387())) {',
+    "        toastStore.warning('Costos pendientes', 'Puede revisar las líneas; los cambios se verificarán antes de guardar.')",
+    '      }',
+    '    } catch (error) {',
+    "      toastStore.backendError(error, 'Puede revisar las líneas; los cambios se verificarán antes de guardar.')",
+    '    }',
+    '    if (step.value === 6 && !hydratingExistingRate.value && !saving.value) step.value = 7',
+    '    return',
+    '  }',
+  ].join('\n'))
+}
+
 export function pricingP7Reconcile391(): Plugin {
   return {
     name: 'dhole-pricing-p7-contextual-cost-reconcile-391',
     transform(source, id) {
       if (id.includes('?') || !id.replace(/\\/g, '/').endsWith(WIZARD)) return null
-      let code = patchSpecialMaritimeWizard(patchPricingP7Reconcile391(source))
+      let code = patchPersistedAirEditNavigation7295(patchSpecialMaritimeWizard(patchPricingP7Reconcile391(source)))
       // Earlier own-LCL and land transforms may inject a rebuild before the
       // raw source guard. Install the cost-only guard at the final SFC entry.
       if (code.includes('operationsCostOnly?: boolean')) {
