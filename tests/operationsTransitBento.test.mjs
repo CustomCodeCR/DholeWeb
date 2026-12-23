@@ -240,3 +240,9 @@ test('Transit identifies responsible department and exposes server checklist blo
   assert.ok(view.includes("leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN'"))
   assert.ok(view.includes("summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'"))
 })
+
+test('arrival notice is optional in transit UI and stage blockers remain authoritative', () => {
+  assert.ok(view.includes('El aviso de arribo es opcional y no impide transferir a Destino.'))
+  assert.ok(view.includes('Opcional · No bloqueante'))
+  assert.ok(view.includes('stageChecklistGate(id)?.pendingCodes'))
+})
