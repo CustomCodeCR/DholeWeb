@@ -1,3 +1,7 @@
+## [7.29.2] - 2026-12-23 (PATCH P0; CI y staging aprobados, promoción condicionada al CI de master)
+
+- Corrige la clasificación de cotizaciones Air-LCL: QUO-00000-001013 / IDTRA999.13066. Conserva el snapshot y exige evidencia independiente para LCL histórico; sin reparación masiva, Dynamics ni F10.
+
 ## [7.29.1] - 2026-12-23 (PATCH; promoción condicionada a CI y staging)
 
 - Identifica el propietario de cada tramo y mantiene planificación compartida; muestra motivos de bloqueo del checklist proporcionados por Operations. Conserva permisos y ejecución por propietario.
