@@ -8,13 +8,13 @@ export type ScheduleRow = {
   canEdit?: boolean; canLink?: boolean
 }
 export type SchedulePage = { items: ScheduleRow[]; total: number; page: number; pageSize: number; canManage: boolean; canCreate?: boolean; canViewCases?: boolean }
-export type LinkedCase = { caseId: string; idtra: string; destinationCountryCode: string | null; modalityCode: string; status: string; gcf?: string | null; gcfMasterCountry?: string | null }
+export type LinkedCase = { caseId: string; idtra: string; destinationCountryCode: string | null; modalityCode: string; status: string; gcf?: string | null; gcfMasterCountry?: string | null; allocationScopes?: { legId: string | null; label: string; equipmentIds: string[] }[] }
 export type LinkedCasesPage = {
   countries: { countryCode: string | null; count: number }[]
   groups: { countryCode: string; cases: LinkedCase[] }[]
   total: number; page: number; pageSize: number
 }
-export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number; cargoCutoffAt?: string; documentCutoffAt?: string }
+export type SaveSchedule = { name: string; modality: string; origin: string; destination: string; cutoff: string | null; etd: string | null; expectedVersion?: number; cargoCutoffAt?: string; documentCutoffAt?: string; transport?: Omit<SaveConsolidationTransport, 'expectedScheduleVersion'> }
 export type ConsolidationEquipment = { id: string; number: string; seal: string | null }
 export type ConsolidationTransport = {
   scheduleId: string; scheduleVersion: number; transportVersion: number; modality: 'LCL' | 'LTL'
@@ -40,6 +40,9 @@ export const consolidationItineraryApi = {
     (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id) + '/transport'),
       fetchClient<ConsolidationTransport>(root + '/' + encodeURIComponent(id) + '/transport', { method: 'PUT', body })),
 
+  assignEquipment: (id: string, body: { caseId: string; legId: string | null; expectedTransportVersion: number; equipmentIds: string[] }) =>
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id) + '/transport/assignments'),
+      fetchClient<{ transportVersion: number }>(root + '/' + encodeURIComponent(id) + '/transport/assignments', { method: 'PUT', body })),
   downloadRoadManifestPreview: (id: string, number: string, snapshotToken: string, format: 'docx' | 'pdf' = 'docx') =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchProtectedBlob(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation?' + new URLSearchParams({ previewNumber: number, snapshotToken, format }))),
   roadManifestPreparation: (id: string) => (assertOperationsScope(OPERATIONS_SCOPES.granular.roadDocumentsViewManifest, root + '/' + encodeURIComponent(id) + '/road-manifest-preparation'), fetchClient<RoadManifestPreparation>(root + '/' + encodeURIComponent(id) + '/road-manifest-preparation', { method: 'GET' })),
