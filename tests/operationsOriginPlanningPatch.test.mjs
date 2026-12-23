@@ -85,3 +85,12 @@ test('incomplete legacy EXW does not impose pickup on unrelated changes', () => 
   assert.equal(requiresOriginPickupValidation(base, { ...base, incoterm: 'FOB' }), true)
   assert.equal(requiresOriginPickupValidation({ ...base, incoterm: 'FOB' }, base), false)
 })
+
+test('a booking number alone is a progressive save, including explicit clearing', () => {
+  for (const mode of ['FCL', 'LCL']) {
+    const previous = { ...baseline, bookingNumber: '', bookingConfirmedDate: '', shippingOrderDate: '' }
+    const next = { ...previous, bookingNumber: 'BK-123' }
+    assert.deepEqual(buildOriginPlanningPatch(next, previous, 15, mode, true), { expectedVersion: 15, bookingNumber: 'BK-123' })
+    assert.deepEqual(buildOriginPlanningPatch(previous, next, 16, mode, true), { expectedVersion: 16, bookingNumber: '' })
+  }
+})
