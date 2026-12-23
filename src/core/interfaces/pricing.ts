@@ -1094,9 +1094,9 @@ export interface UpdateRateRequest extends Omit<
   agentId: string
   agentName: string
   agentCode: string
-  carrierId: string
-  carrierName: string
-  carrierCode: string
+  carrierId: string | null
+  carrierName: string | null
+  carrierCode: string | null
   extraDetails: UpsertRateExtraDetailRequest[]
   removedExtraDetailIds: string[]
   replaceExtraDetails?: boolean

@@ -94,7 +94,7 @@ function patchLclColoaderAgentCosts(source: string) {
   const restoreCarrier = 'if (!form.carrierId && editingRate.value.carrierId) form.carrierId = editingRate.value.carrierId'
   if (code.includes(restoreCarrier)) {
     code = code.replace(restoreCarrier,
-      'if (!isLclColoaderAgentCostContext() && !form.carrierId && editingRate.value.carrierId) form.carrierId = editingRate.value.carrierId')
+      "if (form.modality !== 'Air' && !isLclColoaderAgentCostContext() && !form.carrierId && editingRate.value.carrierId) form.carrierId = editingRate.value.carrierId")
   }
   const refreshAnchor = 'function refreshRateLinesForCurrentSource() {'
   if (code.includes(refreshAnchor)) {

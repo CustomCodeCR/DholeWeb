@@ -5,6 +5,7 @@ import type { PagedResponse } from '@/core/api/apiResponse'
 import { Endpoints } from '@/core/composables/endpoints'
 import { toQueryString } from '@/core/api/queryString'
 import { appendRateMultiFilters } from '@/modules/pricing/utils/rateSellerQuery'
+import { withoutMaritimeCarrier } from '@/modules/pricing/utils/airCarrierPayload'
 import type {
   BrowseCostsQuery,
   BrowseCompetitorTariffsQuery,
@@ -709,7 +710,7 @@ export const PricingService = {
 
   async createRate(payload: CreateRateRequest, idempotencyKey?: string): Promise<string> {
     const response = await callEndpoint<unknown, CreateRateRequest>(Endpoints.createRate, {
-      body: payload,
+      body: withoutMaritimeCarrier(payload),
       idempotencyKey,
     })
 
@@ -755,7 +756,7 @@ export const PricingService = {
     const { operationsLease, ...body } = payload
     return callEndpoint<NoContent, UpdateRateRequest>(Endpoints.updateRate, {
       params: { rateId },
-      body,
+      body: withoutMaritimeCarrier(body),
       extraHeaders: operationsLease ? { 'X-Operations-Review-Id': operationsLease.reviewId, 'X-Rate-Request-Lease': operationsLease.token } : undefined,
     })
   },
