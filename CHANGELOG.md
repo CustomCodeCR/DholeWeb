@@ -1,6 +1,10 @@
 ## [7.29.0] - 2026-12-23 (borrador, no integrar)
 
-- Contrato tipado de lectura y guardado del transporte de itinerarios LCL/LTL con revisiones de calendario y transporte, fechas y equipos. No activa formularios ni afirma sincronización; pendientes UX DH, asignación y propagación completa. No desplegar.
+- Contrato tipado de lectura y guardado del transporte de itinerarios LCL/LTL con revisiones de calendario y transporte, fechas y equipos. Añade formulario DH, asignación por tramo y referencias heredadas en el expediente; conserva planificación compartida y servicios de 7.28.4. CI y staging pendientes; no desplegar.
+
+## [7.28.4] - 2026-12-23 (candidato)
+
+- Corrige planificación de itinerarios y HUBs para operativos asignados de Origen, Tránsito y Destino, preparación sin checklist, asociación de consolidados por tramo, proyección de servicios operativos y tabla de carga sin superposición. Conserva ejecución por propietario, controles de compañía y auditoría/realtime. Sin migraciones, Dynamics ni F10. CI y validación autenticada pendientes.
 
 ## [7.28.3] - 2026-12-23 (candidato)
 

@@ -933,7 +933,13 @@ function canReorder(id: string, direction: -1 | 1) {
           :disabled="!canOpenEditor"
           @click="openDetails(null, true)"
         />
-        <DhDataTable compact :columns="equipmentTableColumns" :rows="equipmentRows">
+        <DhDataTable
+          compact
+          :sticky-actions="false"
+          table-min-width="960px"
+          :columns="equipmentTableColumns"
+          :rows="equipmentRows"
+        >
           <template #cell-type="{ row }">{{
             row.type || equipmentLabels?.[row.position] || 'Equipo'
           }}</template>
@@ -1192,6 +1198,8 @@ function canReorder(id: string, direction: -1 | 1) {
             <DhDataTable
               v-else
               compact
+              :sticky-actions="false"
+              table-min-width="980px"
               :columns="columns"
               :rows="group.rows"
               empty-text="Sin líneas de mercancías"
