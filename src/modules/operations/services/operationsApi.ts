@@ -328,6 +328,7 @@ export interface OperationsItineraryLeg {
   estimatedDepartureOffsetMinutes: number | null; estimatedArrivalOffsetMinutes: number | null
   estimatedDepartureSource: string | null; estimatedArrivalSource: string | null
   canEditEstimates: boolean
+  consolidationScheduleId?: string | null; consolidationReference?: string | null; canLinkConsolidation?: boolean
   canConfirmActuals?: boolean
   actualConfirmationBlockCode?: string | null
   transitStageId?: string; ownerStageId?: string; ownerDepartment?: 'TRANSITO' | 'PANAMA'; checklistHandoffRequired?: boolean
@@ -371,6 +372,7 @@ export interface OperationsRouteOverviewLeg {
   fromCountryCode: string; toCountryCode: string; status: string
   estimatedDepartureAtUtc?: string | null; estimatedArrivalAtUtc?: string | null
   actualDepartureAtUtc?: string | null; actualArrivalAtUtc?: string | null
+  consolidationReference?: string | null; mblReference?: string | null
 }
 export interface OperationsItinerary {
   caseId: string; caseVersion: number; enabled: boolean

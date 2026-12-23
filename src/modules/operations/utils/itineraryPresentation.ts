@@ -1,4 +1,4 @@
-import type { OperationsItinerary, OperationsItineraryLeg, OperationsLegEstimatePatch } from '../services/operationsApi'
+import type { OperationsItinerary, OperationsItineraryLeg, OperationsLegEstimatePatch, OperationsRouteOverviewLeg } from '../services/operationsApi'
 
 export function currentItinerary(response: OperationsItinerary | null, caseId?: string, version?: number) {
   return response?.enabled && response.caseId === caseId && response.caseVersion === version ? response : null
@@ -109,4 +109,11 @@ export function destinationFreeDayStatus(quotedDays: number | null, unit: {start
   const remaining=(due-end)/86400000
   return {days,expiry:new Date(due).toISOString().slice(0,10),remaining,
     alert:unit.actualReturn?(remaining<0?'RETURNED_LATE':'RETURNED'):remaining<0?'EXPIRED':remaining===0?'DUE_TODAY':remaining<=3?'DUE_SOON':'OK'}
+}
+
+/** The server supplies a per-leg association, never inherited from the opening. */
+export function hubLegLabel(leg: Pick<OperationsRouteOverviewLeg, 'sequence' | 'fromCountryCode' | 'consolidationReference' | 'mblReference'>): string {
+  const base = leg.sequence === 1 ? 'Ruta inicial' : leg.fromCountryCode === 'PA' ? 'HUB Panamá' : leg.fromCountryCode === 'CR' ? 'HUB CRC' : 'Conexión'
+  return [base, leg.consolidationReference?.trim() ? 'Consolidado ' + leg.consolidationReference.trim() : null,
+    leg.mblReference?.trim() ? 'MBL ' + leg.mblReference.trim() : null].filter(Boolean).join(' · ')
 }

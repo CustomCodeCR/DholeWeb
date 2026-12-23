@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as presentation from '../src/modules/operations/utils/itineraryPresentation.ts'
 import { destinationFreeDayStatus, currentItinerary, destinationSections, formatLegEstimate, estimateDraft, buildLegEstimatePatch } from '../src/modules/operations/utils/itineraryPresentation.ts'
 
 const leg = {
@@ -64,4 +65,13 @@ test('destination free days use explicit calendar convention and approved condit
   assert.equal(destinationFreeDayStatus(5,{...unit,authorizedDays:10,conditionDocumentId:'approved'},'2026-12-12',[]).expiry,null)
   assert.equal(destinationFreeDayStatus(5,{...unit,authorizedDays:10,conditionDocumentId:'approved'},'2026-12-12',['approved']).expiry,'2026-12-19')
   assert.equal(destinationFreeDayStatus(5,{...unit,actualReturn:'2026-12-16'},'2026-12-18',[]).alert,'RETURNED_LATE')
+})
+
+test('hub labels show the reference of that exact leg and never a case-wide fallback', () => {
+  const pa = { sequence: 2, fromCountryCode: 'PA', consolidationReference: 'PA-LTL-015', mblReference: null }
+  const cr = { sequence: 3, fromCountryCode: 'CR', consolidationReference: 'CRC-LTL-023', mblReference: null }
+  assert.equal(presentation.hubLegLabel(pa), 'HUB Panamá · Consolidado PA-LTL-015')
+  assert.equal(presentation.hubLegLabel(cr), 'HUB CRC · Consolidado CRC-LTL-023')
+  assert.equal(presentation.hubLegLabel({ ...cr, consolidationReference: null }), 'HUB CRC')
+  assert.equal(presentation.hubLegLabel({ sequence: 1, fromCountryCode: 'CN', mblReference: 'MBL-001' }), 'Ruta inicial · MBL MBL-001')
 })

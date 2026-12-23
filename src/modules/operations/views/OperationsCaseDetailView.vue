@@ -51,7 +51,7 @@ import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
-import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, type LegEstimateDraft } from '../utils/itineraryPresentation'
+import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, hubLegLabel, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDepartmentLabel, mergeQuoteDocumentReferences, roadEvidenceStatus, unifiedDocumentRows, filterDocumentRegistry, currentDocumentRegistryRows, type DocumentRegistryRow, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
@@ -2938,6 +2938,37 @@ const authorizedDestinations = computed(() => destinationSections(itineraryCurre
 const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment !== 'PANAMA'))
 const transitRouteOverview = computed(() => itineraryCurrent.value?.routeOverview ?? [])
+const legConsolidationDraft = ref<{caseId:string;caseVersion:number;legId:string;legVersion:number;idtra:string;scheduleId:string}|null>(null)
+const legConsolidationOptions = ref<ScheduleRow[]>([])
+const legConsolidationBusy = ref(false)
+const legConsolidationError = ref('')
+async function openLegConsolidation(leg: OperationsItineraryLeg) {
+  const current=itineraryCurrent.value, detail=record.value
+  if (!current || !detail || !leg.canLinkConsolidation || legConsolidationBusy.value) return
+  const draft={caseId:detail.id,caseVersion:current.caseVersion,legId:leg.id,legVersion:leg.version,idtra:detail.idtra,scheduleId:leg.consolidationScheduleId||''}
+  legConsolidationDraft.value=draft; legConsolidationBusy.value=true; legConsolidationOptions.value=[]; legConsolidationError.value=''
+  try {
+    const rows=await consolidationItinerariesForModality(leg.transportCode==='MARITIME'?'LCL':'LTL')
+    if(legConsolidationDraft.value?.legId===draft.legId && caseId.value===draft.caseId)
+      legConsolidationOptions.value=rows.filter(row=>row.canLink)
+  } catch {
+    if(legConsolidationDraft.value?.legId===draft.legId) legConsolidationError.value='No se pudo cargar el catálogo de consolidados.'
+  } finally { legConsolidationBusy.value=false }
+}
+async function saveLegConsolidation() {
+  const draft=legConsolidationDraft.value, current=itineraryCurrent.value
+  if(!draft || !current || caseId.value!==draft.caseId || current.caseVersion!==draft.caseVersion ||
+      !current.transit.some(leg=>leg.id===draft.legId && leg.version===draft.legVersion && leg.canLinkConsolidation) ||
+      !legConsolidationOptions.value.some(row=>row.id===draft.scheduleId) || legConsolidationBusy.value) return
+  legConsolidationBusy.value=true; legConsolidationError.value=''
+  try {
+    await consolidationItineraryApi.linkLeg(draft.scheduleId,{idtra:draft.idtra,legId:draft.legId,expectedCaseVersion:draft.caseVersion,expectedLegVersion:draft.legVersion})
+    if(caseId.value===draft.caseId) { legConsolidationDraft.value=null; await load(true) }
+  } catch(cause) {
+    if(caseId.value===draft.caseId) legConsolidationError.value=workflowFailure(cause)
+  } finally { legConsolidationBusy.value=false }
+}
+watch([caseId,()=>auth.userId],()=>{legConsolidationDraft.value=null;legConsolidationOptions.value=[];legConsolidationError.value=''})
 const isPanamaEntry = (section: OperationsDestinationSection) => section.countryCode === 'PA' && section.kind === 'ENTRY_TRANSFER' && !!itineraryCurrent.value?.panamaHandoff
 const previousDestination = (leg: OperationsItineraryLeg) => authorizedDestinations.value.find(section => section.sequence === leg.sequence - 1 && section.kind === 'ENTRY_TRANSFER' && !section.destinationCompleted)
 const intermediateDestinationLabel = (leg: OperationsItineraryLeg) => itineraryCurrent.value?.transit.find(previous => previous.sequence === leg.sequence - 1)?.toLabel || 'destino intermedio'
@@ -7317,7 +7348,7 @@ watch(() => route.query.commercialReview, value => {
             <div v-if="transitRouteOverview.length" class="space-y-2 pb-3">
               <div v-for="leg in transitRouteOverview" :key="'overview:' + leg.id" class="rounded-xl border border-[var(--dh-border)] p-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <p class="text-sm font-semibold">{{ leg.sequence === 1 ? 'Ruta inicial' : leg.fromCountryCode === 'PA' ? 'HUB Panamá' : leg.fromCountryCode === 'CR' ? 'HUB CRC' : 'Conexión' }} · {{ leg.sequence }}</p>
+                  <p class="text-sm font-semibold">{{ hubLegLabel(leg) }} · {{ leg.sequence }}</p>
                   <DhBadge variant="neutral">{{ statusLabel(leg.status) }}</DhBadge>
                 </div>
                 <p class="text-sm break-words">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
@@ -7336,6 +7367,18 @@ watch(() => route.query.commercialReview, value => {
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
                 <DhBadge variant="neutral">{{ statusLabel(leg.status) }} · {{ leg.transportCode }}</DhBadge>
+              </div>
+              <div v-if="leg.consolidationReference || leg.canLinkConsolidation" class="space-y-2">
+                <p class="text-sm">Consolidado del tramo: {{ leg.consolidationReference || 'Sin asociar' }}</p>
+                <DhButton v-if="leg.canLinkConsolidation && !legConsolidationDraft" label="Asociar consolidado" :disabled="legConsolidationBusy" @click="openLegConsolidation(leg)" />
+                <div v-if="legConsolidationDraft?.legId===leg.id" class="space-y-2">
+                  <DhSelect v-model="legConsolidationDraft.scheduleId" label="Consolidado" searchable :options="legConsolidationOptions.map(row=>({value:row.id,label:itineraryOptionLabel(row)}))" :disabled="legConsolidationBusy" />
+                  <p v-if="legConsolidationError" class="text-sm">{{ legConsolidationError }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <DhButton label="Guardar" :loading="legConsolidationBusy" :disabled="!legConsolidationDraft.scheduleId || itineraryCurrent?.caseVersion!==legConsolidationDraft.caseVersion" @click="saveLegConsolidation" />
+                    <DhButton label="Cancelar" :disabled="legConsolidationBusy" @click="legConsolidationDraft=null" />
+                  </div>
+                </div>
               </div>
               <div class="grid gap-2 sm:grid-cols-2 text-sm">
                 <p>Salida planificada: {{ leg.plannedDepartureAtUtc ? dateLabel(leg.plannedDepartureAtUtc) : 'No registrada' }}</p><p>Llegada planificada: {{ leg.plannedArrivalAtUtc ? dateLabel(leg.plannedArrivalAtUtc) : 'No registrada' }}</p>
