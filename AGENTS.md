@@ -14,3 +14,7 @@ A documentation-only repository is exempt from executable assembly metadata, not
 ## Operations: operational edit standard
 
 Edit simple fields inline in the stage timeline. Use existing DhModal only for complex child collections; Apply changes updates a shared temporary draft, never writes to the backend. The stage has one Save changes and one Cancel; persist the parent and children together with version checks, transaction, audit and Outbox. Origin and Documentation alone may write cargo with stage authorization; Transit and Destination are read-only. Independent status, notes, checklist and file actions retain their own workflows.
+
+## Pricing: explicit authorization and module isolation
+
+Do not modify Pricing in requests scoped to Operations or another module unless the owner explicitly authorizes the Pricing impact first. This includes Pricing source, API/DTOs, persistence, commercial rules, wizard transforms, and indirect behavioral changes from shared components. Check affected consumers and Pricing regression tests before changing shared code; if an impact is necessary, stop and obtain explicit authorization before implementing it. Keep the authorized Pricing change narrowly scoped and verify all affected create/edit/save flows.
