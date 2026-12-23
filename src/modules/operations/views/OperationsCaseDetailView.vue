@@ -51,7 +51,7 @@ import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
-import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegEstimate, estimateDraft, buildLegEstimatePatch, hubLegLabel, buildPolCorrectionPayload, buildStandardHubLegs, type PolCorrectionDraft, type LegEstimateDraft } from '../utils/itineraryPresentation'
+import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegCalendarDate, estimateDraft, buildLegEstimatePatch, hubLegLabel, buildPolCorrectionPayload, buildStandardHubLegs, type PolCorrectionDraft, type LegEstimateDraft } from '../utils/itineraryPresentation'
 import { currentTransitionChecklist, transitionCheckStatus, buildOriginTransferRequest, transitionChecklistLabel, transitionReasonLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDepartmentLabel, mergeQuoteDocumentReferences, roadEvidenceStatus, unifiedDocumentRows, filterDocumentRegistry, currentDocumentRegistryRows, type DocumentRegistryRow, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
@@ -1568,9 +1568,7 @@ const originRouteFields = computed(() => [
 ])
 const draftTransitLabel = computed(() => {
   const { etd, eta } = originPlanning.value
-  const result = originTransitPreview(
-    etd === originPlanningBase.value.etd ? String(openingData.value.etm ?? etd) : etd,
-    eta === originPlanningBase.value.eta ? String(openingData.value.eta ?? eta) : eta)
+  const result = originTransitPreview(etd, eta)
   if (result.state === 'INVALID') return 'Fechas incoherentes o de precisión diferente'
   if (result.state === 'PENDING' || result.days == null) return 'Por confirmar'
   return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(result.days) + ' días' + (result.calendar ? ' (fechas calendario)' : '')
@@ -2133,8 +2131,7 @@ function selectOriginConsolidation(value: string | number) {
 function hydrateOriginPlanning() {
   const data = openingData.value
   const date = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 10) : ''
-  const air = ['AIR','AIRCONSOL'].includes(record.value?.modalityCode || '')
-  originPlanningBase.value = { etd: air ? String(data.etm ?? '') : date(data.etm), eta: air ? String(data.eta ?? '') : date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), itineraryId: String(data.sharedItineraryId || data.consolidationId || ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
+  originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), itineraryId: String(data.sharedItineraryId || data.consolidationId || ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
   originPlanning.value = { ...originPlanningBase.value }
   invoiceEditFrom.value = ''
   invoiceEditTo.value = ''
@@ -2975,6 +2972,7 @@ const itinerary = ref<OperationsItinerary | null>(null)
 const itineraryError = ref('')
 const itineraryCurrent = computed(() => currentItinerary(itinerary.value, record.value?.id, record.value?.version))
 const authorizedDestinations = computed(() => destinationSections(itineraryCurrent.value))
+const destinationEstimateLeg = (legId: string | null) => authorizedDestinations.value.find(section => section.legId === legId)
 const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const hubRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => ['PANAMA','COSTA_RICA'].includes(leg.ownerDepartment || '') && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => !leg.ownerDepartment || leg.ownerDepartment === 'TRANSITO'))
@@ -3301,6 +3299,7 @@ const workflowBusy = ref(false)
 const workflowError = ref('')
 const workflowActualScope = computed(() => auth.hasScope(OPERATIONS_SCOPES.granular.itineraryConfirmActuals) || auth.hasRole('SuperAdmin'))
 const workflowErrorLabels: Record<string, string> = {
+  OPERATIONS_CONSOLIDATION_TRANSPORT_AUTHORITATIVE: 'La fecha pertenece al calendario compartido. Modifícala desde Itinerarios.',
   OPERATIONS_DESTINATION_COVERAGE_UNVERIFIED: 'El destino o los servicios de conexión todavía no están verificados.',
   OPERATIONS_OPENING_NOT_VALIDATED: 'La apertura del expediente todavía no está validada.',
   OPERATIONS_HUB_REPLAN_BLOCKED: 'La ruta tiene movimientos, evidencias o vinculaciones protegidas. No se puede reescribir la planificación existente.',
@@ -6140,7 +6139,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           <DhCard padding="compact" title="Tránsito" class="min-w-0 sm:col-span-1 xl:col-span-4 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="Ship" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Tránsito</h2></template>
-            <DhBadge :variant="summarySteps[2]?.state === 'completed' ? 'success' : summarySteps[2]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[2]?.state === 'current' ? currentDepartmentStatus : summarySteps[2]?.hint || 'Sin registro' }}</DhBadge><div class="mt-1 space-y-1"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">ETD</p><p class="break-words text-sm font-semibold">{{ dateLabel(itineraryCurrent?.transit[0]?.estimatedDepartureAtUtc || itineraryCurrent?.transit[0]?.plannedDepartureAtUtc) }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">ETA</p><p class="break-words text-sm font-semibold">{{ dateLabel(itineraryCurrent?.transit[0]?.estimatedArrivalAtUtc || itineraryCurrent?.transit[0]?.plannedArrivalAtUtc) }}</p></div></div><p v-if="itineraryError" class="text-xs">{{ itineraryError }}</p><DhButton v-if="level('TRANSITO') !== 'LOCKED' && level('TRANSITO') !== 'NOT_APPLICABLE'" size="sm" variant="ghost" label="Consultar Tránsito" @click="selectCaseTab('TRANSITO')" />
+            <DhBadge :variant="summarySteps[2]?.state === 'completed' ? 'success' : summarySteps[2]?.state === 'current' ? 'primary' : 'neutral'">{{ summarySteps[2]?.state === 'current' ? currentDepartmentStatus : summarySteps[2]?.hint || 'Sin registro' }}</DhBadge><div class="mt-1 space-y-1"><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">ETD</p><p class="break-words text-sm font-semibold">{{ formatLegCalendarDate(itineraryCurrent?.transit[0]?.estimatedDepartureAtUtc || itineraryCurrent?.transit[0]?.plannedDepartureAtUtc, itineraryCurrent?.transit[0]?.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p></div><div class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">ETA</p><p class="break-words text-sm font-semibold">{{ formatLegCalendarDate(itineraryCurrent?.transit[0]?.estimatedArrivalAtUtc || itineraryCurrent?.transit[0]?.plannedArrivalAtUtc, itineraryCurrent?.transit[0]?.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p></div></div><p v-if="itineraryError" class="text-xs">{{ itineraryError }}</p><DhButton v-if="level('TRANSITO') !== 'LOCKED' && level('TRANSITO') !== 'NOT_APPLICABLE'" size="sm" variant="ghost" label="Consultar Tránsito" @click="selectCaseTab('TRANSITO')" />
           </DhCard>
           <DhCard padding="compact" title="Destino" class="min-w-0 sm:col-span-1 xl:col-span-4 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="Truck" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Destino</h2></template>
@@ -6648,8 +6647,8 @@ watch(() => route.query.commercialReview, value => {
                 <template v-if="!sharedItineraryLegs.some(row => row.id === leg.id)">
                   <p class="text-xs text-[var(--dh-text-muted)]">Seguimiento compartido · Movimientos reales a cargo del equipo responsable</p>
                   <div class="grid gap-2 sm:grid-cols-2 text-sm">
-                    <p>ETD: {{ dateLabel(leg.estimatedDepartureAtUtc) }}</p>
-                    <p>ETA: {{ dateLabel(leg.estimatedArrivalAtUtc) }}</p>
+                    <p>ETD: {{ formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
+                    <p>ETA: {{ formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
                     <p>ATD: {{ dateLabel(leg.actualDepartureAtUtc) }}</p>
                     <p>ATA: {{ dateLabel(leg.actualArrivalAtUtc) }}</p>
                   </div>
@@ -6668,8 +6667,8 @@ watch(() => route.query.commercialReview, value => {
               </div>
               <div class="grid gap-2 sm:grid-cols-2 text-sm">
                 <p>Salida planificada: {{ leg.plannedDepartureAtUtc ? dateLabel(leg.plannedDepartureAtUtc) : 'No registrada' }}</p><p>Llegada planificada: {{ leg.plannedArrivalAtUtc ? dateLabel(leg.plannedArrivalAtUtc) : 'No registrada' }}</p>
-                <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedDepartureSource">({{ leg.estimatedDepartureSource }})</span></p>
-                <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedArrivalSource">({{ leg.estimatedArrivalSource }})</span></p>
+                <p>ETD: {{ formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedDepartureSource">({{ leg.estimatedDepartureSource }})</span></p>
+                <p>ETA: {{ formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }} <span v-if="leg.estimatedArrivalSource">({{ leg.estimatedArrivalSource }})</span></p>
                 <p>Salida real (hora local): {{ leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : 'Por confirmar' }}</p><p>Llegada real (hora local): {{ leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : 'Por confirmar' }}</p>
               </div>
               <div class="grid gap-2 sm:grid-cols-3">
@@ -6687,11 +6686,9 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="leg.canConfirmActuals && leg.actualDepartureAtUtc && leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId)" class="text-sm text-[var(--dh-text-muted)]">Completa el checklist de Tránsito para confirmar el movimiento y transferir la etapa.</p>
               <DhButton v-if="leg.canEditEstimates && !legDraft" label="Editar datos del tramo" @click="editLeg(leg)" />
               <div v-if="legDraft?.legId === leg.id" class="space-y-2">
-                <p class="text-xs text-[var(--dh-text-muted)]">Selecciona fecha, hora y zona del evento.</p>
-                <DhInput  :model-value="originInstantLocal(legDraft.etd)" type="datetime-local" :label="'ETD'" :disabled="legSaving" @update:model-value="legDraft.etd = originInstantWithLocal(legDraft.etd, $event)" />
-                <DhSelect :model-value="originInstantOffset(legDraft.etd)" :options="originInstantOffsetOptions(legDraft.etd)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.etd)" @update:model-value="legDraft.etd = originInstantWithOffset(legDraft.etd, String($event ?? ''))" />
-                <DhInput  :model-value="originInstantLocal(legDraft.eta)" type="datetime-local" :label="'ETA'" :disabled="legSaving" @update:model-value="legDraft.eta = originInstantWithLocal(legDraft.eta, $event)" />
-                <DhSelect :model-value="originInstantOffset(legDraft.eta)" :options="originInstantOffsetOptions(legDraft.eta)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.eta)" @update:model-value="legDraft.eta = originInstantWithOffset(legDraft.eta, String($event ?? ''))" />
+                <p class="text-xs text-[var(--dh-text-muted)]">Selecciona las fechas estimadas de este tramo.</p>
+                <DhInput v-model="legDraft.etd" type="date" label="ETD" :disabled="legSaving || Boolean(leg.sharedTransport?.etd && leg.sharedTransport.scheduleId === leg.consolidationScheduleId)" />
+                <DhInput v-model="legDraft.eta" type="date" label="ETA" :disabled="legSaving || Boolean(leg.sharedTransport?.eta && leg.sharedTransport.scheduleId === leg.consolidationScheduleId)" />
                 <p v-if="legStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Recarga antes de guardar.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="cancelLegEstimates" />
@@ -6773,7 +6770,8 @@ watch(() => route.query.commercialReview, value => {
             </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
-              <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">ETA · heredada de Tránsito</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.eta) }}</p></div>
+              <div v-if="section.scope.kind !== 'LOCAL_EXPORT' && section.scope.legId"><p class="text-xs text-[var(--dh-text-muted)]">ETD · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedDepartureAtUtc, destinationEstimateLeg(section.scope.legId)?.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p></div>
+              <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">ETA · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedArrivalAtUtc ?? section.scope.eta, destinationEstimateLeg(section.scope.legId)?.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.arrival) }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Terminal registrada</p><p class="break-words text-sm font-semibold">{{ section.scope.terminalLabel || 'Por confirmar' }}</p></div><div v-else><p class="text-xs text-[var(--dh-text-muted)]">Transporte de exportación</p><p class="text-sm font-semibold">{{ section.scope.transport === 'AIR' ? 'Aéreo' : section.scope.transport === 'ROAD' ? 'Terrestre' : 'Marítimo' }}</p></div>
             </div>
@@ -6909,7 +6907,8 @@ watch(() => route.query.commercialReview, value => {
             <div v-if="!destinationCommonForLeg(section.legId)" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado de la etapa</p><DhBadge variant="neutral">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Ubicación registrada</p><p class="break-words text-sm font-semibold">{{ section.locationLabel || 'Por confirmar' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">ETA · heredada de Tránsito</p><p class="text-sm font-semibold">{{ dateLabel(section.estimatedArrivalAtUtc ?? null) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">ETD · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(section.estimatedDepartureAtUtc, section.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">ETA · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(section.estimatedArrivalAtUtc, section.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.actualArrivalAtUtc ?? null) }}</p></div>
             </div>
             <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -6965,8 +6964,8 @@ watch(() => route.query.commercialReview, value => {
                 <DhButton v-if="leg.canLinkConsolidation && !legConsolidationDraft" label="Asociar consolidado" :disabled="legConsolidationBusy" @click="openLegConsolidation(leg)" />
               </div>
               <div class="grid gap-2 sm:grid-cols-2 text-sm">
-                <p>ETD: {{ formatLegEstimate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
-                <p>ETA: {{ formatLegEstimate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
+                <p>ETD: {{ formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
+                <p>ETA: {{ formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
                 <p>Salida real: {{ leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : 'Por confirmar' }}</p>
                 <p>Llegada real: {{ leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : 'Por confirmar' }}</p>
               </div>
@@ -6977,10 +6976,8 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="leg.actualConfirmationBlockCode === 'OPERATIONS_PREVIOUS_DESTINATION_REQUIRED'" class="text-sm text-[var(--dh-text-muted)]">Valida la gestión local del HUB para habilitar la salida terrestre. El equipo conserva el expediente hasta la llegada al siguiente punto.</p>
               <p v-else-if="leg.actualConfirmationBlockCode" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
               <div v-if="leg.canEditEstimates && legDraft?.legId === leg.id" class="space-y-2">
-                <DhInput :model-value="originInstantLocal(legDraft.etd)" type="datetime-local" label="ETD" :disabled="legSaving" @update:model-value="legDraft.etd = originInstantWithLocal(legDraft.etd, $event)" />
-                <DhSelect :model-value="originInstantOffset(legDraft.etd)" :options="originInstantOffsetOptions(legDraft.etd)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.etd)" @update:model-value="legDraft.etd = originInstantWithOffset(legDraft.etd, String($event ?? ''))" />
-                <DhInput :model-value="originInstantLocal(legDraft.eta)" type="datetime-local" label="ETA" :disabled="legSaving" @update:model-value="legDraft.eta = originInstantWithLocal(legDraft.eta, $event)" />
-                <DhSelect :model-value="originInstantOffset(legDraft.eta)" :options="originInstantOffsetOptions(legDraft.eta)" label="Zona horaria (UTC)" :disabled="legSaving || !originInstantLocal(legDraft.eta)" @update:model-value="legDraft.eta = originInstantWithOffset(legDraft.eta, String($event ?? ''))" />
+                <DhInput v-model="legDraft.etd" type="date" label="ETD" :disabled="legSaving" />
+                <DhInput v-model="legDraft.eta" type="date" label="ETA" :disabled="legSaving" />
                 <p v-if="legStale" role="alert" class="text-sm">El expediente cambió. Recarga antes de guardar.</p>
                 <div class="flex flex-wrap gap-2">
                   <DhButton variant="secondary" label="Cancelar / recargar" :disabled="legSaving" @click="cancelLegEstimates" />
@@ -7096,16 +7093,8 @@ watch(() => route.query.commercialReview, value => {
             <div v-if="originEditing && !generalEditing" :class="originBento ? 'contents' : 'grid min-w-0 gap-3'">
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'default', title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[60] 2xl:col-span-2 [&>header]:mb-3' } : {}">
               <div class="grid gap-3 sm:grid-cols-2" :class="!originBento ? 'lg:grid-cols-3' : ''">
-                <div v-if="originAirProfile" class="min-w-0 space-y-2">
-                  <DhInput  :model-value="originInstantLocal(originPlanning.etd)" type="datetime-local" :label="'Salida estimada (ETD)'" :disabled="Boolean(originSelectedItinerary?.etd)" @update:model-value="originPlanning.etd = originInstantWithLocal(originPlanning.etd, $event)" />
-                  <DhSelect :model-value="originInstantOffset(originPlanning.etd)" :options="originInstantOffsetOptions(originPlanning.etd)" label="Zona horaria (UTC)" :disabled="Boolean(originSelectedItinerary?.etd) || !originInstantLocal(originPlanning.etd)" @update:model-value="originPlanning.etd = originInstantWithOffset(originPlanning.etd, String($event ?? ''))" />
-                </div>
-                <DhInput v-else v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="Boolean(originSelectedItinerary?.etd)" />
-                <div v-if="originAirProfile" class="min-w-0 space-y-2">
-                  <DhInput  :model-value="originInstantLocal(originPlanning.eta)" type="datetime-local" :label="'Llegada estimada (ETA)'" @update:model-value="originPlanning.eta = originInstantWithLocal(originPlanning.eta, $event)" />
-                  <DhSelect :model-value="originInstantOffset(originPlanning.eta)" :options="originInstantOffsetOptions(originPlanning.eta)" label="Zona horaria (UTC)" :disabled="!originInstantLocal(originPlanning.eta)" @update:model-value="originPlanning.eta = originInstantWithOffset(originPlanning.eta, String($event ?? ''))" />
-                </div>
-                <DhInput v-else v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="originTransportInherited" />
+                <DhInput v-model="originPlanning.etd" type="date" label="Salida estimada (ETD)" :disabled="Boolean(originSelectedItinerary?.etd) || Boolean(originTransportInherited && originTransportSnapshot?.etd)" />
+                <DhInput v-model="originPlanning.eta" type="date" label="Llegada estimada (ETA)" :disabled="Boolean(originTransportInherited && originTransportSnapshot?.eta)" />
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Días de tránsito estimados</p><p class="text-sm font-semibold">{{ draftTransitLabel }}</p></div>
                 <template v-if="originMaritimeBento">
                   <DhInput :model-value="originDetailsDraft.values.departureVessel ?? ''" @update:model-value="originDetailsDraft.values.departureVessel = $event" label="Buque" :disabled="originTransportInherited" />
@@ -7925,7 +7914,7 @@ watch(() => route.query.commercialReview, value => {
           <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ openingField(field.key, openingData) || 'Por confirmar' }}</p>
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ (['etm','eta'].includes(field.key) ? String(openingData[field.key] ?? '').slice(0, 10) : openingField(field.key, openingData)) || 'Por confirmar' }}</p>
               </div>
               <div v-if="originRouteBase.transportType !== 'AIR' && (openingData.consolidationType || openingData.consolidationId || openingData.sharedItineraryId || openingData.consolidationReference || openingData.externalConsolidationReference)" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">Consolidado del expediente · Origen</p>

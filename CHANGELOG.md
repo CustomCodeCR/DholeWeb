@@ -2,6 +2,10 @@
 
 - Contrato tipado de lectura y guardado del transporte de itinerarios LCL/LTL con revisiones de calendario y transporte, fechas y equipos. Añade formulario DH, asignación por tramo y referencias heredadas en el expediente; conserva planificación compartida y servicios de 7.28.4. CI y staging pendientes; no desplegar.
 
+## [7.28.5] - 2026-12-23 (candidato)
+
+- ETD/ETA de planificación como fechas de calendario, sin hora ni zona horaria en UI; sincronización bidireccional Origen POL/POE e itinerario, estimaciones independientes por tramo HUB y proyección compartida de Destino. Conserva fechas reales, ACL, historial y calendario oficial; sin migraciones, Dynamics ni F10.
+
 ## [7.28.4] - 2026-12-23 (candidato)
 
 - Corrige planificación de itinerarios y HUBs para operativos asignados de Origen, Tránsito y Destino, preparación sin checklist, asociación de consolidados por tramo, proyección de servicios operativos y tabla de carga sin superposición. Conserva ejecución por propietario, controles de compañía y auditoría/realtime. Sin migraciones, Dynamics ni F10. CI y validación autenticada pendientes.
