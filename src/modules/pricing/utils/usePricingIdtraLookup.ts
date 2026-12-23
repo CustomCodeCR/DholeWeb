@@ -14,7 +14,8 @@ export async function changePricingIdtra(rateId: string, target: Candidate | nul
   return executeOperationalIdtraChange(target, current, () => PricingService.getRate(rateId),
     (selected, previousId, unlink) => operationsApi.linkQuote(selected.id, rateId, selected.version, false, undefined,
       { expectedPreviousCaseId: previousId, unlink }),
-    () => new Promise<void>(resolve => setTimeout(resolve, 1500)))
+    () => new Promise<void>(resolve => setTimeout(resolve, 1500)),
+    requestId => operationsApi.pricingQuoteLinkStatus(requestId, rateId))
 }
 
 export async function reservePricingIdtra(rateId: string, target: Candidate, _previous?: string | null) {
@@ -73,4 +74,17 @@ export function usePricingIdtraLookup(context: () => { accountId?: string | null
     return reservePricingIdtra(rateId, target, context().previousIdtra)
   }
   return { allowed, search, candidates, selection, chosen, busy, error, clear, lookup, reserve }
+}
+
+export function pricingIdtraLinkError(error: unknown): string {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code ?? '') : ''
+  const labels: Record<string, string> = {
+    QUOTE_IDTRA_REPLACEMENT_CONFLICT: 'La asociación actual cambió. Actualice la QUO y seleccione nuevamente el IDTRA.',
+    OPERATIONS_CASE_VERSION_CONFLICT: 'El trámite se modificó durante la búsqueda. Busque nuevamente el IDTRA.',
+    QUOTE_LINK_IN_PROGRESS: 'Hay una solicitud de vínculo en proceso. Espere su confirmación.',
+    IDTRA_ALREADY_LINKED: 'El IDTRA está vinculado a otra QUO.',
+    IDTRA_NOT_AVAILABLE: 'El IDTRA no está disponible para esta QUO.',
+    'Pricing.RateOperationalIdtraNotConfirmed': 'El vínculo aún no está confirmado en Pricing. No se creará otro IDTRA.',
+  }
+  return labels[code] ?? (error instanceof Error ? error.message : 'No se pudo registrar el vínculo.') + (code ? ` (${code})` : '')
 }
