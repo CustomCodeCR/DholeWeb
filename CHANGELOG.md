@@ -1,3 +1,9 @@
+## [7.28.0] - 2026-12-22 (candidato)
+
+- Retira botón y formulario general Editar expediente; muestra conexiones de otros equipos en resumen de Tránsito (solo lectura). 
+- Muestra el consolidado seleccionado por tramo y MBL FCL regional en el resumen; formulario DH compartido para asociar consolidados en Tránsito y Panamá. Pruebas enfocadas 16/16.
+- Acción contextual Rectificar POL para roles autorizados, motivo y revisión optimista; generación de rutas HUB estándar a partir de terminales verificadas y servicios reales; visualización y confirmación de tramo terrestre del equipo CRC o Panamá. Regresiones enfocadas 18/18.
+
 ## [7.27.5] - 2026-12-22 (candidato master, hotfix QUO exclusivamente)
 
 - Corrige la presencia de QUO confirmadas (ACCEPTED y LINKED), múltiples asociaciones vigentes, búsqueda y reconciliación realtime del listado. Sin migraciones, cambios comerciales, permisos, Dynamics ni F10. CI y staging pendientes.

@@ -40,6 +40,8 @@ export const consolidationItineraryApi = {
     (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesEdit, root + '/' + encodeURIComponent(id) + '/dates'),
       fetchClient<{ id: string; version: number; cutoff: string | null; etd: string | null }>(
         root + '/' + encodeURIComponent(id) + '/dates', { method: 'PATCH', body })),
+  linkLeg: (id: string, body: { idtra: string; legId: string; expectedCaseVersion: number; expectedLegVersion: number }) =>
+    (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesLinkCase, root + '/' + encodeURIComponent(id) + '/cases'), fetchClient<{ caseId: string; legId: string }>(root + '/' + encodeURIComponent(id) + '/cases', { method: 'POST', body })),
   link: (id: string, idtra: string) =>
     (assertOperationsScope(OPERATIONS_SCOPES.granular.consolidationItinerariesLinkCase, root + '/' + encodeURIComponent(id) + '/cases'), fetchClient<{ caseId: string }>(root + '/' + encodeURIComponent(id) + '/cases', { method: 'POST', body: { idtra } })),
 }
