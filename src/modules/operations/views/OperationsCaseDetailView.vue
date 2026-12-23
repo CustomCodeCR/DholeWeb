@@ -6592,7 +6592,8 @@ watch(() => route.query.commercialReview, value => {
                 </template>
               </div>
             </div>
-            <div v-for="leg in (selectedTab === 'TRANSITO' ? transitOwnedLegs : [])" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
+            <template v-if="selectedTab === 'TRANSITO'">
+            <div v-for="leg in transitOwnedLegs" :key="leg.id" class="space-y-3 border-b border-[var(--dh-border)] py-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">Tramo {{ leg.sequence }} · {{ leg.fromLabel }} → {{ leg.toLabel }}</p>
                 <DhBadge variant="neutral">{{ statusLabel(leg.status) }} · {{ leg.transportCode }}</DhBadge>
@@ -6635,6 +6636,7 @@ watch(() => route.query.commercialReview, value => {
                 </div>
               </div>
             </div>
+            </template>
             <div v-if="itineraryCurrent?.expectedHubRoute?.length && !transitRouteOverview.length" class="space-y-2 pb-3">
               <p class="text-sm font-semibold">Ruta HUB prevista</p>
               <p class="text-sm">{{ itineraryCurrent.expectedHubRoute.map(destinationCountryName).join(' → ') }}</p>
