@@ -1,3 +1,8 @@
+## [7.29.6] - 2026-12-23 (PATCH P0)
+
+- AIR/AirConsol no rehidratan ni envían naviera marítima; el guardado mantiene comprobación de cargos y navegación 6→7. Cobertura de las seis modalidades, sin cambios en otros módulos. CI y staging pendientes.
+
+
 ## [7.29.5] - 2026-12-23 (PATCH P0; candidato)
 
 - Restituye la navegación P6→P7 de cotizaciones AIR/AirConsol persistidas tras la clasificación canónica de 7.29.2. Mantiene agente histórico en POL sin cambios, valida proveedor nuevo, moneda e importes; la revisión local no depende del catálogo. El guardado conserva su verificación comercial. Sin cambios en otros módulos, contratos ni datos. CI y staging pendientes.

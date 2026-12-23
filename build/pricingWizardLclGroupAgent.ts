@@ -186,7 +186,7 @@ function patchWizard(source: string) {
   // create/update carrier fields optional for LCL coloaders. Match that version
   // as well as the legacy raw wizard, without silently skipping either payload.
   // LCL (own/coloader), Air and Land must never send maritime carrier details.
-  const maritimeCarrier = "(form.modality === 'Maritime' || form.modality === 'Multimodal') && shipmentModeForApi.value !== 'Lcl'"
+  const maritimeCarrier = "(form.modality === 'Maritime' || form.modality === 'Multimodal') && !['Lcl', 'Air', 'AirConsol'].includes(shipmentModeForApi.value)"
   function replaceCarrierField(
     field: 'carrierId' | 'carrierName' | 'carrierCode',
     legacyValue: string,
