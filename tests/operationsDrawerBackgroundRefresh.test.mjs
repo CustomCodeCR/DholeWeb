@@ -8,7 +8,7 @@ function fixture() {
   const rows=ref([{id:'one'}]), total=ref(1), loading=ref(false), error=ref('')
   const requests=[]
   class ApiError extends Error { constructor(status){ super('denied');this.status=status } }
-  const ctx={rows,total,loading,error,ApiError,dateRange:ref({}),page:ref(1),pages:ref(1),pageSize:ref(25),createdSort:ref(),updatedSort:ref(),search:ref(''),statuses:ref([]),apertureType:ref(''),accountIds:ref([]),operators:ref([]),quotePresence:ref(''),filtersReady:ref(false),availableStatuses:ref([]),availableOperators:ref({}),route:{query:{}},caseClientNames:ref({}),resolvedPeople:ref({}),resolveAccountNames:()=>{},resolvePeople:()=>{},operationsApi:{cases:(page,filters,pageSize)=>new Promise((resolve,reject)=>requests.push({resolve,reject,page,filters,pageSize}))}}
+  const ctx={rows,total,loading,error,ApiError,dateRange:ref({}),page:ref(1),pages:ref(1),pageSize:ref(25),createdSort:ref(),updatedSort:ref(),etdSort:ref(),etaSort:ref(),search:ref(''),statuses:ref([]),apertureType:ref(''),accountIds:ref([]),operators:ref([]),quotePresence:ref(''),filtersReady:ref(false),availableStatuses:ref([]),availableOperators:ref({}),route:{query:{}},caseClientNames:ref({}),resolvedPeople:ref({}),resolveAccountNames:()=>{},resolvePeople:()=>{},operationsApi:{cases:(page,filters,pageSize)=>new Promise((resolve,reject)=>requests.push({resolve,reject,page,filters,pageSize}))}}
   const load=Function(...Object.keys(ctx),body+';return load')(...Object.values(ctx))
   return {...ctx,load,requests}
 }
@@ -41,7 +41,11 @@ test('background refresh retains populated rows on a temporary failure but clear
 test('combined filters stay in the REST request and scoped options are returned by the server',async()=>{
   const f=fixture()
   f.statuses.value=['CARGO_PICKUP','IN_TRANSIT']; f.operators.value=['operator-id','unassigned']; f.quotePresence.value='without'
+  f.dateRange.value={etdFrom:'2027-01-01',etaTo:'2027-01-31'}; f.etaSort.value='asc'
   const pending=f.load(true)
+  assert.equal(f.requests[0].filters.etdFrom,'2027-01-01')
+  assert.equal(f.requests[0].filters.etaTo,'2027-01-31')
+  assert.equal(f.requests[0].filters.etaSort,'asc')
   assert.deepEqual(f.requests[0].filters.stageStatuses,['CARGO_PICKUP','IN_TRANSIT'])
   assert.deepEqual(f.requests[0].filters.operatorIds,['operator-id'])
   assert.equal(f.requests[0].filters.withoutOperator,true)

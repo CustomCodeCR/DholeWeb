@@ -10,7 +10,7 @@ import { ApiError } from '@/core/api/apiErrorHandler'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type OperationsCollaboration, type CrmAccountOption } from '../services/operationsApi'
-import { caseDateRanges } from '../utils/caseCreationDates'
+import { caseDateRanges, scheduleDateRanges, formatScheduleDate } from '../utils/caseCreationDates'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
@@ -261,25 +261,36 @@ const updatedFrom = ref('')
 const updatedTo = ref('')
 const createdSort = ref<'asc' | 'desc' | undefined>()
 const updatedSort = ref<'asc' | 'desc' | undefined>()
-const dateRange = computed(() => caseDateRanges(createdFrom.value, createdTo.value, updatedFrom.value, updatedTo.value))
+const etdFrom = ref('')
+const etdTo = ref('')
+const etaFrom = ref('')
+const etaTo = ref('')
+const etdSort = ref<'asc' | 'desc' | undefined>()
+const etaSort = ref<'asc' | 'desc' | undefined>()
+const dateRange = computed(() => {
+  const existing = caseDateRanges(createdFrom.value, createdTo.value, updatedFrom.value, updatedTo.value)
+  const schedule = scheduleDateRanges(etdFrom.value, etdTo.value, etaFrom.value, etaTo.value)
+  return existing && schedule ? { ...existing, ...schedule } : null
+})
+function clearEtd() { etdFrom.value = ''; etdTo.value = '' }
+function clearEta() { etaFrom.value = ''; etaTo.value = '' }
 function clearCreation() { createdFrom.value = ''; createdTo.value = '' }
 function clearUpdate() { updatedFrom.value = ''; updatedTo.value = '' }
 function clearFilters() {
   search.value = ''; statuses.value = []; apertureType.value = ''; operators.value = []; quotePresence.value = ''
-  selectClients([]); clearCreation(); clearUpdate(); createdSort.value = undefined; updatedSort.value = undefined
+  selectClients([]); clearCreation(); clearUpdate(); clearEtd(); clearEta(); selectDateSort('')
 }
 function sortDates(key: string) {
-  if (key === 'createdAtUtc') {
-    createdSort.value = createdSort.value === 'asc' ? 'desc' : 'asc'
-    updatedSort.value = undefined
-  } else if (key === 'updatedAtUtc') {
-    updatedSort.value = updatedSort.value === 'asc' ? 'desc' : 'asc'
-    createdSort.value = undefined
-  }
+  if (key === 'createdAtUtc') selectDateSort(createdSort.value === 'asc' ? 'created-desc' : 'created-asc')
+  else if (key === 'updatedAtUtc') selectDateSort(updatedSort.value === 'asc' ? 'updated-desc' : 'updated-asc')
+  else if (key === 'etd') selectDateSort(etdSort.value === 'asc' ? 'etd-desc' : 'etd-asc')
+  else if (key === 'eta') selectDateSort(etaSort.value === 'asc' ? 'eta-desc' : 'eta-asc')
 }
 function selectDateSort(value: unknown) {
   createdSort.value = value === 'created-asc' ? 'asc' : value === 'created-desc' ? 'desc' : undefined
   updatedSort.value = value === 'updated-asc' ? 'asc' : value === 'updated-desc' ? 'desc' : undefined
+  etdSort.value = value === 'etd-asc' ? 'asc' : value === 'etd-desc' ? 'desc' : undefined
+  etaSort.value = value === 'eta-asc' ? 'asc' : value === 'eta-desc' ? 'desc' : undefined
 }
 const loading = ref(false)
 const loadingDetail = ref(false)
@@ -297,6 +308,8 @@ const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
   { key: 'teamName', group: 'Responsables', label: 'Equipo' },
   { key: 'assignedUserId', group: 'Responsables', label: 'Operativo' },
   { key: 'departmentStatus', label: 'Estado de etapa' },
+  { key: 'etd', group: 'Fechas', label: 'ETD', sort: etdSort.value === 'asc' ? 'ascending' : etdSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'eta', group: 'Fechas', label: 'ETA', sort: etaSort.value === 'asc' ? 'ascending' : etaSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'createdAtUtc', group: 'Fechas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'updatedAtUtc', group: 'Fechas', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'actions', label: '', align: 'right' },
@@ -328,7 +341,7 @@ async function load(background = false) {
   }
   try {
     const result = await operationsApi.cases(page.value, {
-      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, q: search.value, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
+      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, etdSort: etdSort.value, etaSort: etaSort.value, q: search.value, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
     }, pageSize.value)
     if (current !== listSequence) return
     error.value = ''
@@ -482,7 +495,7 @@ watch(search, () => {
   clearTimeout(filterTimer)
   filterTimer = setTimeout(() => { page.value = 1; void load(rows.value.length > 0) }, 250)
 })
-watch([statuses, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort], () => {
+watch([statuses, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort, etdFrom, etdTo, etaFrom, etaTo, etdSort, etaSort], () => {
   clearTimeout(filterTimer)
   listSequence++
   loading.value = false
@@ -598,11 +611,31 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
             <DhInput v-model="updatedTo" type="date" label="Hasta" :min="updatedFrom || undefined" />
           </div>
         </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha ETD</span>
+            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etdFrom && !etdTo" @click="clearEtd" />
+          </div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <DhInput v-model="etdFrom" type="date" label="Desde" :max="etdTo || undefined" />
+            <DhInput v-model="etdTo" type="date" label="Hasta" :min="etdFrom || undefined" />
+          </div>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha ETA</span>
+            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etaFrom && !etaTo" @click="clearEta" />
+          </div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <DhInput v-model="etaFrom" type="date" label="Desde" :max="etaTo || undefined" />
+            <DhInput v-model="etaTo" type="date" label="Hasta" :min="etaFrom || undefined" />
+          </div>
+        </div>
       </div>
       <DhButton class="mb-3" variant="secondary" label="Limpiar filtros" @click="clearFilters" />
       <p v-if="!dateRange" role="alert" class="mb-3 text-sm text-red-500">La fecha Desde no puede ser posterior a Hasta.</p>
-      <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : ''"
-        label="Ordenar por fecha" :options="[{label:'Por IDTRA',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'}]" @update:model-value="selectDateSort" />
+      <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : etdSort ? 'etd-' + etdSort : etaSort ? 'eta-' + etaSort : ''"
+        label="Ordenar por fecha" :options="[{label:'Por IDTRA',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD ascendente',value:'etd-asc'},{label:'ETD descendente',value:'etd-desc'},{label:'ETA ascendente',value:'eta-asc'},{label:'ETA descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
       <DhDataTable v-if="dateRange" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortDates" @row-click="openCase($event.id)">
         <template #cell-idtra="{ row }">
           <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
@@ -635,6 +668,8 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <template #cell-departmentStatus="{ row }">
           <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
         </template>
+        <template #cell-etd="{ row }">{{ formatScheduleDate(row.etd) }}</template>
+        <template #cell-eta="{ row }">{{ formatScheduleDate(row.eta) }}</template>
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
         <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
         <template #cell-actions="{ row }">
@@ -748,3 +783,4 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
     </DhDrawer>
   </div>
 </template>
+

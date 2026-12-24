@@ -32,3 +32,13 @@ export function caseDateRanges(createdFrom: string, createdTo: string, updatedFr
   return { createdFrom: createdFrom || undefined, createdTo: createdTo || undefined,
     updatedFrom: updatedFrom || undefined, updatedTo: updatedTo || undefined }
 }
+
+
+/** Operational estimates are calendar dates, without local-time conversion. */
+export function scheduleDateRanges(etdFrom: string, etdTo: string, etaFrom: string, etaTo: string) {
+  if ((etdFrom && etdTo && etdFrom > etdTo) || (etaFrom && etaTo && etaFrom > etaTo)) return null
+  return { etdFrom: etdFrom || undefined, etdTo: etdTo || undefined, etaFrom: etaFrom || undefined, etaTo: etaTo || undefined }
+}
+export function formatScheduleDate(value?: string | null) {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-').reverse().join('/') : '—'
+}
