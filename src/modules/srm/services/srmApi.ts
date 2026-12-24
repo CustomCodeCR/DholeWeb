@@ -175,6 +175,9 @@ export const SrmApi = {
     requireSrmScope(SRM_CONFIG_SCOPES.pricingSuppliersView)
     return fetchClient<SrmPricingSupplierOption[]>(base + '/pricing-suppliers', { method: 'GET' })
   },
+  operationsAirlines() {
+    return fetchClient<Array<{ supplierId: string; supplierName: string }>>(base + '/operations-airlines', { method: 'GET' })
+  },
   async operationsRoadSupplierCoverage(originId?: string, destinationId?: string): Promise<SrmOperationsRoadSupplierCoverage[]> {
     requireSrmScope(SRM_CONFIG_SCOPES.operationsRoadSupplierCoverageView)
     const query = new URLSearchParams()
