@@ -44,7 +44,7 @@ import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useDynamicRouting } from '../composables/useDynamicRouting'
 import { orderedRoutingStages } from '../utils/routingContract'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -2734,20 +2734,40 @@ const managementOptions = (stageId:string, choices:{value:string;label:string}[]
 const displayedStageStatus = (stageId:string, current:string) => managementPending(stageId) ? MANAGEMENT_VALIDATION_CODE : current
 const originRegularStatusEditable = computed(()=>canEditOriginProgress.value && level('COORDINACION_ORIGEN')==='EDITABLE' && !origin.value?.progress?.actualDepartureAtUtc && ((originEditing.value && !generalEditing.value) || !canEditOriginPlanning.value))
 const managementError = ref('')
+let managementRefreshPending = false
+let managementRequestGeneration = 0
+watch([caseId,()=>auth.userId,()=>auth.sessionId],()=>{++managementRequestGeneration;managementBusy.value=false;managementRefreshPending=false;managementError.value=''})
 
 async function selectStageStatus(stageId:string, value:string, onRegular?: (code:string)=>void) {
-  const row=managementStage(stageId), current=record.value, actor=auth.userId
+  const row=managementStage(stageId), current=record.value, actor=auth.userId, session=auth.sessionId
   if (managementBusy.value || !current) return
   const pending=value===MANAGEMENT_VALIDATION_CODE
   if (!pending && !row?.pending) {onRegular?.(value);return}
   if (!row || row.pending===pending || !(pending ? row.canRequest : row.canResolve)) return
+  const generation=++managementRequestGeneration
+  const active=()=>generation===managementRequestGeneration && caseId.value===current.id && record.value?.id===current.id && auth.userId===actor && auth.sessionId===session
   managementBusy.value=true;managementError.value=''
   try {
-    await operationsApi.recordManagementValidation(current.id,stageId,{pending,expectedCaseVersion:current.version,expectedStageVersion:row.stageVersion,reason:'Cambio de estado operativo desde el selector'})
-    if(caseId.value===current.id && auth.userId===actor) await load(true)
+    const saved=await operationsApi.recordManagementValidation(current.id,stageId,{pending,expectedCaseVersion:current.version,expectedStageVersion:row.stageVersion,reason:'Cambio de estado operativo desde el selector'})
+    if(active()) {
+      await load(true,{baseVersion:current.version,baseStageVersion:row.stageVersion,saved})
+      if(active() && !!record.value?.managementValidationStages?.find(stage=>stage.stageId===stageId)?.pending!==pending)
+        managementError.value='El estado guardado no coincide con la revisión vigente. Actualice el expediente.'
+    }
   } catch(e) {
-    if(caseId.value===current.id && auth.userId===actor) managementError.value=e instanceof Error?e.message:'No se pudo actualizar el estado operativo.'
-  } finally {managementBusy.value=false}
+    if(active()) {
+      managementError.value=e instanceof Error?e.message:'No se pudo actualizar el estado operativo.'
+      await load(true)
+    }
+  } finally {
+    if(generation===managementRequestGeneration) {
+      managementBusy.value=false
+      if(managementRefreshPending && active()) {
+        managementRefreshPending=false
+        void load(true)
+      }
+    }
+  }
 }
 const financeStatusDraft = ref('')
 const financeEvidenceDraft = ref('')
@@ -5180,7 +5200,7 @@ async function onApertureApproved(originAssigned: boolean) {
   if (!record.value) { await leaveApprovedCase(); return }
   message.value = originAssigned ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.'
 }
-async function load(quiet = Boolean(record.value)) {
+async function load(quiet = Boolean(record.value), managementWrite?: {baseVersion:number;baseStageVersion:number;saved:{caseId:string;stageId:string;caseVersion:number;stageVersion:number;pending:boolean;duplicate:boolean}}) {
   if (!caseId.value || leaving) return
   const current = ++sequence
   originPartialSnapshot = false
@@ -5198,6 +5218,19 @@ async function load(quiet = Boolean(record.value)) {
     ])
     if (current !== sequence) return
     if ((originEditing.value && !originPlanningSaving.value || documentationEditing.value && !documentationSaving.value) && record.value?.id === detail.id && record.value.version !== detail.version) {
+      if (detail.version < record.value.version) return
+      // An acknowledged, isolated status write is not a conflicting edit.
+      // Rebase only the case revision and server projection, never hydrate local drafts.
+      if (managementWrite && isOwnManagementRevision(record.value,detail,managementWrite)) {
+        if (documentationVersion.value === record.value.version) documentationVersion.value = detail.version
+        record.value = detail
+        workspace.value = work
+        access.value = tabResponse.tabs
+        canEditGeneral.value = detail.status !== 'CANCELLED' && tabResponse.canEditGeneral === true
+        return
+      }
+      // Show authoritative management state even when unrelated edits prevent a full refresh.
+      record.value = { ...record.value, managementValidationLabel:detail.managementValidationLabel, managementValidationStages:detail.managementValidationStages }
       originPlanningStale.value = true
       if (documentationEditing.value) documentationVersion.value = null
       error.value = 'Conflicto de concurrencia: los cambios locales se conservaron. Cancela y revisa la versión vigente.'
@@ -5603,6 +5636,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (routingViewAllowed.value) void routing.refresh()
   cargoRefreshKey.value++
   void refreshDocumentProjection()
+  if (managementBusy.value) { managementRefreshPending=true; return }
   if (costBatchBusy.value) { costBatchRealtimePending = true; return }
   void refreshTrackingSnapshot()
   if (collaborationBusy.value) { collaborationRealtimePending = true; return }
@@ -5635,7 +5669,8 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (originEditing.value || documentationEditing.value) {
     const id = caseId.value
     return operationsApi.caseDetail(id).then(detail => {
-      if (caseId.value === id && record.value?.version !== detail.version && (originEditing.value || documentationEditing.value)) {
+      if (caseId.value === id && record.value?.id === detail.id && record.value.version < detail.version && (originEditing.value || documentationEditing.value)) {
+        record.value = { ...record.value, managementValidationLabel:detail.managementValidationLabel, managementValidationStages:detail.managementValidationStages }
         originPlanningStale.value = true
         if (documentationEditing.value) documentationVersion.value = null
         error.value = 'Conflicto de concurrencia: se conservaron los cambios locales. Cancela y revisa el expediente.'
