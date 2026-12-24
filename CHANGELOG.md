@@ -1,3 +1,7 @@
+## [7.35.0] - 2026-12-24 (MINOR; candidato Fase 1)
+
+- Sin cambios funcionales: sincroniza SemVer global obligatorio con DholeSystem para el candidato de alcance operativo.
+
 ## [7.33.1] - 2026-12-24
 
 - Sin cambios funcionales en Web: conserva la responsabilidad del workspace y sincroniza la versión del hotfix de asignación operativa.
