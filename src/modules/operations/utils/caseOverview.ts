@@ -3,6 +3,7 @@
  * Do not treat DRAFT as an operative stage or publish origin statuses to clients.
  */
 const originLabels: Record<string, string> = {
+  ORIGIN_TRANSFER_PENDING: 'Zarpe confirmado · transferencia pendiente',
   ORIGIN_COORDINATION: 'Coordinación en Origen',
   CARGO_PICKUP: 'Recolecta de carga',
   ORIGIN_WAREHOUSE: 'Carga en WHS de origen',
