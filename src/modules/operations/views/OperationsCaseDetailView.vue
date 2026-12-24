@@ -17,7 +17,7 @@ import { NotificationsService } from '@/core/services/notificationsService'
 import type { NotificationMessageDto } from '@/core/interfaces/notifications'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import {
-  operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
+  operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace, type ManagementValidationStage,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
@@ -2720,9 +2720,60 @@ async function sendCustomerNotification() {
 }
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
+const managementRows = computed(() => (record.value?.managementValidationStages || []).filter(stage =>
+  selectedTab.value === 'RESUMEN' || (selectedTab.value === 'DESTINO'
+    ? authorizedDestinationStageIds.value.has(stage.stageId)
+    : stage.departmentCode === selectedOwnerDepartment.value)))
+const managementDraft = ref<{caseId:string;caseVersion:number;stageId:string;stageVersion:number;departmentCode:string;pending:boolean;reason:string}|null>(null)
+const managementBusy = ref(false)
+const managementError = ref('')
+
+function openManagementValidation(stage:ManagementValidationStage) {
+  const current=record.value
+  if(!current || managementBusy.value || !(stage.pending ? stage.canResolve : stage.canRequest)) return
+  managementError.value=''
+  managementDraft.value={caseId:current.id,caseVersion:current.version,stageId:stage.stageId,stageVersion:stage.stageVersion,departmentCode:stage.departmentCode,pending:!stage.pending,reason:''}
+}
+const managementCanSave = computed(()=>{
+  const d=managementDraft.value
+  return !!d && !managementBusy.value && d.caseId===record.value?.id && d.caseVersion===record.value?.version &&
+    d.reason.trim().length>0 && d.reason.length<=2000 && managementRows.value.some(s=>s.stageId===d.stageId &&
+      s.stageVersion===d.stageVersion && (d.pending ? s.canRequest : s.canResolve))
+})
+async function saveManagementValidation() {
+  const d=managementDraft.value, actor=auth.userId
+  if(!d || !managementCanSave.value) return
+  managementBusy.value=true;managementError.value=''
+  try {
+    await operationsApi.recordManagementValidation(d.caseId,d.stageId,{pending:d.pending,expectedCaseVersion:d.caseVersion,expectedStageVersion:d.stageVersion,reason:d.reason.trim()})
+    if(caseId.value===d.caseId && auth.userId===actor) { managementDraft.value=null;await load(true) }
+  } catch(e) {
+    if(caseId.value===d.caseId && auth.userId===actor) managementError.value=e instanceof Error?e.message:'No se pudo registrar la validación.'
+  } finally {managementBusy.value=false}
+}
+const financeStatusDraft = ref('')
+const financeEvidenceDraft = ref('')
+const financeStatusBusy = ref(false)
+const financeStatusError = ref('')
+watch([caseId,()=>auth.userId],()=>{financeStatusDraft.value='';financeEvidenceDraft.value='';financeStatusError.value=''})
+async function saveFinancialStatus() {
+  const current=record.value, actor=auth.userId
+  if(!current || financeStatusBusy.value || !financeEvidenceDraft.value.trim() ||
+      !current.financialStatusOptions?.some(option=>option.code===financeStatusDraft.value)) return
+  financeStatusBusy.value=true;financeStatusError.value=''
+  try {
+    await operationsApi.recordFinancialStatus(current.id,{expectedCaseVersion:current.version,statusCode:financeStatusDraft.value,evidence:financeEvidenceDraft.value.trim()})
+    if(caseId.value===current.id&&auth.userId===actor) {
+      financeStatusDraft.value='';financeEvidenceDraft.value='';await load(true)
+    }
+  } catch(e) {
+    if(caseId.value===current.id&&auth.userId===actor) financeStatusError.value=e instanceof Error?e.message:'No se pudo registrar el avance financiero.'
+  } finally {financeStatusBusy.value=false}
+}
 const currentResponsibility = computed(() => workspaceResponsibility(workspace.value))
 const currentDepartmentStatus = computed(() => record.value?.status === 'CANCELLED' ? 'Cancelado' : directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
   ? (transitTrackingCurrent.value.arrivalAt ? (transitTrackingCurrent.value.transport === 'AIR' ? 'Aterrizaje confirmado' : 'Llegada confirmada') : transitLatest.value ? transitStateLabel(transitLatest.value.status) : 'En tránsito')
+  : record.value?.operationalStatusLabel ? record.value.operationalStatusLabel
   : currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
   ? 'Tránsito · pendiente de asignación'
   : departmentStatusLabel(
@@ -2806,6 +2857,7 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+watch([caseId,()=>auth.userId,selectedTab],()=>{managementDraft.value=null;managementError.value=''})
 watch([caseId, () => auth.userId, () => auth.sessionId], () => { documentationEditing.value = false; documentationVersion.value = null; resetCargoDraft() })
 watch([selectedTab, () => record.value?.id, () => record.value?.version], async ([tab, id, version]) => {
   documentationCargoEditable.value = false
@@ -5659,6 +5711,7 @@ watch(() => route.query.commercialReview, value => {
     <DhPageHeader :title="record?.idtra || 'Expediente operativo'" subtitle="Centro de control operativo" :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
         <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
+        <DhBadge v-if="record?.managementValidationStages?.some(stage=>stage.pending)" variant="warning">{{ record.managementValidationLabel }}</DhBadge>
         <DhBadge v-if="record?.isUrgent" variant="warning">Urgente</DhBadge>
         <DhTooltip v-if="record?.canManageUrgency" position="bottom" text="Prioriza el trámite activo en el listado de Operations.">
           <DhButton variant="secondary" :icon="Flag" :label="record.isUrgent ? 'Desmarcar urgente' : 'Marcar urgente'"
@@ -6056,6 +6109,35 @@ watch(() => route.query.commercialReview, value => {
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
+      <DhCard v-if="record?.managementValidationLabel && managementRows.length" :title="record.managementValidationLabel" padding="sm" class="mb-3">
+        <div v-for="stage in managementRows" :key="stage.stageId" class="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span class="text-sm font-semibold">{{ summaryDepartmentLabel(stage.departmentCode) }}</span>
+          <DhBadge v-if="stage.pending" variant="warning">{{ record.managementValidationLabel }}</DhBadge>
+          <DhButton v-if="stage.canRequest || stage.canResolve" variant="secondary" size="sm" :disabled="managementBusy"
+            :label="stage.pending ? 'Resolver validación' : 'Solicitar validación'" @click="openManagementValidation(stage)" />
+        </div>
+      </DhCard>
+      <DhModal :open="!!managementDraft" :title="record?.managementValidationLabel || 'Validación'" @close="!managementBusy && (managementDraft=null)">
+        <div v-if="managementDraft" class="space-y-3">
+          <p class="text-sm font-semibold">{{ summaryDepartmentLabel(managementDraft.departmentCode) }}</p>
+          <DhTextarea v-model="managementDraft.reason" label="Motivo (obligatorio)" :rows="3" :disabled="managementBusy" />
+          <p v-if="managementError" role="alert" class="text-sm">{{ managementError }}</p>
+          <p v-if="managementDraft.caseVersion!==record?.version" role="alert" class="text-sm">El trámite cambió. Cancela y vuelve a consultar.</p>
+          <div class="flex flex-wrap justify-end gap-2">
+            <DhButton label="Cancelar" variant="secondary" :disabled="managementBusy" @click="managementDraft=null" />
+            <DhButton :label="managementDraft.pending ? 'Solicitar validación' : 'Resolver validación'" :loading="managementBusy" :disabled="!managementCanSave" @click="saveManagementValidation" />
+          </div>
+        </div>
+      </DhModal>
+      <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
+        <DhBadge variant="neutral">{{ record.financialStatusLabel || 'Sin estado financiero registrado' }}</DhBadge>
+        <div v-if="record.financialStatusOptions?.length" class="mt-3 grid gap-3">
+          <DhSelect v-model="financeStatusDraft" label="Siguiente estado financiero" :options="record.financialStatusOptions.map(option=>({value:option.code,label:option.label}))" :disabled="financeStatusBusy" />
+          <DhTextarea v-model="financeEvidenceDraft" label="Evidencia o referencia verificable" :rows="2" :disabled="financeStatusBusy" />
+          <p v-if="financeStatusError" class="text-sm text-[var(--dh-text-muted)]" role="alert">{{ financeStatusError }}</p>
+          <DhButton label="Registrar avance financiero" :loading="financeStatusBusy" :disabled="!financeEvidenceDraft.trim() || !financeStatusDraft" @click="saveFinancialStatus" />
+        </div>
+      </DhCard>
       <DhCard v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) || selectedTab === 'FINANZAS') && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
@@ -6887,7 +6969,7 @@ watch(() => route.query.commercialReview, value => {
 
             </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ section.operationalStatusLabel || statusLabel(section.stageStatus) }}</DhBadge></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT' && section.scope.legId"><p class="text-xs text-[var(--dh-text-muted)]">ETD · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedDepartureAtUtc, destinationEstimateLeg(section.scope.legId)?.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">ETA · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedArrivalAtUtc ?? section.scope.eta, destinationEstimateLeg(section.scope.legId)?.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.arrival) }}</p></div>

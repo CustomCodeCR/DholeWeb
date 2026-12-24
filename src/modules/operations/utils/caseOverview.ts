@@ -273,3 +273,17 @@ export function latestQuickSummaryEntry<T extends { id: string }>(rows: readonly
   return [...rows].filter(row => Number.isFinite(Date.parse(timestamp(row))))
     .sort((a, b) => Date.parse(timestamp(b)) - Date.parse(timestamp(a)) || b.id.localeCompare(a.id))[0]
 }
+
+/** Server catalog ordering wins. Unknown legacy statuses remain filterable during
+ * rolling deployment; never fabricate new options or infer stage authorization. */
+export function operationalStatusOptions(
+  available: readonly string[], selected: readonly string[],
+  catalog: readonly { code: string; label: string; stage: string }[],
+): { value: string; label: string; group?: string }[] {
+  const allowed = new Set([...available, ...selected])
+  const known = catalog.filter(item => allowed.delete(item.code))
+    .map(item => ({ value: item.code, label: item.label, group: item.stage }))
+  return [...known, ...Array.from(allowed, value => ({
+    value, label: operationsLabel(value), group: catalog.length ? 'Estados anteriores' : undefined,
+  }))]
+}

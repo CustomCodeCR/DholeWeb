@@ -4,6 +4,12 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 import type { CargoSnapshot, CargoEdit, CargoLine } from '../utils/cargoDetail'
 
+export interface OperationsStatusDefinition {
+  code: string
+  label: string
+  stage: string
+  order: number
+}
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
 export interface OperationsMember {
   userId: string
@@ -99,8 +105,18 @@ export type OperationsCaseRow = {
   openEta?: string | null
   isUrgent?: boolean
   statusCode?: string
+  financialStatusCode?: string | null
+  managementValidationStatusCode?: string | null
 }
+export interface ManagementValidationStage {stageId:string;departmentCode:string;stageVersion:number;pending:boolean;canRequest:boolean;canResolve:boolean}
 export interface OperationsCaseDetail {
+  operationalStatusCode?: string | null
+  operationalStatusLabel?: string | null
+  financialStatusCode?: string | null
+  financialStatusLabel?: string | null
+  financialStatusOptions?: OperationsStatusDefinition[]
+  managementValidationLabel?: string | null
+  managementValidationStages?: ManagementValidationStage[]
   isUrgent?: boolean
   canManageUrgency?: boolean
   cancellationReason?: string | null
@@ -383,7 +399,7 @@ export interface DestinationCommonSection {
     noticeUnambiguous: boolean; warehouse: boolean; deconsolidation: boolean; discharge: boolean; customs: boolean; delivery: boolean;
     equipment: boolean; explicitEquipmentAssociation: boolean; equipmentNumbers: string[]; quotedDays: number | null;
     addresses: string[]; contactIds: string[]; expectedPackages?: number | null; panamaRequired?: string[] | null; localServices?: DestinationOption[] | null; regionalFromCountry?: string | null; regionalPickup?: boolean; regionalPickupAddresses?: string[] | null; regionalMultimodal?: boolean; regionalTax?: boolean; regionalCrPartial?: boolean }
-  stageVersion: number; stageStatus: string; canEdit: boolean; fields: DestinationCommonField[]
+  stageVersion: number; stageStatus: string; operationalStatusCode?: string | null; operationalStatusLabel?: string | null; canEdit: boolean; fields: DestinationCommonField[]
   progress: { fields: Record<string,string>; units: DestinationCommonUnit[]; savedAt: string; validated: boolean; labels?: Record<string,string>; tax?: RegionalTaxPayment|null }
   checks: { code: string; title: string; complete: boolean }[]
   documents: Record<string,DestinationOption[]>; freeDays: { number: string; details: DestinationDayStatus }[]
@@ -719,6 +735,9 @@ export const operationsApi = {
   roadDocumentReference: (id: string) => request<{ caseId: string; caseVersion: number; draftVersion: number; gcf: string; cpNumber: string | null; state: 'NOT_PREPARED' | 'DRAFT_ONLY' }>(`/api/operations/cases/${id}/road-document-reference`),
   roadDocumentDraft: (id: string) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`),
   saveRoadDocumentDraft: (id: string, body: { expectedCaseVersion: number; expectedDraftVersion: number; draft: RoadDocumentDraftPayload }) => request<RoadDocumentDraftSnapshot>(`/api/operations/cases/${id}/road-document-draft`, 'PUT', body),
+  recordManagementValidation: (id:string, stageId:string, input:{pending:boolean;expectedCaseVersion:number;expectedStageVersion:number;reason:string}) =>
+    request<{caseId:string;stageId:string;caseVersion:number;stageVersion:number;pending:boolean;duplicate:boolean}>(`/api/operations/cases/${encodeURIComponent(id)}/stages/${encodeURIComponent(stageId)}/management-validation`, 'POST', input),
+  recordFinancialStatus: (id: string, input: {expectedCaseVersion:number;statusCode:string;evidence:string}) => request<{caseId:string;caseVersion:number;financialStatusCode:string;duplicate:boolean}>(`/api/operations/cases/${id}/financial-status`, 'POST', input),
   caseClosure: (id: string) => request<OperationsClosure>(`/api/operations/cases/${id}/closure`),
   approveClosure: (id: string, input: { requestId: string; expectedCaseVersion: number; kind: OperationsClosureKind; checks: string[]; evidence: string }) =>
     request<{ caseId: string; caseVersion: number; closed: boolean; duplicate: boolean }>(`/api/operations/cases/${id}/closure/approvals`, 'POST', input),
@@ -750,7 +769,7 @@ export const operationsApi = {
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
   dashboard: (teamId?: string) => request<OperationsDashboard>(
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
-  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25, signal?: AbortSignal) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; availableOperators?: Record<string, string> | null }>(
+  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25, signal?: AbortSignal) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; operationalStatusCatalog?: OperationsStatusDefinition[] | null; availableOperators?: Record<string, string> | null }>(
     '/api/operations/cases?' + caseQuery(page, pageSize, filters), 'GET', undefined, signal),
   pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false) =>
     request<Array<{ id: string; idtra: string; modalityCode: string; version: number; linkPending?: boolean }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}) })),
