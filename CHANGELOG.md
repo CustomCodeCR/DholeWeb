@@ -1,3 +1,7 @@
+## [7.33.1] - 2026-12-24
+
+- Sin cambios funcionales en Web: conserva la responsabilidad del workspace y sincroniza la versión del hotfix de asignación operativa.
+
 ## [7.33.0] - 2026-12-24
 
 - Amplía la búsqueda de trámites con contenedor, GCF, Master, PO y Booking, con cancelación de consultas anteriores.
