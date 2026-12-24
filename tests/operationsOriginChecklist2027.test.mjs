@@ -109,7 +109,7 @@ test('maritime Origin uses one sticky right rail and places transfer after opera
   assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'grid items-start/)
   assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'xl:sticky xl:top-24 xl:max-h-/)
   assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
-  assert.match(view, /title="Ruta y participantes" :class="originBento/)
+  assert.match(view, /data-stage-route-card[^\n]*title="Ruta y participantes"[^\n]*order-\[0\]/)
 })
 
 test('FCL and LCL reuse DH cards within the chronological timeline', () => {
