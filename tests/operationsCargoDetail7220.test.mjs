@@ -451,20 +451,39 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     assert.equal(get(ro, 'button', 'Agregar mercancía'), undefined)
     // Exactly the screenshot: loose, single merchandise row, 2 packages, no dimensions.
     modality = 'LCL'
-    lines = [{ ...basic('entrepiso'), commercialDescription: 'ENTREPISO', quantity: 2,
-      gross: { value: 2368, unit: 'KG', isTotal: true }, net: null,
-      volume: { value: 10.35, unit: 'CBM', isTotal: true }, size: null, stackable: true }]
+    lines = [
+      {
+        ...basic('entrepiso'),
+        commercialDescription: 'ENTREPISO',
+        quantity: 2,
+        gross: { value: 2368, unit: 'KG', isTotal: true },
+        net: null,
+        volume: { value: 10.35, unit: 'CBM', isTotal: true },
+        size: null,
+        stackable: true,
+      },
+    ]
     confirmedAtUtc = null
     const exactRoot = node('root')
     const exactApplied = ref(null)
     entrepisoApp = renderer.createApp(component, {
-      caseId: '7ca50b63-8faa-497e-a867-6152533f8daa', version, mode: 'edit',
-      managed: true, stage: 'COORDINACION_ORIGEN', onApply(edit) { exactApplied.value = edit },
+      caseId: '7ca50b63-8faa-497e-a867-6152533f8daa',
+      version,
+      mode: 'edit',
+      managed: true,
+      stage: 'COORDINACION_ORIGEN',
+      onApply(edit) {
+        exactApplied.value = edit
+      },
     })
     entrepisoApp.mount(exactRoot)
     await settle()
     await click(exactRoot, 'Gestionar mercancías')
-    assert.equal(tree(exactRoot).filter(n => n.type === 'button' && n.props.label === 'Agregar mercancía').length, 1)
+    assert.equal(
+      tree(exactRoot).filter((n) => n.type === 'button' && n.props.label === 'Agregar mercancía')
+        .length,
+      1,
+    )
     assert.equal(get(exactRoot, 'button', 'Confirmar datos de la carga').props.disabled, false)
     await click(exactRoot, 'Editar o trasladar mercancía')
     assert.equal(get(exactRoot, 'input', 'Volumen total').props.value, '10.35')
@@ -475,7 +494,12 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await click(exactRoot, 'Aplicar cambios')
     assert.equal(exactApplied.value.confirm, true)
     assert.equal(exactApplied.value.lines[0].volume.value, 10.35)
-    assert.deepEqual(exactApplied.value.lines[0].size, {length: 1, width: null, height: null, unit: null})
+    assert.deepEqual(exactApplied.value.lines[0].size, {
+      length: 1,
+      width: null,
+      height: null,
+      unit: null,
+    })
   } finally {
     entrepisoApp?.unmount()
     app?.unmount()
