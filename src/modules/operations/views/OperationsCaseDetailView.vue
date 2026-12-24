@@ -42,7 +42,7 @@ import type { CargoEdit, CargoSnapshot } from '../utils/cargoDetail'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -2726,6 +2726,18 @@ const managementRows = computed(() => (record.value?.managementValidationStages 
     : stage.departmentCode === selectedOwnerDepartment.value)))
 const managementDraft = ref<{caseId:string;caseVersion:number;stageId:string;stageVersion:number;departmentCode:string;pending:boolean;reason:string}|null>(null)
 const managementBusy = ref(false)
+const managementStage = (stageId:string) => managementRows.value.find(stage=>stage.stageId===stageId)
+const managementPending = (stageId:string) => !!managementStage(stageId)?.pending
+const managementSelectable = (stageId:string) => { const row=managementStage(stageId); return !!record.value?.managementValidationLabel && !!row && (row.canRequest || row.pending) }
+const managementOptions = (stageId:string, choices:{value:string;label:string}[], current:string) => managementStatusChoices(choices,current,record.value?.managementValidationLabel,managementStage(stageId))
+const displayedStageStatus = (stageId:string, current:string) => managementPending(stageId) ? MANAGEMENT_VALIDATION_CODE : current
+function selectStageStatus(stageId:string, value:string, onRegular?: (code:string)=>void) {
+  const row=managementStage(stageId)
+  if(value===MANAGEMENT_VALIDATION_CODE) { if(row && !row.pending && row.canRequest) openManagementValidation(row); return }
+  if(row?.pending) { if(row.canResolve) openManagementValidation(row); return }
+  onRegular?.(value)
+}
+const originRegularStatusEditable = computed(()=>canEditOriginProgress.value && level('COORDINACION_ORIGEN')==='EDITABLE' && !origin.value?.progress?.actualDepartureAtUtc && ((originEditing.value && !generalEditing.value) || !canEditOriginPlanning.value))
 const managementError = ref('')
 
 function openManagementValidation(stage:ManagementValidationStage) {
@@ -6109,7 +6121,7 @@ watch(() => route.query.commercialReview, value => {
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
-      <DhCard v-if="record?.managementValidationLabel && managementRows.length" :title="record.managementValidationLabel" padding="sm" class="mb-3">
+      <DhCard v-if="selectedTab === 'RESUMEN' && record?.managementValidationLabel && managementRows.length" :title="record.managementValidationLabel" padding="sm" class="mb-3">
         <div v-for="stage in managementRows" :key="stage.stageId" class="flex flex-wrap items-center justify-between gap-2 py-2">
           <span class="text-sm font-semibold">{{ summaryDepartmentLabel(stage.departmentCode) }}</span>
           <DhBadge v-if="stage.pending" variant="warning">{{ record.managementValidationLabel }}</DhBadge>
@@ -6769,17 +6781,19 @@ watch(() => route.query.commercialReview, value => {
               </div>
               <div v-if="selectedTab === 'COORDINACION_ORIGEN' && origin" class="rounded-xl border border-[var(--dh-border)] p-4">
                 <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Origen</p>
-                <p class="mt-2 font-black">{{ statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
+                <p class="mt-2 font-black">{{ managementPending(stage.stageId) ? record?.managementValidationLabel : statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
                 <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
-                <div v-if="canEditOriginProgress && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc && ((originEditing && !generalEditing) || !canEditOriginPlanning)" class="mt-4 space-y-2">
-                  <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
-                  <DhButton v-if="!canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
+                <div v-if="originRegularStatusEditable || managementSelectable(stage.stageId)" class="mt-4 space-y-2">
+                  <DhSelect :model-value="displayedStageStatus(stage.stageId,originStatus)" label="Actualizar estado operativo" :options="managementOptions(stage.stageId,originRegularStatusEditable ? originStatusChoices : [{value:originStatus,label:statusLabel(originStatus)}],originStatus)" :disabled="managementBusy || (managementPending(stage.stageId) && !managementStage(stage.stageId)?.canResolve)" @update:model-value="selectStageStatus(stage.stageId,String($event),code=>{if(originRegularStatusEditable) originStatus=code})" />
+                  <DhButton v-if="originRegularStatusEditable && !managementPending(stage.stageId) && !canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
                     :disabled="originEditing || cargoEdit !== null || !canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
                   <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
                 </div>
               </div>
 
-              <div v-if="stage.active && selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl border border-[var(--dh-border)] p-4"><p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de {{ stage.title }}</p><p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p></div>
+              <div v-if="stage.active && selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl border border-[var(--dh-border)] p-4"><p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de {{ stage.title }}</p><p class="mt-2 font-black">{{ managementPending(stage.stageId) ? record?.managementValidationLabel : statusLabel(stage.stageStatus) }}</p>
+                <DhSelect v-if="managementSelectable(stage.stageId)" class="mt-4" label="Actualizar estado operativo" :model-value="displayedStageStatus(stage.stageId,stage.stageStatus)" :options="managementOptions(stage.stageId,[{value:stage.stageStatus,label:statusLabel(stage.stageStatus)}],stage.stageStatus)" :disabled="managementBusy || (managementPending(stage.stageId) && !managementStage(stage.stageId)?.canResolve)" @update:model-value="selectStageStatus(stage.stageId,String($event))" />
+              </div>
               <p v-if="!stage.active" class="text-sm text-[var(--dh-text-muted)]">Esta etapa todavía no está disponible para este usuario. Consultar la ruta no activa etapas ni concede permisos.</p>
             </div>
           </DhCard>

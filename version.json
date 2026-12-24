@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.34.0",
-  "ecosystemVersion": "7.34.0",
-  "releaseId": "DH-20261224-OPERATIONS-NORMALIZED-STATUS-7340",
+  "version": "7.34.1",
+  "ecosystemVersion": "7.34.1",
+  "releaseId": "DH-20261224-MANAGEMENT-VALIDATION-SELECTORS-7341",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261224-OPERATIONS-NORMALIZED-STATUS-7340"
+  "businessReleaseId": "DH-20261224-MANAGEMENT-VALIDATION-SELECTORS-7341"
 }
