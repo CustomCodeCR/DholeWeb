@@ -1,3 +1,7 @@
+## [7.36.0] - 2026-12-24 (MINOR; candidato Fase 2)
+
+- Sin modificación funcional de la UI; sincronización SemVer del candidato de rutas dinámicas de Operations.
+
 ## [7.35.0] - 2026-12-24 (MINOR; candidato Fase 1)
 
 - Sin cambios funcionales: sincroniza SemVer global obligatorio con DholeSystem para el candidato de alcance operativo.
