@@ -5027,7 +5027,7 @@ const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && le
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.departmentCode === selectedOwnerDepartment.value))
 const workspaceStageHeaders = computed(() => {
-  if (selectedTab.value === 'DESTINO' && destinationStageHeaders.value.length) {
+  if (selectedTab.value === 'DESTINO' && hasAuthorizedDestination.value && destinationStageHeaders.value.length) {
     return destinationStageHeaders.value.map(stage => ({
       ...stage, active: true, title: 'Destino · ' + destinationCountryName(stage.countryCode)
     }))
