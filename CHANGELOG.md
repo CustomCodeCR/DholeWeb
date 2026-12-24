@@ -1,3 +1,7 @@
+## [7.38.2] - 2026-12-24 (PATCH)
+
+- Compacta los filtros de Trámites: principales siempre visibles; panel avanzado colapsable con contador por criterio, limpieza accesible y transición reducida según preferencia del dispositivo. Conserva estado, consultas, paginación, orden y realtime.
+
 ## [7.38.1] - 2026-12-24 (PATCH; Fase 5)
 
 - Sin cambios funcionales de interfaz; sincronización SemVer con el candidato de validación y despliegue de Operations.
