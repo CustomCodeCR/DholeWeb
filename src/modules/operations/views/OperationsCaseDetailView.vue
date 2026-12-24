@@ -42,6 +42,8 @@ import type { CargoEdit, CargoSnapshot } from '../utils/cargoDetail'
 import OperationsApertureValidationPanel from '../components/OperationsApertureValidationPanel.vue'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
+import { useDynamicRouting } from '../composables/useDynamicRouting'
+import { orderedRoutingStages } from '../utils/routingContract'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
@@ -5540,8 +5542,38 @@ watch(() => [caseId.value, auth.sessionId], () => {
   urgencyFeedback.value = ''
   urgencyError.value = ''
 })
+const routingViewAllowed = computed(() => !!record.value && record.value.id === caseId.value && !documentOnlyAccess.value && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.itineraryView))
+const routingPlanAllowed = computed(() => routingViewAllowed.value && (hasGranularOperationsScope(OPERATIONS_SCOPES.granular.itinerarySaveDraft) || auth.hasScope('operations.itinerary.configure')))
+const routing = useDynamicRouting({
+  context: () => record.value?.id === caseId.value ? {id:record.value.id,companyId:record.value.companyId,version:record.value.version,actor:String(auth.userId || ''),session:String(auth.sessionId || '')} : null,
+  canRead: () => routingViewAllowed.value,
+  canPlan: () => routingPlanAllowed.value,
+  canPrepare: () => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.workflowPrepare),
+  canAssign: () => hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read),
+  canCheck: () => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCompleteTask),
+  canTransfer: () => hasGranularOperationsScope('operations.workflow.transfer'),
+  canOriginTransfer: () => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originTransfer),
+  locations: async () => {
+    const groups = await Promise.all(['pol','poe','pod'].map(catalogGroupSlug=>CatalogItemsService.select({catalogGroupSlug})))
+    const items = groups.flat().filter(item=>item.isActive && item.value?.trim())
+    const unique = [...new Map(items.map(item=>[item.id,item])).values()]
+    return unique.map(item=>({value:item.id,label:item.value}))
+  },
+  refreshCase: async () => { await load(true) }
+})
+const routingServiceOptions = computed(() => [{value:'',label:'Sin servicio seleccionado'},...hubServiceOptions.value])
+const routingKinds = [{value:'NONE',label:'Sin operación en destino del tramo'},{value:'ENTRY_TRANSFER',label:'HUB / transferencia'},{value:'FINAL',label:'Destino final'}]
+const routingModes = [{value:'MARITIME',label:'Marítimo'},{value:'AIR',label:'Aéreo'},{value:'ROAD',label:'Terrestre'}]
+const routingShipments = [{value:'',label:'Según alcance confirmado por el servidor'},{value:'FCL',label:'FCL'},{value:'LCL',label:'LCL'},{value:'AIR',label:'Aéreo'},{value:'FTL',label:'FTL'},{value:'LTL',label:'LTL'}]
+const routingStageLabels: Record<string,string> = {ORIGIN:'Origen',TRANSIT:'Tránsito',HUB:'HUB',FINAL:'Destino final',DESTINATION:'Destino',PENDING:'Pendiente',READY:'En ejecución',COMPLETED:'Completada',SUPERSEDED:'Reemplazada',PREPARED:'Preparada',ACTIVE:'Activa'}
+const routingLabel = (code: string) => routingStageLabels[code] || code
+const routingLocationLabel = (id: string) => routing.state.locations.find(item=>item.value===id)?.label || id
+const routingCurrentStage = computed(()=>routing.stages.value.find(stage=>stage.state==='READY'))
+const routingLegacyOperationalTab = computed(()=>!!routing.state.execution && ['PREPARED','ACTIVE','COMPLETED'].includes(routing.state.execution.state) && ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','REGIONAL'].includes(selectedTab.value))
+
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
+    routing.reset()
     // A former assignment cannot retain a visible private workspace or edit
     // after a server revocation. Invalidate in-flight reads before clearing.
     ++sequence
@@ -5568,6 +5600,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     caseEditContext.value = null; associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = []; associatedTeamsEditing.value = false; associatedTeamsBusy.value = false
     return load()
   }
+  if (routingViewAllowed.value) void routing.refresh()
   cargoRefreshKey.value++
   void refreshDocumentProjection()
   if (costBatchBusy.value) { costBatchRealtimePending = true; return }
@@ -5706,7 +5739,7 @@ watch(() => route.query.commercialReview, value => {
     </div>
     <DhPageHeader :title="record?.idtra || 'Expediente operativo'" subtitle="Centro de control operativo" :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
-        <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
+        <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : routing.state.execution ? routingLabel(routing.state.execution.state) : currentDepartmentStatus }}</DhBadge>
         <DhBadge v-if="record?.isUrgent" variant="warning">Urgente</DhBadge>
         <DhTooltip v-if="record?.canManageUrgency" position="bottom" text="Prioriza el trámite activo en el listado de Operations.">
           <DhButton variant="secondary" :icon="Flag" :label="record.isUrgent ? 'Desmarcar urgente' : 'Marcar urgente'"
@@ -6069,9 +6102,9 @@ watch(() => route.query.commercialReview, value => {
         </div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Departamento y responsable</p>
-          <p class="mt-1 font-bold">{{ statusLabel(currentResponsibility?.departmentCode) }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ currentResponsibility?.teamName || 'Equipo por asignar' }}</p>
-          <p class="mt-1 text-xs font-semibold">{{ responsibleName(currentResponsibility?.assignedUserId) }}</p>
+          <p class="mt-1 font-bold">{{ routing.state.execution ? (routingCurrentStage ? summaryDepartmentLabel(routingCurrentStage.department) : routingLabel(routing.state.execution.state)) : statusLabel(currentResponsibility?.departmentCode) }}</p>
+          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ routing.state.execution ? (routingCurrentStage?.plan.teamName || 'Consulta las instancias autorizadas') : (currentResponsibility?.teamName || 'Equipo por asignar') }}</p>
+          <p class="mt-1 text-xs font-semibold">{{ routing.state.execution ? (routingCurrentStage?.assigneeId ? (routing.state.names[routingCurrentStage.assigneeId] || routingCurrentStage.assigneeId) : 'Sin operativo visible') : responsibleName(currentResponsibility?.assignedUserId) }}</p>
         </div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado operativo</p>
@@ -6092,7 +6125,117 @@ watch(() => route.query.commercialReview, value => {
         <div class="flex flex-wrap items-center gap-2"><DhBadge variant="neutral">{{ record.apertureType === 'AUTOMATIC' ? 'Automática' : 'Manual' }}</DhBadge></div>
       </div>
 
-      <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
+      <DhCard v-if="routingViewAllowed && (routingPlanAllowed || routing.state.execution || routing.state.open || routing.state.readFailed)" title="Ruta operativa" padding="compact" class="min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <DhBadge v-if="routing.state.execution" variant="primary">{{ routingLabel(routing.state.execution.state) }}</DhBadge>
+            <DhBadge v-if="routing.state.execution?.requiresReview" variant="warning">Revisión requerida</DhBadge>
+            <p v-if="routing.state.execution" class="mt-1 text-sm text-[var(--dh-text-muted)]">Etapas autorizadas: {{ routing.stages.value.length }} · Versión {{ routing.state.execution.version }}</p>
+            <p v-else class="text-sm text-[var(--dh-text-muted)]">Consulta o prepara una ruta con el alcance validado por Operations.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <DhButton :label="routing.state.open ? 'Volver al expediente' : 'Consultar ruta operativa'" variant="secondary" :disabled="routing.state.busy || editing || originEditing || documentationEditing || generalEditing || transitFormOpen || !!commonDraft || legDirty || !!standardHubDraft" @click="routing.show()" />
+            <DhButton v-if="routing.state.open" label="Actualizar" size="sm" variant="secondary" :icon="RefreshCw" :loading="routing.state.loading" :disabled="routing.state.busy" @click="routing.refresh()" />
+          </div>
+        </div>
+        <div v-if="routing.state.open" class="mt-3 space-y-4" data-dynamic-routing aria-live="polite">
+          <p v-if="routing.state.loading" class="text-sm text-[var(--dh-text-muted)]">Consultando instancias autorizadas…</p>
+          <p v-if="routing.state.error" role="alert" class="break-words text-sm text-[var(--dh-text)]">{{ routing.state.error }}</p>
+          <p v-if="routing.state.notice" role="status" class="text-sm">{{ routing.state.notice }}</p>
+          <p v-if="routing.state.unavailable" class="text-sm text-[var(--dh-text-muted)]">No hay ejecución dinámica registrada. El flujo existente no ha cambiado.</p>
+          <p v-if="routing.state.execution?.requiresReview" role="alert" class="text-sm">El servidor solicita revisar el alcance o la ruta antes de continuar. No se reasignará una etapa automáticamente desde esta pantalla.</p>
+          <p v-if="routing.state.execution && !routing.stages.value.length" class="text-sm text-[var(--dh-text-muted)]">La ruta existe, pero no hay instancias visibles con tus permisos actuales.</p>
+          <div v-if="routing.state.execution" class="space-y-3">
+            <DhCard v-for="stage in routing.stages.value" :key="stage.id" padding="compact" class="min-w-0" data-routing-stage>
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.plan.locationLabel }} ({{ stage.plan.country }})</h3>
+                  <p class="text-sm text-[var(--dh-text-muted)]">{{ summaryDepartmentLabel(stage.department) }} · {{ stage.plan.transport }} {{ stage.plan.shipment || '' }}</p>
+                  <p class="text-sm">Equipo: {{ stage.plan.teamName || stage.teamId || 'Pendiente de revisión' }}</p>
+                  <p class="text-sm break-all">Operativo: {{ stage.assigneeId ? (routing.state.names[stage.assigneeId] || stage.assigneeId) : 'Sin operativo asignado' }}</p>
+                  <p v-if="stage.startedAtUtc || stage.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Inicio: {{ stage.startedAtUtc ? formatCaseLastUpdate(stage.startedAtUtc) : 'Pendiente' }} · Cierre: {{ stage.completedAtUtc ? formatCaseLastUpdate(stage.completedAtUtc) : 'Pendiente' }}</p>
+                </div>
+                <DhBadge :variant="stage.state === 'READY' ? 'primary' : 'neutral'">{{ routingLabel(stage.state) }}</DhBadge>
+              </div>
+              <div v-if="stage.checklist.length" class="mt-3 space-y-2">
+                <div v-for="check in stage.checklist" :key="check.code" class="rounded-xl border border-[var(--dh-border)] p-3" data-routing-check>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-sm font-semibold">{{ check.title }}</p>
+                    <DhBadge variant="neutral">{{ check.completedBy ? 'Completada' : check.transitionOnly ? 'Al transferir' : check.blocking ? 'Obligatoria' : 'Opcional' }}</DhBadge>
+                  </div>
+                  <p v-if="check.evidence" class="mt-1 text-sm break-words">{{ check.evidence }}</p>
+                  <p v-if="check.actualAt" class="text-xs text-[var(--dh-text-muted)]">Hecho registrado: {{ formatCaseLastUpdate(check.actualAt) }}</p>
+                  <p v-if="check.completedAt" class="text-xs text-[var(--dh-text-muted)]">Completada: {{ formatCaseLastUpdate(check.completedAt) }}</p>
+                  <div v-if="!check.completedBy && !check.transitionOnly && routing.canAct(stage,'CHECK')" class="mt-2 grid gap-2 sm:grid-cols-2">
+                    <DhTextarea :model-value="routing.state.evidence[routing.checkKey(stage,check)] || ''" label="Evidencia o referencia" :rows="2" @update:model-value="routing.state.evidence[routing.checkKey(stage,check)] = String($event || '')" />
+                    <DhInput v-if="check.requiresActual" :model-value="routing.state.actual[routing.checkKey(stage,check)] || ''" type="datetime-local" label="Fecha y hora real (local)" @update:model-value="routing.state.actual[routing.checkKey(stage,check)] = String($event || '')" />
+                    <DhButton label="Registrar actividad" size="sm" :disabled="!routing.state.evidence[routing.checkKey(stage,check)]?.trim() || (check.requiresActual && !routing.state.actual[routing.checkKey(stage,check)])" @click="routing.command(stage,'CHECK',check)" />
+                  </div>
+                </div>
+              </div>
+              <div class="mt-3 flex flex-wrap items-end gap-2">
+                <div v-if="routing.canAct(stage,'ASSIGN') && routing.memberOptions(stage).length" class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <DhSelect searchable label="Operativo disponible del equipo" :model-value="routing.state.assignee[stage.id] || ''" :options="routing.memberOptions(stage)" @update:model-value="routing.state.assignee[stage.id] = String($event || '')" />
+                  <DhButton label="Asignar" size="sm" :disabled="!routing.state.assignee[stage.id]" @click="routing.command(stage,'ASSIGN')" />
+                </div>
+                <DhButton v-if="routing.canAct(stage,'ADVANCE')" label="Transferir / finalizar etapa" :icon="Check" @click="routing.command(stage,'ADVANCE')" />
+              </div>
+            </DhCard>
+          </div>
+          <div v-if="routing.planning.value" class="space-y-3 border-t border-[var(--dh-border)] pt-3">
+            <h3 class="font-bold">Planificación de tramos</h3>
+            <p class="text-sm text-[var(--dh-text-muted)]">Indica los tramos en orden. El servidor decide el alcance, las etapas, sus responsables y la validez de la propuesta. Sin tramos explícitos, el servidor puede calcular una ruta directa.</p>
+            <p v-if="routing.state.catalogError" role="alert" class="text-sm">{{ routing.state.catalogError }}</p>
+            <DhSelect :model-value="routing.state.entryHubServiceLineId" label="Servicio de transferencia en entrada (si corresponde)" :options="routingServiceOptions" :disabled="routing.state.busy" @update:model-value="routing.state.entryHubServiceLineId = String($event || '')" />
+            <DhCard v-for="(leg,index) in routing.state.legs" :key="leg.id" padding="compact" class="min-w-0">
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <h4 class="font-semibold">Tramo {{ index + 1 }}</h4>
+                <DhButton label="Quitar" :icon="Trash2" variant="ghost" size="sm" :disabled="routing.state.busy" @click="routing.removeLeg(index)" />
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <DhSelect searchable :options="routing.state.locations" :model-value="leg.fromLocationId" label="Salida" :disabled="routing.state.busy || routing.state.catalogLoading" @update:model-value="leg.fromLocationId = String($event || '')" />
+                <DhSelect searchable :options="routing.state.locations" :model-value="leg.toLocationId" label="Llegada" :disabled="routing.state.busy || routing.state.catalogLoading" @update:model-value="leg.toLocationId = String($event || '')" />
+                <DhSelect :options="routingModes" :model-value="leg.transport" label="Transporte" :disabled="routing.state.busy" @update:model-value="leg.transport = String($event || '')" />
+                <DhSelect :options="routingShipments" :model-value="leg.shipment || ''" label="Tipo de embarque" :disabled="routing.state.busy" @update:model-value="leg.shipment = String($event || '') || null" />
+                <DhSelect :options="routingKinds" :model-value="leg.destinationKind" label="Operación al llegar" :disabled="routing.state.busy" @update:model-value="leg.destinationKind = $event === 'FINAL' ? 'FINAL' : $event === 'ENTRY_TRANSFER' ? 'ENTRY_TRANSFER' : 'NONE'" />
+                <DhSelect :options="routingServiceOptions" :model-value="leg.serviceLineId || ''" label="Servicio operativo asociado" :disabled="routing.state.busy" @update:model-value="leg.serviceLineId = String($event || '') || null" />
+              </div>
+            </DhCard>
+            <div class="flex flex-wrap gap-2">
+              <DhButton label="Añadir tramo" :icon="Plus" variant="secondary" :disabled="routing.state.busy || routing.state.catalogLoading || routing.state.legs.length >= 100" @click="routing.addLeg()" />
+              <DhButton label="Consultar plan calculado" variant="secondary" :disabled="routing.state.busy || routing.state.loading" @click="routing.preview(true)" />
+              <DhButton label="Validar propuesta" :disabled="routing.state.busy || routing.state.loading || routing.state.legs.some(leg=>!leg.fromLocationId || !leg.toLocationId || !leg.transport)" @click="routing.preview()" />
+            </div>
+            <DhCard v-if="routing.state.plan" title="Resultado del servidor" padding="compact" class="min-w-0">
+              <DhBadge :variant="routing.state.plan.requiresReview ? 'warning' : 'primary'">{{ routing.state.plan.requiresReview ? 'Revisión requerida' : 'Sin observaciones del motor' }}</DhBadge>
+              <p v-if="!routing.previewCurrent.value" class="mt-2 text-sm text-[var(--dh-text-muted)]">Vista de consulta o propuesta modificada. Valida nuevamente antes de preparar.</p>
+              <ul v-if="routing.state.plan.reviewReasons.length" class="mt-2 list-disc space-y-1 pl-5 text-sm">
+                <li v-for="reason in routing.state.plan.reviewReasons" :key="reason" class="break-words">{{ reason }}</li>
+              </ul>
+              <ol v-if="routing.state.plan.segments.length" class="mt-3 space-y-2">
+                <li v-for="segment in orderedRoutingStages(routing.state.plan.segments)" :key="segment.id" class="rounded-xl border border-[var(--dh-border)] p-2 text-sm break-words">
+                  Tramo {{ segment.sequence }} · {{ routingLocationLabel(segment.fromLocationId) }} ({{ segment.fromCountry }}) → {{ routingLocationLabel(segment.toLocationId) }} ({{ segment.toCountry }}) · {{ segment.transport }} {{ segment.shipment || '' }} <DhBadge v-if="segment.provisional" variant="warning">Provisional</DhBadge>
+                </li>
+              </ol>
+              <ol class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <li v-for="stage in orderedRoutingStages(routing.state.plan.stages)" :key="stage.id" class="rounded-xl border border-[var(--dh-border)] p-3 text-sm min-w-0">
+                  <p class="font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.locationLabel }} ({{ stage.country }})</p>
+                  <p>{{ stage.transport }} {{ stage.shipment || '' }}</p>
+                  <p class="break-words">{{ summaryDepartmentLabel(stage.department) }} · {{ stage.teamName || 'Equipo pendiente' }}</p>
+                  <DhBadge v-if="stage.requiresTeamTransfer" variant="neutral">Cambio de equipo</DhBadge>
+                </li>
+              </ol>
+              <DhButton v-if="routing.canPrepare.value" class="mt-3" label="Preparar ruta validada" :icon="Save" :disabled="routing.state.loading" @click="routing.prepare()" />
+            </DhCard>
+          </div>
+        </div>
+      </DhCard>
+      <DhCard v-if="routingLegacyOperationalTab && !routing.state.open" padding="compact">
+        <p class="text-sm">Este expediente tiene una ruta dinámica. Consulta sus instancias, checklist y transferencias en Ruta operativa. Las pestañas históricas no sustituyen los responsables de esa ruta.</p>
+        <DhButton class="mt-2" label="Abrir ruta operativa" variant="secondary" @click="routing.show()" />
+      </DhCard>
+
+      <DhTabs v-show="!routing.state.open" :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
         <template #label="{ item }">
           <span class="inline-flex items-center gap-2">
             <LockKeyhole v-if="level(item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
@@ -6102,7 +6245,7 @@ watch(() => route.query.commercialReview, value => {
         </template>
       </DhTabs>
 
-      <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div v-show="!routing.state.open && !routingLegacyOperationalTab" class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
         <DhBadge variant="neutral">{{ record.financialStatusLabel || 'Sin estado financiero registrado' }}</DhBadge>

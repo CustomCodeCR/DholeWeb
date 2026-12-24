@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt} from '../src/modules/operations/utils/routingContract.ts'
+const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
+const api=readFileSync(new URL('../src/modules/operations/services/operationsApi.ts',import.meta.url),'utf8')
+const client=readFileSync(new URL('../src/modules/operations/composables/useDynamicRouting.ts',import.meta.url),'utf8')
+test('repeated HUB instances remain ordered and distinct, regardless of same owner',()=>{
+  const rows=[{id:'hub-2',sequence:4,department:'REGIONAL'},{id:'hub-1',sequence:2,department:'REGIONAL'},{id:'origin',sequence:1,department:'COORDINACION_ORIGEN'}]
+  assert.deepEqual(orderedRoutingStages(rows).map(x=>x.id),['origin','hub-1','hub-2'])
+  assert.equal(rows[0].id,'hub-2')
+})
+test('preview binds exact legs and case version; any edit invalidates confirmation',()=>{
+  const proposal={expectedCaseVersion:15,legs:[{id:'leg-a',fromLocationId:'POL',toLocationId:'HUB',transport:'MARITIME',destinationKind:'ENTRY_TRANSFER',serviceLineId:'service',shipment:'LCL'}],entryHubServiceLineId:null}
+  const plan={caseVersion:15,requiresReview:false}
+  const key=routingProposalKey(proposal)
+  assert.equal(routingPreviewCurrent(plan,key,proposal),true)
+  assert.equal(routingPreviewCurrent(plan,key,{...proposal,expectedCaseVersion:16}),false)
+  assert.equal(routingPreviewCurrent(plan,key,{...proposal,legs:[{...proposal.legs[0],toLocationId:'OTHER'}]}),false)
+  assert.equal(routingPreviewCurrent(plan,'',proposal),false)
+})
+test('non-persisted plan or unresolved scope is never a successful preparation',()=>{
+  assert.equal(isRoutingPreparationReceipt({caseId:'c',caseVersion:2,requiresReview:true,reviewReasons:['SCOPE_UNRESOLVED']}),false)
+  assert.equal(isRoutingPreparationReceipt({caseId:'c',caseVersion:3,routeVersion:1,state:'PREPARED'}),true)
+})
+test('commands use authoritative case and instance versions',()=>{
+  assert.deepEqual(routingCommandVersions({caseVersion:21},{version:4}),{expectedCaseVersion:21,expectedStageVersion:4})
+})
+test('existing endpoints, role gates, realtime and exact stage identities are wired without local routing rules',()=>{
+  for(const path of ['routing-plan','routing-plan/preview','routing-plan/prepare','routing-execution','routing-execution/stages/']) assert.ok(api.includes(path))
+  assert.match(view,/v-for="stage in routing.stages.value" :key="stage.id"/)
+  assert.match(view,/!check.completedBy && !check.transitionOnly && routing.canAct/)
+  assert.match(view,/routing.command\(stage,'ADVANCE'\)/)
+  assert.match(view,/if \(routingViewAllowed.value\) void routing.refresh\(\)/)
+  assert.match(view,/routing.reset\(\)/)
+  assert.match(view,/v-show="!routing.state.open && !routingLegacyOperationalTab"/)
+  assert.match(client,/state.pending\?\.key===fingerprint/)
+  assert.match(client,/state.execution.caseVersion !== deps.context\(\)\?\.version/)
+  assert.doesNotMatch(client,/\b(?:Incoterm|EXW|CIF|DDP|CPT)\b/)
+})

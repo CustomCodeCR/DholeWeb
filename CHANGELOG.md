@@ -1,3 +1,7 @@
+## [7.38.0] - 2026-12-24 (MINOR; candidato Fase 4)
+
+- Ruta operativa en el expediente: propuesta explícita de múltiples tramos, vista del plan/segmentos/equipos devueltos por Operations, instancias autorizadas, checklist y comandos versionados. Reutiliza DH y la invalidación realtime existente; no reproduce reglas comerciales ni asignación de equipos. Sin despliegue.
+
 ## [7.37.0] - 2026-12-24 (MINOR; candidato Fase 3)
 
 - Sin cambios funcionales: sincronización SemVer del candidato de ejecución operativa.
