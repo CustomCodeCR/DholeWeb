@@ -1,3 +1,7 @@
+## [7.38.1] - 2026-12-24 (PATCH; Fase 5)
+
+- Sin cambios funcionales de interfaz; sincronización SemVer con el candidato de validación y despliegue de Operations.
+
 ## [7.38.0] - 2026-12-24 (MINOR; candidato Fase 4)
 
 - Ruta operativa en el expediente: propuesta explícita de múltiples tramos, vista del plan/segmentos/equipos devueltos por Operations, instancias autorizadas, checklist y comandos versionados. Reutiliza DH y la invalidación realtime existente; no reproduce reglas comerciales ni asignación de equipos. Sin despliegue.
