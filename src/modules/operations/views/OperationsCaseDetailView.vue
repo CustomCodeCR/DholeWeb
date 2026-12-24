@@ -21,7 +21,7 @@ import {
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
-  type OperationsInternalNote, type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
+  type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsDestinationSection, type DestinationCommonWorkspace, type DestinationCommonSection, type DestinationCommonField, type DestinationCommonUnit, type DestinationCommonOptions, type DestinationOption, type OperationsTransitTracking, type TransitTrackingInput,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -32,6 +32,7 @@ import { loadOperationalCostCatalog, type OperationalCostOption } from '../utils
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsStageTimeline from '../components/OperationsStageTimeline.vue'
+import OperationsStageSummary from '../components/OperationsStageSummary.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsTrackingNumber from '../components/OperationsTrackingNumber.vue'
 import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
@@ -542,7 +543,7 @@ function checklistTimelineTarget(key: string): HTMLElement | undefined {
 }
 function canNavigateChecklistTimeline(key: string): boolean {
   const category = key.split(':').at(-1)
-  if (selectedTab.value === 'RESUMEN') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
+  if (selectedTab.value === 'APERTURAS') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
   if (selectedTab.value === 'DESTINO' && !destinationCommonRows.value.length)
     return operationalTimelineSteps.value.some(phase => phase.key === category)
   if (selectedTab.value === 'DESTINO') return destinationCommonRows.value.some(section =>
@@ -559,7 +560,7 @@ function navigateChecklistTimeline(key: string) {
   target.focus({ preventScroll: true })
 }
 
-const showDepartmentChecklist = computed(() => ['RESUMEN','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO'].includes(selectedTab.value))
+const showDepartmentChecklist = computed(() => ['RESUMEN','APERTURAS','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO','FINANZAS'].includes(selectedTab.value))
 const departmentChecklistAnchor = ref<HTMLElement | null>(null)
 function scrollToDepartmentChecklist() {
   const anchor = departmentChecklistAnchor.value
@@ -653,11 +654,19 @@ const departmentChecklistPlanMessage = computed(() => {
   if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
   return 'No hay actividades configuradas o registradas para este equipo.'
 })
-const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canCreateNote ?? t.canNote).map(t => ({value:t.id,label:t.name})))
-const canCreateLogNote = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateNote) && noteOptions.value.length > 0)
-const internalLogVisible = computed(() => !!collaboration.value && (collaboration.value.canReadInternalLog || noteOptions.value.length > 0 || collaboration.value.notes.length > 0))
-const selectedNoteTeam = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value.find(t => t.value === currentResponsibility.value?.teamId)?.value || (noteOptions.value.length === 1 ? (noteOptions.value[0]?.value || '') : ''))
-const orderedLogNotes = computed(() => [...(collaboration.value?.notes || [])].sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
+const stageNoteOptions = computed(() => (collaboration.value?.stageNoteAccess || []).filter(stage =>
+  selectedTab.value === 'RESUMEN' || selectedTab.value === 'QUO' ? false :
+  selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.stageId) :
+  stage.departmentCode === selectedOwnerDepartment.value))
+const noteOptions = computed(() => stageNoteOptions.value.map(t => ({value:t.stageId,label:summaryDepartmentLabel(t.departmentCode) + ' · ' + t.teamName})))
+const selectedNoteStage = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value[0]?.value || '')
+const selectedNoteTeam = computed(() => stageNoteOptions.value.find(t => t.stageId === selectedNoteStage.value)?.teamId || '')
+const canCreateLogNote = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && stageNoteOptions.value.some(t => t.stageId === selectedNoteStage.value && t.canCreate))
+const internalLogVisible = computed(() => stageNoteOptions.value.length > 0)
+const orderedLogNotes = computed(() => (collaboration.value?.notes || []).filter(note =>
+  note.caseStageId ? note.caseStageId === selectedNoteStage.value :
+  note.ownerTeamId ? note.ownerTeamId === selectedNoteTeam.value :
+  selectedOwnerDepartment.value === 'COORDINACION_ORIGEN').sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
 const canCreateInstruction = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && (collaboration.value.canManageInstructions ?? hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateInstruction)) && managerOptions.value.length > 0)
@@ -704,19 +713,22 @@ function resetCollaborationForms() {
 watch(caseId, () => { collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms() })
 const noteDraftPrefix = 'dhole:operations:internal-note:'
 function noteDraftKey() {
-  return auth.userId && auth.sessionId && caseId.value ? noteDraftPrefix + auth.userId + ':' + auth.sessionId + ':' + caseId.value : ''
+  return auth.userId && auth.sessionId && caseId.value && selectedNoteStage.value ? noteDraftPrefix + auth.userId + ':' + auth.sessionId + ':' + caseId.value + ':' + selectedNoteStage.value : ''
 }
 function clearNoteDraft(key = noteDraftKey()) {
   if (key) try { sessionStorage.removeItem(key) } catch { /* storage unavailable */ }
 }
 function restoreNoteDraft() {
-  noteTeam.value = ''; teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''
+  teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''
   const key = noteDraftKey()
   if (!key) return
   try {
-    const draft = JSON.parse(sessionStorage.getItem(key) || 'null')
+    const legacyKey = key.slice(0, key.lastIndexOf(':'))
+    const legacy = JSON.parse(sessionStorage.getItem(legacyKey) || 'null')
+    const draft = JSON.parse(sessionStorage.getItem(key) || 'null') || (legacy?.teamId === selectedNoteTeam.value && (collaboration.value?.stageNoteAccess || []).filter(stage => stage.teamId === legacy.teamId).length === 1 ? legacy : null)
     if (draft && typeof draft.body === 'string' && typeof draft.teamId === 'string' && typeof draft.requestId === 'string') {
-      teamNote.value = draft.body; noteTeam.value = draft.teamId; noteRequestId.value = draft.requestId
+      teamNote.value = draft.body; noteRequestId.value = draft.requestId
+      if (draft === legacy) { persistNoteDraft(); sessionStorage.removeItem(legacyKey) }
     }
   } catch { noteDraftError.value = 'No se pudo recuperar el borrador.' }
 }
@@ -730,18 +742,7 @@ function persistNoteDraft() {
   } catch { noteDraftError.value = 'No se pudo guardar el borrador en esta sesión.' }
 }
 function updateNoteBody(body: string) { teamNote.value = body; noteRequestId.value = crypto.randomUUID(); persistNoteDraft() }
-function updateNoteTeam(teamId: string | number | null) { noteTeam.value = String(teamId ?? ''); noteRequestId.value = crypto.randomUUID(); persistNoteDraft() }
-watch([caseId, () => auth.userId, () => auth.sessionId], (_next, previous) => {
-  if (previous?.length && (previous[1] !== auth.userId || previous[2] !== auth.sessionId)) {
-    try {
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const key = sessionStorage.key(i)
-        if (key?.startsWith(noteDraftPrefix)) sessionStorage.removeItem(key)
-      }
-    } catch { /* storage unavailable */ }
-  }
-  restoreNoteDraft()
-}, { immediate:true })
+function updateNoteTeam(stageId: string | number | null) { noteTeam.value = String(stageId ?? '') }
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
   const id = caseId.value
   const current = sequence
@@ -763,13 +764,11 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
   }
 }
 function saveTeamNote() {
-  if (!canCreateLogNote.value || !selectedNoteTeam.value || !teamNote.value.trim() || collaborationBusy.value) return
-  if (!noteRequestId.value || noteTeam.value !== selectedNoteTeam.value) {
-    noteRequestId.value = crypto.randomUUID(); noteTeam.value = selectedNoteTeam.value
-  }
+  if (!canCreateLogNote.value || !selectedNoteStage.value || !selectedNoteTeam.value || !teamNote.value.trim() || collaborationBusy.value) return
+  if (!noteRequestId.value) noteRequestId.value = crypto.randomUUID()
   persistNoteDraft()
   const key = noteDraftKey(), actor = auth.userId, session = auth.sessionId
-  const body = {requestId:noteRequestId.value,teamId:selectedNoteTeam.value,body:teamNote.value.trim()}
+  const body = {requestId:noteRequestId.value,teamId:selectedNoteTeam.value,stageId:selectedNoteStage.value,body:teamNote.value.trim()}
   return collaborationAction(id => operationsApi.collaborationNote(id,body), () => {
     if (actor !== auth.userId || session !== auth.sessionId || key !== noteDraftKey()) return
     clearNoteDraft(key); teamNote.value = ''; noteRequestId.value = ''
@@ -1580,8 +1579,6 @@ const estimatedTransitLabel = computed(() => {
   if (duration?.state !== 'CALCULATED' || duration.days == null) return 'Por confirmar'
   return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(duration.days) + ' días' + (duration.precision === 'DATE' ? ' (fechas calendario)' : '')
 })
-const notes = ref<OperationsInternalNote[]>([])
-const noteText = ref('')
 const originStatus = ref('ORIGIN_COORDINATION')
 const savingOrigin = ref(false)
 const originWeightValue = ref('')
@@ -2256,7 +2253,6 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
       operationsApi.caseDocumentsV2(id).then(x => { if (versionCurrent() && x.caseId === id) { protectedDocuments.value = x; protectedDocumentsError.value = false } }).catch(() => { if (versionCurrent()) { protectedDocuments.value = null; protectedDocumentsError.value = true } }),
-      ...(auth.hasScope('operations.internal-note.read') ? [operationsApi.caseInternalNotes(id).then(x => { if (versionCurrent()) { notes.value = x; notesAccessGranted.value = true; notesUnavailable.value = false } }).catch(() => { if (versionCurrent()) { notes.value = []; notesAccessGranted.value = false; notesUnavailable.value = true } })] : []),
       operationsApi.caseServicesAndReviews(id).then(x => { if (versionCurrent()) commercialReviews.value = x }).catch(() => { if (versionCurrent()) commercialReviews.value = null }),
       ...(auth.hasScope('operations.cost.read') ? [operationsApi.caseCostChecks(id).then(x => { if (versionCurrent() && x.caseId === id) { costChecks.value = x; costChecksError.value = false } }).catch(() => { if (versionCurrent()) { costChecks.value = null; costChecksError.value = true } })] : []),
       ...(detail.sourceQuoteId ? [operationsApi.caseQuoteComparison(id).then(x => { if (versionCurrent()) { comparison.value = x; comparisonError.value = false } }).catch(() => { if (versionCurrent()) { comparison.value = null; comparisonError.value = true } })] : []),
@@ -2493,7 +2489,6 @@ const originStatusChoices = computed(() => {
     default: return [{ label: 'Coordinación en Origen', value: 'ORIGIN_COORDINATION' }, ...pickup]
   }
 })
-const postingNote = ref(false)
 const audit = ref<OperationsAudit[]>([])
 const actors = ref<OperationsUser[]>([])
 const accountName = ref('')
@@ -2610,8 +2605,6 @@ watch(() => record.value?.accountId, (account, previous) => {
     }).catch(() => {})
 })
 const accountDetails = ref<Record<string, unknown>>({})
-const notesUnavailable = ref(false)
-const notesAccessGranted = ref(false)
 const notificationHistory = ref<NotificationMessageDto[]>([])
 const notificationHistoryUnavailable = ref(false)
 const notificationHistoryTruncated = ref(false)
@@ -4908,6 +4901,12 @@ const inheritedDocumentationFields = computed(() => {
     { label: 'Bultos', value: field('packageCount') },
   ]
 })
+// Shared read projection; edit commands remain owned by their source stage.
+const sharedStageRouteFields = computed(() => {
+  const fields = [...originRouteFields.value, ...inheritedDocumentationFields.value,
+    { label: 'País de destino', value: record.value?.destinationCountryCode ? destinationCountryName(record.value.destinationCountryCode) : '' }]
+  return fields.filter((field, index) => fields.findIndex(item => item.label === field.label) === index)
+})
 const protectedDocumentColumns: DhTableColumn<DocumentRegistryRow>[] = [
   { key: 'fileName', group: 'Documento', label: 'Documento', width: '35%' }, { key: 'area', group: 'Documento', label: 'Área', width: '15%' },
   { key: 'version', group: 'Documento', label: 'Versión', align: 'center' }, { key: 'uploadedBy', group: 'Carga documental', label: 'Subido por' },
@@ -4931,10 +4930,12 @@ const edit = ref<OperationsOpeningEdit>({
 const tabs: Array<{ code: WorkspaceTabCode; label: string }> = [
   { code: 'RESUMEN', label: 'Resumen' },
   { code: 'QUO', label: 'QUO' },
+  { code: 'APERTURAS', label: 'Aperturas' },
   { code: 'DOCUMENTACION', label: 'Documentación' },
   { code: 'COORDINACION_ORIGEN', label: 'Origen' },
   { code: 'TRANSITO', label: 'Tránsito' },
   { code: 'DESTINO', label: 'Destino' },
+  { code: 'FINANZAS', label: 'Finanzas' },
 ]
 const modalityOptions = [
   { label: 'FCL', value: 'FCL' }, { label: 'LCL', value: 'LCL' },
@@ -4973,19 +4974,31 @@ const destinationStageHeaders = computed(() => {
 })
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DOCUMENTACION' && protectedDocuments.value?.enabled && canUploadCaseDocuments.value ? 'EDITABLE' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+  (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
 watch(canPreviewDestination, allowed => {
   if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = 'RESUMEN'
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
 const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')
-  .filter(tab => !['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'].includes(tab.code) || ['READ_ONLY', 'EDITABLE'].includes(level(tab.code))).map(tab => ({
+  .filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code))).map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
   title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : level(tab.code) === 'READ_ONLY' ? 'Solo lectura' : level(tab.code) === 'NOT_APPLICABLE' ? 'No aplica' : 'Aún no habilitado',
 })))
+watch([caseId, () => auth.userId, () => auth.sessionId], (_next, previous) => {
+  if (previous?.length && (previous[1] !== auth.userId || previous[2] !== auth.sessionId)) {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i)
+        if (key?.startsWith(noteDraftPrefix)) sessionStorage.removeItem(key)
+      }
+    } catch { /* storage unavailable */ }
+  }
+  restoreNoteDraft()
+})
+watch(selectedNoteStage, () => restoreNoteDraft(), { flush:'sync' })
 function selectCaseTab(key: string) {
   if (cargoBusy.value && key !== selectedTab.value) { error.value = 'Finalice o descarte la edición de mercancías antes de cambiar de sección.'; return }
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
@@ -5013,6 +5026,23 @@ function selectCaseTab(key: string) {
 const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.departmentCode === selectedOwnerDepartment.value))
+const workspaceStageHeaders = computed(() => {
+  if (selectedTab.value === 'DESTINO' && hasAuthorizedDestination.value && destinationStageHeaders.value.length) {
+    return destinationStageHeaders.value.map(stage => ({
+      ...stage, active: true, title: 'Destino · ' + destinationCountryName(stage.countryCode)
+    }))
+  }
+  const stage = selectedTab.value === 'DESTINO' ? undefined : currentStage.value
+  return [{
+    stageId: stage?.id || selectedTab.value,
+    stageStatus: stage?.status || 'PENDING',
+    title: tabs.find(tab => tab.code === selectedTab.value)?.label || 'Departamento',
+    teamName: stage?.teamName,
+    startedAtUtc: stage?.startedAtUtc,
+    active: Boolean(stage),
+    canEdit: Boolean(stage) && level(selectedTab.value) === 'EDITABLE'
+  }]
+})
 const currentTasks = computed(() =>
   workspace.value?.tasks.filter(t => currentStage.value && t.caseStageId === currentStage.value.id) ?? [])
 // Preserve legacy workspace tasks not represented by the authorized collaboration list.
@@ -5023,8 +5053,6 @@ const otherDepartmentTasks = computed(() => {
 })
 const currentMilestones = computed(() =>
   workspace.value?.milestones.filter(m => currentStage.value && m.caseStageId === currentStage.value.id) ?? [])
-const canWriteNote = computed(() =>
-  notesAccessGranted.value && auth.hasScope('operations.internal-note.create'))
 const isoValid = (code: string | null) => !code?.trim() || /^[A-Z]{2}$/i.test(code.trim())
 const validEdit = computed(() => (
   edit.value.modalityCode &&
@@ -5198,10 +5226,8 @@ async function load(quiet = Boolean(record.value)) {
     optional.push(operationsApi.caseDocumentsV2(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
       .catch(() => { if (current === sequence) { protectedDocuments.value = null; protectedDocumentsError.value = true } }))
-    if (!retain || !auth.hasScope('operations.internal-note.read')) { notes.value = []; notesAccessGranted.value = false }
     if (!retain || !auth.hasScope('operations.audit.read')) { audit.value = []; actors.value = [] }
     if (!retain) { accountName.value = ''; accountDetails.value = {}; notificationHistory.value = []; customerHistory.value = null }
-    notesUnavailable.value = false
     notificationHistoryUnavailable.value = false
     notificationHistoryTruncated.value = false
     optional.push(operationsApi.customerNotifications(detail.id).then(x=>{if(current===sequence && x.caseId===detail.id) customerHistory.value=x}).catch(()=>{if(current===sequence) { customerHistory.value = null; customerError.value='No se pudo consultar el historial del cliente.' }}))
@@ -5237,9 +5263,6 @@ async function load(quiet = Boolean(record.value)) {
       operationsApi.originCarrierSyncStatus(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) carrierSyncStatus.value = x })
         .catch(() => { if (current === sequence) { carrierSyncStatus.value = null; carrierSyncUnavailable.value = true } }))
-    if (auth.hasScope('operations.internal-note.read') &&
-        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
-      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) { notes.value = x; notesAccessGranted.value = true } }).catch(() => { if (current === sequence) { notes.value = []; notesUnavailable.value = true; notesAccessGranted.value = false } }))
     if (auth.hasScope('operations.audit.read')) optional.push(
       operationsApi.caseAudit(caseId.value).then(async x => {
         if (current !== sequence) return
@@ -5431,23 +5454,6 @@ async function requestCommercialReview(costOnly = false) {
     if (generation === reviewGeneration) requestingReview.value = false
   }
 }
-async function addNote() {
-  if (!record.value || !canWriteNote.value || !noteText.value.trim() || postingNote.value) return
-  const id = record.value.id
-  const current = sequence
-  postingNote.value = true
-  error.value = ''
-  try {
-    await operationsApi.addCaseInternalNote(id, noteText.value.trim())
-    const savedNotes = await operationsApi.caseInternalNotes(id)
-    if (current !== sequence || record.value?.id !== id || !notesAccessGranted.value) return
-    notes.value = savedNotes
-    noteText.value = ''
-    message.value = 'Nota privada registrada.'
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la nota.'
-  } finally { postingNote.value = false }
-}
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
     // A former assignment cannot retain a visible private workspace or edit
@@ -5455,10 +5461,17 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
     record.value = null; workspace.value = null; access.value = []
-    clearNoteDraft(); collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
+    try {
+      const prefix = noteDraftPrefix + auth.userId + ':' + auth.sessionId + ':' + caseId.value
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i)
+        if (key === prefix || key?.startsWith(prefix + ':')) sessionStorage.removeItem(key)
+      }
+    } catch { /* storage unavailable */ }
+    collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
     ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''; resetExtraDraft()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
-    notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
+    contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
@@ -5510,15 +5523,15 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
       }
     }).catch(() => { originPlanningStale.value = true; if (documentationEditing.value) documentationVersion.value = null })
   }
-  if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value)
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !teamNote.value.trim() && !editing.value && !saving.value)
     return refreshOriginSnapshot().then(() => {})
   if (originPlanningDirty.value || cargoEdit.value || cargoBusy.value) { originPlanningStale.value = true; return }
   if (weightDirty.value || originWeightSaving.value) {
     originWeightStale.value = true
     return
   }
-  if (!requestingReview.value && openCommercialReview.value && reviewComment.value.trim() && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value) return refreshCommercialReview()
-  if (requestingReview.value || reviewComment.value.trim() || postingNote.value || noteText.value.trim()) {
+  if (!requestingReview.value && openCommercialReview.value && reviewComment.value.trim() && !teamNote.value.trim() && !editing.value && !saving.value) return refreshCommercialReview()
+  if (requestingReview.value || reviewComment.value.trim() || teamNote.value.trim()) {
     reviewDraftChanged.value = true
     return
   }
@@ -5996,12 +6009,15 @@ watch(() => route.query.commercialReview, value => {
         </template>
       </DhTabs>
 
-      <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
-      <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
+      <DhCard v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) || selectedTab === 'FINANZAS') && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
           <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="selectCaseTab('QUO'); if (selectedTab === 'QUO') quoSection = 'costs'" />
+        </div>
+        <div v-if="selectedTab === 'FINANZAS' && quoteTotals.length" data-finance-cost-summary class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div v-for="group in quoteTotals" :key="group.code" class="min-w-0 rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">{{ group.code }} · Costo cotizado</p><p class="font-bold tabular-nums">{{ group.completeCost ? amountLabel(group.cost) : 'Incompleto' }}</p></div>
         </div>
         <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
       </DhCard>
@@ -6020,6 +6036,19 @@ watch(() => route.query.commercialReview, value => {
             </li>
           </ol>
         </DhCard>
+          <OperationsStageSummary class="min-w-0 sm:col-span-2 xl:col-span-12"
+            :stages="workspace?.caseId === record.id ? workspace.stages.filter(stage => stage.status !== 'SKIPPED').map(stage => ({
+              id: stage.id, label: summaryDepartmentLabel(stage.departmentCode), team: stage.teamName,
+              status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
+              completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
+            })) : []"
+            :legs="(workspace?.summaryLegs ?? transitRouteOverview).map(leg => ({
+              id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
+              status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
+              eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
+              atd: leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : null,
+              ata: leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : null,
+            }))" />
           <DhCard v-if="originTransportSnapshot" title="Transporte del itinerario de Origen" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
               <p class="mb-2 text-xs text-[var(--dh-text-muted)]">{{ originTransportSnapshot.scheduleId === String(openingData.sharedItineraryId || openingData.consolidationId || '') ? 'Datos heredados del calendario compartido.' : 'Referencia histórica de un itinerario anterior.' }}</p>
               <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
@@ -6070,29 +6099,6 @@ watch(() => route.query.commercialReview, value => {
           <DhButton v-if="customerStatusDirty && !customerStatusSaving" size="sm" variant="ghost" label="Descartar cambios" @click="discardCustomerStatusDraft" />
           <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
         </DhCard>
-          <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 sm:col-span-2 xl:col-span-12">
-            <div v-if="canCreateLogNote" class="mb-3 space-y-2">
-              <DhSelect :model-value="selectedNoteTeam" :options="noteOptions" label="Equipo propietario" :disabled="collaborationBusy" @update:model-value="updateNoteTeam" />
-              <DhTextarea :model-value="teamNote" label="Nueva anotación" :rows="8" :disabled="collaborationBusy" @update:model-value="updateNoteBody" />
-              <p v-if="noteDraftError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ noteDraftError }}</p>
-              <p v-else-if="teamNote.trim()" class="text-xs text-[var(--dh-text-muted)]">Borrador de esta sesión · aún no registrado.</p>
-              <DhButton :icon="Plus" label="Registrar anotación" :loading="collaborationBusy" :disabled="!selectedNoteTeam || !teamNote.trim()" @click="saveTeamNote" />
-            </div>
-            <p v-if="collaborationError" role="alert" class="text-sm">{{ collaborationError }}</p>
-            <DhCard padding="sm" title="Historial de anotaciones internas">
-              <div v-for="note in orderedLogNotes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
-                <p class="text-xs font-semibold">{{ note.ownerTeamName || collabTeam(note.ownerTeamId) }}</p>
-                <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
-                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
-                <div v-for="attachment in note.attachments" :key="attachment.id" class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
-                  <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
-                </div>
-                <DhButton v-if="note.ownerTeamId && note.canAccessAttachments !== false && collaboration?.writable && collaboration.attachmentsEnabled && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateAttachment)" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
-              </div>
-              <p v-if="!orderedLogNotes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
-            </DhCard>
-          </DhCard>
           <DhCard v-if="auth.hasScope('operations.audit.read')" title="Historial del trámite" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
             <DhButton size="sm" variant="secondary" :icon="History" label="Consultar historial" @click="summaryDetail = 'historial'" />
           </DhCard>
@@ -6105,17 +6111,9 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="completenessError" role="alert" class="mt-1 text-xs">No se pudo consultar la validación.</p>
             <p v-if="completeness?.missingFields.length" class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_BLOQUEANTE').slice(0,3).map(f => openingFieldLabel(f.fieldCode)).join(' · ') }}</p>
-            <div class="mt-1 flex flex-wrap gap-1"><DhButton v-if="!hasAperturePanel" size="sm" variant="ghost" label="Consultar validación" @click="summaryDetail = 'validacion'" /><RouterLink v-if="canEditSummary" :to="{ name: 'operations-case-edit', params: { id: record.id } }"><DhButton size="sm" variant="ghost" label="Datos de apertura" /></RouterLink></div>
+            <div class="mt-1 flex flex-wrap gap-1"><DhButton v-if="['READ_ONLY','EDITABLE'].includes(level('APERTURAS'))" size="sm" variant="ghost" label="Consultar validación" @click="selectCaseTab('APERTURAS')" /><RouterLink v-if="canEditSummary" :to="{ name: 'operations-case-edit', params: { id: record.id } }"><DhButton size="sm" variant="ghost" label="Datos de apertura" /></RouterLink></div>
           </DhCard>
-      <OperationsApertureValidationPanel
-        v-if="hasAperturePanel" class="min-w-0 sm:col-span-2 xl:col-span-12"
-        :case-id="record.id"
-        :version="record.version"
-        :can-edit="canEditSummary"
-        :checklist-ready="departmentCanAdvance('APERTURAS')"
-        @updated="load(true)"
-        @approved="onApertureApproved"
-      />
+
 
           <DhCard padding="compact" title="Información comercial / QUO" class="min-w-0 sm:col-span-1 xl:col-span-7 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="FileText" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Información comercial / QUO</h2></template>
@@ -6378,7 +6376,7 @@ watch(() => route.query.commercialReview, value => {
               </div>
               <RouterLink :to="`/pricing/rates/${quote.quoteOptionId || quote.quoteId}/wizard?mode=view`" class="text-sm font-bold text-[var(--dh-primary)] hover:underline">Ver en Pricing</RouterLink>
             </div>
-            
+
           </div>
           <p v-if="!workspace.quotes.length" class="text-sm text-[var(--dh-text-muted)]">
             {{ record.sourceQuoteId ? 'La cotización aún no tiene un snapshot comercial disponible en Operations.' : 'Sin cotización · La apertura fue creada sin cotización.' }}
@@ -6631,8 +6629,93 @@ watch(() => route.query.commercialReview, value => {
       <div v-else data-operational-workspace ref="operationalTimelineAnchor">
 
 
-        <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
+        <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','DOCUMENTACION','APERTURAS','FINANZAS'].includes(selectedTab)"
           :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' || selectedTab === 'DESTINO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
+
+          <template v-if="['APERTURAS','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && level(selectedTab) !== 'LOCKED' && level(selectedTab) !== 'NOT_APPLICABLE'">
+          <DhCard v-for="stage in workspaceStageHeaders" :key="'stage-header:' + stage.stageId" data-stage-identity-card :data-destination-stage-header="selectedTab === 'DESTINO' && stage.active ? '' : undefined" :data-destination-stage-preview="selectedTab === 'DESTINO' && !stage.active ? '' : undefined" :icon="Layers3" :title="stage.title" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+            <div class="space-y-3">
+              <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ !stage.active || stage.stageStatus === 'WAITING_ARRIVAL' ? 'Etapa prevista' : statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || 'Pendiente' }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
+              </div>
+              <div v-if="selectedTab === 'COORDINACION_ORIGEN' && origin" class="rounded-xl border border-[var(--dh-border)] p-4">
+                <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Origen</p>
+                <p class="mt-2 font-black">{{ statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
+                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
+                <div v-if="canEditOriginProgress && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc && ((originEditing && !generalEditing) || !canEditOriginPlanning)" class="mt-4 space-y-2">
+                  <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
+                  <DhButton v-if="!canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
+                    :disabled="originEditing || cargoEdit !== null || !canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
+                </div>
+              </div>
+
+              <div v-if="stage.active && selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl border border-[var(--dh-border)] p-4"><p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de {{ stage.title }}</p><p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p></div>
+              <p v-if="!stage.active" class="text-sm text-[var(--dh-text-muted)]">Esta etapa todavía no está disponible para este usuario. Consultar la ruta no activa etapas ni concede permisos.</p>
+            </div>
+          </DhCard>
+          <DhCard data-stage-route-card :data-transit-route-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-route-card="selectedTab === 'DESTINO' ? '' : undefined" title="Ruta y participantes" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" padding="compact">
+            <template #actions>
+              <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && level('COORDINACION_ORIGEN') === 'EDITABLE' && !originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing" />
+              <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && polCorrectionAllowed && !originEditing" label="Rectificar POL" variant="secondary" size="sm" :disabled="loading || polCorrectionBusy" @click="openPolCorrection" />
+              <DhButton v-if="selectedTab === 'DESTINO' && auth.hasScope('operations.inventory.read')" variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
+            </template>
+            <div v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing" ref="originRouteHost" />
+            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div v-for="field in sharedStageRouteFields" :key="field.label" class="min-w-0">
+                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
+                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
+              </div>
+            </div>
+          </DhCard>
+          <DhCard data-operational-cargo-card title="Equipos y mercancías" padding="compact" class="min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3">
+            <template #actions><DhButton v-if="selectedTab === 'DOCUMENTACION' && documentationCargoEditable && !documentationEditing" label="Modificar datos" :icon="Pencil" variant="secondary" @click="startDocumentationEdit" /></template>
+            <DhInput v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing && originFclBento" :model-value="originDetailsDraft.values.estimatedLoadingDate ?? ''" @update:model-value="originDetailsDraft.values.estimatedLoadingDate = String($event ?? '')" type="date" label="Cargue estimado" />
+            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :equipment-catalog="selectedTab === 'COORDINACION_ORIGEN' ? originPlannedOptions : undefined" :applied="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoApplied : undefined" :applied-edit="['COORDINACION_ORIGEN','DOCUMENTACION'].includes(selectedTab) ? cargoEdit : undefined" :mode="(selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing) || (selectedTab === 'DOCUMENTACION' && documentationEditing) ? 'edit' : 'read'" :blocked="selectedTab === 'COORDINACION_ORIGEN' ? originPlanningSaving || originPlanningStale : selectedTab === 'DOCUMENTACION' && (documentationSaving || documentationVersion !== record.version && documentationEditing)" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
+            <DhInput v-if="selectedTab === 'COORDINACION_ORIGEN' && originEditing && !generalEditing"  :model-value="originDetailsDraft.values.tracking || ''" @update:model-value="originDetailsDraft.values.tracking = String($event || '')" label="Número de tracking" :maxlength="250" />
+            <OperationsTrackingNumber v-else-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="false" :error="trackingError" />
+            <p v-else><span class="text-xs text-[var(--dh-text-muted)]">Número de tracking</span> · {{ trackingPublished || 'Por confirmar' }}</p>
+          <div v-if="selectedTab === 'DOCUMENTACION' && documentationEditing" class="sticky bottom-0 z-20 flex flex-wrap justify-end gap-2">
+              <DhButton label="Cancelar" variant="secondary" :disabled="documentationSaving || cargoBusy" @click="cancelDocumentationEdit" />
+              <DhButton label="Guardar cambios" :loading="documentationSaving" :disabled="!cargoEdit || cargoBusy || documentationVersion !== record.version" @click="saveDocumentationEdit" />
+            </div>
+
+            <template v-if="selectedTab !== 'COORDINACION_ORIGEN' || !originEditing">
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? originFtlEquipmentWeightKg : confirmedWeightKg) }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? draftWeightDifference : weightDifference) }}</p></div>
+            </div>
+            <div v-for="group in visibleOriginGroups.filter(item=>originCargoGroup(item.title))" :key="group.title" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.key === 'invoiceReference' ? invoiceReferenceLabel : originFieldLabelValue(field) }}</p></div>
+            </div>
+
+            </template>
+          </DhCard>
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN' && originContainerRows.length" data-stage-equipment-card :data-transit-equipment-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-equipment-card="selectedTab === 'DESTINO' ? '' : undefined" :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
+          <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows">
+            <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
+            <template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template>
+          </DhDataTable>
+          <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
+          <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
+        </DhCard>
+          </template>
+          <OperationsStageSummary v-if="selectedTab === 'FINANZAS' && ['EDITABLE','READ_ONLY'].includes(level('FINANZAS'))" data-finance-route-summary class="min-w-0 order-[20] 2xl:col-span-2"
+            :stages="workspace?.caseId === record.id ? workspace.stages.filter(stage => stage.status !== 'SKIPPED').map(stage => ({
+              id: stage.id, label: summaryDepartmentLabel(stage.departmentCode), team: stage.teamName,
+              status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
+              completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
+            })) : []"
+            :legs="(workspace?.summaryLegs ?? transitRouteOverview).map(leg => ({
+              id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
+              status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
+              eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
+              atd: leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : null,
+              ata: leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : null,
+            }))" />
           <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || transitRouteOverview.length || itineraryCurrent?.expectedHubRoute?.length || itineraryCurrent?.canPrepare || standardHubDraft) && (!directOriginTracking || itineraryCurrent?.expectedHubRoute?.length || itineraryCurrent?.transit.length || transitRouteOverview.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-if="selectedTab === 'TRANSITO' && transitHandoffPanama && transitTrackingCurrent?.arrivalAt" class="space-y-2 pb-3">
               <DhBadge :variant="transitHandoffDone ? 'success' : 'neutral'">{{ transitHandoffDone ? 'Arribo a Panamá confirmado · Tránsito completado' : 'Arribo a Panamá confirmado · Transferencia pendiente' }}</DhBadge>
@@ -6647,7 +6730,7 @@ watch(() => route.query.commercialReview, value => {
                 <p class="text-sm break-words">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
                 <template v-if="!sharedItineraryLegs.some(row => row.id === leg.id)">
                   <p class="text-xs text-[var(--dh-text-muted)]">Seguimiento compartido · Movimientos reales a cargo del equipo responsable</p>
-                  <div class="grid gap-2 sm:grid-cols-2 text-sm">
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm">
                     <p>ETD: {{ formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p>
                     <p>ETA: {{ formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p>
                     <p>ATD: {{ dateLabel(leg.actualDepartureAtUtc) }}</p>
@@ -6741,35 +6824,18 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
       <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
-        <DhCard v-for="stage in destinationStageHeaders" :key="'destination-header:' + stage.stageId" data-destination-stage-header
-          class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" padding="sm" :icon="Layers3"
-          :title="'Destino · ' + destinationCountryName(stage.countryCode)" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
-          <div class="space-y-3">
-            <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ stage.stageStatus === 'WAITING_ARRIVAL' ? 'Etapa prevista' : statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || (stage.countryCode === 'CR' ? 'Costa Rica' : stage.countryCode === 'PA' ? 'Panamá' : 'Regional') + ' · previsto' }}</p></div>
-              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
-            </div>
-            <div class="rounded-xl border border-[var(--dh-border)] p-4">
-              <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Destino</p>
-              <p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p>
-            </div>
-          </div>
-        </DhCard>
-        <DhCard v-if="!hasAuthorizedDestination" data-destination-stage-preview :icon="Layers3" title="Destino" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
-          <DhBadge variant="neutral">Solo lectura</DhBadge>
-          <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
-        </DhCard>
+        
+        
         <p v-if="destinationCommonLoading" class="order-[20] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="order-[20] 2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
-          <OperationsStageTimeline nested :steps="destinationSteps(section)" :id-prefix="'DESTINO-' + commonIdentity(section)" data-destination-scope :data-destination-country="section.scope.country" :aria-label="destinationCountryName(section.scope.country)" class="order-[20] col-span-full">
+          <OperationsStageTimeline nested :steps="destinationSteps(section)" :id-prefix="'DESTINO-' + commonIdentity(section)" data-destination-scope :data-hub-owner-stage="section.scope.stageId" :data-destination-country="section.scope.country" :aria-label="destinationCountryName(section.scope.country)" class="min-w-0 order-[20] col-span-full rounded-xl border border-[var(--dh-border)] p-2 sm:p-3">
           <DhCard data-destination-state-card padding="sm" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" :title="'Estado operativo · ' + destinationCountryName(section.scope.country)" :subtitle="section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia'">
             <template #actions>
               <DhButton v-if="section.canEdit && !commonEditing(section)" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />
 
             </template>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT' && section.scope.legId"><p class="text-xs text-[var(--dh-text-muted)]">ETD · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedDepartureAtUtc, destinationEstimateLeg(section.scope.legId)?.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">ETA · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedArrivalAtUtc ?? section.scope.eta, destinationEstimateLeg(section.scope.legId)?.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p></div>
@@ -6954,7 +7020,7 @@ watch(() => route.query.commercialReview, value => {
           <p class="mt-2 text-sm text-[var(--dh-text-muted)]">El detalle del itinerario y la configuración de requisitos aún no están disponibles para esta etapa.</p>
         </DhCard>
         <div v-if="hasAuthorizedDestination" class="contents">
-          <DhCard v-for="leg in hubRoadLegs" :key="'hub-road:' + leg.id" data-panama-road-card :title="summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="La ejecución y el seguimiento corresponden al equipo propietario del tramo.">
+          <DhCard v-for="leg in hubRoadLegs" :key="'hub-road:' + leg.id" data-panama-road-card :data-hub-owner-stage="leg.ownerStageId" :data-hub-leg-id="leg.id" :title="summaryDepartmentLabel(leg.ownerDepartment || '') + ' · Continuación terrestre'" padding="sm" class="min-w-0 order-[40] 2xl:col-span-2 [&>header]:mb-3" subtitle="La ejecución y el seguimiento corresponden al equipo propietario del tramo.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</p>
@@ -7032,16 +7098,9 @@ watch(() => route.query.commercialReview, value => {
        </div>
         <p v-if="destinationNavigationError || itineraryError" role="alert" class="order-[90] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">No se pudo consultar toda la información de destino.</p>
       </div>
-      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' || originBento ? 'contents' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
-        <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' ? 'contents' : 'space-y-4'">
-          <DhCard v-if="selectedTab === 'TRANSITO'" data-transit-route-card title="Ruta y datos del embarque" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" subtitle="Datos heredados de Aperturas, Origen y Documentación. No se solicitan de nuevo." padding="compact">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
-                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
-              </div>
-            </div>
-          </DhCard>
+      <div v-else :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-start gap-3' : selectedTab === 'TRANSITO' || originBento || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'contents' : selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]' : 'grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]'">
+        <div :class="selectedTab === 'DOCUMENTACION' ? 'grid min-w-0 items-stretch gap-3 2xl:grid-cols-2' : originBento || selectedTab === 'TRANSITO' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'contents' : 'space-y-4'">
+
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && roadOriginProposal && roadOriginProposal.caseId === caseId" title="Propuesta OCR de Documentación" padding="sm" :class="originBento ? 'min-w-0 order-[-1] 2xl:col-span-2' : undefined">
             <p class="text-xs text-[var(--dh-text-muted)]">{{ roadOriginProposal.fileName }} · línea {{ roadOriginProposal.field.line }}</p>
             <p class="text-sm font-semibold">{{ roadOcrLabels[roadOriginProposal.field.key] }}: {{ roadOriginProposal.field.value }}</p>
@@ -7071,25 +7130,8 @@ watch(() => route.query.commercialReview, value => {
                 </div>
               </dl>
             </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Equipos y mercancías" padding="compact" class="min-w-0 order-[34] 2xl:col-span-2">
-            <DhInput v-if="originEditing && !generalEditing && originFclBento" :model-value="originDetailsDraft.values.estimatedLoadingDate ?? ''" @update:model-value="originDetailsDraft.values.estimatedLoadingDate = String($event ?? '')" type="date" label="Cargue estimado" />
-            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed stage="COORDINACION_ORIGEN" :equipment-catalog="originPlannedOptions" :applied="cargoApplied" :applied-edit="cargoEdit" :mode="originEditing && !generalEditing ? 'edit' : 'read'" :blocked="originPlanningSaving || originPlanningStale" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
-            <DhInput v-if="originEditing && !generalEditing"  :model-value="originDetailsDraft.values.tracking || ''" @update:model-value="originDetailsDraft.values.tracking = String($event || '')" label="Número de tracking" :maxlength="250" />
-            <p v-else><span class="text-xs text-[var(--dh-text-muted)]">Número de tracking</span> · {{ trackingPublished || 'Por confirmar' }}</p>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" title="Ruta y participantes" :class="originBento ? 'min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3' : undefined" :padding="originBento ? 'compact' : undefined">
-            <template #actions>
-              <DhButton v-if="level('COORDINACION_ORIGEN') === 'EDITABLE' && !originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing" />
-              <DhButton v-if="polCorrectionAllowed && !originEditing" label="Rectificar POL" variant="secondary" size="sm" :disabled="loading || polCorrectionBusy" @click="openPolCorrection" />
-            </template>
-            <div v-if="originEditing && !generalEditing" ref="originRouteHost" />
-            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
-                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
-              </div>
-            </div>
-          </DhCard>
+
+
           <component :is="originBento ? 'div' : DhCard" v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage" v-bind="originBento ? { class: 'contents', 'data-origin-maritime-bento-fields': '' } : { title: 'Coordinación del embarque', subtitle: 'Planificación, referencias, mercancía y participantes.' }">
             <div v-if="originEditing && !generalEditing" :class="originBento ? 'contents' : 'grid min-w-0 gap-3'">
               <component :is="originBento ? DhCard : 'div'" v-bind="originBento ? { surface: 'default', title: originMaritimeBento ? 'Itinerario marítimo' : 'Itinerario y referencias', padding: 'sm', class: 'min-w-0 order-[60] 2xl:col-span-2 [&>header]:mb-3' } : {}">
@@ -7363,32 +7405,8 @@ watch(() => route.query.commercialReview, value => {
               </component>
             </div>
           </component>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : originBento ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
-            <div v-if="currentStage" class="space-y-3">
-              <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(currentStage.status) }}</DhBadge><DhBadge variant="neutral">{{ level(selectedTab) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <div v-if="selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ currentStage.teamName || 'Pendiente' }}</p></div>
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(currentStage.startedAtUtc) }}</p></div>
-              </div>
-              <div v-if="selectedTab === 'COORDINACION_ORIGEN' && origin" class="rounded-xl border border-[var(--dh-border)] p-4">
-                <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Origen</p>
-                <p class="mt-2 font-black">{{ statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
-                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
-                <div v-if="canEditOriginProgress && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc && ((originEditing && !generalEditing) || !canEditOriginPlanning)" class="mt-4 space-y-2">
-                  <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
-                  <DhButton v-if="!canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
-                    :disabled="originEditing || cargoEdit !== null || !canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
-                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
-                </div>
-              </div>
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">Esta etapa no está activa en el flujo del trámite.</p>
-          </DhCard>
-          <DhCard v-if="selectedTab === 'TRANSITO' && originContainerRows.length" data-transit-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
-            <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template></DhDataTable>
-            <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
-            <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
-          </DhCard>
+          
+
           <DhCard v-if="selectedTab === 'TRANSITO' && (transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt || transitReviewOpen)" data-transit-review-card title="Revisión de los datos de Origen" class="min-w-0 order-[8] 2xl:col-span-2 [&>header]:mb-3" subtitle="Verifica los datos heredados antes de continuar con el seguimiento." padding="sm">
             <template v-if="transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt" #actions>
               <DhBadge :variant="transitTrackingCurrent?.originReview?.isCurrent ? 'success' : 'warning'">{{ transitTrackingCurrent?.originReview?.isCurrent ? 'Origen revisado' : transitTrackingCurrent?.originReview?.reviewedAt ? 'Cambios pendientes de revisar' : 'Revisión pendiente' }}</DhBadge>
@@ -7406,24 +7424,7 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </div></DhModal>
           </DhCard>
-          <DhCard v-if="selectedTab === 'DOCUMENTACION'" title="Información del expediente" padding="sm" class="min-w-0 order-first 2xl:col-span-2">
-            <template #actions><DhButton v-if="documentationCargoEditable && !documentationEditing" label="Modificar datos" :icon="Pencil" variant="secondary" @click="startDocumentationEdit" /></template>
-            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed stage="DOCUMENTACION" :applied="cargoApplied" :applied-edit="cargoEdit" :mode="documentationEditing ? 'edit' : 'read'" :blocked="documentationSaving || documentationVersion !== record.version && documentationEditing" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
-            <div v-if="documentationEditing" class="sticky bottom-0 z-20 flex flex-wrap justify-end gap-2">
-              <DhButton label="Cancelar" variant="secondary" :disabled="documentationSaving || cargoBusy" @click="cancelDocumentationEdit" />
-              <DhButton label="Guardar cambios" :loading="documentationSaving" :disabled="!cargoEdit || cargoBusy || documentationVersion !== record.version" @click="saveDocumentationEdit" />
-            </div>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in inheritedDocumentationFields" :key="field.label" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
-                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
-              </div>
-              <div v-for="point in summaryRoute" :key="point.label" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ point.label }}</p>
-                <p class="break-words text-sm font-semibold">{{ point.value || 'Por confirmar' }}</p>
-              </div>
-            </div>
-          </DhCard>
+
           <DhCard v-if="ownHblVisible" title="BL propio · preparación de datos" padding="sm" class="min-w-0 2xl:col-span-2 [&>header]:mb-3" subtitle="Preparación y descarga de borradores con la plantilla marítima original. No constituye emisión oficial.">
             <div class="space-y-3">
               <div class="flex flex-wrap items-center gap-2">
@@ -7456,7 +7457,7 @@ watch(() => route.query.commercialReview, value => {
                     </div>
                   </dl>
                 </DhCard>
-                
+
                 <DhCard v-if="ownHblForm" title="Montos y cargos del BL" padding="sm">
                   <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -7793,20 +7794,9 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente." :class="originBento ? 'min-w-0 order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined">
-            <div v-if="canWriteNote" class="mb-4 space-y-2">
-              <DhTextarea v-model="noteText" label="Nueva nota interna" :rows="3" placeholder="Registrar seguimiento operativo…" />
-              <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
-            </div>
-            <div v-for="note in notes" :key="note.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
-              <p class="whitespace-pre-wrap text-sm">{{ note.body }}</p>
-              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
-            </div>
-            <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
-          </DhCard>
         </div>
-        <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' ? 'contents' : 'min-w-0 space-y-4'">
-          
+        <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'contents' : 'min-w-0 space-y-4'">
+
           <DhCard v-if="originBento" title="Validación comercial" padding="compact" class="min-w-0 order-[90]">
             <DhBadge :variant="currentTransition?.commercialReady === true ? 'success' : 'warning'">{{ currentTransition?.commercialReady === true ? 'Conciliada' : 'Pendiente de verificar' }}</DhBadge>
             <DhButton v-if="level('QUO') === 'EDITABLE' || level('QUO') === 'READ_ONLY'" class="mt-2" size="sm" variant="secondary" label="Consultar QUO" @click="selectCaseTab('QUO')" />
@@ -7870,7 +7860,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-else class="text-sm text-[var(--dh-text-muted)]">No fue posible consultar el perfil. La planificación existente sigue disponible.</p>
           </DhCard>
 
-          <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[50] 2xl:col-span-2' : originBento ? 'order-[93] 2xl:col-span-2' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
+          <DhCard v-if="!showDepartmentChecklist || otherDepartmentTasks.length" title="Tareas del departamento" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[50] 2xl:col-span-2' : originBento || selectedTab === 'FINANZAS' ? 'min-w-0 order-[93] 2xl:col-span-2 [&>header]:mb-3' : undefined" :subtitle="showDepartmentChecklist ? 'Otras actividades fuera del checklist' : undefined">
             <div v-for="task in otherDepartmentTasks" :key="task.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
               <p class="text-sm font-bold">{{ checklistDisplayTitle(task.title) }}</p>
               <p v-if="task.details" class="mt-1 whitespace-pre-wrap text-xs">{{ task.details }}</p>
@@ -7878,41 +7868,17 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="!otherDepartmentTasks.length" class="text-sm text-[var(--dh-text-muted)]">No hay tareas registradas para esta etapa.</p>
           </DhCard>
-          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[96] 2xl:col-span-2 [&>header]:mb-3' : undefined">
+          <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN'" title="Acceso y responsabilidad" :class="selectedTab === 'TRANSITO' || selectedTab === 'FINANZAS' ? 'min-w-0 order-[96] 2xl:col-span-2 [&>header]:mb-3' : undefined">
             <p class="text-sm text-[var(--dh-text-soft)]">
               {{ level(selectedTab) === 'EDITABLE' ? 'El backend ha autorizado acciones de esta etapa para tu equipo. Las modificaciones disponibles dependen del permiso específico de cada operación.' : 'Puedes consultar esta etapa, pero no modificarla con los permisos actuales.' }}
             </p>
           </DhCard>
         </div>
       </div>
-          <div v-if="['TRANSITO','DESTINO'].includes(selectedTab)" class="contents">
-        <DhCard v-if="selectedTab === 'DESTINO'" title="Ruta y datos del embarque" data-destination-route-card padding="compact" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3">
-          <template v-if="auth.hasScope('operations.inventory.read')" #actions>
-            <DhButton variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
-          </template>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <template v-if="canPreviewDestination || hasAuthorizedDestination">
-              <div v-for="field in originRouteFields" :key="field.label" class="min-w-0">
-                <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p>
-                <p class="break-words text-sm font-semibold">{{ field.value || 'Por confirmar' }}</p>
-              </div>
-            </template>
-            <div class="min-w-0">
-              <p class="text-xs text-[var(--dh-text-muted)]">País de destino</p>
-              <p class="text-sm font-semibold">{{ record.destinationCountryCode ? destinationCountryName(record.destinationCountryCode) : 'Por confirmar' }}</p>
-            </div>
-          </div>
-          <OperationsTrackingNumber v-if="trackingSnapshot" :value="trackingPublished" :draft="trackingDraft" :editable="false" :busy="trackingBusy" :dirty="false" :error="trackingError" />
-        </DhCard>
-        <DhCard v-if="selectedTab === 'DESTINO' && originContainerRows.length" data-destination-equipment-card :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
-          <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows">
-            <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
-            <template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template>
-          </DhDataTable>
-          <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
-          <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
-        </DhCard>
-          <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
+          <div v-if="['APERTURAS','DOCUMENTACION','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab)" class="contents">
+
+
+          <DhCard v-if="selectedTab !== 'DESTINO' || canPreviewDestination || hasAuthorizedDestination" data-transit-reference-card title="Itinerario y referencias de Origen" class="min-w-0 order-[5] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="field in (roadDocumentApplicable ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Referencia histórica de Carta de Porte',key:'cartaPorteReference'}] : originRouteBase.transportType === 'AIR' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'MAWB',key:'mawb'},{label:'HAWB',key:'hawb'}] : originRouteBase.transportType === 'ROAD' ? [{label:'ETD',key:'etm'},{label:'ETA',key:'eta'}] : [{label:'ETD · Origen',key:'etm'},{label:'ETA · Origen',key:'eta'},{label:'Booking',key:'bookingNumber'},{label:'Buque',key:'departureVessel'},{label:'Viaje',key:'departureVoyage'},{label:'MBL',key:'mblNumber'},{label:'HBL',key:'hblNumber'}])" :key="field.key" class="min-w-0">
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ (['etm','eta'].includes(field.key) ? String(openingData[field.key] ?? '').slice(0, 10) : openingField(field.key, openingData)) || 'Por confirmar' }}</p>
@@ -7925,23 +7891,12 @@ watch(() => route.query.commercialReview, value => {
               <div v-if="roadDocumentApplicable" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">Carta de Porte · Documentación</p><p class="break-words text-sm font-semibold">{{ sharedRoadReference?.cpNumber || 'Pendiente de preparación' }}</p><p v-if="sharedRoadReference?.cpNumber" class="text-xs text-[var(--dh-text-muted)]">Borrador, no emitida</p></div>
             </div>
           </DhCard>
-          <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && roadDocumentApplicable && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-road-card title="Conductor, equipo y aduanas previstas" class="min-w-0 order-[6] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
+          <DhCard v-if="roadDocumentApplicable && (selectedTab !== 'DESTINO' || canPreviewDestination || hasAuthorizedDestination)" data-transit-road-card title="Conductor, equipo y aduanas previstas" class="min-w-0 order-[6] 2xl:col-span-2 [&>header]:mb-3" padding="sm">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div v-for="key in (roadDocumentApplicable ? roadOriginFields : [])" :key="key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ roadOcrLabels[key] }} · Origen</p><p class="break-words text-sm font-semibold">{{ readable(openingData[key]) || 'Por confirmar' }}</p></div>
             </div>
           </DhCard>
-                    <DhCard v-if="['TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || canPreviewDestination || hasAuthorizedDestination)" data-operational-cargo-card title="Información real de mercancía" padding="sm" class="min-w-0 order-[15] 2xl:col-span-2 [&>header]:mb-3">
-            <OperationsCargoDetail :key="record.id + ':' + selectedTab" :case-id="record.id" :version="record.version" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes" managed :stage="selectedTab" :mode="'read'" :blocked="false" @busy="cargoBusy=$event" @apply="applyCargoDraft" />
-            <p v-if="selectedTab === 'TRANSITO'">Número de tracking: {{ trackingPublished || 'Por confirmar' }}</p>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Peso estimado (kg)</p><p class="font-semibold">{{ amountLabel(estimatedWeightKg) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Peso real total (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? originFtlEquipmentWeightKg : confirmedWeightKg) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia (kg)</p><p class="font-semibold">{{ amountLabel(originFtlWeightFromEquipment ? draftWeightDifference : weightDifference) }}</p></div>
-            </div>
-            <div v-for="group in visibleOriginGroups.filter(item=>originCargoGroup(item.title))" :key="group.title" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="field in group.fields" :key="field.key" class="min-w-0"><p class="text-xs text-[var(--dh-text-muted)]">{{ field.label }}</p><p class="break-words text-sm font-semibold">{{ field.key === 'invoiceReference' ? invoiceReferenceLabel : originFieldLabelValue(field) }}</p></div>
-            </div>
-          </DhCard>
+
           </div>
 <div id="operations-document-registry" :class="selectedTab === 'DOCUMENTACION' ? 'min-w-0 order-first 2xl:col-span-2' : 'order-[85] 2xl:col-span-2'"></div>
                   <template v-if="selectedTab === 'DESTINO'">
@@ -7964,11 +7919,43 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="commonSaveError && !commonDraft" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
           </DhCard>
         </template>
+      <OperationsApertureValidationPanel
+        v-if="selectedTab === 'APERTURAS' && hasAperturePanel" class="min-w-0 order-[5] 2xl:col-span-2"
+        :case-id="record.id"
+        :version="record.version"
+        :can-edit="canEditSummary"
+        :checklist-ready="departmentCanAdvance('APERTURAS')"
+        @updated="load(true)"
+        @approved="onApertureApproved"
+      />
+          <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 order-[91] 2xl:col-span-2">
+            <DhSelect v-if="noteOptions.length > 1" :model-value="selectedNoteStage" :options="noteOptions" label="Etapa y equipo propietario" :disabled="collaborationBusy" @update:model-value="updateNoteTeam" />
+            <div v-if="canCreateLogNote" class="mb-3 space-y-2">
+              <DhTextarea :model-value="teamNote" label="Nueva anotación" :rows="8" :disabled="collaborationBusy" @update:model-value="updateNoteBody" />
+              <p v-if="noteDraftError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ noteDraftError }}</p>
+              <p v-else-if="teamNote.trim()" class="text-xs text-[var(--dh-text-muted)]">Borrador de esta sesión · aún no registrado.</p>
+              <DhButton :icon="Plus" label="Registrar anotación" :loading="collaborationBusy" :disabled="!selectedNoteTeam || !teamNote.trim()" @click="saveTeamNote" />
+            </div>
+            <p v-if="collaborationError" role="alert" class="text-sm">{{ collaborationError }}</p>
+            <DhCard padding="sm" title="Historial de anotaciones internas">
+              <div v-for="note in orderedLogNotes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
+                <p class="text-xs font-semibold">{{ note.ownerTeamName || collabTeam(note.ownerTeamId) }}{{ !note.caseStageId ? " · Histórico sin etapa" : "" }}</p>
+                <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
+                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
+                <div v-for="attachment in note.attachments" :key="attachment.id" class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
+                  <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
+                </div>
+                <DhButton v-if="note.ownerTeamId && note.canAttach === true && collaboration?.writable && collaboration.attachmentsEnabled && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateAttachment)" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
+              </div>
+              <p v-if="!orderedLogNotes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
+            </DhCard>
+          </DhCard>
         </OperationsStageTimeline>
       </div>
       </div>
-      <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
-<DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
+      <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['APERTURAS','COORDINACION_ORIGEN','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
+<DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || ['APERTURAS','FINANZAS'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
             <template #actions>
               <DhButton v-if="protectedDocuments?.enabled" :icon="History" size="sm" variant="secondary" label="Datos documentales" @click="cargoDocumentOpen = true" />
               <DhButton v-if="canInspectGeneration" :icon="FilePlus" size="sm" variant="secondary" label="Generar documento" :disabled="documentUploadBusy || !!documentUploadPending || !!documentUploadFiles.length" @click="openDocumentAction('generate')" />
@@ -8133,9 +8120,9 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
       </Teleport>
       <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit, Destination and applicable Origin profiles. -->
-       <DhButton v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
+       <DhButton v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist) || (selectedTab === 'FINANZAS' && showDepartmentChecklist)" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
-        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
+        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
       <DhCard v-if="showDepartmentChecklist" :key="checklistTeam?.id || checklistDepartment" padding="sm" class="dh-operational-surface">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
@@ -8228,7 +8215,7 @@ watch(() => route.query.commercialReview, value => {
                     <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationEditTask)" size="sm" variant="ghost" label="Editar" @click="openTask(row.task)" />
                     <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationDeleteTask)" size="sm" variant="ghost" label="Eliminar" @click="cancellationTarget = row.task" />
                     <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</DhBadge>
- 
+
                   </div>
                 </li>
               </ul>
