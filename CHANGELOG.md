@@ -1,3 +1,7 @@
+## [7.30.2] - 2026-12-23 (PATCH P0; candidato)
+
+- Corrige la regresión de promoción 7.29.9/7.30.0 que exigía dimensiones en master, elimina la condición del checklist aéreo, conserva volumen manual con dimensiones ausentes o parciales y separa el formulario de mercancías de la tabla DH. Caso ENTREPISO: 2 bultos, 2368 KG, 10.35 CBM. CI y reproducción autenticada pendientes; sin Pricing, Dynamics, F10 ni migración relacional.
+
 ## [7.30.1] - 2026-12-23 (PATCH; candidato)
 
 - Separa ETD · Salida y ETA · Llegada en columnas DH ordenables, con fecha DD/MM/YYYY, «Por definir» y fechas administrativas en un grupo independiente. Conserva filtros, permisos, REST, realtime y los componentes compartidos. Sin cambios de backend, Pricing, Dynamics, F10 ni migración relacional.
