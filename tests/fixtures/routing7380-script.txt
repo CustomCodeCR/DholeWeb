@@ -28,17 +28,17 @@ const api={
 }
 const routing=useDynamicRouting({api,context:()=>({id:'case',version:control.value,companyId:'company',actor:'user',session:'s'}),canRead:()=>true,canPlan:()=>true,canPrepare:()=>true,canAssign:()=>true,canCheck:()=>true,canTransfer:()=>true,canOriginTransfer:()=>true,locations:async()=>[{value:'POL',label:'Origen'},{value:'HUB',label:'HUB'},{value:'POD',label:'Destino'}],refreshCase:async()=>{control.value=revision.value}})
 const routingExistingLegOptions = computed(() => {
-  const options = new Map<string,{value:string;label:string}>()
+  const options = new Map()
   for(const stage of routing.stages.value) {
     const id=stage.plan.legId
     if(id && !options.has(id)) options.set(id,{value:id,label:stage.sequence+'. '+stage.plan.locationLabel+' · '+id})
   }
   return [...options.values()]
 })
-function routingLegIdentityOptions(legId: string) {
+function routingLegIdentityOptions(legId) {
   return [{value:'',label:'Nuevo tramo'},...routingExistingLegOptions.value.filter(option=>option.value===legId || !routing.state.legs.some(leg=>leg.id===option.value))]
 }
-function routingSetLegIdentity(index: number, value: string | number) {
+function routingSetLegIdentity(index, value) {
   const leg=routing.state.legs[index], id=String(value || '')
   if(!leg || (id && !routingLegIdentityOptions(leg.id).some(option=>option.value===id))) return
   leg.id=id || crypto.randomUUID()
