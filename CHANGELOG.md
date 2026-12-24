@@ -10,6 +10,10 @@
 
 - Sin cambios funcionales: sincroniza SemVer global obligatorio con DholeSystem para el candidato de alcance operativo.
 
+## [7.34.2] - 2026-12-24
+
+- Elimina el modal, el motivo ingresado manualmente y la tarjeta separada de Validación de gerencia. La selección autorizada se registra directamente con auditoría y control de concurrencia.
+
 ## [7.34.1] - 2026-12-24
 
 - Incorpora Validación de gerencia dentro de Actualizar estado operativo de cada etapa autorizada, conserva el estado logístico y confirma el cambio con motivo y auditoría.
