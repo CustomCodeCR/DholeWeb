@@ -153,22 +153,30 @@ export function upsertCargoLine(lines: CargoLine[], line: CargoLine) {
     ? lines.map((row) => (row.id === line.id ? line : row))
     : [...lines, line]
 }
-export function cargoComplete(snapshot: CargoSnapshot) {
-  return (
-    snapshot.lines.length > 0 &&
-    (!fullCargo(snapshot.modality) ||
-      snapshot.equipment.every((e) =>
-        snapshot.lines.some((row) => row.line.equipmentId === e.equipment.id),
-      )) &&
-    snapshot.lines.every(
-      (row) =>
-        !!row.line.packageTypeId &&
-        !!row.line.commercialDescription?.trim() &&
-        row.grossKg != null &&
-        row.volumeCbm != null &&
-        (fullCargo(snapshot.modality) || row.line.stackable != null),
+// Keep confirmation rules independent of optional dimensions; show actual blockers.
+export function cargoConfirmationIssues(snapshot: CargoSnapshot): string[] {
+  const issues: string[] = []
+  if (!snapshot.lines.length) issues.push('Registre al menos una mercancía.')
+  if (
+    fullCargo(snapshot.modality) &&
+    snapshot.equipment.some(
+      (e) => !snapshot.lines.some((row) => row.line.equipmentId === e.equipment.id),
     )
   )
+    issues.push('Registre mercancías para cada equipo.')
+  snapshot.lines.forEach((row, i) => {
+    const missing: string[] = []
+    if (!row.line.packageTypeId) missing.push('tipo de bulto')
+    if (!row.line.commercialDescription?.trim()) missing.push('descripción')
+    if (row.grossKg == null) missing.push('peso bruto')
+    if (row.volumeCbm == null) missing.push('volumen')
+    if (!fullCargo(snapshot.modality) && row.line.stackable == null) missing.push('estibable')
+    if (missing.length) issues.push('Mercancía ' + (i + 1) + ': falta ' + missing.join(', ') + '.')
+  })
+  return issues
+}
+export function cargoComplete(snapshot: CargoSnapshot) {
+  return cargoConfirmationIssues(snapshot).length === 0
 }
 
 // A pre-IDTRA opening draft is a preview only. The Operations create command
