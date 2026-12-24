@@ -1,3 +1,7 @@
+## [7.30.1] - 2026-12-23 (PATCH)
+
+- Separa ETD · Salida y ETA · Llegada en columnas DH ordenables, fecha DD/MM/YYYY, «Por definir» y fechas administrativas separadas. CI y staging aprobados; comprobación visual autenticada pendiente y expresamente dispensada para producción. Sin cambios de backend, Pricing, Dynamics, F10 ni migración relacional.
+
 ## [7.30.0] - 2026-12-23 (MINOR)
 
 - Incorpora ETD inicial y ETA final al listado de trámites, filtros inclusivos combinables, ordenamiento y paginación PostgreSQL, componentes DH y realtime. CI y staging aprobados; comprobación autenticada en pantalla pendiente y expresamente dispensada para producción. Excluye Pricing, Dynamics, F10 y migración relacional fallida.

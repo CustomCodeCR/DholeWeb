@@ -51,7 +51,10 @@ test('ETD/ETA are independent date-only ranges and do not shift by timezone', as
   assert.equal(scheduleDateRanges('2027-01-02', '2027-01-01', '', ''), null)
   assert.equal(scheduleDateRanges('', '', '2027-01-02', '2027-01-01'), null)
   assert.equal(formatScheduleDate('2027-01-01'), '01/01/2027')
-  assert.equal(formatScheduleDate(null), '—')
+  assert.equal(formatScheduleDate(null), 'Por definir')
+  assert.equal(formatScheduleDate(undefined), 'Por definir')
+  assert.equal(formatScheduleDate(''), 'Por definir')
+  assert.equal(formatScheduleDate('2027-01-01T00:00:00Z'), 'Por definir')
   const view = readFileSync(new URL('../src/modules/operations/views/OperationsCasesView.vue', import.meta.url), 'utf8')
   const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
   for (const key of ['etdFrom', 'etdTo', 'etdSort', 'etaFrom', 'etaTo', 'etaSort'])
@@ -61,4 +64,26 @@ test('ETD/ETA are independent date-only ranges and do not shift by timezone', as
     assert.ok(view.includes("key: '" + key + "'"))
   }
   assert.match(view, /refresh: \(\) => load\(true\)/)
+})
+
+test('ETD and ETA have distinct clear DH headers, date-only slots and matching filter/sort labels', () => {
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCasesView.vue', import.meta.url), 'utf8')
+  for (const [key, label] of [['etd', 'ETD · Salida'], ['eta', 'ETA · Llegada']]) {
+    const column = view.split('\n').find(line => line.includes("key: '" + key + "'"))
+    assert.ok(column)
+    assert.ok(column.includes("label: '" + label + "'"))
+    assert.ok(column.includes("width: '9rem'"))
+    assert.ok(column.includes(key + 'Sort.value'))
+    assert.doesNotMatch(column, /group:/)
+    const slot = view.split('\n').find(line => line.includes('#cell-' + key))
+    assert.ok(slot?.includes('whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]'))
+    assert.ok(slot?.includes('formatScheduleDate(row.' + key + ')'))
+    assert.ok(view.includes(label + ' estimada'))
+    assert.ok(view.includes(label + ' ascendente'))
+    assert.ok(view.includes(label + ' descendente'))
+    assert.ok(view.includes("else if (key === '" + key + "') selectDateSort(" + key + "Sort.value"))
+  }
+  for (const key of ['createdAtUtc', 'updatedAtUtc']) {
+    assert.ok(view.split('\n').find(line => line.includes("key: '" + key + "'"))?.includes("group: 'Fechas administrativas'"))
+  }
 })
