@@ -5596,6 +5596,22 @@ const routing = useDynamicRouting({
 })
 const routingServiceOptions = computed(() => [{value:'',label:'Sin servicio seleccionado'},...hubServiceOptions.value])
 const routingKinds = [{value:'NONE',label:'Sin operación en destino del tramo'},{value:'ENTRY_TRANSFER',label:'HUB / transferencia'},{value:'FINAL',label:'Destino final'}]
+const routingExistingLegOptions = computed(() => {
+  const options = new Map<string,{value:string;label:string}>()
+  for(const stage of routing.stages.value) {
+    const id=stage.plan.legId
+    if(id && !options.has(id)) options.set(id,{value:id,label:stage.sequence+'. '+stage.plan.locationLabel+' · '+id})
+  }
+  return [...options.values()]
+})
+function routingLegIdentityOptions(legId: string) {
+  return [{value:'',label:'Nuevo tramo'},...routingExistingLegOptions.value.filter(option=>option.value===legId || !routing.state.legs.some(leg=>leg.id===option.value))]
+}
+function routingSetLegIdentity(index: number, value: string | number) {
+  const leg=routing.state.legs[index], id=String(value || '')
+  if(!leg || (id && !routingLegIdentityOptions(leg.id).some(option=>option.value===id))) return
+  leg.id=id || crypto.randomUUID()
+}
 const routingModes = [{value:'MARITIME',label:'Marítimo'},{value:'AIR',label:'Aéreo'},{value:'ROAD',label:'Terrestre'}]
 const routingShipments = [{value:'',label:'Según alcance confirmado por el servidor'},{value:'FCL',label:'FCL'},{value:'LCL',label:'LCL'},{value:'AIR',label:'Aéreo'},{value:'FTL',label:'FTL'},{value:'LTL',label:'LTL'}]
 const routingStageLabels: Record<string,string> = {ORIGIN:'Origen',TRANSIT:'Tránsito',HUB:'HUB',FINAL:'Destino final',DESTINATION:'Destino',PENDING:'Pendiente',READY:'En ejecución',COMPLETED:'Completada',SUPERSEDED:'Reemplazada',PREPARED:'Preparada',ACTIVE:'Activa'}
@@ -6219,7 +6235,7 @@ watch(() => route.query.commercialReview, value => {
           </div>
           <div v-if="routing.planning.value" class="space-y-3 border-t border-[var(--dh-border)] pt-3">
             <h3 class="font-bold">Planificación de tramos</h3>
-            <p class="text-sm text-[var(--dh-text-muted)]">Indica los tramos en orden. El servidor decide el alcance, las etapas, sus responsables y la validez de la propuesta. Sin tramos explícitos, el servidor puede calcular una ruta directa.</p>
+            <p class="text-sm text-[var(--dh-text-muted)]">Indica los tramos en orden; en una revisión conserva la identidad de los tramos ejecutados que devuelve el servidor. El servidor decide el alcance, las etapas, sus responsables y la validez de la propuesta. Sin tramos explícitos, el servidor puede calcular una ruta directa.</p>
             <p v-if="routing.state.catalogError" role="alert" class="text-sm">{{ routing.state.catalogError }}</p>
             <DhSelect :model-value="routing.state.entryHubServiceLineId" label="Servicio de transferencia en entrada (si corresponde)" :options="routingServiceOptions" :disabled="routing.state.busy" @update:model-value="routing.state.entryHubServiceLineId = String($event || '')" />
             <DhCard v-for="(leg,index) in routing.state.legs" :key="leg.id" padding="compact" class="min-w-0">
@@ -6228,6 +6244,7 @@ watch(() => route.query.commercialReview, value => {
                 <DhButton label="Quitar" :icon="Trash2" variant="ghost" size="sm" :disabled="routing.state.busy" @click="routing.removeLeg(index)" />
               </div>
               <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <DhSelect v-if="routingExistingLegOptions.length" :options="routingLegIdentityOptions(leg.id)" :model-value="routingExistingLegOptions.some(option=>option.value===leg.id) ? leg.id : ''" label="Identidad de tramo existente (para revisión)" :disabled="routing.state.busy" @update:model-value="routingSetLegIdentity(index,$event)" />
                 <DhSelect searchable :options="routing.state.locations" :model-value="leg.fromLocationId" label="Salida" :disabled="routing.state.busy || routing.state.catalogLoading" @update:model-value="leg.fromLocationId = String($event || '')" />
                 <DhSelect searchable :options="routing.state.locations" :model-value="leg.toLocationId" label="Llegada" :disabled="routing.state.busy || routing.state.catalogLoading" @update:model-value="leg.toLocationId = String($event || '')" />
                 <DhSelect :options="routingModes" :model-value="leg.transport" label="Transporte" :disabled="routing.state.busy" @update:model-value="leg.transport = String($event || '')" />

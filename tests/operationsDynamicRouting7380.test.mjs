@@ -33,6 +33,8 @@ test('existing endpoints, role gates, realtime and exact stage identities are wi
   assert.match(view,/routing.command\(stage,'ADVANCE'\)/)
   assert.match(view,/if \(routingViewAllowed.value\) void routing.refresh\(\)/)
   assert.match(view,/routing.reset\(\)/)
+  assert.match(view,/const id=stage.plan.legId/)
+  assert.match(view,/leg.id=id \|\| crypto.randomUUID\(\)/)
   assert.match(view,/v-show="!routing.state.open && !routingLegacyOperationalTab"/)
   assert.match(client,/state.pending\?\.key===fingerprint/)
   assert.match(client,/state.execution.caseVersion !== deps.context\(\)\?\.version/)
