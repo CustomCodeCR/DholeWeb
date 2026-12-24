@@ -1,3 +1,7 @@
+## [7.32.0] - 2026-12-24
+
+- Muestra la urgencia junto al IDTRA, agrega filtros de prioridad y carga lista y distingue el ETA del tramo abierto.
+
 ## [7.31.1] - 2026-12-24 (PATCH; candidato)
 
 - Alinea Destino, HUB y Finanzas con las tarjetas DH, distribución adaptable y orden de Origen. Identifica HUB por etapa propietaria y tramo; incorpora el resumen de ruta y costos autorizados de Finanzas y el acceso móvil al checklist existente.
