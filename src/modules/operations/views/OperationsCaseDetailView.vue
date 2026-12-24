@@ -5569,7 +5569,7 @@ const routingStageLabels: Record<string,string> = {ORIGIN:'Origen',TRANSIT:'Trá
 const routingLabel = (code: string) => routingStageLabels[code] || code
 const routingLocationLabel = (id: string) => routing.state.locations.find(item=>item.value===id)?.label || id
 const routingCurrentStage = computed(()=>routing.stages.value.find(stage=>stage.state==='READY'))
-const routingLegacyOperationalTab = computed(()=>!!routing.state.execution && ['PREPARED','ACTIVE','COMPLETED'].includes(routing.state.execution.state) && ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','REGIONAL'].includes(selectedTab.value))
+const routingLegacyOperationalTab = computed(()=>routingViewAllowed.value && (!!routing.state.execution || routing.state.readFailed || routing.state.loading) && ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','REGIONAL'].includes(selectedTab.value))
 
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
@@ -6231,11 +6231,11 @@ watch(() => route.query.commercialReview, value => {
         </div>
       </DhCard>
       <DhCard v-if="routingLegacyOperationalTab && !routing.state.open" padding="compact">
-        <p class="text-sm">Este expediente tiene una ruta dinámica. Consulta sus instancias, checklist y transferencias en Ruta operativa. Las pestañas históricas no sustituyen los responsables de esa ruta.</p>
+        <p class="text-sm">{{ routing.state.readFailed || routing.state.loading ? 'No se ha confirmado el estado de la ruta operativa. Actualiza la consulta antes de ejecutar movimientos.' : 'Este expediente tiene una ruta dinámica. Consulta sus instancias, checklist y transferencias en Ruta operativa. Las pestañas históricas no sustituyen los responsables de esa ruta.' }}</p>
         <DhButton class="mt-2" label="Abrir ruta operativa" variant="secondary" @click="routing.show()" />
       </DhCard>
 
-      <DhTabs v-show="!routing.state.open" :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
+      <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" v-show="!routing.state.open" @update:model-value="selectCaseTab">
         <template #label="{ item }">
           <span class="inline-flex items-center gap-2">
             <LockKeyhole v-if="level(item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
@@ -6270,7 +6270,15 @@ watch(() => route.query.commercialReview, value => {
         <div data-operations-summary-bento ref="operationalTimelineAnchor" class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
           <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
-          <ol class="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-0" aria-label="Etapas del trámite">
+          <ol v-if="routing.state.execution" class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Instancias autorizadas de la ruta">
+            <li v-for="stage in routing.stages.value" :key="stage.id" :aria-current="stage.state === 'READY' ? 'step' : undefined" class="min-w-0 rounded-xl border border-[var(--dh-border)] p-2">
+              <p class="text-sm font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.plan.locationLabel }}</p>
+              <p class="text-xs break-words">{{ stage.plan.teamName || 'Equipo no visible' }}</p>
+              <DhBadge :variant="stage.state === 'READY' ? 'primary' : 'neutral'">{{ routingLabel(stage.state) }}</DhBadge>
+            </li>
+            <li v-if="!routing.stages.value.length" class="text-sm text-[var(--dh-text-muted)]">No hay instancias autorizadas visibles.</li>
+          </ol>
+          <ol class="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-0" aria-label="Etapas del trámite" v-else>
             <li v-for="(step,index) in summarySteps" :key="step.key" :aria-current="step.state === 'current' ? 'step' : undefined" class="relative min-w-0 text-center">
               <span v-if="index < summarySteps.length - 1" aria-hidden="true" class="absolute left-1/2 top-4 hidden h-0.5 w-full bg-[var(--dh-border)] sm:block" :class="step.state === 'completed' ? '!bg-[var(--dh-primary)]' : ''" />
               <span class="relative mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold" :class="step.state === 'current' || step.state === 'completed' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-white' : 'border-[var(--dh-border)] bg-[var(--dh-card)] text-[var(--dh-text-muted)]'">
@@ -6281,7 +6289,7 @@ watch(() => route.query.commercialReview, value => {
             </li>
           </ol>
         </DhCard>
-          <OperationsStageSummary class="min-w-0 sm:col-span-2 xl:col-span-12"
+          <OperationsStageSummary v-if="!routing.state.execution" class="min-w-0 sm:col-span-2 xl:col-span-12"
             :stages="workspace?.caseId === record.id ? workspace.stages.filter(stage => stage.status !== 'SKIPPED').map(stage => ({
               id: stage.id, label: summaryDepartmentLabel(stage.departmentCode), team: stage.teamName,
               status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
@@ -6308,7 +6316,7 @@ watch(() => route.query.commercialReview, value => {
                 </div>
               </dl>
             </DhCard>
-          <DhCard v-if="itineraryCurrent?.routeOverview?.some(leg => leg.sharedTransport)" title="Transporte por tramos y HUB" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
+          <DhCard v-if="!routing.state.execution && itineraryCurrent?.routeOverview?.some(leg => leg.sharedTransport)" title="Transporte por tramos y HUB" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
               <div v-for="leg in (itineraryCurrent?.routeOverview ?? []).filter(leg => leg.sharedTransport)" :key="leg.id" class="mb-3">
                 <h3 class="mb-2 text-sm font-semibold">{{ leg.fromLabel }} → {{ leg.toLabel }}</h3>
                 <template v-if="leg.sharedTransport"><dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
