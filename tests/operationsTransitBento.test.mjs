@@ -99,7 +99,7 @@ test('Transit matches Origin cards in process order, with separate arrival and s
     last = position
   }
   assert.doesNotMatch(tracking, /@click="openTransitArrival"|@click="openTransitHandoff"/)
-  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
+  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('<div v-if="selectedTab !== \'DOCUMENTACION\'"', view.indexOf('data-transit-arrival-card')))
   for (const marker of ['Llegada real', 'Tiempo de tránsito real', 'transitTrackingCurrent.canConfirmArrival', 'transitTrackingCurrent.canHandoff', 'stageCanAdvance(transitTrackingCurrent.stageId)', 'transitHandoffReady', 'data-transit-arrival-editor', 'transitArrivalValid', 'transitFormStale', 'submitTransitForm']) assert.ok(arrival.includes(marker), marker)
 })
 test('Costa Rica destination renders export separately from arrival and keeps warehouse receipt calculation', () => {
@@ -171,7 +171,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
 
 
 test('Destination handoff remains visible and uses the server-authorized Panama recovery action', () => {
-  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
+  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('<div v-if="selectedTab !== \'DOCUMENTACION\'"', view.indexOf('data-transit-arrival-card')))
   assert.ok(arrival.includes('order-[95]'))
   assert.ok(view.includes('Cerrar Tránsito y transferir a Panamá'))
   assert.ok(arrival.includes('transitHandoffLabel'))
