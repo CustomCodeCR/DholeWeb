@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('all operational tabs share one route and cargo card, without duplicate cargo commands', () => {
-  for (const marker of ['data-stage-route-card','data-operational-cargo-card','data-stage-equipment-card','<OperationsCargoDetail ']) {
+  for (const marker of ['data-stage-identity-card','data-stage-route-card','data-operational-cargo-card','data-stage-equipment-card','<OperationsCargoDetail ']) {
     assert.equal(source.split(marker).length, 2, marker)
   }
   const card = source.slice(source.indexOf('data-stage-route-card'), source.indexOf('data-transit-itinerary-card'))

@@ -5026,6 +5026,23 @@ function selectCaseTab(key: string) {
 const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.departmentCode === selectedOwnerDepartment.value))
+const workspaceStageHeaders = computed(() => {
+  if (selectedTab.value === 'DESTINO' && destinationStageHeaders.value.length) {
+    return destinationStageHeaders.value.map(stage => ({
+      ...stage, active: true, title: 'Destino · ' + destinationCountryName(stage.countryCode)
+    }))
+  }
+  const stage = selectedTab.value === 'DESTINO' ? undefined : currentStage.value
+  return [{
+    stageId: stage?.id || selectedTab.value,
+    stageStatus: stage?.status || 'PENDING',
+    title: tabs.find(tab => tab.code === selectedTab.value)?.label || 'Departamento',
+    teamName: stage?.teamName,
+    startedAtUtc: stage?.startedAtUtc,
+    active: Boolean(stage),
+    canEdit: Boolean(stage) && level(selectedTab.value) === 'EDITABLE'
+  }]
+})
 const currentTasks = computed(() =>
   workspace.value?.tasks.filter(t => currentStage.value && t.caseStageId === currentStage.value.id) ?? [])
 // Preserve legacy workspace tasks not represented by the authorized collaboration list.
@@ -6613,6 +6630,29 @@ watch(() => route.query.commercialReview, value => {
           :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' || selectedTab === 'DESTINO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
 
           <template v-if="['APERTURAS','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && level(selectedTab) !== 'LOCKED' && level(selectedTab) !== 'NOT_APPLICABLE'">
+          <DhCard v-for="stage in workspaceStageHeaders" :key="'stage-header:' + stage.stageId" data-stage-identity-card :data-destination-stage-header="selectedTab === 'DESTINO' && stage.active ? '' : undefined" :data-destination-stage-preview="selectedTab === 'DESTINO' && !stage.active ? '' : undefined" :icon="Layers3" :title="stage.title" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
+            <div class="space-y-3">
+              <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ !stage.active || stage.stageStatus === 'WAITING_ARRIVAL' ? 'Etapa prevista' : statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || 'Pendiente' }}</p></div>
+                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
+              </div>
+              <div v-if="selectedTab === 'COORDINACION_ORIGEN' && origin" class="rounded-xl border border-[var(--dh-border)] p-4">
+                <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Origen</p>
+                <p class="mt-2 font-black">{{ statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
+                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
+                <div v-if="canEditOriginProgress && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc && ((originEditing && !generalEditing) || !canEditOriginPlanning)" class="mt-4 space-y-2">
+                  <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
+                  <DhButton v-if="!canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
+                    :disabled="originEditing || cargoEdit !== null || !canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
+                </div>
+              </div>
+
+              <div v-if="stage.active && selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl border border-[var(--dh-border)] p-4"><p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de {{ stage.title }}</p><p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p></div>
+              <p v-if="!stage.active" class="text-sm text-[var(--dh-text-muted)]">Esta etapa todavía no está disponible para este usuario. Consultar la ruta no activa etapas ni concede permisos.</p>
+            </div>
+          </DhCard>
           <DhCard data-stage-route-card :data-transit-route-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-route-card="selectedTab === 'DESTINO' ? '' : undefined" title="Ruta y participantes" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" padding="compact">
             <template #actions>
               <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && level('COORDINACION_ORIGEN') === 'EDITABLE' && !originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing" />
@@ -6768,25 +6808,8 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="itineraryError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ itineraryError }}</p>
           </DhCard>
       <div v-if="selectedTab === 'DESTINO'" data-operations-destination-bento class="contents">
-        <DhCard v-for="stage in destinationStageHeaders" :key="'destination-header:' + stage.stageId" data-destination-stage-header
-          class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" padding="sm" :icon="Layers3"
-          :title="'Destino · ' + destinationCountryName(stage.countryCode)" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
-          <div class="space-y-3">
-            <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ stage.stageStatus === 'WAITING_ARRIVAL' ? 'Etapa prevista' : statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || (stage.countryCode === 'CR' ? 'Costa Rica' : stage.countryCode === 'PA' ? 'Panamá' : 'Regional') + ' · previsto' }}</p></div>
-              <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
-            </div>
-            <div class="rounded-xl border border-[var(--dh-border)] p-4">
-              <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Destino</p>
-              <p class="mt-2 font-black">{{ statusLabel(stage.stageStatus) }}</p>
-            </div>
-          </div>
-        </DhCard>
-        <DhCard v-if="!hasAuthorizedDestination" data-destination-stage-preview :icon="Layers3" title="Destino" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
-          <DhBadge variant="neutral">Solo lectura</DhBadge>
-          <p class="mt-2 text-sm text-[var(--dh-text-muted)]">Todavía no hay una etapa de destino disponible para este usuario. La consulta de la ruta no activa etapas, modifica asignaciones ni concede permisos operativos.</p>
-        </DhCard>
+        
+        
         <p v-if="destinationCommonLoading" class="order-[20] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="order-[20] 2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
@@ -7366,27 +7389,7 @@ watch(() => route.query.commercialReview, value => {
               </component>
             </div>
           </component>
-          <DhCard v-if="selectedTab !== 'DOCUMENTACION'" :class="selectedTab === 'TRANSITO' ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : originBento ? 'min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3' : undefined" padding="sm" :icon="Layers3" :title="tabs.find(x => x.code === selectedTab)?.label || 'Departamento'" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
-            <div v-if="currentStage" class="space-y-3">
-              <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ statusLabel(currentStage.status) }}</DhBadge><DhBadge variant="neutral">{{ level(selectedTab) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <div v-if="selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ currentStage.teamName || 'Pendiente' }}</p></div>
-                <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(currentStage.startedAtUtc) }}</p></div>
-              </div>
-              <div v-if="selectedTab === 'COORDINACION_ORIGEN' && origin" class="rounded-xl border border-[var(--dh-border)] p-4">
-                <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de Origen</p>
-                <p class="mt-2 font-black">{{ statusLabel(origin.progress?.statusCode || origin.stage.status) }}</p>
-                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Salida real: {{ dateLabel(origin.progress?.actualDepartureAtUtc) }}</p>
-                <div v-if="canEditOriginProgress && level('COORDINACION_ORIGEN') === 'EDITABLE' && !origin.progress?.actualDepartureAtUtc && ((originEditing && !generalEditing) || !canEditOriginPlanning)" class="mt-4 space-y-2">
-                  <DhSelect v-model="originStatus" label="Actualizar estado operativo" :options="originStatusChoices" />
-                  <DhButton v-if="!canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
-                    :disabled="originEditing || cargoEdit !== null || !canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
-                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
-                </div>
-              </div>
-            </div>
-            <p v-else class="text-sm text-[var(--dh-text-muted)]">Esta etapa no está activa en el flujo del trámite.</p>
-          </DhCard>
+          
 
           <DhCard v-if="selectedTab === 'TRANSITO' && (transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt || transitReviewOpen)" data-transit-review-card title="Revisión de los datos de Origen" class="min-w-0 order-[8] 2xl:col-span-2 [&>header]:mb-3" subtitle="Verifica los datos heredados antes de continuar con el seguimiento." padding="sm">
             <template v-if="transitTrackingCurrent?.canReviewOrigin || transitTrackingCurrent?.originReview?.reviewedAt" #actions>
