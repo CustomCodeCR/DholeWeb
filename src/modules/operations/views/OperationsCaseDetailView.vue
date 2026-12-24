@@ -7952,7 +7952,7 @@ watch(() => route.query.commercialReview, value => {
                   <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
                   <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
                 </div>
-                <DhButton v-if="note.ownerTeamId && note.canAccessAttachments === true && collaboration?.writable && collaboration.attachmentsEnabled && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateAttachment)" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
+                <DhButton v-if="note.ownerTeamId && note.canAttach === true && collaboration?.writable && collaboration.attachmentsEnabled && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateAttachment)" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
               </div>
               <p v-if="!orderedLogNotes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
             </DhCard>

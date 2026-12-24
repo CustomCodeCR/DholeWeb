@@ -637,7 +637,7 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown): Promi
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canCreateNote?: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
 export interface CollaborationAttachment { id: string; storageFileId: string; fileName: string; uploadedBy: string; uploadedAtUtc: string }
-export interface CollaborationNote { id: string; caseStageId?: string | null; ownerTeamId: string | null; ownerTeamName?: string | null; canAccessAttachments?: boolean; body: string; createdBy: string; createdAtUtc: string; attachments: CollaborationAttachment[] }
+export interface CollaborationNote { id: string; caseStageId?: string | null; ownerTeamId: string | null; ownerTeamName?: string | null; canAccessAttachments?: boolean; canAttach?: boolean; body: string; createdBy: string; createdAtUtc: string; attachments: CollaborationAttachment[] }
 export interface CollaborationFollowup { id: string; body: string; status: string; createdBy: string; createdAtUtc: string }
 export interface CollaborationInstruction extends CollaborationFollowup { groupId: string; teamId: string; teamName?: string; canManage?: boolean; updatedBy?: string | null; updatedAtUtc?: string | null; version: number; followups: CollaborationFollowup[] }
 export interface CollaborationTask { assignedUserId?: string | null; dueAtUtc?: string | null; isBlocking?: boolean; id: string; caseStageId: string | null; ownerTeamId?: string | null; title: string; details: string | null; status: string; completedAtUtc: string | null; completedBy: string | null; completionSource: string | null; automaticTrigger: string | null; ruleCode: string | null; version: number }

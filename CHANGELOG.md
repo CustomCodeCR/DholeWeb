@@ -1,7 +1,9 @@
 ## [7.31.0] - 2026-12-24 (MINOR; WIP)
 
 - Add read-only stage and route summary using DH cards and existing case projections.
-- Hide navigation items without a server-granted read/edit level. Backend team ACL and private stage logs still pending; do not merge until coordinated.
+- Hide navigation items without a server-granted read/edit level; Aperturas and Finance are team-restricted.
+- Share a single private internal log across authorized operational tabs with exact stage ID and independent session drafts. Remove duplicated Origin and Summary log panels; preserve historical notes and attachments. Consume the case-safe route summary.
+- Candidate remains gated on complete cross-stage component parity, CI and staging.
 - Codify mandatory cross-stage visual and functional parity.
 
 ## [7.30.3] - 2026-12-24 (PATCH; candidato)
