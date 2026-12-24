@@ -308,10 +308,10 @@ const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
   { key: 'teamName', group: 'Responsables', label: 'Equipo' },
   { key: 'assignedUserId', group: 'Responsables', label: 'Operativo' },
   { key: 'departmentStatus', label: 'Estado de etapa' },
-  { key: 'etd', group: 'Fechas', label: 'ETD', sort: etdSort.value === 'asc' ? 'ascending' : etdSort.value === 'desc' ? 'descending' : 'none' },
-  { key: 'eta', group: 'Fechas', label: 'ETA', sort: etaSort.value === 'asc' ? 'ascending' : etaSort.value === 'desc' ? 'descending' : 'none' },
-  { key: 'createdAtUtc', group: 'Fechas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
-  { key: 'updatedAtUtc', group: 'Fechas', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'etd', label: 'ETD · Salida', width: '9rem', sort: etdSort.value === 'asc' ? 'ascending' : etdSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'eta', label: 'ETA · Llegada', width: '9rem', sort: etaSort.value === 'asc' ? 'ascending' : etaSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'createdAtUtc', group: 'Fechas administrativas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'updatedAtUtc', group: 'Fechas administrativas', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'actions', label: '', align: 'right' },
 ])
 const typeOptions = [
@@ -613,7 +613,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha ETD</span>
+            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">ETD · Salida estimada</span>
             <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etdFrom && !etdTo" @click="clearEtd" />
           </div>
           <div class="grid gap-2 sm:grid-cols-2">
@@ -623,7 +623,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha ETA</span>
+            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">ETA · Llegada estimada</span>
             <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etaFrom && !etaTo" @click="clearEta" />
           </div>
           <div class="grid gap-2 sm:grid-cols-2">
@@ -635,7 +635,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
       <DhButton class="mb-3" variant="secondary" label="Limpiar filtros" @click="clearFilters" />
       <p v-if="!dateRange" role="alert" class="mb-3 text-sm text-red-500">La fecha Desde no puede ser posterior a Hasta.</p>
       <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : etdSort ? 'etd-' + etdSort : etaSort ? 'eta-' + etaSort : ''"
-        label="Ordenar por fecha" :options="[{label:'Por IDTRA',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD ascendente',value:'etd-asc'},{label:'ETD descendente',value:'etd-desc'},{label:'ETA ascendente',value:'eta-asc'},{label:'ETA descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
+        label="Ordenar por fecha" :options="[{label:'Por IDTRA',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD · Salida ascendente',value:'etd-asc'},{label:'ETD · Salida descendente',value:'etd-desc'},{label:'ETA · Llegada ascendente',value:'eta-asc'},{label:'ETA · Llegada descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
       <DhDataTable v-if="dateRange" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortDates" @row-click="openCase($event.id)">
         <template #cell-idtra="{ row }">
           <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
@@ -668,8 +668,8 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <template #cell-departmentStatus="{ row }">
           <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
         </template>
-        <template #cell-etd="{ row }">{{ formatScheduleDate(row.etd) }}</template>
-        <template #cell-eta="{ row }">{{ formatScheduleDate(row.eta) }}</template>
+        <template #cell-etd="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]">{{ formatScheduleDate(row.etd) }}</span></template>
+        <template #cell-eta="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]">{{ formatScheduleDate(row.eta) }}</span></template>
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
         <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
         <template #cell-actions="{ row }">

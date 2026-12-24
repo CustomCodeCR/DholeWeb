@@ -1,3 +1,7 @@
+## [7.30.1] - 2026-12-23 (PATCH; candidato)
+
+- Separa ETD · Salida y ETA · Llegada en columnas DH ordenables, con fecha DD/MM/YYYY, «Por definir» y fechas administrativas en un grupo independiente. Conserva filtros, permisos, REST, realtime y los componentes compartidos. Sin cambios de backend, Pricing, Dynamics, F10 ni migración relacional.
+
 ## [7.30.0] - 2026-12-23 (MINOR; candidato)
 
 - Incorpora ETD inicial y ETA final al listado de trámites, con filtros inclusivos combinables, ordenamiento servidor y paginación PostgreSQL. Reutiliza componentes DH y la actualización realtime existente. Sin cambios de permisos, Pricing, Dynamics, F10 ni migración relacional.
