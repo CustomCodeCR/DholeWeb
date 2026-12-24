@@ -702,6 +702,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         </template>
         <template #cell-departmentStatus="{ row }">
           <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ row.statusCode ? (statusLabels.get(row.statusCode) ?? operationsLabel(row.statusCode)) : departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
+          <div v-if="row.managementValidationStatusCode" class="mt-1"><DhBadge variant="warning">{{ statusLabels.get(row.managementValidationStatusCode) ?? operationsLabel(row.managementValidationStatusCode) }}</DhBadge></div>
           <div v-if="row.financialStatusCode" class="mt-1"><DhBadge variant="neutral">Finanzas · {{ statusLabels.get(row.financialStatusCode) ?? operationsLabel(row.financialStatusCode) }}</DhBadge></div>
         </template>
         <template #cell-cargoReady="{ row }"><span class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.cargoReady) }}</span></template>
