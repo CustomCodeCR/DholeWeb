@@ -9,7 +9,7 @@ test('Finance shares the case route projection with Summary and uses the authori
   assert.ok(s.includes("selectedTab === 'FINANZAS' && showDepartmentChecklist"))
 })
 test('Destination and HUB have stable owner and leg identity without changing action permissions', () => {
-  assert.ok(s.includes('data-destination-scope :data-hub-owner-stage="section.scope.stageId"'))
+  assert.ok(s.includes('data-destination-scope :data-destination-country="section.scope.country" :data-hub-owner-stage="section.scope.stageId"'))
   assert.ok(s.includes('data-panama-road-card :data-hub-owner-stage="leg.ownerStageId" :data-hub-leg-id="leg.id"'))
   assert.ok(s.includes('authorizedDestinationStageIds.value.has(leg.ownerStageId)'))
   assert.ok(s.includes('v-if="leg.canConfirmActuals"'))
