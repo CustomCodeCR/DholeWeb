@@ -41,3 +41,24 @@ test('independent open-ended ranges and invalid bounds', () => {
   assert.equal(caseDateRanges('', '', '2026-12-19', '2026-12-18'), null)
   assert.deepEqual(caseDateRanges('', '', '', ''), {createdFrom:undefined, createdTo:undefined, updatedFrom:undefined, updatedTo:undefined})
 })
+
+
+test('ETD/ETA are independent date-only ranges and do not shift by timezone', async () => {
+  const { scheduleDateRanges, formatScheduleDate } = await import('../src/modules/operations/utils/caseCreationDates.ts')
+  assert.deepEqual(scheduleDateRanges('2027-01-01', '', '', '2027-01-31'), {
+    etdFrom: '2027-01-01', etdTo: undefined, etaFrom: undefined, etaTo: '2027-01-31'
+  })
+  assert.equal(scheduleDateRanges('2027-01-02', '2027-01-01', '', ''), null)
+  assert.equal(scheduleDateRanges('', '', '2027-01-02', '2027-01-01'), null)
+  assert.equal(formatScheduleDate('2027-01-01'), '01/01/2027')
+  assert.equal(formatScheduleDate(null), '—')
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCasesView.vue', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/modules/operations/services/operationsApi.ts', import.meta.url), 'utf8')
+  for (const key of ['etdFrom', 'etdTo', 'etdSort', 'etaFrom', 'etaTo', 'etaSort'])
+    assert.ok(api.includes("params.set('" + key + "'"))
+  for (const key of ['etd', 'eta']) {
+    assert.ok(view.includes('#cell-' + key))
+    assert.ok(view.includes("key: '" + key + "'"))
+  }
+  assert.match(view, /refresh: \(\) => load\(true\)/)
+})
