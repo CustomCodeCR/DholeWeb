@@ -4,6 +4,10 @@
 - Muestra el avance de Destino/HUB proyectado por el servidor y el estado financiero separado. Permite al responsable financiero autorizado registrar evidencia para el siguiente estado válido desde Resumen/Finanzas.
 - Pendientes: normalización histórica, cobertura completa de transiciones, dashboards, CI y staging. No integrar ni desplegar.
 
+## [7.33.1] - 2026-12-24
+
+- Sin cambios funcionales en Web: conserva la responsabilidad del workspace y sincroniza la versión del hotfix de asignación operativa.
+
 ## [7.33.0] - 2026-12-24
 
 - Amplía la búsqueda de trámites con contenedor, GCF, Master, PO y Booking, con cancelación de consultas anteriores.
