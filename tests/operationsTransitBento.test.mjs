@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('Transit reuses the single responsive sticky DH checklist', () => {
-  assert.ok(view.includes("selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start"))
-  assert.ok(view.includes("originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky"))
+  assert.ok(view.includes("selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start"))
+  assert.ok(view.includes("originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky"))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
   for (const title of ['Ruta y datos del embarque', 'Itinerario y referencias de Origen', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
   assert.ok(view.includes('leg.actualTransit?.state'))
@@ -107,8 +107,8 @@ test('Costa Rica destination renders export separately from arrival and keeps wa
 })
 
 test('Destination shares the Origin responsive card grid and the existing sticky checklist', () => {
-  assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start"))
-  assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky"))
+  assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start"))
+  assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky"))
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab', view.indexOf('data-operations-destination-bento')))
   for (const marker of ['class="contents"', 'data-destination-stage-header', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
   assert.ok(view.includes('<OperationsStageTimeline nested :steps="destinationSteps(section)"'))
