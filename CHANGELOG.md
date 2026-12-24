@@ -1,3 +1,10 @@
+## [7.34.0] - 2026-12-24 (candidato incompleto)
+
+- Agrega solicitud y resolución del estado transversal Validación de gerencia desde las etapas autorizadas, filtro y distintivo independiente mediante componentes DH.
+- Consume los metadatos de estados oficiales observados del backend para agrupar los filtros existentes por etapa, conservando filtros heredados durante la transición. Extiende DhMultiSelect con grupos y limpieza opcionales.
+- Muestra el avance de Destino/HUB proyectado por el servidor y el estado financiero separado. Permite al responsable financiero autorizado registrar evidencia para el siguiente estado válido desde Resumen/Finanzas.
+- Pendientes: normalización histórica, cobertura completa de transiciones, dashboards, CI y staging. No integrar ni desplegar.
+
 ## [7.33.4] - 2026-12-24
 
 - DHOLE 7.33.4: usa exclusivamente la regla activa de origen comodín única para históricos automáticos validados con país de origen ausente y destino conocido, sin inventar geografía ni usuarios.

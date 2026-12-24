@@ -8,7 +8,7 @@ function fixture() {
   const rows=ref([{id:'one'}]), total=ref(1), loading=ref(false), error=ref('')
   const requests=[]
   class ApiError extends Error { constructor(status){ super('denied');this.status=status } }
-  const ctx={rows,total,loading,error,ApiError,dateRange:ref({}),page:ref(1),pages:ref(1),pageSize:ref(25),createdSort:ref(),updatedSort:ref(),etdSort:ref(),etaSort:ref(),search:ref(''),statuses:ref([]),apertureType:ref(''),accountIds:ref([]),operators:ref([]),quotePresence:ref(''),urgency:ref(''),filtersReady:ref(false),availableStatuses:ref([]),availableOperators:ref({}),route:{query:{}},caseClientNames:ref({}),resolvedPeople:ref({}),resolveAccountNames:()=>{},resolvePeople:()=>{},operationsApi:{cases:(page,filters,pageSize,signal)=>new Promise((resolve,reject)=>requests.push({resolve,reject,page,filters,pageSize,signal}))}}
+  const ctx={rows,total,loading,error,ApiError,dateRange:ref({}),page:ref(1),pages:ref(1),pageSize:ref(25),createdSort:ref(),updatedSort:ref(),etdSort:ref(),etaSort:ref(),search:ref(''),statuses:ref([]),apertureType:ref(''),accountIds:ref([]),operators:ref([]),quotePresence:ref(''),urgency:ref(''),filtersReady:ref(false),availableStatuses:ref([]),operationalStatusCatalog:ref([]),availableOperators:ref({}),route:{query:{}},caseClientNames:ref({}),resolvedPeople:ref({}),resolveAccountNames:()=>{},resolvePeople:()=>{},operationsApi:{cases:(page,filters,pageSize,signal)=>new Promise((resolve,reject)=>requests.push({resolve,reject,page,filters,pageSize,signal}))}}
   const load=Function(...Object.keys(ctx),body.replace(/: AbortController \| undefined|: ReturnType<typeof setTimeout> \| undefined/g,'')+';return load')(...Object.values(ctx))
   return {...ctx,load,requests}
 }
@@ -33,10 +33,12 @@ test('foreground load still indicates loading and stale responses do not overwri
   assert.equal(f.rows.value[0].id,'new')
 })
 test('background refresh retains populated rows on a temporary failure but clears on access denial',async()=>{
-  const f=fixture();const a=f.load(true);f.requests[0].reject(new Error('offline'));await a
+  const f=fixture();f.operationalStatusCatalog.value=[{code:'IN_TRANSIT'}];const a=f.load(true);f.requests[0].reject(new Error('offline'));await a
   assert.equal(f.rows.value[0].id,'one')
+  assert.deepEqual(f.operationalStatusCatalog.value,[{code:'IN_TRANSIT'}])
   const b=f.load(true);f.requests[1].reject(new f.ApiError(403));await b
   assert.deepEqual(f.rows.value,[])
+  assert.deepEqual(f.operationalStatusCatalog.value,[])
 })
 
 test('combined filters stay in the REST request and scoped options are returned by the server',async()=>{
@@ -55,10 +57,11 @@ test('combined filters stay in the REST request and scoped options are returned 
   assert.equal(f.requests[0].filters.quotePresence,'without')
   assert.equal(f.requests[0].filters.includeFilterOptions,true)
   assert.equal(f.requests[0].filters.includeOperationalReferences,true)
-  f.requests[0].resolve({items:[],total:0,availableStatuses:['IN_TRANSIT'],availableOperators:{'operator-id':'Operativo'}})
+  f.requests[0].resolve({items:[],total:0,availableStatuses:['IN_TRANSIT'],operationalStatusCatalog:[{code:'IN_TRANSIT',label:'En tránsito',stage:'Tránsito',order:2}],availableOperators:{'operator-id':'Operativo'}})
   await pending
   assert.equal(f.filtersReady.value,true)
   assert.deepEqual(f.availableStatuses.value,['IN_TRANSIT'])
+  assert.equal(f.operationalStatusCatalog.value[0].stage,'Tránsito')
   assert.equal(f.availableOperators.value['operator-id'],'Operativo')
 })
 
