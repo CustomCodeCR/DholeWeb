@@ -197,7 +197,7 @@ test('Transit closure stays in the operational panel and outside the sticky chec
 
 
 test('Unauthorized operational departments are omitted from the navigation', () => {
-  assert.ok(view.includes(".filter(tab => !['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'].includes(tab.code) || ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
+  assert.ok(view.includes(".filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
   assert.ok(view.includes("if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return"))
 })
 
