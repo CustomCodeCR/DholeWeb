@@ -296,3 +296,9 @@ export function managementStatusChoices(choices: readonly {value:string;label:st
   const regular = stage.pending ? [{value:current,label:choices.find(item=>item.value===current)?.label || operationsLabel(current)}] : [...choices]
   return [...regular.filter(item=>item.value!==MANAGEMENT_VALIDATION_CODE),{value:MANAGEMENT_VALIDATION_CODE,label}]
 }
+
+/** Only an exact, nonduplicate, isolated acknowledgement may advance an open draft's revision. */
+export function isOwnManagementRevision(current:{id:string;version:number},detail:{id:string;version:number},write:{baseVersion:number;baseStageVersion:number;saved:{caseId:string;caseVersion:number;stageVersion:number;duplicate:boolean}}):boolean {
+  const {saved,baseVersion,baseStageVersion}=write
+  return !saved.duplicate && current.id===detail.id && saved.caseId===detail.id && current.version===baseVersion && saved.caseVersion===baseVersion+1 && saved.stageVersion===baseStageVersion+1 && detail.version===saved.caseVersion
+}

@@ -1,3 +1,7 @@
+## [7.34.3] - 2026-12-24
+
+- Corrige la reconciliación de Validación de gerencia al guardar desde el selector: una revisión propia confirmada no invalida borradores abiertos; las revisiones ajenas conservan el bloqueo de concurrencia y proyectan el estado autorizado. Coordina las invalidaciones realtime y mantiene el contrato, ACL y auditoría existentes.
+
 ## [7.34.2] - 2026-12-24
 
 - Elimina el modal, el motivo ingresado manualmente y la tarjeta separada de Validación de gerencia. La selección autorizada se registra directamente con auditoría y control de concurrencia.
