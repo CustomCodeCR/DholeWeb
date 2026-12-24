@@ -93,6 +93,8 @@ export type OperationsCaseRow = {
   priority: number
   createdAtUtc: string
   updatedAtUtc: string
+  etd?: string | null
+  eta?: string | null
 }
 export interface OperationsCaseDetail {
   cancellationReason?: string | null
@@ -481,7 +483,7 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string; taxId?: string | null }
-export interface OperationsCaseFilters { stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc" }
+export interface OperationsCaseFilters { stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc"; etdFrom?: string; etdTo?: string; etdSort?: "asc" | "desc"; etaFrom?: string; etaTo?: string; etaSort?: "asc" | "desc" }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.q?.trim()) params.set('q', filters.q.trim())
@@ -502,6 +504,12 @@ function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilter
   if (filters.updatedFrom) params.set('updatedFrom', filters.updatedFrom)
   if (filters.updatedTo) params.set('updatedTo', filters.updatedTo)
   if (filters.updatedSort) params.set('updatedSort', filters.updatedSort)
+  if (filters.etdFrom) params.set('etdFrom', filters.etdFrom)
+  if (filters.etdTo) params.set('etdTo', filters.etdTo)
+  if (filters.etdSort) params.set('etdSort', filters.etdSort)
+  if (filters.etaFrom) params.set('etaFrom', filters.etaFrom)
+  if (filters.etaTo) params.set('etaTo', filters.etaTo)
+  if (filters.etaSort) params.set('etaSort', filters.etaSort)
   return params.toString()
 }
 export interface Paged<T> { page: number; pageSize: number; total: number; items: T[] }
@@ -959,3 +967,4 @@ export const operationsApi = {
   caseAudit: (caseId: string) =>
     request<OperationsAudit[]>(`/api/operations/cases/${caseId}/audit`),
 }
+
