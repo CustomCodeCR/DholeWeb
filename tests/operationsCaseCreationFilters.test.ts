@@ -87,3 +87,43 @@ test('ETD and ETA have distinct clear DH headers, date-only slots and matching f
     assert.ok(view.split('\n').find(line => line.includes("key: '" + key + "'"))?.includes("group: 'Fechas administrativas'"))
   }
 })
+
+test('advanced filters disclosure keeps primary filters and clear action visible', () => {
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCasesView.vue', import.meta.url), 'utf8')
+  const start = view.indexOf('<DhSearchInput v-model="search"')
+  const panel = view.indexOf('<Transition name="advanced-filters">', start)
+  const end = view.indexOf('</Transition>', panel)
+  assert.ok(start >= 0 && panel > start && end > panel)
+  const primary = view.slice(start, panel)
+  const advanced = view.slice(panel, end)
+  for (const label of ['Clientes', 'Procedencia', 'Estado', 'Operativo', 'Prioridad', 'Limpiar filtros']) {
+    assert.ok(primary.includes('label="' + label + '"'))
+  }
+  for (const label of ['Cotización (QUO)', 'Fecha de creación', 'Fecha de actualización', 'ETD · Salida estimada', 'ETA · Llegada estimada', 'Fecha de carga lista']) {
+    assert.ok(advanced.includes(label))
+    assert.ok(!primary.includes(label))
+  }
+  assert.match(view, /const advancedFiltersOpen = ref\(false\)/)
+  assert.match(primary, /:aria-expanded="advancedFiltersOpen" aria-controls="operations-advanced-filters" @click="advancedFiltersOpen = !advancedFiltersOpen"/)
+  assert.match(primary, /:icon="advancedFiltersOpen \? ChevronUp : ChevronDown"/)
+  assert.match(advanced, /v-show="advancedFiltersOpen" id="operations-advanced-filters" :inert="!advancedFiltersOpen"/)
+  for (const handler of ['clearCreation', 'clearUpdate', 'clearEtd', 'clearEta', 'clearCargoReady']) {
+    assert.ok(advanced.includes('@click="' + handler + '"'))
+  }
+  assert.doesNotMatch(advanced, /position:\s*(?:fixed|sticky)|class="[^"]*\b(?:fixed|sticky)\b/)
+  assert.match(view, /prefers-reduced-motion: reduce/)
+  assert.doesNotMatch(view, /watch(?:Effect)?\s*\([^)]*advancedFiltersOpen/)
+})
+
+test('advanced filter count counts each range once and ignores disclosure state', () => {
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCasesView.vue', import.meta.url), 'utf8')
+  const expression = view.match(/const advancedFilterCount = computed\(\(\) => (\[[\s\S]*?\]\.filter\(Boolean\)\.length)\)/)?.[1]
+  assert.ok(expression)
+  const keys = ['quotePresence', 'createdFrom', 'createdTo', 'updatedFrom', 'updatedTo', 'etdFrom', 'etdTo', 'etaFrom', 'etaTo', 'cargoReadyFrom', 'cargoReadyTo']
+  const count = (...values: string[]) => new Function(...keys, 'return ' + expression)(...keys.map((_, i) => ({ value: values[i] || '' })))
+  assert.equal(count(), 0)
+  assert.equal(count('with', '2026-12-01', '2026-12-10', '', '2026-12-24'), 3)
+  assert.equal(count(...keys.map(() => 'active')), 6)
+  assert.match(view, /advancedFiltersOpen.value \? 'Ver menos filtros' : 'Ver más filtros'/)
+  assert.match(view, /advancedFilterCount.value \?/)
+})
