@@ -1,3 +1,7 @@
+## [7.33.2] - 2026-12-24
+
+- DHOLE 7.33.2: recuperación de responsabilidad operativa histórica, conservación de responsables válidos y evidencia PostgreSQL antes/después.
+
 ## [7.33.1] - 2026-12-24
 
 - Sin cambios funcionales en Web: conserva la responsabilidad del workspace y sincroniza la versión del hotfix de asignación operativa.
