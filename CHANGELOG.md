@@ -1,3 +1,7 @@
+## [7.37.0] - 2026-12-24 (MINOR; candidato Fase 3)
+
+- Sin cambios funcionales: sincronización SemVer del candidato de ejecución operativa.
+
 ## [7.36.0] - 2026-12-24 (MINOR; candidato Fase 2)
 
 - Sin modificación funcional de la UI; sincronización SemVer del candidato de rutas dinámicas de Operations.
