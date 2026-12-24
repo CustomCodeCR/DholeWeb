@@ -204,7 +204,7 @@ test('all origin modes share full-width phases and common summary position in re
     assert.equal(originLayoutGroup(title).fieldClass,'lg:grid-cols-3')
   }
   for (const title of ['Documentación LCL','Referencias documentales terrestres','Guías aéreas','Documentación y seguimiento']) assert.equal(originLayoutGroup(title).title,'Documentación y seguimiento')
-  assert.match(view,/originBento \? 'min-w-0 order-\[1\] 2xl:col-span-2/)
+  assert.match(view,/data-stage-identity-card[^\n]*order-\[1\] 2xl:col-span-2/)
   assert.doesNotMatch(view,/order-\[90\] 2xl:col-span-1/)
   assert.equal((view.match(/v-if="originFclBento \|\| originFtlBento"/g)||[]).length,2)
   assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)
