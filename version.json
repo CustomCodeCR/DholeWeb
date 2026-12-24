@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeWeb",
-  "version": "7.30.3",
-  "ecosystemVersion": "7.30.3",
-  "releaseId": "DH-20261224-CARGO-QA-NO-TOKEN-7303",
+  "version": "7.31.0",
+  "ecosystemVersion": "7.31.0",
+  "releaseId": "DH-20261224-OPERATIONS-STAGE-PARITY-7310",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261224-CARGO-QA-NO-TOKEN-7303"
+  "businessReleaseId": "DH-20261224-OPERATIONS-STAGE-PARITY-7310"
 }

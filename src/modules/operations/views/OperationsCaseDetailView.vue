@@ -32,6 +32,7 @@ import { loadOperationalCostCatalog, type OperationalCostOption } from '../utils
 import DhDropZone from '@/shared/components/molecules/DhDropZone.vue'
 import PricingInlandServiceLocation from '@/modules/pricing/components/PricingInlandServiceLocation.vue'
 import OperationsStageTimeline from '../components/OperationsStageTimeline.vue'
+import OperationsStageSummary from '../components/OperationsStageSummary.vue'
 import OperationsAuditTimeline from '../components/OperationsAuditTimeline.vue'
 import OperationsTrackingNumber from '../components/OperationsTrackingNumber.vue'
 import OperationsCargoDetail from '../components/OperationsCargoDetail.vue'
@@ -4980,7 +4981,7 @@ watch(canPreviewDestination, allowed => {
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
 const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')
-  .filter(tab => !['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'].includes(tab.code) || ['READ_ONLY', 'EDITABLE'].includes(level(tab.code))).map(tab => ({
+  .filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code))).map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
@@ -6020,6 +6021,19 @@ watch(() => route.query.commercialReview, value => {
             </li>
           </ol>
         </DhCard>
+          <OperationsStageSummary class="min-w-0 sm:col-span-2 xl:col-span-12"
+            :stages="workspace?.caseId === record.id ? workspace.stages.filter(stage => stage.status !== 'SKIPPED').map(stage => ({
+              id: stage.id, label: summaryDepartmentLabel(stage.departmentCode), team: stage.teamName,
+              status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
+              completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
+            })) : []"
+            :legs="transitRouteOverview.map(leg => ({
+              id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
+              status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
+              eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
+              atd: leg.actualDepartureAtUtc ? dateLabel(leg.actualDepartureAtUtc) : null,
+              ata: leg.actualArrivalAtUtc ? dateLabel(leg.actualArrivalAtUtc) : null,
+            }))" />
           <DhCard v-if="originTransportSnapshot" title="Transporte del itinerario de Origen" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
               <p class="mb-2 text-xs text-[var(--dh-text-muted)]">{{ originTransportSnapshot.scheduleId === String(openingData.sharedItineraryId || openingData.consolidationId || '') ? 'Datos heredados del calendario compartido.' : 'Referencia histórica de un itinerario anterior.' }}</p>
               <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">

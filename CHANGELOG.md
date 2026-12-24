@@ -1,3 +1,9 @@
+## [7.31.0] - 2026-12-24 (MINOR; WIP)
+
+- Add read-only stage and route summary using DH cards and existing case projections.
+- Hide navigation items without a server-granted read/edit level. Backend team ACL and private stage logs still pending; do not merge until coordinated.
+- Codify mandatory cross-stage visual and functional parity.
+
 ## [7.30.3] - 2026-12-24 (PATCH; candidato)
 
 - Sincroniza SemVer con la eliminación del requisito de credenciales QA de aplicación en DholeSystem. Mantiene sin cambios el código de mercancías de 7.30.2.
