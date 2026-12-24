@@ -63,7 +63,7 @@ test('ETD/ETA are independent date-only ranges and do not shift by timezone', as
     assert.ok(view.includes('#cell-' + key))
     assert.ok(view.includes("key: '" + key + "'"))
   }
-  assert.match(view, /refresh: \(\) => load\(true\)/)
+  assert.match(view, /refresh: \(\) => \{ if \(filterTimer === undefined\) return load\(true\)/)
 })
 
 test('ETD and ETA have distinct clear DH headers, date-only slots and matching filter/sort labels', () => {

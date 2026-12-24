@@ -3,13 +3,13 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 const source=readFileSync(new URL('../src/modules/operations/views/OperationsCasesView.vue',import.meta.url),'utf8')
 function fixture() {
-  const body=source.slice(source.indexOf('let listSequence = 0'),source.indexOf('let detailSequence = 0'))
+  const body=source.slice(source.indexOf('let listController:'),source.indexOf('let detailSequence = 0'))
   const ref=value=>({value})
   const rows=ref([{id:'one'}]), total=ref(1), loading=ref(false), error=ref('')
   const requests=[]
   class ApiError extends Error { constructor(status){ super('denied');this.status=status } }
-  const ctx={rows,total,loading,error,ApiError,dateRange:ref({}),page:ref(1),pages:ref(1),pageSize:ref(25),createdSort:ref(),updatedSort:ref(),etdSort:ref(),etaSort:ref(),search:ref(''),statuses:ref([]),apertureType:ref(''),accountIds:ref([]),operators:ref([]),quotePresence:ref(''),urgency:ref(''),filtersReady:ref(false),availableStatuses:ref([]),availableOperators:ref({}),route:{query:{}},caseClientNames:ref({}),resolvedPeople:ref({}),resolveAccountNames:()=>{},resolvePeople:()=>{},operationsApi:{cases:(page,filters,pageSize)=>new Promise((resolve,reject)=>requests.push({resolve,reject,page,filters,pageSize}))}}
-  const load=Function(...Object.keys(ctx),body+';return load')(...Object.values(ctx))
+  const ctx={rows,total,loading,error,ApiError,dateRange:ref({}),page:ref(1),pages:ref(1),pageSize:ref(25),createdSort:ref(),updatedSort:ref(),etdSort:ref(),etaSort:ref(),search:ref(''),statuses:ref([]),apertureType:ref(''),accountIds:ref([]),operators:ref([]),quotePresence:ref(''),urgency:ref(''),filtersReady:ref(false),availableStatuses:ref([]),availableOperators:ref({}),route:{query:{}},caseClientNames:ref({}),resolvedPeople:ref({}),resolveAccountNames:()=>{},resolvePeople:()=>{},operationsApi:{cases:(page,filters,pageSize,signal)=>new Promise((resolve,reject)=>requests.push({resolve,reject,page,filters,pageSize,signal}))}}
+  const load=Function(...Object.keys(ctx),body.replace(/: AbortController \| undefined|: ReturnType<typeof setTimeout> \| undefined/g,'')+';return load')(...Object.values(ctx))
   return {...ctx,load,requests}
 }
 test('case drawer recovery and dashboard invalidation keep populated list mounted while REST runs',async()=>{
@@ -21,12 +21,13 @@ test('case drawer recovery and dashboard invalidation keep populated list mounte
   await result
   assert.equal(f.rows.value.length,2)
   assert.equal(f.loading.value,false)
-  assert.match(source,/useOperationsCaseRealtime\(selectedCaseId,[\s\S]*?Promise\.all\(\[load\(true\), refreshSelected\(\)\]\)/)
-  assert.match(source,/useRealtimeListRefresh\(\{[\s\S]*?refresh: \(\) => load\(true\)/)
+  assert.match(source,/useOperationsCaseRealtime\(selectedCaseId,[\s\S]*?invalidateList\(\)[\s\S]*?refreshSelected\(\)/)
+  assert.match(source,/useRealtimeListRefresh\(\{[\s\S]*?refresh: \(\) => \{ if \(filterTimer === undefined\) return load\(true\)/)
 })
 test('foreground load still indicates loading and stale responses do not overwrite a newer query',async()=>{
   const f=fixture();const a=f.load(true);const b=f.load()
   assert.equal(f.loading.value,true)
+  assert.equal(f.requests[0].signal.aborted,true)
   f.requests[1].resolve({items:[{id:'new'}],total:1});await b
   f.requests[0].resolve({items:[{id:'stale'}],total:1});await a
   assert.equal(f.rows.value[0].id,'new')
@@ -53,6 +54,7 @@ test('combined filters stay in the REST request and scoped options are returned 
   assert.equal(f.requests[0].filters.withoutOperator,true)
   assert.equal(f.requests[0].filters.quotePresence,'without')
   assert.equal(f.requests[0].filters.includeFilterOptions,true)
+  assert.equal(f.requests[0].filters.includeOperationalReferences,true)
   f.requests[0].resolve({items:[],total:0,availableStatuses:['IN_TRANSIT'],availableOperators:{'operator-id':'Operativo'}})
   await pending
   assert.equal(f.filtersReady.value,true)
