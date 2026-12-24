@@ -261,6 +261,14 @@ const updatedFrom = ref('')
 const updatedTo = ref('')
 const createdSort = ref<'asc' | 'desc' | undefined>()
 const updatedSort = ref<'asc' | 'desc' | undefined>()
+const urgency = ref('')
+const cargoReadyFrom = ref('')
+const cargoReadyTo = ref('')
+const urgencyOptions = [
+  { label: 'Todas las prioridades', value: '' },
+  { label: 'Solo urgentes', value: 'urgent' },
+  { label: 'No urgentes', value: 'normal' },
+]
 const etdFrom = ref('')
 const etdTo = ref('')
 const etaFrom = ref('')
@@ -270,13 +278,18 @@ const etaSort = ref<'asc' | 'desc' | undefined>()
 const dateRange = computed(() => {
   const existing = caseDateRanges(createdFrom.value, createdTo.value, updatedFrom.value, updatedTo.value)
   const schedule = scheduleDateRanges(etdFrom.value, etdTo.value, etaFrom.value, etaTo.value)
-  return existing && schedule ? { ...existing, ...schedule } : null
+  const cargoReady = scheduleDateRanges(cargoReadyFrom.value, cargoReadyTo.value, '', '')
+  return existing && schedule && cargoReady
+    ? { ...existing, ...schedule, cargoReadyFrom: cargoReady.etdFrom, cargoReadyTo: cargoReady.etdTo }
+    : null
 })
 function clearEtd() { etdFrom.value = ''; etdTo.value = '' }
 function clearEta() { etaFrom.value = ''; etaTo.value = '' }
 function clearCreation() { createdFrom.value = ''; createdTo.value = '' }
 function clearUpdate() { updatedFrom.value = ''; updatedTo.value = '' }
+function clearCargoReady() { cargoReadyFrom.value = ''; cargoReadyTo.value = '' }
 function clearFilters() {
+  urgency.value = ''; clearCargoReady()
   search.value = ''; statuses.value = []; apertureType.value = ''; operators.value = []; quotePresence.value = ''
   selectClients([]); clearCreation(); clearUpdate(); clearEtd(); clearEta(); selectDateSort('')
 }
@@ -308,8 +321,10 @@ const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
   { key: 'teamName', group: 'Responsables', label: 'Equipo' },
   { key: 'assignedUserId', group: 'Responsables', label: 'Operativo' },
   { key: 'departmentStatus', label: 'Estado de etapa' },
+  { key: 'cargoReady', label: 'Carga lista', width: '9rem' },
   { key: 'etd', label: 'ETD · Salida', width: '9rem', sort: etdSort.value === 'asc' ? 'ascending' : etdSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'eta', label: 'ETA · Llegada', width: '9rem', sort: etaSort.value === 'asc' ? 'ascending' : etaSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'openEta', label: 'ETA · Tramo abierto', width: '9rem' },
   { key: 'createdAtUtc', group: 'Fechas administrativas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'updatedAtUtc', group: 'Fechas administrativas', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'actions', label: '', align: 'right' },
@@ -320,8 +335,7 @@ const typeOptions = [
   { label: 'Desde Pricing', value: 'AUTOMATIC' },
 ]
 const statusOptions = computed(() => [...new Set([...availableStatuses.value, ...statuses.value])]
-  .map(value => ({ label: value === 'ORIGIN_TRANSFER_PENDING' ? 'Zarpe confirmado · transferencia pendiente' : operationsLabel(value), value }))
-  .sort((a, b) => a.label.localeCompare(b.label, 'es')))
+  .map(value => ({ label: operationsLabel(value), value })))
 const operatorOptions = computed(() => [
   { label: 'Sin operativo asignado', value: 'unassigned' },
   ...Object.entries({ ...Object.fromEntries(operators.value.filter(id => id !== 'unassigned').map(id => [id, 'Operativo no disponible'])), ...availableOperators.value }).map(([value, label]) => ({ label, value }))
@@ -341,7 +355,7 @@ async function load(background = false) {
   }
   try {
     const result = await operationsApi.cases(page.value, {
-      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, etdSort: etdSort.value, etaSort: etaSort.value, q: search.value, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
+      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, etdSort: etdSort.value, etaSort: etaSort.value, urgency: urgency.value, q: search.value, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
     }, pageSize.value)
     if (current !== listSequence) return
     error.value = ''
@@ -495,7 +509,7 @@ watch(search, () => {
   clearTimeout(filterTimer)
   filterTimer = setTimeout(() => { page.value = 1; void load(rows.value.length > 0) }, 250)
 })
-watch([statuses, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort, etdFrom, etdTo, etaFrom, etaTo, etdSort, etaSort], () => {
+watch([statuses, urgency, cargoReadyFrom, cargoReadyTo, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort, etdFrom, etdTo, etaFrom, etaTo, etdSort, etaSort], () => {
   clearTimeout(filterTimer)
   listSequence++
   loading.value = false
@@ -510,7 +524,7 @@ watch(clientSearch, () => {
   clearTimeout(crmTimer)
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
-watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
+watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); urgency.value = ''; clearCargoReady(); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
 watch(canReadCollaboration, allowed => {
   if (!allowed) selectedCollaboration.value = null
   else if (selectedCaseId.value) void refreshSelected()
@@ -588,6 +602,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <DhSelect searchable v-model="apertureType" label="Procedencia" :options="typeOptions" />
         <DhMultiSelect v-model="statuses" label="Estado" :options="statusOptions" placeholder="Todos los estados" search-placeholder="Buscar Status…" :disabled="!filtersReady" />
         <DhMultiSelect v-model="operators" label="Operativo" :options="operatorOptions" placeholder="Todos los operativos" search-placeholder="Buscar por nombre…" :disabled="!filtersReady" />
+        <DhSelect v-model="urgency" label="Prioridad" placeholder="" :options="urgencyOptions" />
         <DhSelect v-model="quotePresence" label="Cotización (QUO)" :options="quoteOptions" :disabled="!filtersReady" />
       </div>
       <div class="mb-4 grid gap-3 lg:grid-cols-2">
@@ -632,13 +647,26 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           </div>
         </div>
       </div>
+      <div class="mb-4 max-w-xl space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de carga lista</span>
+          <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!cargoReadyFrom && !cargoReadyTo" @click="clearCargoReady" />
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <DhInput v-model="cargoReadyFrom" type="date" label="Desde" :max="cargoReadyTo || undefined" />
+          <DhInput v-model="cargoReadyTo" type="date" label="Hasta" :min="cargoReadyFrom || undefined" />
+        </div>
+      </div>
       <DhButton class="mb-3" variant="secondary" label="Limpiar filtros" @click="clearFilters" />
       <p v-if="!dateRange" role="alert" class="mb-3 text-sm text-red-500">La fecha Desde no puede ser posterior a Hasta.</p>
       <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : etdSort ? 'etd-' + etdSort : etaSort ? 'eta-' + etaSort : ''"
-        label="Ordenar por fecha" :options="[{label:'Por IDTRA',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD · Salida ascendente',value:'etd-asc'},{label:'ETD · Salida descendente',value:'etd-desc'},{label:'ETA · Llegada ascendente',value:'eta-asc'},{label:'ETA · Llegada descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
+        label="Ordenar por fecha" :options="[{label:'Orden operativo',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD · Salida ascendente',value:'etd-asc'},{label:'ETD · Salida descendente',value:'etd-desc'},{label:'ETA · Llegada ascendente',value:'eta-asc'},{label:'ETA · Llegada descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
       <DhDataTable v-if="dateRange" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortDates" @row-click="openCase($event.id)">
         <template #cell-idtra="{ row }">
-          <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
+          <div class="flex flex-wrap items-center gap-2">
+            <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
+            <DhBadge v-if="row.isUrgent && row.status !== 'CANCELLED' && row.status !== 'COMPLETED'" variant="warning">Urgente</DhBadge>
+          </div>
         </template>
         <template #cell-accountId="{ row }">
           <span class="block break-words text-sm font-semibold">{{ resolvedAccounts[row.accountId] || readable(caseClientNames[row.id]) || accountLabel(row.accountId) }}</span>
@@ -666,8 +694,10 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           </div>
         </template>
         <template #cell-departmentStatus="{ row }">
-          <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
+          <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ row.statusCode ? operationsLabel(row.statusCode) : departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
         </template>
+        <template #cell-cargoReady="{ row }"><span class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.cargoReady) }}</span></template>
+        <template #cell-openEta="{ row }"><span v-if="row.departmentCode === 'TRANSITO' && row.statusCode === 'IN_TRANSIT'" class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.openEta) }}</span><span v-else>—</span></template>
         <template #cell-etd="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]">{{ formatScheduleDate(row.etd) }}</span></template>
         <template #cell-eta="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]">{{ formatScheduleDate(row.eta) }}</span></template>
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>

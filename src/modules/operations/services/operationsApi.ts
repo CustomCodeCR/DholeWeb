@@ -95,8 +95,14 @@ export type OperationsCaseRow = {
   updatedAtUtc: string
   etd?: string | null
   eta?: string | null
+  cargoReady?: string | null
+  openEta?: string | null
+  isUrgent?: boolean
+  statusCode?: string
 }
 export interface OperationsCaseDetail {
+  isUrgent?: boolean
+  canManageUrgency?: boolean
   cancellationReason?: string | null
   cancelledBy?: string | null
   cancelledByName?: string | null
@@ -484,9 +490,12 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string; taxId?: string | null }
-export interface OperationsCaseFilters { stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc"; etdFrom?: string; etdTo?: string; etdSort?: "asc" | "desc"; etaFrom?: string; etaTo?: string; etaSort?: "asc" | "desc" }
+export interface OperationsCaseFilters { urgency?: string; cargoReadyFrom?: string; cargoReadyTo?: string; stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc"; etdFrom?: string; etdTo?: string; etdSort?: "asc" | "desc"; etaFrom?: string; etaTo?: string; etaSort?: "asc" | "desc" }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  if (filters.urgency) params.set('urgency', filters.urgency)
+  if (filters.cargoReadyFrom) params.set('cargoReadyFrom', filters.cargoReadyFrom)
+  if (filters.cargoReadyTo) params.set('cargoReadyTo', filters.cargoReadyTo)
   if (filters.q?.trim()) params.set('q', filters.q.trim())
   if (filters.status) params.set('status', filters.status)
   if (filters.stageStatuses?.length) params.set('stageStatuses', filters.stageStatuses.join(','))
@@ -739,6 +748,8 @@ export const operationsApi = {
   pricingQuoteLinkStatus: (requestId: string, rateId: string) => request<{ id: string; status: string; reason?: string | null }>(`/api/operations/pricing/quote-links/${requestId}?rateId=${encodeURIComponent(rateId)}`),
   linkQuote: (caseId: string, rateId: string, expectedVersion: number, forAcceptance = false, expectedPreviousIdtra?: string, operationalChange?: { expectedPreviousCaseId?: string; unlink: boolean }) => request<{ requestId?: string; status: string; duplicate: boolean }>(`/api/operations/cases/${caseId}/quote-links`, 'POST', { rateId, expectedVersion, forAcceptance, expectedPreviousIdtra, ...(operationalChange ? { operationalChange: true, ...operationalChange } : {}) }),
   cancelCase: (id: string, reason: string) => request<{ id: string; status: string; version: number }>(`/api/operations/cases/${id}/cancel`, 'POST', { reason }),
+  setCaseUrgency: (id: string, isUrgent: boolean, expectedVersion: number) =>
+    request<{ isUrgent: boolean; version: number }>(`/api/operations/cases/${id}/urgency`, 'PATCH', { isUrgent, expectedVersion }),
   caseDetail: (id: string) => request<OperationsCaseDetail>('/api/operations/cases/' + id),
   caseContacts: (id: string) => request<OperationsContact[]>(`/api/operations/cases/${id}/operations-contacts`),
   caseContactDirectory: (id: string) => request<OperationsContactDirectory>(`/api/operations/cases/${id}/operations-contacts?directory=true`),

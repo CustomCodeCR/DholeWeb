@@ -4,10 +4,10 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vu
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { workspaceTabKey } from '@/core/stores/workspaceTabPolicy'
 import {
-  ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList,
+  ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList, Flag,
   FileText, LockKeyhole, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History, Eye, Download, Trash2,
 } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhTextarea, DhMultiSelect, DhTooltip } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
@@ -85,6 +85,37 @@ const saving = ref(false)
 const error = ref('')
 const message = ref('')
 const record = ref<OperationsCaseDetail | null>(null)
+const urgencySaving = ref(false)
+const urgencyFeedback = ref('')
+const urgencyError = ref('')
+async function toggleUrgency() {
+  const current = record.value
+  if (!current?.canManageUrgency || urgencySaving.value) return
+
+  const session = auth.sessionId
+  const isCurrent = () => record.value?.id === current.id && auth.sessionId === session
+  urgencySaving.value = true
+  urgencyFeedback.value = ''
+  urgencyError.value = ''
+  try {
+    const saved = await operationsApi.setCaseUrgency(current.id, !current.isUrgent, current.version)
+    if (!isCurrent() || !record.value) return
+    if (saved.version >= record.value.version) record.value = { ...record.value, ...saved }
+    urgencyFeedback.value = saved.isUrgent ? 'El trámite se marcó como urgente.' : 'Se retiró la marca urgente.'
+  } catch {
+    if (!isCurrent()) return
+    urgencyError.value = 'No se pudo cambiar la prioridad. Se consultará la versión vigente.'
+    try {
+      const detail = await operationsApi.caseDetail(current.id)
+      if (isCurrent() && record.value && detail.version >= record.value.version) record.value = detail
+    } catch {
+      if (isCurrent()) urgencyError.value = 'No se pudo cambiar la prioridad. Actualice el expediente e intente de nuevo.'
+    }
+  } finally {
+    urgencySaving.value = false
+  }
+}
+
 const cargoBusy = ref(false)
 const cargoRefreshKey = ref(0)
 const cargoEdit = ref<CargoEdit | null>(null)
@@ -5454,6 +5485,10 @@ async function requestCommercialReview(costOnly = false) {
     if (generation === reviewGeneration) requestingReview.value = false
   }
 }
+watch(() => [caseId.value, auth.sessionId], () => {
+  urgencyFeedback.value = ''
+  urgencyError.value = ''
+})
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
     // A former assignment cannot retain a visible private workspace or edit
@@ -5621,6 +5656,11 @@ watch(() => route.query.commercialReview, value => {
     <DhPageHeader :title="record?.idtra || 'Expediente operativo'" subtitle="Centro de control operativo" :icon="FolderOpen" :hide-excel-export="true">
       <template #actions>
         <DhBadge v-if="record" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
+        <DhBadge v-if="record?.isUrgent" variant="warning">Urgente</DhBadge>
+        <DhTooltip v-if="record?.canManageUrgency" position="bottom" text="Prioriza el trámite activo en el listado de Operations.">
+          <DhButton variant="secondary" :icon="Flag" :label="record.isUrgent ? 'Desmarcar urgente' : 'Marcar urgente'"
+            :loading="urgencySaving" :disabled="urgencySaving" @click="toggleUrgency" />
+        </DhTooltip>
         <DhBadge v-if="record?.sourceQuoteId" :variant="commercialVariant">{{ commercialLabel }}</DhBadge>
         <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" :disabled="originEditing || documentationEditing || transitFormOpen || !!commonDraft || !!destinationDraft || cargoBusy" @click="load()" />
         <RouterLink v-if="record && canEditSummary && selectedTab === 'RESUMEN'" :to="{ name: 'operations-case-edit', params: { id: record.id } }">
@@ -5628,6 +5668,8 @@ watch(() => route.query.commercialReview, value => {
         </RouterLink>
       </template>
     </DhPageHeader>
+    <p v-if="urgencyFeedback" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ urgencyFeedback }}</p>
+    <p v-if="urgencyError" role="alert" class="text-sm text-[var(--dh-text)]">{{ urgencyError }}</p>
     <DhCard v-if="record?.status === 'CANCELLED'" padding="sm" title="Cancelación del trámite">
       <DhBadge variant="danger">Cancelado</DhBadge>
       <p class="mt-2 whitespace-pre-wrap break-words text-sm">{{ record.cancellationReason || 'Motivo no registrado' }}</p>
