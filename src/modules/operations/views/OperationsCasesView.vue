@@ -9,12 +9,12 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
-import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type OperationsCollaboration, type CrmAccountOption } from '../services/operationsApi'
+import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type OperationsCollaboration, type CrmAccountOption, type OperationsStatusDefinition } from '../services/operationsApi'
 import { caseDateRanges, scheduleDateRanges, formatScheduleDate } from '../utils/caseCreationDates'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
-import { departmentStatusLabel, operationsLabel, workspaceResponsibility, quickSummaryEquipment, latestQuickSummaryEntry } from '../utils/caseOverview'
+import { departmentStatusLabel, operationsLabel, operationalStatusOptions, workspaceResponsibility, quickSummaryEquipment, latestQuickSummaryEntry } from '../utils/caseOverview'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable } from '../utils/commercialPresentation'
 
@@ -208,6 +208,7 @@ const openingInstructions = computed(() => typeof opening.value.observations ===
 const search = ref('')
 const statuses = ref<string[]>([])
 const availableStatuses = ref<string[]>([])
+const operationalStatusCatalog = ref<OperationsStatusDefinition[]>([])
 const availableOperators = ref<Record<string, string>>({})
 const filtersReady = ref(false)
 const apertureType = ref('')
@@ -334,8 +335,8 @@ const typeOptions = [
   { label: 'Apertura manual', value: 'MANUAL' },
   { label: 'Desde Pricing', value: 'AUTOMATIC' },
 ]
-const statusOptions = computed(() => [...new Set([...availableStatuses.value, ...statuses.value])]
-  .map(value => ({ label: operationsLabel(value), value })))
+const statusOptions = computed(() => operationalStatusOptions(availableStatuses.value, statuses.value, operationalStatusCatalog.value))
+const statusLabels = computed(() => new Map(operationalStatusCatalog.value.map(status => [status.code, status.label])))
 const operatorOptions = computed(() => [
   { label: 'Sin operativo asignado', value: 'unassigned' },
   ...Object.entries({ ...Object.fromEntries(operators.value.filter(id => id !== 'unassigned').map(id => [id, 'Operativo no disponible'])), ...availableOperators.value }).map(([value, label]) => ({ label, value }))
@@ -369,6 +370,7 @@ async function load(background = false) {
     total.value = result.total
     filtersReady.value = Array.isArray(result.availableStatuses) && !!result.availableOperators
     availableStatuses.value = result.availableStatuses || []
+    operationalStatusCatalog.value = result.operationalStatusCatalog || []
     availableOperators.value = result.availableOperators || {}
     if (page.value > pages.value) { page.value = pages.value; await load(background); return }
     caseClientNames.value = result.clientNames || {}
@@ -382,7 +384,7 @@ async function load(background = false) {
     if (!background || (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0))) {
       rows.value = []
       total.value = 0
-      availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false
+      availableStatuses.value = []; operationalStatusCatalog.value = []; availableOperators.value = {}; filtersReady.value = false
     }
     error.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los trámites.'
   } finally { if (!controller.signal.aborted) loading.value = false }
@@ -530,7 +532,7 @@ watch(clientSearch, () => {
   clearTimeout(crmTimer)
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
-watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); urgency.value = ''; clearCargoReady(); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; listController?.abort(); void loadClients() })
+watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); urgency.value = ''; clearCargoReady(); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; operationalStatusCatalog.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; listController?.abort(); void loadClients() })
 watch(canReadCollaboration, allowed => {
   if (!allowed) selectedCollaboration.value = null
   else if (selectedCaseId.value) void refreshSelected()
@@ -605,7 +607,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <DhButton v-if="accountIds.length" size="sm" variant="secondary" label="Limpiar clientes" @click="selectClients([])" />
         </div>
         <DhSelect searchable v-model="apertureType" label="Procedencia" :options="typeOptions" />
-        <DhMultiSelect v-model="statuses" label="Estado" :options="statusOptions" placeholder="Todos los estados" search-placeholder="Buscar Status…" :disabled="!filtersReady" />
+        <DhMultiSelect v-model="statuses" label="Estado" :options="statusOptions" placeholder="Todos los estados" search-placeholder="Buscar estado…" clearable :disabled="!filtersReady" />
         <DhMultiSelect v-model="operators" label="Operativo" :options="operatorOptions" placeholder="Todos los operativos" search-placeholder="Buscar por nombre…" :disabled="!filtersReady" />
         <DhSelect v-model="urgency" label="Prioridad" placeholder="" :options="urgencyOptions" />
         <DhSelect v-model="quotePresence" label="Cotización (QUO)" :options="quoteOptions" :disabled="!filtersReady" />
@@ -699,7 +701,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           </div>
         </template>
         <template #cell-departmentStatus="{ row }">
-          <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ row.statusCode ? operationsLabel(row.statusCode) : departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
+          <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ row.statusCode ? (statusLabels.get(row.statusCode) ?? operationsLabel(row.statusCode)) : departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
         </template>
         <template #cell-cargoReady="{ row }"><span class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.cargoReady) }}</span></template>
         <template #cell-openEta="{ row }"><span v-if="row.departmentCode === 'TRANSITO' && row.statusCode === 'IN_TRANSIT'" class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.openEta) }}</span><span v-else>—</span></template>

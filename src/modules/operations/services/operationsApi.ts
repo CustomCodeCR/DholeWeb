@@ -4,6 +4,12 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 import type { CargoSnapshot, CargoEdit, CargoLine } from '../utils/cargoDetail'
 
+export interface OperationsStatusDefinition {
+  code: string
+  label: string
+  stage: string
+  order: number
+}
 export type OperationsDepartment = 'APERTURAS' | 'COORDINACION_ORIGEN'
 export interface OperationsMember {
   userId: string
@@ -750,7 +756,7 @@ export const operationsApi = {
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
   dashboard: (teamId?: string) => request<OperationsDashboard>(
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
-  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25, signal?: AbortSignal) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; availableOperators?: Record<string, string> | null }>(
+  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25, signal?: AbortSignal) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; operationalStatusCatalog?: OperationsStatusDefinition[] | null; availableOperators?: Record<string, string> | null }>(
     '/api/operations/cases?' + caseQuery(page, pageSize, filters), 'GET', undefined, signal),
   pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false) =>
     request<Array<{ id: string; idtra: string; modalityCode: string; version: number; linkPending?: boolean }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}) })),

@@ -1,3 +1,8 @@
+## [7.34.0] - 2026-12-24 (candidato incompleto)
+
+- Consume los metadatos de estados oficiales observados del backend para agrupar los filtros existentes por etapa, conservando filtros heredados durante la transición. Extiende DhMultiSelect con grupos y limpieza opcionales.
+- Pendiente del avance persistido de Destino/HUB/Finanzas, detalle y dashboards, normalización histórica, CI y staging. No integrar ni desplegar.
+
 ## [7.33.0] - 2026-12-24
 
 - Amplía la búsqueda de trámites con contenedor, GCF, Master, PO y Booking, con cancelación de consultas anteriores.
