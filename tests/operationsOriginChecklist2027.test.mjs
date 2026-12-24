@@ -106,10 +106,10 @@ test('active checklist only uses exact assigned stage and gates handoff using au
 
 test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
   assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
-  assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \|\| selectedTab === 'COORDINACION_ORIGEN' \? 'grid items-start/)
-  assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \|\| selectedTab === 'COORDINACION_ORIGEN' \? 'xl:sticky xl:top-24 xl:max-h-/)
+  assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'grid items-start/)
+  assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'xl:sticky xl:top-24 xl:max-h-/)
   assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
-  assert.match(view, /title="Ruta y participantes" :class="originBento/)
+  assert.match(view, /data-stage-route-card[^\n]*title="Ruta y participantes"[^\n]*order-\[0\]/)
 })
 
 test('FCL and LCL reuse DH cards within the chronological timeline', () => {
@@ -204,7 +204,7 @@ test('all origin modes share full-width phases and common summary position in re
     assert.equal(originLayoutGroup(title).fieldClass,'lg:grid-cols-3')
   }
   for (const title of ['Documentación LCL','Referencias documentales terrestres','Guías aéreas','Documentación y seguimiento']) assert.equal(originLayoutGroup(title).title,'Documentación y seguimiento')
-  assert.match(view,/originBento \? 'min-w-0 order-\[1\] 2xl:col-span-2/)
+  assert.match(view,/data-stage-identity-card[^\n]*order-\[1\] 2xl:col-span-2/)
   assert.doesNotMatch(view,/order-\[90\] 2xl:col-span-1/)
   assert.equal((view.match(/v-if="originFclBento \|\| originFtlBento"/g)||[]).length,2)
   assert.equal((view.match(/originLayoutGroup\(group.title\).fieldClass/g)||[]).length,2)

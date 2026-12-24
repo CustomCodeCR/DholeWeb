@@ -19,8 +19,8 @@ test('manual save is explicit, supports deletion and preserves strings', () => {
   assert.match(api, /trackingNumber: string \| null/)
 })
 test('consultation and realtime snapshots use the same case-wide value', () => {
-  assert.match(view, /Número de tracking: {{ trackingPublished/)
-  assert.match(view, /<OperationsTrackingNumber v-if="trackingSnapshot" :value="trackingPublished"/)
+  assert.match(view, /Número de tracking<\/span> · {{ trackingPublished/)
+  assert.match(view, /<OperationsTrackingNumber v-else-if="trackingSnapshot" :value="trackingPublished"/)
   assert.match(view, /void refreshTrackingSnapshot\(\)/)
   assert.match(view, /snapshot\.trackingNumber\.version >=/)
   assert.match(view, /snapshot.version > trackingVersion.value/)

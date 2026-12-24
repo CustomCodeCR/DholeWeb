@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
 test('Transit reuses the single responsive sticky DH checklist', () => {
-  assert.ok(view.includes("selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start"))
-  assert.ok(view.includes("originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky"))
+  assert.ok(view.includes("selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start"))
+  assert.ok(view.includes("originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky"))
   assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
-  for (const title of ['Ruta y datos del embarque', 'Itinerario y referencias de Origen', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
+  for (const title of ['Ruta y participantes', 'Itinerario y referencias de Origen', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
   assert.ok(view.includes('leg.actualTransit?.state'))
   assert.ok(view.includes('leg.arrivalDeviationDays == null'))
   assert.doesNotMatch(view, /setInterval\(/)
@@ -99,7 +99,7 @@ test('Transit matches Origin cards in process order, with separate arrival and s
     last = position
   }
   assert.doesNotMatch(tracking, /@click="openTransitArrival"|@click="openTransitHandoff"/)
-  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
+  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('<div v-if="selectedTab !== \'DOCUMENTACION\'"', view.indexOf('data-transit-arrival-card')))
   for (const marker of ['Llegada real', 'Tiempo de tránsito real', 'transitTrackingCurrent.canConfirmArrival', 'transitTrackingCurrent.canHandoff', 'stageCanAdvance(transitTrackingCurrent.stageId)', 'transitHandoffReady', 'data-transit-arrival-editor', 'transitArrivalValid', 'transitFormStale', 'submitTransitForm']) assert.ok(arrival.includes(marker), marker)
 })
 test('Costa Rica destination renders export separately from arrival and keeps warehouse receipt calculation', () => {
@@ -107,10 +107,10 @@ test('Costa Rica destination renders export separately from arrival and keeps wa
 })
 
 test('Destination shares the Origin responsive card grid and the existing sticky checklist', () => {
-  assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' ? 'grid items-start"))
-  assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' ? 'xl:sticky"))
+  assert.ok(view.includes("selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start"))
+  assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky"))
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab', view.indexOf('data-operations-destination-bento')))
-  for (const marker of ['class="contents"', 'data-destination-stage-header', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
+  for (const marker of ['class="contents"', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
   assert.ok(view.includes('<OperationsStageTimeline nested :steps="destinationSteps(section)"'))
   assert.doesNotMatch(view, /<summary[^>]*>Información heredada del embarque/)
   assert.ok(view.includes("['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist"))
@@ -171,7 +171,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
 
 
 test('Destination handoff remains visible and uses the server-authorized Panama recovery action', () => {
-  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('title="Bitácora privada de Origen"'))
+  const arrival = view.slice(view.indexOf('data-transit-arrival-card'), view.indexOf('<div v-if="selectedTab !== \'DOCUMENTACION\'"', view.indexOf('data-transit-arrival-card')))
   assert.ok(arrival.includes('order-[95]'))
   assert.ok(view.includes('Cerrar Tránsito y transferir a Panamá'))
   assert.ok(arrival.includes('transitHandoffLabel'))
@@ -197,7 +197,7 @@ test('Transit closure stays in the operational panel and outside the sticky chec
 
 
 test('Unauthorized operational departments are omitted from the navigation', () => {
-  assert.ok(view.includes(".filter(tab => !['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'].includes(tab.code) || ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
+  assert.ok(view.includes(".filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
   assert.ok(view.includes("if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return"))
 })
 

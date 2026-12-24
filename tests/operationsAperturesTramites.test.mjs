@@ -31,17 +31,31 @@ test('manual creation uses CRM customer lookup and no placeholder sales executiv
   assert.doesNotMatch(view, /blankUser|executiveUserId: blankUser/)
 })
 
-test('dashboard and Trámites distinguish the two aperture sources and retain six case tabs', () => {
+test('dashboard and Trámites distinguish the two aperture sources and expose only server-authorized case tabs', () => {
   const dashboard = source('src/modules/dashboard/components/OperationsRoleDashboard.vue')
   const cases = source('src/modules/operations/views/OperationsCasesView.vue')
   assert.match(dashboard, /stats\.automatic/)
   assert.match(dashboard, /stats\.manual/)
   const detail = source('src/modules/operations/views/OperationsCaseDetailView.vue')
   const navigation = detail.slice(detail.indexOf('const tabs: Array'), detail.indexOf('const modalityOptions'))
-  assert.deepEqual([...navigation.matchAll(/code: '([A-Z_]+)'/g)].map(x => x[1]), ['RESUMEN', 'QUO', 'DOCUMENTACION', 'COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO'])
+  assert.deepEqual([...navigation.matchAll(/code: '([A-Z_]+)'/g)].map(x => x[1]), ['RESUMEN', 'QUO', 'APERTURAS', 'DOCUMENTACION', 'COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO', 'FINANZAS'])
   assert.match(cases, /row\.sourceQuoteId/)
   assert.match(cases, /row\.currentQuotes !== undefined/)
   assert.match(cases, /selectedWorkspace\?\.quotes\.filter\(q => q\.status === 'ACCEPTED' \|\| q\.status === 'LINKED'\)/)
   assert.match(cases, /selectedWorkspace \? 'Sin QUO' : 'Consultando QUO…'/)
   assert.match(cases, /selected\.apertureType/)
+})
+
+test('private log is shared by stage, never the summary, with instance-scoped persistence', () => {
+  const detail = source('src/modules/operations/views/OperationsCaseDetailView.vue')
+  const api = source('src/modules/operations/services/operationsApi.ts')
+  assert.match(detail, /stageNoteAccess/)
+  assert.match(detail, /authorizedDestinationStageIds\.value\.has\(stage\.stageId\)/)
+  assert.match(detail, /note\.caseStageId === selectedNoteStage\.value/)
+  assert.match(detail, /stageId:selectedNoteStage\.value/)
+  assert.match(detail, /caseId\.value \+ ':' \+ selectedNoteStage\.value/)
+  assert.equal((detail.match(/title="Bitácora interna"/g) || []).length, 1)
+  assert.match(detail, /selectedTab\.value === 'RESUMEN' \|\| selectedTab\.value === 'QUO' \? false/)
+  assert.match(detail, /filter\(tab => \['READ_ONLY', 'EDITABLE'\]\.includes\(level\(tab\.code\)\)\)/)
+  assert.match(api, /stageNoteAccess\?:/)
 })

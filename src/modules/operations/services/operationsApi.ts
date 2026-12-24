@@ -155,7 +155,7 @@ export interface OperationsDashboard {
   }>
 }
 
-export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
+export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'APERTURAS' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
 export type OperationsTabLevel = 'EDITABLE' | 'READ_ONLY' | 'LOCKED' | 'NOT_APPLICABLE'
 export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel; ownerDepartment?: OperationsTabCode }
 /** Additive navigation contract; existing workspace keeps using caseTabs until
@@ -170,6 +170,7 @@ export interface OperationsCaseTabsV2 {
   destinationStages?: Array<{ stageId: string; countryCode: string; stageStatus: string }>
 }
 export interface OperationsCaseWorkspace {
+  summaryLegs?: Array<Pick<OperationsRouteOverviewLeg, 'id' | 'sequence' | 'fromLabel' | 'toLabel' | 'status' | 'estimatedDepartureAtUtc' | 'estimatedDepartureOffsetMinutes' | 'estimatedArrivalAtUtc' | 'estimatedArrivalOffsetMinutes' | 'actualDepartureAtUtc' | 'actualArrivalAtUtc'>>
   caseId: string
   currentStageId?: string | null
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
@@ -636,7 +637,7 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown): Promi
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canCreateNote?: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
 export interface CollaborationAttachment { id: string; storageFileId: string; fileName: string; uploadedBy: string; uploadedAtUtc: string }
-export interface CollaborationNote { id: string; ownerTeamId: string | null; ownerTeamName?: string | null; canAccessAttachments?: boolean; body: string; createdBy: string; createdAtUtc: string; attachments: CollaborationAttachment[] }
+export interface CollaborationNote { id: string; caseStageId?: string | null; ownerTeamId: string | null; ownerTeamName?: string | null; canAccessAttachments?: boolean; canAttach?: boolean; body: string; createdBy: string; createdAtUtc: string; attachments: CollaborationAttachment[] }
 export interface CollaborationFollowup { id: string; body: string; status: string; createdBy: string; createdAtUtc: string }
 export interface CollaborationInstruction extends CollaborationFollowup { groupId: string; teamId: string; teamName?: string; canManage?: boolean; updatedBy?: string | null; updatedAtUtc?: string | null; version: number; followups: CollaborationFollowup[] }
 export interface CollaborationTask { assignedUserId?: string | null; dueAtUtc?: string | null; isBlocking?: boolean; id: string; caseStageId: string | null; ownerTeamId?: string | null; title: string; details: string | null; status: string; completedAtUtc: string | null; completedBy: string | null; completionSource: string | null; automaticTrigger: string | null; ruleCode: string | null; version: number }
@@ -645,7 +646,7 @@ export interface OperationsSummaryDepartment { departmentCode: string; state: st
 export interface OperationsSummaryChecklist { total: number; completed: number; pending: number; planned: number; percent: number | null; departments: OperationsSummaryDepartment[]; teams?: {teamId: string; total: number; completed: number; pending: number; planned: number; percent: number | null}[]; plannedActivities?: {departmentCode: string; code: string; title: string; count: number}[] }
 export interface CustomerStatusSnapshot { body: string; version: number; canEdit: boolean; history: { id: string; actorUserId: string | null; occurredAtUtc: string; afterJson: string | null }[] }
 export interface TrackingNumberSnapshot { value: string | null; version: number; canEdit: boolean }
-export interface OperationsCollaboration { trackingNumber?: TrackingNumberSnapshot | null; canManageInstructions?: boolean; canReadInternalLog?: boolean; customerStatus?: CustomerStatusSnapshot; taskMembers?: { teamId: string; userId: string }[]; stageChecklistGates?: { stageId: string; pendingCount: number; pendingCodes?: string[]; canAdvance: boolean }[]; teamChecklistPlans?: { teamId: string; stageId: string; code: string; title: string }[]; checklistTaskDepartments?: Record<string,string>; checklistSummary?: OperationsSummaryChecklist; checklistPlans?: DepartmentChecklistPlan[]; caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
+export interface OperationsCollaboration { stageNoteAccess?: { stageId: string; teamId: string; departmentCode: string; teamName: string; canCreate: boolean }[]; trackingNumber?: TrackingNumberSnapshot | null; canManageInstructions?: boolean; canReadInternalLog?: boolean; customerStatus?: CustomerStatusSnapshot; taskMembers?: { teamId: string; userId: string }[]; stageChecklistGates?: { stageId: string; pendingCount: number; pendingCodes?: string[]; canAdvance: boolean }[]; teamChecklistPlans?: { teamId: string; stageId: string; code: string; title: string }[]; checklistTaskDepartments?: Record<string,string>; checklistSummary?: OperationsSummaryChecklist; checklistPlans?: DepartmentChecklistPlan[]; caseId: string; teams: CollaborationTeam[]; editableStages: string[]; notes: CollaborationNote[]; instructions: CollaborationInstruction[]; tasks: CollaborationTask[]; people: Record<string,string>; attachmentsEnabled: boolean; writable: boolean }
 export interface CustomerNotificationSnapshot { id: string; notificationId: string; statusCode: string; statusLabel: string; createdAtUtc: string; createdBy: string; recipients: {id:string; address:string; displayName:string}[]; attachments: {fileName:string; size:number; sha256:string}[] }
 export interface CustomerNotificationHistory { caseId:string; canSend:boolean; state:{code:string;label:string}|null; items:CustomerNotificationSnapshot[] }
 const customerNotificationPath = (id:string) => '/api/operations/cases/' + id + '/customer-notifications'
@@ -708,7 +709,7 @@ export const operationsApi = {
   saveTrackingNumber: (id: string, body: { expectedVersion: number; trackingNumber: string | null }) => request<{value:string|null; version:number}>(collaborationPath(id) + '/tracking-number', 'PUT', body),
   saveCustomerStatus: (id: string, body: { expectedVersion: number; body: string }) => request<{version:number}>(collaborationPath(id) + '/customer-status', 'PUT', body),
   collaboration: (id: string) => request<OperationsCollaboration>(collaborationPath(id)),
-  collaborationNote: (id: string, body: { requestId: string; teamId: string; body: string }) => request<unknown>(collaborationPath(id) + '/notes', 'POST', body),
+  collaborationNote: (id: string, body: { requestId: string; teamId: string; stageId?: string; body: string }) => request<unknown>(collaborationPath(id) + '/notes', 'POST', body),
   registerCollaborationAttachment: (id: string, noteId: string, storageFileId: string) => request<unknown>(collaborationPath(id) + '/notes/' + noteId + '/attachments', 'POST', { storageFileId }),
   collaborationInstruction: (id: string, body: { requestId: string; teamIds: string[]; body: string }) => request<unknown>(collaborationPath(id) + '/instructions', 'POST', body),
   editCollaborationInstruction: (id: string, instructionId: string, body: { expectedVersion: number; body: string }) => request<unknown>(collaborationPath(id) + '/instructions/' + instructionId, 'PUT', body),
