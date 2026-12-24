@@ -21,7 +21,7 @@ import {
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
-  type OperationsInternalNote, type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
+  type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsDestinationSection, type DestinationCommonWorkspace, type DestinationCommonSection, type DestinationCommonField, type DestinationCommonUnit, type DestinationCommonOptions, type DestinationOption, type OperationsTransitTracking, type TransitTrackingInput,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -543,7 +543,7 @@ function checklistTimelineTarget(key: string): HTMLElement | undefined {
 }
 function canNavigateChecklistTimeline(key: string): boolean {
   const category = key.split(':').at(-1)
-  if (selectedTab.value === 'RESUMEN') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
+  if (selectedTab.value === 'APERTURAS') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
   if (selectedTab.value === 'DESTINO' && !destinationCommonRows.value.length)
     return operationalTimelineSteps.value.some(phase => phase.key === category)
   if (selectedTab.value === 'DESTINO') return destinationCommonRows.value.some(section =>
@@ -654,11 +654,19 @@ const departmentChecklistPlanMessage = computed(() => {
   if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
   return 'No hay actividades configuradas o registradas para este equipo.'
 })
-const noteOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canCreateNote ?? t.canNote).map(t => ({value:t.id,label:t.name})))
-const canCreateLogNote = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateNote) && noteOptions.value.length > 0)
-const internalLogVisible = computed(() => !!collaboration.value && (collaboration.value.canReadInternalLog || noteOptions.value.length > 0 || collaboration.value.notes.length > 0))
-const selectedNoteTeam = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value.find(t => t.value === currentResponsibility.value?.teamId)?.value || (noteOptions.value.length === 1 ? (noteOptions.value[0]?.value || '') : ''))
-const orderedLogNotes = computed(() => [...(collaboration.value?.notes || [])].sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
+const stageNoteOptions = computed(() => (collaboration.value?.stageNoteAccess || []).filter(stage =>
+  selectedTab.value === 'RESUMEN' || selectedTab.value === 'QUO' ? false :
+  selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.stageId) :
+  stage.departmentCode === selectedOwnerDepartment.value))
+const noteOptions = computed(() => stageNoteOptions.value.map(t => ({value:t.stageId,label:summaryDepartmentLabel(t.departmentCode) + ' · ' + t.teamName})))
+const selectedNoteStage = computed(() => noteOptions.value.some(t => t.value === noteTeam.value) ? noteTeam.value : noteOptions.value[0]?.value || '')
+const selectedNoteTeam = computed(() => stageNoteOptions.value.find(t => t.stageId === selectedNoteStage.value)?.teamId || '')
+const canCreateLogNote = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && stageNoteOptions.value.some(t => t.stageId === selectedNoteStage.value && t.canCreate))
+const internalLogVisible = computed(() => stageNoteOptions.value.length > 0)
+const orderedLogNotes = computed(() => (collaboration.value?.notes || []).filter(note =>
+  note.caseStageId ? note.caseStageId === selectedNoteStage.value :
+  note.ownerTeamId ? note.ownerTeamId === selectedNoteTeam.value :
+  selectedOwnerDepartment.value === 'COORDINACION_ORIGEN').sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
 const canCreateInstruction = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && (collaboration.value.canManageInstructions ?? hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateInstruction)) && managerOptions.value.length > 0)
@@ -705,19 +713,22 @@ function resetCollaborationForms() {
 watch(caseId, () => { collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms() })
 const noteDraftPrefix = 'dhole:operations:internal-note:'
 function noteDraftKey() {
-  return auth.userId && auth.sessionId && caseId.value ? noteDraftPrefix + auth.userId + ':' + auth.sessionId + ':' + caseId.value : ''
+  return auth.userId && auth.sessionId && caseId.value && selectedNoteStage.value ? noteDraftPrefix + auth.userId + ':' + auth.sessionId + ':' + caseId.value + ':' + selectedNoteStage.value : ''
 }
 function clearNoteDraft(key = noteDraftKey()) {
   if (key) try { sessionStorage.removeItem(key) } catch { /* storage unavailable */ }
 }
 function restoreNoteDraft() {
-  noteTeam.value = ''; teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''
+  teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''
   const key = noteDraftKey()
   if (!key) return
   try {
-    const draft = JSON.parse(sessionStorage.getItem(key) || 'null')
+    const legacyKey = key.slice(0, key.lastIndexOf(':'))
+    const legacy = JSON.parse(sessionStorage.getItem(legacyKey) || 'null')
+    const draft = JSON.parse(sessionStorage.getItem(key) || 'null') || (legacy?.teamId === selectedNoteTeam.value && (collaboration.value?.stageNoteAccess || []).filter(stage => stage.teamId === legacy.teamId).length === 1 ? legacy : null)
     if (draft && typeof draft.body === 'string' && typeof draft.teamId === 'string' && typeof draft.requestId === 'string') {
-      teamNote.value = draft.body; noteTeam.value = draft.teamId; noteRequestId.value = draft.requestId
+      teamNote.value = draft.body; noteRequestId.value = draft.requestId
+      if (draft === legacy) { persistNoteDraft(); sessionStorage.removeItem(legacyKey) }
     }
   } catch { noteDraftError.value = 'No se pudo recuperar el borrador.' }
 }
@@ -731,18 +742,7 @@ function persistNoteDraft() {
   } catch { noteDraftError.value = 'No se pudo guardar el borrador en esta sesión.' }
 }
 function updateNoteBody(body: string) { teamNote.value = body; noteRequestId.value = crypto.randomUUID(); persistNoteDraft() }
-function updateNoteTeam(teamId: string | number | null) { noteTeam.value = String(teamId ?? ''); noteRequestId.value = crypto.randomUUID(); persistNoteDraft() }
-watch([caseId, () => auth.userId, () => auth.sessionId], (_next, previous) => {
-  if (previous?.length && (previous[1] !== auth.userId || previous[2] !== auth.sessionId)) {
-    try {
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const key = sessionStorage.key(i)
-        if (key?.startsWith(noteDraftPrefix)) sessionStorage.removeItem(key)
-      }
-    } catch { /* storage unavailable */ }
-  }
-  restoreNoteDraft()
-}, { immediate:true })
+function updateNoteTeam(stageId: string | number | null) { noteTeam.value = String(stageId ?? '') }
 async function collaborationAction(action: (id: string) => Promise<unknown>, done?: () => void) {
   const id = caseId.value
   const current = sequence
@@ -764,13 +764,11 @@ async function collaborationAction(action: (id: string) => Promise<unknown>, don
   }
 }
 function saveTeamNote() {
-  if (!canCreateLogNote.value || !selectedNoteTeam.value || !teamNote.value.trim() || collaborationBusy.value) return
-  if (!noteRequestId.value || noteTeam.value !== selectedNoteTeam.value) {
-    noteRequestId.value = crypto.randomUUID(); noteTeam.value = selectedNoteTeam.value
-  }
+  if (!canCreateLogNote.value || !selectedNoteStage.value || !selectedNoteTeam.value || !teamNote.value.trim() || collaborationBusy.value) return
+  if (!noteRequestId.value) noteRequestId.value = crypto.randomUUID()
   persistNoteDraft()
   const key = noteDraftKey(), actor = auth.userId, session = auth.sessionId
-  const body = {requestId:noteRequestId.value,teamId:selectedNoteTeam.value,body:teamNote.value.trim()}
+  const body = {requestId:noteRequestId.value,teamId:selectedNoteTeam.value,stageId:selectedNoteStage.value,body:teamNote.value.trim()}
   return collaborationAction(id => operationsApi.collaborationNote(id,body), () => {
     if (actor !== auth.userId || session !== auth.sessionId || key !== noteDraftKey()) return
     clearNoteDraft(key); teamNote.value = ''; noteRequestId.value = ''
@@ -1581,8 +1579,6 @@ const estimatedTransitLabel = computed(() => {
   if (duration?.state !== 'CALCULATED' || duration.days == null) return 'Por confirmar'
   return new Intl.NumberFormat('es-CR', { maximumFractionDigits: 4 }).format(duration.days) + ' días' + (duration.precision === 'DATE' ? ' (fechas calendario)' : '')
 })
-const notes = ref<OperationsInternalNote[]>([])
-const noteText = ref('')
 const originStatus = ref('ORIGIN_COORDINATION')
 const savingOrigin = ref(false)
 const originWeightValue = ref('')
@@ -2257,7 +2253,6 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
       operationsApi.caseDocumentsV2(id).then(x => { if (versionCurrent() && x.caseId === id) { protectedDocuments.value = x; protectedDocumentsError.value = false } }).catch(() => { if (versionCurrent()) { protectedDocuments.value = null; protectedDocumentsError.value = true } }),
-      ...(auth.hasScope('operations.internal-note.read') ? [operationsApi.caseInternalNotes(id).then(x => { if (versionCurrent()) { notes.value = x; notesAccessGranted.value = true; notesUnavailable.value = false } }).catch(() => { if (versionCurrent()) { notes.value = []; notesAccessGranted.value = false; notesUnavailable.value = true } })] : []),
       operationsApi.caseServicesAndReviews(id).then(x => { if (versionCurrent()) commercialReviews.value = x }).catch(() => { if (versionCurrent()) commercialReviews.value = null }),
       ...(auth.hasScope('operations.cost.read') ? [operationsApi.caseCostChecks(id).then(x => { if (versionCurrent() && x.caseId === id) { costChecks.value = x; costChecksError.value = false } }).catch(() => { if (versionCurrent()) { costChecks.value = null; costChecksError.value = true } })] : []),
       ...(detail.sourceQuoteId ? [operationsApi.caseQuoteComparison(id).then(x => { if (versionCurrent()) { comparison.value = x; comparisonError.value = false } }).catch(() => { if (versionCurrent()) { comparison.value = null; comparisonError.value = true } })] : []),
@@ -2494,7 +2489,6 @@ const originStatusChoices = computed(() => {
     default: return [{ label: 'Coordinación en Origen', value: 'ORIGIN_COORDINATION' }, ...pickup]
   }
 })
-const postingNote = ref(false)
 const audit = ref<OperationsAudit[]>([])
 const actors = ref<OperationsUser[]>([])
 const accountName = ref('')
@@ -2611,8 +2605,6 @@ watch(() => record.value?.accountId, (account, previous) => {
     }).catch(() => {})
 })
 const accountDetails = ref<Record<string, unknown>>({})
-const notesUnavailable = ref(false)
-const notesAccessGranted = ref(false)
 const notificationHistory = ref<NotificationMessageDto[]>([])
 const notificationHistoryUnavailable = ref(false)
 const notificationHistoryTruncated = ref(false)
@@ -4932,10 +4924,12 @@ const edit = ref<OperationsOpeningEdit>({
 const tabs: Array<{ code: WorkspaceTabCode; label: string }> = [
   { code: 'RESUMEN', label: 'Resumen' },
   { code: 'QUO', label: 'QUO' },
+  { code: 'APERTURAS', label: 'Aperturas' },
   { code: 'DOCUMENTACION', label: 'Documentación' },
   { code: 'COORDINACION_ORIGEN', label: 'Origen' },
   { code: 'TRANSITO', label: 'Tránsito' },
   { code: 'DESTINO', label: 'Destino' },
+  { code: 'FINANZAS', label: 'Finanzas' },
 ]
 const modalityOptions = [
   { label: 'FCL', value: 'FCL' }, { label: 'LCL', value: 'LCL' },
@@ -4974,7 +4968,7 @@ const destinationStageHeaders = computed(() => {
 })
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DOCUMENTACION' && protectedDocuments.value?.enabled && canUploadCaseDocuments.value ? 'EDITABLE' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+  (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
 watch(canPreviewDestination, allowed => {
   if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = 'RESUMEN'
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
@@ -4987,6 +4981,18 @@ const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
   title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : level(tab.code) === 'READ_ONLY' ? 'Solo lectura' : level(tab.code) === 'NOT_APPLICABLE' ? 'No aplica' : 'Aún no habilitado',
 })))
+watch([caseId, () => auth.userId, () => auth.sessionId], (_next, previous) => {
+  if (previous?.length && (previous[1] !== auth.userId || previous[2] !== auth.sessionId)) {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i)
+        if (key?.startsWith(noteDraftPrefix)) sessionStorage.removeItem(key)
+      }
+    } catch { /* storage unavailable */ }
+  }
+  restoreNoteDraft()
+})
+watch(selectedNoteStage, () => restoreNoteDraft(), { flush:'sync' })
 function selectCaseTab(key: string) {
   if (cargoBusy.value && key !== selectedTab.value) { error.value = 'Finalice o descarte la edición de mercancías antes de cambiar de sección.'; return }
   if(commonDraft.value && key!=='DESTINO') { commonSaveError.value='Guarda o cancela los cambios de Destino antes de cambiar de sección.'; return }
@@ -5024,8 +5030,6 @@ const otherDepartmentTasks = computed(() => {
 })
 const currentMilestones = computed(() =>
   workspace.value?.milestones.filter(m => currentStage.value && m.caseStageId === currentStage.value.id) ?? [])
-const canWriteNote = computed(() =>
-  notesAccessGranted.value && auth.hasScope('operations.internal-note.create'))
 const isoValid = (code: string | null) => !code?.trim() || /^[A-Z]{2}$/i.test(code.trim())
 const validEdit = computed(() => (
   edit.value.modalityCode &&
@@ -5199,10 +5203,8 @@ async function load(quiet = Boolean(record.value)) {
     optional.push(operationsApi.caseDocumentsV2(detail.id)
       .then(x => { if (current === sequence && x.caseId === detail.id) protectedDocuments.value = x })
       .catch(() => { if (current === sequence) { protectedDocuments.value = null; protectedDocumentsError.value = true } }))
-    if (!retain || !auth.hasScope('operations.internal-note.read')) { notes.value = []; notesAccessGranted.value = false }
     if (!retain || !auth.hasScope('operations.audit.read')) { audit.value = []; actors.value = [] }
     if (!retain) { accountName.value = ''; accountDetails.value = {}; notificationHistory.value = []; customerHistory.value = null }
-    notesUnavailable.value = false
     notificationHistoryUnavailable.value = false
     notificationHistoryTruncated.value = false
     optional.push(operationsApi.customerNotifications(detail.id).then(x=>{if(current===sequence && x.caseId===detail.id) customerHistory.value=x}).catch(()=>{if(current===sequence) { customerHistory.value = null; customerError.value='No se pudo consultar el historial del cliente.' }}))
@@ -5238,9 +5240,6 @@ async function load(quiet = Boolean(record.value)) {
       operationsApi.originCarrierSyncStatus(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) carrierSyncStatus.value = x })
         .catch(() => { if (current === sequence) { carrierSyncStatus.value = null; carrierSyncUnavailable.value = true } }))
-    if (auth.hasScope('operations.internal-note.read') &&
-        work.stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN')) optional.push(
-      operationsApi.caseInternalNotes(caseId.value).then(x => { if (current === sequence) { notes.value = x; notesAccessGranted.value = true } }).catch(() => { if (current === sequence) { notes.value = []; notesUnavailable.value = true; notesAccessGranted.value = false } }))
     if (auth.hasScope('operations.audit.read')) optional.push(
       operationsApi.caseAudit(caseId.value).then(async x => {
         if (current !== sequence) return
@@ -5432,23 +5431,6 @@ async function requestCommercialReview(costOnly = false) {
     if (generation === reviewGeneration) requestingReview.value = false
   }
 }
-async function addNote() {
-  if (!record.value || !canWriteNote.value || !noteText.value.trim() || postingNote.value) return
-  const id = record.value.id
-  const current = sequence
-  postingNote.value = true
-  error.value = ''
-  try {
-    await operationsApi.addCaseInternalNote(id, noteText.value.trim())
-    const savedNotes = await operationsApi.caseInternalNotes(id)
-    if (current !== sequence || record.value?.id !== id || !notesAccessGranted.value) return
-    notes.value = savedNotes
-    noteText.value = ''
-    message.value = 'Nota privada registrada.'
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la nota.'
-  } finally { postingNote.value = false }
-}
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
     // A former assignment cannot retain a visible private workspace or edit
@@ -5456,10 +5438,17 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++sequence
     changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
     record.value = null; workspace.value = null; access.value = []
-    clearNoteDraft(); collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
+    try {
+      const prefix = noteDraftPrefix + auth.userId + ':' + auth.sessionId + ':' + caseId.value
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i)
+        if (key === prefix || key?.startsWith(prefix + ':')) sessionStorage.removeItem(key)
+      }
+    } catch { /* storage unavailable */ }
+    collaborationRealtimePending = false; collaboration.value = null; resetCollaborationForms(); resetCustomerStatus(); resetTracking()
     ++costBatchGeneration; selectedMatchIds.value = []; costBatchError.value = ''; resetExtraDraft()
     costs.value = []; snapshotCosts.value = []; commercialConditions.value = null; costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
-    notes.value = []; notesAccessGranted.value = false; noteText.value = ''; contacts.value = []; audit.value = []; actors.value = []
+    contacts.value = []; audit.value = []; actors.value = []
     supplemental.value = {}; accountDetails.value = {}; accountName.value = ''
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
@@ -5511,15 +5500,15 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
       }
     }).catch(() => { originPlanningStale.value = true; if (documentationEditing.value) documentationVersion.value = null })
   }
-  if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value)
+  if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !teamNote.value.trim() && !editing.value && !saving.value)
     return refreshOriginSnapshot().then(() => {})
   if (originPlanningDirty.value || cargoEdit.value || cargoBusy.value) { originPlanningStale.value = true; return }
   if (weightDirty.value || originWeightSaving.value) {
     originWeightStale.value = true
     return
   }
-  if (!requestingReview.value && openCommercialReview.value && reviewComment.value.trim() && !postingNote.value && !noteText.value.trim() && !editing.value && !saving.value) return refreshCommercialReview()
-  if (requestingReview.value || reviewComment.value.trim() || postingNote.value || noteText.value.trim()) {
+  if (!requestingReview.value && openCommercialReview.value && reviewComment.value.trim() && !teamNote.value.trim() && !editing.value && !saving.value) return refreshCommercialReview()
+  if (requestingReview.value || reviewComment.value.trim() || teamNote.value.trim()) {
     reviewDraftChanged.value = true
     return
   }
@@ -6027,7 +6016,7 @@ watch(() => route.query.commercialReview, value => {
               status: statusLabel(stage.status), started: stage.startedAtUtc ? dateLabel(stage.startedAtUtc) : null,
               completed: stage.completedAtUtc ? dateLabel(stage.completedAtUtc) : null,
             })) : []"
-            :legs="transitRouteOverview.map(leg => ({
+            :legs="(workspace?.summaryLegs ?? transitRouteOverview).map(leg => ({
               id: leg.id, sequence: leg.sequence, from: leg.fromLabel, to: leg.toLabel,
               status: statusLabel(leg.status), etd: formatLegCalendarDate(leg.estimatedDepartureAtUtc, leg.estimatedDepartureOffsetMinutes),
               eta: formatLegCalendarDate(leg.estimatedArrivalAtUtc, leg.estimatedArrivalOffsetMinutes),
@@ -6084,29 +6073,6 @@ watch(() => route.query.commercialReview, value => {
           <DhButton v-if="customerStatusDirty && !customerStatusSaving" size="sm" variant="ghost" label="Descartar cambios" @click="discardCustomerStatusDraft" />
           <DhButton v-if="statusSnapshot.history.length" size="sm" variant="ghost" :label="'Historial de modificaciones (' + statusSnapshot.history.length + ')'" @click="customerStatusHistoryOpen = true" />
         </DhCard>
-          <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 sm:col-span-2 xl:col-span-12">
-            <div v-if="canCreateLogNote" class="mb-3 space-y-2">
-              <DhSelect :model-value="selectedNoteTeam" :options="noteOptions" label="Equipo propietario" :disabled="collaborationBusy" @update:model-value="updateNoteTeam" />
-              <DhTextarea :model-value="teamNote" label="Nueva anotación" :rows="8" :disabled="collaborationBusy" @update:model-value="updateNoteBody" />
-              <p v-if="noteDraftError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ noteDraftError }}</p>
-              <p v-else-if="teamNote.trim()" class="text-xs text-[var(--dh-text-muted)]">Borrador de esta sesión · aún no registrado.</p>
-              <DhButton :icon="Plus" label="Registrar anotación" :loading="collaborationBusy" :disabled="!selectedNoteTeam || !teamNote.trim()" @click="saveTeamNote" />
-            </div>
-            <p v-if="collaborationError" role="alert" class="text-sm">{{ collaborationError }}</p>
-            <DhCard padding="sm" title="Historial de anotaciones internas">
-              <div v-for="note in orderedLogNotes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
-                <p class="text-xs font-semibold">{{ note.ownerTeamName || collabTeam(note.ownerTeamId) }}</p>
-                <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
-                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
-                <div v-for="attachment in note.attachments" :key="attachment.id" class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
-                  <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
-                </div>
-                <DhButton v-if="note.ownerTeamId && note.canAccessAttachments !== false && collaboration?.writable && collaboration.attachmentsEnabled && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateAttachment)" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
-              </div>
-              <p v-if="!orderedLogNotes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
-            </DhCard>
-          </DhCard>
           <DhCard v-if="auth.hasScope('operations.audit.read')" title="Historial del trámite" padding="compact" class="min-w-0 sm:col-span-2 xl:col-span-12">
             <DhButton size="sm" variant="secondary" :icon="History" label="Consultar historial" @click="summaryDetail = 'historial'" />
           </DhCard>
@@ -6119,17 +6085,9 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <p v-if="completenessError" role="alert" class="mt-1 text-xs">No se pudo consultar la validación.</p>
             <p v-if="completeness?.missingFields.length" class="mt-1 break-words text-xs text-[var(--dh-text-muted)]">{{ completeness.fields.filter(f => f.completionStatus === 'PENDIENTE_BLOQUEANTE').slice(0,3).map(f => openingFieldLabel(f.fieldCode)).join(' · ') }}</p>
-            <div class="mt-1 flex flex-wrap gap-1"><DhButton v-if="!hasAperturePanel" size="sm" variant="ghost" label="Consultar validación" @click="summaryDetail = 'validacion'" /><RouterLink v-if="canEditSummary" :to="{ name: 'operations-case-edit', params: { id: record.id } }"><DhButton size="sm" variant="ghost" label="Datos de apertura" /></RouterLink></div>
+            <div class="mt-1 flex flex-wrap gap-1"><DhButton v-if="['READ_ONLY','EDITABLE'].includes(level('APERTURAS'))" size="sm" variant="ghost" label="Consultar validación" @click="selectCaseTab('APERTURAS')" /><RouterLink v-if="canEditSummary" :to="{ name: 'operations-case-edit', params: { id: record.id } }"><DhButton size="sm" variant="ghost" label="Datos de apertura" /></RouterLink></div>
           </DhCard>
-      <OperationsApertureValidationPanel
-        v-if="hasAperturePanel" class="min-w-0 sm:col-span-2 xl:col-span-12"
-        :case-id="record.id"
-        :version="record.version"
-        :can-edit="canEditSummary"
-        :checklist-ready="departmentCanAdvance('APERTURAS')"
-        @updated="load(true)"
-        @approved="onApertureApproved"
-      />
+
 
           <DhCard padding="compact" title="Información comercial / QUO" class="min-w-0 sm:col-span-1 xl:col-span-7 [&>header]:mb-2 [&>header]:items-center">
             <template #header><h2 class="flex min-w-0 items-center gap-2 text-sm font-bold"><component :is="FileText" class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Información comercial / QUO</h2></template>
@@ -6645,7 +6603,7 @@ watch(() => route.query.commercialReview, value => {
       <div v-else data-operational-workspace ref="operationalTimelineAnchor">
 
 
-        <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab)"
+        <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','DOCUMENTACION','APERTURAS','FINANZAS'].includes(selectedTab)"
           :id-prefix="selectedTab" :steps="(originBento || selectedTab === 'TRANSITO' || selectedTab === 'DESTINO' ? operationalTimelineSteps : []).map(step => ({ ...step, status: currentStage ? statusLabel(currentStage.status) : undefined }))">
           <DhCard v-if="['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && (selectedTab === 'TRANSITO' || transitRouteOverview.length || itineraryCurrent?.expectedHubRoute?.length || itineraryCurrent?.canPrepare || standardHubDraft) && (!directOriginTracking || itineraryCurrent?.expectedHubRoute?.length || itineraryCurrent?.transit.length || transitRouteOverview.length || itineraryError || workflowError)" data-transit-itinerary-card title="Itinerario por tramo" padding="sm" class="min-w-0 order-[10] 2xl:col-span-2 [&>header]:mb-3" subtitle="Fechas planificadas, estimadas y reales independientes.">
             <div v-if="selectedTab === 'TRANSITO' && transitHandoffPanama && transitTrackingCurrent?.arrivalAt" class="space-y-2 pb-3">
@@ -7807,17 +7765,6 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </div>
           </DhCard>
-          <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && notesAccessGranted && origin" :icon="MessageSquareText" title="Bitácora privada de Origen" subtitle="Solo perfiles autorizados. Estas notas no se envían al cliente." :class="originBento ? 'min-w-0 order-[91] 2xl:col-span-2 [&>header]:mb-3' : undefined">
-            <div v-if="canWriteNote" class="mb-4 space-y-2">
-              <DhTextarea v-model="noteText" label="Nueva nota interna" :rows="3" placeholder="Registrar seguimiento operativo…" />
-              <DhButton :icon="Plus" label="Agregar nota" :loading="postingNote" :disabled="!noteText.trim()" @click="addNote" />
-            </div>
-            <div v-for="note in notes" :key="note.id" class="mb-2 rounded-xl bg-[var(--dh-input)] p-3">
-              <p class="whitespace-pre-wrap text-sm">{{ note.body }}</p>
-              <p class="mt-2 text-xs text-[var(--dh-text-muted)]">{{ dateLabel(note.createdAtUtc) }} · {{ note.createdByName || actors.find(person => person.id === note.createdBy)?.displayName || 'Autor pendiente de consulta' }}</p>
-            </div>
-            <p v-if="!notes.length" class="text-sm text-[var(--dh-text-muted)]">Sin notas internas.</p>
-          </DhCard>
         </div>
         <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' ? 'contents' : 'min-w-0 space-y-4'">
           
@@ -7978,6 +7925,38 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="commonSaveError && !commonDraft" role="alert" class="mt-2 text-sm">{{ commonSaveError }}</p>
           </DhCard>
         </template>
+      <OperationsApertureValidationPanel
+        v-if="selectedTab === 'APERTURAS' && hasAperturePanel" class="min-w-0 order-[5] 2xl:col-span-2"
+        :case-id="record.id"
+        :version="record.version"
+        :can-edit="canEditSummary"
+        :checklist-ready="departmentCanAdvance('APERTURAS')"
+        @updated="load(true)"
+        @approved="onApertureApproved"
+      />
+          <DhCard v-if="internalLogVisible" padding="compact" title="Bitácora interna" :icon="MessageSquareText" subtitle="Privado · no se envía al cliente" class="min-w-0 order-[91] 2xl:col-span-2">
+            <DhSelect v-if="noteOptions.length > 1" :model-value="selectedNoteStage" :options="noteOptions" label="Etapa y equipo propietario" :disabled="collaborationBusy" @update:model-value="updateNoteTeam" />
+            <div v-if="canCreateLogNote" class="mb-3 space-y-2">
+              <DhTextarea :model-value="teamNote" label="Nueva anotación" :rows="8" :disabled="collaborationBusy" @update:model-value="updateNoteBody" />
+              <p v-if="noteDraftError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ noteDraftError }}</p>
+              <p v-else-if="teamNote.trim()" class="text-xs text-[var(--dh-text-muted)]">Borrador de esta sesión · aún no registrado.</p>
+              <DhButton :icon="Plus" label="Registrar anotación" :loading="collaborationBusy" :disabled="!selectedNoteTeam || !teamNote.trim()" @click="saveTeamNote" />
+            </div>
+            <p v-if="collaborationError" role="alert" class="text-sm">{{ collaborationError }}</p>
+            <DhCard padding="sm" title="Historial de anotaciones internas">
+              <div v-for="note in orderedLogNotes" :key="note.id" class="border-b border-[var(--dh-border)] py-3">
+                <p class="text-xs font-semibold">{{ note.ownerTeamName || collabTeam(note.ownerTeamId) }}{{ !note.caseStageId ? " · Histórico sin etapa" : "" }}</p>
+                <p class="whitespace-pre-wrap break-words text-sm">{{ note.body }}</p>
+                <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ collabName(note.createdBy) }} · {{ dateLabel(note.createdAtUtc) }}</p>
+                <div v-for="attachment in note.attachments" :key="attachment.id" class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span class="break-all text-xs">{{ attachment.fileName }} · {{ collabName(attachment.uploadedBy) }} · {{ dateLabel(attachment.uploadedAtUtc) }}</span>
+                  <DhButton size="sm" variant="secondary" label="Descargar" :disabled="!collaboration?.attachmentsEnabled" @click="downloadNoteAttachment(note,attachment)" />
+                </div>
+                <DhButton v-if="note.ownerTeamId && note.canAccessAttachments === true && collaboration?.writable && collaboration.attachmentsEnabled && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateAttachment)" class="mt-2" variant="secondary" size="sm" label="Adjuntar documentos" @click="openAttachments(note)" />
+              </div>
+              <p v-if="!orderedLogNotes.length" class="text-sm text-[var(--dh-text-muted)]">Sin anotaciones internas registradas.</p>
+            </DhCard>
+          </DhCard>
         </OperationsStageTimeline>
       </div>
       </div>
