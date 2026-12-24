@@ -602,7 +602,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <DhSelect searchable v-model="apertureType" label="Procedencia" :options="typeOptions" />
         <DhMultiSelect v-model="statuses" label="Estado" :options="statusOptions" placeholder="Todos los estados" search-placeholder="Buscar Status…" :disabled="!filtersReady" />
         <DhMultiSelect v-model="operators" label="Operativo" :options="operatorOptions" placeholder="Todos los operativos" search-placeholder="Buscar por nombre…" :disabled="!filtersReady" />
-        <DhSelect v-model="urgency" label="Prioridad" :options="urgencyOptions" />
+        <DhSelect v-model="urgency" label="Prioridad" placeholder="" :options="urgencyOptions" />
         <DhSelect v-model="quotePresence" label="Cotización (QUO)" :options="quoteOptions" :disabled="!filtersReady" />
       </div>
       <div class="mb-4 grid gap-3 lg:grid-cols-2">
