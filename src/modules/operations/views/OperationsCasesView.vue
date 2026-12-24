@@ -342,11 +342,16 @@ const operatorOptions = computed(() => [
     .sort((a, b) => a.label.localeCompare(b.label, 'es')),
 ])
 const quoteOptions = [{ label: 'Todos los trámites', value: '' }, { label: 'Con QUO', value: 'with' }, { label: 'Sin QUO', value: 'without' }]
-let listSequence = 0
+let listController: AbortController | undefined
+let filterTimer: ReturnType<typeof setTimeout> | undefined
 async function load(background = false) {
+  clearTimeout(filterTimer)
+  filterTimer = undefined
+  listController?.abort()
   const range = dateRange.value
-  if (!range) return
-  const current = ++listSequence
+  if (!range) { loading.value = false; return }
+  const controller = new AbortController()
+  listController = controller
   // Realtime is an invalidation, not an initial load: keep the rendered rows.
   // A pending foreground search still owns its visible loading state.
   if (!background) {
@@ -355,9 +360,10 @@ async function load(background = false) {
   }
   try {
     const result = await operationsApi.cases(page.value, {
-      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, etdSort: etdSort.value, etaSort: etaSort.value, urgency: urgency.value, q: search.value, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
-    }, pageSize.value)
-    if (current !== listSequence) return
+      ...range, createdSort: createdSort.value, updatedSort: updatedSort.value, etdSort: etdSort.value, etaSort: etaSort.value, urgency: urgency.value,
+      q: search.value, includeOperationalReferences: true, stageStatuses: statuses.value, operatorIds: operators.value.filter(id => id !== 'unassigned'), withoutOperator: operators.value.includes('unassigned'), quotePresence: quotePresence.value, includeFilterOptions: true, apertureType: apertureType.value, accountIds: accountIds.value, teamId: typeof route.query.teamId === 'string' ? route.query.teamId : undefined,
+    }, pageSize.value, controller.signal)
+    if (controller.signal.aborted) return
     error.value = ''
     rows.value = result.items
     total.value = result.total
@@ -370,7 +376,7 @@ async function load(background = false) {
     void resolveAccountNames(result.items.map(x => x.accountId))
     void resolvePeople(result.items.flatMap(x => [x.assignedUserId, ...(x.pendingValidatorIds || [])]))
   } catch (cause) {
-    if (current !== listSequence) return
+    if (controller.signal.aborted) return
     // Transient background failures leave the last authorized snapshot visible.
     // Never retain data when access was explicitly denied or it was removed.
     if (!background || (cause instanceof ApiError && [401, 403, 404].includes(cause.status ?? 0))) {
@@ -379,7 +385,7 @@ async function load(background = false) {
       availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false
     }
     error.value = cause instanceof Error ? cause.message : 'No se pudieron consultar los trámites.'
-  } finally { if (current === listSequence) loading.value = false }
+  } finally { if (!controller.signal.aborted) loading.value = false }
 }
 let detailSequence = 0
 async function openCase(id: string) {
@@ -471,18 +477,20 @@ async function refreshSelected() {
     }
   }
 }
-useOperationsCaseRealtime(selectedCaseId, async (_id, reason) => {
-  if (reason === 'revoked') { closeDrawer(); await load(); return }
-  await Promise.all([load(true), refreshSelected()])
-})
-useOperationsDashboardRealtime(() => {
+function invalidateList() {
   window.dispatchEvent(new CustomEvent('dhole:data:changed', {
     detail: { endpoint: '/api/operations/cases', method: 'SIGNALR' },
   }))
+}
+useOperationsCaseRealtime(selectedCaseId, async (_id, reason) => {
+  if (reason === 'revoked') { closeDrawer(); await load(); return }
+  invalidateList()
+  await refreshSelected()
 })
+useOperationsDashboardRealtime(invalidateList)
 useRealtimeListRefresh({
   prefixes: ['/api/operations'],
-  refresh: () => load(true),
+  refresh: () => { if (filterTimer === undefined) return load(true) },
   isEditing: () => false,
 })
 function closeDrawer() {
@@ -504,15 +512,13 @@ async function changePageSize(next: number) {
   page.value = 1
   await load()
 }
-let filterTimer: ReturnType<typeof setTimeout> | undefined
-watch(search, () => {
+watch(() => search.value.trim(), () => {
+  listController?.abort()
   clearTimeout(filterTimer)
-  filterTimer = setTimeout(() => { page.value = 1; void load(rows.value.length > 0) }, 250)
-})
-watch([statuses, urgency, cargoReadyFrom, cargoReadyTo, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort, etdFrom, etdTo, etaFrom, etaTo, etdSort, etaSort], () => {
-  clearTimeout(filterTimer)
-  listSequence++
-  loading.value = false
+  page.value = 1
+  filterTimer = setTimeout(() => { void load(rows.value.length > 0) }, 250)
+}, { flush: 'sync' })
+watch([statuses, urgency, cargoReadyFrom, cargoReadyTo, apertureType, accountIds, operators, quotePresence, createdFrom, createdTo, updatedFrom, updatedTo, createdSort, updatedSort, etdFrom, etdTo, etaFrom, etaTo, etdSort, etaSort, () => route.query.teamId], () => {
   page.value = 1
   void load(rows.value.length > 0)
 })
@@ -524,15 +530,14 @@ watch(clientSearch, () => {
   clearTimeout(crmTimer)
   crmTimer = setTimeout(() => { void loadClients() }, 250)
 })
-watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); urgency.value = ''; clearCargoReady(); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; void load(); void loadClients() })
+watch(() => [auth.userId, auth.sessionId], () => { closeDrawer(); crmController?.abort(); clearTimeout(crmTimer); crmOptions.value = []; resolvedAccounts.value = {}; accountsChecked.clear(); selectClients([]); urgency.value = ''; clearCargoReady(); statuses.value = []; operators.value = []; quotePresence.value = ''; availableStatuses.value = []; availableOperators.value = {}; filtersReady.value = false; resolvedPeople.value = {}; rows.value = []; total.value = 0; page.value = 1; listController?.abort(); void loadClients() })
 watch(canReadCollaboration, allowed => {
   if (!allowed) selectedCollaboration.value = null
   else if (selectedCaseId.value) void refreshSelected()
 })
-watch(() => route.query.teamId, () => { page.value = 1; void load() })
 watch(() => route.query.sequence, value => { if (value === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
 onMounted(() => { void load(); void loadClients(); if (route.query.sequence === 'gcf' && canConfigureIdtra.value) selectSequence('GCF') })
-onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmController?.abort(); listSequence++; detailSequence++ })
+onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmController?.abort(); listController?.abort(); detailSequence++ })
 </script>
 
 <template>
@@ -590,7 +595,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
     <DhCard v-if="route.query.manualSubmitted === '1'" padding="sm">Trámite manual registrado para Coordinación Origen. El pool realizará o recuperará la asignación sin doble aprobación.</DhCard>
     <DhCard padding="sm" title="Trámites operativos" subtitle="Selecciona un expediente autorizado o filtra las etapas pendientes de asignación.">
       <div class="mb-3">
-        <DhSearchInput v-model="search" placeholder="Buscar IDTRA, QUO o modalidad…" />
+        <DhSearchInput v-model="search" placeholder="Buscar IDTRA, QUO, modalidad, contenedor, GCF, Master, PO o Booking..." />
       </div>
       <div class="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div class="min-w-0">

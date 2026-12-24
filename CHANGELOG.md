@@ -1,3 +1,7 @@
+## [7.33.0] - 2026-12-24
+
+- Amplía la búsqueda de trámites con contenedor, GCF, Master, PO y Booking, con cancelación de consultas anteriores.
+
 ## [7.32.2] - 2026-12-24
 
 - Recupera el selector de aerolíneas de SRM y distingue carga, catálogo vacío y errores.

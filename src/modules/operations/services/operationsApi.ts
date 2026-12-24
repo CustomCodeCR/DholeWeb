@@ -498,7 +498,7 @@ export interface OperationsOpeningEdit {
 }
 
 export interface CrmAccountOption { id: string; displayName: string; legalName?: string; taxId?: string | null }
-export interface OperationsCaseFilters { urgency?: string; cargoReadyFrom?: string; cargoReadyTo?: string; stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc"; etdFrom?: string; etdTo?: string; etdSort?: "asc" | "desc"; etaFrom?: string; etaTo?: string; etaSort?: "asc" | "desc" }
+export interface OperationsCaseFilters { urgency?: string; cargoReadyFrom?: string; cargoReadyTo?: string; stageStatuses?: string[]; operatorIds?: string[]; withoutOperator?: boolean; quotePresence?: string; includeFilterOptions?: boolean; includeOperationalReferences?: boolean; q?: string; status?: string; apertureType?: string; accountId?: string; accountIds?: string[]; unassigned?: boolean; teamId?: string; createdFrom?: string; createdTo?: string; createdSort?: "asc" | "desc"; updatedFrom?: string; updatedTo?: string; updatedSort?: "asc" | "desc"; etdFrom?: string; etdTo?: string; etdSort?: "asc" | "desc"; etaFrom?: string; etaTo?: string; etaSort?: "asc" | "desc" }
 function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilters = {}) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (filters.urgency) params.set('urgency', filters.urgency)
@@ -511,6 +511,7 @@ function caseQuery(page: number, pageSize: number, filters: OperationsCaseFilter
   if (filters.withoutOperator) params.set('withoutOperator', 'true')
   if (filters.quotePresence) params.set('quotePresence', filters.quotePresence)
   if (filters.includeFilterOptions) params.set('includeFilterOptions', 'true')
+  if (filters.includeOperationalReferences) params.set('includeOperationalReferences', 'true')
   if (filters.apertureType) params.set('apertureType', filters.apertureType)
   if (filters.accountId) params.set('accountId', filters.accountId)
   if (filters.accountIds?.length) params.set('accountIds', filters.accountIds.join(','))
@@ -630,7 +631,7 @@ const granularOperationsRoutes: ReadonlyArray<readonly [Method, RegExp, string]>
 export function assertOperationsScope(scope: string, path: string) {
   if (!useAuthStore().hasScope(scope) && !useAuthStore().hasRole('SuperAdmin')) throw new ApiError('No tiene permiso para esta acción de Operaciones.', path, 'GET', 403, 'OPERATIONS_SCOPE_REQUIRED')
 }
-function request<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
+function request<T>(path: string, method: Method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const mappedScope = granularOperationsRoutes.find(([verb, pattern]) => verb === method && pattern.test(path.split('?')[0] ?? ''))?.[2]
   const scope = mappedScope === OPERATIONS_SCOPES.granular.documentsReview && typeof body === 'object' && body !== null && 'decision' in body && body.decision === 'REMOVED'
     ? 'operations.document.delete' : mappedScope
@@ -650,7 +651,7 @@ function request<T>(path: string, method: Method = 'GET', body?: unknown): Promi
     if (!authorized && !auth.hasRole('SuperAdmin'))
       return Promise.reject(new ApiError('No tenés permiso para realizar esta acción operativa.', path, method, 403, 'OPERATIONS_SCOPE_REQUIRED'))
   }
-  return fetchClient<T>(path, { method, ...(body === undefined ? {} : { body }) })
+  return fetchClient<T>(path, { method, signal, ...(body === undefined ? {} : { body }) })
 }
 export interface CollaborationTeam { id: string; name: string; departmentCode: string; canNote: boolean; canCreateNote?: boolean; canManage: boolean; canFollow: boolean; stageIds: string[] }
 export interface CollaborationAttachment { id: string; storageFileId: string; fileName: string; uploadedBy: string; uploadedAtUtc: string }
@@ -749,8 +750,8 @@ export const operationsApi = {
     request<{ nextNumber: number }>('/api/operations/idtra-sequence', 'PUT', { nextNumber, expectedNextNumber, reason }),
   dashboard: (teamId?: string) => request<OperationsDashboard>(
     '/api/operations/dashboard' + (teamId ? '?teamId=' + encodeURIComponent(teamId) : '')),
-  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; availableOperators?: Record<string, string> | null }>(
-    '/api/operations/cases?' + caseQuery(page, pageSize, filters)),
+  cases: (page = 1, filters: OperationsCaseFilters = {}, pageSize = 25, signal?: AbortSignal) => request<Paged<OperationsCaseRow> & { clientNames?: Record<string, string | null>; people?: Record<string, string>; gcfByCase?: Record<string, OperationsGcfMatch>; availableStatuses?: string[] | null; availableOperators?: Record<string, string> | null }>(
+    '/api/operations/cases?' + caseQuery(page, pageSize, filters), 'GET', undefined, signal),
   pricingIdtraCandidates: (accountId: string, modality: string, q: string, rateId?: string, currentOnly = false) =>
     request<Array<{ id: string; idtra: string; modalityCode: string; version: number; linkPending?: boolean }>>('/api/operations/pricing/idtra-candidates?' + new URLSearchParams({ accountId, modality, q, ...(rateId ? { rateId } : {}), ...(currentOnly ? { currentOnly: 'true' } : {}) })),
   pricingQuoteLinkStatus: (requestId: string, rateId: string) => request<{ id: string; status: string; reason?: string | null }>(`/api/operations/pricing/quote-links/${requestId}?rateId=${encodeURIComponent(rateId)}`),
