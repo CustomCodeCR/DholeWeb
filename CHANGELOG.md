@@ -1,3 +1,7 @@
+## [7.34.1] - 2026-12-24
+
+- Incorpora Validación de gerencia dentro de Actualizar estado operativo de cada etapa autorizada, conserva el estado logístico y confirma el cambio con motivo y auditoría.
+
 ## [7.34.0] - 2026-12-24 (alcance implementado; seguimiento pendiente)
 
 - Agrega solicitud y resolución del estado transversal Validación de gerencia desde las etapas autorizadas, filtro y distintivo independiente mediante componentes DH.
