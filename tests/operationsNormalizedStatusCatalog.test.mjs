@@ -28,3 +28,12 @@ test('management validation is offered only by backend eligibility and never rep
   assert.deepEqual(managementStatusChoices(regular,'ORIGIN_COORDINATION',label,{pending:false,canRequest:true,canResolve:false}),[...regular,{value:'MANAGEMENT_VALIDATION',label}])
   assert.deepEqual(managementStatusChoices(regular,'ORIGIN_COORDINATION',label,{pending:true,canRequest:false,canResolve:true}),[regular[0],{value:'MANAGEMENT_VALIDATION',label}])
 })
+
+
+test('management status selector saves directly without modal or summary request card', async () => {
+  const {readFileSync}=await import('node:fs')
+  const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
+  assert.match(view,/selectStageStatus\(stage\.stageId,String\(\$event\)/)
+  assert.match(view,/await operationsApi\.recordManagementValidation/)
+  assert.doesNotMatch(view,/managementDraft|openManagementValidation|Solicitar validación|Resolver validación/)
+})
