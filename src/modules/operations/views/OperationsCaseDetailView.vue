@@ -2727,7 +2727,7 @@ const managementRows = computed(() => (record.value?.managementValidationStages 
 const managementDraft = ref<{caseId:string;caseVersion:number;stageId:string;stageVersion:number;departmentCode:string;pending:boolean;reason:string}|null>(null)
 const managementBusy = ref(false)
 const managementError = ref('')
-watch([caseId,()=>auth.userId,selectedTab],()=>{managementDraft.value=null;managementError.value=''})
+
 function openManagementValidation(stage:ManagementValidationStage) {
   const current=record.value
   if(!current || managementBusy.value || !(stage.pending ? stage.canResolve : stage.canRequest)) return
@@ -2857,6 +2857,7 @@ async function loadResponsibleNames(ids: Array<string | null | undefined>, curre
 }
 type WorkspaceTabCode = OperationsTabCode | 'DESTINO'
 const selectedTab = ref<WorkspaceTabCode>('RESUMEN')
+watch([caseId,()=>auth.userId,selectedTab],()=>{managementDraft.value=null;managementError.value=''})
 watch([caseId, () => auth.userId, () => auth.sessionId], () => { documentationEditing.value = false; documentationVersion.value = null; resetCargoDraft() })
 watch([selectedTab, () => record.value?.id, () => record.value?.version], async ([tab, id, version]) => {
   documentationCargoEditable.value = false
