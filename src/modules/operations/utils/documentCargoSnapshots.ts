@@ -112,7 +112,7 @@ export function cargoDocumentTableRows(cargo: CargoDocumentProjection | null) {
         dimensions: size
           ? [size.length, size.width, size.height].map(formatCargoDocumentAmount).join(' × ') +
             ' ' +
-            size.unit
+            (size.unit || '')
           : '—',
       }
     }),

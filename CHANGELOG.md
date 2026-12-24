@@ -1,3 +1,7 @@
+## [7.30.2] - 2026-12-24 (PATCH P0; candidato master)
+
+- Backport selectivo de mercancías del PR #1939: dimensiones opcionales incluso parciales, volumen manual independiente y formulario DH sin botones duplicados. Confirmación y transferencia sin dimensiones. QA autenticada y CI del candidato master requeridos. Excluye Pricing, Dynamics, F10 y migración relacional.
+
 ## [7.30.1] - 2026-12-23 (PATCH)
 
 - Separa ETD · Salida y ETA · Llegada en columnas DH ordenables, fecha DD/MM/YYYY, «Por definir» y fechas administrativas separadas. CI y staging aprobados; comprobación visual autenticada pendiente y expresamente dispensada para producción. Sin cambios de backend, Pricing, Dynamics, F10 ni migración relacional.

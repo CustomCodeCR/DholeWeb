@@ -1,6 +1,11 @@
 // API model mirrors the Operations-owned phase 1 contract. Server results remain authoritative.
 export type CargoMeasurement = { value: number; unit: string; isTotal: boolean }
-export type CargoDimensions = { length: number; width: number; height: number; unit: string }
+export type CargoDimensions = {
+  length: number | null
+  width: number | null
+  height: number | null
+  unit: string | null
+}
 export type CargoLine = {
   id: string
   equipmentId: string | null
@@ -103,13 +108,12 @@ export function previewCargo(line: CargoLine): CargoCalculatedLine {
   const [netUnitKg, netKg] = measure(line.net, line.quantity, kgFactor)
   let [volumeUnitCbm, volumeCbm] = measure(line.volume, line.quantity, volumeFactor)
   const d = line.size
-  if (d) {
+  if (d && d.unit && d.length != null && d.width != null && d.height != null) {
     const f = metres[d.unit as keyof typeof metres]
-    volumeUnitCbm =
-      f && [d.length, d.width, d.height].every((n) => Number.isFinite(n) && n > 0)
-        ? d.length * d.width * d.height * f ** 3
-        : null
-    volumeCbm = volumeUnitCbm == null ? null : volumeUnitCbm * line.quantity
+    if (f && [d.length, d.width, d.height].every((n) => Number.isFinite(n) && n > 0)) {
+      volumeUnitCbm = d.length * d.width * d.height * f ** 3
+      volumeCbm = volumeUnitCbm * line.quantity
+    }
   }
   return {
     line,
@@ -149,22 +153,30 @@ export function upsertCargoLine(lines: CargoLine[], line: CargoLine) {
     ? lines.map((row) => (row.id === line.id ? line : row))
     : [...lines, line]
 }
-export function cargoComplete(snapshot: CargoSnapshot) {
-  return (
-    snapshot.lines.length > 0 &&
-    (!fullCargo(snapshot.modality) ||
-      snapshot.equipment.every((e) =>
-        snapshot.lines.some((row) => row.line.equipmentId === e.equipment.id),
-      )) &&
-    snapshot.lines.every(
-      (row) =>
-        !!row.line.packageTypeId &&
-        !!row.line.commercialDescription?.trim() &&
-        row.grossKg != null &&
-        row.volumeCbm != null &&
-        (fullCargo(snapshot.modality) || (row.line.size != null && row.line.stackable != null)),
+// Keep confirmation rules independent of optional dimensions; show actual blockers.
+export function cargoConfirmationIssues(snapshot: CargoSnapshot): string[] {
+  const issues: string[] = []
+  if (!snapshot.lines.length) issues.push('Registre al menos una mercancía.')
+  if (
+    fullCargo(snapshot.modality) &&
+    snapshot.equipment.some(
+      (e) => !snapshot.lines.some((row) => row.line.equipmentId === e.equipment.id),
     )
   )
+    issues.push('Registre mercancías para cada equipo.')
+  snapshot.lines.forEach((row, i) => {
+    const missing: string[] = []
+    if (!row.line.packageTypeId) missing.push('tipo de bulto')
+    if (!row.line.commercialDescription?.trim()) missing.push('descripción')
+    if (row.grossKg == null) missing.push('peso bruto')
+    if (row.volumeCbm == null) missing.push('volumen')
+    if (!fullCargo(snapshot.modality) && row.line.stackable == null) missing.push('estibable')
+    if (missing.length) issues.push('Mercancía ' + (i + 1) + ': falta ' + missing.join(', ') + '.')
+  })
+  return issues
+}
+export function cargoComplete(snapshot: CargoSnapshot) {
+  return cargoConfirmationIssues(snapshot).length === 0
 }
 
 // A pre-IDTRA opening draft is a preview only. The Operations create command

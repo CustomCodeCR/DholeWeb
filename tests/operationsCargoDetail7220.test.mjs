@@ -41,6 +41,39 @@ test('consolidated and air preview calculates per-box and line totals; unknown v
     150 * 0.45359237,
   )
 })
+test('ENTREPISO confirms without dimensions and retains manual volume with partial dimensions in every modality', () => {
+  for (const modality of ['FCL', 'FTL', 'LCL', 'LTL', 'AIR']) {
+    const full = ['FCL', 'FTL'].includes(modality)
+    const line = {
+      ...basic('entrepiso', full ? 'one' : null),
+      commercialDescription: 'ENTREPISO',
+      quantity: 2,
+      gross: { value: 2368, unit: 'KG', isTotal: true },
+      net: null,
+      volume: { value: 10.35, unit: 'CBM', isTotal: true },
+      stackable: full ? null : true,
+    }
+    for (const size of [
+      null,
+      { length: 120, width: null, height: 150, unit: 'CM' },
+      { length: 120, width: 100, height: 150, unit: null },
+    ]) {
+      const row = previewCargo({ ...line, size })
+      assert.equal(row.grossKg, 2368)
+      assert.equal(row.volumeCbm, 10.35)
+      assert.equal(
+        cargoComplete({
+          modality,
+          lines: [row],
+          equipment: full ? [{ equipment: { id: 'one' } }] : [],
+        }),
+        true,
+      )
+    }
+    assert.ok(Math.abs(previewCargo(line).volumeCbm - 3.6) < 1e-10)
+    assert.equal(line.volume.value, 10.35)
+  }
+})
 test('full equipment relocation and scoped reordering preserve identity and quantity', () => {
   const rows = [basic('a', 'one'), basic('b', 'two'), basic('c', 'one')]
   const order = reorderCargoLine(rows, 'c', -1)
@@ -191,15 +224,16 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     equipment: { id, position, number: null },
     totals: { packages: 0 },
   }))
-  let lines = [],
+  let modality = 'FCL',
+    lines = [],
     version = 1,
     confirmedAtUtc = null
   const read = () => ({
     version,
-    modality: 'FCL',
+    modality,
     airFactor: 6000,
     lines: lines.map(previewCargo),
-    equipment,
+    equipment: modality === 'FCL' ? equipment : [],
     legacyTotals: {},
     totalsSource: lines.length ? 'DETAIL' : 'LEGACY',
     totals: null,
@@ -222,7 +256,7 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
       cargoCabys: async () => ({ cabys: [] }),
     },
   }
-  let app, readOnly, draftApp, managedApp
+  let app, readOnly, draftApp, managedApp, entrepisoApp
   try {
     writeFileSync(file, code)
     const component = (await import(file.href)).default
@@ -243,7 +277,10 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await input(root, 'Peso bruto total', '20')
     assert.equal(get(root, 'input', 'Peso neto total'), undefined)
     await input(root, 'Volumen total', '2')
+    await input(root, 'Largo unitario (opcional)', '120')
     await submit(root)
+    assert.deepEqual(lines[0].size, { length: 120, width: null, height: null, unit: null })
+    assert.equal(previewCargo(lines[0]).volumeCbm, 2)
     assert.equal(lines.length, 1)
     assert.equal(lines[0].equipmentId, 'one')
     assert.equal(lines[0].quantity, 3)
@@ -412,7 +449,59 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     await click(ro, 'Ver detalle')
     assert.equal(get(ro, 'button', 'Editar o trasladar mercancía'), undefined)
     assert.equal(get(ro, 'button', 'Agregar mercancía'), undefined)
+    // Exactly the screenshot: loose, single merchandise row, 2 packages, no dimensions.
+    modality = 'LCL'
+    lines = [
+      {
+        ...basic('entrepiso'),
+        commercialDescription: 'ENTREPISO',
+        quantity: 2,
+        gross: { value: 2368, unit: 'KG', isTotal: true },
+        net: null,
+        volume: { value: 10.35, unit: 'CBM', isTotal: true },
+        size: null,
+        stackable: true,
+      },
+    ]
+    confirmedAtUtc = null
+    const exactRoot = node('root')
+    const exactApplied = ref(null)
+    entrepisoApp = renderer.createApp(component, {
+      caseId: '7ca50b63-8faa-497e-a867-6152533f8daa',
+      version,
+      mode: 'edit',
+      managed: true,
+      stage: 'COORDINACION_ORIGEN',
+      onApply(edit) {
+        exactApplied.value = edit
+      },
+    })
+    entrepisoApp.mount(exactRoot)
+    await settle()
+    await click(exactRoot, 'Gestionar mercancías')
+    assert.equal(
+      tree(exactRoot).filter((n) => n.type === 'button' && n.props.label === 'Agregar mercancía')
+        .length,
+      1,
+    )
+    assert.equal(get(exactRoot, 'button', 'Confirmar datos de la carga').props.disabled, false)
+    await click(exactRoot, 'Editar o trasladar mercancía')
+    assert.equal(get(exactRoot, 'input', 'Volumen total').props.value, '10.35')
+    await input(exactRoot, 'Largo unitario (opcional)', '1')
+    assert.equal(get(exactRoot, 'input', 'Volumen total').props.value, '10.35')
+    await click(exactRoot, 'Aplicar línea')
+    await click(exactRoot, 'Confirmar datos de la carga')
+    await click(exactRoot, 'Aplicar cambios')
+    assert.equal(exactApplied.value.confirm, true)
+    assert.equal(exactApplied.value.lines[0].volume.value, 10.35)
+    assert.deepEqual(exactApplied.value.lines[0].size, {
+      length: 1,
+      width: null,
+      height: null,
+      unit: null,
+    })
   } finally {
+    entrepisoApp?.unmount()
     app?.unmount()
     readOnly?.unmount()
     draftApp?.unmount()
