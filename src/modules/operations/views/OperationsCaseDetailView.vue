@@ -2720,9 +2720,29 @@ async function sendCustomerNotification() {
 }
 const clientExecutiveName = ref('')
 const responsibleNames = ref<Record<string, string>>({})
+const financeStatusDraft = ref('')
+const financeEvidenceDraft = ref('')
+const financeStatusBusy = ref(false)
+const financeStatusError = ref('')
+watch([caseId,()=>auth.userId],()=>{financeStatusDraft.value='';financeEvidenceDraft.value='';financeStatusError.value=''})
+async function saveFinancialStatus() {
+  const current=record.value, actor=auth.userId
+  if(!current || financeStatusBusy.value || !financeEvidenceDraft.value.trim() ||
+      !current.financialStatusOptions?.some(option=>option.code===financeStatusDraft.value)) return
+  financeStatusBusy.value=true;financeStatusError.value=''
+  try {
+    await operationsApi.recordFinancialStatus(current.id,{expectedCaseVersion:current.version,statusCode:financeStatusDraft.value,evidence:financeEvidenceDraft.value.trim()})
+    if(caseId.value===current.id&&auth.userId===actor) {
+      financeStatusDraft.value='';financeEvidenceDraft.value='';await load(true)
+    }
+  } catch(e) {
+    if(caseId.value===current.id&&auth.userId===actor) financeStatusError.value=e instanceof Error?e.message:'No se pudo registrar el avance financiero.'
+  } finally {financeStatusBusy.value=false}
+}
 const currentResponsibility = computed(() => workspaceResponsibility(workspace.value))
 const currentDepartmentStatus = computed(() => record.value?.status === 'CANCELLED' ? 'Cancelado' : directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
   ? (transitTrackingCurrent.value.arrivalAt ? (transitTrackingCurrent.value.transport === 'AIR' ? 'Aterrizaje confirmado' : 'Llegada confirmada') : transitLatest.value ? transitStateLabel(transitLatest.value.status) : 'En tránsito')
+  : record.value?.operationalStatusLabel ? record.value.operationalStatusLabel
   : currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
   ? 'Tránsito · pendiente de asignación'
   : departmentStatusLabel(
@@ -6056,6 +6076,15 @@ watch(() => route.query.commercialReview, value => {
 
       <div class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
+      <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
+        <DhBadge variant="neutral">{{ record.financialStatusLabel || 'Sin estado financiero registrado' }}</DhBadge>
+        <div v-if="record.financialStatusOptions?.length" class="mt-3 grid gap-3">
+          <DhSelect v-model="financeStatusDraft" label="Siguiente estado financiero" :options="record.financialStatusOptions.map(option=>({value:option.code,label:option.label}))" :disabled="financeStatusBusy" />
+          <DhTextarea v-model="financeEvidenceDraft" label="Evidencia o referencia verificable" :rows="2" :disabled="financeStatusBusy" />
+          <p v-if="financeStatusError" class="text-sm text-[var(--dh-text-muted)]" role="alert">{{ financeStatusError }}</p>
+          <DhButton label="Registrar avance financiero" :loading="financeStatusBusy" :disabled="!financeEvidenceDraft.trim() || !financeStatusDraft" @click="saveFinancialStatus" />
+        </div>
+      </DhCard>
       <DhCard v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) || selectedTab === 'FINANZAS') && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
@@ -6887,7 +6916,7 @@ watch(() => route.query.commercialReview, value => {
 
             </template>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ statusLabel(section.stageStatus) }}</DhBadge></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Estado operativo</p><DhBadge :variant="section.stageStatus==='IN_PROGRESS'?'primary':section.stageStatus==='COMPLETED'?'success':'neutral'">{{ section.operationalStatusLabel || statusLabel(section.stageStatus) }}</DhBadge></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT' && section.scope.legId"><p class="text-xs text-[var(--dh-text-muted)]">ETD · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedDepartureAtUtc, destinationEstimateLeg(section.scope.legId)?.estimatedDepartureOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">ETA · itinerario compartido</p><p class="text-sm font-semibold">{{ formatLegCalendarDate(destinationEstimateLeg(section.scope.legId)?.estimatedArrivalAtUtc ?? section.scope.eta, destinationEstimateLeg(section.scope.legId)?.estimatedArrivalOffsetMinutes) || 'Por confirmar' }}</p></div>
               <div v-if="section.scope.kind !== 'LOCAL_EXPORT'"><p class="text-xs text-[var(--dh-text-muted)]">Fecha real de arribo</p><p class="text-sm font-semibold">{{ dateLabel(section.scope.arrival) }}</p></div>

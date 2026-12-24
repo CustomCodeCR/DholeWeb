@@ -1,7 +1,8 @@
 ## [7.34.0] - 2026-12-24 (candidato incompleto)
 
 - Consume los metadatos de estados oficiales observados del backend para agrupar los filtros existentes por etapa, conservando filtros heredados durante la transición. Extiende DhMultiSelect con grupos y limpieza opcionales.
-- Pendiente del avance persistido de Destino/HUB/Finanzas, detalle y dashboards, normalización histórica, CI y staging. No integrar ni desplegar.
+- Muestra el avance de Destino/HUB proyectado por el servidor y el estado financiero separado. Permite al responsable financiero autorizado registrar evidencia para el siguiente estado válido desde Resumen/Finanzas.
+- Pendientes: normalización histórica, cobertura completa de transiciones, dashboards, CI y staging. No integrar ni desplegar.
 
 ## [7.33.0] - 2026-12-24
 

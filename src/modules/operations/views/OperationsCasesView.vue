@@ -137,7 +137,7 @@ async function confirmCancellation() {
 }
 const selectedCaseId = computed(() => selected.value?.id || '')
 const selectedStage = computed(() => workspaceResponsibility(selectedWorkspace.value))
-const selectedStatusLabel = computed(() => departmentStatusLabel(
+const selectedStatusLabel = computed(() => selected.value?.operationalStatusLabel || departmentStatusLabel(
   selectedStage.value?.departmentCode, selectedStage.value?.status, selected.value?.status,
   rows.value.find(x => x.id === selected.value?.id)?.originStatusCode,
 ))
@@ -702,6 +702,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         </template>
         <template #cell-departmentStatus="{ row }">
           <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ row.statusCode ? (statusLabels.get(row.statusCode) ?? operationsLabel(row.statusCode)) : departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
+          <div v-if="row.financialStatusCode" class="mt-1"><DhBadge variant="neutral">Finanzas · {{ statusLabels.get(row.financialStatusCode) ?? operationsLabel(row.financialStatusCode) }}</DhBadge></div>
         </template>
         <template #cell-cargoReady="{ row }"><span class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.cargoReady) }}</span></template>
         <template #cell-openEta="{ row }"><span v-if="row.departmentCode === 'TRANSITO' && row.statusCode === 'IN_TRANSIT'" class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.openEta) }}</span><span v-else>—</span></template>
