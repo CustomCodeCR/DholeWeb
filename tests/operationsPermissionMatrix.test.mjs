@@ -17,7 +17,7 @@ test('Team displays the automatically synchronized backend scope profiles', () =
 })
 test('Origin exposes conditional pickup and correct LCL and AIR states', () => {
   const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  const choices = view.slice(view.indexOf('const originStatusChoices'), view.indexOf('const postingNote'))
+  const choices = view.slice(view.indexOf('const originStatusChoices'), view.indexOf('const audit ='))
   assert.ok(choices.includes('openingData.value.requiresPickup === true'))
   assert.ok(choices.includes('CARGO_PICKUP'))
   assert.ok(choices.slice(choices.indexOf("case 'LCL'"), choices.indexOf("case 'AIR'")).includes('ORIGIN_WAREHOUSE'))

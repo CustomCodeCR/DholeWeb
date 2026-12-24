@@ -66,7 +66,7 @@ test('summary prioritizes real stages and pending tasks while retaining expandab
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.ok(summary.indexOf('Progreso del trámite') < summary.indexOf('title="Información logística"'))
-  assert.ok(summary.indexOf('Ver checklist del equipo') < summary.indexOf('Historial de anotaciones internas'))
+  assert.doesNotMatch(summary, /Historial de anotaciones internas|Bitácora interna/)
   assert.doesNotMatch(summary, /summaryChecklistGroups/)
   assert.match(summary, /summarySteps/)
   assert.match(summary, /Ver checklist del equipo/)
@@ -251,14 +251,16 @@ test('customer status and manual tasks use DH controls and the stage-scoped coll
 })
 
 
-test('internal log is inline directly after customer status with existing collaboration endpoint and session draft', () => {
+test('private log is shared inside authorized operational stages with instance-scoped session draft', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const customer = detail.indexOf('label="Status Cliente / Notas para el cliente"')
   const log = detail.indexOf('title="Bitácora interna"')
-  assert.ok(customer >= 0 && log > customer && log < detail.indexOf('title="Historial del trámite"'))
-  assert.match(detail.slice(log, detail.indexOf('title="Preparación de etapas operativas"', log)), /<DhTextarea[^>]*:rows="8"/)
+  assert.ok(customer >= 0 && log > detail.indexOf('<OperationsStageTimeline') && log > detail.indexOf('title="Historial del trámite"'))
+  assert.ok(log < detail.lastIndexOf('</OperationsStageTimeline>'))
+  assert.match(detail.slice(log, detail.lastIndexOf('</OperationsStageTimeline>')), /<DhTextarea[^>]*:rows="8"/)
   assert.match(detail, /operationsApi\.collaborationNote\(id,body\)/)
   assert.match(detail, /sessionStorage\.setItem\(key, JSON\.stringify/)
-  assert.match(detail, /clearNoteDraft\(\); collaborationRealtimePending/)
+  assert.match(detail, /sessionStorage\.removeItem\(key\)/)
+  assert.match(detail, /stageId:selectedNoteStage\.value/)
   assert.doesNotMatch(detail, /summaryDetail = 'notas'/)
 })
