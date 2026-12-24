@@ -11,7 +11,7 @@ test('Trámites is the single entry point for manual creation and searchable cas
   assert.match(cases, /name: 'operations-case-create'/)
   assert.match(cases, /<DhDrawer/)
   assert.match(cases, /operationsApi\.cases\(page\.value/)
-  assert.match(cases, /Buscar IDTRA, QUO o modalidad/)
+  assert.match(cases, /Buscar IDTRA, QUO, modalidad, contenedor, GCF, Master, PO o Booking\.\.\./)
   assert.match(cases, /accountIds: accountIds\.value/)
   assert.match(cases, /Abrir expediente completo/)
   assert.match(modal, /<PricingCrmClientSelect/)

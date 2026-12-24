@@ -86,7 +86,7 @@ test('Operations dashboard subscribes to the existing SignalR Hub and reconciles
   assert.match(hook, /createOperationsRealtimeReconciler\(reason => \{[\s\S]*?return onInvalidated\(id, reason\)/)
   assert.match(hook, /resolveGatewayBaseUrl\(import\.meta\.env\.VITE_API_URL\)/)
   const cases = read('src/modules/operations/views/OperationsCasesView.vue')
-  assert.match(cases, /useOperationsDashboardRealtime\(\(\) =>/)
+  assert.match(cases, /useOperationsDashboardRealtime\(invalidateList\)/)
   assert.match(cases, /endpoint: '\/api\/operations\/cases', method: 'SIGNALR'/)
   const nginx = read('nginx.conf')
   assert.match(nginx, /location = \/hubs\/operations\s*\{[\s\S]*?proxy_set_header Upgrade \$http_upgrade;/)
