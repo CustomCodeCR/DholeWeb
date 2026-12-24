@@ -1,3 +1,8 @@
+## [7.31.1] - 2026-12-24 (PATCH; candidato)
+
+- Alinea Destino, HUB y Finanzas con las tarjetas DH, distribución adaptable y orden de Origen. Identifica HUB por etapa propietaria y tramo; incorpora el resumen de ruta y costos autorizados de Finanzas y el acceso móvil al checklist existente.
+- Conserva guardado progresivo, permisos efectivos y acciones del tramo. Sin cambios en Pricing, Dynamics, F10 ni migración relacional.
+
 ## [7.31.0] - 2026-12-24 (MINOR; WIP)
 
 - Add read-only stage and route summary using DH cards and existing case projections.
