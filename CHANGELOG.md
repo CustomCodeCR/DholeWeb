@@ -1,3 +1,7 @@
+## [7.30.3] - 2026-12-24 (PATCH; candidato master)
+
+- Sincronización de SemVer con la eliminación de credenciales QA de aplicación. Sin modificación adicional a la funcionalidad del hotfix de mercancías.
+
 ## [7.30.2] - 2026-12-24 (PATCH P0; candidato master)
 
 - Backport selectivo de mercancías del PR #1939: dimensiones opcionales incluso parciales, volumen manual independiente y formulario DH sin botones duplicados. Confirmación y transferencia sin dimensiones. QA autenticada y CI del candidato master requeridos. Excluye Pricing, Dynamics, F10 y migración relacional.
