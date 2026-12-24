@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OperationsAirlineSelect from '../components/OperationsAirlineSelect.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ArrowLeft, ChevronLeft, ChevronRight, ClipboardCheck, Package, Plus, Trash2, Save, FolderPlus, Route, Check, Search, FileUp, Truck, RefreshCw, UserRound, CircleAlert, CircleCheck, UsersRound, Layers3 } from 'lucide-vue-next'
@@ -509,7 +510,7 @@ const form = ref({
   volumeValue: '', volumeUnit: 'CBM', consolidationReference: '', consolidationId: '', sharedItineraryId: '', itinerarySelectionId: null as string | null, consolidationNumber: null as number | null,
   isImo: null as boolean | null, imoClass: '', unNumber: '', stackable: null as boolean | null,
   overweight: null as boolean | null, overweightNotes: '', carrierReference: '',
-  agentReference: '', merchantReference: '', carrierId: '', agentId: '', merchantId: '', haulageMode: '', airline: '', roadCarrierReference: '', etm: '', eta: '',
+  agentReference: '', merchantReference: '', carrierId: '', agentId: '', merchantId: '', haulageMode: '', airline: '', airlineId: null as string | null, roadCarrierReference: '', etm: '', eta: '',
   services: [] as string[], serviceSelections: [] as Array<{ id: string; code: string; label: string }>, observations: '',
   contactReferences: '', contactIds: [] as string[], commercialReviewRequested: false,
   equipment: [] as PlannedEquipment[],
@@ -622,7 +623,10 @@ function selectTransport(value: string) {
   const previousShipment = effectiveShipment.value
   form.value.transportType = value
   if (!['MARITIME','MULTIMODAL'].includes(value)) { form.value.carrierId = ''; form.value.carrierReference = ''; form.value.merchantId = ''; form.value.merchantReference = ''; form.value.haulageMode = '' }
-  if (value !== 'AIR') form.value.airline = ''
+  if (value !== 'AIR') {
+    form.value.airline = ''
+    form.value.airlineId = null
+  }
   if (value !== 'ROAD') form.value.roadCarrierReference = ''
   form.value.operationOverride = ''
   if (!['MARITIME','MULTIMODAL'].includes(value) && !(editingId.value && value === 'ROAD')) { selectedPod.value = ''; form.value.pod = '' }
@@ -1451,6 +1455,7 @@ onBeforeUnmount(() => {
 function buildOpeningData() {
   return {
       ...form.value,
+      airlineId: form.value.transportType === 'AIR' && (editingId.value || form.value.airlineId) ? form.value.airlineId : undefined,
       shippers: [...new Set((Array.isArray(form.value.shippers) ? form.value.shippers : []).filter(Boolean))],
       ...(!editingId.value ? { etm: undefined, eta: undefined, invoiceReference: undefined } : {}),
       incotermName: selectedIncoterm.value,
@@ -2374,7 +2379,8 @@ onMounted(async () => {
               <p v-if="(editingId || !requiresWarehouse) && selectedPol && !eligibleAgents.length && !catalogLoading" class="text-xs text-[var(--dh-text-muted)] md:col-span-2">No hay agentes activos con cobertura para el país de origen. Puede confirmarse en Coordinación Origen.</p>
               <div v-if="!editingId && requiresWarehouse" class="text-sm"><span class="text-xs font-semibold text-[var(--dh-text-muted)]">Agente de origen (paso 1)</span><p class="font-semibold">{{ form.agentReference || 'Por seleccionar' }}</p></div>
               <DhSelect v-if="editingId && isMaritime && deliveryRequired" searchable v-model="form.haulageMode" :options="[{ value: 'Merchant', label: 'Merchant Haulage' }, { value: 'Carrier', label: 'Carrier Haulage' }]" label="Transporte en destino" placeholder="Por confirmar" />
-              <DhInput v-if="form.transportType === 'AIR'" v-model="form.airline" label="Referencia de aerolínea (si se conoce)" />
+              <OperationsAirlineSelect v-if="form.transportType === 'AIR'" :model-value="form.airlineId || ''"
+                :saved-name="form.airline" :disabled="saving" @update:model-value="form.airlineId = $event || null" />
               <DhInput v-if="form.transportType === 'ROAD'" v-model="form.roadCarrierReference" label="Referencia de transportista (si se conoce)" />
               <div class="md:col-span-2"><DhTextarea v-model="form.observations" label="Observaciones / instrucciones para Origen" :rows="3" /></div>
             </div>
