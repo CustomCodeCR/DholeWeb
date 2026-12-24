@@ -287,3 +287,12 @@ export function operationalStatusOptions(
     value, label: operationsLabel(value), group: catalog.length ? 'Estados anteriores' : undefined,
   }))]
 }
+
+
+/** Management review is a reversible, audited overlay, not a logistic transition. */
+export const MANAGEMENT_VALIDATION_CODE = 'MANAGEMENT_VALIDATION'
+export function managementStatusChoices(choices: readonly {value:string;label:string}[], current:string, label?:string|null, stage?:{pending:boolean;canRequest:boolean;canResolve:boolean}) {
+  if (!label || !stage || (!stage.pending && !stage.canRequest)) return [...choices]
+  const regular = stage.pending ? [{value:current,label:choices.find(item=>item.value===current)?.label || operationsLabel(current)}] : [...choices]
+  return [...regular.filter(item=>item.value!==MANAGEMENT_VALIDATION_CODE),{value:MANAGEMENT_VALIDATION_CODE,label}]
+}
