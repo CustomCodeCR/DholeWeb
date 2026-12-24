@@ -333,7 +333,13 @@ export interface SharedConsolidationTransport {
   vessel: string | null; voyage: string | null; booking: string | null
   equipmentResolved: boolean; equipment: { id: string; number: string; seal: string | null }[]
 }
+export interface OperationsItineraryAirline {
+  airlineId?: string | null
+  airline?: string | null
+}
 export interface OperationsItineraryLeg {
+  airline?: OperationsItineraryAirline | null
+  canEditAirline?: boolean
   sharedTransport?: SharedConsolidationTransport | null
   id: string; sequence: number; transportCode: 'MARITIME' | 'ROAD' | 'AIR'
   fromLocationId: string; toLocationId: string; fromLabel: string; toLabel: string
@@ -353,6 +359,8 @@ export interface OperationsItineraryLeg {
   estimatedTransit: { state: 'PENDING' | 'INVALID' | 'CALCULATED'; days: number | null; precision: 'DATE' | 'INSTANT' | null }
 }
 export interface OperationsDestinationSection {
+  airline?: OperationsItineraryAirline | null
+  canEditAirline?: boolean
   sharedTransport?: SharedConsolidationTransport | null
   legId: string; sequence: number; countryCode: string; locationId: string; locationLabel: string
   kind: 'FINAL' | 'ENTRY_TRANSFER'; stageId: string; stageStatus: string; configurationState: 'PENDING_APPROVAL' | 'APPROVED_METADATA' | 'CONFIGURATION_CONFLICT' | 'CONFIG_UNAVAILABLE'
@@ -858,6 +866,8 @@ export const operationsApi = {
     request<unknown>(`/api/operations/cases/${id}/itinerary/${legId}/destination/complete`, 'POST', input),
   completeDocumentation: (id: string, input: { expectedCaseVersion: number; expectedStageVersion: number; evidence: string }) =>
     request<unknown>(`/api/operations/cases/${id}/workflow/documentation/complete`, 'POST', input),
+  updateLegAirline: (id: string, legId: string, input: { expectedCaseVersion: number; expectedLegVersion: number; airlineId: string | null; stageId: string }) =>
+    request<{ caseVersion: number; legVersion: number }>(`/api/operations/cases/${id}/itinerary/${legId}/airline`, 'PUT', input),
   updateLegEstimates: (id: string, legId: string, input: OperationsLegEstimatePatch) =>
     request<{ caseId: string; legId: string; caseVersion: number; legVersion: number; changed: boolean }>(
       `/api/operations/cases/${id}/itinerary/${legId}/estimates`, 'POST', input),

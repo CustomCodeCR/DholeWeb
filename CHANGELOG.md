@@ -1,3 +1,7 @@
+## [7.32.2] - 2026-12-24
+
+- Recupera el selector de aerolíneas de SRM y distingue carga, catálogo vacío y errores.
+
 ## [7.32.1] - 2026-12-24
 
 - Sincroniza la versión del frontend de staging con la corrección de despliegue 7.32.1.
