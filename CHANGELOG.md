@@ -1,3 +1,7 @@
+## [7.32.1] - 2026-12-24
+
+- Sincroniza la versión del frontend de staging con la corrección de despliegue 7.32.1.
+
 ## [7.32.0] - 2026-12-24
 
 - Muestra la urgencia junto al IDTRA, agrega filtros de prioridad y carga lista y distingue el ETA del tramo abierto.
