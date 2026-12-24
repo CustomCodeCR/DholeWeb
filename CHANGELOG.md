@@ -1,3 +1,23 @@
+## [7.38.1] - 2026-12-24 (PATCH; Fase 5)
+
+- Sin cambios funcionales de interfaz; sincronización SemVer con el candidato de validación y despliegue de Operations.
+
+## [7.38.0] - 2026-12-24 (MINOR; candidato Fase 4)
+
+- Ruta operativa en el expediente: propuesta explícita de múltiples tramos, vista del plan/segmentos/equipos devueltos por Operations, instancias autorizadas, checklist y comandos versionados. Reutiliza DH y la invalidación realtime existente; no reproduce reglas comerciales ni asignación de equipos. Sin despliegue.
+
+## [7.37.0] - 2026-12-24 (MINOR; candidato Fase 3)
+
+- Sin cambios funcionales: sincronización SemVer del candidato de ejecución operativa.
+
+## [7.36.0] - 2026-12-24 (MINOR; candidato Fase 2)
+
+- Sin modificación funcional de la UI; sincronización SemVer del candidato de rutas dinámicas de Operations.
+
+## [7.35.0] - 2026-12-24 (MINOR; candidato Fase 1)
+
+- Sin cambios funcionales: sincroniza SemVer global obligatorio con DholeSystem para el candidato de alcance operativo.
+
 ## [7.34.3] - 2026-12-24
 
 - Corrige la reconciliación de Validación de gerencia al guardar desde el selector: una revisión propia confirmada no invalida borradores abiertos; las revisiones ajenas conservan el bloqueo de concurrencia y proyectan el estado autorizado. Coordina las invalidaciones realtime y mantiene el contrato, ACL y auditoría existentes.

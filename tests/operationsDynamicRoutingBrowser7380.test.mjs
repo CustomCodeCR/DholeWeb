@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer } from 'vite'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('real routing panel: repeated HUBs, checklist, command versions, stale preview, desktop/mobile and themes', {timeout:120000}, async()=>{
+  const view=readFileSync('src/modules/operations/views/OperationsCaseDetailView.vue','utf8')
+  const from=view.indexOf('      <DhCard v-if="routingViewAllowed &&')
+  const to=view.indexOf('      <DhCard v-if="routingLegacyOperationalTab',from)
+  assert.ok(from>=0 && to>from)
+  const panel=view.slice(from,to)
+  const base='tests/fixtures/routing7380-generated'
+  const fixtureScript=readFileSync('tests/fixtures/routing7380-script.txt','utf8')
+  writeFileSync(base+'.vue','<script setup>\n'+fixtureScript+'\n</script>\n<template><main class="p-3">'+panel+'</main></template>')
+  writeFileSync(base+'.html','<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body data-result="pending"><div id="app"></div><script type="module">import {createApp} from "vue"; import {createI18n} from "vue-i18n"; import App from "./routing7380-generated.vue"; import "../../src/assets/main.css"; import "../../src/assets/responsive-polish.css"; createApp(App).use(createI18n({legacy:false,locale:"es",messages:{es:{common:{select:"Seleccionar",search:"Buscar",loading:"Cargando"}}}})).mount("#app")</script></body></html>')
+  let server
+  try{
+    server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:'warn'})
+    await server.listen()
+    const address=server.httpServer.address()
+    for (const [width,theme] of [[390,'dark'],[1280,'light']]) {
+      const profile=mkdtempSync(join(tmpdir(),'dh-routing-browser-'))
+      try{
+        const url='http://127.0.0.1:'+address.port+'/'+base+'.html?theme='+theme
+        const output=await new Promise((resolve,reject)=>{
+          const chrome=spawn(process.env.DHOLE_CHROME||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-proxy-server','--window-size='+width+',900','--user-data-dir='+profile,'--virtual-time-budget=20000','--dump-dom',url],{stdio:['ignore','pipe','pipe']})
+          let stdout='',stderr='';chrome.stdout.on('data',v=>stdout+=v);chrome.stderr.on('data',v=>stderr+=v)
+          chrome.on('error',reject);chrome.on('close',code=>code===0?resolve(stdout):reject(Error(stderr.slice(-1000))))
+        })
+        assert.match(output,/data-result="passed"/,String(output).match(/data-result="[^"]*"/)?.[0] || String(output).slice(-1000))
+      }finally{rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:100})}
+    }
+  }finally{
+    if(server) await server.close()
+    rmSync(base+'.vue',{force:true});rmSync(base+'.html',{force:true})
+  }
+})
