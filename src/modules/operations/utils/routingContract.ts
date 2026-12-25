@@ -80,6 +80,8 @@ export function routingActionAllowed(stage: RoutingStage, action: RoutingCommand
 }
 
 export function routingTransferReason(code: string, title?: string): string {
+  if (code === 'OPERATIONS_STAGE_COSTS_PENDING') return 'Revisa en la QUO los costos exigibles de esta etapa y de las anteriores.'
+  if (code === 'OPERATIONS_COST_ASSIGNMENT_REQUIRED') return 'Hay costos operativos sin una etapa o un equipo responsable verificado.'
   if (code === 'OPERATIONS_COMMERCIAL_REVIEW_REQUIRED') return 'Completa la revisión comercial antes de transferir.'
   if (code === 'OPERATIONS_MANAGEMENT_VALIDATION_PENDING') return 'La etapa tiene una validación de gerencia pendiente.'
   return title || code

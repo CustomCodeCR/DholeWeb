@@ -317,7 +317,7 @@ export interface OperationsTransitionCheck {
 }
 export interface OperationsOriginTransitionChecklist {
   caseId: string; caseVersion: number; stageVersion: number
-  executionEnabled: boolean; canExecute: boolean; commercialReady?: boolean; commercialBlockingEnabled?: boolean
+  executionEnabled: boolean; canExecute: boolean; commercialReady?: boolean; commercialBlockingEnabled?: boolean; transferBlocker?: string | null
   evaluation: {
     state: 'READY' | 'BLOCKED' | 'NO_APPROVED_RULE' | 'RULE_CONFLICT' | 'INVALID_CONFIGURATION' | 'CONFIG_UNAVAILABLE' | 'LEG_UNRESOLVED'
     ruleId: string | null; ruleVersion: number | null; ruleFingerprint: string | null

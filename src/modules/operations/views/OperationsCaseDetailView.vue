@@ -1593,9 +1593,9 @@ async function confirmTransfer() {
       transferRequest.value = null
       await leaveApprovedCase()
     }
-  } catch {
+  } catch (cause) {
     if (caseId.value === id && auth.userId === actor) {
-      transitionError.value = 'No se pudo confirmar la transferencia. Actualiza el expediente antes de intentar de nuevo.'
+      transitionError.value = workflowFailure(cause)
       transitionChecklist.value = null
       transferRequest.value = null
     }
@@ -3466,6 +3466,10 @@ const workflowErrorLabels: Record<string, string> = {
   OPERATIONS_CASE_VERSION_CONFLICT: 'El expediente cambió. Cierra esta acción y actualiza los datos antes de confirmar nuevamente.',
   OPERATIONS_WORKFLOW_DISABLED: 'El flujo de itinerarios está deshabilitado.',
   OPERATIONS_DESTINATION_UNVERIFIED: 'El destino del tramo todavía no está verificado.',
+  OPERATIONS_STAGE_COSTS_PENDING: routingTransferReason('OPERATIONS_STAGE_COSTS_PENDING'),
+  OPERATIONS_COST_ASSIGNMENT_REQUIRED: routingTransferReason('OPERATIONS_COST_ASSIGNMENT_REQUIRED'),
+  OPERATIONS_COMMERCIAL_REVIEW_REQUIRED: routingTransferReason('OPERATIONS_COMMERCIAL_REVIEW_REQUIRED'),
+  OPERATIONS_TRANSIT_QUOTE_NOT_VALIDATED: routingTransferReason('OPERATIONS_COMMERCIAL_REVIEW_REQUIRED'),
   OPERATIONS_STAGE_CHECKLIST_INCOMPLETE: 'Hay requisitos pendientes en el checklist. Revísalos antes de transferir.',
   OPERATIONS_TRANSIT_ORIGIN_REVIEW_REQUIRED: 'Confirma la revisión vigente de los datos de Origen antes de transferir.',
   OPERATIONS_PANAMA_HANDOFF_BLOCKED: 'El arribo ya está registrado, pero la transferencia a Panamá no pudo completarse. Verifica la etapa, el servicio contratado y la ruta aprobada.',
@@ -8285,7 +8289,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           <DhCard v-if="originBento && origin" title="Transferencia automática a Tránsito" class="order-[99] min-w-0 2xl:col-span-2" padding="sm">
             <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Salida confirmada · transferencia pendiente' : 'Pendiente de confirmar salida' }}</DhBadge>
-            <p v-if="currentTransition?.commercialReady === false" role="status" class="mt-2 text-sm font-semibold text-[var(--dh-text-muted)]">{{ origin.commercialBlockingEnabled === false ? 'Conciliación comercial pendiente. El trámite puede continuar su flujo operativo.' : 'Transferencia bloqueada: vincule y concilie la QUO aceptada.' }}</p>
+            <p v-if="origin.stage.status !== 'COMPLETED' && currentTransition?.transferBlocker" role="status" class="mt-2 text-sm font-semibold text-[var(--dh-text-muted)]">{{ routingTransferReason(currentTransition.transferBlocker) }}</p>
             <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. El trámite pasa a Tránsito cuando el checklist operativo está completo{{ origin.commercialBlockingEnabled === false ? '.' : ' y la QUO aceptada está conciliada y actualizada.' }}</p>
           </DhCard>
            <DhCard v-if="!directOriginTracking && !originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-[99] min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
@@ -8299,10 +8303,11 @@ watch(() => route.query.commercialReview, value => {
                 <div><p class="text-sm font-medium">{{ check.code }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ transitionReasonLabel(check.reason) }} · {{ check.source }}</p></div>
                 <DhBadge :variant="openingStatusVariant(transitionCheckStatus(check))">{{ openingStatusLabel(transitionCheckStatus(check)) }}</DhBadge>
               </div>
+              <p v-if="currentTransition.transferBlocker" role="status" class="text-sm">{{ routingTransferReason(currentTransition.transferBlocker) }}</p>
               <p v-if="!departmentCanAdvance('COORDINACION_ORIGEN')" role="status" class="text-sm text-[var(--dh-text-muted)]">Completa todas las actividades aplicables de Origen antes de transferir.</p>
               <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
               <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito. Las revisiones comerciales pendientes bloquean la transferencia.</p>
+                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito.</p>
                 <div class="flex flex-wrap justify-end gap-2">
                   <DhButton variant="secondary" label="Cancelar" :disabled="transferBusy" @click="transferRequest = null" />
                   <DhButton label="Confirmar transferencia" :loading="transferBusy" :disabled="!canStartTransfer || transferBusy" @click="confirmTransfer" />
