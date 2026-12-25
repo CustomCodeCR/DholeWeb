@@ -1,3 +1,7 @@
+## [7.41.0] - 2026-12-25
+
+- Sincroniza la versión del frontend con la entrega de reasignación operativa de Operations.
+
 ## [7.40.0] - 2026-12-25
 
 - Permite editar o restablecer las medidas de carga desde Operations y el wizard de Pricing.
