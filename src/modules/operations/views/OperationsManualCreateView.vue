@@ -1656,7 +1656,7 @@ const manualReviewSections = computed(() => [
     { label: 'QUO', value: quoteRateId.value ? (quoteLabel.value || 'Vínculo seleccionado') + ' · Se verificará en Pricing' : 'Sin QUO vinculada' },
   ] },
   { title: 'Transporte y ruta', icon: Route, step: 1, rows: [
-    { label: 'Transporte', value: availableTransportOptions.value.find(x => x.value === form.value.transportType)?.label || 'Por seleccionar' },
+    { label: 'Transporte', value: availableTransportOptions.find(x => x.value === form.value.transportType)?.label || 'Por seleccionar' },
     { label: 'Tipo de embarque', value: shipmentOptions.value.find(x => x.value === effectiveShipment.value)?.label || 'Por seleccionar' },
     { label: 'Sentido de operación', value: operationLabel.value || 'Por seleccionar' },
     { label: 'Incoterm', value: selectedIncoterm.value || 'Por seleccionar' },
