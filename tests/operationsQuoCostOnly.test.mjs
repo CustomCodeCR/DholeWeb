@@ -23,7 +23,7 @@ test('QUO uses responsive DH bento without losing actions or permissions', () =>
   assert.match(quo, /lg:grid-cols-3/)
   for (const action of ['requestQuoteLink', 'requestCommercialReview', 'openCostCheck', 'downloadQuoteDocument']) assert.ok(quo.includes(action))
   assert.match(quo, /:rows="visibleComparisonRows"/)
-  assert.match(quo, /:rows="costRows"/)
+  assert.match(quo, /:rows="group\.rows"/)
   const groups = source.slice(source.indexOf('const quoteFieldGroups ='), source.indexOf('const quoteOverviewFields ='))
   const keys = Array.from(groups.matchAll(/\['[^']+', '([^']+)'\]/g), match => match[1])
   assert.equal(keys.length, 31)
@@ -65,7 +65,7 @@ test('cost validation selects matching lines locally with DH checkboxes and a si
   const selection = source.slice(source.indexOf('function toggleCostMatch'), source.indexOf('async function saveSelectedCostChecks'))
   assert.doesNotMatch(selection, /operationsApi\.|load\(/)
   assert.match(source, /canSelectMatch\(row\) && row.validation\?\.status === 'PENDING'/)
-  assert.match(source, /row.validation.status !== 'MATCH'/)
+  assert.match(source, /!\['MATCH', 'UPDATED'\]\.includes\(row\.validation\.status\)/)
   assert.match(source, /row.validation\?\.canValidate/)
 })
 test('batch confirmations chain server versions and coalesce realtime invalidations', () => {
