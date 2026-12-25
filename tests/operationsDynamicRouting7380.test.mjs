@@ -28,7 +28,8 @@ test('commands use authoritative case and instance versions',()=>{
 })
 test('existing endpoints, role gates, realtime and exact stage identities are wired without local routing rules',()=>{
   for(const path of ['routing-plan','routing-plan/preview','routing-plan/prepare','routing-execution','routing-execution/stages/']) assert.ok(api.includes(path))
-  assert.match(view,/v-for="stage in routing.stages.value" :key="stage.id"/)
+  assert.match(view,/routing.stages.value.map\(stage => \(\{\s*key: stage.id/)
+  assert.match(view,/v-for="stage in \[routing.selectedStage.value\]" :key="stage.id"/)
   assert.match(view,/!check.completedBy && !check.transitionOnly && routing.canAct/)
   assert.match(view,/routing.command\(stage,'ADVANCE'\)/)
   assert.match(view,/if \(routingViewAllowed.value\) void routing.refresh\(\)/)

@@ -1,7 +1,7 @@
 import { computed, onMounted, ref, nextTick } from 'vue'
 import { Check, Plus, RefreshCw, Save, Trash2 } from 'lucide-vue-next'
 import { DhBadge,DhButton,DhInput,DhSelect,DhTextarea } from '../../src/shared/components/atoms'
-import { DhCard } from '../../src/shared/components/molecules'
+import { DhCard, DhTabs } from '../../src/shared/components/molecules'
 import { useDynamicRouting } from '../../src/modules/operations/composables/useDynamicRouting'
 import { orderedRoutingStages } from '../../src/modules/operations/utils/routingContract'
 import { formatCaseLastUpdate } from '../../src/modules/operations/utils/caseLastUpdate'
@@ -28,6 +28,7 @@ const api={
   auditActors:async()=>({items:[{id:'user',displayName:'Operativo de prueba'}]})
 }
 const routing=useDynamicRouting({api,context:()=>({id:'case',version:control.value,companyId:'company',actor:'user',session:'s'}),canRead:()=>true,canPlan:()=>true,canPrepare:()=>true,canAssign:()=>true,canCheck:()=>true,canTransfer:()=>true,canOriginTransfer:()=>true,locations:async()=>[{value:'POL',label:'Origen'},{value:'HUB',label:'HUB'},{value:'POD',label:'Destino'}],refreshCase:async()=>{control.value=revision.value}})
+const routingTabItems=computed(()=>routing.stages.value.map(stage=>({key:stage.id,label:stage.plan.locationLabel})))
 const routingExistingLegOptions = computed(() => {
   const options = new Map()
   for(const stage of routing.stages.value) {
@@ -51,9 +52,10 @@ async function click(label){await waitFor(()=>button(label)&&!button(label).disa
 onMounted(async()=>{
  try{
   document.documentElement.classList.toggle('dark',new URLSearchParams(location.search).get('theme')==='dark')
-  await waitFor(()=>document.querySelectorAll('[data-routing-stage]').length===2&&!routing.state.catalogLoading&&!routing.state.loading,'two hubs')
-  const rendered=[...document.querySelectorAll('[data-routing-stage]')]
-  expect(rendered[0].textContent.includes('Primer HUB')&&rendered[1].textContent.includes('Segundo HUB'),'ordered HUB cards')
+  await waitFor(()=>document.querySelector('[data-routing-stage]')?.textContent.includes('Primer HUB')&&!routing.state.loading,'first HUB')
+  await click('Segundo HUB')
+  await waitFor(()=>document.querySelector('[data-routing-stage]')?.textContent.includes('Segundo HUB'),'second HUB')
+  await click('Primer HUB')
   expect(document.querySelectorAll('[data-routing-check] button').length===1,'transition only check cannot be manually completed')
   const stage=routing.stages.value[0],check=stage.checklist[0],key=routing.checkKey(stage,check)
   routing.state.evidence[key]='Evidencia de prueba';routing.state.actual[key]='2026-12-20T10:00'

@@ -6207,7 +6207,7 @@ watch(() => route.query.commercialReview, value => {
           <p v-if="routing.state.unavailable" class="text-sm text-[var(--dh-text-muted)]">La apertura aún no tiene un plan operativo registrado.</p>
           <p v-if="routing.state.execution?.requiresReview" role="alert" class="text-sm">Revisa los datos de la apertura y el itinerario para que el motor actualice la ruta.</p>
           <p v-if="routing.state.execution && !routing.stages.value.length" class="text-sm text-[var(--dh-text-muted)]">La ruta existe, pero no hay instancias visibles con tus permisos actuales.</p>
-          <DhTabs v-if="routingTabItems.length" :model-value="routing.selectedStage.value?.id"
+          <DhTabs v-if="routingTabItems.length" :model-value="routing.selectedStage.value?.id ?? ''"
             :items="routingTabItems" aria-label="Etapas de la ruta operativa" @update:model-value="routing.state.stageId = $event" />
           <div v-if="routing.selectedStage.value" class="space-y-3">
             <DhCard v-for="stage in [routing.selectedStage.value]" :key="stage.id" padding="compact" class="min-w-0" data-routing-stage>
