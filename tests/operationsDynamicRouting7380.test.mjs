@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
-import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt} from '../src/modules/operations/utils/routingContract.ts'
+import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt, routingAssignmentPendingMessage} from '../src/modules/operations/utils/routingContract.ts'
 const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
 const api=readFileSync(new URL('../src/modules/operations/services/operationsApi.ts',import.meta.url),'utf8')
 const client=readFileSync(new URL('../src/modules/operations/composables/useDynamicRouting.ts',import.meta.url),'utf8')
@@ -50,4 +50,14 @@ test('dynamic workspaces bind navigation and existing forms to the selected inst
   assert.match(view,/operationsApi.caseTransitTracking\(detail.id, undefined, transitInstance\)/)
   assert.match(view,/owner.stageId === selectedRoutingId.value/)
   assert.doesNotMatch(view,/data-routing-workspace-boundary/)
+})
+
+
+test('receiver assignment explains the server reason and tolerates older responses', () => {
+  assert.match(routingAssignmentPendingMessage('NO_AVAILABLE_MEMBER'), /disponibles/)
+  assert.match(routingAssignmentPendingMessage('NO_AUTHORIZED_MEMBER'), /autorización/)
+  assert.match(routingAssignmentPendingMessage('AUTH_UNAVAILABLE'), /reintentará/)
+  assert.equal(routingAssignmentPendingMessage(undefined), null)
+  assert.equal(routingAssignmentPendingMessage('UNKNOWN'), null)
+  assert.match(view, /routingAssignmentPendingMessage\(stage.assignmentPendingReason\)/)
 })

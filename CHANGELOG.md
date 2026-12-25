@@ -1,3 +1,7 @@
+## [7.38.12] - 2026-12-25
+
+- Muestra el motivo de asignación pendiente en la etapa operativa.
+
 ## [7.38.10] - 2026-12-25
 
 - Sincroniza la versión global de la recuperación de relevos históricos en Operations.

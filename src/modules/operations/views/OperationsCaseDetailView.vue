@@ -43,7 +43,7 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useDynamicRouting } from '../composables/useDynamicRouting'
-import { orderedRoutingStages, type RoutingStage } from '../utils/routingContract'
+import { orderedRoutingStages, routingAssignmentPendingMessage, type RoutingStage } from '../utils/routingContract'
 import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
@@ -5651,7 +5651,7 @@ const routingShipments = [{value:'',label:'Según alcance confirmado por el serv
 const routingStageLabels: Record<string,string> = {ORIGIN:'Origen',TRANSIT:'Tránsito',HUB:'HUB',FINAL:'Destino final',DESTINATION:'Destino',PENDING:'Pendiente',READY:'En ejecución',COMPLETED:'Completada',SUPERSEDED:'Reemplazada',PREPARED:'Preparada',ACTIVE:'Activa'}
 const routingLabel = (code: string) => routingStageLabels[code] || code
 const routingLocationLabel = (id: string) => routing.state.locations.find(item=>item.value===id)?.label || id
-const routingCurrentStage = computed(()=>routing.stages.value.find(stage=>stage.state==='READY'))
+const routingCurrentStage = computed(() => routing.stages.value.find(stage => ['READY', 'IN_PROGRESS'].includes(stage.state)))
 const activeRouting = computed(() => routing.state.execution && routing.state.execution.state !== 'PREPARED')
 const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA']
 function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
@@ -8277,7 +8277,12 @@ watch(() => route.query.commercialReview, value => {
                   <h3 class="font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.plan.locationLabel }} ({{ stage.plan.country }})</h3>
                   <p class="text-sm text-[var(--dh-text-muted)]">{{ summaryDepartmentLabel(stage.department) }} · {{ stage.plan.transport }} {{ stage.plan.shipment || '' }}</p>
                   <p class="text-sm">Equipo: {{ stage.plan.teamName || stage.teamId || 'Pendiente de revisión' }}</p>
-                  <p class="text-sm break-all">Operativo: {{ stage.assigneeId ? (routing.state.names[stage.assigneeId] || stage.assigneeId) : 'Sin operativo asignado' }}</p>
+                  <p class="text-sm break-words">
+                    Operativo: {{ stage.assigneeId ? (routing.state.names[stage.assigneeId] || stage.assigneeId) : 'Sin operativo asignado' }}
+                  </p>
+                  <p v-if="!stage.assigneeId && stage.assignmentPendingReason" class="text-sm break-words" role="status">
+                    {{ routingAssignmentPendingMessage(stage.assignmentPendingReason) || 'Asignación pendiente.' }}
+                  </p>
                   <p v-if="stage.startedAtUtc || stage.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Inicio: {{ stage.startedAtUtc ? formatCaseLastUpdate(stage.startedAtUtc) : 'Pendiente' }} · Cierre: {{ stage.completedAtUtc ? formatCaseLastUpdate(stage.completedAtUtc) : 'Pendiente' }}</p>
                 </div>
                 <DhBadge :variant="stage.state === 'READY' ? 'primary' : 'neutral'">{{ routingLabel(stage.state) }}</DhBadge>

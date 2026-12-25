@@ -36,6 +36,7 @@ export interface RoutingStage {
   id: string; planStageId: string; sequence: number; kind: string; department: string
   teamId: string; assigneeId: string | null; state: string; version: number
   startedAtUtc: string | null; completedAtUtc: string | null
+  assignmentPendingReason?: string | null
   canEdit?: boolean; plan: RoutingPlanStage; checklist: RoutingCheck[]
 }
 export interface RoutingExecution {
@@ -58,4 +59,15 @@ export function routingPreviewCurrent(plan: RoutingPlan | null, previewKey: stri
 }
 export function routingCommandVersions(execution: RoutingExecution, stage: RoutingStage) {
   return { expectedCaseVersion: execution.caseVersion, expectedStageVersion: stage.version }
+}
+
+
+const assignmentPendingMessages: Record<string, string> = {
+  NO_AVAILABLE_MEMBER: 'El equipo no tiene operativos disponibles.',
+  NO_AUTHORIZED_MEMBER: 'Ningún operativo disponible tiene autorización.',
+  AUTH_UNAVAILABLE: 'La autorización no se pudo verificar. Se reintentará la asignación.',
+}
+
+export function routingAssignmentPendingMessage(reason: string | null | undefined): string | null {
+  return reason ? assignmentPendingMessages[reason] ?? null : null
 }
