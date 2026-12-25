@@ -57,7 +57,7 @@ test('legacy linked EXW uses the same request lease and never enters the service
 
 test('reserved historical EXW opens the shared wizard only after evidence recovery', () => {
   assert.match(operations, /if \(legacy && needsHistoricalEvidence\(selected.value\)\) \{[\s\S]*?showWizard.value = true[\s\S]*?return/)
-  assert.match(operations, /label="Editar QUO"[^\n]*@click="openWizard"/)
+  assert.match(operations, /label="Modificar QUO"[^\n]*@click="openWizard"/)
   assert.match(operations, /async function openWizard\(\)[\s\S]*?canRecoverLegacyExw\(review\)[\s\S]*?validLease.value[\s\S]*?scrollIntoView/)
   assert.match(operations, /!showWizard.value \|\| needsHistoricalEvidence\(selected.value\)/)
   assert.match(operations, /updated.serviceCode !== selected.value.serviceCode/)
