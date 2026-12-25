@@ -1,3 +1,7 @@
+## [7.38.16] - 2026-12-25
+
+- Coordina Web con la verificación de la asignación efectiva en staging.
+
 ## [7.38.15] - 2026-12-25
 
 - Presenta los motivos de revisión de ruta con la acción operativa y mantiene las pruebas de paridad y reconexión en CI.
