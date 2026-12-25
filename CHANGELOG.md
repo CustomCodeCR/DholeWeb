@@ -1,3 +1,7 @@
+## [7.45.0] - 2026-12-25
+
+- Explica los bloqueos por costos exigibles y por asignación operativa pendiente en las transferencias.
+
 ## [7.44.0] - 2026-12-25
 
 - Muestra estados y decisiones comerciales, con guardado explícito de revisiones que conservan diferencias pendientes.
