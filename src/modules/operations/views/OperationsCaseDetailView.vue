@@ -1496,10 +1496,10 @@ function comparisonValue(row: OperationsQuoteComparisonRow, side: 'quoted' | 'cu
   return readable(value) || 'Por confirmar'
 }
 function comparisonStatusLabel(status: string) {
-  return ({ MATCH: 'Coincide', CHANGED: 'Cambió', UNCONFIRMED: 'Por confirmar' } as Record<string, string>)[status] || 'Por confirmar'
+  return ({ MATCH: 'Coincide', CHANGED: 'Cambió', UNCONFIRMED: 'Por confirmar', AUTHORIZED: 'Validado por Pricing' } as Record<string, string>)[status] || 'Por confirmar'
 }
 function comparisonStatusVariant(status: string) {
-  return status === 'MATCH' ? 'success' as const : status === 'CHANGED' ? 'danger' as const : 'warning' as const
+  return status === 'MATCH' || status === 'AUTHORIZED' ? 'success' as const : status === 'CHANGED' ? 'danger' as const : 'warning' as const
 }
 const commercialSeverity = computed(() => {
   const severity = comparison.value?.severity || 'UNKNOWN'
@@ -6811,6 +6811,7 @@ watch(() => route.query.commercialReview, value => {
                 <span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(openCommercialReview.requestedAtUtc) }}</span>
               </div>
               <p class="text-sm font-semibold">Ya existe una solicitud abierta en Pricing</p>
+              <p v-if="openCommercialReview.decisionReason" class="break-words text-sm">{{ openCommercialReview.decisionReason }}</p>
               <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales aún no forman parte de la solicitud abierta. Los usuarios autorizados pueden actualizar la misma solicitud sin crear otra.</p>
               <DhTextarea v-if="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison" v-model="reviewComment" label="Observación de la actualización (opcional)" :disabled="requestingReview" :rows="3" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
