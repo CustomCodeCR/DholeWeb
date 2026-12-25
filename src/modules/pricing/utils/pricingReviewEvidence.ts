@@ -1,3 +1,4 @@
+import type { CargoMeasurementOverrides } from '@/shared/types/cargoMeasurements'
 // Presentation only. The original evidence and IDs remain unchanged in storage.
 export type ReviewChange = {
   field: string
@@ -19,6 +20,8 @@ export type ReviewChange = {
   cargoDraft?: OperationsCargoDraftLine[]
   equipmentWeightDraft?: OperationsEquipmentWeightGroup[]
   change?: ReviewChangeSource
+  measurementManual?: boolean
+  measurementValue?: number
 }
 export type ReviewChangeSource = {
   actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string
@@ -101,6 +104,8 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
       ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
     ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
+    ...(typeof raw.MeasurementManual === 'boolean' ? { measurementManual: raw.MeasurementManual } : {}),
+    ...(typeof raw.MeasurementValue === 'number' ? { measurementValue: raw.MeasurementValue } : {}),
     change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
     original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
@@ -481,7 +486,7 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
     if (!charges.length || charges.some(v=>!Number.isFinite(v)||v<=0) || new Set(charges.map(v=>Number(v.toFixed(4)))).size!==1) return []
     before.cargoChargeableKg=Number(charges[0]!.toFixed(4))+' kg'
   }
-  if(rows.some(row=>operationsCargoDraftFields.includes(row.field) &&
+  if(rows.some(row=>operationsCargoDraftFields.includes(row.field) && row.measurementManual === undefined &&
     (row.requested!==values[row.field]||row.original!==before[row.field]))) return []
   return lines
 }
@@ -510,6 +515,27 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
     if(row.field==='cargoOverweightUnits' && (!eligible || row.original!==before.filter(w=>Number(w)>21500).length+' equipos'||row.requested!==after.filter(w=>w>21500).length+' equipos')) return []
   }
   return weights
+}
+
+const operationsMeasurementKeys = {
+  weightValue: 'physicalWeightKg', volumeValue: 'physicalVolumeCbm',
+  cargoChargeableKg: 'chargeableWeightKg', cargoChargeableCbm: 'chargeableVolumeCbm',
+} as const
+export type OperationsMeasurementChange = {
+  field: keyof typeof operationsMeasurementKeys
+  key: keyof CargoMeasurementOverrides
+  value: number
+  manual: boolean
+}
+export function buildOperationsMeasurementDraft(rows: ReviewChange[]): OperationsMeasurementChange[] {
+  return rows.flatMap(row => {
+    const field = row.field as keyof typeof operationsMeasurementKeys
+    if (!Object.hasOwn(operationsMeasurementKeys, field) || row.measurementManual === undefined) return []
+    const match = /^(\d+(?:\.\d+)?) (?:CBM|kg)$/.exec(row.requested)
+    const value = row.measurementValue ?? Number(match?.[1])
+    return Number.isFinite(value) && value > 0 && value <= 1e9
+      ? [{ field, key: operationsMeasurementKeys[field], value, manual: row.measurementManual }] : []
+  })
 }
 
 export type OperationsFieldDraftChange = {

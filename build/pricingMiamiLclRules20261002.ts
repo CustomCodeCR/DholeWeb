@@ -223,27 +223,32 @@ const lclChargeableCbm = computed(() => {
   return calculated > 0 ? Math.max(1, calculated) : 0
 })`,
     `const miamiWeightCft = computed(() =>
-  consolidatedTotalWeightKg.value / MIAMI_KG_PER_CFT,
+  cargoBillingWeightKg() / MIAMI_KG_PER_CFT,
 )
 const lclWeightCbm = computed(() =>
   isMiamiLcl.value
     ? miamiWeightCft.value / CFT_PER_CBM
-    : consolidatedTotalWeightKg.value / Math.max(1, consolidatedKgPerCbm.value),
+    : cargoBillingWeightKg() / Math.max(1, consolidatedKgPerCbm.value),
 )
 const lclChargeableCbm = computed(() => {
+  if (cargoMeasurements.value.chargeableVolumeCbm != null) {
+    const manual = cargoMeasurements.value.chargeableVolumeCbm
+    return isMiamiLcl.value || isAirLcl.value ? manual : Math.max(1, manual)
+  }
+  const dimensions = cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value
   // El cotizador Miami compara peso contra volumen a nivel TOTAL.
   // CARGAS LITTLE es la excepción: el peso NO participa en el CFT cobrable.
   if (isMiamiLcl.value && miamiCommercialRate.value.little) {
-    return Math.max(0, lclDimensionalCbm.value)
+    return Math.max(0, dimensions)
   }
 
-  const calculated = Math.max(lclDimensionalCbm.value, lclWeightCbm.value)
+  const calculated = Math.max(dimensions, lclWeightCbm.value)
   if (calculated <= 0) return 0
   // Miami marítimo aplica mínimo monetario; Aéreo conserva su volumen real.
   if (isMiamiLcl.value || isAirLcl.value) return calculated
   return Math.max(1, calculated)
 })
-const miamiPhysicalCft = computed(() => lclPhysicalCbm.value * CFT_PER_CBM)
+const miamiPhysicalCft = computed(() => cargoPhysicalVolumeCbm() * CFT_PER_CBM)
 const miamiDimensionalCft = computed(() => lclDimensionalCbm.value * CFT_PER_CBM)
 const miamiChargeableCft = computed(() => lclChargeableCbm.value * CFT_PER_CBM)
 const miamiFreightCalculated = computed(() =>

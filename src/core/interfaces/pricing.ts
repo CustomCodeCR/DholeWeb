@@ -1,3 +1,4 @@
+import type { CargoMeasurementOverrides, CargoMeasurements } from '@/shared/types/cargoMeasurements'
 import type { PagedResponse } from '@/core/api/apiResponse'
 
 export type CostType = 'Optional' | 'Fixed' | 'Variable'
@@ -904,6 +905,7 @@ export interface RateDto extends Record<string, unknown> {
   kgPerCbm: number
   chargeableQuantity: number
   cargoLines: RateCargoLineDto[]
+  cargoMeasurements?: CargoMeasurements | null
   totalCostAmount: number
   totalSaleAmount: number
   totalUtilityAmount: number
@@ -1079,6 +1081,7 @@ export interface CreateRateRequest extends Record<string, unknown> {
   totalVolumeCbm?: number
   kgPerCbm?: number
   cargoLines?: RateCargoLineRequest[]
+  cargoMeasurements?: CargoMeasurementOverrides
   finalBackupStorageIds?: string[]
   details: CreateRateDetailRequest[]
 }

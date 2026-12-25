@@ -501,14 +501,14 @@ onMounted(() => {
   // historical evidence and catalog verification before applying it once.
   let lastOperationsProposal = ''
   let initialOperationsCostStepSet = false
-  watch(() => [props.operationsReviewId, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
+  watch(() => [props.operationsReviewId, props.operationsMeasurementDraft, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
     props.operationsHasWeightChange, props.operationsExpectedCostChanges, props.operationsFieldDraft, props.operationsAdditionalCostDraft, editingRate.value?.id,
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, async () => {
     if (props.operationsCargoDraft.length) return // explicit loading only for physical cargo evidence
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value ||
         (!props.operationsCostOnly && !props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)) return
-    const signature = JSON.stringify([props.operationsReviewId, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft])
+    const signature = JSON.stringify([props.operationsReviewId, props.operationsMeasurementDraft, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft])
     if (signature === lastOperationsProposal) return
     lastOperationsProposal = signature
     await applyOperationsCostDraft()
@@ -679,7 +679,7 @@ onMounted(() => {
             {{ props.operationsReviewId ? 'El resumen completo de la solicitud de Operations y el comparativo original/solicitado están encima del wizard.' : pricingModificationChanges.length + ' diferencias de Ventas. El resumen completo de las pantallas 1–4 y el comparativo original/solicitado están encima del wizard.' }}
           </p>
         </div>
-        <DhButton v-if="props.operationsReviewId" variant="secondary" :disabled="operationsDraftApplied || operationsDraftApplying || !editingRate || loadingExistingRate || !props.operationsEvidenceReady || (!props.operationsCargoDraft.length && !props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)" @click="applyOperationsCostDraft">
+        <DhButton v-if="props.operationsReviewId" variant="secondary" :disabled="operationsDraftApplied || operationsDraftApplying || !editingRate || loadingExistingRate || !props.operationsEvidenceReady || (!props.operationsMeasurementDraft.length && !props.operationsCargoDraft.length && !props.operationsCostDraft.length && !props.operationsWeightDraft && !props.operationsExwDraft && !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length)" @click="applyOperationsCostDraft">
           {{ operationsDraftApplied ? 'Cambios cargados en borrador' : 'Cargar cambios solicitados' }}
         </DhButton>
         <DhButton v-else variant="secondary" :disabled="pricingModificationApplied || !editingRate || loadingExistingRate" @click="applyPricingModification">
