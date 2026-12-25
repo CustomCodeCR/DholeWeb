@@ -18,7 +18,34 @@ export type ReviewChange = {
   confirmedPickupAddress?: string
   cargoDraft?: OperationsCargoDraftLine[]
   equipmentWeightDraft?: OperationsEquipmentWeightGroup[]
+  change?: ReviewChangeSource
 }
+export type ReviewChangeSource = {
+  actorId: string; team: string; stage: string; atUtc: string; previous: string
+}
+export type ReviewFieldDecision = {
+  field: string; label: string; quoted: string; current: string; outcome: string
+  decidedBy: string; decidedAtUtc: string; reason: string; change?: ReviewChangeSource
+}
+function readChangeSource(value: unknown): ReviewChangeSource | undefined {
+  const row = record(value)
+  const actorId = text(row.ActorId)
+  return actorId ? { actorId, team: text(row.Team), stage: text(row.Stage),
+    atUtc: text(row.AtUtc), previous: text(row.Previous) } : undefined
+}
+
+export function parsePricingFieldDecisions(json?: string | null): ReviewFieldDecision[] {
+  try {
+    const rows = record(JSON.parse(json || 'null')).pricingDecisions
+    if (!Array.isArray(rows)) return []
+    return rows.map(record).map(row => ({
+      field: text(row.Field), label: text(row.Label), quoted: text(row.Quoted), current: text(row.Current),
+      outcome: text(row.outcome), decidedBy: text(row.DecidedBy), decidedAtUtc: text(row.DecidedAtUtc),
+      reason: text(row.reason), change: readChangeSource(row.Change),
+    }))
+  } catch { return [] }
+}
+
 export type OperationsEquipmentWeightGroup = {equipmentTypeId:string; unitWeightsKg:number[]}
 function verifiedEquipmentWeights(raw:unknown):OperationsEquipmentWeightGroup[]|undefined {
   if(!Array.isArray(raw)||!raw.length||raw.length>100) return undefined
@@ -74,7 +101,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
       ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
     ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
-    field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
+    change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
     original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
     unit: text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }

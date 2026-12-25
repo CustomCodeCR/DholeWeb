@@ -19,14 +19,16 @@ test('Pricing Operations review queue uses shared DH UI and backend permission r
   assert.match(view, /<DhTextarea v-model="reason"/)
 })
 
-test('Legacy additional service decisions include version, rationale and never resolve a quote discrepancy manually', () => {
+test('Commercial and additional-service decisions preserve their own permissions and version', () => {
   assert.match(view, /<DhCard v-if="!isQuoteModification\(selected\) && /)
-  assert.match(view, /if \(!selected\.value \|\| isQuoteModification\(selected\.value\) \|\| !canSubmit\.value\) return/)
-  assert.match(view, /expectedVersion: selected\.value\.version/)
+  assert.match(view, /if \(!review \|\| !\(quoteDecision \? canSubmitFields\.value : canSubmit\.value\)\) return/)
+  assert.match(view, /expectedVersion: review\.version/)
   assert.match(view, /reason\.value\.trim\(\)\.length >= 10/)
   assert.match(view, /NO_PRICE_CHANGE_REQUIRED/)
   assert.match(view, /REVISION_REQUIRED/)
   assert.match(view, /REJECTED/)
-  assert.match(view, /QUO aceptada conserva sus importes/)
+  assert.match(view, /fields: checkedFields\.value, leaseToken: lease\.value\?\.token/)
+  assert.match(view, /Validar parcialmente/)
+  assert.match(view, /Solicitar corrección/)
   assert.match(view, /fetchClient\(/)
 })

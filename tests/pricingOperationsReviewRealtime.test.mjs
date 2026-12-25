@@ -121,10 +121,10 @@ test('verified Operations save returns to the exact case and never asserts recon
 })
 
 
-test('saving the QUO is the only completion action for quote discrepancies; existing revision is recoverable', () => {
+test('review decisions and QUO revision recovery use their existing durable commands', () => {
   const ops = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
   assert.match(ops, /review\?\.serviceCode === 'QUOTE_DISCREPANCY'/)
-  assert.match(ops, /if \(!selected\.value \|\| isQuoteModification\(selected\.value\) \|\| !canSubmit\.value\) return/)
+  assert.match(ops, /if \(!review \|\| !\(quoteDecision \? canSubmitFields\.value : canSubmit\.value\)\) return/)
   assert.match(ops, /<DhCard v-if="!isQuoteModification\(selected\) && [^"]+" title="Solicitud de servicio adicional"/)
   assert.match(ops, /if \(hasSavedRevision\(review\) && !pendingSavedRevision\.value &&/)
   assert.match(ops, /void recoverExistingRevision\(\)/)

@@ -1,3 +1,7 @@
+## [7.39.0] - 2026-12-25
+
+- Incorpora las acciones de resolución comercial en solicitudes de Pricing, con evidencia operativa e historial de decisiones.
+
 ## [7.38.2] - 2026-12-24 (PATCH)
 
 - Compacta los filtros de Trámites: principales siempre visibles; panel avanzado colapsable con contador por criterio, limpieza accesible y transición reducida según preferencia del dispositivo. Conserva estado, consultas, paginación, orden y realtime.

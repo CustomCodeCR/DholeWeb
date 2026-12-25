@@ -476,7 +476,7 @@ export type OperationsContact = {
 export type OperationsContactDirectory = { divisions: Array<{ id: string; name: string }>; contacts: OperationsContact[] }
 export type OperationsQuoteComparisonRow = {
   field: string; label: string; quoted: string | null; current: string | null
-  status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED'
+  status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED'
 }
 export type OperationsQuoteDiscrepancyReview = {
   id: string; fingerprint: string; status: string; reason: string
@@ -489,7 +489,7 @@ export interface OperationsQuoteComparison {
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
-  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; matchesCurrentComparison: boolean; costOnly?: boolean } | null
+  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; decisionReason?: string | null; matchesCurrentComparison: boolean; costOnly?: boolean } | null
   history: OperationsQuoteDiscrepancyReview[]; canRequest: boolean
   costReferenceRevision?: number | null
   lastReconciledReview?: OperationsQuoteDiscrepancyReview | null
