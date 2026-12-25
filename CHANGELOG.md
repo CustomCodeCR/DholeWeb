@@ -1,3 +1,7 @@
+## [7.38.8] - 2026-12-25
+
+- Sincroniza la versión global de la recuperación histórica de Operations.
+
 ## [7.38.7] - 2026-12-25
 
 - Sincroniza la versión global del release de conciliación operativa.
