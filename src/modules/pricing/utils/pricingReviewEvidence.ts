@@ -24,7 +24,7 @@ export type ReviewChange = {
   measurementValue?: number
 }
 export type ReviewChangeSource = {
-  actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string; country: string; segment: string; service: string
+  actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string; country: string; segment: string; service: string; reason: string
 }
 export type ReviewFieldDecision = {
   field: string; label: string; quoted: string; current: string; outcome: string
@@ -35,7 +35,7 @@ function readChangeSource(value: unknown): ReviewChangeSource | undefined {
   const actorId = text(row.ActorId)
   return actorId ? { actorId, actorName: text(row.ActorName), team: text(row.Team), stage: text(row.Stage),
     atUtc: text(row.AtUtc), previous: text(row.Previous), country: text(row.Country),
-    segment: text(row.Segment), service: text(row.Service) } : undefined
+    segment: text(row.Segment), service: text(row.Service), reason: text(row.Reason) } : undefined
 }
 
 export function parsePricingFieldDecisions(json?: string | null): ReviewFieldDecision[] {
@@ -108,7 +108,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
     ...(typeof raw.MeasurementManual === 'boolean' ? { measurementManual: raw.MeasurementManual } : {}),
     ...(typeof raw.MeasurementValue === 'number' ? { measurementValue: raw.MeasurementValue } : {}),
     change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
-    original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
+    original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? text(record(raw.Change).Reason),
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
     unit: text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }
 }
@@ -565,11 +565,12 @@ export function buildOperationsFieldDraft(
   return rows.flatMap<OperationsFieldDraftChange>(row => {
     if (row.field.startsWith('service:')) {
       const id = row.field.slice(8)
-      if (row.action !== 'Agregar' || !isUuid(id) || !row.requested.trim() ||
+      if (!['Agregar', 'Eliminar'].includes(row.action) || !isUuid(id) || !(row.requested || row.original).trim() ||
           rows.filter(other => other.field.toLowerCase() === row.field.toLowerCase()).length !== 1 ||
           !Array.isArray(originalSnapshot.Services)) return []
       const existing = originalSnapshot.Services.map(record)
-      if (existing.some(item => !isUuid(text(item.ServiceId)) || text(item.ServiceId).toLowerCase() === id.toLowerCase())) return []
+      if (existing.some(item => !isUuid(text(item.ServiceId))) ||
+          existing.some(item => text(item.ServiceId).toLowerCase() === id.toLowerCase()) !== (row.action === 'Eliminar')) return []
       return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested }]
     }
     if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []

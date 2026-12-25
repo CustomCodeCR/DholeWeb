@@ -1347,6 +1347,14 @@ const requestingReview = ref(false)
 const reviewDraftChanged = ref(false)
 const reviewFeedback = ref('')
 const openCommercialReview = computed(() => activeCommercialReview(comparison.value))
+const reviewCargoOpen = ref(false)
+const reviewRouteOpen = ref(false)
+const reviewCargoStage = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' ? 'COORDINACION_ORIGEN' :
+  level('DOCUMENTACION') === 'EDITABLE' ? 'DOCUMENTACION' : null)
+const reviewCorrectionLabels = computed(() => {
+  const review = openCommercialReview.value
+  return review?.correction?.fields.map(field => review.rows?.find(row => row.field === field)?.label || field) || []
+})
 let reviewGeneration = 0
 const returnedPricingReviewId = computed(() => typeof route.query.pricingReview === 'string' ? route.query.pricingReview : '')
 const returnedPricingReview = computed(() => comparison.value?.history.find(review => review.id === returnedPricingReviewId.value))
@@ -1400,18 +1408,23 @@ const quoteOverviewFields = computed(() => [
 const quoteRouteFields = computed(() => [['POL · Origen', 'pol'], ['POE · Entrada', 'poe'], ['POD · Destino', 'pod']].map(([label, key]) => ({ label: label!, value: openingField(key!, quoteData.value) })).filter(field => field.value !== ''))
 const quoteServices = computed(() => serviceLabels(quoteData.value))
 const quoteServiceProposals = computed(() => (commercialReviews.value?.services ?? []).filter(service => service.source === 'QUOTE_PROPOSAL'))
-const canProposeQuoteService = computed(() => !!record.value?.sourceQuoteId && !!comparison.value?.hasSnapshot && !!comparison.value?.canRequest && auth.hasScope('operations.cost.read') && commercialReviews.value !== null)
-const quoteServiceDraft = ref<{ caseId: string; expectedVersion: number; idempotencyKey: string; catalogServiceIds: string[]; retryKeys: Record<string, string>; reason: string } | null>(null)
+const canProposeQuoteService = computed(() => !!record.value?.sourceQuoteId && !!comparison.value?.hasSnapshot && !!comparison.value?.canRequest && commercialReviews.value !== null)
+const quoteServiceDraft = ref<{ caseId: string; expectedVersion: number; idempotencyKey: string; catalogServiceIds: string[]; remove: boolean; retryKeys: Record<string, string>; reason: string } | null>(null)
 const quoteServiceCatalog = ref<CatalogItemSelectDto[]>([])
 const quoteServiceLoading = ref(false)
 const quoteServiceBusy = ref(false)
 const quoteServiceError = ref('')
 const quoteServiceOptions = computed(() => {
   const registered = commercialReviews.value?.services ?? []
-  return quoteServiceCatalog.value.filter(item => item.isActive && !registered.some(service =>
-    service.pricingServiceId?.toLowerCase() === item.id.toLowerCase() ||
-    service.serviceCode?.toLowerCase() === item.code.toLowerCase()))
-    .map(item => ({ value: item.id, label: item.label || item.value }))
+  const removing = quoteServiceDraft.value?.remove
+  return quoteServiceCatalog.value.filter(item => {
+    const existing = registered.filter(service => service.pricingServiceId?.toLowerCase() === item.id.toLowerCase() ||
+      service.serviceCode?.toLowerCase() === item.code.toLowerCase())
+    if (existing.some(service => service.requiresPricingReview)) return false
+    const proposed = existing.filter(service => service.source === 'QUOTE_PROPOSAL').at(-1)
+    const included = proposed ? proposed.reviewStatus === 'RESOLVED_MODIFIED' : existing.length > 0
+    return removing ? included : item.isActive && !included
+  }).map(item => ({ value: item.id, label: item.label || item.value }))
 })
 const quoteServiceStale = computed(() => !!quoteServiceDraft.value && record.value?.version !== quoteServiceDraft.value.expectedVersion)
 const quoteServiceValid = computed(() => !!quoteServiceDraft.value && canProposeQuoteService.value && !quoteServiceStale.value &&
@@ -1425,12 +1438,12 @@ function resetQuoteServiceProposal() {
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], resetQuoteServiceProposal)
-async function openQuoteServiceProposal() {
+async function openQuoteServiceProposal(remove = false) {
   const detail = record.value
   if (!detail || !canProposeQuoteService.value || quoteServiceBusy.value) return
   resetQuoteServiceProposal()
   const idempotencyKey = crypto.randomUUID()
-  quoteServiceDraft.value = { caseId: detail.id, expectedVersion: detail.version, idempotencyKey, catalogServiceIds: [], retryKeys: {}, reason: '' }
+  quoteServiceDraft.value = { caseId: detail.id, expectedVersion: detail.version, idempotencyKey, catalogServiceIds: [], remove, retryKeys: {}, reason: '' }
   quoteServiceLoading.value = true
   const active = () => quoteServiceDraft.value?.idempotencyKey === idempotencyKey
   try {
@@ -1450,7 +1463,7 @@ async function saveQuoteServiceProposal() {
   quoteServiceBusy.value = true; quoteServiceError.value = ''
   try {
     const quoteProposalItems = draft.catalogServiceIds.map(catalogServiceId => ({
-      catalogServiceId, idempotencyKey: (draft.retryKeys[catalogServiceId] ??= crypto.randomUUID()),
+      catalogServiceId, remove: draft.remove, idempotencyKey: (draft.retryKeys[catalogServiceId] ??= crypto.randomUUID()),
     }))
     await operationsApi.proposeQuoteServices(draft.caseId, { expectedVersion: draft.expectedVersion,
       idempotencyKey: draft.idempotencyKey, quoteProposalItems, reason: draft.reason.trim() })
@@ -1942,7 +1955,9 @@ const originRouteHost = ref<HTMLElement | null>(null)
 const originCargoHost = ref<HTMLElement | null>(null)
 
 const generalRouteHost = ref<HTMLElement | null>(null)
-const routeEditorHost = computed(() => generalEditing.value ? generalRouteHost.value : originRouteHost.value)
+const reviewRouteHost = ref<HTMLElement | null>(null)
+const routeEditorHost = computed(() => reviewRouteOpen.value ? reviewRouteHost.value :
+  generalEditing.value ? generalRouteHost.value : originRouteHost.value)
 const originPlanningSaving = ref(false)
 const originPlanningStale = ref(false)
 const originAutosaveFailed = ref(false)
@@ -2220,12 +2235,17 @@ function hydrateOriginPlanning() {
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
-async function startOriginEditing() {
+async function startOriginEditing(general?: true | MouseEvent) {
   if (originEditing.value || documentationEditing.value || commonDraft.value || destinationDraft.value || transitFormOpen.value || cargoBusy.value) return
-  generalEditing.value = false
+  if (general === true) {
+    if (!canEditGeneral.value) return
+  } else {
+    if (!canEditOriginPlanning.value) return
+    if (level('COORDINACION_ORIGEN') !== 'EDITABLE') return
+  }
+  if (loading.value || originPlanningSaving.value) return
+  generalEditing.value = general === true
   resetCargoDraft()
-  if (!canEditOriginPlanning.value) return
-  if (loading.value || level('COORDINACION_ORIGEN') !== 'EDITABLE' || originPlanningSaving.value) return
   hydrateOriginPlanning()
   hydrateOriginWeight()
   originAutosaveFailed.value = false
@@ -2248,6 +2268,7 @@ async function finishOriginEditing() {
 }
 function discardOriginEditing() {
   if (originPlanningSaving.value) return
+  reviewRouteOpen.value = false
   const stale = originPlanningStale.value || originWeightStale.value
   originEditing.value = false
   generalEditing.value = false
@@ -2432,6 +2453,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
     if (Object.keys(patch).length === (isGeneral ? 2 : 1)) return
     const saved = await operationsApi.updateOriginPlanning(detail.id, patch, selectedRoutingId.value)
     if (caseId.value === detail.id && auth.userId === actor) {
+      reviewRouteOpen.value = false
       if (isGeneral) {
         originEditing.value = false; generalEditing.value = false
         await load(true)
@@ -5529,19 +5551,18 @@ async function refreshCommercialReview() {
     reviewDraftChanged.value = false
     reviewFeedback.value = ''
     const open = activeCommercialReview(latest)
-    if (!selectedReview || selectedReview.matchesCurrentComparison || !selected?.canRequest ||
-        !auth.hasScope('operations.cost.read') || !latest.canRequest || !open || open.id !== selectedReview.id ||
-        open.matchesCurrentComparison) return
-    const scoped = open.costOnly === true
-    const fingerprint = scoped ? latest.costOnlyFingerprint : latest.fingerprint
-    const previousFingerprint = scoped ? selected.costOnlyFingerprint : selected.fingerprint
+    if (!selectedReview || !selected?.canRequest || !latest.canRequest || !open || open.id !== selectedReview.id ||
+        (open.matchesCurrentComparison && !open.correction) || open.amendmentVersion !== selectedReview.amendmentVersion) return
+    const fingerprint = latest.fingerprint
+    const previousFingerprint = selected.fingerprint
     if (!fingerprint || fingerprint !== previousFingerprint) {
       reviewFeedback.value = 'Las diferencias cambiaron. Revise la comparación y pulse nuevamente para actualizar Pricing.'
       return
     }
     const result = await operationsApi.requestQuoteReview(id, {
       reviewId: open.id, expectedVersion: latest.version, fingerprint,
-      comment: reviewComment.value.trim(), costOnly: scoped,
+      comment: reviewComment.value.trim(), costOnly: false,
+      expectedAmendmentVersion: open.amendmentVersion, respondToCorrection: !!open.correction,
     }, record.value?.sourceQuoteOptionId ?? null)
     if (!active()) return
     if (result.reviewId !== open.id) throw new Error('Unexpected review identity')
@@ -5559,6 +5580,17 @@ async function refreshCommercialReview() {
   } finally {
     if (generation === reviewGeneration) requestingReview.value = false
   }
+}
+async function saveReviewCargo() {
+  const id = record.value?.id, stage = reviewCargoStage.value, draft = cargoEdit.value
+  if (!id || !stage || !draft || documentationSaving.value || cargoBusy.value) return
+  documentationSaving.value = true
+  try {
+    await operationsApi.saveCargoDetail(id, { ...draft, stage })
+    if (caseId.value === id) { resetCargoDraft(); await load(true) }
+  } catch (cause) {
+    if (caseId.value === id) error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la carga.'
+  } finally { documentationSaving.value = false }
 }
 async function requestCommercialReview(costOnly = false) {
   const current = comparison.value
@@ -5775,7 +5807,6 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     originWeightStale.value = true
     return
   }
-  if (!requestingReview.value && openCommercialReview.value && reviewComment.value.trim() && !teamNote.value.trim() && !editing.value && !saving.value) return refreshCommercialReview()
   if (requestingReview.value || reviewComment.value.trim() || teamNote.value.trim()) {
     reviewDraftChanged.value = true
     return
@@ -5847,7 +5878,7 @@ onBeforeRouteLeave(canLeaveCaseEdit)
 onBeforeRouteUpdate(canLeaveCaseEdit)
 onBeforeUnmount(() => { ++reviewGeneration })
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
-watch([caseId, () => auth.userId], () => { ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { reviewCargoOpen.value = false; reviewRouteOpen.value = false; ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 watch(() => route.query.commercialReview, value => {
   if (value === '1') {
     selectedTab.value = 'QUO'
@@ -5936,7 +5967,7 @@ watch(() => route.query.commercialReview, value => {
                 <div v-if="originRouteDraft.incoterm !== 'EXW'"><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de entrega registrado</p><p class="text-sm font-semibold">{{ openingField('destinationAddress', openingData) || 'Por confirmar' }}</p></div>
               </template>
-              <Teleport v-if="originNeedsPlannedEquipment && (generalEditing || (originClassificationDirty && originCargoHost))" :to="originCargoHost || routeEditorHost!" :disabled="generalEditing">
+              <Teleport v-if="originNeedsPlannedEquipment && (reviewRouteOpen || generalEditing || (originClassificationDirty && originCargoHost))" :to="originCargoHost || routeEditorHost!" :disabled="generalEditing || reviewRouteOpen">
               <div v-if="originNeedsPlannedEquipment" class="col-span-full space-y-2">
                 <div class="flex items-center justify-between"><p class="text-sm font-semibold">Equipos de transporte</p><DhButton size="sm" variant="secondary" :icon="Plus" label="Agregar equipo" @click="addOriginEquipment" /></div>
                 <div v-for="(row,index) in originPlannedEquipment" :key="index" class="grid gap-2 sm:grid-cols-3">
@@ -5999,7 +6030,7 @@ watch(() => route.query.commercialReview, value => {
       </div>
       <template #footer><DhButton :loading="transitBusy" :disabled="transitFormStale || !transitHandoffReady" label="Confirmar transferencia" @click="submitTransitForm" /></template>
     </DhModal>
-    <DhModal :open="!!quoteServiceDraft" title="Añadir servicios para cotizar" @close="!quoteServiceBusy && resetQuoteServiceProposal()">
+    <DhModal :open="!!quoteServiceDraft" :title="quoteServiceDraft?.remove ? 'Retirar servicios de la solicitud' : 'Añadir servicios para cotizar'" @close="!quoteServiceBusy && resetQuoteServiceProposal()">
       <div v-if="quoteServiceDraft" class="space-y-3">
         <DhMultiSelect v-model="quoteServiceDraft.catalogServiceIds" label="Servicios" :options="quoteServiceOptions" placeholder="Seleccione uno o varios servicios del catálogo" :show-selected-labels="true" :disabled="quoteServiceLoading || quoteServiceBusy || !quoteServiceOptions.length" />
         <p class="text-xs text-[var(--dh-text-muted)]">{{ quoteServiceDraft.catalogServiceIds.length }} servicio(s) seleccionado(s) · Máximo 50 por solicitud.</p>
@@ -6737,7 +6768,10 @@ watch(() => route.query.commercialReview, value => {
         <DhCard v-if="quoSection === 'services'" title="Servicios de la QUO" subtitle="Servicios aceptados y nuevas solicitudes de cotización." padding="sm" class="col-span-full min-w-0">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p class="text-sm font-semibold">Servicios cotizados</p>
-            <DhButton v-if="canProposeQuoteService" :icon="Plus" label="Añadir servicios para cotizar" :disabled="requestingReview || quoteServiceBusy" @click="openQuoteServiceProposal" />
+            <div v-if="canProposeQuoteService" class="flex flex-wrap gap-2">
+              <DhButton :icon="Plus" label="Añadir servicios para cotizar" :disabled="requestingReview || quoteServiceBusy" @click="openQuoteServiceProposal()" />
+              <DhButton variant="secondary" label="Retirar servicios" :disabled="requestingReview || quoteServiceBusy" @click="openQuoteServiceProposal(true)" />
+            </div>
           </div>
           <div v-if="quoteServices.length" class="flex flex-wrap gap-2"><DhBadge v-for="service in quoteServices" :key="service" variant="neutral">{{ service }}</DhBadge></div>
           <p v-else class="text-xs text-[var(--dh-text-muted)]">Sin servicios en el snapshot.</p>
@@ -6831,18 +6865,63 @@ watch(() => route.query.commercialReview, value => {
               <DhBadge variant="danger">Recotización integral requerida</DhBadge>
               <p class="text-sm">Cambio de condiciones de la operación o múltiples costos. La alerta continúa hasta conciliar la revisión comercial.</p>
             </div>
-            <div v-if="openCommercialReview && (!openCommercialReview.matchesCurrentComparison || !comparison.currentReview)" class="mt-4 space-y-2 border-t border-[var(--dh-border)] pt-3">
+            <section v-if="openCommercialReview" class="mt-4 space-y-3 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2">
-                <DhBadge variant="warning">{{ statusLabel(openCommercialReview.status) }}</DhBadge>
-                <span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(openCommercialReview.requestedAtUtc) }}</span>
+                <h3 class="font-semibold">Solicitud de modificación · {{ record.idtra }}</h3>
+                <DhBadge variant="warning">{{ openCommercialReview.correction ? 'Corrección solicitada' : statusLabel(openCommercialReview.status) }}</DhBadge>
+                <span class="text-xs text-[var(--dh-text-muted)]">Versión {{ 1 + (openCommercialReview.amendmentVersion || 0) }}</span>
               </div>
-              <p class="text-sm font-semibold">Ya existe una solicitud abierta en Pricing</p>
-              <p v-if="openCommercialReview.decisionReason" class="break-words text-sm">{{ openCommercialReview.decisionReason }}</p>
-              <p v-if="!openCommercialReview.matchesCurrentComparison" class="text-sm text-[var(--dh-text-muted)]">Las diferencias actuales aún no forman parte de la solicitud abierta. Los usuarios autorizados pueden actualizar la misma solicitud sin crear otra.</p>
-              <DhTextarea v-if="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison" v-model="reviewComment" label="Observación de la actualización (opcional)" :disabled="requestingReview" :rows="3" />
+              <div v-if="openCommercialReview.correction" class="rounded-lg border border-[var(--dh-border)] p-3 text-sm">
+                <p class="font-semibold">{{ reviewCorrectionLabels.join(' · ') }}</p>
+                <p>{{ openCommercialReview.correction.reason }}</p>
+                <p v-if="openCommercialReview.correction.decidedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Pricing · {{ dateLabel(openCommercialReview.correction.decidedAtUtc) }}</p>
+              </div>
+              <div v-if="comparison.canRequest" class="flex flex-wrap gap-2">
+                <DhButton v-if="reviewCargoStage" size="sm" variant="secondary" :label="reviewCargoOpen ? 'Cerrar carga' : 'Editar carga'" :disabled="cargoBusy || originEditing" @click="reviewCargoOpen = !reviewCargoOpen; resetCargoDraft()" />
+                <DhButton v-if="canEditGeneral || canEditOriginPlanning && level('COORDINACION_ORIGEN') === 'EDITABLE'" size="sm" variant="secondary" label="Editar datos operativos"
+                  :disabled="reviewCargoOpen || originEditing" @click="reviewRouteOpen = true; startOriginEditing(canEditGeneral ? true : undefined)" />
+                <DhButton v-if="auth.hasScope('operations.cost.read')" size="sm" variant="secondary" label="Validar costos" :disabled="originEditing || cargoBusy || !!cargoEdit" @click="quoSection = 'costs'" />
+                <DhButton v-if="canProposeQuoteService" size="sm" variant="secondary" label="Añadir servicios" @click="openQuoteServiceProposal()" />
+                <DhButton v-if="canProposeQuoteService" size="sm" variant="secondary" label="Retirar servicios" @click="openQuoteServiceProposal(true)" />
+              </div>
+              <div v-if="reviewRouteOpen && originEditing" class="space-y-2">
+                <div ref="reviewRouteHost" />
+                <div class="flex justify-end gap-2">
+                  <DhButton variant="secondary" label="Cancelar" :disabled="originPlanningSaving" @click="discardOriginEditing" />
+                  <DhButton label="Guardar datos operativos" :loading="originPlanningSaving" :disabled="!originCanSave" @click="finishOriginEditing" />
+                </div>
+              </div>
+              <div v-if="reviewCargoOpen && reviewCargoStage" class="space-y-2">
+                <OperationsCargoDetail :key="record.id + ':review:' + reviewCargoStage" :case-id="record.id" :version="record.version"
+                  :stage="reviewCargoStage" :refresh-key="cargoRefreshKey" :equipment-labels="originEquipmentTypes"
+                  :equipment-catalog="reviewCargoStage === 'COORDINACION_ORIGEN' ? originPlannedOptions : undefined"
+                  managed mode="edit" :applied="cargoApplied" :applied-edit="cargoEdit" :blocked="documentationSaving"
+                  @busy="cargoBusy=$event" @apply="applyCargoDraft" />
+                <DhButton v-if="cargoEdit" label="Guardar carga" :loading="documentationSaving" :disabled="cargoBusy" @click="saveReviewCargo" />
+              </div>
+              <details v-if="openCommercialReview.rows?.length">
+                <summary class="cursor-pointer text-sm font-semibold">Cambios enviados</summary>
+                <ul class="divide-y divide-[var(--dh-border)]">
+                  <li v-for="row in openCommercialReview.rows" :key="row.field" class="grid gap-1 py-2 text-sm sm:grid-cols-[1fr_2fr]">
+                    <span class="font-medium">{{ row.label }}</span>
+                    <div class="min-w-0 break-words">
+                      <p>{{ row.change?.previous || row.quoted || 'Sin valor' }} → {{ row.current || 'Sin valor' }}</p>
+                      <p v-if="row.change" class="text-xs text-[var(--dh-text-muted)]">{{ [row.change.actorName || row.change.actorId, row.change.team, row.change.stage, dateLabel(row.change.atUtc)].filter(Boolean).join(' · ') }}</p>
+                      <p v-if="row.change?.reason" class="text-xs text-[var(--dh-text-muted)]">{{ row.change.reason }}</p>
+                    </div>
+                  </li>
+                </ul>
+              </details>
+              <template v-if="comparison.canRequest && (!openCommercialReview.matchesCurrentComparison || openCommercialReview.correction)">
+                <DhTextarea v-model="reviewComment" :label="openCommercialReview.correction ? 'Respuesta a Pricing' : 'Motivo de la actualización'" :disabled="requestingReview" :rows="3" />
+                <DhButton :label="openCommercialReview.correction ? 'Enviar corrección a Pricing' : 'Actualizar solicitud en Pricing'"
+                  :loading="requestingReview" :disabled="originEditing || checkBusy || cargoBusy || !!cargoEdit || selectedMatchIds.length > 0 ||
+                    reviewComment.trim().length > 300 || !!openCommercialReview.correction && !reviewComment.trim()" @click="refreshCommercialReview" />
+              </template>
+              <DhButton v-if="openCommercialReview.status === 'PENDING_PRICING' && comparison.canRequest && auth.hasScope('operations.cost.read')"
+                size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" @click="retryCommercialReviewDelivery" />
               <p v-if="reviewFeedback" class="text-xs text-[var(--dh-text-muted)]" role="status">{{ reviewFeedback }}</p>
-              <DhButton variant="secondary" size="sm" :icon="RefreshCw"  :label="comparison.canRequest && auth.hasScope('operations.cost.read') && !openCommercialReview.matchesCurrentComparison ? 'Actualizar solicitud en Pricing' : 'Actualizar estado de Pricing'" :loading="requestingReview" :disabled="checkBusy || selectedMatchIds.length > 0 || reviewComment.trim().length > 300" @click="refreshCommercialReview" />
-            </div>
+            </section>
             <div v-else-if="comparison.currentReview" class="mt-4 border-t border-[var(--dh-border)] pt-3">
               <div class="flex flex-wrap items-center gap-2"><DhBadge :variant="comparison.currentReview.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'success' : comparison.currentReview.status === 'REJECTED' ? 'danger' : 'warning'">{{ statusLabel(comparison.currentReview.status) }}</DhBadge><span class="text-xs text-[var(--dh-text-muted)]">Solicitado: {{ dateLabel(comparison.currentReview.requestedAtUtc) }}</span></div>
               <p class="mt-1 break-words text-sm">{{ comparison.currentReview.reason }}</p>
