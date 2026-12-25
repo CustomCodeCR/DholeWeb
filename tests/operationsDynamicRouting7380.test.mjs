@@ -42,3 +42,10 @@ test('existing endpoints, role gates, realtime and exact stage identities are wi
   assert.match(client,/state.execution.caseVersion !== deps.context\(\)\?\.version/)
   assert.doesNotMatch(client,/\b(?:Incoterm|EXW|CIF|DDP|CPT)\b/)
 })
+
+test('dynamic stage workspaces never silently execute a legacy department editor',()=>{
+  assert.match(view,/const routingStageWorkspaceId = computed\(\(\) => routing.selectedStage.value\?\.id/)
+  assert.match(view,/data-routing-workspace-boundary/)
+  assert.match(view,/routingLegacyWorkspaceAvailable \|\| !routingOperationalTabs.includes\(selectedTab\)/)
+  assert.doesNotMatch(view,/v-show="!routingLegacyOperationalTab"/)
+})
