@@ -140,7 +140,7 @@ test('summary separates optional fields from approval authorization and exposes 
   const panel = read('src/modules/operations/components/OperationsApertureValidationPanel.vue')
   assert.match(panel, /reviewBlockedReason/)
   assert.match(panel, /validator.supervisoryReview/)
-  assert.match(panel, /Aprobar y enviar a Coordinación Origen/)
+  assert.match(panel, /Aprobar apertura/)
   assert.match(panel, /:disabled="!readyToApprove"/)
   assert.match(panel, /completeness.value\?\.version \?\? props.version/)
   assert.match(detail, /QUO · Datos por confirmar/)

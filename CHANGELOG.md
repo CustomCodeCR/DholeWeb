@@ -1,3 +1,7 @@
+## [7.38.3] - 2026-12-24
+
+- Aperturas muestra el equipo, las etapas y el checklist calculados por Operations al editar el alcance y al revisar la aprobación.
+
 ## [7.38.2] - 2026-12-24 (PATCH)
 
 - Compacta los filtros de Trámites: principales siempre visibles; panel avanzado colapsable con contador por criterio, limpieza accesible y transición reducida según preferencia del dispositivo. Conserva estado, consultas, paginación, orden y realtime.
