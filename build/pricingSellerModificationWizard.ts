@@ -693,7 +693,7 @@ onMounted(() => {
         <p v-if="!props.operationsEvidenceReady" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">La comparación original todavía no está verificada. El guardado de la revisión permanece bloqueado.</p>
         <p v-if="operationsFieldPending.length || operationsExtraPending.length" role="status" class="text-xs font-semibold text-[var(--dh-text-muted)]">Pendientes de verificar: {{ [...operationsFieldPending, ...operationsExtraPending].join(', ') }}</p>
         <p v-if="props.operationsOtherChanges.length" class="text-xs text-[var(--dh-text-muted)]">
-          Datos pendientes de Operations (pantallas 1–4). Solicite una actualización del trámite antes de guardar: {{ props.operationsOtherChanges.join(', ') }}
+          Diferencias que requieren revisión de Operations: {{ props.operationsOtherChanges.join(', ') }}
         </p>
       </template>
     </section>

@@ -39,6 +39,7 @@ interface PricingOperationsReview {
   lockExpiresAtUtc?: string | null
   workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingOperations' | 'CorrectionRequested' | null
   decidedAtUtc: string | null
+  decidedBy?: string | null
   decisionReason: string | null
   preparedRevisionNumber?: number | null
   rateStatus?: string | null
@@ -502,15 +503,17 @@ function openPreparedRevision(review: PricingOperationsReview) {
   void router.push({ name: 'pricing-rate-wizard', params: { rateId: review.acceptedOptionId }, query: { mode: 'view' } })
 }
 function reviewStatus(review: PricingOperationsReview) {
-  if (review.workStatus === 'AwaitingOperations') return 'Confirmación de Operations pendiente'
-  if (review.workStatus === 'CorrectionRequested') return 'Corrección pendiente de Operations'
+  if (review.workStatus === 'CorrectionRequested') return 'Corrección solicitada'
   if (isAwaitingCommercialDecision(review)) {
-    if (review.rateStatus === 'AcceptedByClient') return 'Reaprobada · conciliación pendiente'
+    if (review.rateStatus === 'AcceptedByClient') return 'En revisión · conciliación pendiente'
+    if (review.rateStatus === 'PendingApproval') return 'Pendiente de aceptación · aprobación de margen'
     if (review.rateStatus === 'Sent' || review.rateStatus === 'RequestedByClient' || review.rateStatus === 'Expired')
-      return 'Enviada · pendiente de reaprobación'
-    if (review.rateStatus === 'PendingApproval') return 'Pendiente de aprobación de margen'
-    return 'Preparada · pendiente de envío'
+      return 'Pendiente de aceptación'
+    return 'Pendiente de aceptación · por enviar'
   }
+  if (review.workStatus === 'AwaitingOperations' || review.workStatus === 'Working' ||
+      review.workStatus === 'RequestedFromProvider') return 'En revisión'
+  if (review.status === 'NO_PRICE_CHANGE_REQUIRED' && !review.decidedBy && isQuoteModification(review)) return 'Conciliada'
   return status(review.status)
 }
 function canEditReview(review: PricingOperationsReview) {
@@ -582,10 +585,10 @@ function date(value?: string | null) {
 }
 function status(value: string) {
   return ({
-    PENDING_REVIEW: 'Pendiente de Pricing',
-    NO_PRICE_CHANGE_REQUIRED: 'Conciliado',
-    RESOLVED_MODIFIED: 'Modificada y conciliada',
-    REVISION_REQUIRED: 'Requiere revisión',
+    PENDING_REVIEW: 'Pendiente',
+    NO_PRICE_CHANGE_REQUIRED: 'Validada sin cambio de tarifa',
+    RESOLVED_MODIFIED: 'Conciliada',
+    REVISION_REQUIRED: 'En revisión',
     REJECTED: 'Rechazado',
   } as Record<string, string>)[value] || value.replaceAll('_', ' ')
 }
@@ -607,9 +610,13 @@ async function load() {
       const updated = rows.value.find(row => row.id === selected.value?.id)
       // A historical reservation may receive its evidence through realtime.
       // Do not replace an already verified, actively edited commercial draft.
-      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion) && !saving.value && (!showWizard.value || needsHistoricalEvidence(selected.value))) {
+      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus) && !saving.value && (!showWizard.value || needsHistoricalEvidence(selected.value))) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
-        selected.value = updated; decision.value = ''; reason.value = ''
+        if (updated.version !== selected.value.version) {
+          decision.value = ''
+          reason.value = ''
+        }
+        selected.value = updated
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
         if (recovered) {
           recoveringLegacy.value = false
@@ -944,6 +951,7 @@ watch(selected, (current, previous) => {
       </section>
       <DhCard v-if="isQuoteModification(selected) && !showWizard && evidence.structured && evidence.rows.length"
         title="Diferencias de la solicitud">
+        <p v-if="canDecideFields" class="mb-3 text-sm">Seleccione las diferencias y la acción. Las demás seguirán pendientes.</p>
         <p v-if="selected.decisionReason" class="mb-3 text-sm" role="status">{{ selected.decisionReason }}</p>
         <p v-if="selected.workStatus === 'AwaitingOperations'" class="mb-3 text-sm" role="status">Operations está verificando la decisión.</p>
         <p v-if="selected.workStatus === 'CorrectionRequested'" class="mb-3 text-sm" role="status">Operations recibió la solicitud de corrección.</p>
@@ -980,7 +988,7 @@ watch(selected, (current, previous) => {
             <p v-if="item.change" class="text-xs text-[var(--dh-text-muted)]">
               {{ [item.change.actorName || actorName(item.change.actorId), item.change.team, item.change.stage, date(item.change.atUtc)].filter(Boolean).join(' · ') }}
             </p>
-            <p class="break-words text-xs text-[var(--dh-text-muted)]">Pricing · {{ actorName(item.decidedBy) }} · {{ date(item.decidedAtUtc) }}</p>
+            <p class="break-words text-xs text-[var(--dh-text-muted)]">Pricing · {{ actorName(item.decidedBy) }} · {{ date(item.decidedAtUtc) }}<span v-if="item.revision"> · Rev. {{ item.revision }}</span></p>
             <p v-if="item.reason" class="break-words">{{ item.reason }}</p>
           </li>
         </ul>
