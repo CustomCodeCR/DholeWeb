@@ -733,7 +733,8 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
         <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
         <template #cell-actions="{ row }">
-          <DhButton variant="secondary" size="sm" label="Resumen" @click.stop="openCase(row.id)" />
+          <RouterLink v-if="row.canReview === true" :to="{ name: 'operations-case-detail', params: { id: row.id } }" @click.stop><DhButton size="sm" label="Revisar apertura" /></RouterLink>
+          <DhButton v-else variant="secondary" size="sm" label="Resumen" @click.stop="openCase(row.id)" />
         </template>
       </DhDataTable>
       <DhPagination v-if="dateRange" class="mt-4" :page="page" :page-size="pageSize" :total="total"

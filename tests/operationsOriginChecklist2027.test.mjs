@@ -106,7 +106,7 @@ test('active checklist only uses exact assigned stage and gates handoff using au
 
 test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
   assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
-  assert.match(view, /selectedTab === 'RESUMEN' \|\| selectedTab === 'TRANSITO' \|\| originBento \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'grid items-start/)
+  assert.ok(view.includes('class="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]"'))
   assert.match(view, /originBento \|\| selectedTab === 'TRANSITO' \|\| selectedTab === 'COORDINACION_ORIGEN' \|\| selectedTab === 'APERTURAS' \|\| selectedTab === 'FINANZAS' \? 'xl:sticky xl:top-24 xl:max-h-/)
   assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
   assert.match(view, /data-stage-route-card[^\n]*title="Ruta y participantes"[^\n]*order-\[0\]/)
@@ -162,7 +162,7 @@ test('LTL and LCL use the shared itinerary selector; LTL never queries the Prici
 })
 
 test('FCL equipment uses shared paginated DH table and one cutoff calendar per fact', () => {
-  assert.match(view, /<DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
+  assert.match(view, /<DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows"/);
   assert.match(view, /label="Ver datos"/);
   assert.match(view, /title="Equipos y mercancías"/)
   assert.doesNotMatch(view, /label="Datos históricos del equipo"/)

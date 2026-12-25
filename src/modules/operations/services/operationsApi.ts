@@ -95,6 +95,7 @@ export type OperationsCaseRow = {
   teamName?: string | null
   assignedUserId?: string | null
   pendingValidatorIds?: string[]
+  canReview?: boolean
   unassignedDepartments?: string[]
   status: string
   priority: number
