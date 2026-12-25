@@ -6915,7 +6915,7 @@ watch(() => route.query.commercialReview, value => {
               <h3 class="font-semibold">{{ group.title }}</h3>
               <p v-if="group.context" class="text-sm text-[var(--dh-text-muted)]">{{ group.context }}</p>
             </header>
-            <DhDataTable :columns="costColumns" :rows="group.rows">
+            <DhDataTable :sticky-actions="false" :columns="costColumns" :rows="group.rows">
               <template #cell-description="{ row }">
                 <p class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
                 <p v-if="row.validation?.service && row.validation.service !== row.costDetailType" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.service }}</p>
@@ -6953,7 +6953,7 @@ watch(() => route.query.commercialReview, value => {
                     <DhCheckbox :model-value="['MATCH', 'UPDATED'].includes(row.validation.status) || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
                     <DhButton size="sm" variant="secondary" label="Registrar diferencia" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                   </div>
-                  <p v-if="row.validation.checkedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{ [row.validation.checkedBy && (actors.find(actor => actor.id === row.validation?.checkedBy)?.displayName || responsibleNames[row.validation.checkedBy] || row.validation.checkedBy), new Date(row.validation.checkedAtUtc).toLocaleString('es-CR')].filter(Boolean).join(' · ') }}</p>
+                  <p v-if="row.validation.checkedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{ [row.validation.actorName || row.validation.checkedBy && (actors.find(actor => actor.id === row.validation?.checkedBy)?.displayName || responsibleNames[row.validation.checkedBy] || row.validation.checkedBy), new Date(row.validation.checkedAtUtc).toLocaleString('es-CR')].filter(Boolean).join(' · ') }}</p>
                 </div>
                 <span v-else>—</span>
               </template>
