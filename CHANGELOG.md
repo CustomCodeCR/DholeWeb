@@ -1,3 +1,7 @@
+## [7.44.0] - 2026-12-25
+
+- Muestra estados y decisiones comerciales, con guardado explícito de revisiones que conservan diferencias pendientes.
+
 ## [7.43.0] - 2026-12-25
 
 - Reúne carga, datos operativos, servicios, costos y respuestas a Pricing dentro de la solicitud.
