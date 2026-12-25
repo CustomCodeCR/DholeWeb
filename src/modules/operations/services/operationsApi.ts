@@ -237,12 +237,16 @@ export interface OperationsSnapshotCost {
   unitCost: number | null; costAmount: number | null; saleAmount: number | null
   costDetailType?: string | null; chargeBasis?: string | null
   sourceCostId?: string | null; supplierId?: string | null
-  taxAmount?: number | null; saleTotal?: number | null
+  taxAmount?: number | null; saleTotal?: number | null; utility?: number | null; margin?: number | null
 }
 export interface OperationsCostCheck {
-  lineId: string; area: 'ORIGIN' | 'DESTINATION' | null; canValidate: boolean
-  status: 'PENDING' | 'MATCH' | 'CHANGED'; actualAmount: number | null; difference: number | null
-  reason: string | null; checkedAtUtc: string | null
+  lineId: string; area: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null; canValidate: boolean
+  stageId?: string | null; segmentId?: string | null; segment?: string | null
+  country?: string | null; team?: string | null; service?: string | null
+  status: 'PENDING' | 'MATCH' | 'CHANGED' | 'SENT_TO_PRICING' | 'IN_REVIEW' | 'UPDATED'
+  actualAmount: number | null; difference: number | null
+  confirmedAmount?: number | null; requestedAmount?: number | null
+  reason: string | null; checkedAtUtc: string | null; checkedBy?: string | null; actorName?: string | null
 }
 export interface OperationsAdditionalCost {
   lineId: string; description: string; supplierName: string; area: 'ORIGIN' | 'TRANSIT' | 'DESTINATION'

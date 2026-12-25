@@ -1169,7 +1169,7 @@ const checkDifference = computed(() => checkDraft.value && actualCheckAmount.val
   ? actualCheckAmount.value - checkDraft.value.quoted : null)
 const checkDraftValid = computed(() => !!checkDraft.value && (checkDraft.value.status === 'MATCH' ||
   (actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value) && actualCheckAmount.value >= 0 &&
-    checkDifference.value !== 0 && !!checkReason.value.trim() && checkReason.value.trim().length <= 2000)))
+    actualCheckAmount.value <= 1000000000 && checkDifference.value !== 0 && !!checkReason.value.trim() && checkReason.value.trim().length <= 2000)))
 async function saveCostCheck() {
   const draft = checkDraft.value
   if (!draft || !checkDraftValid.value || checkBusy.value || draft.caseId !== caseId.value) return
@@ -1181,7 +1181,7 @@ async function saveCostCheck() {
     if (caseId.value !== draft.caseId) return
     checkDraft.value = null
     await load(true)
-    if (caseId.value === draft.caseId) checkMessage.value = 'Validación guardada. La QUO original no cambió.'
+    if (caseId.value === draft.caseId) checkMessage.value = draft.status === 'MATCH' ? 'Costo validado.' : 'Diferencia guardada. Envíala desde la comparación comercial.'
   } catch (cause) {
     if (caseId.value === draft.caseId) checkError.value = cause instanceof Error ? cause.message : 'No se pudo guardar. Actualiza el expediente e inténtalo nuevamente.'
   } finally { checkBusy.value = false }
@@ -1193,10 +1193,10 @@ watch([caseId, () => auth.userId], () => {
   selectedMatchIds.value = []; costBatchError.value = ''
   costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
 })
-const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id) })))
+const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null, utility: null, margin: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id) })))
 type CostValidationRow = (typeof costRows.value)[number]
 const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === 'AVAILABLE' &&
-  !!row.validation?.canValidate && row.validation.status !== 'MATCH' &&
+  !!row.validation?.canValidate && !['MATCH', 'UPDATED'].includes(row.validation.status) &&
   row.costAmount != null && Number.isFinite(row.costAmount) && !!row.currencyCode
 const pendingMatchIds = computed(() => costRows.value.filter(row => canSelectMatch(row) && row.validation?.status === 'PENDING').map(row => row.id))
 const allPendingSelected = computed(() => pendingMatchIds.value.length > 0 && pendingMatchIds.value.every(id => selectedMatchIds.value.includes(id)))
@@ -1275,20 +1275,42 @@ async function saveSelectedCostChecks() {
 function amountLabel(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : 'Por confirmar'
 }
+const costStageLabels = { ORIGIN: 'Origen', TRANSIT: 'Tránsito', REGIONAL: 'Transporte regional', HUB: 'HUB', DESTINATION: 'Destino' }
+const costStatusLabels: Record<OperationsCostCheck['status'], string> = {
+  PENDING: 'Pendiente de validación', MATCH: 'Validado', CHANGED: 'Con discrepancia',
+  SENT_TO_PRICING: 'Enviado a Pricing', IN_REVIEW: 'En revisión', UPDATED: 'Actualizado',
+}
+const costGroups = computed(() => {
+  const groups = new Map<string, { key: string; title: string; context: string; rows: CostValidationRow[] }>()
+  for (const row of costRows.value) {
+    const owner = row.validation
+    const key = owner?.stageId ? owner.stageId + ':' + (owner.segmentId ?? '') : 'unassigned'
+    let group = groups.get(key)
+    if (!group) {
+      group = { key, title: owner?.area ? costStageLabels[owner.area] : 'Responsabilidad por confirmar',
+        context: [owner?.country, owner?.segment, owner?.team].filter(Boolean).join(' · '), rows: [] }
+      groups.set(key, group)
+    }
+    group.rows.push(row)
+  }
+  return [...groups.values()]
+})
 const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>(() => [
   { key: 'description', label: 'Rubro' },
   { key: 'costDetailType', label: 'Categoría' },
   { key: 'unitCost', label: 'Cálculo' },
   ...(costRows.value.some(row => readable(row.supplierName)) ? [{ key: 'supplierName', label: 'Proveedor' }] : []),
   { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
-  { key: 'actual', label: 'Costo real / diferencia', align: 'right' },
+  { key: 'actual', label: 'Costo confirmado', align: 'right' },
+  { key: 'request', label: 'Costo solicitado', align: 'right' },
+  ...(auth.hasScope('operations.finance.manage') ? [{ key: 'commercial', label: 'Venta y rentabilidad' }] : []),
   { key: 'validation', label: 'Validación' },
 ])
 const costValidationTotals = computed(() => {
-  const groups = new Map<string, { code: string; quoted: number; recorded: number; delta: number; pending: number; known: number; unknownQuote: boolean }>()
+  const groups = new Map<string, { code: string; quoted: number; confirmed: number | null; requested: number | null; delta: number; pending: number; unknownQuote: boolean }>()
   function group(code: string) {
     let item = groups.get(code)
-    if (!item) { item = { code, quoted: 0, recorded: 0, delta: 0, pending: 0, known: 0, unknownQuote: false }; groups.set(code, item) }
+    if (!item) { item = { code, quoted: 0, confirmed: null, requested: null, delta: 0, pending: 0, unknownQuote: false }; groups.set(code, item) }
     return item
   }
   for (const row of costRows.value) {
@@ -1296,16 +1318,20 @@ const costValidationTotals = computed(() => {
     const item = group(code)
     if (row.costAmount == null || !Number.isFinite(row.costAmount)) item.unknownQuote = true
     else item.quoted += row.costAmount
-    if (row.validation && ['MATCH', 'CHANGED'].includes(row.validation.status) && row.validation.actualAmount != null && row.validation.difference != null) {
-      item.recorded += row.validation.actualAmount; item.delta += row.validation.difference; item.known++
-    } else item.pending++
+    const validation = row.validation
+    if (validation?.confirmedAmount != null) item.confirmed = (item.confirmed ?? 0) + validation.confirmedAmount
+    if (validation?.requestedAmount != null && !['MATCH', 'UPDATED'].includes(validation.status)) {
+      item.requested = (item.requested ?? 0) + validation.requestedAmount
+      item.delta += validation.difference ?? 0
+    }
+    if (!validation || !['MATCH', 'UPDATED'].includes(validation.status)) item.pending++
   }
   for (const row of additionalCostRows.value) {
-    const item = group(row.currencyCode); item.recorded += row.amount; item.delta += row.amount; item.known++
+    const item = group(row.currencyCode); item.requested = (item.requested ?? 0) + row.amount; item.delta += row.amount; item.pending++
   }
   if (costChecks.value?.pickup) {
     const pickup = costChecks.value.pickup, item = group(pickup.currencyCode)
-    item.recorded += pickup.amount; item.delta += pickup.amount; item.known++
+    item.requested = (item.requested ?? 0) + pickup.amount; item.delta += pickup.amount; item.pending++
   }
   return [...groups.values()]
 })
@@ -6020,14 +6046,14 @@ watch(() => route.query.commercialReview, value => {
         <p class="text-sm">Costo cotizado: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDraft.quoted) }}</p>
         <p v-if="checkDraft.status === 'MATCH'" class="text-sm text-[var(--dh-text-muted)]">Se confirmará que el costo real coincide con la QUO aceptada.</p>
         <template v-else>
-          <DhInput v-model="checkActual" label="Costo real (monto total del rubro)" />
+          <DhInput v-model="checkActual" label="Nuevo costo solicitado (total del rubro)" />
           <p class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
           <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" />
           <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations y se incluirá en la comparación comercial para la solicitud consolidada a Pricing.</p>
         </template>
         <p v-if="checkError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ checkError }}</p>
       </div>
-      <template #footer><DhButton :loading="checkBusy" :disabled="!checkDraftValid" label="Guardar validación" @click="saveCostCheck" /></template>
+      <template #footer><DhButton :loading="checkBusy" :disabled="!checkDraftValid" label="Guardar diferencia" @click="saveCostCheck" /></template>
     </DhModal>
     <DhModal :open="!!attachmentTarget" title="Adjuntar documentos a anotación" @close="!collaborationBusy && (attachmentTarget = null)">
       <div class="space-y-3">
@@ -6880,10 +6906,11 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
           <div v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE'" class="mb-4 space-y-2">
-            <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-4">
+            <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-3 lg:grid-cols-5">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia cotizada · {{ group.code }}</p><p class="font-semibold tabular-nums">{{ group.unknownQuote || group.code === 'Moneda por identificar' ? 'Por confirmar' : amountLabel(group.quoted) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">{{ group.pending ? 'Real registrado (parcial)' : 'Costo real' }}</p><p class="font-semibold tabular-nums">{{ group.known && group.code !== 'Moneda por identificar' ? amountLabel(group.recorded) : 'Por confirmar' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia confirmada{{ group.pending ? ' (parcial)' : '' }}</p><p class="font-semibold tabular-nums">{{ group.known && group.code !== 'Moneda por identificar' ? amountLabel(group.delta) : 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Costo confirmado</p><p class="font-semibold tabular-nums">{{ group.confirmed != null && group.code !== 'Moneda por identificar' ? amountLabel(group.confirmed) : '—' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Costo solicitado</p><p class="font-semibold tabular-nums">{{ group.requested != null && group.code !== 'Moneda por identificar' ? amountLabel(group.requested) : '—' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia solicitada</p><p class="font-semibold tabular-nums">{{ group.requested != null && group.code !== 'Moneda por identificar' ? amountLabel(group.delta) : '—' }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Rubros pendientes</p><p class="font-semibold tabular-nums">{{ group.pending }}</p></div>
             </div>
           </div>
@@ -6895,32 +6922,56 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
           </div>
-          <DhDataTable :sticky-actions="false" :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
-            <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
-            <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
-            <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
-            <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
-            <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
-            <template #cell-actual="{ row }">
-              <template v-if="row.validation && row.validation.actualAmount != null && row.validation.difference != null">
-                <p class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) }} {{ amountLabel(row.validation.actualAmount) }}</p>
-                <p class="text-xs tabular-nums">Diferencia: {{ amountLabel(row.validation.difference) }}</p>
+          <p v-if="!costError && !costRows.length" class="text-sm text-[var(--dh-text-muted)]">No hay rubros disponibles en la cotización aceptada.</p>
+          <section v-for="group in costError ? [] : costGroups" :key="group.key" class="mb-5 min-w-0 space-y-2">
+            <header>
+              <h3 class="font-semibold">{{ group.title }}</h3>
+              <p v-if="group.context" class="text-sm text-[var(--dh-text-muted)]">{{ group.context }}</p>
+            </header>
+            <DhDataTable :sticky-actions="false" :columns="costColumns" :rows="group.rows">
+              <template #cell-description="{ row }">
+                <p class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
+                <p v-if="row.validation?.service && row.validation.service !== row.costDetailType" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.service }}</p>
               </template>
-              <span v-else class="text-xs text-[var(--dh-text-muted)]">Por confirmar</span>
-            </template>
-            <template #cell-validation="{ row }">
-              <div v-if="row.validation" class="min-w-40 space-y-1">
-                <DhBadge v-if="selectedMatchIds.includes(row.id)" variant="neutral">Por guardar</DhBadge>
-                <DhBadge v-else-if="!row.validation.canValidate || row.validation.status === 'CHANGED'" :variant="row.validation.status === 'MATCH' ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">{{ row.validation.status === 'MATCH' ? 'Coincide' : row.validation.status === 'CHANGED' ? 'No coincide' : 'Pendiente' }}</DhBadge>
-                <div v-if="row.validation.canValidate" class="flex flex-wrap items-center gap-2">
-                  <DhCheckbox :model-value="row.validation.status === 'MATCH' || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
-                  <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
+              <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
+              <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
+              <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
+              <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
+              <template #cell-actual="{ row }">
+                <span v-if="row.validation?.confirmedAmount != null" class="tabular-nums">{{ amountLabel(row.validation.confirmedAmount) }}</span>
+                <span v-else>—</span>
+              </template>
+              <template #cell-request="{ row }">
+                <template v-if="row.validation?.requestedAmount != null">
+                  <p class="font-semibold tabular-nums">{{ amountLabel(row.validation.requestedAmount) }}</p>
+                  <p class="text-xs tabular-nums">Diferencia {{ amountLabel(row.validation.difference) }}</p>
+                  <p v-if="row.validation.reason" class="max-w-64 break-words text-xs text-[var(--dh-text-muted)]">{{ row.validation.reason }}</p>
+                </template>
+                <span v-else>—</span>
+              </template>
+              <template #cell-commercial="{ row }">
+                <dl v-if="row.saleAmount != null" class="text-xs tabular-nums">
+                  <div> <dt class="inline">Venta </dt><dd class="inline">{{ amountLabel(row.saleAmount) }}</dd></div>
+                  <div> <dt class="inline">Utilidad </dt><dd class="inline">{{ amountLabel(row.utility) }}</dd></div>
+                  <div v-if="row.margin != null"> <dt class="inline">Margen </dt><dd class="inline">{{ amountLabel(row.margin) }} %</dd></div>
+                </dl>
+                <span v-else>—</span>
+              </template>
+              <template #cell-validation="{ row }">
+                <div v-if="row.validation" class="min-w-40 space-y-1">
+                  <DhBadge :variant="['MATCH', 'UPDATED'].includes(row.validation.status) ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">
+                    {{ selectedMatchIds.includes(row.id) ? 'Por guardar' : costStatusLabels[row.validation.status] }}
+                  </DhBadge>
+                  <div v-if="row.validation.canValidate" class="flex flex-wrap items-center gap-2">
+                    <DhCheckbox :model-value="['MATCH', 'UPDATED'].includes(row.validation.status) || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
+                    <DhButton size="sm" variant="secondary" label="Registrar diferencia" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
+                  </div>
+                  <p v-if="row.validation.checkedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{ [row.validation.actorName || row.validation.checkedBy && (actors.find(actor => actor.id === row.validation?.checkedBy)?.displayName || responsibleNames[row.validation.checkedBy] || row.validation.checkedBy), new Date(row.validation.checkedAtUtc).toLocaleString('es-CR')].filter(Boolean).join(' · ') }}</p>
                 </div>
-                <p v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.area ? 'Solo lectura · equipo o etapa no autorizados' : 'Responsabilidad por confirmar' }}</p>
-              </div>
-              <span v-else class="text-xs text-[var(--dh-text-muted)]">No disponible</span>
-            </template>
-          </DhDataTable>
+                <span v-else>—</span>
+              </template>
+            </DhDataTable>
+          </section>
           <div v-if="additionalCostRows.length" class="mt-4 space-y-2">
             <p class="font-semibold">Cargos adicionales registrados</p>
             <DhDataTable :sticky-actions="false" :columns="additionalCostColumns" :rows="additionalCostRows">
