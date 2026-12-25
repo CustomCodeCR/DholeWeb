@@ -615,7 +615,6 @@ async function load() {
         if (updated.version !== selected.value.version) {
           decision.value = ''
           reason.value = ''
-          checkedFields.value = []
         }
         selected.value = updated
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
@@ -651,7 +650,6 @@ function openReview(review: PricingOperationsReview) {
   selected.value = review
   showWizard.value = false
   pendingSavedRevision.value = null
-  checkedFields.value = []
   decision.value = ''
   reason.value = ''
   error.value = ''

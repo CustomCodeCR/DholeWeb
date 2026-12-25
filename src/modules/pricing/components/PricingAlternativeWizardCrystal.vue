@@ -5750,10 +5750,16 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
   }
   if (change.field.startsWith('service:')) {
     const id = change.field.slice(8)
+    const remove = !change.requested || change.requested === '—'
+    const selected = form.serviceIds.some(value => same(value, id))
+    if (selected === !remove) return true
+    if (checkOnly) return false
+    if (remove) {
+      form.serviceIds = form.serviceIds.filter(value => !same(value, id))
+      return true
+    }
     const service = catalogs.services.find(item => same(item.id, id))
     if (!service) return false
-    if (form.serviceIds.some(value => same(value, id))) return true
-    if (checkOnly) return false
     form.serviceIds = [...form.serviceIds, service.id]
     return true
   }
@@ -6852,7 +6858,7 @@ async function saveRate() {
     return
   }
   if (props.operationsReviewId && props.operationsFieldDraft.some(change =>
-    ['shipmentType', 'transportType', 'equipment', 'pol', 'poe', 'pod', 'carrierReference', 'agentReference', 'incoterm'].includes(change.field))) {
+    change.field.startsWith('service:') || ['shipmentType', 'transportType', 'equipment', 'pol', 'poe', 'pod', 'carrierReference', 'agentReference', 'incoterm'].includes(change.field))) {
     if (operationsDraftApplying.value) return
     operationsDraftApplying.value = true
     const context = activeCostContextKey()
