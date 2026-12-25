@@ -5478,8 +5478,8 @@ async function hydrateExistingRate() {
       PricingService.getRateRevisions(props.rateId).catch(() => [] as RateRevisionDto[]),
     ])
     editingRate.value = rate
-    cargoMeasurements.value = { ...rate.cargoMeasurements?.overrides }
     rateRevisions.value = revisions
+    cargoMeasurements.value = { ...rate.cargoMeasurements?.overrides }
     await loadRateComments(props.rateId)
     // Preserve the persisted commercial perspective when reopening a quotation.
     pricingQuoteOperationOverride.value = rate.operationType || ''
@@ -9656,9 +9656,9 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="step === 8" class="space-y-6">
-          <DhCargoMeasurements v-if="consolidatedCargoMode && operationsReviewId" v-model="cargoMeasurements"
+          <DhCargoMeasurements v-if="consolidatedCargoMode && (operationsReviewId || modificationRequestId)" v-model="cargoMeasurements"
             class="rounded-xl border border-[var(--dh-border)] p-4" :automatic="effectiveCargoMeasurements"
-            :disabled="viewOnly || saving || !operationsLeaseValid" />
+            :disabled="viewOnly || saving || (!!operationsReviewId && !operationsLeaseValid)" />
           <div>
             <p class="crystal-kicker">Pantalla 8</p>
             <h2 class="crystal-title">{{ hasSavedMultiQuote || (multiCarrierSelectionMode && carrierRouteCount > 1) ? 'Tarifa principal y sus subtarifas' : 'Visualización borrador de la tarifa' }}</h2>
