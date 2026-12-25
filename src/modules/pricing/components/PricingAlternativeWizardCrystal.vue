@@ -5678,6 +5678,7 @@ async function hydrateExistingRate() {
   }
 }
 
+const allowPendingOperationsChanges = ref(false)
 const operationsDraftApplied = ref(false)
 const operationsDraftApplying = ref(false)
 const operationsFieldPending = ref<string[]>([])
@@ -5953,7 +5954,10 @@ async function applyOperationsCostDraft() {
   operationsDraftApplied.value = !unresolved
   } finally { operationsDraftApplying.value = false }
 }
-watch(() => [props.operationsMeasurementDraft, props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsMeasurementDraft, props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => {
+  operationsDraftApplied.value = false
+  allowPendingOperationsChanges.value = false
+})
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
   // Pricing cannot edit screens 1–4. An unrepresented difference must not
@@ -6838,8 +6842,9 @@ async function saveRate() {
     return
   }
   costValidationIssues.value = []
-  if (!operationsKnownChangesMatch()) {
-    toastStore.warning('Cambios solicitados pendientes', 'Hay datos o costos de Operations sin conciliar. Revise el comparativo; si faltan datos de las pantallas 1–4, solicite al operativo completar o actualizar la solicitud. No se guardó la QUO.')
+  const allOperationsChangesMatch = operationsKnownChangesMatch()
+  if (!allOperationsChangesMatch && !allowPendingOperationsChanges.value) {
+    toastStore.warning('Cambios solicitados pendientes', 'Revise las diferencias y confirme en Pantalla 8 si desea guardar los cambios comerciales preparados.')
     return
   }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
@@ -6861,7 +6866,7 @@ async function saveRate() {
       verifySavedOperationsReview = false
       verified = await request
     } finally { verifySavedOperationsReview = false; operationsDraftApplying.value = false }
-    if (!verified || context !== activeCostContextKey() || !activeCatalogValidatedContexts.has(context) || !operationsKnownChangesMatch()) {
+    if (!verified || context !== activeCostContextKey() || !activeCatalogValidatedContexts.has(context) || (allOperationsChangesMatch && !operationsKnownChangesMatch())) {
       toastStore.warning('Costos pendientes de verificar', 'No se pudo verificar el catálogo comercial para la nueva configuración.')
       return
     }
@@ -7443,7 +7448,7 @@ async function saveRate() {
       }
       rateId = editingRate.value.id
       if (props.operationsReviewId) {
-        if (props.operationsCargoDraft.length) {
+        if (allOperationsChangesMatch && props.operationsCargoDraft.length) {
           const expected = props.operationsCargoDraft
           const actual = persistedRate.cargoLines ?? []
           const equal = (a: unknown,b:number) => Math.abs(Number(a)-b)<=0.00005
@@ -7454,7 +7459,7 @@ async function saveRate() {
               saved.isStackable!==row.isStackable || saved.unitType!==row.unitType
           })) throw new Error('La revisión guardada no coincide con las líneas solicitadas. Verifique la QUO antes de enviarla.')
         }
-        if (props.operationsWeightDraft && Math.abs(resolvePersistedCargoWeightKg(persistedRate.shipmentMode, persistedRate.totalWeightKg, persistedRate.cargoLines) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)
+        if (allOperationsChangesMatch && props.operationsWeightDraft && Math.abs(resolvePersistedCargoWeightKg(persistedRate.shipmentMode, persistedRate.totalWeightKg, persistedRate.cargoLines) - props.operationsWeightDraft.requestedWeightKg) > 0.0001)
           throw new Error('La revisión guardada no contiene el peso solicitado. Verifique la QUO antes de enviarla.')
         const revisionNumber = Number(persistedRate.revisionNumber)
         if (!Number.isInteger(revisionNumber) || revisionNumber <= (editingRate.value.revisionNumber || 1))
@@ -9656,6 +9661,12 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="step === 8" class="space-y-6">
+          <section v-if="operationsReviewId && !viewOnly && !operationsKnownChangesMatch()"
+            class="space-y-2 rounded-xl border border-[var(--dh-border)] p-4">
+            <p class="text-sm">Al aceptar esta revisión, Operations comparará la QUO con el trámite vigente. Las diferencias sin conciliar seguirán abiertas.</p>
+            <DhCheckbox v-model="allowPendingOperationsChanges" label="Guardar los cambios comerciales preparados"
+              :disabled="saving || !operationsLeaseValid" />
+          </section>
           <DhCargoMeasurements v-if="consolidatedCargoMode && (operationsReviewId || modificationRequestId)" v-model="cargoMeasurements"
             class="rounded-xl border border-[var(--dh-border)] p-4" :automatic="effectiveCargoMeasurements"
             :disabled="viewOnly || saving || (!!operationsReviewId && !operationsLeaseValid)" />

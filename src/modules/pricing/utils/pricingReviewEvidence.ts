@@ -28,7 +28,7 @@ export type ReviewChangeSource = {
 }
 export type ReviewFieldDecision = {
   field: string; label: string; quoted: string; current: string; outcome: string
-  decidedBy: string; decidedAtUtc: string; reason: string; change?: ReviewChangeSource
+  decidedBy: string; decidedAtUtc: string; reason: string; change?: ReviewChangeSource; revision?: number
 }
 function readChangeSource(value: unknown): ReviewChangeSource | undefined {
   const row = record(value)
@@ -46,6 +46,8 @@ export function parsePricingFieldDecisions(json?: string | null): ReviewFieldDec
       field: text(row.Field), label: text(row.Label), quoted: text(row.Quoted), current: text(row.Current),
       outcome: text(row.outcome), decidedBy: text(row.DecidedBy), decidedAtUtc: text(row.DecidedAtUtc),
       reason: text(row.reason), change: readChangeSource(row.Change),
+      revision: typeof row.savedRevision === 'number' ? row.savedRevision :
+        typeof row.commercialRevision === 'number' ? row.commercialRevision : undefined,
     }))
   } catch { return [] }
 }
