@@ -246,7 +246,7 @@ export interface OperationsCostCheck {
   status: 'PENDING' | 'MATCH' | 'CHANGED' | 'SENT_TO_PRICING' | 'IN_REVIEW' | 'UPDATED'
   actualAmount: number | null; difference: number | null
   confirmedAmount?: number | null; requestedAmount?: number | null
-  reason: string | null; checkedAtUtc: string | null; checkedBy?: string | null
+  reason: string | null; checkedAtUtc: string | null; checkedBy?: string | null; actorName?: string | null
 }
 export interface OperationsAdditionalCost {
   lineId: string; description: string; supplierName: string; area: 'ORIGIN' | 'TRANSIT' | 'DESTINATION'
