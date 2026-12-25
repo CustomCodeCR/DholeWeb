@@ -2229,7 +2229,12 @@ function hydrateOriginPlanning() {
 }
 async function startOriginEditing(general?: true | MouseEvent) {
   if (originEditing.value || documentationEditing.value || commonDraft.value || destinationDraft.value || transitFormOpen.value || cargoBusy.value) return
-  if (general === true ? !canEditGeneral.value : !canEditOriginPlanning.value || level('COORDINACION_ORIGEN') !== 'EDITABLE') return
+  if (general === true) {
+    if (!canEditGeneral.value) return
+  } else {
+    if (!canEditOriginPlanning.value) return
+    if (level('COORDINACION_ORIGEN') !== 'EDITABLE') return
+  }
   if (loading.value || originPlanningSaving.value) return
   generalEditing.value = general === true
   resetCargoDraft()
@@ -5913,7 +5918,7 @@ watch(() => route.query.commercialReview, value => {
                 <div v-if="originRouteDraft.incoterm !== 'EXW'"><p class="text-xs text-[var(--dh-text-muted)]">Lugar de recolección registrado</p><p class="text-sm font-semibold">{{ openingField('pickupAddress', openingData) || 'Por confirmar' }}</p></div>
                 <div><p class="text-xs text-[var(--dh-text-muted)]">Lugar de entrega registrado</p><p class="text-sm font-semibold">{{ openingField('destinationAddress', openingData) || 'Por confirmar' }}</p></div>
               </template>
-              <Teleport v-if="originNeedsPlannedEquipment && (generalEditing || (originClassificationDirty && originCargoHost))" :to="originCargoHost || routeEditorHost!" :disabled="generalEditing">
+              <Teleport v-if="originNeedsPlannedEquipment && (reviewRouteOpen || generalEditing || (originClassificationDirty && originCargoHost))" :to="originCargoHost || routeEditorHost!" :disabled="generalEditing || reviewRouteOpen">
               <div v-if="originNeedsPlannedEquipment" class="col-span-full space-y-2">
                 <div class="flex items-center justify-between"><p class="text-sm font-semibold">Equipos de transporte</p><DhButton size="sm" variant="secondary" :icon="Plus" label="Agregar equipo" @click="addOriginEquipment" /></div>
                 <div v-for="(row,index) in originPlannedEquipment" :key="index" class="grid gap-2 sm:grid-cols-3">
