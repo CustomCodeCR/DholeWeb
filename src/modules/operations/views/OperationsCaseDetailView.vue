@@ -5085,8 +5085,9 @@ watch(canPreviewDestination, allowed => {
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
 const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')
-  .filter(tab => (!activeRouting.value || !routeWorkspaceKinds[tab.code] || routing.stages.value.some(stage => routeWorkspaceKinds[tab.code]?.includes(stage.kind))) &&
-    ['READ_ONLY', 'EDITABLE'].includes(level(tab.code))).map(tab => ({
+  .filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))
+  .filter(tab => !activeRouting.value || !routeWorkspaceKinds[tab.code] ||
+    routing.stages.value.some(stage => routeWorkspaceKinds[tab.code]?.includes(stage.kind))).map(tab => ({
   key: tab.code,
   label: tab.label,
   disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
