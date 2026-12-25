@@ -571,6 +571,7 @@ export interface OpeningCompleteness {
     teamId: string | null
     teamName: string | null
     reviewReasons?: string[]
+    notApplicable?: string[]
     services?: string[]
     stages?: Array<{ kind: string; teamName: string | null; country: string; checklist: Array<{ code: string; title: string }> }>
   }
