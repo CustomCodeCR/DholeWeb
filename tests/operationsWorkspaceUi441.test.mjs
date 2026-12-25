@@ -4,7 +4,7 @@ import test from 'node:test'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 test('operations reuses shared tables, prioritizes validation and retains quote and ACL guards', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /<DhDataTable :columns="costColumns" :rows="costRows"/)
+  assert.match(detail, /<DhDataTable :columns="costColumns" :rows="group\.rows"/)
   assert.match(detail, /auth.hasScope\('operations.cost.read'\)/)
   assert.match(detail, /<OperationsApertureValidationPanel/)
   assert.match(detail, /missingCostProviders/)
