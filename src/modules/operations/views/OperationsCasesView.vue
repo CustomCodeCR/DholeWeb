@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock, Ban } from 'lucide-vue-next'
+import { FolderOpen, RefreshCw, Plus, ArrowUpRight, Clock, Ban, ChevronDown, ChevronUp } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhSelect, DhInput, DhTextarea, DhMultiSelect } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, DhPagination, DhSearchInput, type DhTableColumn } from '@/shared/components/molecules'
 import { DhDrawer, DhPageHeader, DhModal } from '@/shared/components/organisms'
@@ -274,6 +274,19 @@ const etdFrom = ref('')
 const etdTo = ref('')
 const etaFrom = ref('')
 const etaTo = ref('')
+const advancedFiltersOpen = ref(false)
+const advancedFilterCount = computed(() => [
+  quotePresence.value,
+  createdFrom.value || createdTo.value,
+  updatedFrom.value || updatedTo.value,
+  etdFrom.value || etdTo.value,
+  etaFrom.value || etaTo.value,
+  cargoReadyFrom.value || cargoReadyTo.value,
+].filter(Boolean).length)
+const advancedFiltersLabel = computed(() => {
+  const label = advancedFiltersOpen.value ? 'Ver menos filtros' : 'Ver más filtros'
+  return advancedFilterCount.value ? `${label} (${advancedFilterCount.value})` : label
+})
 const etdSort = ref<'asc' | 'desc' | undefined>()
 const etaSort = ref<'asc' | 'desc' | undefined>()
 const dateRange = computed(() => {
@@ -610,61 +623,72 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
         <DhMultiSelect v-model="statuses" label="Estado" :options="statusOptions" placeholder="Todos los estados" search-placeholder="Buscar estado…" clearable :disabled="!filtersReady" />
         <DhMultiSelect v-model="operators" label="Operativo" :options="operatorOptions" placeholder="Todos los operativos" search-placeholder="Buscar por nombre…" :disabled="!filtersReady" />
         <DhSelect v-model="urgency" label="Prioridad" placeholder="" :options="urgencyOptions" />
-        <DhSelect v-model="quotePresence" label="Cotización (QUO)" :options="quoteOptions" :disabled="!filtersReady" />
       </div>
-      <div class="mb-4 grid gap-3 lg:grid-cols-2">
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de creación</span>
-            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!createdFrom && !createdTo" @click="clearCreation" />
-          </div>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <DhInput v-model="createdFrom" type="date" label="Desde" :max="createdTo || undefined" />
-            <DhInput v-model="createdTo" type="date" label="Hasta" :min="createdFrom || undefined" />
-          </div>
-        </div>
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de actualización</span>
-            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!updatedFrom && !updatedTo" @click="clearUpdate" />
-          </div>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <DhInput v-model="updatedFrom" type="date" label="Desde" :max="updatedTo || undefined" />
-            <DhInput v-model="updatedTo" type="date" label="Hasta" :min="updatedFrom || undefined" />
-          </div>
-        </div>
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">ETD · Salida estimada</span>
-            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etdFrom && !etdTo" @click="clearEtd" />
-          </div>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <DhInput v-model="etdFrom" type="date" label="Desde" :max="etdTo || undefined" />
-            <DhInput v-model="etdTo" type="date" label="Hasta" :min="etdFrom || undefined" />
-          </div>
-        </div>
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[var(--dh-text-muted)]">ETA · Llegada estimada</span>
-            <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etaFrom && !etaTo" @click="clearEta" />
-          </div>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <DhInput v-model="etaFrom" type="date" label="Desde" :max="etaTo || undefined" />
-            <DhInput v-model="etaTo" type="date" label="Hasta" :min="etaFrom || undefined" />
-          </div>
-        </div>
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <DhButton variant="secondary" :label="advancedFiltersLabel" :icon="advancedFiltersOpen ? ChevronUp : ChevronDown"
+          :aria-expanded="advancedFiltersOpen" aria-controls="operations-advanced-filters" @click="advancedFiltersOpen = !advancedFiltersOpen" />
+        <DhButton variant="secondary" label="Limpiar filtros" @click="clearFilters" />
       </div>
-      <div class="mb-4 max-w-xl space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de carga lista</span>
-          <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!cargoReadyFrom && !cargoReadyTo" @click="clearCargoReady" />
+      <Transition name="advanced-filters">
+        <div v-show="advancedFiltersOpen" id="operations-advanced-filters" :inert="!advancedFiltersOpen"
+          class="grid grid-rows-[1fr]">
+          <div class="min-h-0 min-w-0">
+            <div class="mb-4 grid gap-3 lg:grid-cols-2">
+              <DhSelect v-model="quotePresence" label="Cotización (QUO)" :options="quoteOptions" :disabled="!filtersReady" />
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de creación</span>
+                  <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!createdFrom && !createdTo" @click="clearCreation" />
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <DhInput v-model="createdFrom" type="date" label="Desde" :max="createdTo || undefined" />
+                  <DhInput v-model="createdTo" type="date" label="Hasta" :min="createdFrom || undefined" />
+                </div>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de actualización</span>
+                  <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!updatedFrom && !updatedTo" @click="clearUpdate" />
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <DhInput v-model="updatedFrom" type="date" label="Desde" :max="updatedTo || undefined" />
+                  <DhInput v-model="updatedTo" type="date" label="Hasta" :min="updatedFrom || undefined" />
+                </div>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[var(--dh-text-muted)]">ETD · Salida estimada</span>
+                  <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etdFrom && !etdTo" @click="clearEtd" />
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <DhInput v-model="etdFrom" type="date" label="Desde" :max="etdTo || undefined" />
+                  <DhInput v-model="etdTo" type="date" label="Hasta" :min="etdFrom || undefined" />
+                </div>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[var(--dh-text-muted)]">ETA · Llegada estimada</span>
+                  <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!etaFrom && !etaTo" @click="clearEta" />
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <DhInput v-model="etaFrom" type="date" label="Desde" :max="etaTo || undefined" />
+                  <DhInput v-model="etaTo" type="date" label="Hasta" :min="etaFrom || undefined" />
+                </div>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-[var(--dh-text-muted)]">Fecha de carga lista</span>
+                  <DhButton size="sm" variant="secondary" label="Limpiar" :disabled="!cargoReadyFrom && !cargoReadyTo" @click="clearCargoReady" />
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <DhInput v-model="cargoReadyFrom" type="date" label="Desde" :max="cargoReadyTo || undefined" />
+                  <DhInput v-model="cargoReadyTo" type="date" label="Hasta" :min="cargoReadyFrom || undefined" />
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="grid gap-2 sm:grid-cols-2">
-          <DhInput v-model="cargoReadyFrom" type="date" label="Desde" :max="cargoReadyTo || undefined" />
-          <DhInput v-model="cargoReadyTo" type="date" label="Hasta" :min="cargoReadyFrom || undefined" />
-        </div>
-      </div>
-      <DhButton class="mb-3" variant="secondary" label="Limpiar filtros" @click="clearFilters" />
+      </Transition>
       <p v-if="!dateRange" role="alert" class="mb-3 text-sm text-red-500">La fecha Desde no puede ser posterior a Hasta.</p>
       <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : etdSort ? 'etd-' + etdSort : etaSort ? 'eta-' + etaSort : ''"
         label="Ordenar por fecha" :options="[{label:'Orden operativo',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD · Salida ascendente',value:'etd-asc'},{label:'ETD · Salida descendente',value:'etd-desc'},{label:'ETA · Llegada ascendente',value:'eta-asc'},{label:'ETA · Llegada descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
@@ -823,3 +847,27 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
   </div>
 </template>
 
+<style scoped>
+.advanced-filters-enter-active,
+.advanced-filters-leave-active {
+  transition: grid-template-rows 200ms ease-out, opacity 200ms ease-out;
+}
+
+.advanced-filters-enter-active > div,
+.advanced-filters-leave-active > div {
+  overflow: hidden;
+}
+
+.advanced-filters-enter-from,
+.advanced-filters-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advanced-filters-enter-active,
+  .advanced-filters-leave-active {
+    transition: none;
+  }
+}
+</style>
