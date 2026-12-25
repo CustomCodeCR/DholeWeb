@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
-import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt, routingAssignmentPendingMessage, routingActionAllowed} from '../src/modules/operations/utils/routingContract.ts'
+import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt, routingAssignmentPendingMessage, routingReviewMessage, routingActionAllowed} from '../src/modules/operations/utils/routingContract.ts'
 const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
 const api=readFileSync(new URL('../src/modules/operations/services/operationsApi.ts',import.meta.url),'utf8')
 const client=readFileSync(new URL('../src/modules/operations/composables/useDynamicRouting.ts',import.meta.url),'utf8')
@@ -69,4 +69,10 @@ test('route commands require server permissions and an explicit clear transfer g
   assert.equal(routingActionAllowed({ canTransfer: true }, 'ADVANCE'), false)
   assert.equal(routingActionAllowed({ canTransfer: true, transferBlockers: ['CHECK'] }, 'ADVANCE'), false)
   assert.equal(routingActionAllowed({ canTransfer: true, transferBlockers: [] }, 'ADVANCE'), true)
+})
+
+test('routing review preserves the reported coverage details and guides the authorized editor', () => {
+  assert.match(routingReviewMessage('TEAM_COVERAGE_UNRESOLVED:HUB:CR'), /cobertura.*HUB · CR/)
+  assert.match(routingReviewMessage('ROUTE_LOCATION_MISSING:POL'), /Completa.*POL/)
+  assert.equal(routingReviewMessage('NEW_BACKEND_REASON'), 'NEW_BACKEND_REASON')
 })

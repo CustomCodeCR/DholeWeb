@@ -84,3 +84,28 @@ export function routingTransferReason(code: string, title?: string): string {
   if (code === 'OPERATIONS_MANAGEMENT_VALIDATION_PENDING') return 'La etapa tiene una validación de gerencia pendiente.'
   return title || code
 }
+
+const routingReviewLabel: Record<string, string> = {
+  ACCEPTED_SCOPE_UNRESOLVED: 'El alcance de la QUO aceptada está pendiente de confirmación.',
+  INVALID_COMMERCIAL_SCOPE: 'Completa el embarque y las ubicaciones de la ruta.',
+  INCOTERM_UNRESOLVED: 'Selecciona un Incoterm.',
+  INCOTERM_TRANSPORT_CONFLICT: 'El Incoterm no corresponde al transporte seleccionado.',
+  OPERATION_TYPE_UNRESOLVED: 'Selecciona el sentido de operación.',
+  ONWARD_SCOPE_UNRESOLVED: 'Confirma qué servicio cubre el segmento después del POE.',
+  ONWARD_PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos verificados después del POE.',
+  PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos del itinerario.',
+  LOCATION_CATALOG_UNAVAILABLE: 'El catálogo de ubicaciones no está disponible.',
+  ROUTE_LOCATION_MISSING: 'Completa las ubicaciones faltantes en Aperturas o en el itinerario.',
+  ENTRY_HUB_SERVICE_REQUIRED: 'Selecciona el servicio autorizado para transferir en el HUB de entrada.',
+  LEG_SHIPMENT_UNRESOLVED: 'Confirma el tipo de embarque del tramo indicado.',
+  LOCATION_UNVERIFIED: 'Confirma las ubicaciones en el catálogo.',
+  NO_LOCATED_OPERATIONAL_SERVICE: 'No se ha definido un servicio para una etapa operativa.',
+  TEAM_COVERAGE_UNRESOLVED: 'El catálogo de equipos no tiene cobertura inequívoca para una etapa.',
+  PANAMA_CR_HUB_REQUIRED: 'Registra la conexión en Costa Rica.',
+}
+
+export function routingReviewMessage(reason: string): string {
+  const [code, ...details] = reason.split(':')
+  const message = code ? routingReviewLabel[code] : undefined
+  return message && details.length ? `${message} (${details.join(' · ')})` : message || reason
+}

@@ -43,7 +43,7 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useDynamicRouting } from '../composables/useDynamicRouting'
-import { orderedRoutingStages, routingAssignmentPendingMessage, routingTransferReason, type RoutingStage } from '../utils/routingContract'
+import { orderedRoutingStages, routingAssignmentPendingMessage, routingReviewMessage, routingTransferReason, type RoutingStage } from '../utils/routingContract'
 import { effectiveOperationsStatus, operationsStageState, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
@@ -6274,7 +6274,7 @@ watch(() => route.query.commercialReview, value => {
               <DhBadge :variant="routing.state.plan.requiresReview ? 'warning' : 'primary'">{{ routing.state.plan.requiresReview ? 'Revisión requerida' : 'Sin observaciones del motor' }}</DhBadge>
               <p v-if="!routing.previewCurrent.value" class="mt-2 text-sm text-[var(--dh-text-muted)]">Vista de consulta o propuesta modificada. Valida nuevamente antes de preparar.</p>
               <ul v-if="routing.state.plan.reviewReasons.length" class="mt-2 list-disc space-y-1 pl-5 text-sm">
-                <li v-for="reason in routing.state.plan.reviewReasons" :key="reason" class="break-words">{{ reason }}</li>
+                <li v-for="reason in routing.state.plan.reviewReasons" :key="reason" class="break-words">{{ routingReviewMessage(reason) }}</li>
               </ul>
               <ol v-if="routing.state.plan.segments.length" class="mt-3 space-y-2">
                 <li v-for="segment in orderedRoutingStages(routing.state.plan.segments)" :key="segment.id" class="rounded-xl border border-[var(--dh-border)] p-2 text-sm break-words">

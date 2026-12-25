@@ -1,3 +1,7 @@
+## [7.38.15] - 2026-12-25
+
+- Presenta los motivos de revisión de ruta con la acción operativa y mantiene las pruebas de paridad y reconexión en CI.
+
 ## [7.38.14] - 2026-12-25
 
 - Unifica la etapa, los permisos y el responsable de los trámites con la proyección de Operations.
