@@ -21,6 +21,7 @@ export type ReviewChange = {
   equipmentWeightDraft?: OperationsEquipmentWeightGroup[]
   change?: ReviewChangeSource
   measurementManual?: boolean
+  measurementValue?: number
 }
 export type ReviewChangeSource = {
   actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string
@@ -104,6 +105,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
     ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
     ...(typeof raw.MeasurementManual === 'boolean' ? { measurementManual: raw.MeasurementManual } : {}),
+    ...(typeof raw.MeasurementValue === 'number' ? { measurementValue: raw.MeasurementValue } : {}),
     change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
     original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? '',
     currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
@@ -530,7 +532,7 @@ export function buildOperationsMeasurementDraft(rows: ReviewChange[]): Operation
     const field = row.field as keyof typeof operationsMeasurementKeys
     if (!Object.hasOwn(operationsMeasurementKeys, field) || row.measurementManual === undefined) return []
     const match = /^(\d+(?:\.\d+)?) (?:CBM|kg)$/.exec(row.requested)
-    const value = Number(match?.[1])
+    const value = row.measurementValue ?? Number(match?.[1])
     return Number.isFinite(value) && value > 0 && value <= 1e9
       ? [{ field, key: operationsMeasurementKeys[field], value, manual: row.measurementManual }] : []
   })

@@ -7723,8 +7723,8 @@ async function handleSaveRateClick() {
 }
 
 function resetWizard() {
-  cargoMeasurements.value = {}
   step.value = 1
+  cargoMeasurements.value = {}
   createdRateId.value = ''
   selectedPoeIds.value = []
   selectedCarriersByPoe.value = {}

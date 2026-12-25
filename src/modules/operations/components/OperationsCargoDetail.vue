@@ -110,15 +110,26 @@ const activeEquipmentId = ref<string | null>(null)
 const equipmentDraft = ref<CargoEquipmentFields | null>(null)
 const equipmentChanges = ref(false)
 const measurementDraft = ref<CargoMeasurementOverrides>({})
-const canEditMeasurements = computed(() => supported.value && !isFull.value && canEdit.value && !props.draft)
+const canEditMeasurements = computed(
+  () => supported.value && !isFull.value && canEdit.value && !props.draft,
+)
 watch(expanded, (open) => {
   if (open) measurementDraft.value = { ...snapshot.value?.measurements }
 })
 function pendingMeasurements() {
   const draft = measurementDraft.value
   const original = snapshot.value?.measurements
-  return canEditMeasurements.value && (['physicalVolumeCbm', 'chargeableVolumeCbm', 'physicalWeightKg', 'chargeableWeightKg'] as const)
-    .some(key => (draft[key] ?? null) !== (original?.[key] ?? null)) ? draft : undefined
+  return canEditMeasurements.value &&
+    (
+      [
+        'physicalVolumeCbm',
+        'chargeableVolumeCbm',
+        'physicalWeightKg',
+        'chargeableWeightKg',
+      ] as const
+    ).some((key) => (draft[key] ?? null) !== (original?.[key] ?? null))
+    ? draft
+    : undefined
 }
 const removingEquipment = ref(false)
 const reassignTo = ref('')
@@ -889,9 +900,7 @@ function canReorder(id: string, direction: -1 | 1) {
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso bruto</dt>
           <dd class="font-bold">
             {{
-              format(
-                displayedSnapshot.totals?.grossKg ?? displayedSnapshot.legacyTotals.grossKg,
-              )
+              format(displayedSnapshot.totals?.grossKg ?? displayedSnapshot.legacyTotals.grossKg)
             }}
             kg
           </dd>
@@ -1036,15 +1045,34 @@ function canReorder(id: string, direction: -1 | 1) {
         >
           {{ error || editorError || 'El expediente cambió. Actualice los datos.' }}
         </p>
-        <div v-if="canEditMeasurements" class="mb-4 space-y-3 rounded-xl border border-[var(--dh-border)] p-4">
-          <DhCargoMeasurements v-model="measurementDraft" :disabled="!canMutate" :automatic="{
-            physicalVolumeCbm: snapshot?.totals?.volumeCbm, physicalWeightKg: snapshot?.totals?.grossKg,
-            chargeableVolumeCbm: snapshot?.totals?.chargeableVolumeCbm, chargeableWeightKg: snapshot?.totals?.chargeableKg }" />
-          <DhSelect v-if="!managed && (snapshot?.teams?.length ?? 0) > 1" :model-value="teamId"
-            :options="snapshot?.teams.map(team => ({ value: team.id, label: team.name })) ?? []"
-            label="Equipo responsable" @update:model-value="teamId = String($event || '') || null" />
-          <DhButton v-if="!managed" label="Guardar medidas" :disabled="!canMutate || !pendingMeasurements()"
-            :loading="saving" @click="save(allLines)" />
+        <div
+          v-if="canEditMeasurements"
+          class="mb-4 space-y-3 rounded-xl border border-[var(--dh-border)] p-4"
+        >
+          <DhCargoMeasurements
+            v-model="measurementDraft"
+            :disabled="!canMutate"
+            :automatic="{
+              physicalVolumeCbm: snapshot?.totals?.volumeCbm,
+              physicalWeightKg: snapshot?.totals?.grossKg,
+              chargeableVolumeCbm: snapshot?.totals?.chargeableVolumeCbm,
+              chargeableWeightKg: snapshot?.totals?.chargeableKg,
+            }"
+          />
+          <DhSelect
+            v-if="!managed && (snapshot?.teams?.length ?? 0) > 1"
+            :model-value="teamId"
+            :options="snapshot?.teams.map((team) => ({ value: team.id, label: team.name })) ?? []"
+            label="Equipo responsable"
+            @update:model-value="teamId = String($event || '') || null"
+          />
+          <DhButton
+            v-if="!managed"
+            label="Guardar medidas"
+            :disabled="!canMutate || !pendingMeasurements()"
+            :loading="saving"
+            @click="save(allLines)"
+          />
         </div>
         <div v-if="equipmentDraft && managed && isFull" class="grid gap-3 sm:grid-cols-3 mb-3">
           <template v-if="equipmentEditable">
