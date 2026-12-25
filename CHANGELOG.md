@@ -1,3 +1,7 @@
+## [7.42.0] - 2026-12-25
+
+- Agrupa costos por etapa y tramo y muestra validaciones y solicitudes por rubro en el expediente.
+
 ## [7.41.0] - 2026-12-25
 
 - Sincroniza la versión del frontend con la entrega de reasignación operativa de Operations.
