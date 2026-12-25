@@ -1,3 +1,7 @@
+## [7.38.7] - 2026-12-25
+
+- Sincroniza la versión global del release de conciliación operativa.
+
 ## [7.38.6] - 2026-12-25
 
 - El expediente abre cada instancia de la ruta persistida en su pantalla operativa, con seguimiento, checklist, documentos y bitácora vinculados a su etapa.
