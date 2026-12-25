@@ -39,7 +39,7 @@ export function useDynamicRouting(deps: Dependencies) {
   const valid = (token: number, key: string) => generation === token && identity() === key && deps.canRead()
   const stages = computed(() => orderedRoutingStages(state.execution?.stages ?? []))
   const selectedStage = computed(() => stages.value.find(stage => stage.id === state.stageId)
-    ?? stages.value.find(stage => stage.state === 'READY') ?? stages.value[0])
+    ?? stages.value.find(stage => ['READY', 'IN_PROGRESS'].includes(stage.state)) ?? stages.value[0])
   const planning = computed(() => deps.canPlan() && !state.readFailed)
   const proposal = computed<RoutingProposal>(() => ({
     expectedCaseVersion: deps.context()?.version ?? -1,
@@ -132,7 +132,7 @@ export function useDynamicRouting(deps: Dependencies) {
   }
   const checkKey = (stage: RoutingStage, check: RoutingCheck) => stage.id+':'+check.code
   function canAct(stage: RoutingStage, action: RoutingCommand['action']) {
-    if (!state.execution || state.execution.state !== 'ACTIVE' || stage.state !== 'READY' || state.execution.requiresReview || state.loading || state.busy || state.readFailed) return false
+    if (!state.execution || state.execution.state !== 'ACTIVE' || stage.canEdit !== true || state.execution.requiresReview || state.loading || state.busy || state.readFailed) return false
     if (state.execution.caseVersion !== deps.context()?.version) return false
     return action === 'CHECK' ? deps.canCheck() : action === 'ASSIGN' ? deps.canAssign() : deps.canTransfer() && (stage.kind !== 'ORIGIN' || deps.canOriginTransfer())
   }
@@ -171,7 +171,7 @@ export function useDynamicRouting(deps: Dependencies) {
     } finally { if(valid(token,key)) state.busy=false }
   }
   watch([identity,deps.canRead],()=>{reset(); if(deps.canRead() && deps.context()) void refresh()},{immediate:true})
-  watch(() => stages.value.some(stage => stage.state === 'READY') && deps.canAssign(), available => {
+  watch(() => stages.value.some(stage => ['READY', 'IN_PROGRESS'].includes(stage.state)) && deps.canAssign(), available => {
     if (available && state.teams.length === 0) void loadCatalogs()
   })
   watch(()=>deps.context()?.version,(version,old)=>{ if(version!==old && deps.canRead() && deps.context()) void refresh() })

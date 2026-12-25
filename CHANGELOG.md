@@ -1,3 +1,7 @@
+## [7.38.6] - 2026-12-25
+
+- El expediente abre cada instancia de la ruta persistida en su pantalla operativa, con seguimiento, checklist, documentos y bitácora vinculados a su etapa.
+
 ## [7.38.5] - 2026-12-24
 
 - Muestra la ruta persistida en el expediente, con navegación por instancia autorizada y editor de itinerario opcional.

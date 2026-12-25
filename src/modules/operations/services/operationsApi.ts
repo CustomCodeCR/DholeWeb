@@ -864,8 +864,8 @@ export const operationsApi = {
       `/api/operations/cases/${id}/origin/transfers`, 'POST', input),
   originCarrierSyncStatus: (id: string) => request<OperationsCarrierSyncStatus>(
     `/api/operations/cases/${id}/origin/carrier-sync-status`),
-  caseTransitTracking: (id: string, owner?: 'PANAMA') => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking${owner === 'PANAMA' ? '?owner=PANAMA' : ''}`),
-  saveTransitTracking: (id: string, input: TransitTrackingInput, owner?: 'PANAMA') => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking${owner === 'PANAMA' ? '?owner=PANAMA' : ''}`, 'POST', input),
+  caseTransitTracking: (id: string, owner?: 'PANAMA', stageId?: string) => request<OperationsTransitTracking>(`/api/operations/cases/${id}/transit/tracking${stageId ? '?stageId=' + encodeURIComponent(stageId) : owner === 'PANAMA' ? '?owner=PANAMA' : ''}`),
+  saveTransitTracking: (id: string, input: TransitTrackingInput, owner?: 'PANAMA', stageId?: string) => request<{caseId: string; caseVersion: number; duplicate: boolean}>(`/api/operations/cases/${id}/transit/tracking${stageId ? '?stageId=' + encodeURIComponent(stageId) : owner === 'PANAMA' ? '?owner=PANAMA' : ''}`, 'POST', input),
   reviewTransitOrigin: (id: string, input: {expectedCaseVersion: number; reason: string | null}) => request<unknown>(`/api/operations/cases/${id}/transit/origin-review`, 'POST', input),
   confirmTransitArrival: (id: string, input: {expectedCaseVersion: number; actualAt: string; evidence: string}) => request<unknown>(`/api/operations/cases/${id}/transit/arrival`, 'POST', input),
   transferTransitDestination: (id: string, input: {expectedCaseVersion: number}) => request<unknown>(`/api/operations/cases/${id}/transit/handoff`, 'POST', input),
@@ -905,20 +905,20 @@ export const operationsApi = {
   updateLegEstimates: (id: string, legId: string, input: OperationsLegEstimatePatch) =>
     request<{ caseId: string; legId: string; caseVersion: number; legVersion: number; changed: boolean }>(
       `/api/operations/cases/${id}/itinerary/${legId}/estimates`, 'POST', input),
-  caseOriginProfile: (id: string) => request<OperationsOriginProfile>(
-    `/api/operations/cases/${id}/origin/profile`),
-  caseOriginProgress: (id: string) => request<OperationsOriginProgress>(
-    `/api/operations/cases/${id}/origin/progress`),
+  caseOriginProfile: (id: string, stageId?: string) => request<OperationsOriginProfile>(
+    `/api/operations/cases/${id}/origin/profile${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`),
+  caseOriginProgress: (id: string, stageId?: string) => request<OperationsOriginProgress>(
+    `/api/operations/cases/${id}/origin/progress${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`),
   confirmOriginDeparture: (id: string, input: { expectedVersion: number; eventId: string; actualDepartureAtUtc?: string; actualDepartureDate?: string; evidenceStorageFileId?: string | null }) =>
     request<{ statusCode: string; version: number; duplicate: boolean }>(`/api/operations/cases/${id}/origin/departure-confirmations`, 'POST', input),
-  confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }) =>
+  confirmOriginWeight: (id: string, input: { expectedVersion: number; value: number; unit: string }, stageId?: string) =>
     request<{ id: string; version: number; actualWeightKg: number }>(
-      `/api/operations/cases/${id}/origin/actual-weight`, 'POST', input),
-  updateOriginPlanning: (id: string, input: { status?: { expectedVersion: number; statusCode: string }; cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; previousInvoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; routeCorrectionReason?: string; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }) =>
-    request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning`, 'POST', input),
-  updateOriginStatus: (id: string, statusCode: string, expectedVersion: number) =>
+      `/api/operations/cases/${id}/origin/actual-weight${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`, 'POST', input),
+  updateOriginPlanning: (id: string, input: { status?: { expectedVersion: number; statusCode: string }; cargo?: CargoEdit; expectedVersion: number; etd?: string; eta?: string; consolidationReference?: string; clientPoReference?: string; invoiceReference?: string; previousInvoiceReference?: string; consolidationId?: string; consolidationNumber?: number | null; itineraryId?: string; gcfMode?: 'AUTO' | 'MANUAL'; gcfValue?: string; pickupLocations?: Array<{address:string;latitude?:number|null;longitude?:number|null;cargoCondition?:'FiscalCargo'|'NationalizedCargo'|null}>; pickupServiceId?: string; bookingNumber?: string; bookingConfirmedDate?: string; shippingOrderDate?: string; originDetails?: Record<string, unknown>; route?: Record<string, { id: string; code: string; label: string }>; routeCorrectionReason?: string; incoterm?: string; actualWeightValue?: number; actualWeightUnit?: string; shipmentType?: string; transportType?: string; carrierId?: string; agentId?: string; airline?: string; generalEdit?: boolean; originTeamId?: string; originUserId?: string; assignmentStageId?: string; assignmentTeamId?: string; assignmentUserId?: string; equipment?: Array<{equipmentCatalogId: string; quantity: number}> }, stageId?: string) =>
+    request<{ id: string; version: number }>(`/api/operations/cases/${id}/origin/planning${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`, 'POST', input),
+  updateOriginStatus: (id: string, statusCode: string, expectedVersion: number, stageId?: string) =>
     request<{ statusCode: string; version: number }>(
-      `/api/operations/cases/${id}/origin/progress`,
+      `/api/operations/cases/${id}/origin/progress${stageId ? "?stageId=" + encodeURIComponent(stageId) : ""}`,
       'POST', { statusCode, expectedVersion }),
   caseInternalNotes: (id: string) => request<OperationsInternalNote[]>(
     `/api/operations/cases/${id}/internal-notes`),

@@ -36,7 +36,7 @@ export interface RoutingStage {
   id: string; planStageId: string; sequence: number; kind: string; department: string
   teamId: string; assigneeId: string | null; state: string; version: number
   startedAtUtc: string | null; completedAtUtc: string | null
-  plan: RoutingPlanStage; checklist: RoutingCheck[]
+  canEdit?: boolean; plan: RoutingPlanStage; checklist: RoutingCheck[]
 }
 export interface RoutingExecution {
   caseId: string; caseVersion: number; state: string; version: number; requiresReview: boolean; stages: RoutingStage[]
