@@ -18,7 +18,10 @@ test('actions rely on server permission and save against snapshot revision', () 
   assert.match(view, /operationsApi\.saveCostCheck/)
   assert.match(view, /commercialRevision: draft\.commercialRevision/)
   assert.match(view, /label="Coincide"/)
-  assert.match(view, /label="No coincide"/)
+  assert.match(view, /label="Registrar diferencia"/)
+  assert.match(view, /:rows="group.rows"/)
+  assert.match(view, /row.validation\.confirmedAmount/)
+  assert.match(view, /row.validation\.requestedAmount/)
 })
 
 test('cost check modal uses same currency resolver as QUO table', () => {
