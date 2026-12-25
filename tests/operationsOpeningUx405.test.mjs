@@ -9,12 +9,12 @@ test('new openings use maritime, air and road; existing cases can select multimo
   const selection = opening.slice(opening.indexOf('const transportSelectionOptions ='), opening.indexOf('const shipmentOptionsByTransport:'))
   for (const mode of ['MARITIME', 'AIR', 'ROAD']) assert.ok(selection.includes(mode))
   assert.doesNotMatch(selection, /Multimodal|MULTIMODAL/)
-  assert.match(opening, /availableTransportOptions = computed\(\(\) => editingId.value \? \[\.\.\.transportSelectionOptions, \{label: 'Multimodal'/)
+  assert.match(opening, /availableTransportOptions = \[\.\.\.transportSelectionOptions, \{ label: 'Multimodal'/)
   assert.match(opening, /<DhSelect label="Modalidad de transporte"/)
   assert.match(opening, /@update:model-value="selectTransport\(String\(\$event\)\)"/)
   assert.match(opening, /<DhSelect label="Tipo de embarque"/)
   assert.match(opening, /@update:model-value="selectShipment\(String\(\$event\)\)"/)
-  assert.match(opening, /Boolean\(editingId\.value\) && modality\.value === 'MULTIMODAL'/)
+  assert.match(opening, /modality\.value !== 'MULTIMODAL'/)
 })
 
 test('executive name is sourced from CRM account and owner labels rather than creator', () => {
@@ -60,7 +60,7 @@ test('special conditions are accessible toggles and destination handling is excl
 test('drafts, supported documents and backend completion requirements are preserved', () => {
   for (const fragment of ['operationsApi.createAperture', 'operationsApi.updateCase',
     'missingFields: blockers.value', "commercialStatus: 'SIN_QUO'",
-    'StorageService.uploadFile', 'supportDocuments', 'Crear y enviar a Coordinación Origen',
+    'StorageService.uploadFile', 'supportDocuments', 'Crear apertura',
     'requiresWarehouse', 'IMO / Peligrosa', 'manualSubmitted']) {
     assert.ok(opening.includes(fragment), fragment)
   }

@@ -567,6 +567,13 @@ export interface ApertureChecklistItem {
   deferredFields?: string[] | null
 }
 export interface OpeningCompleteness {
+  routing?: {
+    teamId: string | null
+    teamName: string | null
+    reviewReasons?: string[]
+    services?: string[]
+    stages?: Array<{ kind: string; teamName: string | null; country: string; checklist: Array<{ code: string; title: string }> }>
+  }
   checklist?: ApertureChecklistItem[]
   fields: OpeningFieldValidation[]
   missingFields: string[]
@@ -978,8 +985,8 @@ export const operationsApi = {
   apertures: (page = 1, filters: OperationsCaseFilters = {}) => request<Paged<ApertureRow>>(
     '/api/operations/apertures/validation-queue?' + caseQuery(page, 50, filters)),
   openingCompleteness: (id: string) => request<OpeningCompleteness>(`/api/operations/cases/${id}/aperture/completeness`),
-  previewOpeningCompleteness: (modality: string, accountId: string, openingData: Record<string, unknown>, caseId?: string) =>
-    request<OpeningCompleteness>('/api/operations/apertures/drafts/completeness', 'POST', { modality, accountId, openingData, caseId }),
+  previewOpeningCompleteness: (modality: string, accountId: string, openingData: Record<string, unknown>, caseId?: string, companyId?: string) =>
+    request<OpeningCompleteness>('/api/operations/apertures/drafts/completeness', 'POST', { modality, accountId, openingData, caseId, companyId }),
   createContext: () => request<{ companyId: string | null; airCargoFactor?: number }>('/api/operations/apertures/create-context'),
   getManualOpeningDraft: () =>
     request<OperationsManualDraftSnapshot | Record<string, never>>(
@@ -1009,7 +1016,7 @@ export const operationsApi = {
       'POST', { teamId: teamId || null }),
   decide: (caseId: string, validationId: string,
     decision: 'APPROVED' | 'REJECTED', comment?: string, expectedVersion?: number) =>
-    request<{ id: string; status: string; approved?: boolean; originAssigned?: boolean; duplicate?: boolean }>(
+    request<{ id: string; status: string; approved?: boolean; assigned?: boolean; originAssigned?: boolean; duplicate?: boolean }>(
       `/api/operations/cases/${caseId}/aperture-validations/${validationId}/decision`,
       'POST', { decision, comment, expectedVersion }),
   caseAudit: (caseId: string) =>

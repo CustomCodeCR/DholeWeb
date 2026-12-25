@@ -5194,11 +5194,11 @@ async function leaveApprovedCase() {
   workspaceTabs.closeTab(key)
   await router.replace({ path: '/operations/cases' })
 }
-async function onApertureApproved(originAssigned: boolean) {
+async function onApertureApproved(assigned: boolean) {
   selectedTab.value = 'RESUMEN'
   await load(true)
   if (!record.value) { await leaveApprovedCase(); return }
-  message.value = originAssigned ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.'
+  message.value = assigned ? 'Apertura aprobada y asignada.' : 'Apertura aprobada. El equipo responsable tiene pendiente asignar un operativo.'
 }
 async function load(quiet = Boolean(record.value), managementWrite?: {baseVersion:number;baseStageVersion:number;saved:{caseId:string;stageId:string;caseVersion:number;stageVersion:number;pending:boolean;duplicate:boolean}}) {
   if (!caseId.value || leaving) return

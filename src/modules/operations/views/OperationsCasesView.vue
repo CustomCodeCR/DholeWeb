@@ -607,7 +607,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
     </DhModal>
 
     <DhCard v-if="route.query.openingApproved === 'assigned' || route.query.openingApproved === 'pending'" padding="sm" role="status">{{ route.query.openingApproved === 'assigned' ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.' }}</DhCard>
-    <DhCard v-if="route.query.manualSubmitted === '1'" padding="sm">Trámite manual registrado para Coordinación Origen. El pool realizará o recuperará la asignación sin doble aprobación.</DhCard>
+    <DhCard v-if="route.query.manualSubmitted === '1'" padding="sm">Apertura manual registrada. Consulta el expediente para ver la asignación operativa.</DhCard>
     <DhCard padding="sm" title="Trámites operativos" subtitle="Selecciona un expediente autorizado o filtra las etapas pendientes de asignación.">
       <div class="mb-3">
         <DhSearchInput v-model="search" placeholder="Buscar IDTRA, QUO, modalidad, contenedor, GCF, Master, PO o Booking..." />

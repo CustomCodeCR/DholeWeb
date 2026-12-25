@@ -386,7 +386,7 @@ const activeStep = ref(1)
 const wizardSteps = [
   { id: 1, label: 'Cliente, ruta y servicios', hint: 'Cliente CRM, modalidad, embarque, Incoterm, terminales y servicios' },
   { id: 2, label: 'Carga y condiciones', hint: 'Bultos, peso, volumen, equipos y condiciones especiales' },
-  { id: 3, label: 'Revisión', hint: 'Confirmar datos y enviar a Coordinación Origen' },
+  { id: 3, label: 'Revisión', hint: 'Confirmar datos de la apertura' },
 ]
 const activeStepMeta = computed(() => wizardSteps.find(x => x.id === activeStep.value) ?? wizardSteps[0]!)
 const catalogLoading = ref(false)
@@ -608,8 +608,12 @@ const shipmentOptionsByTransport: Record<string, Array<{ label: string; value: s
   MULTIMODAL: [{ label: 'FCL · Contenedor completo', value: 'FCL' }, { label: 'LCL · Carga consolidada', value: 'LCL' },
     { label: 'FTL · Furgón completo', value: 'FTL' }, { label: 'LTL · Carga consolidada', value: 'LTL' }],
 }
-const availableTransportOptions = computed(() => editingId.value ? [...transportSelectionOptions, {label: 'Multimodal', value: 'MULTIMODAL', caption: 'Combinación de transportes'}] : transportSelectionOptions)
-const shipmentOptions = computed(() => shipmentOptionsByTransport[form.value.transportType] ?? [])
+const availableTransportOptions = [...transportSelectionOptions, { label: 'Multimodal', value: 'MULTIMODAL', caption: 'Combinación de transportes' }]
+const shipmentOptions = computed(() => {
+  const options = shipmentOptionsByTransport[form.value.transportType] ?? []
+  return !editingId.value && form.value.transportType === 'MULTIMODAL'
+    ? options.filter(item => ['FCL', 'LCL'].includes(item.value)) : options
+})
 const effectiveShipment = computed(() => {
   const saved = form.value.shipmentType.toUpperCase()
   return shipmentOptions.value.some(item => item.value === saved) ? saved :
@@ -618,10 +622,10 @@ const effectiveShipment = computed(() => {
 const equipmentCatalogKey = computed(() => effectiveShipment.value === 'FTL' ? 'land-equipment-sizes' : 'container-types')
 function selectTransport(value: string) {
   if (form.value.transportType === value) return
-  const available = shipmentOptionsByTransport[value] ?? []
   const oldTerminal = routeTerminal.value
   const previousShipment = effectiveShipment.value
   form.value.transportType = value
+  const available = shipmentOptions.value
   if (!['MARITIME','MULTIMODAL'].includes(value)) { form.value.carrierId = ''; form.value.carrierReference = ''; form.value.merchantId = ''; form.value.merchantReference = ''; form.value.haulageMode = '' }
   if (value !== 'AIR') {
     form.value.airline = ''
@@ -724,26 +728,6 @@ const routingCountries = computed(() => ({
     ? countryFromRoute('pod', selectedPod.value, form.value.pod)
     : countryFromRoute('poe', selectedPoe.value, form.value.poe),
 }))
-const originTeamPreview = computed(() => {
-  const { origin, destination } = routingCountries.value
-  const mode = effectiveShipment.value === "AIRCONSOL" ? "AIR" : effectiveShipment.value
-  const land = ["FTL", "LTL"].includes(mode)
-  const centralAmerica = ["BZ", "GT", "SV", "HN", "NI", "CR", "PA"]
-  const regionalLand = ["GT", "SV", "HN", "NI", "CR"]
-  const regionalInternational = ["GT", "SV", "HN", "NI", "CO", "CW"]
-  if (!origin || !destination || !operation.value || !["FCL", "LCL", "AIR", "FTL", "LTL"].includes(mode)) return "Por determinar"
-  if (land && origin !== destination && origin !== "PA" && destination !== "PA" && centralAmerica.includes(origin) && centralAmerica.includes(destination)) return "Regional · Origen, Tránsito y Destino"
-  if (land && origin !== destination && centralAmerica.includes(origin) && centralAmerica.includes(destination)) return origin === "PA" ? "Origen · Panamá" : "Origen · Centroamérica"
-  if (origin === "US") return !land || destination === "US" ? "Origen · Estados Unidos" : "Por determinar"
-  if (origin === "PA") return "Origen · Panamá"
-  if (origin === "CR") return !land ? "Origen · Costa Rica" : destination !== "CR" && regionalLand.includes(destination) ? "Origen · Centroamérica" : "Por determinar"
-  if (regionalInternational.includes(origin)) return !land || (regionalLand.includes(origin) && regionalLand.includes(destination)) ? "Origen · Centroamérica" : "Por determinar"
-  if (origin === "MX" && land) return mode === "FTL" ? "Origen · FCL internacional" : "Origen · LCL y Aéreo internacional"
-  if (centralAmerica.includes(origin)) return "Por determinar"
-  if (mode === "FCL") return "Origen · FCL internacional"
-  if (["LCL", "AIR"].includes(mode)) return "Origen · LCL y Aéreo internacional"
-  return "Por determinar"
-})
 const operationLabel = computed(() => operation.value === 'Import' ? 'Importación' :
   operation.value === 'Export' ? 'Exportación' : operation.value === 'TransitDomestic' ? 'Tránsito / doméstico' : '')
 const showOperationOverride = ref(false)
@@ -978,7 +962,7 @@ const suppliedMeasurement = (value: unknown) => value != null && String(value).t
 const saveValidationIssues = computed(() => {
   const issues: string[] = []
   if (editingId.value ? !canEdit.value : !/^[0-9a-f-]{36}$/i.test(companyId.value)) issues.push(editingId.value ? 'Permiso de edición' : 'Empresa')
-  if (!modalOptions.some(x => x.value === modality.value) && !(Boolean(editingId.value) && modality.value === 'MULTIMODAL')) issues.push('Modalidad del expediente')
+  if (!modalOptions.some(x => x.value === modality.value) && modality.value !== 'MULTIMODAL') issues.push('Modalidad del expediente')
   if (!/^[0-9a-f-]{36}$/i.test(accountId.value)) issues.push('Identificador del cliente CRM')
   if (!(priority.value >= 1 && priority.value <= 5)) issues.push('Prioridad (1 a 5)')
   if (!(complexity.value > 0)) issues.push('Complejidad mayor que cero')
@@ -1005,7 +989,6 @@ const blockers = computed(() => {
   const result: string[] = [...(editingId.value ? saveValidationIssues.value : [])]
   if (!editingId.value && quoteRateId.value && !quoteHydrated.value) result.push('Cargar datos de la QUO')
   if (!editingId.value && quoteBusy.value) result.push('Cargando cotización')
-  if (!editingId.value && !form.value.services.length) result.push('Servicios solicitados')
   if (!editingId.value && requiresExwPickup.value && !pickupServiceSelected.value) result.push('Servicio de recolección EXW (catálogo)')
   if (!accountId.value) result.push('Cliente CRM')
   else if (!executiveLoading.value && !executiveAssigned.value) result.push('Ejecutivo comercial por asignar en CRM')
@@ -1488,7 +1471,8 @@ function buildOpeningData() {
       requiresDelivery: deliveryRequired.value,
       destinationAddress: deliveryRequired.value ? (form.value.deliveryLocations[0]?.address || form.value.destinationAddress) : '',
       deliveryLocations: deliveryRequired.value ? operationalPoints(form.value.deliveryLocations) : [],
-      ...(!editingId.value ? { operationDirection: operation.value === 'Import' ? 'IMPORT' : operation.value === 'Export' ? 'EXPORT' : 'OTHER', operationType: operation.value, clientCountryCode: clientCountry.value, pod: showPod.value ? form.value.pod : '', warehouseId: requiresWarehouse.value ? selectedWarehouse.value : '', warehouseCatalogGroup: requiresWarehouse.value ? warehouseCatalogGroup.value : '', warehouseCatalogCode: requiresWarehouse.value ? catalogCode('warehouses', selectedWarehouse.value) : '', whsName: requiresWarehouse.value ? (warehouse.value ? optionText(warehouse.value) : form.value.warehouseAddress) : '', warehouseAddress: requiresWarehouse.value ? warehouseAddress.value : '' } : {}),
+      operationDirection: operation.value === 'Import' ? 'IMPORT' : operation.value === 'Export' ? 'EXPORT' : operation.value ? 'OTHER' : '',
+      ...(!editingId.value ? { operationType: operation.value, clientCountryCode: clientCountry.value, pod: showPod.value ? form.value.pod : '', warehouseId: requiresWarehouse.value ? selectedWarehouse.value : '', warehouseCatalogGroup: requiresWarehouse.value ? warehouseCatalogGroup.value : '', warehouseCatalogCode: requiresWarehouse.value ? catalogCode('warehouses', selectedWarehouse.value) : '', whsName: requiresWarehouse.value ? (warehouse.value ? optionText(warehouse.value) : form.value.warehouseAddress) : '', warehouseAddress: requiresWarehouse.value ? warehouseAddress.value : '' } : {}),
       ...(!editingId.value && !showCarrier.value ? { carrierId: '', carrierReference: '' } : {}),
       portHandlingMode: isMaritime.value ? form.value.portHandlingMode : '',
       ...Object.fromEntries((['length', 'width', 'height'] as const).flatMap(axis => [
@@ -1496,7 +1480,7 @@ function buildOpeningData() {
         [`${axis}Unit`, form.value[`${axis}Unit`]],
         [`${axis}Cm`, effectiveShipment.value === 'AIR' ? form.value[`${axis}Cm`] : ''],
       ])),
-      ...(!editingId.value ? { openingValidationVersion: 9, serviceSelections: currentCatalog('pricing-services').filter(item => form.value.services.includes(item.id)).map(item => ({ id: item.id, code: item.code, label: optionText(item) })), providerSelections: ([['carriers', 'carrierReference', showCarrier.value ? form.value.carrierId : ''], ['agents', 'agentReference', form.value.agentId]] as const).flatMap(([group, field, id]) => { const item = currentCatalog(group).find(row => row.id === id && row.isActive); return item ? [{ group, field, id, code: item.code, label: optionText(item) }] : [] }), polCatalogId: selectedPol.value, poeCatalogId: selectedPoe.value, podCatalogId: showPod.value ? selectedPod.value : '', polCatalogCode: catalogCode('pol', selectedPol.value), poeCatalogCode: catalogCode('poe', selectedPoe.value), podCatalogCode: showPod.value ? catalogCode('pod', selectedPod.value) : '', polTerminalType: selectedRouteType('pol', selectedPol.value), poeTerminalType: selectedRouteType('poe', selectedPoe.value), podTerminalType: showPod.value ? selectedRouteType('pod', selectedPod.value) : undefined } : {}),
+      ...(!editingId.value ? { openingValidationVersion: 10, serviceSelections: currentCatalog('pricing-services').filter(item => form.value.services.includes(item.id)).map(item => ({ id: item.id, code: item.code, label: optionText(item) })), providerSelections: ([['carriers', 'carrierReference', showCarrier.value ? form.value.carrierId : ''], ['agents', 'agentReference', form.value.agentId]] as const).flatMap(([group, field, id]) => { const item = currentCatalog(group).find(row => row.id === id && row.isActive); return item ? [{ group, field, id, code: item.code, label: optionText(item) }] : [] }), polCatalogId: selectedPol.value, poeCatalogId: selectedPoe.value, podCatalogId: showPod.value ? selectedPod.value : '', polCatalogCode: catalogCode('pol', selectedPol.value), poeCatalogCode: catalogCode('poe', selectedPoe.value), podCatalogCode: showPod.value ? catalogCode('pod', selectedPod.value) : '', polTerminalType: selectedRouteType('pol', selectedPol.value), poeTerminalType: selectedRouteType('poe', selectedPoe.value), podTerminalType: showPod.value ? selectedRouteType('pod', selectedPod.value) : undefined } : {}),
       equipment: form.value.equipment.map(item => ({
         equipmentType: item.equipmentType,
         equipmentCatalogId: resolvedEquipmentId(item) || undefined,
@@ -1512,6 +1496,9 @@ function buildOpeningData() {
 }
 
 const completeness = ref<OpeningCompleteness | null>(null)
+const openingRouting = computed(() => completeness.value?.routing)
+const expectedTeam = computed(() => openingRouting.value?.teamName || 'Pendiente de definición')
+const routingStageLabel: Record<string, string> = { ORIGIN: 'Origen', TRANSIT: 'Tránsito', HUB: 'HUB', REGIONAL: 'Regional', DESTINATION: 'Destino' }
 const lastApertureChecklist = ref<ApertureChecklistItem[]>([])
 const completenessError = ref('')
 const completenessLoading = ref(false)
@@ -1587,7 +1574,7 @@ async function toggleOpeningTask(task: CollaborationTask) {
 }
 let completenessSequence = 0
 let completenessTimer: ReturnType<typeof setTimeout> | undefined
-const previewPayload = computed(() => ({ modality: modality.value, accountId: accountId.value, openingData: buildOpeningData() }))
+const previewPayload = computed(() => ({ modality: modality.value, accountId: accountId.value, companyId: companyId.value, openingData: buildOpeningData() }))
 const previewFingerprint = computed(() => JSON.stringify(previewPayload.value))
 watch([previewFingerprint, editingId, canEdit, retryCompleteness], () => {
   const sequence = ++completenessSequence
@@ -1602,7 +1589,7 @@ watch([previewFingerprint, editingId, canEdit, retryCompleteness], () => {
     ? payload.accountId : '00000000-0000-0000-0000-000000000000'
   completenessTimer = setTimeout(async () => {
     try {
-      const result = await operationsApi.previewOpeningCompleteness(payload.modality, account, payload.openingData, editingId.value || undefined)
+      const result = await operationsApi.previewOpeningCompleteness(payload.modality, account, payload.openingData, editingId.value || undefined, payload.companyId || undefined)
       if (sequence === completenessSequence) {
         completeness.value = result
         lastApertureChecklist.value = result.checklist ?? []
@@ -1914,8 +1901,6 @@ async function save() {
           ...(initialCargo.value?.lines.length ? { initialCargo:{ equipmentIds:initialCargo.value.equipmentIds,lines:initialCargo.value.lines } } : {}),
           ...(quoteRateId.value && canSelectQuote.value ? { quoteRateId: quoteRateId.value } : {}),
         })
-    // Operations atomically creates the Origin stage. The worker handles assignment retries.
-    // Do not open a case that is now owned by another department.
     if (!editingId.value) {
       assignmentPendingId.value = result.id
       persistLocalDraft()
@@ -1924,7 +1909,7 @@ async function save() {
     await router.push({ name: 'operations-cases', query: { manualSubmitted: '1' } })
   } catch (cause) {
     error.value = assignmentPendingId.value
-      ? 'El IDTRA existente no se duplicará. Consulta su estado con el supervisor de Coordinación Origen. Detalle: ' + (cause instanceof Error ? cause.message : 'Error desconocido')
+      ? 'El IDTRA existente no se duplicará. Consulta su estado en Aperturas. Detalle: ' + (cause instanceof Error ? cause.message : 'Error desconocido')
       : cause instanceof Error ? cause.message : 'No se pudo crear la apertura.'
   } finally { saving.value = false }
 }
@@ -2047,7 +2032,7 @@ onMounted(async () => {
     </RouterLink>
     <DhPageHeader
       :title="editingId ? 'Modificar apertura' : 'Nueva apertura manual'"
-      subtitle="Registra los datos básicos y confirma el envío a Coordinación Origen."
+      subtitle="Registra los datos básicos y confirma la apertura."
       :icon="FolderPlus"
       :hide-excel-export="true"
     >
@@ -2348,9 +2333,18 @@ onMounted(async () => {
             <DhInput v-else-if="editingId && !warehouseOptions.length && !catalogLoading" v-model="form.warehouseAddress" label="Dirección del WHS" />
             <p v-else-if="catalogLoading" class="text-xs text-[var(--dh-text-muted)]">Consultando almacenes…</p>
           </DhCard>
-          <DhCard v-if="!editingId" title="Equipo previsto" :icon="UsersRound" padding="sm">
-            <p class="text-sm font-semibold">{{ originTeamPreview }}</p>
-            <p class="mt-1 text-xs text-[var(--dh-text-muted)]">El servidor confirma el equipo y asigna un operativo autorizado según disponibilidad y carga del pool.</p>
+          <DhCard title="Equipo previsto" :icon="UsersRound" padding="sm">
+            <p class="text-sm font-semibold">{{ expectedTeam }}</p>
+            <ul v-if="openingRouting?.stages?.length" class="mt-2 space-y-1 text-xs">
+              <li v-for="(stage, index) in openingRouting.stages" :key="index">
+                <details>
+                  <summary>{{ routingStageLabel[stage.kind] || stage.kind }} · {{ stage.country }} · {{ stage.teamName || 'Pendiente de definición' }}</summary>
+                  <ul class="ml-4 list-disc">
+                    <li v-for="check in stage.checklist" :key="check.code">{{ check.title }}</li>
+                  </ul>
+                </details>
+              </li>
+            </ul>
           </DhCard>
           <DhCard title="Servicios solicitados y proveedores" padding="sm">
             <p class="mb-3 text-xs text-[var(--dh-text-muted)]">Selecciona los servicios acordados. Los proveedores pueden confirmarse en Origen; no se crean costos ni tarifas.</p>
@@ -2619,8 +2613,8 @@ onMounted(async () => {
             </template>
             <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
               <div class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">Consecutivo IDTRA</dt><dd class="mt-1 font-semibold">{{ assignmentPendingId ? 'Ya asignado al expediente' : 'Automático al confirmar' }}</dd></div>
-              <div class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">Estado inicial</dt><dd class="mt-1 font-semibold">Coordinación Origen</dd></div>
-              <div class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">Equipo previsto</dt><dd class="mt-1 font-semibold">{{ originTeamPreview }}</dd></div>
+              <div class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">Estado inicial</dt><dd class="mt-1 font-semibold">{{ openingRouting?.teamId ? 'Listo para enviar' : 'Pendiente de definición' }}</dd></div>
+              <div class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">Equipo previsto</dt><dd class="mt-1 font-semibold">{{ expectedTeam }}</dd></div>
               <div class="min-w-0"><dt class="text-xs text-[var(--dh-text-muted)]">Operativo</dt><dd class="mt-1 font-semibold">Asignación por pool</dd></div>
             </dl>
           </DhCard>
@@ -2636,7 +2630,7 @@ onMounted(async () => {
             </div>
             <p v-else-if="manualReviewReady" class="flex items-center gap-2 text-sm font-semibold"><CircleCheck class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" />Todos los datos requeridos para la apertura están completos.</p>
             <p v-else-if="!manualReviewBlockers.length" class="text-sm text-[var(--dh-text-muted)]">Revisa el contexto de creación y los datos de apertura antes de confirmar.</p>
-            <p class="mt-3 text-xs text-[var(--dh-text-muted)]">{{ assignmentPendingId ? 'El expediente ya existe. Confirmar no genera otro IDTRA.' : 'Al confirmar, se crea el IDTRA y se envía a Coordinación Origen. Los datos de etapas posteriores se completan allí.' }}</p>
+            <p class="mt-3 text-xs text-[var(--dh-text-muted)]">{{ assignmentPendingId ? 'El expediente ya existe. Confirmar no genera otro IDTRA.' : 'Al confirmar, se crea el IDTRA y se aplica el alcance operativo vigente.' }}</p>
           </DhCard>
           <div class="grid items-stretch gap-4 lg:grid-cols-2">
             <DhCard v-for="section in manualReviewSections" :key="section.title" :title="section.title" :icon="section.icon" padding="sm">
@@ -2655,7 +2649,7 @@ onMounted(async () => {
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h4 class="text-lg font-black">Revisión de apertura</h4>
-              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Confirma la información del expediente. La apertura manual pasa directamente a Coordinación Origen sin doble validación.</p>
+              <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Confirma la información del expediente y revisa el equipo previsto.</p>
             </div>
             <DhBadge :variant="blockers.length ? 'warning' : 'success'">
               {{ blockers.length ? blockers.length + ' datos por completar' : 'Información completa' }}
@@ -2754,14 +2748,14 @@ onMounted(async () => {
               </section>
             </div>
             <div class="space-y-4">
-              <DhCard title="Coordinación Origen" :icon="UsersRound" padding="sm">
+              <DhCard title="Asignación operativa" :icon="UsersRound" padding="sm">
                 <p class="text-sm text-[var(--dh-text-muted)]">
-                  {{ editingId ? 'La asignación existente se mantiene al editar el trámite.' : 'El pool operativo asignará el equipo y el operativo de Origen según las reglas de ruta, modalidad y disponibilidad. No requiere validadores de Aperturas.' }}
+                  {{ editingId ? 'La asignación existente se mantiene al editar el trámite.' : 'Operations asigna el trámite cuando el alcance está definido.' }}
                 </p>
               </DhCard>
               <section class="rounded-[20px] border border-[var(--dh-border)] bg-[var(--dh-card)] p-4 sm:p-5">
                 <div class="flex items-center justify-between gap-2"><h5 class="text-sm font-black">Completitud</h5><DhBadge :variant="blockers.length || serverBlockers ? 'danger' : completeness?.canPassFieldValidation ? 'success' : 'neutral'">{{ blockers.length || serverBlockers ? 'Campos bloqueantes' : completeness?.canPassFieldValidation ? 'Lista' : 'Por verificar' }}</DhBadge></div>
-                <p v-if="!blockers.length && !serverBlockers && completeness?.canPassFieldValidation" class="mt-3 text-xs text-[var(--dh-text-muted)]">Información mínima lista. Operations registra el envío a Coordinación Origen y recupera la asignación si el pool no está disponible.</p>
+                <p v-if="!blockers.length && !serverBlockers && completeness?.canPassFieldValidation" class="mt-3 text-xs text-[var(--dh-text-muted)]">Información mínima lista.</p>
                 <ul v-if="blockers.length" class="mt-3 space-y-2">
                   <li v-for="item in blockers" :key="item" class="flex gap-2 text-xs font-semibold text-amber-500"><CircleAlert class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ item }}</li>
                 </ul>
@@ -2802,7 +2796,7 @@ onMounted(async () => {
         <DhButton v-if="activeStep < wizardSteps.length" :icon="ChevronRight" label="Siguiente" @click="goToStep(activeStep + 1)" />
         <DhButton v-if="editingId && recoverAirAvailable" label="Recuperar QUO aérea" :icon="RefreshCw" :disabled="saving || !canEdit || !editReady || existingEditDirty || cargoBusy" @click="recoverAcceptedAir" />
         <DhButton v-if="editingId || activeStep === wizardSteps.length" :icon="editingId ? Save : FolderPlus"
-          :label="editingId ? 'Guardar cambios' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear y enviar a Coordinación Origen'"
+          :label="editingId ? 'Guardar cambios' : assignmentPendingId ? 'Confirmar trámite existente' : 'Crear apertura'"
           :disabled="editingId ? existingSaveDisabled : (loading || saving || (!valid && !assignmentPendingId) || ((blockers.length > 0 || serverBlockers > 0 || reviewValidationPending) && !assignmentPendingId))" :loading="saving" @click="save" />
       </div>
     </footer>

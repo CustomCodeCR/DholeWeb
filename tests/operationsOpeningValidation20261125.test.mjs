@@ -16,7 +16,7 @@ test('new manual openings allow blank measurements but validate supplied values 
   assert.ok(source.includes('positive(form.value.estimatedWeightValue)'))
   assert.ok(source.includes("Number.isInteger(Number(form.value.packageCount))"))
   assert.ok(source.includes("weightValue: undefined, weightUnit: undefined, weightKg: undefined"))
-  assert.ok(source.includes("openingValidationVersion: 9"))
+  assert.ok(source.includes("openingValidationVersion: 10"))
 })
 
 test('route and commercial perspective follow Pricing', () => {
@@ -130,14 +130,12 @@ test('manual review shows basic opening information and only blocking validation
 })
 
 test('manual opening review displays planned team without implying an assigned operator', () => {
-  assert.match(source, /const originTeamPreview = computed/)
-  for (const team of ['Origen · Estados Unidos', 'Origen · Centroamérica', 'Origen · FCL internacional', 'Origen · LCL y Aéreo internacional', 'Origen · Costa Rica', 'Origen · Panamá'])
-    assert.ok(source.includes(team), team)
-  assert.doesNotMatch(source, /Origen · Tránsito/)
+  assert.match(source, /openingRouting\.value\?\.teamName \|\| 'Pendiente de definición'/)
+  assert.doesNotMatch(source, /Origen · FCL internacional/)
   assert.match(source, /originCountryCode: routingCountries\.value\.origin/)
   assert.match(source, /destinationCountryCode: routingCountries\.value\.destination/)
   assert.match(source, /Equipo previsto/)
-  assert.match(source, /El servidor confirma el equipo/)
+  assert.match(source, /routingStageLabel\[stage.kind\]/)
   assert.match(source, /<DhCard v-if="requiresWarehouse"/)
   const step2 = source.indexOf('<div v-show="activeStep === 2"')
   assert.ok(source.indexOf('title="Equivalencias de la mercancía"') > step2)
