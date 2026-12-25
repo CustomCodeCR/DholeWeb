@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import DhCargoMeasurements from '@/shared/components/molecules/DhCargoMeasurements.vue'
+import type { CargoMeasurementOverrides } from '@/shared/types/cargoMeasurements'
+
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, Box, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhInput, DhSelect, DhTextarea } from '@/shared/components/atoms'
@@ -106,6 +109,17 @@ const canConfirm = computed(
 const activeEquipmentId = ref<string | null>(null)
 const equipmentDraft = ref<CargoEquipmentFields | null>(null)
 const equipmentChanges = ref(false)
+const measurementDraft = ref<CargoMeasurementOverrides>({})
+const canEditMeasurements = computed(() => supported.value && !isFull.value && canEdit.value && !props.draft)
+watch(expanded, (open) => {
+  if (open) measurementDraft.value = { ...snapshot.value?.measurements }
+})
+function pendingMeasurements() {
+  const draft = measurementDraft.value
+  const original = snapshot.value?.measurements
+  return canEditMeasurements.value && (['physicalVolumeCbm', 'chargeableVolumeCbm', 'physicalWeightKg', 'chargeableWeightKg'] as const)
+    .some(key => (draft[key] ?? null) !== (original?.[key] ?? null)) ? draft : undefined
+}
 const removingEquipment = ref(false)
 const reassignTo = ref('')
 const deleteEquipmentCargo = ref(false)
@@ -467,7 +481,8 @@ async function applyDetails() {
       snapshot.value = { ...snapshot.value, confirmedAtUtc: null, confirmedBy: null }
     }
   }
-  const next = snapshot.value
+  const measurements = pendingMeasurements()
+  const next = measurements ? { ...snapshot.value, measurements } : snapshot.value
   emit(
     'apply',
     {
@@ -475,6 +490,7 @@ async function applyDetails() {
       teamId: teamId.value,
       lines: allLines.value,
       confirm: pendingConfirmation.value,
+      ...(measurements ? { measurements } : {}),
       ...(equipmentEditable.value && equipmentChanges.value
         ? {
             equipment: next.equipment.map(({ equipment: e }) => ({
@@ -531,6 +547,7 @@ async function save(lines: CargoLine[], confirm = false) {
       teamId: teamId.value,
       lines,
       confirm,
+      measurements: pendingMeasurements(),
     })
     if (current !== generation || id !== props.caseId) return false
     snapshot.value = result
@@ -873,9 +890,7 @@ function canReorder(id: string, direction: -1 | 1) {
           <dd class="font-bold">
             {{
               format(
-                displayedSnapshot.totalsSource === 'LEGACY'
-                  ? displayedSnapshot.legacyTotals.grossKg
-                  : displayedSnapshot.totals?.grossKg,
+                displayedSnapshot.totals?.grossKg ?? displayedSnapshot.legacyTotals.grossKg,
               )
             }}
             kg
@@ -889,9 +904,7 @@ function canReorder(id: string, direction: -1 | 1) {
           <dd class="font-bold">
             {{
               format(
-                displayedSnapshot.totalsSource === 'LEGACY'
-                  ? displayedSnapshot.legacyTotals.volumeCbm
-                  : displayedSnapshot.totals?.volumeCbm,
+                displayedSnapshot.totals?.volumeCbm ?? displayedSnapshot.legacyTotals.volumeCbm,
               )
             }}
             CBM
@@ -904,10 +917,14 @@ function canReorder(id: string, direction: -1 | 1) {
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso volumétrico</dt>
           <dd class="font-bold">{{ format(displayedSnapshot.totals?.volumetricKg) }} kg</dd>
         </div>
-        <div v-if="isAir">
+        <div v-if="!isFull && displayedSnapshot.totals?.chargeableVolumeCbm != null">
+          <dt class="text-xs text-[var(--dh-text-muted)]">Volumen cobrable</dt>
+          <dd class="font-bold">{{ format(displayedSnapshot.totals.chargeableVolumeCbm) }} CBM</dd>
+        </div>
+        <div v-if="!isFull && displayedSnapshot.totals?.chargeableKg != null">
           <dt class="text-xs text-[var(--dh-text-muted)]">Peso cobrable</dt>
           <dd class="font-bold">{{ format(displayedSnapshot.totals?.chargeableKg) }} kg</dd>
-          <dd class="text-xs">Factor {{ format(displayedSnapshot.airFactor) }}</dd>
+          <dd v-if="isAir" class="text-xs">Factor {{ format(displayedSnapshot.airFactor) }}</dd>
         </div>
       </dl>
       <p
@@ -1019,6 +1036,16 @@ function canReorder(id: string, direction: -1 | 1) {
         >
           {{ error || editorError || 'El expediente cambió. Actualice los datos.' }}
         </p>
+        <div v-if="canEditMeasurements" class="mb-4 space-y-3 rounded-xl border border-[var(--dh-border)] p-4">
+          <DhCargoMeasurements v-model="measurementDraft" :disabled="!canMutate" :automatic="{
+            physicalVolumeCbm: snapshot?.totals?.volumeCbm, physicalWeightKg: snapshot?.totals?.grossKg,
+            chargeableVolumeCbm: snapshot?.totals?.chargeableVolumeCbm, chargeableWeightKg: snapshot?.totals?.chargeableKg }" />
+          <DhSelect v-if="!managed && (snapshot?.teams?.length ?? 0) > 1" :model-value="teamId"
+            :options="snapshot?.teams.map(team => ({ value: team.id, label: team.name })) ?? []"
+            label="Equipo responsable" @update:model-value="teamId = String($event || '') || null" />
+          <DhButton v-if="!managed" label="Guardar medidas" :disabled="!canMutate || !pendingMeasurements()"
+            :loading="saving" @click="save(allLines)" />
+        </div>
         <div v-if="equipmentDraft && managed && isFull" class="grid gap-3 sm:grid-cols-3 mb-3">
           <template v-if="equipmentEditable">
             <DhSelect

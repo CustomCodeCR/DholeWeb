@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { buildOperationsMeasurementDraft, parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { operationsApi, type OperationsQuoteComparison, type OperationsQuoteComparisonRow } from '@/modules/operations/services/operationsApi'
@@ -225,7 +225,9 @@ const originalRevision = computed(() => evidence.value.revision ?? recoveredEvid
 const requestedCostRows = computed(() => comparisonChanges.value.filter(row => row.field.startsWith('cost:')))
 const operationsCostDraft = computed(() => buildVerifiedOperationsCostDraft(requestedCostRows.value,
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId, currencyLabels.value))
-const operationsHasWeightChange = computed(() => comparisonChanges.value.some(row => row.field === 'weightValue'))
+const operationsMeasurementDraft = computed(() => buildOperationsMeasurementDraft(comparisonChanges.value))
+const operationsHasWeightChange = computed(() => comparisonChanges.value.some(row =>
+  row.field === 'weightValue' && !operationsMeasurementDraft.value.some(change => change.field === row.field)))
 const operationsWeightDraft = computed(() => evidence.value.structured ? buildOperationsWeightDraft(
   comparisonChanges.value, historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : null)
 const operationsExwDraft = computed(() => evidence.value.structured ? buildOperationsExwDraft(
@@ -245,6 +247,7 @@ const operationsOtherChanges = computed(() => comparisonChanges.value
     (!operationsExwDraft.value || !['incoterm', 'pickupAddress'].includes(row.field)) &&
     !(operationsCargoDraft.value.length && operationsCargoDraftFields.includes(row.field)) &&
     !(operationsEquipmentWeightDraft.value.length && row.field === "cargoOverweightUnits") &&
+    !operationsMeasurementDraft.value.some(change => change.field === row.field) &&
     !operationsFieldDraft.value.some(change => change.field === row.field)).map(row => row.label))
 const referenceLoading = ref(false)
 const referenceError = ref('')
@@ -948,7 +951,9 @@ watch(selected, (current, previous) => {
               :disabled="!validLease || saving" @update:model-value="selectField(row.field, $event)" />
             <p v-else class="text-sm font-semibold">{{ row.label }}</p>
             <div class="min-w-0 break-words text-sm">
-              <p>QUO {{ row.original || 'Sin valor' }} → Operations {{ row.requested || 'Sin valor' }}</p>
+              <p>QUO {{ row.original || 'Sin valor' }} → Operations {{ row.requested || 'Sin valor' }}
+                <span v-if="row.measurementManual !== undefined"> · {{ row.measurementManual ? 'Manual' : 'Automático' }}</span>
+              </p>
               <p v-if="row.change" class="mt-1 text-xs text-[var(--dh-text-muted)]">
                 {{ [row.change.actorName || actorName(row.change.actorId), row.change.team, row.change.stage, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
                 <span v-if="row.change.previous"> · Valor operativo anterior {{ row.change.previous }}</span>
@@ -991,7 +996,7 @@ watch(selected, (current, previous) => {
       </section>
       <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && comparisonChanges.length > 0 && originalReference" ref="wizardAnchor" class="scroll-mt-4">
       <PricingAlternativeWizardCrystal
-        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-cargo-draft="operationsCargoDraft" :operations-equipment-weight-draft="operationsEquipmentWeightDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && comparisonChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
+        :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-cargo-draft="operationsCargoDraft" :operations-measurement-draft="operationsMeasurementDraft" :operations-equipment-weight-draft="operationsEquipmentWeightDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && comparisonChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>
       <DhCard v-if="!isQuoteModification(selected) && !showWizard && !pendingSavedRevision && !isLegacyExwPickup(selected) && !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status)" title="Solicitud de servicio adicional" subtitle="Decisión exclusiva de solicitudes de servicios adicionales, sin modificación de QUO.">
         <div class="grid gap-4 md:grid-cols-2">
