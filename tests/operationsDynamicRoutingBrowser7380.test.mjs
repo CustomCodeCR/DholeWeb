@@ -9,7 +9,7 @@ import { join } from 'node:path'
 test('real routing panel: repeated HUBs, checklist, command versions, stale preview, desktop/mobile and themes', {timeout:120000}, async()=>{
   const view=readFileSync('src/modules/operations/views/OperationsCaseDetailView.vue','utf8')
   const from=view.indexOf('      <DhCard v-if="routingViewAllowed &&')
-  const to=view.indexOf('      <DhCard v-if="routingLegacyOperationalTab',from)
+  const to=view.indexOf('      <DhTabs :model-value="selectedTab"',from)
   assert.ok(from>=0 && to>from)
   const panel=view.slice(from,to)
   const base='tests/fixtures/routing7380-generated'

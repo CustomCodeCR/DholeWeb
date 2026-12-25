@@ -1,3 +1,7 @@
+## [7.38.5] - 2026-12-24
+
+- Muestra la ruta persistida en el expediente, con navegación por instancia autorizada y editor de itinerario opcional.
+
 ## [7.38.4] - 2026-12-24
 
 - Muestra etapas no aplicables y motivos de revisión junto con la secuencia de equipos devuelta por Operations.

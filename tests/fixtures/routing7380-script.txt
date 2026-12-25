@@ -5,6 +5,7 @@ import { DhCard } from '../../src/shared/components/molecules'
 import { useDynamicRouting } from '../../src/modules/operations/composables/useDynamicRouting'
 import { orderedRoutingStages } from '../../src/modules/operations/utils/routingContract'
 import { formatCaseLastUpdate } from '../../src/modules/operations/utils/caseLastUpdate'
+const selectedTab='APERTURAS'
 const routingViewAllowed=true,routingPlanAllowed=true,editing=false,originEditing=false,documentationEditing=false,generalEditing=false,transitFormOpen=false,commonDraft=null,legDirty=false,standardHubDraft=null
 const routingLabel=code=>code,summaryDepartmentLabel=code=>code,routingLocationLabel=id=>id
 const routingKinds=[{value:'NONE',label:'Sin operación'},{value:'ENTRY_TRANSFER',label:'HUB'},{value:'FINAL',label:'Final'}]
@@ -50,7 +51,6 @@ async function click(label){await waitFor(()=>button(label)&&!button(label).disa
 onMounted(async()=>{
  try{
   document.documentElement.classList.toggle('dark',new URLSearchParams(location.search).get('theme')==='dark')
-  await click('Consultar ruta operativa')
   await waitFor(()=>document.querySelectorAll('[data-routing-stage]').length===2&&!routing.state.catalogLoading&&!routing.state.loading,'two hubs')
   const rendered=[...document.querySelectorAll('[data-routing-stage]')]
   expect(rendered[0].textContent.includes('Primer HUB')&&rendered[1].textContent.includes('Segundo HUB'),'ordered HUB cards')
@@ -63,6 +63,7 @@ onMounted(async()=>{
   await click('Transferir / finalizar etapa')
   await waitFor(()=>calls.length===2&&!routing.state.busy&&!routing.state.loading&&control.value===13,'transfer receipt')
   expect(calls[1][0]==='hub-1'&&calls[1][1].expectedCaseVersion===12&&calls[1][1].expectedStageVersion===3,'second version from server')
+  await click('Revisar itinerario')
   await click('Añadir tramo')
   await waitFor(()=>routing.state.legs.length===1,'added leg')
   const identitySelect=[...document.querySelectorAll('select')].find(el=>[...el.options].some(o=>o.value==='leg-hub-1'))
