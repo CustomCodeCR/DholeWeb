@@ -1,3 +1,7 @@
+## [7.38.10] - 2026-12-25
+
+- Sincroniza la versión global de la recuperación de relevos históricos en Operations.
+
 ## [7.38.9] - 2026-12-25
 
 - Sincroniza la versión global tras las correcciones de catálogo y recuperación histórica de Operations.
