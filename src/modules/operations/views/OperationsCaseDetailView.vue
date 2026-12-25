@@ -5630,7 +5630,17 @@ const routingTabItems = computed(() => routing.stages.value.map(stage => ({
   key: stage.id,
   label: stage.kind === 'HUB' ? `HUB · ${stage.plan.locationLabel}` : routingLabel(stage.kind),
 })))
-const routingLegacyOperationalTab = computed(()=>routingViewAllowed.value && (!!activeRouting.value || routing.state.readFailed || routing.state.loading) && ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','REGIONAL'].includes(selectedTab.value))
+// Dynamic stages have independent identities. Legacy department editors use a
+// different caseStageId; never bind them to a routingStageId by department.
+const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','REGIONAL']
+const routingLegacyOperationalTab = computed(() => routingViewAllowed.value &&
+  (!!activeRouting.value || routing.state.readFailed || routing.state.loading) &&
+  routingOperationalTabs.includes(selectedTab.value))
+const routingLegacyWorkspaceAvailable = computed(() => !activeRouting.value && !routing.state.readFailed && !routing.state.loading)
+const routingStageWorkspaceId = computed(() => routing.selectedStage.value?.id ?? null)
+const routingStageWorkspaceReadOnly = computed(() => !!activeRouting.value &&
+  routingStageWorkspaceId.value !== null && !!routing.selectedStage.value?.plan)
+
 
 useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (reason === 'revoked') {
@@ -6296,6 +6306,19 @@ watch(() => route.query.commercialReview, value => {
           </div>
         </div>
       </DhCard>
+      <DhCard v-if="routingLegacyOperationalTab && activeRouting" padding="compact" class="min-w-0" data-routing-workspace-boundary>
+        <p class="text-sm font-semibold">Etapas operativas vinculadas a la ruta dinámica</p>
+        <p class="mt-1 text-sm text-[var(--dh-text-muted)]">
+          Selecciona la instancia correspondiente en Ruta operativa. Cada tramo tiene su propio responsable,
+          checklist, estado y transferencia. Los formularios departamentales históricos requieren un
+          identificador de etapa legado distinto y no pueden guardar datos en la instancia equivocada.
+        </p>
+        <p v-if="routingStageWorkspaceReadOnly" class="mt-2 text-xs text-[var(--dh-text-muted)]">
+          Instancia seleccionada: {{ routingStageWorkspaceId }}. Los movimientos autorizados están disponibles
+          arriba; la edición especializada permanecerá bloqueada hasta que Operations exponga su contrato
+          de datos por instancia.
+        </p>
+      </DhCard>
       <DhTabs :model-value="selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
         <template #label="{ item }">
           <span class="inline-flex items-center gap-2">
@@ -6306,7 +6329,7 @@ watch(() => route.query.commercialReview, value => {
         </template>
       </DhTabs>
 
-      <div v-show="!routingLegacyOperationalTab" class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div v-show="routingLegacyWorkspaceAvailable || !routingOperationalTabs.includes(selectedTab)" class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
       <div class="min-w-0">
       <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
         <DhBadge variant="neutral">{{ record.financialStatusLabel || 'Sin estado financiero registrado' }}</DhBadge>
