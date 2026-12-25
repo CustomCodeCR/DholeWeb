@@ -1,5 +1,6 @@
 import { AUTH_SCOPES, OPERATIONS_SCOPES, OPERATIONS_CONFIG_SCOPES } from '@/core/auth/scopes'
 import { ApiError } from '@/core/api/apiErrorHandler'
+import type { RoutingPlan, RoutingProposal, RoutingPreparationReceipt, RoutingExecution, RoutingCommand, RoutingReceipt } from '../utils/routingContract'
 import { useAuthStore } from '@/core/stores/authStore'
 import { fetchClient, fetchProtectedBlob } from '@/core/api/fetchConfig'
 import type { CargoSnapshot, CargoEdit, CargoLine } from '../utils/cargoDetail'
@@ -717,6 +718,11 @@ export interface InventoryMovement {id:string;kind:'IN'|'OUT'|'ADJUSTMENT';delta
 export interface InventoryRow {item:InventoryItem;balance:number;count:InventoryCount|null;accuracy:number|null}
 export interface InventoryDetail {item:InventoryItem;balance:number;movements:InventoryMovement[];counts:InventoryCount[];checklist:{code:string;title:string;complete:boolean}[];total:number;page:number;pageSize:number}
 export const operationsApi = {
+  routingPlan: (id: string) => request<RoutingPlan>(`/api/operations/cases/${id}/routing-plan`),
+  previewRoutingPlan: (id: string, input: RoutingProposal) => request<RoutingPlan>(`/api/operations/cases/${id}/routing-plan/preview`, 'POST', input),
+  prepareRoutingPlan: (id: string, input: RoutingProposal) => request<RoutingPreparationReceipt | RoutingPlan>(`/api/operations/cases/${id}/routing-plan/prepare`, 'POST', input),
+  routingExecution: (id: string) => request<RoutingExecution>(`/api/operations/cases/${id}/routing-execution`),
+  routingStageCommand: (id: string, stageId: string, input: RoutingCommand) => request<RoutingReceipt>(`/api/operations/cases/${id}/routing-execution/stages/${stageId}/command`, 'POST', input),
   cargoDetail: (id: string, stage?: string) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/'+(stage ? '?stage='+encodeURIComponent(stage) : '')),
   saveCargoDetail: (id: string, body: CargoEdit) => request<CargoSnapshot>('/api/operations/cases/'+encodeURIComponent(id)+'/cargo-detail/','PUT',body),
   cargoCabys: (q: string, top = 20) => request<{ cabys: Array<{ codigo: string; descripcion: string }> }>('/api/operations/cargo/cabys?'+new URLSearchParams({q,top:String(top)})),

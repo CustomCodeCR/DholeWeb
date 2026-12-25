@@ -1,0 +1,85 @@
+import { computed, onMounted, ref, nextTick } from 'vue'
+import { Check, Plus, RefreshCw, Save, Trash2 } from 'lucide-vue-next'
+import { DhBadge,DhButton,DhInput,DhSelect,DhTextarea } from '../../src/shared/components/atoms'
+import { DhCard } from '../../src/shared/components/molecules'
+import { useDynamicRouting } from '../../src/modules/operations/composables/useDynamicRouting'
+import { orderedRoutingStages } from '../../src/modules/operations/utils/routingContract'
+import { formatCaseLastUpdate } from '../../src/modules/operations/utils/caseLastUpdate'
+const routingViewAllowed=true,routingPlanAllowed=true,editing=false,originEditing=false,documentationEditing=false,generalEditing=false,transitFormOpen=false,commonDraft=null,legDirty=false,standardHubDraft=null
+const routingLabel=code=>code,summaryDepartmentLabel=code=>code,routingLocationLabel=id=>id
+const routingKinds=[{value:'NONE',label:'Sin operación'},{value:'ENTRY_TRANSFER',label:'HUB'},{value:'FINAL',label:'Final'}]
+const routingModes=[{value:'MARITIME',label:'Marítimo'},{value:'ROAD',label:'Terrestre'}]
+const routingShipments=[{value:'',label:'Según servidor'},{value:'LCL',label:'LCL'}]
+const routingServiceOptions=[{value:'',label:'Sin servicio'},{value:'service',label:'Transferencia'}]
+const revision=ref(11)
+const control=ref(11)
+const calls=[]
+const makeStage=(id,sequence,location,state)=>({id,planStageId:'plan-'+id,sequence,kind:'HUB',department:'REGIONAL',teamId:'team',assigneeId:null,state,version:2,startedAtUtc:null,completedAtUtc:null,plan:{id:'plan-'+id,legId:'leg-'+id,sequence,kind:'HUB',locationLabel:location,country:'CR',transport:'ROAD',shipment:'LTL',teamName:'Regional',department:'REGIONAL',requiresTeamTransfer:false},checklist:sequence===1?[{code:'ARRIVAL',title:'Arribo',blocking:true,transitionOnly:false,requiresActual:true},{code:'HANDOFF',title:'Transferencia automática',blocking:true,transitionOnly:true,requiresActual:false}]:[]})
+let rows=[makeStage('hub-2',2,'Segundo HUB','PENDING'),makeStage('hub-1',1,'Primer HUB','READY')]
+const plan=(version)=>({caseId:'case',caseVersion:version,requiresReview:false,reviewReasons:[],stages:rows.map(r=>r.plan),segments:[],participatingTeamIds:['team']})
+const api={
+  routingExecution: async()=>({caseId:'case',caseVersion:revision.value,state:'ACTIVE',version:1,requiresReview:false,stages:structuredClone(rows)}),
+  routingPlan: async()=>plan(revision.value),
+  previewRoutingPlan: async(_id,p)=>{ calls.push(['preview',p]);return plan(p.expectedCaseVersion) },
+  prepareRoutingPlan: async(_id,p)=>{ calls.push(['prepare',p]); revision.value++;return {caseId:'case',caseVersion:revision.value,routeVersion:2,state:'ACTIVE'} },
+  routingStageCommand: async(_id,stageId,input)=>{calls.push([stageId,input]); revision.value++;rows=rows.map(r=>r.id===stageId?{...r,version:r.version+1,checklist:r.checklist.map(c=>c.code===input.ruleCode?{...c,completedBy:'user',evidence:input.evidence,actualAt:input.actualAt}:c),state:input.action==='ADVANCE'?'COMPLETED':r.state}:r);return {caseId:'case',caseVersion:revision.value,stageVersion:3}},
+  teams:async()=>[{id:'team',companyId:'company',isActive:true,members:[{userId:'user',isAvailable:true}]}],
+  auditActors:async()=>({items:[{id:'user',displayName:'Operativo de prueba'}]})
+}
+const routing=useDynamicRouting({api,context:()=>({id:'case',version:control.value,companyId:'company',actor:'user',session:'s'}),canRead:()=>true,canPlan:()=>true,canPrepare:()=>true,canAssign:()=>true,canCheck:()=>true,canTransfer:()=>true,canOriginTransfer:()=>true,locations:async()=>[{value:'POL',label:'Origen'},{value:'HUB',label:'HUB'},{value:'POD',label:'Destino'}],refreshCase:async()=>{control.value=revision.value}})
+const routingExistingLegOptions = computed(() => {
+  const options = new Map()
+  for(const stage of routing.stages.value) {
+    const id=stage.plan.legId
+    if(id && !options.has(id)) options.set(id,{value:id,label:stage.sequence+'. '+stage.plan.locationLabel+' · '+id})
+  }
+  return [...options.values()]
+})
+function routingLegIdentityOptions(legId) {
+  return [{value:'',label:'Nuevo tramo'},...routingExistingLegOptions.value.filter(option=>option.value===legId || !routing.state.legs.some(leg=>leg.id===option.value))]
+}
+function routingSetLegIdentity(index, value) {
+  const leg=routing.state.legs[index], id=String(value || '')
+  if(!leg || (id && !routingLegIdentityOptions(leg.id).some(option=>option.value===id))) return
+  leg.id=id || crypto.randomUUID()
+}
+function expect(value,label){if(!value)throw Error(label)}
+async function waitFor(predicate,label){for(let i=0;i<100;i++){await nextTick();if(predicate())return;await new Promise(r=>setTimeout(r,10))}throw Error(label)}
+const button=(label)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===label)
+async function click(label){await waitFor(()=>button(label)&&!button(label).disabled,'missing '+label);button(label).click();await nextTick()}
+onMounted(async()=>{
+ try{
+  document.documentElement.classList.toggle('dark',new URLSearchParams(location.search).get('theme')==='dark')
+  await click('Consultar ruta operativa')
+  await waitFor(()=>document.querySelectorAll('[data-routing-stage]').length===2&&!routing.state.catalogLoading&&!routing.state.loading,'two hubs')
+  const rendered=[...document.querySelectorAll('[data-routing-stage]')]
+  expect(rendered[0].textContent.includes('Primer HUB')&&rendered[1].textContent.includes('Segundo HUB'),'ordered HUB cards')
+  expect(document.querySelectorAll('[data-routing-check] button').length===1,'transition only check cannot be manually completed')
+  const stage=routing.stages.value[0],check=stage.checklist[0],key=routing.checkKey(stage,check)
+  routing.state.evidence[key]='Evidencia de prueba';routing.state.actual[key]='2026-12-20T10:00'
+  await click('Registrar actividad')
+  await waitFor(()=>calls.length===1&&!routing.state.busy&&!routing.state.loading&&control.value===12,'check receipt')
+  expect(calls[0][0]==='hub-1'&&calls[0][1].expectedCaseVersion===11&&calls[0][1].expectedStageVersion===2&&calls[0][1].ruleCode==='ARRIVAL','authoritative command versions')
+  await click('Transferir / finalizar etapa')
+  await waitFor(()=>calls.length===2&&!routing.state.busy&&!routing.state.loading&&control.value===13,'transfer receipt')
+  expect(calls[1][0]==='hub-1'&&calls[1][1].expectedCaseVersion===12&&calls[1][1].expectedStageVersion===3,'second version from server')
+  await click('Añadir tramo')
+  await waitFor(()=>routing.state.legs.length===1,'added leg')
+  const identitySelect=[...document.querySelectorAll('select')].find(el=>[...el.options].some(o=>o.value==='leg-hub-1'))
+  expect(identitySelect,'existing leg identity selector')
+  identitySelect.value='leg-hub-1';identitySelect.dispatchEvent(new Event('change',{bubbles:true}))
+  await nextTick()
+  expect(routing.state.legs[0].id==='leg-hub-1','reuse backend leg identity without regeneration')
+  await click('Quitar')
+  await click('Validar propuesta')
+  await waitFor(()=>routing.previewCurrent.value&&!!button('Preparar ruta validada'),'preview current')
+  routing.state.entryHubServiceLineId='service'
+  await waitFor(()=>!routing.previewCurrent.value&&!button('Preparar ruta validada'),'edited preview cannot commit')
+  await click('Validar propuesta')
+  await click('Preparar ruta validada')
+  await waitFor(()=>calls.some(x=>x[0]==='prepare')&&!routing.state.busy,'prepare receipt')
+  expect(calls.find(x=>x[0]==='prepare')[1].entryHubServiceLineId==='service','exact reviewed proposal')
+  expect(document.documentElement.scrollWidth<=window.innerWidth+2,'horizontal overflow')
+  document.body.dataset.result='passed'
+ }catch(cause){document.body.dataset.result='failed:'+String(cause)}
+})
