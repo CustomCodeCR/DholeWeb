@@ -1,3 +1,7 @@
+## [7.39.0] - 2026-12-25
+
+- Incorpora las acciones de resolución comercial en solicitudes de Pricing, con evidencia operativa e historial de decisiones.
+
 ## [7.38.16] - 2026-12-25
 
 - Coordina Web con la verificación de la asignación efectiva en staging.

@@ -2,14 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, RefreshCw, ClipboardCheck } from 'lucide-vue-next'
-import { DhBadge, DhButton, DhSelect, DhTextarea } from '@/shared/components/atoms'
+import { DhBadge, DhButton, DhCheckbox, DhSelect, DhTextarea } from '@/shared/components/atoms'
 import { DhCard, DhDataTable, type DhTableColumn } from '@/shared/components/molecules'
 import { DhPageHeader } from '@/shared/components/organisms'
 import PricingAlternativeWizardCrystal from '@/modules/pricing/components/PricingAlternativeWizardCrystal.vue'
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { operationsApi, type OperationsQuoteComparison, type OperationsQuoteComparisonRow } from '@/modules/operations/services/operationsApi'
@@ -37,7 +37,7 @@ interface PricingOperationsReview {
   lockedByUserId?: string | null
   lockedByName?: string | null
   lockExpiresAtUtc?: string | null
-  workStatus?: 'Working' | 'RequestedFromProvider' | null
+  workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingOperations' | null
   decidedAtUtc: string | null
   decisionReason: string | null
   preparedRevisionNumber?: number | null
@@ -158,12 +158,6 @@ async function claimReview(recoverOwnLease = false) {
       // An in-flight handoff is recoverable without another save. A confirmed
       // mismatch must still open the wizard so Pricing can correct the cost.
       void recoverExistingRevision()
-    } else if (!pendingSavedRevision.value) {
-      showWizard.value = true
-      if (recoverOwnLease) {
-        await nextTick()
-        wizardAnchor.value?.scrollIntoView({ block: 'start' })
-      }
     }
   } catch (cause) {
     if (generation === claimGeneration) {
@@ -202,6 +196,27 @@ async function setOperationsWorkStatus(workStatus: 'Working' | 'RequestedFromPro
 const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | null>(null)
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
+const fieldHistory = computed(() => parsePricingFieldDecisions(selected.value?.evidenceJson))
+const checkedFields = ref<string[]>([])
+const actorNames = ref<Record<string, string>>({})
+watch([evidence, fieldHistory, () => auth.userId], async ([current, historical, user]) => {
+  if (!user || !auth.hasScope('operations.audit.read')) return
+  const ids = [...new Set([
+    ...current.rows.map(row => row.change?.actorId),
+    ...historical.flatMap(row => [row.change?.actorId, row.decidedBy]),
+  ].filter((id): id is string => Boolean(id && !actorNames.value[id])))]
+  try {
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      const result = await operationsApi.auditActors(ids.slice(offset, offset + 50))
+      if (auth.userId !== user) return
+      actorNames.value = { ...actorNames.value,
+        ...Object.fromEntries(result.items.map(person => [person.id, person.displayName || person.userName])) }
+    }
+  } catch { /* Stable actor IDs remain available when the directory cannot resolve names. */ }
+})
+const actorName = (id: string) => actorNames.value[id] || id || 'Sin registro'
+watch([() => selected.value?.id, () => selected.value?.version], () => { checkedFields.value = [] })
+
 const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseLegacyReviewCosts(selected.value?.reason) : [])
 const historicalRevisions = ref<Awaited<ReturnType<typeof PricingService.getRateRevisions>>>([])
 const recoveredEvidence = computed(() => recoverLegacyCostEvidence(legacyRows.value, historicalRevisions.value, currencyLabels.value))
@@ -484,6 +499,7 @@ function openPreparedRevision(review: PricingOperationsReview) {
   void router.push({ name: 'pricing-rate-wizard', params: { rateId: review.acceptedOptionId }, query: { mode: 'view' } })
 }
 function reviewStatus(review: PricingOperationsReview) {
+  if (review.workStatus === 'AwaitingOperations') return 'Confirmación de Operations pendiente'
   if (isAwaitingCommercialDecision(review)) {
     if (review.rateStatus === 'AcceptedByClient') return 'Reaprobada · conciliación pendiente'
     if (review.rateStatus === 'Sent' || review.rateStatus === 'RequestedByClient' || review.rateStatus === 'Expired')
@@ -494,7 +510,7 @@ function reviewStatus(review: PricingOperationsReview) {
   return status(review.status)
 }
 function canEditReview(review: PricingOperationsReview) {
-  return Boolean(isQuoteModification(review) && review.acceptedOptionId && auth.hasScope('pricing.rate.update') &&
+  return Boolean(isQuoteModification(review) && review.acceptedOptionId && auth.hasScope('pricing.rate.update') && review.workStatus !== 'AwaitingOperations' &&
     !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(review.status))
 }
 async function loadCurrencies() {
@@ -519,6 +535,23 @@ async function openWizard() {
   wizardAnchor.value?.scrollIntoView({ block: 'start' })
 }
 const reason = ref('')
+const fieldActions = [
+  { value: 'NO_PRICE_CHANGE_REQUIRED', label: 'Validar sin cambio de tarifa' },
+  { value: 'PARTIAL_VALIDATION', label: 'Validar parcialmente' },
+  { value: 'CORRECTION_REQUESTED', label: 'Solicitar corrección' },
+]
+const fieldActionLabel = (outcome: string) => outcome === 'RESOLVED_MODIFIED'
+  ? 'QUO modificada y conciliada'
+  : fieldActions.find(action => action.value === outcome)?.label || outcome
+const canDecideFields = computed(() => Boolean(selected.value && canEditReview(selected.value) &&
+  !selected.value.preparedRevisionNumber && !showWizard.value && evidence.value.structured && evidence.value.rows.length))
+const canSubmitFields = computed(() => canDecideFields.value && validLease.value &&
+  fieldActions.some(action => action.value === decision.value) && checkedFields.value.length > 0 &&
+  (decision.value !== 'PARTIAL_VALIDATION' || checkedFields.value.length < evidence.value.rows.length) &&
+  reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
+function selectField(field: string, checked: boolean) {
+  checkedFields.value = checked ? [...checkedFields.value, field] : checkedFields.value.filter(item => item !== field)
+}
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const canSubmit = computed(() => canReview.value && selected.value && !isQuoteModification(selected.value) && !isLegacyExwPickup(selected.value) && !showWizard.value &&
   !pendingSavedRevision.value && Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
@@ -672,19 +705,32 @@ async function recoverExistingRevision() {
   if (pendingSavedRevision.value) await handoffSavedRevision()
 }
 async function submitReview() {
-  if (!selected.value || isQuoteModification(selected.value) || !canSubmit.value) return
+  const review = selected.value
+  const quoteDecision = isQuoteModification(review)
+  if (!review || !(quoteDecision ? canSubmitFields.value : canSubmit.value)) return
   saving.value = true
   error.value = ''
   notice.value = ''
   try {
     await fetchClient(
-      `/api/pricing/operations-reviews/${selected.value.id}/decision`,
+      `/api/pricing/operations-reviews/${review.id}/decision`,
       { method: 'POST', body: {
         outcome: decision.value, reason: reason.value.trim(),
-        expectedVersion: selected.value.version,
+        expectedVersion: review.version,
+        ...(quoteDecision ? { fields: checkedFields.value, leaseToken: lease.value?.token } : {}),
       } })
-    selected.value = null
-    notice.value = 'Decisión registrada para Operations; la QUO aceptada conserva sus importes.'
+    if (selected.value?.id !== review.id) return
+    if (quoteDecision) {
+      clearLocalLease()
+      selected.value = { ...review, workStatus: 'AwaitingOperations' }
+      notice.value = 'Decisión enviada a Operations para confirmar los valores vigentes.'
+    } else {
+      selected.value = null
+      notice.value = 'Decisión registrada para Operations.'
+    }
+    reason.value = ''
+    decision.value = ''
+    saving.value = false
     await load()
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la revisión.'
@@ -740,7 +786,7 @@ onBeforeUnmount(() => {
 })
 watch([() => auth.userId, canReview, targetReviewId], () => {
   clearLocalLease()
-  showWizard.value = false; selected.value = null; pendingSavedRevision.value = null; rows.value = []; total.value = 0; page.value = 1
+  actorNames.value = {}; showWizard.value = false; selected.value = null; pendingSavedRevision.value = null; rows.value = []; total.value = 0; page.value = 1
   currencyLabels.value = {}; void loadCurrencies()
   if (!props.reviewId && targetReviewId.value) {
     void router.replace({ name: 'pricing-rate-request-resume', params: { requestId: targetReviewId.value }, query: { source: 'operations' } })
@@ -797,7 +843,7 @@ watch(selected, (current, previous) => {
         equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
         :is-land="false" :workflow-only="true"
         :workflow="{ source: 'Operations', ownerName: validLease ? lease?.ownerName : undefined, warning: leaseWarning,
-          status: selected.workStatus, canSetStatus: validLease,
+          status: selected.workStatus === 'AwaitingOperations' ? null : selected.workStatus, canSetStatus: validLease,
           canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
         @work-status="setOperationsWorkStatus" @claim="claimReview(true)"
@@ -835,7 +881,7 @@ watch(selected, (current, previous) => {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : ['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status) ? 'success' : 'warning'">{{ reviewStatus(selected) }}</DhBadge>
             <div class="flex flex-wrap gap-2">
-              <DhButton v-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !pendingSavedRevision && !isAwaitingCommercialDecision(selected)" label="Editar QUO" :loading="claiming" @click="openWizard" />
+              <DhButton v-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !pendingSavedRevision && !isAwaitingCommercialDecision(selected)" label="Modificar QUO" :loading="claiming" @click="openWizard" />
               <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
             </div>
           </div>
@@ -886,12 +932,52 @@ watch(selected, (current, previous) => {
           <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Verificar revisión preparada" @click="handoffSavedRevision" />
           <DhButton v-else-if="validLease && hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Verificar revisión preparada" @click="recoverExistingRevision" />
           <DhButton v-if="isAwaitingCommercialDecision(selected) && selected.acceptedOptionId" variant="primary" label="Abrir revisión para envío / reaprobación" @click="openPreparedRevision(selected)" />
-          <DhButton v-else-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Editar QUO" @click="openWizard" />
+          <DhButton v-else-if="(canEditReview(selected) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Modificar QUO" @click="openWizard" />
           <DhButton v-if="showWizard" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
           <DhButton variant="secondary" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
+      <DhCard v-if="isQuoteModification(selected) && !showWizard && evidence.structured && evidence.rows.length"
+        title="Diferencias de la solicitud">
+        <p v-if="selected.decisionReason" class="mb-3 text-sm" role="status">{{ selected.decisionReason }}</p>
+        <p v-if="selected.workStatus === 'AwaitingOperations'" class="mb-3 text-sm" role="status">Operations está verificando la decisión.</p>
+        <ul class="divide-y divide-[var(--dh-border)]">
+          <li v-for="row in evidence.rows" :key="row.field" class="grid gap-2 py-3 lg:grid-cols-[1fr_2fr]">
+            <DhCheckbox v-if="canDecideFields" :model-value="checkedFields.includes(row.field)" :label="row.label"
+              :disabled="!validLease || saving" @update:model-value="selectField(row.field, $event)" />
+            <p v-else class="text-sm font-semibold">{{ row.label }}</p>
+            <div class="min-w-0 break-words text-sm">
+              <p>QUO {{ row.original || 'Sin valor' }} → Operations {{ row.requested || 'Sin valor' }}</p>
+              <p v-if="row.change" class="mt-1 text-xs text-[var(--dh-text-muted)]">
+                {{ [row.change.actorName || actorName(row.change.actorId), row.change.team, row.change.stage, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
+                <span v-if="row.change.previous"> · Valor operativo anterior {{ row.change.previous }}</span>
+              </p>
+            </div>
+          </li>
+        </ul>
+        <div v-if="canDecideFields" class="mt-4 grid gap-4 md:grid-cols-2">
+          <DhSelect v-model="decision" label="Acción para las diferencias seleccionadas" :options="fieldActions" placeholder="Seleccione una acción" />
+          <DhTextarea v-model="reason" label="Motivo de la decisión" placeholder="Escriba entre 10 y 2000 caracteres." />
+          <p v-if="decision === 'PARTIAL_VALIDATION' && checkedFields.length === evidence.rows.length" class="text-sm" role="status">Seleccione solo una parte de las diferencias.</p>
+          <div class="flex justify-end md:col-span-2">
+            <DhButton label="Registrar decisión" :loading="saving" :disabled="!canSubmitFields" @click="submitReview" />
+          </div>
+        </div>
+      </DhCard>
+      <DhCard v-if="fieldHistory.length && !showWizard" title="Historial de decisiones">
+        <ul class="divide-y divide-[var(--dh-border)]">
+          <li v-for="(item, i) in fieldHistory" :key="i" class="space-y-1 py-3 text-sm">
+            <p class="font-semibold">{{ item.label }} · {{ fieldActionLabel(item.outcome) }}</p>
+            <p class="break-words">{{ item.quoted || 'Sin valor' }} → {{ item.current || 'Sin valor' }}</p>
+            <p v-if="item.change" class="text-xs text-[var(--dh-text-muted)]">
+              {{ [item.change.actorName || actorName(item.change.actorId), item.change.team, item.change.stage, date(item.change.atUtc)].filter(Boolean).join(' · ') }}
+            </p>
+            <p class="break-words text-xs text-[var(--dh-text-muted)]">Pricing · {{ actorName(item.decidedBy) }} · {{ date(item.decidedAtUtc) }}</p>
+            <p v-if="item.reason" class="break-words">{{ item.reason }}</p>
+          </li>
+        </ul>
+      </DhCard>
       <section v-if="needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
         <p>{{ otherOpenReview ? (existingLookupPending ? 'Abriendo la solicitud comercial existente y su wizard de Pricing…' : 'No se pudo abrir la solicitud comercial existente. Reintente la apertura en la comparación.') : recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
         <div v-if="!otherOpenReview && !recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
