@@ -480,6 +480,8 @@ export type OperationsContact = {
 export type OperationsContactDirectory = { divisions: Array<{ id: string; name: string }>; contacts: OperationsContact[] }
 export type OperationsQuoteComparisonRow = {
   field: string; label: string; quoted: string | null; current: string | null
+  change?: { actorId: string; actorName?: string | null; team?: string | null; stage?: string | null;
+    atUtc: string; previous?: string | null; reason?: string | null }
   status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED'
 }
 export type OperationsQuoteDiscrepancyReview = {
@@ -493,7 +495,9 @@ export interface OperationsQuoteComparison {
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
-  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; decisionReason?: string | null; matchesCurrentComparison: boolean; costOnly?: boolean } | null
+  openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; decisionReason?: string | null; matchesCurrentComparison: boolean; costOnly?: boolean; amendmentVersion?: number
+    rows?: OperationsQuoteComparisonRow[]
+    correction?: { fields: string[]; reason: string; decidedBy?: string | null; decidedAtUtc?: string | null } | null } | null
   history: OperationsQuoteDiscrepancyReview[]; canRequest: boolean
   costReferenceRevision?: number | null
   lastReconciledReview?: OperationsQuoteDiscrepancyReview | null
@@ -794,7 +798,7 @@ export const operationsApi = {
   retryQuoteReviewDelivery: (id: string, reviewId: string) =>
     request<{ reviewId: string; status: string; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/comparison/review/${reviewId}/retry`, 'POST'),
   caseQuoteComparison: (id: string, costOnly = false) => request<OperationsQuoteComparison>(`/api/operations/cases/${id}/commercial/comparison${costOnly ? '?costOnly=true' : ''}`),
-  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string; costOnly?: boolean }, rateId: string | null) => {
+  requestQuoteReview: (id: string, input: { expectedVersion: number; fingerprint: string; comment: string; reviewId?: string; costOnly?: boolean; expectedAmendmentVersion?: number; respondToCorrection?: boolean }, rateId: string | null) => {
     if (!rateId) return Promise.reject(new ApiError('El trámite no tiene una opción de QUO aceptada vinculada.', '/api/pricing/seller-rates', 'POST', 409, 'OPERATIONS_REVIEW_QUOTE_MISMATCH'))
     const path = '/api/pricing/seller-rates/' + encodeURIComponent(rateId) + '/modification-requests'
     return request<{ reviewId: string; status: string; duplicate: boolean }>(path, 'POST', {
@@ -803,7 +807,7 @@ export const operationsApi = {
   },
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
-  proposeQuoteServices: (id: string, input: { idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string }>; reason: string; expectedVersion: number }) =>
+  proposeQuoteServices: (id: string, input: { idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string; remove?: boolean }>; reason: string; expectedVersion: number }) =>
     request<{ serviceId: string; serviceIds: string[]; version: number; duplicate: boolean }>(
       `/api/operations/cases/${id}/services`, 'POST', { ...input, serviceCode: '', serviceName: '', quoteProposal: true }),
   proposeQuoteService: (id: string, input: { idempotencyKey: string; catalogServiceId: string; reason: string; expectedVersion: number }) =>

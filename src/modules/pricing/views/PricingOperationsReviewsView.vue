@@ -37,7 +37,7 @@ interface PricingOperationsReview {
   lockedByUserId?: string | null
   lockedByName?: string | null
   lockExpiresAtUtc?: string | null
-  workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingOperations' | null
+  workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingOperations' | 'CorrectionRequested' | null
   decidedAtUtc: string | null
   decisionReason: string | null
   preparedRevisionNumber?: number | null
@@ -503,6 +503,7 @@ function openPreparedRevision(review: PricingOperationsReview) {
 }
 function reviewStatus(review: PricingOperationsReview) {
   if (review.workStatus === 'AwaitingOperations') return 'Confirmación de Operations pendiente'
+  if (review.workStatus === 'CorrectionRequested') return 'Corrección pendiente de Operations'
   if (isAwaitingCommercialDecision(review)) {
     if (review.rateStatus === 'AcceptedByClient') return 'Reaprobada · conciliación pendiente'
     if (review.rateStatus === 'Sent' || review.rateStatus === 'RequestedByClient' || review.rateStatus === 'Expired')
@@ -513,7 +514,7 @@ function reviewStatus(review: PricingOperationsReview) {
   return status(review.status)
 }
 function canEditReview(review: PricingOperationsReview) {
-  return Boolean(isQuoteModification(review) && review.acceptedOptionId && auth.hasScope('pricing.rate.update') && review.workStatus !== 'AwaitingOperations' &&
+  return Boolean(isQuoteModification(review) && review.acceptedOptionId && auth.hasScope('pricing.rate.update') && review.workStatus !== 'AwaitingOperations' && review.workStatus !== 'CorrectionRequested' &&
     !['REJECTED', 'NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(review.status))
 }
 async function loadCurrencies() {
@@ -846,7 +847,7 @@ watch(selected, (current, previous) => {
         equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
         :is-land="false" :workflow-only="true"
         :workflow="{ source: 'Operations', ownerName: validLease ? lease?.ownerName : undefined, warning: leaseWarning,
-          status: selected.workStatus === 'AwaitingOperations' ? null : selected.workStatus, canSetStatus: validLease,
+          status: selected.workStatus === 'AwaitingOperations' || selected.workStatus === 'CorrectionRequested' ? null : selected.workStatus, canSetStatus: validLease,
           canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
         @work-status="setOperationsWorkStatus" @claim="claimReview(true)"
@@ -945,6 +946,7 @@ watch(selected, (current, previous) => {
         title="Diferencias de la solicitud">
         <p v-if="selected.decisionReason" class="mb-3 text-sm" role="status">{{ selected.decisionReason }}</p>
         <p v-if="selected.workStatus === 'AwaitingOperations'" class="mb-3 text-sm" role="status">Operations está verificando la decisión.</p>
+        <p v-if="selected.workStatus === 'CorrectionRequested'" class="mb-3 text-sm" role="status">Operations recibió la solicitud de corrección.</p>
         <ul class="divide-y divide-[var(--dh-border)]">
           <li v-for="row in evidence.rows" :key="row.field" class="grid gap-2 py-3 lg:grid-cols-[1fr_2fr]">
             <DhCheckbox v-if="canDecideFields" :model-value="checkedFields.includes(row.field)" :label="row.label"

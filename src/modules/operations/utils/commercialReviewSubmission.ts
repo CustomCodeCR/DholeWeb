@@ -15,7 +15,7 @@ type Dependencies = {
 }
 
 /** Legacy API fallback during coordinated rollout; the new API queries all open reviews. */
-export function activeCommercialReview(comparison: OperationsQuoteComparison | null) {
+export function activeCommercialReview(comparison: OperationsQuoteComparison | null): NonNullable<OperationsQuoteComparison['openReview']> | null {
   if (!comparison) return null
   if (comparison.openReview !== undefined) return comparison.openReview
   const existing = comparison.history.find(review =>
