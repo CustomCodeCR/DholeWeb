@@ -46,7 +46,7 @@ test('cost workspace keeps real values, extra registration and Pricing submissio
   assert.match(source, /label="Registrar cargo adicional"/)
   assert.match(source, /operationsApi\.saveAdditionalCost/)
   assert.match(source, /extraAreaOptions\.value\.some/)
-  assert.match(source, /Real registrado \(parcial\)/)
+  for (const label of ['Costo confirmado', 'Costo solicitado', 'Diferencia solicitada']) assert.ok(source.includes(label))
   assert.match(source, /label="Solicitar modificación de costos"/)
   assert.match(source, /@click="requestCommercialReview\(true\)"/)
   assert.match(source, /label="Solicitar modificación de QUO"/)
