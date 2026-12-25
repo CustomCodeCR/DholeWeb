@@ -1425,7 +1425,6 @@ const quoteServiceOptions = computed(() => {
     const included = proposed ? proposed.reviewStatus === 'RESOLVED_MODIFIED' : existing.length > 0
     return removing ? included : item.isActive && !included
   }).map(item => ({ value: item.id, label: item.label || item.value }))
-}))
 })
 const quoteServiceStale = computed(() => !!quoteServiceDraft.value && record.value?.version !== quoteServiceDraft.value.expectedVersion)
 const quoteServiceValid = computed(() => !!quoteServiceDraft.value && canProposeQuoteService.value && !quoteServiceStale.value &&
@@ -2236,7 +2235,7 @@ function hydrateOriginPlanning() {
   originRouteDraft.value = { ...originRouteBase.value }
   originPlanningStale.value = false
 }
-async function startOriginEditing(general?: true) {
+async function startOriginEditing(general?: true | MouseEvent) {
   if (originEditing.value || documentationEditing.value || commonDraft.value || destinationDraft.value || transitFormOpen.value || cargoBusy.value) return
   if (general === true ? !canEditGeneral.value : !canEditOriginPlanning.value || level('COORDINACION_ORIGEN') !== 'EDITABLE') return
   if (loading.value || originPlanningSaving.value) return
@@ -7102,7 +7101,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
           <DhCard data-stage-route-card :data-transit-route-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-route-card="selectedTab === 'DESTINO' ? '' : undefined" title="Ruta y participantes" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" padding="compact">
             <template #actions>
-              <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && level('COORDINACION_ORIGEN') === 'EDITABLE' && !originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing()" />
+              <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && level('COORDINACION_ORIGEN') === 'EDITABLE' && !originEditing && canEditOriginPlanning" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="loading || cargoBusy" @click="startOriginEditing" />
               <DhButton v-if="selectedTab === 'COORDINACION_ORIGEN' && polCorrectionAllowed && !originEditing" label="Rectificar POL" variant="secondary" size="sm" :disabled="loading || polCorrectionBusy" @click="openPolCorrection" />
               <DhButton v-if="selectedTab === 'DESTINO' && auth.hasScope('operations.inventory.read')" variant="secondary" size="sm" label="Consultar inventario regional" @click="router.push({name:'operations-inventory'})" />
             </template>
