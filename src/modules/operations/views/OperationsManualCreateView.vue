@@ -1499,6 +1499,22 @@ const completeness = ref<OpeningCompleteness | null>(null)
 const openingRouting = computed(() => completeness.value?.routing)
 const expectedTeam = computed(() => openingRouting.value?.teamName || 'Pendiente de definición')
 const routingStageLabel: Record<string, string> = { ORIGIN: 'Origen', TRANSIT: 'Tránsito', HUB: 'HUB', REGIONAL: 'Regional', DESTINATION: 'Destino' }
+const routingReviewLabel: Record<string, string> = {
+  ACCEPTED_SCOPE_UNRESOLVED: 'El alcance de la QUO aceptada está pendiente de confirmación.',
+  INVALID_COMMERCIAL_SCOPE: 'Completa el embarque y las ubicaciones de la ruta.',
+  INCOTERM_UNRESOLVED: 'Selecciona un Incoterm.',
+  INCOTERM_TRANSPORT_CONFLICT: 'El Incoterm no corresponde al transporte seleccionado.',
+  OPERATION_TYPE_UNRESOLVED: 'Selecciona el sentido de operación.',
+  ONWARD_SCOPE_UNRESOLVED: 'Confirma qué servicio cubre el segmento después del POE.',
+  ONWARD_PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos verificados después del POE.',
+  PHYSICAL_ROUTE_REQUIRED: 'Registra los tramos del itinerario.',
+  LOCATION_CATALOG_UNAVAILABLE: 'El catálogo de ubicaciones no está disponible.',
+  LOCATION_UNVERIFIED: 'Confirma las ubicaciones en el catálogo.',
+  NO_LOCATED_OPERATIONAL_SERVICE: 'No se ha definido un servicio para una etapa operativa.',
+  TEAM_COVERAGE_UNRESOLVED: 'El catálogo de equipos no tiene cobertura inequívoca para una etapa.',
+  PANAMA_CR_HUB_REQUIRED: 'Registra la conexión en Costa Rica.',
+}
+
 const lastApertureChecklist = ref<ApertureChecklistItem[]>([])
 const completenessError = ref('')
 const completenessLoading = ref(false)
@@ -2343,6 +2359,14 @@ onMounted(async () => {
                     <li v-for="check in stage.checklist" :key="check.code">{{ check.title }}</li>
                   </ul>
                 </details>
+              </li>
+            </ul>
+            <p v-if="openingRouting?.notApplicable?.length" class="mt-2 text-xs">
+              No aplican {{ openingRouting.notApplicable.map(kind => routingStageLabel[kind] || kind).join(', ') }}.
+            </p>
+            <ul v-if="openingRouting?.reviewReasons?.length" class="mt-2 list-inside list-disc text-xs" aria-label="Motivos de revisión">
+              <li v-for="reason in openingRouting.reviewReasons" :key="reason">
+                {{ routingReviewLabel[reason.split(':')[0] || ''] || reason }}
               </li>
             </ul>
           </DhCard>

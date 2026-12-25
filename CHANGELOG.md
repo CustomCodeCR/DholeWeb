@@ -1,3 +1,7 @@
+## [7.38.4] - 2026-12-24
+
+- Muestra etapas no aplicables y motivos de revisión junto con la secuencia de equipos devuelta por Operations.
+
 ## [7.38.3] - 2026-12-24
 
 - Aperturas muestra el equipo, las etapas y el checklist calculados por Operations al editar el alcance y al revisar la aprobación.
