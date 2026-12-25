@@ -35,7 +35,7 @@ test('real routing panel: repeated HUBs, checklist, command versions, stale prev
       try{
         const url='http://127.0.0.1:'+address.port+'/'+base+'.html?theme='+theme
         const output=await new Promise((resolve,reject)=>{
-          const chrome=spawn(process.env.DHOLE_CHROME||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-proxy-server',...(process.env.DHOLE_CHROME ? ['--single-process','--no-zygote'] : []),'--window-size='+width+',900','--user-data-dir='+profile,'--timeout=15000','--virtual-time-budget=20000','--dump-dom',url],{timeout:30000,stdio:['ignore','pipe','pipe']})
+          const chrome=spawn(process.env.DHOLE_CHROME||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-proxy-server','--window-size='+width+',900','--user-data-dir='+profile,'--timeout=15000','--virtual-time-budget=20000','--dump-dom',url],{timeout:30000,stdio:['ignore','pipe','pipe']})
           let stdout='',stderr='';chrome.stdout.on('data',v=>stdout+=v);chrome.stderr.on('data',v=>stderr+=v)
           chrome.on('error',reject);chrome.on('close',code=>code===0?resolve(stdout):reject(Error(stderr.slice(-1000))))
         })
