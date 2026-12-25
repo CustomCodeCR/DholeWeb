@@ -1307,10 +1307,10 @@ const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>((
   { key: 'validation', label: 'Validación' },
 ])
 const costValidationTotals = computed(() => {
-  const groups = new Map<string, { code: string; quoted: number; recorded: number; delta: number; pending: number; known: number; unknownQuote: boolean }>()
+  const groups = new Map<string, { code: string; quoted: number; confirmed: number | null; requested: number | null; delta: number; pending: number; unknownQuote: boolean }>()
   function group(code: string) {
     let item = groups.get(code)
-    if (!item) { item = { code, quoted: 0, recorded: 0, delta: 0, pending: 0, known: 0, unknownQuote: false }; groups.set(code, item) }
+    if (!item) { item = { code, quoted: 0, confirmed: null, requested: null, delta: 0, pending: 0, unknownQuote: false }; groups.set(code, item) }
     return item
   }
   for (const row of costRows.value) {
@@ -1318,16 +1318,20 @@ const costValidationTotals = computed(() => {
     const item = group(code)
     if (row.costAmount == null || !Number.isFinite(row.costAmount)) item.unknownQuote = true
     else item.quoted += row.costAmount
-    if (row.validation && row.validation.status !== 'PENDING' && row.validation.actualAmount != null && row.validation.difference != null) {
-      item.recorded += row.validation.actualAmount; item.delta += row.validation.difference; item.known++
-    } else item.pending++
+    const validation = row.validation
+    if (validation?.confirmedAmount != null) item.confirmed = (item.confirmed ?? 0) + validation.confirmedAmount
+    if (validation?.requestedAmount != null && !['MATCH', 'UPDATED'].includes(validation.status)) {
+      item.requested = (item.requested ?? 0) + validation.requestedAmount
+      item.delta += validation.difference ?? 0
+    }
+    if (!validation || !['MATCH', 'UPDATED'].includes(validation.status)) item.pending++
   }
   for (const row of additionalCostRows.value) {
-    const item = group(row.currencyCode); item.recorded += row.amount; item.delta += row.amount; item.known++
+    const item = group(row.currencyCode); item.requested = (item.requested ?? 0) + row.amount; item.delta += row.amount; item.pending++
   }
   if (costChecks.value?.pickup) {
     const pickup = costChecks.value.pickup, item = group(pickup.currencyCode)
-    item.recorded += pickup.amount; item.delta += pickup.amount; item.known++
+    item.requested = (item.requested ?? 0) + pickup.amount; item.delta += pickup.amount; item.pending++
   }
   return [...groups.values()]
 })
@@ -6902,10 +6906,11 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
           <div v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE'" class="mb-4 space-y-2">
-            <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-4">
+            <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-3 lg:grid-cols-5">
               <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia cotizada · {{ group.code }}</p><p class="font-semibold tabular-nums">{{ group.unknownQuote || group.code === 'Moneda por identificar' ? 'Por confirmar' : amountLabel(group.quoted) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">{{ group.pending ? 'Real registrado (parcial)' : 'Costo real' }}</p><p class="font-semibold tabular-nums">{{ group.known && group.code !== 'Moneda por identificar' ? amountLabel(group.recorded) : 'Por confirmar' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia confirmada{{ group.pending ? ' (parcial)' : '' }}</p><p class="font-semibold tabular-nums">{{ group.known && group.code !== 'Moneda por identificar' ? amountLabel(group.delta) : 'Por confirmar' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Costo confirmado</p><p class="font-semibold tabular-nums">{{ group.confirmed != null && group.code !== 'Moneda por identificar' ? amountLabel(group.confirmed) : '—' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Costo solicitado</p><p class="font-semibold tabular-nums">{{ group.requested != null && group.code !== 'Moneda por identificar' ? amountLabel(group.requested) : '—' }}</p></div>
+              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia solicitada</p><p class="font-semibold tabular-nums">{{ group.requested != null && group.code !== 'Moneda por identificar' ? amountLabel(group.delta) : '—' }}</p></div>
               <div><p class="text-xs text-[var(--dh-text-muted)]">Rubros pendientes</p><p class="font-semibold tabular-nums">{{ group.pending }}</p></div>
             </div>
           </div>
