@@ -27,7 +27,7 @@ function failure(cause: unknown): string {
 export function useDynamicRouting(deps: Dependencies) {
   const api = deps.api ?? operationsApi
   const state = reactive({
-    open: false, execution: null as RoutingExecution | null, plan: null as RoutingPlan | null,
+    open: false, stageId: '', execution: null as RoutingExecution | null, plan: null as RoutingPlan | null,
     legs: [] as RoutingLegInput[], entryHubServiceLineId: '', previewKey: '', locations: [] as Option[],
     teams: [] as OperationsTeam[], names: {} as Record<string,string>, loading: false, catalogLoading: false,
     busy: false, error: '', catalogError: '', notice: '', unavailable: false, readFailed: false,
@@ -38,6 +38,8 @@ export function useDynamicRouting(deps: Dependencies) {
   const identity = () => { const c = deps.context(); return c ? [c.id,c.actor,c.session].join(':') : '' }
   const valid = (token: number, key: string) => generation === token && identity() === key && deps.canRead()
   const stages = computed(() => orderedRoutingStages(state.execution?.stages ?? []))
+  const selectedStage = computed(() => stages.value.find(stage => stage.id === state.stageId)
+    ?? stages.value.find(stage => ['READY', 'IN_PROGRESS'].includes(stage.state)) ?? stages.value[0])
   const planning = computed(() => deps.canPlan() && !state.readFailed)
   const proposal = computed<RoutingProposal>(() => ({
     expectedCaseVersion: deps.context()?.version ?? -1,
@@ -48,7 +50,7 @@ export function useDynamicRouting(deps: Dependencies) {
   const canPrepare = computed(() => planning.value && deps.canPrepare() && previewCurrent.value && state.plan?.requiresReview === false && !state.busy)
   function reset() {
     generation++; readGeneration++
-    Object.assign(state,{open:false,execution:null,plan:null,legs:[],entryHubServiceLineId:'',previewKey:'',locations:[],teams:[],names:{},loading:false,catalogLoading:false,busy:false,error:'',catalogError:'',notice:'',unavailable:false,readFailed:false,evidence:{},actual:{},assignee:{},pending:null})
+    Object.assign(state,{open:false,stageId:'',execution:null,plan:null,legs:[],entryHubServiceLineId:'',previewKey:'',locations:[],teams:[],names:{},loading:false,catalogLoading:false,busy:false,error:'',catalogError:'',notice:'',unavailable:false,readFailed:false,evidence:{},actual:{},assignee:{},pending:null})
   }
   async function refresh() {
     const c = deps.context()
@@ -93,8 +95,7 @@ export function useDynamicRouting(deps: Dependencies) {
   async function show() {
     state.open = !state.open
     if (!state.open) return
-    await refresh()
-    if (state.open && !state.readFailed) await loadCatalogs()
+    if (!state.readFailed) await loadCatalogs()
   }
   function addLeg() {
     state.legs.push({id:crypto.randomUUID(),fromLocationId:state.legs.at(-1)?.toLocationId || '',toLocationId:'',transport:'',destinationKind:'NONE',serviceLineId:null,shipment:null})
@@ -131,7 +132,7 @@ export function useDynamicRouting(deps: Dependencies) {
   }
   const checkKey = (stage: RoutingStage, check: RoutingCheck) => stage.id+':'+check.code
   function canAct(stage: RoutingStage, action: RoutingCommand['action']) {
-    if (!state.execution || state.execution.state !== 'ACTIVE' || stage.state !== 'READY' || state.execution.requiresReview || state.loading || state.busy || state.readFailed) return false
+    if (!state.execution || state.execution.state !== 'ACTIVE' || stage.canEdit !== true || state.execution.requiresReview || state.loading || state.busy || state.readFailed) return false
     if (state.execution.caseVersion !== deps.context()?.version) return false
     return action === 'CHECK' ? deps.canCheck() : action === 'ASSIGN' ? deps.canAssign() : deps.canTransfer() && (stage.kind !== 'ORIGIN' || deps.canOriginTransfer())
   }
@@ -170,6 +171,9 @@ export function useDynamicRouting(deps: Dependencies) {
     } finally { if(valid(token,key)) state.busy=false }
   }
   watch([identity,deps.canRead],()=>{reset(); if(deps.canRead() && deps.context()) void refresh()},{immediate:true})
+  watch(() => stages.value.some(stage => ['READY', 'IN_PROGRESS'].includes(stage.state)) && deps.canAssign(), available => {
+    if (available && state.teams.length === 0) void loadCatalogs()
+  })
   watch(()=>deps.context()?.version,(version,old)=>{ if(version!==old && deps.canRead() && deps.context()) void refresh() })
-  return {state,stages,planning,previewCurrent,canPrepare,show,refresh,reset,loadCatalogs,addLeg,removeLeg,preview,prepare,checkKey,canAct,memberOptions,command}
+  return {state,stages,selectedStage,planning,previewCurrent,canPrepare,show,refresh,reset,loadCatalogs,addLeg,removeLeg,preview,prepare,checkKey,canAct,memberOptions,command}
 }

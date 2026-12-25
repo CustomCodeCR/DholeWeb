@@ -30,7 +30,7 @@ test('tracking remains in the parent Origin draft and uses the single versioned 
   const save = view.slice(view.indexOf('async function saveOriginPlanning('), view.indexOf('const weightUnitOptions'))
   assert.match(view, /@update:model-value="originDetailsDraft.values.tracking = String/)
   assert.match(save, /originDetails.tracking = originDetailsDraft.value.values.tracking/)
-  assert.match(save, /operationsApi.updateOriginPlanning\(detail.id, patch\)/)
+  assert.match(save, /operationsApi.updateOriginPlanning\(detail.id, patch, selectedRoutingId.value\)/)
   assert.doesNotMatch(view, /operationsApi.saveTrackingNumber\(/)
   assert.match(view, /originPlanningStale.value/)
 })

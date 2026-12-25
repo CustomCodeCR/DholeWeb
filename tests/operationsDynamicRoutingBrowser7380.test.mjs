@@ -9,12 +9,16 @@ import { join } from 'node:path'
 test('real routing panel: repeated HUBs, checklist, command versions, stale preview, desktop/mobile and themes', {timeout:120000}, async()=>{
   const view=readFileSync('src/modules/operations/views/OperationsCaseDetailView.vue','utf8')
   const from=view.indexOf('      <DhCard v-if="routingViewAllowed &&')
-  const to=view.indexOf('      <DhCard v-if="routingLegacyOperationalTab',from)
+  const to=view.indexOf('      <DhTabs :model-value="selectedRoutingId || selectedTab"',from)
   assert.ok(from>=0 && to>from)
-  const panel=view.slice(from,to)
+  const navigationEnd=view.indexOf('</DhTabs>',to)+'</DhTabs>'.length
+  const executionFrom=view.indexOf('<div v-if="selectedRoutingStage"')
+  const executionEnd=view.indexOf('<DhCard v-if="internalLogVisible"',executionFrom)
+  assert.ok(navigationEnd>to && executionFrom>navigationEnd && executionEnd>executionFrom)
+  const panel=view.slice(from,navigationEnd)+view.slice(executionFrom,executionEnd)
   const base='tests/fixtures/routing7380-generated'
   const fixtureScript=readFileSync('tests/fixtures/routing7380-script.txt','utf8')
-  writeFileSync(base+'.vue','<script setup>\n'+fixtureScript+'\n</script>\n<template><main class="p-3">'+panel+'</main></template>')
+  writeFileSync(base+'.vue','<script setup lang="ts">\n'+fixtureScript+'\n</script>\n<template><main class="p-3">'+panel+'</main></template>')
   writeFileSync(base+'.html','<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body data-result="pending"><div id="app"></div><script type="module">import {createApp} from "vue"; import {createI18n} from "vue-i18n"; import App from "./routing7380-generated.vue"; import "../../src/assets/main.css"; import "../../src/assets/responsive-polish.css"; createApp(App).use(createI18n({legacy:false,locale:"es",messages:{es:{common:{select:"Seleccionar",search:"Buscar",loading:"Cargando"}}}})).mount("#app")</script></body></html>')
   let server
   try{

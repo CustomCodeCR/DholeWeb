@@ -62,7 +62,7 @@ test('Transit review displays the persisted case-level consolidation without inv
 
 test('Direct land and air retain Transit tab and use the existing Origin assignment', () => {
   assert.ok(view.includes("ownerDepartment === 'COORDINACION_ORIGEN'"))
-  assert.ok(view.includes("const caseTabItems = computed(() => tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')"))
+  assert.ok(view.includes("tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')"))
   assert.ok(view.includes("selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN'"))
   assert.ok(view.includes(`v-if="selectedTab === 'TRANSITO'" data-operations-tracking-card`))
   assert.ok(view.includes('Gestionado por el mismo equipo y operativo de Origen, sin reasignación.'))
@@ -165,7 +165,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
   assert.ok(view.includes("operationsApi.caseTransitTracking(detail.id, 'PANAMA')"))
   assert.ok(view.includes("transitTrackingCurrent.value?.ownerDepartment === 'PANAMA'"))
   assert.ok(view.includes('v-for="leg in sharedItineraryLegs"'))
-  assert.ok(view.includes('v-if="selectedTab === \'TRANSITO\'" data-transit-arrival-card'))
+  assert.ok(view.includes('v-if="selectedTab === \'TRANSITO\' && !selectedRoutingId" data-transit-arrival-card'))
   assert.ok(!view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))
 })
 
@@ -198,7 +198,7 @@ test('Transit closure stays in the operational panel and outside the sticky chec
 
 test('Unauthorized operational departments are omitted from the navigation', () => {
   assert.ok(view.includes(".filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
-  assert.ok(view.includes("if (!tab || level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE') return"))
+  assert.ok(view.includes("if (!tab || (!stage && (level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE'))) return"))
 })
 
 test('Shared HUB itinerary is rendered once in all authorized operational workspaces', () => {
