@@ -1,3 +1,7 @@
+## [7.38.13] - 2026-12-25
+
+- Sincroniza la versión de Web con el candidato del ciclo operativo de Operations.
+
 ## [7.38.12] - 2026-12-25
 
 - Muestra el motivo de asignación pendiente en la etapa operativa.
