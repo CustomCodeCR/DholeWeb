@@ -57,36 +57,27 @@ export function departmentStatusLabel(
   return operationsLabel(status === 'ACTIVE' || status === 'OPEN' ? 'PENDING' : status)
 }
 
-/** Use the server's selected persisted stage, including an explicit null.
- * The legacy fallback is only for rolling deployment against an older API. */
-export function workspaceResponsibility<T extends {id:string;departmentCode:string;status:string;startedAtUtc?:string|null}>(
-  workspace?: {currentStageId?:string|null;stages:readonly T[]} | null,
+/** Resolve only the stage selected by Operations. */
+export function workspaceResponsibility<T extends { id: string }>(
+  workspace?: { currentStageId?: string | null; stages: readonly T[] } | null,
 ): T | undefined {
-  if (!workspace) return undefined
-  const stages = workspace.stages
-  if (workspace.currentStageId !== undefined) return stages.find(s => s.id === workspace.currentStageId)
-  const active = stages.filter(s => isActiveChecklistStage(s.status))
-  const destination = (s:T) => s.departmentCode.startsWith('DESTINO_') || ['PANAMA','COSTA_RICA'].includes(s.departmentCode)
-  const cargo = (s:T) => destination(s) || ['COORDINACION_ORIGEN','TRANSITO'].includes(s.departmentCode)
-  const primary = active.filter(cargo)
-  const rank = (s:T) => destination(s) ? 3 : s.departmentCode === 'TRANSITO' ? 2 : s.departmentCode === 'COORDINACION_ORIGEN' ? 1 : 0
-  const best = (candidates:T[]) => [...candidates].sort((a,b) => rank(b)-rank(a) ||
-    Number(b.status === 'IN_PROGRESS')-Number(a.status === 'IN_PROGRESS') ||
-    (Date.parse(b.startedAtUtc || '') || 0)-(Date.parse(a.startedAtUtc || '') || 0) ||
-    a.departmentCode.localeCompare(b.departmentCode) || a.id.localeCompare(b.id))[0]
-  if (primary.length) return best(primary)
-  const closed = (s:T) => ['COMPLETED','SKIPPED'].includes(s.status)
-  const originClosed = stages.some(s => s.departmentCode === 'COORDINACION_ORIGEN' && s.status === 'COMPLETED')
-  const transit = stages.filter(s => s.departmentCode === 'TRANSITO')
-  const arrived = transit.some(s => s.status === 'COMPLETED') || (originClosed && transit.every(closed))
-  const queued = stages.filter(s => s.status === 'PENDING' && (
-    s.departmentCode === 'COORDINACION_ORIGEN' && stages.filter(a => a.departmentCode === 'APERTURAS').every(closed) ||
-    s.departmentCode === 'TRANSITO' && originClosed ||
-    destination(s) && (arrived || stages.some(a => destination(a) && a.status === 'COMPLETED'))))
-  return best(queued) || best(stages.filter(s => s.departmentCode === 'APERTURAS' && !closed(s) && s.status !== 'WAITING_ARRIVAL')) ||
-    best(active.filter(s => !cargo(s) && s.departmentCode !== 'APERTURAS')) ||
-    best(stages.filter(s => !cargo(s) && s.status === 'PENDING')) ||
-    best(stages.filter(s => cargo(s) && s.status === 'COMPLETED'))
+  return workspace?.stages.find(stage => stage.id === workspace.currentStageId)
+}
+
+export function effectiveOperationsStatus(label?: string | null, code?: string | null): string {
+  return label || (code ? operationsLabel(code) : 'Estado operativo no informado')
+}
+
+export function operationsStageState(status?: string | null): { label: string; variant: 'primary' | 'success' | 'danger' | 'neutral' } {
+  switch (status) {
+    case 'PLANNED': case 'PREPARED': case 'PENDING': case 'WAITING_ARRIVAL':
+      return { label: 'Prevista', variant: 'neutral' }
+    case 'READY': return { label: 'Activa · lista para iniciar', variant: 'primary' }
+    case 'IN_PROGRESS': case 'ACTIVE': return { label: 'En ejecución', variant: 'primary' }
+    case 'COMPLETED': return { label: 'Completada', variant: 'success' }
+    case 'CANCELLED': return { label: 'Cancelada', variant: 'danger' }
+    default: return { label: status ? operationsLabel(status) : 'Etapa sin registro', variant: 'neutral' }
+  }
 }
 
 /** A missing measurement must never be presented as a measured zero. */

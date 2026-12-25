@@ -17,7 +17,7 @@ import { NotificationsService } from '@/core/services/notificationsService'
 import type { NotificationMessageDto } from '@/core/interfaces/notifications'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
 import {
-  operationsApi, type OperationsCaseDetail, type OperationsCaseWorkspace,
+  operationsApi, readOperationsCaseSnapshot, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
@@ -43,8 +43,8 @@ import OperationsApertureValidationPanel from '../components/OperationsApertureV
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useDynamicRouting } from '../composables/useDynamicRouting'
-import { orderedRoutingStages, type RoutingStage } from '../utils/routingContract'
-import { departmentStatusLabel, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
+import { orderedRoutingStages, routingAssignmentPendingMessage, routingReviewMessage, routingTransferReason, type RoutingStage } from '../utils/routingContract'
+import { effectiveOperationsStatus, operationsStageState, operationsLabel, summaryMeasure, isPendingOperationsTask, operationsChecklistProgress, collaborationTaskTeam, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, assignedChecklistTeams, scopedChecklistTasks, isActiveChecklistStage, documentationReferencePlans, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
 import { checklistPhaseGroups, checklistDisplayTitle, orderDestinationFormPhases, operationalTimelinePhases, destinationTimelineCategory, destinationTimelineGroups, destinationReferencePlans, destinationReferenceSteps, originTimelinePhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
@@ -78,8 +78,8 @@ const { openingField, currency, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
 const hasGranularOperationsScope = (scope: string) => auth.hasScope(scope) || auth.hasRole('SuperAdmin')
-const canEditOriginPlanning = computed(() => record.value?.status !== 'CANCELLED' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
-const canEditOriginProgress = computed(() => record.value?.status !== 'CANCELLED' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
+const canEditOriginPlanning = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
+const canEditOriginProgress = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
 const canResolveDestinationProfiles = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.destinationProfilesResolve))
 const canResolveRouteLocations = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve))
 const canReadTransitionRules = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.transitionRulesView))
@@ -688,7 +688,9 @@ const departmentChecklistPlanMessage = computed(() => {
     return 'Actividades previstas según modalidad, ruta y servicios del expediente. Solo consulta; la ejecución requiere una etapa activa y un equipo autorizado.'
   if (!checklistTeam.value && selectedTab.value === 'DESTINO' && (workspace.value?.stages || []).some(stage => authorizedDestinationStageIds.value.has(stage.id) && stage.status === 'WAITING_ARRIVAL'))
     return 'Destino previsto. La ejecución se habilita al confirmar el arribo y asignar el equipo autorizado.'
-  if (!checklistTeam.value) return 'No hay un equipo asignado y autorizado para consultar este checklist.'
+  if (!collaboration.value) return collaborationError.value || 'Consultando el checklist autorizado.'
+  if (!checklistTeam.value && currentStage.value?.teamId === null) return 'La etapa todavía no tiene un equipo asignado.'
+  if (!checklistTeam.value) return 'Tu usuario no tiene acceso al checklist de esta etapa.'
   if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
   return 'No hay actividades configuradas o registradas para este equipo.'
 })
@@ -708,7 +710,7 @@ const orderedLogNotes = computed(() => (collaboration.value?.notes || []).filter
   selectedOwnerDepartment.value === 'COORDINACION_ORIGEN').sort((a,b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || b.id.localeCompare(a.id)))
 const managerOptions = computed(() => (collaboration.value?.teams || []).filter(t => t.canManage).map(t => ({value:t.id,label:t.name})))
 const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
-const canCreateInstruction = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && (collaboration.value.canManageInstructions ?? hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateInstruction)) && managerOptions.value.length > 0)
+const canCreateInstruction = computed(() => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && collaboration.value.canManageInstructions === true && managerOptions.value.length > 0)
 const canManageInstruction = (instruction: CollaborationInstruction) => record.value?.status !== 'CANCELLED' && !!collaboration.value?.writable && instruction.canManage === true
 const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
@@ -1740,12 +1742,14 @@ const originRouteReady = computed(() => {
 })
 const originTeams = ref<OperationsTeam[]>([])
 const originTeamError = ref('')
-const canEditOriginAssignment = computed(() => record.value?.status !== 'CANCELLED' && hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read))
 const editableAssignmentStage = computed(() => {
-  const stages = workspace.value?.stages || []
-  return generalEditing.value ? stages.find(stage => stage.id === workspace.value?.currentStageId && ['READY','IN_PROGRESS'].includes(stage.status)) || stages.find(stage => ['READY','IN_PROGRESS'].includes(stage.status)) : stages.find(stage => stage.departmentCode === 'COORDINACION_ORIGEN')
+  const id = generalEditing.value ? workspace.value?.currentStageId :
+    access.value.find(tab => tab.code === 'COORDINACION_ORIGEN')?.stageId
+  return workspace.value?.stages.find(stage => stage.id === id)
 })
-const originTeamOptions = computed(() => originTeams.value.filter(team => team.departmentCode === editableAssignmentStage.value?.departmentCode).map(team => ({ value: team.id, label: team.name })))
+const originTeamOptions = computed(() => (workspace.value?.assignmentTeams?.[editableAssignmentStage.value?.id || ''] ?? [])
+  .map(team => ({ value: team.id, label: team.name })))
+const canEditOriginAssignment = computed(() => originTeamOptions.value.length > 0)
 const originAssignmentReady = computed(() => !originAssignmentChanged.value || (canEditOriginAssignment.value &&
   originTeamOptions.value.some(option => option.value === originRouteDraft.value.originTeamId)))
 function selectOriginTeam(value: string) {
@@ -1755,9 +1759,9 @@ function selectOriginTeam(value: string) {
 }
 async function loadOriginAssignmentOptions() {
   originTeams.value = []; originTeamError.value = ''
-  if (!canEditOriginAssignment.value || !record.value) return
+  if (!associatedTeamsSnapshot.value?.canManage || !record.value) return
   const id = caseId.value, actor = auth.userId, company = record.value.companyId
-  const current = () => id === caseId.value && actor === auth.userId && canEditOriginAssignment.value
+  const current = () => id === caseId.value && actor === auth.userId && associatedTeamsSnapshot.value?.canManage === true
   try {
     const teams = await operationsApi.teams()
     if (!current()) return
@@ -2793,17 +2797,7 @@ async function saveFinancialStatus() {
   } finally {financeStatusBusy.value=false}
 }
 const currentResponsibility = computed(() => workspaceResponsibility(workspace.value))
-const currentDepartmentStatus = computed(() => record.value?.status === 'CANCELLED' ? 'Cancelado' : directOriginTracking.value && currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN' && transitTrackingCurrent.value?.departureAt
-  ? (transitTrackingCurrent.value.arrivalAt ? (transitTrackingCurrent.value.transport === 'AIR' ? 'Aterrizaje confirmado' : 'Llegada confirmada') : transitLatest.value ? transitStateLabel(transitLatest.value.status) : 'En tránsito')
-  : record.value?.operationalStatusLabel ? record.value.operationalStatusLabel
-  : currentResponsibility.value?.departmentCode === 'TRANSITO' && currentResponsibility.value.status === 'PENDING'
-  ? 'Tránsito · pendiente de asignación'
-  : departmentStatusLabel(
-  currentResponsibility.value?.departmentCode, currentResponsibility.value?.status,
-  record.value?.status,
-  currentResponsibility.value?.departmentCode === 'COORDINACION_ORIGEN'
-    ? origin.value?.progress?.statusCode : null,
-))
+const currentDepartmentStatus = computed(() => effectiveOperationsStatus(record.value?.operationalStatusLabel, record.value?.operationalStatusCode))
 function responsibleName(id: string | null | undefined): string {
   return id ? responsibleNames.value[id] || 'Nombre pendiente de consulta' : 'Sin operativo asignado'
 }
@@ -2892,7 +2886,7 @@ watch([selectedTab, () => record.value?.id, () => record.value?.version], async 
 })
 watch([caseId, selectedTab], closeEquipmentExtra)
 const directOriginTracking = computed(() => !selectedRoutingId.value && access.value.find(tab => tab.code === 'TRANSITO')?.ownerDepartment === 'COORDINACION_ORIGEN')
-const selectedOwnerDepartment = computed(() => selectedRoutingStage.value?.department ?? (selectedTab.value === 'TRANSITO' && directOriginTracking.value ? 'COORDINACION_ORIGEN' : selectedTab.value))
+const selectedOwnerDepartment = computed(() => selectedRoutingStage.value?.department ?? access.value.find(tab => tab.code === selectedTab.value)?.ownerDepartment ?? selectedTab.value)
 watch([selectedTab, caseId], () => { checklistTeamChoice.value = '' })
 watch([checklistDepartment, caseId, () => checklistTeam.value?.id], () => {
   departmentChecklistFilter.value = 'ALL'
@@ -3078,7 +3072,7 @@ const authorizedDestinations = computed(() => destinationSections(itineraryCurre
 const destinationEstimateLeg = (legId: string | null) => authorizedDestinations.value.find(section => section.legId === legId)
 const panamaRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'PANAMA' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
 const hubRoadLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => !!leg.ownerDepartment && leg.ownerDepartment !== 'TRANSITO' && leg.ownerDepartment !== 'COORDINACION_ORIGEN' && !!leg.ownerStageId && authorizedDestinationStageIds.value.has(leg.ownerStageId)))
-const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => !leg.ownerDepartment || leg.ownerDepartment === 'TRANSITO'))
+const transitOwnedLegs = computed(() => (itineraryCurrent.value?.transit || []).filter(leg => leg.ownerDepartment === 'TRANSITO'))
 const transitRouteOverview = computed(() => itineraryCurrent.value?.routeOverview ?? [])
 const sharedItineraryLegs = computed(() => {
   const current = itineraryCurrent.value
@@ -4758,7 +4752,7 @@ const originDepartureEventId = ref('')
 const originDepartureBusy = ref(false)
 const originDepartureError = ref('')
 const originDepartureLabel = computed(() => originMaritimeBento.value ? 'zarpe' : originAirBento.value ? 'salida del vuelo' : originLtlBento.value ? 'salida del consolidado' : 'salida del furgón')
-const canRecordOriginDeparture = computed(() => originBento.value && !!origin.value && ['READY','IN_PROGRESS'].includes(origin.value.stage.status) && (origin.value.canConfirmDeparture ?? (level('COORDINACION_ORIGEN') === 'EDITABLE' && auth.hasScope('operations.origin.departure.confirm'))) && !origin.value.progress?.actualDepartureAtUtc)
+const canRecordOriginDeparture = computed(() => originBento.value && !!origin.value && ['READY','IN_PROGRESS'].includes(origin.value.stage.status) && origin.value.canConfirmDeparture === true && !origin.value.progress?.actualDepartureAtUtc)
 const originDepartureCanSubmit = computed(() => canRecordOriginDeparture.value && !originPlanningDirty.value && !weightDirty.value && !originPlanningSaving.value && !originDepartureBusy.value && /^\d{4}-\d{2}-\d{2}$/.test(originDepartureDate.value) && Number.isFinite(Date.parse(originDepartureDate.value + 'T00:00:00-06:00')) && Date.parse(originDepartureDate.value + 'T00:00:00-06:00') <= Date.now())
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { originDepartureDate.value = ''; originDepartureEventId.value = ''; originDepartureError.value = ''; originDepartureBusy.value = false })
@@ -5087,8 +5081,9 @@ const destinationStageHeaders = computed(() => {
 })
 const destinationMilestones = computed(() => workspace.value?.milestones.filter(milestone => milestone.caseStageId !== null && authorizedDestinationStageIds.value.has(milestone.caseStageId)) ?? [])
 const level = (code: WorkspaceTabCode): OperationsTabLevel =>
-  selectedRoutingStage.value && code === selectedTab.value ? (selectedRoutingStage.value.canEdit ? 'EDITABLE' : 'READ_ONLY') :
-  (access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION' && code !== 'DOCUMENTACION') ? 'LOCKED' : code === 'DESTINO' ? (!canPreviewDestination.value ? 'LOCKED' : destinationCommonRows.value.some(section=>section.canEdit) || canResolveDestinationProfiles.value && authorizedDestinations.value.some(section=>section.canComplete && !section.destinationCompleted) ? 'EDITABLE' : 'READ_ONLY') : access.value.find(tab => tab.code === code)?.accessLevel ?? 'LOCKED'
+  selectedRoutingStage.value && code === selectedTab.value ? (selectedRoutingStage.value.canEdit === true ? 'EDITABLE' : 'READ_ONLY') :
+  (code === 'DESTINO' ? (destinationNavigation.value?.caseId === caseId.value ? destinationNavigation.value.tabs.find(tab => tab.code === code)?.accessLevel : undefined)
+    : access.value.find(tab => tab.code === code)?.accessLevel) ?? 'LOCKED'
 watch(canPreviewDestination, allowed => {
   if (!allowed && selectedTab.value === 'DESTINO') selectedTab.value = 'RESUMEN'
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
@@ -5098,7 +5093,8 @@ const caseTabItems = computed(() => {
   const items = [
   ...tabs.filter(tab => !documentOnlyAccess.value || tab.code === 'DOCUMENTACION')
     .filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))
-    .filter(tab => !activeRouting.value || !routingOperationalTabs.includes(tab.code))
+    .filter(tab => !routingOperationalTabs.includes(tab.code) ||
+      !activeRouting.value && !routing.state.loading && !routing.state.readFailed)
     .map(tab => ({ key: tab.code as string, label: tab.label,
       disabled: level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE',
       title: level(tab.code) === 'EDITABLE' ? 'Editable según permisos' : 'Solo lectura' })),
@@ -5162,7 +5158,7 @@ function selectCaseTab(key: string) {
 }
 const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
-  workspace.value?.stages.find(s => selectedRoutingId.value ? s.id === selectedRoutingId.value : s.departmentCode === selectedOwnerDepartment.value))
+  workspace.value?.stages.find(s => s.id === (selectedRoutingId.value ?? access.value.find(tab => tab.code === selectedTab.value)?.stageId)))
 const workspaceStageHeaders = computed(() => {
   if (selectedTab.value === 'DESTINO' && hasAuthorizedDestination.value && destinationStageHeaders.value.length) {
     return destinationStageHeaders.value.map(stage => ({
@@ -5172,8 +5168,9 @@ const workspaceStageHeaders = computed(() => {
   const stage = selectedTab.value === 'DESTINO' ? undefined : currentStage.value
   return [{
     stageId: stage?.id || selectedTab.value,
-    stageStatus: stage?.status || 'PENDING',
-    title: tabs.find(tab => tab.code === selectedTab.value)?.label || 'Departamento',
+    stageStatus: stage?.status,
+    title: selectedRoutingStage.value ? routingLabel(selectedRoutingStage.value.kind) + ' · ' + selectedRoutingStage.value.plan.locationLabel :
+      tabs.find(tab => tab.code === selectedTab.value)?.label || 'Departamento',
     teamName: stage?.teamName,
     startedAtUtc: stage?.startedAtUtc,
     active: Boolean(stage),
@@ -5244,9 +5241,8 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
   serverChangedWhileEditing.value = false
   reviewDraftChanged.value = false
   try {
-    const [detail, work, tabResponse] = await Promise.all([
-      operationsApi.caseDetail(caseId.value),
-      operationsApi.caseWorkspace(caseId.value),
+    const [{ detail, workspace: work }, tabResponse] = await Promise.all([
+      readOperationsCaseSnapshot(caseId.value),
       operationsApi.caseTabs(caseId.value),
     ])
     if (current !== sequence) return
@@ -5616,10 +5612,6 @@ const routing = useDynamicRouting({
   canRead: () => routingViewAllowed.value,
   canPlan: () => routingPlanAllowed.value,
   canPrepare: () => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.workflowPrepare),
-  canAssign: () => hasGranularOperationsScope(OPERATIONS_SCOPES.assignments.manage) && hasGranularOperationsScope(OPERATIONS_SCOPES.teams.read),
-  canCheck: () => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCompleteTask),
-  canTransfer: () => hasGranularOperationsScope('operations.workflow.transfer'),
-  canOriginTransfer: () => hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originTransfer),
   locations: async () => {
     const groups = await Promise.all(['pol','poe','pod'].map(catalogGroupSlug=>CatalogItemsService.select({catalogGroupSlug})))
     const items = groups.flat().filter(item=>item.isActive && item.value?.trim())
@@ -5651,7 +5643,6 @@ const routingShipments = [{value:'',label:'Según alcance confirmado por el serv
 const routingStageLabels: Record<string,string> = {ORIGIN:'Origen',TRANSIT:'Tránsito',HUB:'HUB',FINAL:'Destino final',DESTINATION:'Destino',PENDING:'Pendiente',READY:'En ejecución',COMPLETED:'Completada',SUPERSEDED:'Reemplazada',PREPARED:'Preparada',ACTIVE:'Activa'}
 const routingLabel = (code: string) => routingStageLabels[code] || code
 const routingLocationLabel = (id: string) => routing.state.locations.find(item=>item.value===id)?.label || id
-const routingCurrentStage = computed(()=>routing.stages.value.find(stage=>stage.state==='READY'))
 const activeRouting = computed(() => routing.state.execution && routing.state.execution.state !== 'PREPARED')
 const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA']
 function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
@@ -5663,7 +5654,7 @@ const routingTabItems = computed(() => routing.stages.value.map(stage => ({
   key: stage.id,
   label: `${routingLabel(stage.kind)} · ${stage.plan.locationLabel}`,
   disabled: false,
-  title: stage.canEdit ? 'Editable según permisos' : 'Solo lectura',
+  title: operationsStageState(stage.state).label + (stage.canEdit ? ' · Editable' : ' · Solo lectura'),
 })))
 watch([caseId, () => auth.userId, () => auth.sessionId], () => { selectedRoutingStage.value = null })
 watch(() => routing.state.execution, execution => {
@@ -6211,13 +6202,13 @@ watch(() => route.query.commercialReview, value => {
         </div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Departamento y responsable</p>
-          <p class="mt-1 font-bold">{{ routing.state.execution ? (routingCurrentStage ? summaryDepartmentLabel(routingCurrentStage.department) : routingLabel(routing.state.execution.state)) : statusLabel(currentResponsibility?.departmentCode) }}</p>
-          <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ routing.state.execution ? (routingCurrentStage?.plan.teamName || 'Consulta las instancias autorizadas') : (currentResponsibility?.teamName || 'Equipo por asignar') }}</p>
-          <p class="mt-1 text-xs font-semibold">{{ routing.state.execution ? (routingCurrentStage?.assigneeId ? (routing.state.names[routingCurrentStage.assigneeId] || routingCurrentStage.assigneeId) : 'Sin operativo visible') : responsibleName(currentResponsibility?.assignedUserId) }}</p>
+          <p class="mt-1 font-bold">{{ currentResponsibility ? summaryDepartmentLabel(currentResponsibility.departmentCode) : 'Sin etapa efectiva visible' }}</p>
+          <p v-if="currentResponsibility" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ currentResponsibility.teamName || 'Equipo sin asignar' }}</p>
+          <p v-if="currentResponsibility" class="mt-1 text-xs font-semibold">{{ responsibleName(currentResponsibility.assignedUserId) }}</p>
         </div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado operativo</p>
-          <DhBadge class="mt-1" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ record.status === 'CANCELLED' ? 'Cancelado' : confirmedHold ? 'HOLD · En espera' : currentDepartmentStatus }}</DhBadge>
+          <DhBadge class="mt-1" :variant="record.status === 'CANCELLED' || confirmedHold ? 'danger' : 'primary'">{{ currentDepartmentStatus }}</DhBadge>
           <p class="mt-2 text-xs text-[var(--dh-text-muted)]">Actualizado: {{ formatCaseLastUpdate(record.updatedAtUtc) }}</p>
           <p class="text-xs text-[var(--dh-text-muted)]">Versión {{ record.version }}</p>
         </div>
@@ -6283,7 +6274,7 @@ watch(() => route.query.commercialReview, value => {
               <DhBadge :variant="routing.state.plan.requiresReview ? 'warning' : 'primary'">{{ routing.state.plan.requiresReview ? 'Revisión requerida' : 'Sin observaciones del motor' }}</DhBadge>
               <p v-if="!routing.previewCurrent.value" class="mt-2 text-sm text-[var(--dh-text-muted)]">Vista de consulta o propuesta modificada. Valida nuevamente antes de preparar.</p>
               <ul v-if="routing.state.plan.reviewReasons.length" class="mt-2 list-disc space-y-1 pl-5 text-sm">
-                <li v-for="reason in routing.state.plan.reviewReasons" :key="reason" class="break-words">{{ reason }}</li>
+                <li v-for="reason in routing.state.plan.reviewReasons" :key="reason" class="break-words">{{ routingReviewMessage(reason) }}</li>
               </ul>
               <ol v-if="routing.state.plan.segments.length" class="mt-3 space-y-2">
                 <li v-for="segment in orderedRoutingStages(routing.state.plan.segments)" :key="segment.id" class="rounded-xl border border-[var(--dh-border)] p-2 text-sm break-words">
@@ -6306,14 +6297,15 @@ watch(() => route.query.commercialReview, value => {
       <DhTabs :model-value="selectedRoutingId || selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
         <template #label="{ item }">
           <span class="inline-flex items-center gap-2">
-            <LockKeyhole v-if="level(item.key as OperationsTabCode) === 'LOCKED'" class="h-3.5 w-3.5" />
             {{ item.label }}
+            <DhBadge v-if="routing.stages.value.some(stage => stage.id === item.key)" variant="neutral">{{ operationsStageState(routing.stages.value.find(stage => stage.id === item.key)?.state).label }}</DhBadge>
             <span v-if="level(item.key as OperationsTabCode) === 'NOT_APPLICABLE'" class="text-xs">N/A</span>
           </span>
         </template>
       </DhTabs>
 
-      <div v-show="routingWorkspaceAvailable" class="min-w-0" :class="selectedTab === 'DOCUMENTACION' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : selectedTab === 'DESTINO' || selectedTab === 'RESUMEN' || selectedTab === 'TRANSITO' || originBento || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <p v-if="routing.state.readFailed" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ routing.state.error }}</p>
+      <div v-show="routingWorkspaceAvailable" class="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]">
       <div class="min-w-0">
       <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
         <DhBadge variant="neutral">{{ record.financialStatusLabel || 'Sin estado financiero registrado' }}</DhBadge>
@@ -6342,7 +6334,7 @@ watch(() => route.query.commercialReview, value => {
             <li v-for="stage in routing.stages.value" :key="stage.id" :aria-current="stage.state === 'READY' ? 'step' : undefined" class="min-w-0 rounded-xl border border-[var(--dh-border)] p-2">
               <p class="text-sm font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.plan.locationLabel }}</p>
               <p class="text-xs break-words">{{ stage.plan.teamName || 'Equipo no visible' }}</p>
-              <DhBadge :variant="stage.state === 'READY' ? 'primary' : 'neutral'">{{ routingLabel(stage.state) }}</DhBadge>
+              <DhBadge :variant="operationsStageState(stage.state).variant">{{ operationsStageState(stage.state).label }}</DhBadge>
             </li>
             <li v-if="!routing.stages.value.length" class="text-sm text-[var(--dh-text-muted)]">No hay instancias autorizadas visibles.</li>
           </ol>
@@ -6537,7 +6529,7 @@ watch(() => route.query.commercialReview, value => {
                 </p>
                 <p class="mt-1 text-xs text-[var(--dh-text-muted)]">Inicio: {{ dateLabel(stage.startedAtUtc) }} · Finalización: {{ dateLabel(stage.completedAtUtc) }}</p>
               </div>
-              <DhBadge variant="neutral">{{ departmentStatusLabel(stage.departmentCode, stage.status, record.status, stage.departmentCode === 'COORDINACION_ORIGEN' ? origin?.progress?.statusCode : null) }}</DhBadge>
+              <DhBadge :variant="operationsStageState(stage.status).variant">{{ operationsStageState(stage.status).label }}</DhBadge>
             </div>
             <p v-if="!workspace.stages.length" class="text-sm text-[var(--dh-text-muted)]">No hay departamentos asignados.</p>
           </DhCard>
@@ -6775,7 +6767,7 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="quoteDocumentError" role="alert" class="text-xs text-[var(--dh-text-muted)]">{{ quoteDocumentError }}</p>
         </DhCard>
         <DhCard v-if="quoteCargoRows.length" title="Detalle de mercancía de la QUO" padding="sm" class="col-span-full min-w-0">
-              <DhDataTable :columns="quoteCargoColumns" :rows="quoteCargoRows" />
+              <DhDataTable :sticky-actions="false" :columns="quoteCargoColumns" :rows="quoteCargoRows" />
         </DhCard>
         </template>
         <DhCard v-if="record.sourceQuoteId && (quoSection === 'summary' || quoSection === 'services' || (quoSection === 'costs' && auth.hasScope('operations.cost.read')))" title="Comparación comercial" padding="sm" class="col-span-full min-w-0" :class="quoSection === 'costs' ? 'order-last' : ''" subtitle="Compara los datos aceptados y la referencia operativa de costos vigente con el IDTRA.">
@@ -6793,7 +6785,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <template v-if="quoSection === 'summary'">
             <DhTabs v-model="comparisonFilter" :items="comparisonFilters" aria-label="Filtrar datos de la comparación" class="mb-3" />
-            <DhDataTable :columns="comparisonColumns" :rows="visibleComparisonRows" :empty-text="comparisonFilter === 'ATTENTION' ? 'No hay diferencias ni datos pendientes.' : 'No hay datos en esta categoría.'">
+            <DhDataTable :sticky-actions="false" :columns="comparisonColumns" :rows="visibleComparisonRows" :empty-text="comparisonFilter === 'ATTENTION' ? 'No hay diferencias ni datos pendientes.' : 'No hay datos en esta categoría.'">
               <template #cell-quoted="{ row }">{{ comparisonValue(row, 'quoted') }}</template>
               <template #cell-current="{ row }">{{ comparisonValue(row, 'current') }}</template>
               <template #cell-status="{ row }"><DhBadge :variant="comparisonStatusVariant(row.status)">{{ comparisonStatusLabel(row.status) }}</DhBadge></template>
@@ -6802,7 +6794,7 @@ watch(() => route.query.commercialReview, value => {
             </template>
             <template v-if="quoSection === 'costs'">
               <p class="mb-2 text-sm font-semibold">Costos que se enviarán a Pricing · Pantalla 7</p>
-              <DhDataTable :columns="comparisonColumns" :rows="costReviewRows" empty-text="No hay costos modificados o adicionales por enviar.">
+              <DhDataTable :sticky-actions="false" :columns="comparisonColumns" :rows="costReviewRows" empty-text="No hay costos modificados o adicionales por enviar.">
                 <template #cell-quoted="{ row }">{{ comparisonValue(row, 'quoted') }}</template>
                 <template #cell-current="{ row }">{{ comparisonValue(row, 'current') }}</template>
                 <template #cell-status="{ row }"><DhBadge :variant="comparisonStatusVariant(row.status)">{{ comparisonStatusLabel(row.status) }}</DhBadge></template>
@@ -6902,7 +6894,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
             <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
           </div>
-          <DhDataTable :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
+          <DhDataTable :sticky-actions="false" :columns="costColumns" :rows="costRows" v-if="!costError" empty-text="No hay rubros disponibles en la cotización aceptada.">
             <template #cell-description="{ row }"><span class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</span></template>
             <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
             <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
@@ -6930,7 +6922,7 @@ watch(() => route.query.commercialReview, value => {
           </DhDataTable>
           <div v-if="additionalCostRows.length" class="mt-4 space-y-2">
             <p class="font-semibold">Cargos adicionales registrados</p>
-            <DhDataTable :columns="additionalCostColumns" :rows="additionalCostRows">
+            <DhDataTable :sticky-actions="false" :columns="additionalCostColumns" :rows="additionalCostRows">
               <template #cell-description="{ row }"><p class="font-semibold">{{ row.description }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ row.reason }}</p></template>
               <template #cell-area="{ row }">{{ extraAreaLabel(row.area) }}</template>
               <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ row.currencyCode }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
@@ -6956,7 +6948,7 @@ watch(() => route.query.commercialReview, value => {
           <template v-if="['APERTURAS','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && level(selectedTab) !== 'LOCKED' && level(selectedTab) !== 'NOT_APPLICABLE'">
           <DhCard v-for="stage in workspaceStageHeaders" :key="'stage-header:' + stage.stageId" data-stage-identity-card :data-destination-stage-header="selectedTab === 'DESTINO' && stage.active ? '' : undefined" :data-destination-stage-preview="selectedTab === 'DESTINO' && !stage.active ? '' : undefined" :icon="Layers3" :title="stage.title" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
             <div class="space-y-3">
-              <div class="flex flex-wrap gap-2"><DhBadge variant="primary">{{ !stage.active || stage.stageStatus === 'WAITING_ARRIVAL' ? 'Etapa prevista' : statusLabel(stage.stageStatus) }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
+              <div class="flex flex-wrap gap-2"><DhBadge :variant="operationsStageState(stage.stageStatus).variant">{{ operationsStageState(stage.stageStatus).label }}</DhBadge><DhBadge variant="neutral">{{ stage.canEdit ? 'Editable según permisos' : 'Solo lectura' }}</DhBadge></div>
               <div class="grid gap-3 sm:grid-cols-2">
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="font-bold">{{ stage.teamName || 'Pendiente' }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Inicio</p><p class="font-bold">{{ dateLabel(stage.startedAtUtc) }}</p></div>
@@ -6975,7 +6967,7 @@ watch(() => route.query.commercialReview, value => {
               </div>
 
               <div v-if="stage.active && selectedTab !== 'COORDINACION_ORIGEN'" class="rounded-xl border border-[var(--dh-border)] p-4"><p class="text-xs font-bold text-[var(--dh-text-muted)]">Estado específico de {{ stage.title }}</p><p class="mt-2 font-black">{{ managementPending(stage.stageId) ? record?.managementValidationLabel : statusLabel(stage.stageStatus) }}</p>
-                <DhSelect v-if="managementSelectable(stage.stageId)" class="mt-4" label="Actualizar estado operativo" :model-value="displayedStageStatus(stage.stageId,stage.stageStatus)" :options="managementOptions(stage.stageId,[{value:stage.stageStatus,label:statusLabel(stage.stageStatus)}],stage.stageStatus)" :disabled="managementBusy || (managementPending(stage.stageId) && !managementStage(stage.stageId)?.canResolve)" @update:model-value="selectStageStatus(stage.stageId,String($event))" />
+                <DhSelect v-if="stage.stageStatus && managementSelectable(stage.stageId)" class="mt-4" label="Actualizar estado operativo" :model-value="displayedStageStatus(stage.stageId,stage.stageStatus)" :options="managementOptions(stage.stageId,[{value:stage.stageStatus,label:statusLabel(stage.stageStatus)}],stage.stageStatus)" :disabled="managementBusy || (managementPending(stage.stageId) && !managementStage(stage.stageId)?.canResolve)" @update:model-value="selectStageStatus(stage.stageId,String($event))" />
                 <p v-if="managementError && managementSelectable(stage.stageId)" role="alert" class="text-sm">{{ managementError }}</p>
               </div>
               <p v-if="!stage.active" class="text-sm text-[var(--dh-text-muted)]">Esta etapa todavía no está disponible para este usuario. Consultar la ruta no activa etapas ni concede permisos.</p>
@@ -7020,7 +7012,7 @@ watch(() => route.query.commercialReview, value => {
             </template>
           </DhCard>
           <DhCard v-if="selectedTab !== 'COORDINACION_ORIGEN' && originContainerRows.length" data-stage-equipment-card :data-transit-equipment-card="selectedTab === 'TRANSITO' ? '' : undefined" :data-destination-equipment-card="selectedTab === 'DESTINO' ? '' : undefined" :title="originFtlProfile ? 'Furgones y marchamos' : 'Contenedores y marchamos'" padding="sm" class="min-w-0 order-[7] 2xl:col-span-2 [&>header]:mb-3">
-          <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows">
+          <DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows">
             <template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template>
             <template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template>
           </DhDataTable>
@@ -7091,7 +7083,7 @@ watch(() => route.query.commercialReview, value => {
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Tránsito real</p><p class="text-sm font-semibold">{{ leg.actualTransit?.state === 'CALCULATED' && leg.actualTransit.days != null ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(leg.actualTransit.days) + ' días' : 'Por confirmar' }}</p></div>
                 <div class="rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">Desviación vs. llegada planificada</p><p class="text-sm font-semibold">{{ leg.arrivalDeviationDays == null ? 'Sin base de comparación' : new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(leg.arrivalDeviationDays) + ' días' }}</p><DhBadge v-if="leg.arrivalDeviationDays != null" :variant="leg.arrivalDeviationDays > 0 ? 'warning' : 'success'">{{ leg.actualArrivalAtUtc ? 'Real' : 'Estimada' }}</DhBadge></div>
               </div>
-              <DhButton v-if="leg.canConfirmActuals && (!leg.ownerDepartment || leg.ownerDepartment === 'TRANSITO')" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
+              <DhButton v-if="leg.canConfirmActuals && (leg.ownerDepartment === 'TRANSITO')" :label="leg.actualDepartureAtUtc ? transitArrivalLabel(leg.transportCode) : 'Confirmar salida real'" :disabled="workflowBusy || !workflowActualScope || (!!leg.actualDepartureAtUtc && !!leg.checklistHandoffRequired && !stageCanAdvance(leg.transitStageId))" @click="openActual(leg)" />
               <p v-if="leg.actualConfirmationBlockCode || (leg.canConfirmActuals && !workflowActualScope)" role="status" class="text-sm text-[var(--dh-text-muted)]">{{ workflowErrorLabels[leg.actualConfirmationBlockCode || 'OPERATIONS_SCOPE_REQUIRED'] || 'El tramo todavía no permite confirmar fechas reales.' }}</p>
               <div v-if="leg.actualConfirmationBlockCode === 'OPERATIONS_PREVIOUS_DESTINATION_REQUIRED'" class="space-y-2">
                 <p class="text-sm">Gestión intermedia pendiente: {{ intermediateDestinationLabel(leg) }}. El equipo responsable debe confirmar la transferencia local antes de iniciar este tramo.</p>
@@ -7728,7 +7720,7 @@ watch(() => route.query.commercialReview, value => {
                 <h3 v-if="!originBento" class="text-sm font-bold">Contenedores y marchamos</h3>
                 <template v-if="originFclBento || originFtlBento">
                   <div class="flex flex-wrap items-center gap-3"><div v-if="originFclBento"><p class="text-xs text-[var(--dh-text-muted)]">Cargue estimado</p><p class="font-semibold">{{ originDetailsBase.values.estimatedLoadingDate || 'Por confirmar' }}</p></div><DhBadge variant="neutral">{{ originContainersComplete }} / {{ originContainerRows.length }} completos</DhBadge></div>
-                  <DhDataTable compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template></DhDataTable>
+                  <DhDataTable :sticky-actions="false" compact :columns="originContainerColumns" :rows="originContainerPageRows"><template #cell-type="{ row }">{{ row.index + 1 }} · {{ row.type }}</template><template #cell-actions="{ row }"><DhButton size="sm" variant="ghost" label="Ver datos" @click="openEquipmentExtra(row.index)" /></template></DhDataTable>
                   <p v-if="originFclBento" class="text-sm tabular-nums">Bultos totales: {{ originContainerPackages ?? 'Pendiente de distribuir' }}</p>
                   <p class="text-sm tabular-nums">Peso total: {{ amountLabel(originFtlEquipmentWeightKg) }} KG · Volumen total: {{ amountLabel(originEquipmentVolumeCbm) }} CBM</p>
                   <DhPagination v-if="originContainerRows.length > 10" :page="originContainerCurrentPage" :page-size="originContainerPageSize" :total="originContainerRows.length" @update:page="originContainerPage = $event" @update:page-size="originContainerPageSize = $event" />
@@ -7821,7 +7813,7 @@ watch(() => route.query.commercialReview, value => {
                   </div>
                 </DhCard>
                 <DhCard title="Mercancías y contenedores" padding="sm">
-                  <DhDataTable :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
+                  <DhDataTable :sticky-actions="false" :columns="ownHblColumns" :rows="ownHbl.draft.lines" empty-text="No hay líneas de mercancía confirmadas.">
                     <template #cell-packages="{ row }">{{ formatHouseBillTotal(row.packages) }}<span v-if="row.packageType" class="block">{{ row.packageType }}</span><span v-else-if="row.containerNumber || row.equipmentType" class="block text-[var(--dh-text-muted)]">Tipo pendiente</span></template>
                     <template #cell-description="{ row }">{{ [row.equipmentType ? `1x${row.equipmentType}` : null, row.description].filter(Boolean).join(' · ') || 'Pendiente' }}</template>
                     <template #cell-grossWeightKg="{ row }">{{ formatHouseBillTotal(row.grossWeightKg, '', 'weight') }}</template>
@@ -7862,7 +7854,7 @@ watch(() => route.query.commercialReview, value => {
                   <template v-if="roadOcrResult">
                     <p class="text-sm font-semibold">Revisar resultados · {{ roadOcrResult.fileName }}</p>
                     <p v-for="warning in roadOcrResult.warnings" :key="warning" class="text-xs text-[var(--dh-text-muted)]">{{ warning }}</p>
-                    <DhDataTable :columns="roadOcrFieldColumns" :rows="roadOcrResult.fields" empty-text="No se localizaron campos inequívocos.">
+                    <DhDataTable :sticky-actions="false" :columns="roadOcrFieldColumns" :rows="roadOcrResult.fields" empty-text="No se localizaron campos inequívocos.">
                       <template #cell-key="{ row }">{{ roadOcrLabels[row.key] || row.key }}</template>
                       <template #cell-evidence="{ row }"><p class="break-words text-xs">{{ row.evidence }}</p><p class="text-xs text-[var(--dh-text-muted)]">Línea {{ row.line }}<span v-if="row.page"> · Página {{ row.page }}</span></p></template>
                       <template #cell-actions="{ row }">
@@ -7872,7 +7864,7 @@ watch(() => route.query.commercialReview, value => {
                       </template>
                     </DhDataTable>
                     <template v-if="roadOcrResult.rows.length">
-                      <DhDataTable :columns="roadOcrRowColumns" :rows="roadOcrResult.rows" />
+                      <DhDataTable :sticky-actions="false" :columns="roadOcrRowColumns" :rows="roadOcrResult.rows" />
                       <DhButton label="Usar líneas revisadas del Packing List" :disabled="!canApplyRoadOcrRows" @click="applyRoadOcrRows" />
                       <p v-if="roadDocumentForm.lines.length" class="text-xs text-[var(--dh-text-muted)]">No se reemplazan ni duplican líneas existentes. Revísalas manualmente en Mercancías.</p>
                     </template>
@@ -7933,7 +7925,7 @@ watch(() => route.query.commercialReview, value => {
                   Referencia del trámite: {{ roadCargoSource.packages || 'Bultos pendientes' }} bultos · {{ roadCargoSource.realWeightKg ? roadCargoSource.realWeightKg + ' kg reales' : roadCargoSource.estimatedWeightKg ? roadCargoSource.estimatedWeightKg + ' kg estimados' : 'Peso real pendiente' }}<span v-if="roadCargoSource.description"> · {{ roadCargoSource.description }}</span>.
                   El desglose documental se obtiene del Packing List; no se duplican ni se suman estos totales.
                 </div>
-                <DhDataTable :columns="roadDocumentColumns" :rows="roadDocumentForm.lines" empty-text="Agregue las mercancías de esta carga.">
+                <DhDataTable :sticky-actions="false" :columns="roadDocumentColumns" :rows="roadDocumentForm.lines" empty-text="Agregue las mercancías de esta carga.">
                   <template #cell-packages="{ row }"><DhInput v-model="row.packages" type="number" :min="1" :step="1" :disabled="roadDocumentDisabled" /></template>
                   <template #cell-description="{ row }"><DhTextarea v-model="row.description" :rows="2" :disabled="roadDocumentDisabled" /></template>
                   <template #cell-grossWeightKg="{ row }"><DhInput v-model="row.grossWeightKg" type="number" :min="0.001" :step="0.001" :disabled="roadDocumentDisabled" /></template>
@@ -7991,7 +7983,7 @@ watch(() => route.query.commercialReview, value => {
                 <p class="text-xs text-[var(--dh-text-muted)]">{{ cargo.blockers.map(b => manifestBlockerLabels[b] || b).join(' · ') }}</p>
               </div>
             </div>
-            <DhDataTable v-if="caseManifestRows.length" :columns="manifestColumns" :rows="caseManifestRows" empty-text="No hay manifiestos preparados.">
+            <DhDataTable :sticky-actions="false" v-if="caseManifestRows.length" :columns="manifestColumns" :rows="caseManifestRows" empty-text="No hay manifiestos preparados.">
               <template #cell-number="{ row }">
                 <div class="flex flex-wrap items-center gap-2">
                   <span>{{ row.number }}</span>
@@ -8277,10 +8269,15 @@ watch(() => route.query.commercialReview, value => {
                   <h3 class="font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.plan.locationLabel }} ({{ stage.plan.country }})</h3>
                   <p class="text-sm text-[var(--dh-text-muted)]">{{ summaryDepartmentLabel(stage.department) }} · {{ stage.plan.transport }} {{ stage.plan.shipment || '' }}</p>
                   <p class="text-sm">Equipo: {{ stage.plan.teamName || stage.teamId || 'Pendiente de revisión' }}</p>
-                  <p class="text-sm break-all">Operativo: {{ stage.assigneeId ? (routing.state.names[stage.assigneeId] || stage.assigneeId) : 'Sin operativo asignado' }}</p>
+                  <p class="text-sm break-words">
+                    Operativo: {{ stage.assigneeId ? (routing.state.names[stage.assigneeId] || stage.assigneeId) : 'Sin operativo asignado' }}
+                  </p>
+                  <p v-if="!stage.assigneeId && stage.assignmentPendingReason" class="text-sm break-words" role="status">
+                    {{ routingAssignmentPendingMessage(stage.assignmentPendingReason) || 'Asignación pendiente.' }}
+                  </p>
                   <p v-if="stage.startedAtUtc || stage.completedAtUtc" class="text-xs text-[var(--dh-text-muted)]">Inicio: {{ stage.startedAtUtc ? formatCaseLastUpdate(stage.startedAtUtc) : 'Pendiente' }} · Cierre: {{ stage.completedAtUtc ? formatCaseLastUpdate(stage.completedAtUtc) : 'Pendiente' }}</p>
                 </div>
-                <DhBadge :variant="stage.state === 'READY' ? 'primary' : 'neutral'">{{ routingLabel(stage.state) }}</DhBadge>
+                <DhBadge :variant="operationsStageState(stage.state).variant">{{ operationsStageState(stage.state).label }}</DhBadge>
               </div>
               <div v-if="stage.checklist.length" class="mt-3 space-y-2">
                 <div v-for="check in stage.checklist" :key="check.code" class="rounded-xl border border-[var(--dh-border)] p-3" data-routing-check>
@@ -8298,13 +8295,21 @@ watch(() => route.query.commercialReview, value => {
                   </div>
                 </div>
               </div>
+              <p v-else class="mt-2 text-sm text-[var(--dh-text-muted)]">Operations no entregó actividades para esta etapa.</p>
               <p v-if="routing.state.error" role="alert" class="mt-2 text-sm">{{ routing.state.error }}</p>
+              <p v-if="routing.state.execution?.requiresReview" class="mt-2 text-sm">Operations requiere revisar la ruta antes de registrar cambios.</p>
+              <p v-else-if="stage.canEdit === false && ['READY', 'IN_PROGRESS'].includes(stage.state)" class="mt-2 text-sm">Tu acceso a esta etapa es de solo lectura.</p>
+              <ul v-if="stage.transferBlockers?.length" class="mt-2 list-inside list-disc text-sm text-[var(--dh-text-muted)]">
+                <li v-for="code in stage.transferBlockers" :key="code">{{ routingTransferReason(code, stage.checklist.find(check => check.code === code)?.title || collaborationTasks.find(task => task.id === code)?.title) }}</li>
+              </ul>
+              <p v-if="stage.canAssign && stage.assignmentOptions === null" class="mt-2 text-sm">No se pudo verificar la autorización de los operativos.</p>
+              <p v-else-if="stage.canAssign && stage.assignmentOptions?.length === 0" class="mt-2 text-sm">El equipo no tiene operativos elegibles disponibles.</p>
               <div class="mt-3 flex flex-wrap items-end gap-2">
                 <div v-if="routing.canAct(stage,'ASSIGN') && routing.memberOptions(stage).length" class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <DhSelect searchable label="Operativo disponible del equipo" :model-value="routing.state.assignee[stage.id] || ''" :options="routing.memberOptions(stage)" @update:model-value="routing.state.assignee[stage.id] = String($event || '')" />
                   <DhButton label="Asignar" size="sm" :disabled="!routing.state.assignee[stage.id]" @click="routing.command(stage,'ASSIGN')" />
                 </div>
-                <DhButton v-if="routing.canAct(stage,'ADVANCE')" label="Transferir / finalizar etapa" :icon="Check" @click="routing.command(stage,'ADVANCE')" />
+                <DhButton v-if="stage.canTransfer" :disabled="!routing.canAct(stage,'ADVANCE')" label="Transferir / finalizar etapa" :icon="Check" @click="routing.command(stage,'ADVANCE')" />
               </div>
             </DhCard>
           </div>
@@ -8381,7 +8386,7 @@ watch(() => route.query.commercialReview, value => {
             </DhModal>
             <DhModal :open="!!documentHistoryTarget" title="Historial de versiones" size="xl" @close="documentHistoryTarget = null">
               <p v-if="documentHistoryTarget" class="mb-2 text-sm">{{ documentLabel(documentHistoryTarget.documentTypeCode) }} · {{ documentHistoryVersions.length }} versiones disponibles</p>
-              <DhDataTable :columns="[{key:'versionNumber',label:'Versión'},{key:'fileName',label:'Documento'},{key:'uploadedByName',label:'Subido por'},{key:'uploadedAtUtc',label:'Fecha de carga'},{key:'actions',label:'Acciones'}]" :rows="documentHistoryVersions" empty-text="Sin versiones registradas." compact>
+              <DhDataTable :sticky-actions="false" :columns="[{key:'versionNumber',label:'Versión'},{key:'fileName',label:'Documento'},{key:'uploadedByName',label:'Subido por'},{key:'uploadedAtUtc',label:'Fecha de carga'},{key:'actions',label:'Acciones'}]" :rows="documentHistoryVersions" empty-text="Sin versiones registradas." compact>
                 <template #cell-versionNumber="{ row }">V{{ row.versionNumber }}<span v-if="isLatestDocumentVersion(row)"> · Actual</span></template>
                 <template #cell-fileName="{ row }"><div>{{ row.fileName }}</div><div class="text-xs text-[var(--dh-text-muted)]">{{ row.sizeInBytes == null ? 'Tamaño no registrado' : (row.sizeInBytes / 1024).toFixed(1) + ' KB' }}</div><div v-if="row.comment" class="text-xs whitespace-pre-wrap break-words">{{ row.comment }}</div></template>
                 <template #cell-uploadedByName="{ row }">{{ row.uploadedByName || 'No registrado' }}</template>
@@ -8429,7 +8434,7 @@ watch(() => route.query.commercialReview, value => {
                     <span>Volumétrico: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.volumetricKg) }} KG</span>
                     <span>Cobrable: {{ formatCargoDocumentAmount(cargoDocumentProjection.totals.chargeableKg) }} KG</span>
                   </div>
-                  <DhDataTable :columns="cargoDocumentColumns" :rows="cargoDocumentRows" empty-text="No hay líneas detalladas." compact />
+                  <DhDataTable :sticky-actions="false" :columns="cargoDocumentColumns" :rows="cargoDocumentRows" empty-text="No hay líneas detalladas." compact />
                   <div v-if="cargoDocumentProjection.blockers.length" class="text-sm">
                     <DhBadge variant="warning">Datos incompletos para emisión</DhBadge>
                     <ul class="mt-1 list-inside list-disc"><li v-for="blocker in cargoDocumentProjection.blockers" :key="blocker">{{ blocker }}</li></ul>
@@ -8437,7 +8442,7 @@ watch(() => route.query.commercialReview, value => {
                   <DhButton v-if="canUploadCaseDocuments && !cargoDocumentHistorical" label="Guardar versión de datos" :icon="Save" :loading="cargoDocumentSaving" :disabled="cargoDocumentBusy || cargoDocumentSaving" @click="captureCargoDocument" />
                   </template>
                 <p v-else-if="cargoDocumentData" class="text-sm">No hay datos actuales autorizados para este alcance.</p>
-                <DhDataTable v-if="cargoDocumentData" :columns="cargoDocumentHistoryColumns" :rows="cargoDocumentData.history" empty-text="Sin versiones preparadas." compact>
+                <DhDataTable :sticky-actions="false" v-if="cargoDocumentData" :columns="cargoDocumentHistoryColumns" :rows="cargoDocumentData.history" empty-text="Sin versiones preparadas." compact>
                     <template #cell-scopeKey="{ row }">{{ row.scopeKey.startsWith('case:') ? 'IDTRA' : row.scopeKey.split(':')[2] || 'Consolidado' }}</template>
                     <template #cell-createdAtUtc="{ row }">{{ formatCaseLastUpdate(row.createdAtUtc) }}</template>
                     <template #cell-templateVersion="{ row }">{{ row.templateVersion ?? 'Sin plantilla' }}</template>
@@ -8465,7 +8470,7 @@ watch(() => route.query.commercialReview, value => {
               </div>
             </DhModal>
             <p v-if="protectedDocumentsError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar el registro documental protegido.</p>
-            <DhDataTable :columns="protectedDocumentColumns" :rows="pagedRegistryRows" :empty-text="documentSearch.trim() || documentTypeFilter !== 'ALL' ? 'Sin coincidencias.' : 'No hay documentos disponibles.'" compact>
+            <DhDataTable :sticky-actions="false" :columns="protectedDocumentColumns" :rows="pagedRegistryRows" :empty-text="documentSearch.trim() || documentTypeFilter !== 'ALL' ? 'Sin coincidencias.' : 'No hay documentos disponibles.'" compact>
               <template #cell-fileName="{ row }">
                 <div class="flex min-w-0 items-center gap-2">
                   <FileText class="h-5 w-5 shrink-0 text-[var(--dh-text-muted)]" aria-hidden="true" />

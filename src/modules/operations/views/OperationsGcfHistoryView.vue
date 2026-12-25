@@ -110,7 +110,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; if(timer) clearTimeout(ti
       </div>
       <p v-if="error" role="alert" class="mb-4 text-sm text-red-500">{{ error }}</p>
       <p class="mb-3 text-xs text-[var(--dh-text-muted)]">{{ total }} referencias autorizadas · Fechas de Costa Rica · Excel exporta la página visible.</p>
-      <DhDataTable :columns="columns" :rows="rows" :loading="loading" empty-text="No hay referencias GCF para los filtros seleccionados." @row-click="selected = $event">
+      <DhDataTable :sticky-actions="false" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay referencias GCF para los filtros seleccionados." @row-click="selected = $event">
         <template #cell-code="{row}"><div class="font-bold break-words">{{ row.code }}</div><p v-if="row.parentCode" class="text-xs text-[var(--dh-text-muted)]">{{ row.parentCode }}</p></template>
         <template #cell-kind="{row}">{{ kindLabels[row.kind] || row.kind }}</template>
         <template #cell-case="{row}">{{ row.case?.idtra || '—' }}</template>
