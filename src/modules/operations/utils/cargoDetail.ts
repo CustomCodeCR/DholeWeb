@@ -1,3 +1,5 @@
+import type { CargoMeasurementOverrides } from '@/shared/types/cargoMeasurements'
+
 // API model mirrors the Operations-owned phase 1 contract. Server results remain authoritative.
 export type CargoMeasurement = { value: number; unit: string; isTotal: boolean }
 export type CargoDimensions = {
@@ -50,6 +52,7 @@ export type CargoTotals = {
   packagesByType: Record<string, number>
   volumetricKg: number | null
   chargeableKg: number | null
+  chargeableVolumeCbm?: number | null
 }
 export type CargoEquipmentFields = {
   id: string
@@ -75,6 +78,7 @@ export type CargoSnapshot = {
   lines: CargoCalculatedLine[]
   equipment: CargoEquipment[]
   totals: CargoTotals | null
+  measurements?: CargoMeasurementOverrides | null
   totalsSource: 'LEGACY' | 'DETAIL'
   legacyTotals: Record<string, unknown>
   canEdit: boolean
@@ -90,6 +94,7 @@ export type CargoEdit = {
   teamId: string | null
   lines: CargoLine[]
   confirm: boolean
+  measurements?: CargoMeasurementOverrides
   equipment?: Omit<CargoEquipmentFields, 'position' | 'type'>[]
 }
 export const fullCargo = (mode: string) => mode === 'FCL' || mode === 'FTL'

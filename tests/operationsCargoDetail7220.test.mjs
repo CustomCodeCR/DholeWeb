@@ -198,13 +198,17 @@ test('shared cargo SFC mounts, edits, duplicates, moves, reorders, deletes and e
     class ApiError extends Error {}
     const DhButton={inheritAttrs:false,props:['label','disabled','loading'],emits:['click'],setup(p,{attrs,emit,slots}){return()=>h('button',{...attrs,label:p.label,disabled:p.disabled||p.loading,onClick:e=>emit('click',e)},slots.default?.())}};
     const field={props:['modelValue','label'],emits:['update:modelValue'],setup(p,{emit}){return()=>h('input',{label:p.label,value:p.modelValue,onInput:v=>emit('update:modelValue',v)})}};
-    const DhInput=field,DhSelect=field,DhTextarea=field;
+    const DhInput=field,DhSelect=field,DhTextarea=field,DhCargoMeasurements=field;
     const DhCard={props:['title'],setup(p,{slots}){return()=>h('section',{title:p.title},[slots.actions?.(),slots.default?.()])}};
     const DhBadge={setup(_,{slots}){return()=>h('span',slots.default?.())}};
     const DhModal={props:['open'],setup(p,{slots}){return()=>p.open?h('dialog',[slots.default?.(), slots.footer?.()]):null}};
     const DhDataTable={props:['columns','rows'],setup(p,{slots}){return()=>h('table',p.rows.flatMap(row=>p.columns.map(col=>h('cell',{key:row.id+col.key},slots['cell-'+col.key]?.({row})||[]))))}};
   `
   const script = compiled.content
+    .replace(
+      /import DhCargoMeasurements from ['"]@\/shared\/components\/molecules\/DhCargoMeasurements.vue['"]/g,
+      '',
+    )
     .replace(
       /import\s*\{[^}]*\}\s*from\s*['"]@\/shared\/components\/(?:atoms|molecules|organisms)['"]/g,
       '',
