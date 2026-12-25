@@ -5632,7 +5632,7 @@ const routingTabItems = computed(() => routing.stages.value.map(stage => ({
 })))
 // Dynamic stages have independent identities. Legacy department editors use a
 // different caseStageId; never bind them to a routingStageId by department.
-const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','REGIONAL']
+const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA']
 const routingLegacyOperationalTab = computed(() => routingViewAllowed.value &&
   (!!activeRouting.value || routing.state.readFailed || routing.state.loading) &&
   routingOperationalTabs.includes(selectedTab.value))
