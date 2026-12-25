@@ -950,7 +950,7 @@ watch(selected, (current, previous) => {
             <div class="min-w-0 break-words text-sm">
               <p>QUO {{ row.original || 'Sin valor' }} → Operations {{ row.requested || 'Sin valor' }}</p>
               <p v-if="row.change" class="mt-1 text-xs text-[var(--dh-text-muted)]">
-                {{ [actorName(row.change.actorId), row.change.team, row.change.stage, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
+                {{ [row.change.actorName || actorName(row.change.actorId), row.change.team, row.change.stage, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
                 <span v-if="row.change.previous"> · Valor operativo anterior {{ row.change.previous }}</span>
               </p>
             </div>
@@ -971,7 +971,7 @@ watch(selected, (current, previous) => {
             <p class="font-semibold">{{ item.label }} · {{ fieldActionLabel(item.outcome) }}</p>
             <p class="break-words">{{ item.quoted || 'Sin valor' }} → {{ item.current || 'Sin valor' }}</p>
             <p v-if="item.change" class="text-xs text-[var(--dh-text-muted)]">
-              {{ [actorName(item.change.actorId), item.change.team, item.change.stage, date(item.change.atUtc)].filter(Boolean).join(' · ') }}
+              {{ [item.change.actorName || actorName(item.change.actorId), item.change.team, item.change.stage, date(item.change.atUtc)].filter(Boolean).join(' · ') }}
             </p>
             <p class="break-words text-xs text-[var(--dh-text-muted)]">Pricing · {{ actorName(item.decidedBy) }} · {{ date(item.decidedAtUtc) }}</p>
             <p v-if="item.reason" class="break-words">{{ item.reason }}</p>

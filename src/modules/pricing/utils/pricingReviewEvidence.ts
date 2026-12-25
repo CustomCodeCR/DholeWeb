@@ -21,7 +21,7 @@ export type ReviewChange = {
   change?: ReviewChangeSource
 }
 export type ReviewChangeSource = {
-  actorId: string; team: string; stage: string; atUtc: string; previous: string
+  actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string
 }
 export type ReviewFieldDecision = {
   field: string; label: string; quoted: string; current: string; outcome: string
@@ -30,7 +30,7 @@ export type ReviewFieldDecision = {
 function readChangeSource(value: unknown): ReviewChangeSource | undefined {
   const row = record(value)
   const actorId = text(row.ActorId)
-  return actorId ? { actorId, team: text(row.Team), stage: text(row.Stage),
+  return actorId ? { actorId, actorName: text(row.ActorName), team: text(row.Team), stage: text(row.Stage),
     atUtc: text(row.AtUtc), previous: text(row.Previous) } : undefined
 }
 
