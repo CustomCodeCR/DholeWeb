@@ -1,3 +1,7 @@
+## [7.45.1] - 2026-12-25
+
+- Revierte la Fase 7 en producción y restaura el comportamiento comercial y operativo de la versión anterior.
+
 ## [7.45.0] - 2026-12-25
 
 - Explica los bloqueos por costos exigibles y por asignación operativa pendiente en las transferencias.
