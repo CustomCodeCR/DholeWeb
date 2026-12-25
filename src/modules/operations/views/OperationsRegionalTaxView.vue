@@ -38,7 +38,7 @@ onBeforeUnmount(()=>{disposed=true;++sequence})
     <p v-if="error" role="alert" class="text-sm">{{error}}</p>
     <DhCard padding="sm">
       <div class="flex flex-wrap items-end gap-2"><DhInput v-model="search" label="IDTRA exacto" /><DhButton label="Buscar" @click="page===1?load():page=1" /></div>
-      <DhDataTable class="mt-3" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay solicitudes en esta página.">
+      <DhDataTable :sticky-actions="false" class="mt-3" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay solicitudes en esta página.">
         <template #cell-amount="{row}">{{row.amount.toLocaleString('es-CR')}} {{row.currency}}</template>
         <template #cell-tax="{row}"><DhBadge :variant="row.tax?'success':'warning'">{{row.tax?'Confirmado por Finanzas':'Pendiente'}}</DhBadge></template>
         <template #cell-actions="{row}"><DhButton size="sm" variant="secondary" :label="row.canConfirm?'Revisar pago':'Consultar'" @click.stop="open(row)" /></template>

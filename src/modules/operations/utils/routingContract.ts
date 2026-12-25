@@ -37,7 +37,8 @@ export interface RoutingStage {
   teamId: string; assigneeId: string | null; state: string; version: number
   startedAtUtc: string | null; completedAtUtc: string | null
   assignmentPendingReason?: string | null
-  canEdit?: boolean; plan: RoutingPlanStage; checklist: RoutingCheck[]
+  canEdit?: boolean; canAssign?: boolean; canCheck?: boolean; canTransfer?: boolean
+  assignmentOptions?: string[] | null; transferBlockers?: string[]; plan: RoutingPlanStage; checklist: RoutingCheck[]
 }
 export interface RoutingExecution {
   caseId: string; caseVersion: number; state: string; version: number; requiresReview: boolean; stages: RoutingStage[]
@@ -70,4 +71,16 @@ const assignmentPendingMessages: Record<string, string> = {
 
 export function routingAssignmentPendingMessage(reason: string | null | undefined): string | null {
   return reason ? assignmentPendingMessages[reason] ?? null : null
+}
+
+export function routingActionAllowed(stage: RoutingStage, action: RoutingCommand['action']): boolean {
+  if (action === 'CHECK') return stage.canCheck === true
+  if (action === 'ASSIGN') return stage.canAssign === true
+  return stage.canTransfer === true && stage.transferBlockers?.length === 0
+}
+
+export function routingTransferReason(code: string, title?: string): string {
+  if (code === 'OPERATIONS_COMMERCIAL_REVIEW_REQUIRED') return 'Completa la revisión comercial antes de transferir.'
+  if (code === 'OPERATIONS_MANAGEMENT_VALIDATION_PENDING') return 'La etapa tiene una validación de gerencia pendiente.'
+  return title || code
 }

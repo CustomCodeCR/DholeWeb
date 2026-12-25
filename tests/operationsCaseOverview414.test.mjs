@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { departmentStatusLabel, operationsLabel, workspaceResponsibility } from '../src/modules/operations/utils/caseOverview.ts'
+import { departmentStatusLabel, effectiveOperationsStatus, operationsLabel, operationsStageState, workspaceResponsibility } from '../src/modules/operations/utils/caseOverview.ts'
 
 const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -59,16 +59,26 @@ test('workspace follows the authoritative stage even when Documentation is in pr
   assert.equal(workspaceResponsibility({currentStageId:'gt',stages:[doc,panama,guatemala]}),guatemala)
   assert.equal(workspaceResponsibility({currentStageId:null,stages:[doc,panama,guatemala]}),undefined)
   assert.equal(workspaceResponsibility({currentStageId:'missing',stages:[doc,panama]}),undefined)
-  assert.equal(workspaceResponsibility({stages:[doc,panama,guatemala]}),panama)
+  assert.equal(workspaceResponsibility({stages:[doc,panama,guatemala]}),undefined)
   assert.equal(operationsLabel('DESTINO_GT'),'Guatemala')
 })
-test('legacy workspace never promotes future arrivals over an active transit or queued destination', () => {
+test('missing and explicit responsibilities do not promote other stages', () => {
   const doc = {id:'doc',departmentCode:'DOCUMENTACION',status:'IN_PROGRESS'}
   const transit = {id:'transit',departmentCode:'TRANSITO',status:'IN_PROGRESS'}
   const future = {id:'gt',departmentCode:'DESTINO_GT',status:'WAITING_ARRIVAL'}
   const panama = {id:'pa',departmentCode:'PANAMA',status:'PENDING'}
-  assert.equal(workspaceResponsibility({stages:[doc,transit,future,panama]}),transit)
-  assert.equal(workspaceResponsibility({stages:[doc,{...transit,status:'COMPLETED'},future,panama]}),panama)
+  assert.equal(workspaceResponsibility({stages:[doc,transit,future,panama]}),undefined)
+  assert.equal(workspaceResponsibility({currentStageId:'transit',stages:[doc,{...transit,status:'COMPLETED'},future,panama]})?.id,'transit' )
   assert.match(source('src/modules/operations/views/OperationsCasesView.vue'), /workspaceResponsibility\(selectedWorkspace.value\)/)
   assert.match(source('src/modules/operations/views/OperationsCaseDetailView.vue'), /workspaceResponsibility\(workspace.value\)/)
+})
+
+test('operational text is independent of stage lifecycle, including missing data', () => {
+  assert.equal(effectiveOperationsStatus('Confirmado por Operations', 'IN_TRANSIT'), 'Confirmado por Operations')
+  assert.equal(effectiveOperationsStatus(undefined, 'IN_TRANSIT'), 'En tránsito')
+  assert.equal(effectiveOperationsStatus(), 'Estado operativo no informado')
+  assert.equal(operationsStageState('PENDING').label, 'Prevista')
+  assert.equal(operationsStageState('WAITING_ARRIVAL').label, 'Prevista')
+  assert.equal(operationsStageState('READY').variant, 'primary')
+  assert.equal(operationsStageState('COMPLETED').variant, 'success')
 })

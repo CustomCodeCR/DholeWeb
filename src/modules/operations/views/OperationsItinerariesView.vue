@@ -392,7 +392,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
     <DhCard padding="sm">
       <div class="mb-4 max-w-xl"><DhSearchInput v-model="search" placeholder="Buscar consolidado o ruta…" /></div>
       <p v-if="listError" role="alert" class="mb-4 text-sm text-red-500">{{ listError }}</p>
-      <DhDataTable :columns="columns" :rows="rows" :loading="loading" empty-text="No hay itinerarios para los filtros seleccionados." @row-click="openDetail">
+      <DhDataTable :sticky-actions="false" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay itinerarios para los filtros seleccionados." @row-click="openDetail">
         <template #cell-name="{ row }">
           <div class="font-black">{{ row.name }}</div>
           <p class="text-xs text-[var(--dh-text-muted)]">{{ row.source === 'PRICING' ? 'Consolidado marítimo propio' : 'Operaciones' }}</p>
@@ -446,7 +446,7 @@ onBeforeUnmount(() => { window.removeEventListener('dhole:catalog:changed', refr
           <div v-for="group in mayViewCases ? (details?.groups ?? []) : []" :key="group.countryCode" class="mb-4 space-y-2">
             <h3 class="font-black">{{ countryLabel(group.countryCode) }} <span class="text-xs text-[var(--dh-text-muted)]">({{ details?.countries.find(x => (x.countryCode || 'UNSPECIFIED') === group.countryCode)?.count ?? group.cases.length }})</span></h3>
             <p v-if="group.cases.find(row => row.gcfMasterCountry)?.gcfMasterCountry" class="text-sm text-[var(--dh-text-muted)]">Master país: {{ group.cases.find(row => row.gcfMasterCountry)?.gcfMasterCountry }}</p>
-            <DhDataTable :columns="caseColumns" :rows="group.cases" :loading="detailLoading" @row-click="$router.push({name:'operations-case-detail',params:{id:$event.caseId}})">
+            <DhDataTable :sticky-actions="false" :columns="caseColumns" :rows="group.cases" :loading="detailLoading" @row-click="$router.push({name:'operations-case-detail',params:{id:$event.caseId}})">
               <template #cell-gcf="{ row }">{{ row.gcf || '—' }}</template>
               <template #cell-status="{ row }">{{ operationsLabel(row.status) }}</template>
               <template #cell-actions="{ row }"><DhButton v-if="mayEdit(selected) && detailTransport?.equipment.length && row.allocationScopes?.length" label="Asignar equipo" variant="secondary" @click.stop="openAllocation(row)" /><RouterLink :to="{name:'operations-case-detail',params:{id:row.caseId}}" class="inline-flex items-center gap-1 font-semibold text-[var(--dh-primary)]">Abrir <ArrowUpRight class="h-4 w-4" /></RouterLink></template>

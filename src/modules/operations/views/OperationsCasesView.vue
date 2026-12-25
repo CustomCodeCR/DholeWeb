@@ -9,12 +9,12 @@ import { useAuthStore } from '@/core/stores/authStore'
 import { ApiError } from '@/core/api/apiErrorHandler'
 import { OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { crmPath, crmRequest } from '@/modules/crm/services/crmApi'
-import { operationsApi, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type OperationsCollaboration, type CrmAccountOption, type OperationsStatusDefinition } from '../services/operationsApi'
+import { operationsApi, readOperationsCaseSnapshot, type OperationsCaseRow, type OperationsCaseDetail, type OperationsCaseWorkspace, type OperationsCollaboration, type CrmAccountOption, type OperationsStatusDefinition } from '../services/operationsApi'
 import { caseDateRanges, scheduleDateRanges, formatScheduleDate } from '../utils/caseCreationDates'
 import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
-import { departmentStatusLabel, operationsLabel, operationalStatusOptions, workspaceResponsibility, quickSummaryEquipment, latestQuickSummaryEntry } from '../utils/caseOverview'
+import { effectiveOperationsStatus, operationsStageState, operationsLabel, operationalStatusOptions, workspaceResponsibility, quickSummaryEquipment, latestQuickSummaryEntry } from '../utils/caseOverview'
 
 import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData, readable } from '../utils/commercialPresentation'
 
@@ -23,8 +23,6 @@ const { openingField, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
 const canCreate = computed(() => auth.hasScope('operations.case.create') && (auth.hasScope(OPERATIONS_SCOPES.granular.aperturesViewCreateContext) || auth.hasRole('SuperAdmin')))
-const canReviewAcrossTeams = computed(() => auth.hasScope(OPERATIONS_SCOPES.cases.editAll) &&
-  ['Jefe Operaciones', 'Jefe de Operaciones', 'Supervisor Operaciones', 'Supervisor Operativo'].some(role => auth.hasRole(role)))
 const canConfigureIdtra = computed(() => ['SuperAdmin', 'SuperUsuario', 'SuperUser'].some(role => auth.hasRole(role)))
 const sequenceOpen = ref(false)
 const sequenceKind = ref<'IDTRA' | 'GCF'>('IDTRA')
@@ -137,10 +135,7 @@ async function confirmCancellation() {
 }
 const selectedCaseId = computed(() => selected.value?.id || '')
 const selectedStage = computed(() => workspaceResponsibility(selectedWorkspace.value))
-const selectedStatusLabel = computed(() => selected.value?.operationalStatusLabel || departmentStatusLabel(
-  selectedStage.value?.departmentCode, selectedStage.value?.status, selected.value?.status,
-  rows.value.find(x => x.id === selected.value?.id)?.originStatusCode,
-))
+const selectedStatusLabel = computed(() => effectiveOperationsStatus(selected.value?.operationalStatusLabel, selected.value?.operationalStatusCode))
 const clientName = ref('')
 const accountDetails = ref<Record<string, unknown>>({})
 const clientContacts = ref<import('../services/operationsApi').OperationsContact[]>([])
@@ -327,21 +322,21 @@ const refreshError = ref('')
 const pageSize = ref(25)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const columns = computed<DhTableColumn<OperationsCaseRow>[]>(() => [
-  { key: 'idtra', group: 'IDTRA / cliente', label: 'IDTRA' },
+  { key: 'idtra', width: '15rem', group: 'IDTRA / cliente', label: 'IDTRA' },
   { key: 'accountId', group: 'IDTRA / cliente', label: 'Cliente' },
   { key: 'sourceQuoteId', group: 'IDTRA / cliente', label: 'Cotización' },
-  { key: 'modalityCode', group: 'Operación', label: 'Modalidad' },
+  { key: 'modalityCode', width: '10rem', group: 'Operación', label: 'Modalidad' },
   { key: 'departmentCode', group: 'Operación', label: 'Departamento' },
-  { key: 'teamName', group: 'Responsables', label: 'Equipo' },
+  { key: 'teamName', width: '13rem', group: 'Responsables', label: 'Equipo' },
   { key: 'assignedUserId', group: 'Responsables', label: 'Operativo' },
-  { key: 'departmentStatus', label: 'Estado de etapa' },
+  { key: 'departmentStatus', label: 'Estado operativo', width: '13rem' },
   { key: 'cargoReady', label: 'Carga lista', width: '9rem' },
   { key: 'etd', label: 'ETD · Salida', width: '9rem', sort: etdSort.value === 'asc' ? 'ascending' : etdSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'eta', label: 'ETA · Llegada', width: '9rem', sort: etaSort.value === 'asc' ? 'ascending' : etaSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'openEta', label: 'ETA · Tramo abierto', width: '9rem' },
-  { key: 'createdAtUtc', group: 'Fechas administrativas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
+  { key: 'createdAtUtc', width: '13rem', group: 'Fechas administrativas', label: 'Fecha de creación', sort: createdSort.value === 'asc' ? 'ascending' : createdSort.value === 'desc' ? 'descending' : 'none' },
   { key: 'updatedAtUtc', group: 'Fechas administrativas', label: 'Actualizado', sort: updatedSort.value === 'asc' ? 'ascending' : updatedSort.value === 'desc' ? 'descending' : 'none' },
-  { key: 'actions', label: '', align: 'right' },
+  { key: 'actions', label: 'Resumen', align: 'right' },
 ])
 const typeOptions = [
   { label: 'Todas las procedencias', value: '' },
@@ -418,8 +413,8 @@ async function openCase(id: string) {
   supplemental.value = {}
   selected.value = null
   try {
-    const [detail, workspace, collaboration] = await Promise.all([
-      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id), readCollaboration(id),
+    const [{ detail, workspace }, collaboration] = await Promise.all([
+      readOperationsCaseSnapshot(id), readCollaboration(id),
     ])
     if (sequence !== detailSequence) return
     selected.value = detail
@@ -465,8 +460,8 @@ async function refreshSelected() {
   if (!id) return
   const current = ++detailSequence
   try {
-    const [detail, work, collaboration] = await Promise.all([
-      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id), readCollaboration(id),
+    const [{ detail, workspace: work }, collaboration] = await Promise.all([
+      readOperationsCaseSnapshot(id), readCollaboration(id),
     ])
     if (selectedCaseId.value === id && current === detailSequence) {
       if (selected.value?.id === detail.id && selected.value.version > detail.version) return
@@ -689,10 +684,11 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           </div>
         </div>
       </Transition>
+      <p v-if="!loading && !filtersReady && !error" role="status" class="mb-3 text-sm text-[var(--dh-text-muted)]">Operations no entregó las opciones de estado y operativo. Actualiza para volver a consultarlas.</p>
       <p v-if="!dateRange" role="alert" class="mb-3 text-sm text-red-500">La fecha Desde no puede ser posterior a Hasta.</p>
       <DhSelect class="mb-3 sm:hidden" searchable :model-value="createdSort ? 'created-' + createdSort : updatedSort ? 'updated-' + updatedSort : etdSort ? 'etd-' + etdSort : etaSort ? 'eta-' + etaSort : ''"
         label="Ordenar por fecha" :options="[{label:'Orden operativo',value:''},{label:'Creación ascendente',value:'created-asc'},{label:'Creación descendente',value:'created-desc'},{label:'Actualización ascendente',value:'updated-asc'},{label:'Actualización descendente',value:'updated-desc'},{label:'ETD · Salida ascendente',value:'etd-asc'},{label:'ETD · Salida descendente',value:'etd-desc'},{label:'ETA · Llegada ascendente',value:'eta-asc'},{label:'ETA · Llegada descendente',value:'eta-desc'}]" @update:model-value="selectDateSort" />
-      <DhDataTable v-if="dateRange" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortDates" @row-click="openCase($event.id)">
+      <DhDataTable v-if="dateRange" :sticky-actions="false" :columns="columns" :rows="rows" :loading="loading" empty-text="No hay trámites para los filtros seleccionados." @sort="sortDates" @row-click="openCase($event.id)">
         <template #cell-idtra="{ row }">
           <div class="flex flex-wrap items-center gap-2">
             <strong class="text-sm font-black text-[var(--dh-primary)]">{{ row.idtra }}</strong>
@@ -725,19 +721,19 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           </div>
         </template>
         <template #cell-departmentStatus="{ row }">
-          <DhBadge :variant="row.status === 'CANCELLED' ? 'danger' : row.departmentStatus === 'COMPLETED' ? 'success' : row.departmentStatus === 'PENDING' ? 'warning' : 'primary'">{{ row.statusCode ? (statusLabels.get(row.statusCode) ?? operationsLabel(row.statusCode)) : departmentStatusLabel(row.departmentCode, row.departmentStatus, row.status, row.originStatusCode) }}</DhBadge>
+          <DhBadge :variant="operationsStageState(row.departmentStatus).variant">{{ effectiveOperationsStatus(row.statusCode ? statusLabels.get(row.statusCode) : null, row.statusCode) }}</DhBadge>
+          <p v-if="row.departmentStatus" class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ operationsStageState(row.departmentStatus).label }}</p>
           <div v-if="row.managementValidationStatusCode" class="mt-1"><DhBadge variant="warning">{{ statusLabels.get(row.managementValidationStatusCode) ?? operationsLabel(row.managementValidationStatusCode) }}</DhBadge></div>
           <div v-if="row.financialStatusCode" class="mt-1"><DhBadge variant="neutral">Finanzas · {{ statusLabels.get(row.financialStatusCode) ?? operationsLabel(row.financialStatusCode) }}</DhBadge></div>
         </template>
         <template #cell-cargoReady="{ row }"><span class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.cargoReady) }}</span></template>
-        <template #cell-openEta="{ row }"><span v-if="row.departmentCode === 'TRANSITO' && row.statusCode === 'IN_TRANSIT'" class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.openEta) }}</span><span v-else>—</span></template>
+        <template #cell-openEta="{ row }"><span class="whitespace-nowrap tabular-nums">{{ formatScheduleDate(row.openEta) }}</span></template>
         <template #cell-etd="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]">{{ formatScheduleDate(row.etd) }}</span></template>
         <template #cell-eta="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums text-[var(--dh-text)]">{{ formatScheduleDate(row.eta) }}</span></template>
         <template #cell-createdAtUtc="{ row }">{{ row.createdAtUtc && !row.createdAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.createdAtUtc) : '—' }}</template>
         <template #cell-updatedAtUtc="{ row }">{{ row.updatedAtUtc && !row.updatedAtUtc.startsWith('0001-') ? formatCaseLastUpdate(row.updatedAtUtc) : '—' }}</template>
         <template #cell-actions="{ row }">
-          <RouterLink v-if="row.apertureType === 'AUTOMATIC' && (row.pendingValidatorIds?.includes(auth.userId || '') || (canReviewAcrossTeams && !!row.pendingValidatorIds?.length)) && auth.hasScope('operations.aperture.validation.review')" :to="{ name: 'operations-case-detail', params: { id: row.id } }" @click.stop><DhButton size="sm" label="Revisar apertura" /></RouterLink>
-          <DhButton v-else variant="secondary" size="sm" label="Resumen" @click.stop="openCase(row.id)" />
+          <DhButton variant="secondary" size="sm" label="Resumen" @click.stop="openCase(row.id)" />
         </template>
       </DhDataTable>
       <DhPagination v-if="dateRange" class="mt-4" :page="page" :page-size="pageSize" :total="total"
@@ -762,7 +758,7 @@ onUnmounted(() => { clearTimeout(filterTimer); clearTimeout(crmTimer); crmContro
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <div><p class="text-xs text-[var(--dh-text-muted)]">QUO</p><p class="text-sm font-semibold">{{ selectedWorkspace?.quotes.filter(q => q.status === 'ACCEPTED' || q.status === 'LINKED').map(q => q.quoteNumber || 'Número pendiente de consulta').join(', ') || (selectedWorkspace ? 'Sin QUO' : 'Consultando QUO…') }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia del cliente</p><p class="break-words text-sm font-semibold">{{ openingText('clientPoReference') || 'Sin referencia' }}</p></div>
-            <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="text-sm font-semibold">{{ selectedStage?.teamName || 'Por asignar' }}</p></div>
+            <div><p class="text-xs text-[var(--dh-text-muted)]">Equipo</p><p class="text-sm font-semibold">{{ selectedStage ? selectedStage.teamName || 'Equipo sin asignar' : 'Sin etapa efectiva visible' }}</p></div>
             <div><p class="text-xs text-[var(--dh-text-muted)]">Operativo</p><p class="text-sm font-semibold">{{ personName(selectedStage?.assignedUserId) }}</p></div>
             <div v-for="point in ['POL', 'POE', 'POD']" :key="point" class="min-w-0">
               <p class="text-xs text-[var(--dh-text-muted)]">{{ point }}</p>

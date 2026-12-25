@@ -180,7 +180,7 @@ export interface OperationsDashboard {
 
 export type OperationsTabCode = 'RESUMEN' | 'QUO' | 'APERTURAS' | 'COORDINACION_ORIGEN' | 'DOCUMENTACION' | 'TRANSITO' | 'PANAMA' | 'COSTA_RICA' | 'FINANZAS'
 export type OperationsTabLevel = 'EDITABLE' | 'READ_ONLY' | 'LOCKED' | 'NOT_APPLICABLE'
-export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel; ownerDepartment?: OperationsTabCode }
+export interface OperationsCaseTab { code: OperationsTabCode; accessLevel: OperationsTabLevel; ownerDepartment?: OperationsTabCode; stageId?: string | null }
 /** Additive navigation contract; existing workspace keeps using caseTabs until
  * destination, documentation and resource-scoped costs are ready. */
 export type OperationsTabCodeV2 = 'RESUMEN' | 'QUO' | 'DOCUMENTACION' | 'COORDINACION_ORIGEN' | 'TRANSITO' | 'DESTINO'
@@ -195,7 +195,9 @@ export interface OperationsCaseTabsV2 {
 export interface OperationsCaseWorkspace {
   summaryLegs?: Array<Pick<OperationsRouteOverviewLeg, 'id' | 'sequence' | 'fromLabel' | 'toLabel' | 'status' | 'estimatedDepartureAtUtc' | 'estimatedDepartureOffsetMinutes' | 'estimatedArrivalAtUtc' | 'estimatedArrivalOffsetMinutes' | 'actualDepartureAtUtc' | 'actualArrivalAtUtc'>>
   caseId: string
+  caseVersion?: number
   currentStageId?: string | null
+  assignmentTeams?: Record<string, { id: string; name: string }[]>
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
   quoteDocumentStorageIds?: string[]
@@ -1024,3 +1026,13 @@ export const operationsApi = {
     request<OperationsAudit[]>(`/api/operations/cases/${caseId}/audit`),
 }
 
+
+/** A transfer can commit between REST reads. Publish a matching detail and workspace. */
+export async function readOperationsCaseSnapshot(id: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [detail, workspace] = await Promise.all([operationsApi.caseDetail(id), operationsApi.caseWorkspace(id)])
+    if (detail.id === id && workspace.caseId === id &&
+        (workspace.caseVersion === undefined || workspace.caseVersion === detail.version)) return { detail, workspace }
+  }
+  throw new Error('El expediente cambió durante la consulta. Actualiza para obtener la versión vigente.')
+}

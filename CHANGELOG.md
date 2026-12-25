@@ -1,3 +1,8 @@
+## [7.38.14] - 2026-12-25
+
+- Unifica la etapa, los permisos y el responsable de los trámites con la proyección de Operations.
+- Da espacio a las fechas, columnas y acciones de las tablas operativas y actualiza Aperturas por SignalR.
+
 ## [7.38.13] - 2026-12-25
 
 - Sincroniza la versión de Web con el candidato del ciclo operativo de Operations.

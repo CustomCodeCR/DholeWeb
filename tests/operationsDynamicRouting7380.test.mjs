@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
-import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt, routingAssignmentPendingMessage} from '../src/modules/operations/utils/routingContract.ts'
+import {orderedRoutingStages, routingPreviewCurrent, routingProposalKey, routingCommandVersions, isRoutingPreparationReceipt, routingAssignmentPendingMessage, routingActionAllowed} from '../src/modules/operations/utils/routingContract.ts'
 const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
 const api=readFileSync(new URL('../src/modules/operations/services/operationsApi.ts',import.meta.url),'utf8')
 const client=readFileSync(new URL('../src/modules/operations/composables/useDynamicRouting.ts',import.meta.url),'utf8')
@@ -45,7 +45,7 @@ test('existing endpoints, role gates, realtime and exact stage identities are wi
 
 test('dynamic workspaces bind navigation and existing forms to the selected instance',()=>{
   assert.match(view,/model-value="selectedRoutingId \|\| selectedTab"/)
-  assert.match(view,/s.id === selectedRoutingId.value/)
+  assert.match(view,/s.id === \(selectedRoutingId.value/)
   assert.match(view,/row.scope.stageId === selectedRoutingId.value/)
   assert.match(view,/operationsApi.caseTransitTracking\(detail.id, undefined, transitInstance\)/)
   assert.match(view,/owner.stageId === selectedRoutingId.value/)
@@ -60,4 +60,13 @@ test('receiver assignment explains the server reason and tolerates older respons
   assert.equal(routingAssignmentPendingMessage(undefined), null)
   assert.equal(routingAssignmentPendingMessage('UNKNOWN'), null)
   assert.match(view, /routingAssignmentPendingMessage\(stage.assignmentPendingReason\)/)
+})
+
+test('route commands require server permissions and an explicit clear transfer gate', () => {
+  assert.equal(routingActionAllowed({ canEdit: true }, 'CHECK'), false)
+  assert.equal(routingActionAllowed({ canCheck: true }, 'CHECK'), true)
+  assert.equal(routingActionAllowed({ canAssign: false }, 'ASSIGN'), false)
+  assert.equal(routingActionAllowed({ canTransfer: true }, 'ADVANCE'), false)
+  assert.equal(routingActionAllowed({ canTransfer: true, transferBlockers: ['CHECK'] }, 'ADVANCE'), false)
+  assert.equal(routingActionAllowed({ canTransfer: true, transferBlockers: [] }, 'ADVANCE'), true)
 })

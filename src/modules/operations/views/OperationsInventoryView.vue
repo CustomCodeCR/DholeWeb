@@ -110,7 +110,7 @@ onBeforeUnmount(()=>{disposed=true;++sequence;++catalogSequence})
     <p v-if="error" role="alert" class="text-sm">{{ error }}</p>
     <DhCard padding="sm">
       <DhSelect :model-value="country" label="País" :options="[{value:'',label:'Todos los países'},...countries]" @update:model-value="country=String($event);page=1" />
-      <DhDataTable class="mt-3" :columns="columns" :rows="rows" :loading="loading" empty-text="Sin mercancías registradas." @row-click="select">
+      <DhDataTable :sticky-actions="false" class="mt-3" :columns="columns" :rows="rows" :loading="loading" empty-text="Sin mercancías registradas." @row-click="select">
         <template #cell-reference="{row}"><span class="font-semibold">{{ row.item.reference }}</span></template>
         <template #cell-country="{row}">{{ labelCountry(row.item.country) }}</template>
         <template #cell-warehouse="{row}">{{ row.item.warehouseLabel }}</template>
@@ -139,7 +139,7 @@ onBeforeUnmount(()=>{disposed=true;++sequence;++catalogSequence})
           <DhButton v-if="currentCount" variant="secondary" size="sm" label="Descargar evidencia" @click="download(currentCount.documentId,currentCount.documentName)" />
         </DhCard>
         <DhCard title="Movimientos" padding="sm" class="xl:col-span-2">
-          <DhDataTable :columns="movementColumns" :rows="detail.movements" :loading="loading" empty-text="Sin movimientos.">
+          <DhDataTable :sticky-actions="false" :columns="movementColumns" :rows="detail.movements" :loading="loading" empty-text="Sin movimientos.">
             <template #cell-kind="{row}">{{ ({IN:'Ingreso',OUT:'Salida',ADJUSTMENT:'Ajuste autorizado'} as Record<string,string>)[row.kind] }}</template>
             <template #cell-delta="{row}">{{ number(row.delta) }}</template>
             <template #cell-occurredAtUtc="{row}">{{ date(row.occurredAtUtc) }}</template>
