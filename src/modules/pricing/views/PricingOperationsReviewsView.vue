@@ -955,7 +955,7 @@ watch(selected, (current, previous) => {
                 <span v-if="row.measurementManual !== undefined"> · {{ row.measurementManual ? 'Manual' : 'Automático' }}</span>
               </p>
               <p v-if="row.change" class="mt-1 text-xs text-[var(--dh-text-muted)]">
-                {{ [row.change.actorName || actorName(row.change.actorId), row.change.team, row.change.stage, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
+                {{ [row.change.actorName || actorName(row.change.actorId), row.change.team, row.change.stage, row.change.country, row.change.segment, row.change.service, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
                 <span v-if="row.change.previous"> · Valor operativo anterior {{ row.change.previous }}</span>
               </p>
             </div>

@@ -1163,7 +1163,7 @@ const checkDifference = computed(() => checkDraft.value && actualCheckAmount.val
   ? actualCheckAmount.value - checkDraft.value.quoted : null)
 const checkDraftValid = computed(() => !!checkDraft.value && (checkDraft.value.status === 'MATCH' ||
   (actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value) && actualCheckAmount.value >= 0 &&
-    checkDifference.value !== 0 && !!checkReason.value.trim() && checkReason.value.trim().length <= 2000)))
+    actualCheckAmount.value <= 1000000000 && checkDifference.value !== 0 && !!checkReason.value.trim() && checkReason.value.trim().length <= 2000)))
 async function saveCostCheck() {
   const draft = checkDraft.value
   if (!draft || !checkDraftValid.value || checkBusy.value || draft.caseId !== caseId.value) return
@@ -6953,7 +6953,7 @@ watch(() => route.query.commercialReview, value => {
                     <DhCheckbox :model-value="['MATCH', 'UPDATED'].includes(row.validation.status) || selectedMatchIds.includes(row.id)" label="Coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
                     <DhButton size="sm" variant="secondary" label="Registrar diferencia" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                   </div>
-                  <p v-if="row.validation.checkedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{ new Date(row.validation.checkedAtUtc).toLocaleString('es-CR') }}</p>
+                  <p v-if="row.validation.checkedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{ [row.validation.checkedBy && (actors.find(actor => actor.id === row.validation?.checkedBy)?.displayName || responsibleNames[row.validation.checkedBy] || row.validation.checkedBy), new Date(row.validation.checkedAtUtc).toLocaleString('es-CR')].filter(Boolean).join(' · ') }}</p>
                 </div>
                 <span v-else>—</span>
               </template>

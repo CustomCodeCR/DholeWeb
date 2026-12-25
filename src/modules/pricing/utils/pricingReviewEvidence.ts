@@ -24,7 +24,7 @@ export type ReviewChange = {
   measurementValue?: number
 }
 export type ReviewChangeSource = {
-  actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string
+  actorId: string; actorName: string; team: string; stage: string; atUtc: string; previous: string; country: string; segment: string; service: string
 }
 export type ReviewFieldDecision = {
   field: string; label: string; quoted: string; current: string; outcome: string
@@ -34,7 +34,8 @@ function readChangeSource(value: unknown): ReviewChangeSource | undefined {
   const row = record(value)
   const actorId = text(row.ActorId)
   return actorId ? { actorId, actorName: text(row.ActorName), team: text(row.Team), stage: text(row.Stage),
-    atUtc: text(row.AtUtc), previous: text(row.Previous) } : undefined
+    atUtc: text(row.AtUtc), previous: text(row.Previous), country: text(row.Country),
+    segment: text(row.Segment), service: text(row.Service) } : undefined
 }
 
 export function parsePricingFieldDecisions(json?: string | null): ReviewFieldDecision[] {
