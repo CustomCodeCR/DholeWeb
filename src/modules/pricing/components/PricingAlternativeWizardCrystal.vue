@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import DhCargoMeasurements from '@/shared/components/molecules/DhCargoMeasurements.vue'
+import type { CargoMeasurementOverrides } from '@/shared/types/cargoMeasurements'
+
 import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { historicalCostBadge, readCostValidationIssues, costIssuesForLine, type CostValidationIssue } from '@/modules/pricing/utils/pricingHistoricalCosts'
 
@@ -7,7 +10,7 @@ import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
 import { normalizeOperationsShipment, operationsTransportForShipment } from '@/modules/pricing/utils/pricingReviewEvidence'
-import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft } from '@/modules/pricing/utils/pricingReviewEvidence'
+import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft, OperationsMeasurementChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unresolvedIdtraSearch, pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
 import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
 import { historicalIdtra, unverifiedHistoricalIdtras, operationsLookupFailureLabel, confirmedRateIdtra, confirmedIdentities, registeredRateIdtras, idtraIdentity } from '@/modules/pricing/utils/rateOperationsIdtras'
@@ -265,6 +268,7 @@ const props = withDefaults(defineProps<{
   operationsCostOnly?: boolean
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsFieldDraft?: OperationsFieldDraftChange[]
+  operationsMeasurementDraft?: OperationsMeasurementChange[]
   operationsAdditionalCostDraft?: OperationsAdditionalCostDraft[]
   operationsConfirmedCostIds?: string[]
   operationsWeightDraft?: OperationsWeightDraftChange | null
@@ -288,6 +292,7 @@ const props = withDefaults(defineProps<{
   operationsCostOnly: false,
   operationsCostDraft: () => [],
   operationsFieldDraft: () => [],
+  operationsMeasurementDraft: () => [],
   operationsAdditionalCostDraft: () => [],
   operationsConfirmedCostIds: () => [],
   operationsWeightDraft: null,
@@ -303,6 +308,7 @@ const props = withDefaults(defineProps<{
 })
 
 const operationsAirCargoFactor = ref<number | null>(null)
+const cargoMeasurements = ref<CargoMeasurementOverrides>({})
 const emit = defineEmits<{ 'operations-revision-saved': [result: { rateId: string; revisionNumber: number }] }>()
 
 // Modification request props are added by a Vite transform; vue-tsc checks this source first.
@@ -3817,9 +3823,65 @@ watch(
   { immediate: true },
 )
 
+function cargoPhysicalVolumeCbm() {
+  return cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value
+}
+function cargoPhysicalWeightKg() {
+  return cargoMeasurements.value.physicalWeightKg ?? Math.max(0, number(form.cargoWeightKg))
+}
+function cargoBillingWeightKg() {
+  if (cargoMeasurements.value.chargeableWeightKg != null) return cargoMeasurements.value.chargeableWeightKg
+  const factor = operationsAirCargoFactor.value ?? cargoMeasurements.value.airFactor ?? 6000
+  return form.modality === 'Air' ? Math.max(cargoPhysicalWeightKg(), cargoPhysicalVolumeCbm() * 1e6 / factor) : cargoPhysicalWeightKg()
+}
+function cargoBillingVolumeCbm() {
+  if (cargoMeasurements.value.chargeableVolumeCbm != null) return cargoMeasurements.value.chargeableVolumeCbm
+  if (form.modality === 'Air') return cargoPhysicalVolumeCbm()
+  return Math.max(cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value,
+    cargoBillingWeightKg() / Math.max(1, consolidatedKgPerCbm.value))
+}
+const effectiveCargoMeasurements = computed<CargoMeasurementOverrides>(() => ({
+  physicalVolumeCbm: cargoPhysicalVolumeCbm(), physicalWeightKg: cargoPhysicalWeightKg(),
+  chargeableVolumeCbm: cargoBillingVolumeCbm(), chargeableWeightKg: cargoBillingWeightKg(),
+}))
+function cargoMeasurementsPayload(): CargoMeasurementOverrides | undefined {
+  if (!consolidatedCargoMode.value) return undefined
+  return {
+    physicalVolumeCbm: cargoMeasurements.value.physicalVolumeCbm ?? null,
+    physicalWeightKg: cargoMeasurements.value.physicalWeightKg ?? null,
+    chargeableVolumeCbm: cargoMeasurements.value.chargeableVolumeCbm ?? null,
+    chargeableWeightKg: cargoMeasurements.value.chargeableWeightKg ?? null,
+    airFactor: form.modality === 'Air' ? operationsAirCargoFactor.value ?? cargoMeasurements.value.airFactor ?? 6000 : null,
+  }
+}
+function applyOperationsMeasurements(checkOnly: boolean) {
+  if (!props.operationsMeasurementDraft.length) return true
+  if (!consolidatedCargoMode.value) return false
+  if (!checkOnly) {
+    const next = { ...cargoMeasurements.value }
+    for (const change of props.operationsMeasurementDraft)
+      next[change.key] = change.manual ? change.value : null
+    cargoMeasurements.value = next
+  }
+  return props.operationsMeasurementDraft.every(change =>
+    Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) <= 0.00005)
+}
 function quantityForRateLine(line: RateLine) {
   // LCL/non-FCL catalog pickup remains flat; FCL uses container quantity.
   if (pickupUsesFlatQuantity(shipmentModeForApi.value, isFlatPickupLine(line), Boolean(line.manual))) return 1
+
+  if (consolidatedCargoMode.value) {
+    const basis = effectiveChargeBasisForLine(line)
+    if (basis === 'PerKg') return cargoBillingWeightKg()
+    if (basis === 'PerLb') return cargoBillingWeightKg() * 2.20462262
+    if (basis === 'Per100Kg') return cargoBillingWeightKg() / 100
+    if (basis === 'PerTon') return cargoBillingWeightKg() / 1000
+    if (basis === 'PerCbm') return Math.max(0.001, cargoPhysicalVolumeCbm())
+    if (basis === 'PerCft') return Math.max(0.001, cargoPhysicalVolumeCbm() * 35.31466672148859)
+    if (basis === 'PerChargeableCbm') return Math.max(form.modality === 'Air' ? 0.001 : 1, cargoBillingVolumeCbm())
+    if (basis === 'PerChargeableCft' && cargoMeasurements.value.chargeableVolumeCbm != null)
+      return Math.max(0.001, cargoBillingVolumeCbm() * 35.31466672148859)
+  }
 
   const explicitQuantity = number((line as RateLine & { quantityOverride?: number | null }).quantityOverride)
 
@@ -5417,6 +5479,7 @@ async function hydrateExistingRate() {
     ])
     editingRate.value = rate
     rateRevisions.value = revisions
+    cargoMeasurements.value = { ...rate.cargoMeasurements?.overrides }
     await loadRateComments(props.rateId)
     // Preserve the persisted commercial perspective when reopening a quotation.
     pricingQuoteOperationOverride.value = rate.operationType || ''
@@ -5844,7 +5907,7 @@ async function applyOperationsCostDraft() {
   const priority = (field: string) => field === 'shipmentType' ? -2 : field === 'transportType' ? -1 : Number(field === 'volumeValue')
   const fields = [...props.operationsFieldDraft].sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
-  let unresolved = !cargoApplied || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
+  let unresolved = !cargoApplied || !applyOperationsMeasurements(false) || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
     unresolved = true
@@ -5890,11 +5953,12 @@ async function applyOperationsCostDraft() {
   operationsDraftApplied.value = !unresolved
   } finally { operationsDraftApplying.value = false }
 }
-watch(() => [props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
+watch(() => [props.operationsMeasurementDraft, props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => { operationsDraftApplied.value = false })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
   // Pricing cannot edit screens 1–4. An unrepresented difference must not
   // disappear merely because the remaining cost lines happen to match.
+  if (!applyOperationsMeasurements(true)) return false
   if (props.operationsOtherChanges.length || !applyVerifiedOperationsCargo(true) || !applyVerifiedOperationsEquipmentWeights(true) ||
       props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) return false
   if (props.operationsExwDraft && !operationsExwMatches(props.operationsExwDraft)) return false
@@ -6657,6 +6721,7 @@ async function saveOpenRequest() {
       totalPallets: consolidatedCargoMode.value ? Math.max(1, Math.trunc(number(form.cargoPallets))) : 0,
       totalWeightKg: Math.max(0, number(form.cargoWeightKg)),
       totalVolumeCbm: consolidatedCargoMode.value ? lclDimensionalCbm.value : 0,
+      cargoMeasurements: cargoMeasurementsPayload(),
       kgPerCbm: consolidatedCargoMode.value ? consolidatedKgPerCbm.value : undefined,
       cargoLines: form.cargoDescription || form.cargoObservations || form.cabysCode || supportText || consolidatedCargoMode.value ? [{
         description: [
@@ -7209,6 +7274,7 @@ async function saveRate() {
       totalPallets: consolidatedCargoMode.value ? Math.max(1, Math.trunc(number(form.cargoPallets))) : 0,
       totalWeightKg: Math.max(0, number(form.cargoWeightKg)),
       totalVolumeCbm: consolidatedCargoMode.value ? lclDimensionalCbm.value : 0,
+      cargoMeasurements: cargoMeasurementsPayload(),
       kgPerCbm: consolidatedCargoMode.value ? consolidatedKgPerCbm.value : undefined,
       cargoLines: form.cargoDescription || form.cargoObservations || form.cabysCode || supportSummaryText() || consolidatedCargoMode.value
         ? [{
@@ -7658,6 +7724,7 @@ async function handleSaveRateClick() {
 
 function resetWizard() {
   step.value = 1
+  cargoMeasurements.value = {}
   createdRateId.value = ''
   selectedPoeIds.value = []
   selectedCarriersByPoe.value = {}
@@ -9184,6 +9251,8 @@ onMounted(async () => {
                 Complete tarimas, largo, ancho y alto para continuar.
               </p>
             </div>
+            <DhCargoMeasurements v-if="consolidatedCargoMode && !operationsReviewId" class="col-span-full"
+              v-model="cargoMeasurements" :automatic="effectiveCargoMeasurements" :disabled="viewOnly || saving" />
             <DhTextarea v-model="form.cargoObservations" label="Observaciones de la carga" :rows="4" class="col-span-full w-full" />
             <div v-if="shipmentModeForApi === 'Ltl'" class="grid gap-2 rounded-2xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3 sm:grid-cols-2">
               <DhInput v-model.number="form.transitDays" type="number" min="0" step="1"
@@ -9587,6 +9656,9 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="step === 8" class="space-y-6">
+          <DhCargoMeasurements v-if="consolidatedCargoMode && (operationsReviewId || modificationRequestId)" v-model="cargoMeasurements"
+            class="rounded-xl border border-[var(--dh-border)] p-4" :automatic="effectiveCargoMeasurements"
+            :disabled="viewOnly || saving || (!!operationsReviewId && !operationsLeaseValid)" />
           <div>
             <p class="crystal-kicker">Pantalla 8</p>
             <h2 class="crystal-title">{{ hasSavedMultiQuote || (multiCarrierSelectionMode && carrierRouteCount > 1) ? 'Tarifa principal y sus subtarifas' : 'Visualización borrador de la tarifa' }}</h2>

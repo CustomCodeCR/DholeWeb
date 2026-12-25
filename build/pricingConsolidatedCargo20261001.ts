@@ -128,6 +128,10 @@ function patchWizard(source: string) {
     throw new Error('[pricingConsolidatedCargo20261001] consolidated cargo runtime anchors not found.')
   }
   code = code.slice(0, runtimeStart) + CARGO_RUNTIME + '\n' + code.slice(runtimeEnd)
+  code = code.replace('return cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value',
+    'return cargoMeasurements.value.physicalVolumeCbm ?? lclPhysicalCbm.value')
+  code = code.replace('return cargoMeasurements.value.physicalWeightKg ?? Math.max(0, number(form.cargoWeightKg))',
+    'return cargoMeasurements.value.physicalWeightKg ?? consolidatedTotalWeightKg.value')
 
   // vue-tsc checks the original SFC; the consolidated-cargo runtime is injected here.
   const operationsMeasurementFallback = "function applyOperationsConsolidatedMeasurement(change: OperationsFieldDraftChange, checkOnly: boolean): boolean {\n  // The shared consolidated-cargo build plugin supplies the actual implementation.\n  // An untransformed wizard must never accept an unverified measurement.\n  void change\n  void checkOnly\n  return false\n}"

@@ -1,3 +1,7 @@
+## [7.40.0] - 2026-12-25
+
+- Permite editar o restablecer las medidas de carga desde Operations y el wizard de Pricing.
+
 ## [7.39.0] - 2026-12-25
 
 - Incorpora las acciones de resolución comercial en solicitudes de Pricing, con evidencia operativa e historial de decisiones.
