@@ -5745,6 +5745,7 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
       form.modality === modalityForTransport(operationsTransportForShipment(shipmentModeForApi.value))
   }
   if (change.field === 'equipment') {
+    if (change.fclEquipmentChange) return operationsApplyFclEquipment?.(change.fclEquipmentChange, checkOnly) ?? false
     const evidence = change.equipmentChange
     if (!evidence || savedQuoteGroup.value || consolidatedCargoMode.value) return false
     const options = equipmentSource.value.filter(item => item.isActive !== false &&
@@ -5939,16 +5940,22 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   syncExwPickupFromService([point])
   return operationsExwMatches(change)
 }
+let operationsApplyFclEquipment: ((change: NonNullable<OperationsFieldDraftChange['fclEquipmentChange']>, checkOnly: boolean) => boolean) | undefined
+let operationsFclContext: (() => unknown) | undefined
+let operationsRestoreFclContext: ((before: unknown, after: unknown) => void) | undefined
+let operationsPendingFclFreight: (() => string[]) | undefined
+let operationsRefreshFclFreight: (() => Promise<void>) | undefined
+let operationsSyncFclLineCost: ((line: RateLine) => void) | undefined
 let operationsCargoForDraft: (() => unknown[]) | undefined
 let operationsRestoreCargoDraft: ((draft: unknown[]) => void) | undefined
 
 function operationsDraftSnapshot() {
   return JSON.parse(JSON.stringify({
     form, measurements: cargoMeasurements.value, cargo: operationsCargoForDraft?.() ?? [], lines: rateLines.value,
-    removed: [...explicitlyRemovedPersistedDetailIds.value],
+    removed: [...explicitlyRemovedPersistedDetailIds.value], fcl: operationsFclContext?.(),
   })) as {
     form: Record<string, unknown>; measurements: CargoMeasurementOverrides;
-    cargo: unknown[]; lines: RateLine[]; removed?: string[]
+    cargo: unknown[]; lines: RateLine[]; removed?: string[]; fcl?: unknown
   }
 }
 type OperationsDraftSnapshot = ReturnType<typeof operationsDraftSnapshot>
@@ -5961,7 +5968,11 @@ function undoRevokedOperationsChoices() {
   const { before, after } = generated
   for (const [key, value] of Object.entries(after.form)) {
     const current = form as unknown as Record<string, unknown>
-    if (!sameDraftValue(before.form[key], value) && sameDraftValue(current[key], value)) current[key] = before.form[key]
+    if (key === 'serviceIds' && Array.isArray(value) && Array.isArray(before.form[key])) {
+      const prior = before.form[key] as string[]
+      const added = new Set(value.filter(id => !prior.includes(id)))
+      form.serviceIds = [...new Set([...form.serviceIds.filter(id => !added.has(id)), ...prior.filter(id => !value.includes(id))])]
+    } else if (!sameDraftValue(before.form[key], value) && sameDraftValue(current[key], value)) current[key] = before.form[key]
   }
   for (const key of Object.keys(after.measurements) as Array<keyof CargoMeasurementOverrides>) {
     if (before.measurements[key] !== after.measurements[key] && cargoMeasurements.value[key] === after.measurements[key])
@@ -5969,6 +5980,8 @@ function undoRevokedOperationsChoices() {
   }
   if (!sameDraftValue(before.cargo, after.cargo) && sameDraftValue(operationsCargoForDraft?.(), after.cargo))
     operationsRestoreCargoDraft?.(before.cargo)
+  if (after.fcl !== undefined && !sameDraftValue(before.fcl, after.fcl))
+    operationsRestoreFclContext?.(before.fcl, after.fcl)
   const originals = new Map(before.lines.map(line => [line.key, line]))
   const applied = new Map(after.lines.map(line => [line.key, line]))
   rateLines.value = rateLines.value.flatMap(line => {
@@ -5999,14 +6012,14 @@ async function applyOperationsCostDraft() {
   operationsDraftApplying.value = true
   const before = operationsGeneratedDraft.value?.before ?? operationsDraftSnapshot()
   try {
-  const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
-  if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
   const priority = (field: string) => field === 'shipmentType' ? -3 : field === 'transportType' ? -2 :
     field === 'incoterm' || field.startsWith('service:') ? -1 : Number(field === 'volumeValue' || field === 'pickupAddress')
   const fields = props.operationsFieldDraft.filter(change =>
     !props.operationsExwDraft || !['incoterm', 'pickupAddress'].includes(change.field))
     .sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
+  const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
+  if (!cargoApplied) toastStore.warning('Carga pendiente de verificar', 'No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
   let unresolved = !cargoApplied || !applyOperationsMeasurements(false) || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
     toastStore.warning('Recolección pendiente de verificar', 'Revise el Incoterm y la dirección de recolección solicitados en Pantalla 3.')
@@ -6022,6 +6035,8 @@ async function applyOperationsCostDraft() {
   }
   // Let route, Incoterm and service dependencies settle before overlaying the requested costs.
   await nextTickForPoe()
+  if (fields.some(change => change.fclEquipmentChange) && !operationsFieldPending.value.includes('equipment'))
+    await operationsRefreshFclFreight?.()
   if (refreshOperationsDraftCatalog && !await refreshOperationsDraftCatalog()) unresolved = true
   if (props.operationsReviewId !== reviewId || JSON.stringify(choiceFields) !== JSON.stringify(props.operationsChoiceFields)) return
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
@@ -6047,7 +6062,10 @@ async function applyOperationsCostDraft() {
     matches.push({ line, requested })
   }
   // Only independently verified rows are applied. Preserve sale prices and IDs.
-  for (const match of matches) match.line.costAmount = match.requested
+  for (const match of matches) {
+    match.line.costAmount = match.requested
+    if (match.line.costDetailType === 'Freight') operationsSyncFclLineCost?.(match.line)
+  }
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
   operationsExtraPending.value = []
@@ -6957,6 +6975,12 @@ async function saveRate() {
   costValidationIssues.value = []
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
+    return
+  }
+  const missingFreight = operationsPendingFclFreight?.() ?? []
+  if (missingFreight.length) {
+    step.value = 6
+    toastStore.warning('Flete pendiente', 'Seleccione una tarifa o complete costo y venta para ' + missingFreight.join(', ') + '.')
     return
   }
   const allOperationsChangesMatch = operationsKnownChangesMatch()

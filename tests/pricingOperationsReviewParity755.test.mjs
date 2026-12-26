@@ -84,7 +84,7 @@ test('cost-only Operations proposals open Screen 7 without regenerating the acce
   assert.match(transform, /await applyOperationsCostDraft\(\)[\s\S]*?initialOperationsCostStepSet = true[\s\S]*?step\.value = 7/)
   assert.match(transform, /step\.value = props\.operationsCostOnly \? 7 : 5/)
   assert.match(wizard, /function rebuildRateLines\(\) \{[\s\S]*?if \(props\.operationsReviewId && props\.operationsCostOnly\) return/)
-  assert.match(wizard, /for \(const match of matches\) match\.line\.costAmount = match\.requested/)
+  assert.match(wizard, /for \(const match of matches\) \{\s*match\.line\.costAmount = match\.requested/)
 })
 
 

@@ -12,6 +12,7 @@ import { CatalogItemsService } from '@/core/services/catalogItemsService'
 import { buildOperationsMeasurementDraft, parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
+import { ApiError } from '@/core/api/apiErrorHandler'
 import { operationsApi, type OperationsQuoteComparison, type OperationsQuoteComparisonRow } from '@/modules/operations/services/operationsApi'
 import { PricingService } from '@/core/services/pricingService'
 import { useToastStore } from '@/core/stores/toastStore'
@@ -574,6 +575,17 @@ const fieldActionLabel = (outcome: string) => fieldActionLabels[outcome] || outc
 const canDecideFields = computed(() => Boolean(selected.value &&
   canEditReview({ ...selected.value, workStatus: selected.value.workStatus === 'AwaitingOperations' ? 'Working' : selected.value.workStatus }) &&
   !selected.value.preparedRevisionNumber && evidence.value.structured && differenceRows.value.length))
+function decisionValue(field: string) {
+  const current = evidence.value.rows.find(row => row.field === field)
+  const raw = (decisionEvidence.value.rows as Record<string, unknown>[] | undefined)?.find(row => row.Field === field)
+  if (current && raw) return JSON.stringify([
+    raw.ReferenceFingerprint ?? current.catalogChange ?? [current.original.toUpperCase(), current.requested.toUpperCase()],
+    raw.CostValue, raw.AdditionalCost, raw.SourceCostId, raw.MeasurementValue,
+  ])
+  const historical = [...fieldHistory.value].reverse().find(row => row.field === field)
+  return historical && JSON.stringify([historical.quoted.toUpperCase(), historical.current.toUpperCase()])
+}
+
 function decideFields(fields: string[], action: FieldAction) {
   if (!canDecideFields.value || !validLease.value) return
   for (const field of fields) {
@@ -593,17 +605,36 @@ async function flushFieldDecisions() {
   const action = Object.values(fieldBusy.value)[0]
   if (!action) return
   const fields = Object.keys(fieldBusy.value).filter(field => fieldBusy.value[field] === action)
+  const fingerprints = new Map(fields.map(field => [field, decisionValue(field)]))
+  const submit = (version: number, selectedFields: string[]) =>
+    fetchClient<Pick<PricingOperationsReview, 'version' | 'workStatus' | 'workVersion' | 'evidenceJson'>>(
+      '/api/pricing/operations-reviews/' + review.id + '/decision', { method: 'POST',
+        body: { outcome: action, fields: selectedFields, expectedVersion: version, leaseToken: currentLease.token } })
+  let submittedFields = fields
   decisionRunning = true
   try {
-    const result = await fetchClient<Pick<PricingOperationsReview, 'version' | 'workStatus' | 'workVersion' | 'evidenceJson'>>(
-      '/api/pricing/operations-reviews/' + review.id + '/decision', { method: 'POST',
-        body: { outcome: action, fields, expectedVersion: review.version, leaseToken: currentLease.token } })
+    const result = await submit(review.version, fields).catch(async (cause: unknown) => {
+      if (!(cause instanceof ApiError) || !['PRICING_OPERATIONS_REVIEW_VERSION_CONFLICT',
+        'PRICING_OPERATIONS_REVIEW_CONCURRENT_CHANGE'].includes(cause.code ?? '')) throw cause
+      await load(true)
+      const latest = selected.value
+      if (latest?.id !== review.id || !validLease.value || lease.value?.token !== currentLease.token ||
+          !canDecideFields.value || latest.workStatus === 'AwaitingOperations') throw cause
+      submittedFields = fields.filter(field => {
+        const same = fingerprints.get(field) && decisionValue(field) === fingerprints.get(field)
+        if (!same) fieldErrors.value[field] = 'Los valores de esta diferencia cambiaron. Revise los valores vigentes.'
+        return same && (action === 'APPLY' ? !appliedFields.value.includes(field) :
+          !differenceRows.value.some(row => row.field === field && row.validated) && !pendingNoApply.value.includes(field))
+      })
+      return submittedFields.length ? submit(latest.version, submittedFields) : null
+    })
+    if (!result) return
     if (selected.value?.id !== review.id) return
     if (result.version >= selected.value.version) selected.value = { ...selected.value, ...result }
     if (action === 'APPLY') {
       showWizard.value = true
       if (selected.value.workStatus === 'AwaitingOperations') {
-        awaitingApply.value = fields
+        awaitingApply.value = submittedFields
         await load(true)
       }
     } else await load(true)

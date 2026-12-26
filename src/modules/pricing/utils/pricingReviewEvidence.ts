@@ -221,7 +221,8 @@ export function operationsHandoffReference(
     // accepted reference. Never replace the original snapshot or trust another revision.
     const resolvedTerm = text(matching[0]!.resolvedIncotermCode)
     const incotermLabel = /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/.test(resolvedTerm)
-      ? resolvedTerm : text(snapshot.IncotermName) || text(snapshot.IncotermCode)
+      ? resolvedTerm : [text(snapshot.IncotermCode), text(snapshot.IncotermName)].find(value =>
+        /(?:^|[^A-Z])(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)(?=$|[^A-Z])/i.test(value)) || text(snapshot.IncotermName)
     const pick = (key: string) => snapshot[key] ?? undefined
     const containers = parseArray(snapshot.Containers).map(record).map(row => ({
       containerTypeId: row.ContainerTypeId, containerTypeCode: row.ContainerTypeCode,
@@ -504,11 +505,22 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   if(sources.length!==1||!['weightValue','cargoOverweightUnits'].includes(sources[0]!.field)) return []
   const weights=sources[0]!.equipmentWeightDraft!
   const groups=Array.isArray(original.Containers)?original.Containers.map(record):[]
-  if(groups.length!==weights.length || groups.some(g=>!weights.some(w=>w.equipmentTypeId.toLowerCase()===text(g.ContainerTypeId).toLowerCase() &&
+  const equipment = rows.some(row => row.field === 'equipment')
+    ? buildOperationsFieldDraft(rows, revisions, revision, rateId).find(change => change.fclEquipmentChange)?.fclEquipmentChange
+    : undefined
+  if (equipment) {
+    // The wizard validates each measured group against the applied catalog
+    // IDs before writing. Here the request must cover the exact unit counts.
+    const counts = (values: number[]) => values.sort((a, b) => a - b).join(',')
+    if (counts(equipment.requested.map(row => row.quantity)) !== counts(weights.map(row => row.unitWeightsKg.length))) return []
+  } else if(groups.length!==weights.length || groups.some(g=>!weights.some(w=>w.equipmentTypeId.toLowerCase()===text(g.ContainerTypeId).toLowerCase() &&
     w.unitWeightsKg.length===Number(g.Quantity)))) return []
   const before=groups.flatMap(g=>Array.isArray(g.UnitWeightsKg)?g.UnitWeightsKg:[])
   const after=weights.flatMap(w=>w.unitWeightsKg)
-  if(before.length!==after.length||before.some(w=>typeof w!=='number'||!Number.isFinite(w)||w<=0)) return []
+  const recordedWeightsValid = before.every(weight => typeof weight === 'number' && Number.isFinite(weight) && weight > 0)
+  if (!equipment && (before.length !== after.length || !recordedWeightsValid)) return []
+  if (rows.some(row => row.field === 'cargoOverweightUnits') &&
+      (!recordedWeightsValid || before.length !== groups.reduce((total, group) => total + Number(group.Quantity), 0))) return []
   const n=(v:number)=>Number(v.toFixed(4)).toString()
   const poe=text(original.PoeName).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
   const eligible=!poe.includes('panama')&&['costa rica','nicaragua','guatemala','honduras','el salvador','belice','belize'].some(x=>poe.includes(x))
@@ -543,6 +555,7 @@ export function buildOperationsMeasurementDraft(rows: ReviewChange[]): Operation
 export type OperationsFieldDraftChange = {
   field: 'shipmentType' | 'transportType' | 'equipment' | 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'pickupAddress' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
   original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }
+  fclEquipmentChange?: { original: { id: string; quantity: number }[]; requested: { label: string; quantity: number }[] }
   equipmentChange?: { originalId: string; originalQuantity: number; requestedLabel: string; requestedQuantity: number }
 }
 export function buildOperationsFieldDraft(
@@ -595,10 +608,25 @@ export function buildOperationsFieldDraft(
       if (!original || !requested || row.original !== operationsTransportForShipment(original) ||
           row.requested !== operationsTransportForShipment(requested)) return []
     } else if (row.field === 'equipment') {
-      // One equipment group is all the existing pricing wizard can faithfully persist.
       const parse = (value: string) => {
         const match = /^([1-9][0-9]{0,2}) × ([^,]+)$/.exec(value.trim())
         return match ? { quantity: Number(match[1]), label: match[2]!.trim().toUpperCase() } : null
+      }
+      if (normalizeOperationsShipment(originalSnapshot.ShipmentMode) === 'FCL' && Array.isArray(originalSnapshot.Containers)) {
+        const original = row.original.split(',').map(parse)
+        const requested = row.requested.split(',').map(parse)
+        const stored = originalSnapshot.Containers.map(record)
+        if (original.length !== stored.length || original.some(item => !item) || requested.some(item => !item)) return []
+        const matched = original.map(item => {
+          const matches = stored.filter(container => container.Quantity === item!.quantity &&
+            [container.ContainerTypeCode, container.ContainerTypeName].map(value => text(value).toUpperCase()).includes(item!.label))
+          return matches.length === 1 ? { id: text(matches[0]!.ContainerTypeId), quantity: item!.quantity } : null
+        })
+        if (matched.some(item => !item || !isUuid(item.id)) ||
+            new Set(matched.map(item => item?.id.toLowerCase())).size !== matched.length ||
+            new Set(requested.map(item => item?.label)).size !== requested.length) return []
+        return [{ field: 'equipment', original: row.original, requested: row.requested,
+          fclEquipmentChange: { original: matched.filter(item => item !== null), requested: requested.filter(item => item !== null) } }]
       }
       const before = parse(row.original), after = parse(row.requested)
       if (!before || !after || !Array.isArray(originalSnapshot.Containers) || originalSnapshot.Containers.length !== 1) return []

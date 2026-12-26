@@ -6963,7 +6963,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-for="review in commercialReviews?.reviews || []" :key="review.id" class="mt-1 text-xs">{{ statusLabel(review.status) }} · {{ review.reason }}</p>
           </div>
         </DhCard>
-        <DhCard v-if="auth.hasScope('operations.cost.read') && quoSection === 'costs'" class="col-span-full min-w-0" padding="sm" title="Costos de la QUO" :subtitle="comparison?.lastReconciledReview ? 'Referencia operativa conciliada · revisión ' + comparison.costReferenceRevision + '. Se conserva la aceptación y la venta original.' : 'Consulta los costos originales y proveedores registrados. Los importes de venta se mantienen en Pricing.'">
+        <DhCard v-if="auth.hasScope('operations.cost.read') && quoSection === 'costs'" class="col-span-full min-w-0" padding="sm" title="Costos de la QUO" :subtitle="comparison?.costReferenceRevision ? 'Referencia comercial vigente · revisión ' + comparison.costReferenceRevision : 'Consulta los costos y proveedores registrados.'">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
@@ -6972,7 +6972,7 @@ watch(() => route.query.commercialReview, value => {
             </div>
           </div>
           <p v-if="costError" role="alert" class="text-sm text-[var(--dh-text-muted)]">No se pudo consultar la información comercial. Utiliza Actualizar.</p>
-          <p v-else-if="snapshotCosts.length && costs.length !== snapshotCosts.length" class="mb-3 text-xs text-[var(--dh-text-muted)]">La tabla muestra el snapshot original completo. Los rubros pendientes de conciliación no se consideran costos operativos confirmados.</p>
+          <p v-else-if="snapshotCosts.length && costs.length !== snapshotCosts.length" class="mb-3 text-xs text-[var(--dh-text-muted)]">La tabla incluye todos los rubros de la referencia comercial vigente, incluso los pendientes de validación.</p>
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>

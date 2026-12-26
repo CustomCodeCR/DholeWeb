@@ -1,3 +1,7 @@
+## [7.45.5] - 2026-12-26
+
+- Aplica los cambios de Incoterm y de composición FCL en el borrador comercial y recupera decisiones cuando solo cambió la versión de la solicitud.
+
 ## [7.45.4] - 2026-12-26
 
 - Permite corregir decisiones durante la edición y actualiza los cargos de la alternativa de transporte vigente. Restituye las acciones de la bandeja de Operations.
