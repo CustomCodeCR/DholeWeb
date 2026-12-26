@@ -88,11 +88,9 @@ function clampConsolidatedCargoHeights() {
 
   code = replaceRequired(
     code,
-    `    && number(line.height) > 0,
-  ),`,
-    `    && number(line.height) > 0
-    && !cargoLineExceedsMaximumHeight(line),
-  ),`,
+    `Number(line.quantity) > 0 && Number(line.weightKg) > 0 && hasConsolidatedCargoVolume(line)),`,
+    `Number(line.quantity) > 0 && Number(line.weightKg) > 0 &&
+    hasConsolidatedCargoVolume(line) && !cargoLineExceedsMaximumHeight(line)),`,
     'height limit ready validation',
   )
 
