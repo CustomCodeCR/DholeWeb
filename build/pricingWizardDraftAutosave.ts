@@ -82,6 +82,8 @@ function pricingDraftPayload() {
     poeRouteDrafts: JSON.parse(JSON.stringify(poeRouteDrafts.value)),
     selectedBundleByOption: JSON.parse(JSON.stringify(selectedBundleByOption.value)),
     consolidatedCargoLines: JSON.parse(JSON.stringify(consolidatedCargoLines.value)),
+    cargoMeasurements: typeof cargoMeasurements === 'undefined' ? undefined : { ...cargoMeasurements.value },
+    operationsGeneratedDraft: typeof operationsGeneratedDraft === 'undefined' ? undefined : operationsGeneratedDraft.value,
     supportEntityId: supportEntityId.value,
     supportDocuments: JSON.parse(JSON.stringify(supportDocuments.value)),
     rateLines: JSON.parse(JSON.stringify(rateLines.value)),
@@ -188,6 +190,17 @@ async function restorePricingDraft() {
       resolvedCountryClientId.value = draft.form.clientId
     }
     if (draft.form && typeof draft.form === 'object') Object.assign(form, draft.form)
+    if (typeof cargoMeasurements !== 'undefined' && draft.cargoMeasurements && typeof draft.cargoMeasurements === 'object') {
+      const saved = draft.cargoMeasurements
+      cargoMeasurements.value = Object.fromEntries(
+        ['physicalVolumeCbm', 'physicalWeightKg', 'chargeableVolumeCbm', 'chargeableWeightKg', 'airFactor']
+          .filter(key => typeof saved[key] === 'number' && Number.isFinite(saved[key]) && saved[key] > 0)
+          .map(key => [key, saved[key]])
+      )
+    }
+    if (typeof operationsGeneratedDraft !== 'undefined' && props.operationsReviewId &&
+        draft.operationsGeneratedDraft?.before && draft.operationsGeneratedDraft?.after &&
+        Array.isArray(draft.operationsGeneratedDraft.fields)) operationsGeneratedDraft.value = draft.operationsGeneratedDraft
     if (typeof draft.pricingQuoteCountryOverrideId === 'string') pricingQuoteCountryOverrideId.value = draft.pricingQuoteCountryOverrideId
     if (draft.pricingQuoteOperationOverride === 'Import' || draft.pricingQuoteOperationOverride === 'Export' || draft.pricingQuoteOperationOverride === 'TransitDomestic') {
       pricingQuoteOperationOverride.value = draft.pricingQuoteOperationOverride

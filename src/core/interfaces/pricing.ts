@@ -277,7 +277,14 @@ export interface CostDto extends Record<string, unknown> {
 // Select responses expose the same commercial fields; IsActive is omitted by
 // the API but keeping the DTO shape avoids losing named keys through the
 // Record<string, unknown> index signature used by table components.
-export type CostSelectDto = CostDto
+export type CostSelectDto = CostDto & { tierUnitResolved?: boolean }
+export interface WizardCostRuleGap {
+  costId: string
+  name: string
+  costType: CostType
+  code: string
+  serviceIds: string[]
+}
 
 export interface CreateCostRequest extends Record<string, unknown> {
   name: string
@@ -1151,6 +1158,7 @@ export interface DeleteBatchRequest extends Record<string, unknown> {
 export interface BrowseCostsQuery extends Record<string, unknown> {
   /** Read-only FCL wizard bundle comparison; not a persisted operational flag. */
   compareHaulageAlternatives?: boolean
+  refreshCatalog?: boolean
   operationalConditions?: string
   pageNumber?: number
   pageSize?: number

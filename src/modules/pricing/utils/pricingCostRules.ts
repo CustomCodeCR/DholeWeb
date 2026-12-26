@@ -81,14 +81,15 @@ export function validateCostPricingRules(rules: CostPricingRule[]): string | nul
 }
 
 export function resolveCostPricing(
-  cost: Pick<CostDto, 'costAmount' | 'saleAmount' | 'pricingRulesJson'>,
+  cost: Pick<CostDto, 'costAmount' | 'saleAmount' | 'pricingRulesJson'> &
+    Partial<Pick<CostDto, 'chargeBasis'>> & { tierUnitResolved?: boolean },
   cargo: CostCargoContext,
 ): { costAmount: number; saleAmount: number } | null {
-  if (!cost.pricingRulesJson) {
+  if (!cost.pricingRulesJson || cost.tierUnitResolved) {
     return { costAmount: Number(cost.costAmount), saleAmount: Number(cost.saleAmount) }
   }
   const rules = readCostPricingRules(cost.pricingRulesJson)
-  const matched = rules.find((rule) => {
+  const matches = rules.filter((rule) => {
     if (rule.dimension === 'ContainerType') {
       return !!cargo.containerTypeId && rule.containerTypeId === cargo.containerTypeId
     }
@@ -97,12 +98,16 @@ export function resolveCostPricing(
       && value >= (rule.minValue ?? -Infinity)
       && value <= (rule.maxValue ?? Infinity)
   })
+  const matched = matches.length === 1 ? matches[0] : undefined
   if (!matched) return null
   if (matched.calculationMode === 'PerExtraDay' && cargo.storageDays == null) return null
-  const multiplier = matched.calculationMode === 'PerKg' ? Number(cargo.weightKg)
+  const weightFactor = { PerKg: 1, PerLb: 1 / 2.20462262, Per100Kg: 100, PerTon: 1000 }
+  const weightUnit = weightFactor[cost.chargeBasis as keyof typeof weightFactor] ?? Number(cargo.weightKg)
+  let multiplier = matched.calculationMode === 'PerKg' ? weightUnit
     : matched.calculationMode === 'PerExtraDay'
       ? Math.max(0, Number(cargo.storageDays) - Number(matched.includedStorageDays))
       : 1
   if (matched.calculationMode === 'PerExtraDay' && multiplier <= 0) return null
+  if (matched.calculationMode === 'PerExtraDay' && String(cost.chargeBasis) === 'PerDay') multiplier /= Number(cargo.storageDays)
   return { costAmount: Number(matched.costAmount) * multiplier, saleAmount: Number(matched.saleAmount) * multiplier }
 }
