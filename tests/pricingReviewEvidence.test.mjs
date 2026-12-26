@@ -427,3 +427,18 @@ test('commercial decisions ignore formatting and cost evidence property order', 
     ...cost, CostValue: { Actual: 9250, Quoted: 9100, CurrencyCode: 'usd' }, Change: { AtUtc: '2026-12-26' },
   }))
 })
+
+test('confirmed cargo retains separate merchandise and totals for 40NOR and 20DV', async () => {
+  const { verifiedEquipmentWeights, operationsEquipmentCargoLines } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const units = [[12896, 589, 35.5], [15862.8, 25, 65]]
+  const groups = verifiedEquipmentWeights(units.map(([grossKg, quantity, volumeCbm]) => ({
+    EquipmentTypeId: crypto.randomUUID(), UnitWeightsKg: [grossKg],
+    Units: [{ Id: crypto.randomUUID(), GrossKg: grossKg, VolumeCbm: volumeCbm,
+      Goods: [{ Id: crypto.randomUUID(), Quantity: quantity, GrossKg: grossKg, VolumeCbm: volumeCbm }] }],
+  })))
+  assert.ok(groups)
+  const lines = operationsEquipmentCargoLines(groups)
+  assert.deepEqual(lines.map(line => [line.weightKg, line.packages, line.recordedVolumeCbm]), units)
+  assert.notEqual(lines[0].operationsCargo.id, lines[1].operationsCargo.id)
+  assert.equal(lines.reduce((sum, line) => sum + line.weightKg, 0), 28758.8)
+})

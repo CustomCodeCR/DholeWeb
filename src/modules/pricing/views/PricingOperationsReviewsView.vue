@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { commercialDecisionValue, buildOperationsMeasurementDraft, parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { commercialDecisionValue, buildOperationsMeasurementDraft, parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, verifiedEquipmentWeights, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -255,7 +255,7 @@ const requestedCostRows = computed(() => comparisonChanges.value.filter(row => r
 const operationsCostDraft = computed(() => buildVerifiedOperationsCostDraft(requestedCostRows.value,
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId, currencyLabels.value))
 const operationsMeasurementDraft = computed(() => buildOperationsMeasurementDraft(appliedChanges.value))
-const operationsHasWeightChange = computed(() => appliedChanges.value.some(row =>
+const operationsHasWeightChange = computed(() => !operationsEquipmentWeightDraft.value.length && !operationsCargoDraft.value.length && appliedChanges.value.some(row =>
   row.field === 'weightValue' && !operationsMeasurementDraft.value.some(change => change.field === row.field)))
 const operationsWeightDraft = computed(() => evidence.value.structured ? buildOperationsWeightDraft(
   appliedChanges.value, historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : null)
@@ -286,8 +286,22 @@ const operationsConfirmedCostIds = computed(() => evidence.value.structured && o
   ? [...new Set(appliedChanges.value.flatMap(row => row.confirmedCostIds ?? []))] : [])
 const operationsCargoDraft = computed(() => evidence.value.structured ? buildVerifiedOperationsCargoDraft(
   appliedChanges.value,historicalRevisions.value,originalRevision.value,selected.value?.acceptedOptionId) : [])
-const operationsEquipmentWeightDraft = computed(() => evidence.value.structured ? buildVerifiedOperationsEquipmentWeightDraft(
-  appliedChanges.value,historicalRevisions.value,originalRevision.value,selected.value?.acceptedOptionId) : [])
+const operationsEquipmentWeightDraft = computed(() => {
+  if (!evidence.value.structured) return []
+  const review = selected.value
+  const comparison = liveComparison.value
+  const open = comparison?.openReview
+  const groups = open && open.id === review?.operationsRequestId && open.matchesCurrentComparison &&
+    open.commercialRevision === originalRevision.value && comparison?.costReferenceRevision === originalRevision.value
+  const rows = appliedChanges.value.map(row => {
+    if (!groups || row.equipmentWeightDraft?.some(group => group.units?.length)) return row
+    const live = comparison?.rows.find(item => item.field === row.field && item.status === 'CHANGED' &&
+      item.quoted === row.original && item.current === row.requested)
+    const weightDraft = verifiedEquipmentWeights(live?.equipmentWeightDraft)
+    return weightDraft ? { ...row, equipmentWeightDraft: weightDraft } : row
+  })
+  return buildVerifiedOperationsEquipmentWeightDraft(rows, historicalRevisions.value, originalRevision.value, review?.acceptedOptionId)
+})
 const operationsOtherChanges = computed(() => appliedChanges.value
   .filter(row => row.field !== 'weightValue' && !row.field.startsWith('cost:') &&
     (!operationsExwDraft.value || !['incoterm', 'pickupAddress'].includes(row.field)) &&
@@ -393,7 +407,7 @@ async function loadLiveComparison() {
   existingLookupDeadline = 0
   existingReplayAttempted = false
   existingLookupPending.value = false
-  if (!review || !needsHistoricalEvidence(review)) return
+  if (!review || (!needsHistoricalEvidence(review) && !needsEquipmentEvidence.value)) return
   const user = auth.userId
   liveComparisonLoading.value = true
   try {
@@ -415,7 +429,10 @@ async function loadLiveComparison() {
     if (generation === liveComparisonGeneration) liveComparisonLoading.value = false
   }
 }
-watch([() => selected.value?.id, () => needsHistoricalEvidence(selected.value)], () => { void loadLiveComparison() })
+const needsEquipmentEvidence = computed(() => evidence.value.rows.some(row => row.field === 'equipment') &&
+  !evidence.value.rows.some(row => row.equipmentWeightDraft?.some(group => group.units?.length)))
+watch([() => selected.value?.id, () => needsHistoricalEvidence(selected.value), needsEquipmentEvidence],
+  () => { void loadLiveComparison() })
 async function continueExistingComparison() {
   const review = selected.value
   const open = otherOpenReview.value
@@ -572,7 +589,7 @@ async function loadCurrencies() {
     const items = await CatalogItemsService.select({ catalogGroupSlug: 'currencies' })
     if (user !== auth.userId) return
     currencyLabels.value = Object.fromEntries(items.flatMap(item => {
-      const iso = [item.value, item.label, item.slug, item.code].find(value => /^[A-Za-z]{3}$/.test(value || ''))?.toUpperCase()
+      const iso = item.value?.trim().toUpperCase()
       return iso ? [item.id, item.code, item.value, item.label].filter(Boolean).map(key => [key.toLowerCase(), iso]) : []
     }))
   } catch { if (user === auth.userId) currencyLabels.value = {} }

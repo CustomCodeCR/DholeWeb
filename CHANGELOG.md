@@ -1,5 +1,9 @@
 ## [7.45.10] - 2026-12-26
 
+## [7.45.11] - 2026-12-26
+
+- Hidrata mercancías por equipo en el wizard, sincroniza totales confirmados y actualiza el contador de modificaciones.
+
 - Corrige el guardado de FCL histórico con fletes manuales, presenta importes por moneda y actualiza las solicitudes activas.
 
 ## [7.45.9] - 2026-12-26

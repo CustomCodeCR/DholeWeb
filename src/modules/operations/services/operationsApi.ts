@@ -201,6 +201,7 @@ export interface OperationsCaseWorkspace {
   assignmentTeams?: Record<string, { id: string; name: string }[]>
   relatedCases?: Array<{ id: string; idtra: string; status: string; modalityCode: string }>
   commercialData?: Record<string, unknown> | null
+  cargoTotals?: { grossKg: number | null; volumeCbm: number | null; packages: number } | null
   quoteDocumentStorageIds?: string[]
   people?: Record<string, string>
   stages: Array<{
@@ -483,6 +484,7 @@ export type OperationsContact = {
 export type OperationsContactDirectory = { divisions: Array<{ id: string; name: string }>; contacts: OperationsContact[] }
 export type OperationsQuoteComparisonRow = {
   field: string; label: string; quoted: string | null; current: string | null
+  equipmentWeightDraft?: unknown
   change?: { actorId: string; actorName?: string | null; team?: string | null; stage?: string | null;
     atUtc: string; previous?: string | null; reason?: string | null }
   status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED' | 'INFORMATIONAL'

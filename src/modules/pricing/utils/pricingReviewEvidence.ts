@@ -85,19 +85,67 @@ export function parsePricingFieldDecisions(json?: string | null): ReviewFieldDec
   } catch { return [] }
 }
 
-export type OperationsEquipmentWeightGroup = {equipmentTypeId:string; unitWeightsKg:number[]}
-function verifiedEquipmentWeights(raw:unknown):OperationsEquipmentWeightGroup[]|undefined {
-  if(!Array.isArray(raw)||!raw.length||raw.length>100) return undefined
-  const data=raw.map(item=>{const r=record(item);return {equipmentTypeId:text(r.EquipmentTypeId),unitWeightsKg:r.UnitWeightsKg}})
-  if(data.some(r=>!isUuid(r.equipmentTypeId)||!Array.isArray(r.unitWeightsKg)||!r.unitWeightsKg.length||
-    r.unitWeightsKg.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<=0||v>100000)) ||
-    new Set(data.map(r=>r.equipmentTypeId.toLowerCase())).size!==data.length ||
-    data.reduce((n,r)=>n+(Array.isArray(r.unitWeightsKg)?r.unitWeightsKg.length:0),0)>100) return undefined
+type OperationsGoods = {
+  id: string; description?: string; cabysCode?: string; packageTypeId?: string
+  packageCode?: string; packageName?: string; quantity: number; grossKg: number; volumeCbm?: number
+  dimensions?: { length?: number; width?: number; height?: number; unit?: string }; stackable?: boolean
+}
+type OperationsEquipment = {
+  id: string; type?: string; number?: string; seal?: string; imo?: boolean; overweight?: boolean
+  grossKg: number; volumeCbm?: number; goods: OperationsGoods[]
+}
+export type OperationsEquipmentWeightGroup = { equipmentTypeId: string; unitWeightsKg: number[]; units?: OperationsEquipment[] }
+
+export function verifiedEquipmentWeights(raw: unknown): OperationsEquipmentWeightGroup[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 100) return undefined
+  const fields = (input: unknown) => Object.fromEntries(Object.entries(record(input))
+    .map(([key, value]) => [key[0]!.toLowerCase() + key.slice(1), value]))
+  const data = raw.map(fields)
+  const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+  const ids = new Set<string>()
+  for (const group of data) {
+    if (!isUuid(text(group.equipmentTypeId)) || !Array.isArray(group.unitWeightsKg) ||
+        !group.unitWeightsKg.length || group.unitWeightsKg.some(value => !positive(value) || value > 100000)) return undefined
+    if (group.units == null) continue
+    if (!Array.isArray(group.units) || group.units.length !== group.unitWeightsKg.length) return undefined
+    const units = group.units.map(fields)
+    for (const [index, unit] of units.entries()) {
+      const id = text(unit.id)
+      if (!isUuid(id) || ids.has(id) || unit.grossKg !== group.unitWeightsKg[index] || !Array.isArray(unit.goods)) return undefined
+      ids.add(id)
+      const goods = unit.goods.map(fields)
+      if (goods.some(line => !isUuid(text(line.id)) || !Number.isSafeInteger(line.quantity) ||
+          Number(line.quantity) <= 0 || !positive(line.grossKg)) ||
+          Math.abs(goods.reduce((sum, line) => sum + Number(line.grossKg), 0) - Number(unit.grossKg)) > 0.00005) return undefined
+      unit.goods = goods.map(line => ({ ...line, dimensions: line.dimensions == null ? undefined : fields(line.dimensions) }))
+    }
+    group.units = units
+  }
+  if (new Set(data.map(group => text(group.equipmentTypeId).toLowerCase())).size !== data.length ||
+      data.reduce((sum, group) => sum + (group.unitWeightsKg as number[]).length, 0) > 100) return undefined
   return data as OperationsEquipmentWeightGroup[]
+}
+
+export function operationsEquipmentCargoLines(groups: OperationsEquipmentWeightGroup[]) {
+  if (!groups.length || groups.some(group => !group.units?.length)) return []
+  const factor: Record<string, number> = { M: 100, CM: 1, MM: 0.1, IN: 2.54, FT: 30.48 }
+  return groups.flatMap(group => group.units!.flatMap(({ goods, ...unit }) => goods.map(line => {
+    const dimensionFactor = factor[line.dimensions?.unit ?? ''] ?? 0
+    return {
+      description: line.description || null, packages: line.quantity, pallets: 0, weightKg: line.grossKg,
+      lengthCm: (line.dimensions?.length ?? 0) * dimensionFactor,
+      widthCm: (line.dimensions?.width ?? 0) * dimensionFactor,
+      heightCm: (line.dimensions?.height ?? 0) * dimensionFactor,
+      isStackable: line.stackable ?? null,
+      recordedVolumeCbm: line.volumeCbm,
+      operationsCargo: { ...unit, equipmentTypeId: group.equipmentTypeId, goodsId: line.id,
+        cabysCode: line.cabysCode, packageTypeId: line.packageTypeId, packageCode: line.packageCode, packageName: line.packageName },
+    }
+  })))
 }
 export type OperationsCargoDraftLine = {
   quantity: number; grossKg: number; lengthCm: number; widthCm: number; heightCm: number
-  isStackable: boolean; unitType: 'Pallet' | 'Loose' | 'Box' | 'Other'; airFactor?: number
+  isStackable: boolean; unitType: 'Pallet' | 'Loose' | 'Box' | 'Other'; airFactor?: number; volumeCbm?: number; goods?: OperationsGoods
 }
 function verifiedCargoDraft(raw: unknown): OperationsCargoDraftLine[] | undefined {
   if (!Array.isArray(raw) || !raw.length || raw.length > 500) return undefined
@@ -105,10 +153,16 @@ function verifiedCargoDraft(raw: unknown): OperationsCargoDraftLine[] | undefine
     const r = record(item)
     return { quantity:r.Quantity, grossKg:r.GrossKg, lengthCm:r.LengthCm, widthCm:r.WidthCm,
       heightCm:r.HeightCm, isStackable:r.IsStackable, unitType:r.UnitType,
+      volumeCbm: r.VolumeCbm ?? undefined,
+      goods: r.Goods ? Object.fromEntries(Object.entries(record(r.Goods)).map(([key, value]) =>
+        [key[0]!.toLowerCase() + key.slice(1), value])) : undefined,
       ...(r.AirFactor == null ? {} : {airFactor:r.AirFactor}) }
   })
   if (result.some(r => !Number.isSafeInteger(r.quantity) || Number(r.quantity)<=0 ||
-    ![r.grossKg,r.lengthCm,r.widthCm,r.heightCm].every(x=>typeof x==='number' && Number.isFinite(x) && x>0)
+    typeof r.grossKg !== 'number' || !(r.grossKg > 0) || !Number.isFinite(r.grossKg) ||
+    ![r.lengthCm,r.widthCm,r.heightCm].every(x=>typeof x==='number' && Number.isFinite(x) && x>=0) ||
+    (r.volumeCbm == null ? [r.lengthCm, r.widthCm, r.heightCm].some(x => x === 0)
+      : typeof r.volumeCbm !== 'number' || !Number.isFinite(r.volumeCbm) || r.volumeCbm <= 0)
     || (r.airFactor != null && (typeof r.airFactor !== 'number' || !Number.isFinite(r.airFactor) || r.airFactor<=0 || r.airFactor>1000000))
     || typeof r.isStackable!=='boolean' || !['Pallet','Loose','Box','Other'].includes(String(r.unitType)))) return undefined
   return result as OperationsCargoDraftLine[]
@@ -420,7 +474,7 @@ export function buildOperationsCostDraft(
       if (matching.length !== 1) return []
       const d = matching[0]!
       const currencyId = text(d.CurrencyId)
-      const currencies = new Set([d.CurrencyCode, d.CurrencyId, d.CurrencyName].map(text).map(iso).filter(Boolean))
+      const currencies = new Set([labels[currencyId.toLowerCase()] || iso(text(d.CurrencyCode)) || iso(text(d.CurrencyName))].filter(Boolean))
       const currency = iso(row.currencyCode)
       if (!isUuid(currencyId) || !currency || currencies.size !== 1 || !currencies.has(currency)) return []
       const quantity = d.Quantity, originalUnitCost = d.CostAmount
@@ -486,6 +540,7 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
   if (air ? !(typeof factor==='number' && Number.isFinite(factor) && factor>0 && factor<=1000000 && lines.every(l=>l.airFactor===factor)) : lines.some(l=>l.airFactor != null)) return []
   const n=(v:number)=>Number(v.toFixed(6)).toString()
   const sizes=(profile: OperationsCargoDraftLine[],stack:boolean)=>{
+    if (profile.some(line => !line.lengthCm || !line.widthCm || !line.heightCm)) return ''
     const groups=new Map<string,number>()
     for(const l of profile){
       const k=n(l.lengthCm)+'×'+n(l.widthCm)+'×'+n(l.heightCm)+' cm'+(stack?(l.isStackable?' estibable':' no estibable'):'')
@@ -493,18 +548,20 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
     }
     return [...groups].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,q])=>q+' × '+k).join('; ')
   }
+  const volume = lines.reduce((sum, line) => sum +
+    (line.volumeCbm ?? line.lengthCm * line.widthCm * line.heightCm * line.quantity / 1e6), 0)
   const values:Record<string,string>={
     packageCount:lines.reduce((s,l)=>s+l.quantity,0)+' bultos',
     weightValue:Number(lines.reduce((s,l)=>s+l.grossKg,0).toFixed(4))+' kg',
-    volumeValue:Number(lines.reduce((s,l)=>s+l.lengthCm*l.widthCm*l.heightCm*l.quantity/1e6,0).toFixed(4))+' CBM',
+    volumeValue:Number(volume.toFixed(4))+' CBM',
     cargoDimensions:sizes(lines,false),cargoStackability:sizes(lines,true),
   }
   if (air) values.cargoChargeableKg=Number(Math.max(lines.reduce((s,l)=>s+l.grossKg,0),
-    lines.reduce((s,l)=>s+l.lengthCm*l.widthCm*l.heightCm*l.quantity,0)/factor!).toFixed(4))+' kg'
+    volume * 1e6 / factor!).toFixed(4))+' kg'
   let previous: OperationsCargoDraftLine[]
   try {
     const stored = JSON.parse(String(original.CargoLinesJson ?? '[]'))
-    if(!Array.isArray(stored)||!stored.length) return []
+    if(!Array.isArray(stored)) return []
     previous = stored.map(item=>{
       const r=record(item), v=(k:string)=>r[k]??r[k[0]!.toUpperCase()+k.slice(1)]
       return {quantity:Math.max(Number(v('packages')??0),Number(v('pallets')??0)),grossKg:Number(v('weightKg')),
@@ -512,7 +569,7 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
         isStackable:typeof v('isStackable')==='boolean'?v('isStackable') as boolean:(()=>{throw new Error('Unknown stackability')})(),unitType:'Other'}
     })
     if(previous.some(r=>!Number.isSafeInteger(r.quantity)||r.quantity<=0||
-      ![r.lengthCm,r.widthCm,r.heightCm].every(v=>Number.isFinite(v)&&v>0)||typeof r.isStackable!=='boolean')) return []
+      ![r.lengthCm,r.widthCm,r.heightCm].every(v=>Number.isFinite(v)&&v>=0)||typeof r.isStackable!=='boolean')) return []
   } catch { return [] }
   const before:Record<string,string>={
     packageCount:Number(original.TotalPackages)+' bultos',
@@ -540,7 +597,7 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   const original=record(JSON.parse(revisions.find(r=>r.revisionNumber===revision)!.snapshotJson))
   if(!['FCL','FTL'].includes(normalizeOperationsShipment(original.ShipmentMode)||'')) return []
   const sources=rows.filter(r=>r.equipmentWeightDraft?.length)
-  if(sources.length!==1||!['weightValue','cargoOverweightUnits'].includes(sources[0]!.field)) return []
+  if(sources.length!==1||!['equipment','weightValue','cargoOverweightUnits'].includes(sources[0]!.field)) return []
   const weights=sources[0]!.equipmentWeightDraft!
   const groups=Array.isArray(original.Containers)?original.Containers.map(record):[]
   const equipment = rows.some(row => row.field === 'equipment')

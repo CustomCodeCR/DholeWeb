@@ -771,6 +771,8 @@ export interface RateContainerDto extends Record<string, unknown> {
 }
 
 export interface RateCargoLineDto extends Record<string, unknown> {
+  recordedVolumeCbm?: number | null
+  operationsCargo?: Record<string, unknown> | null
   description?: string | null
   packages: number
   pallets: number
@@ -785,6 +787,8 @@ export interface RateCargoLineDto extends Record<string, unknown> {
 }
 
 export interface RateCargoLineRequest extends Record<string, unknown> {
+  recordedVolumeCbm?: number | null
+  operationsCargo?: Record<string, unknown> | null
   description?: string | null
   packages: number
   pallets: number

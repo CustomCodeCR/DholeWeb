@@ -257,11 +257,15 @@ watch(
     group.equipmentTypeId===row.containerTypeId&&group.unitWeightsKg.length===row.quantity))) return false
   const matches=()=>requested.every(group=>fclUnitWeightsFor(group.equipmentTypeId,group.unitWeightsKg.length)
     .every((value,index)=>Math.abs(value-group.unitWeightsKg[index]!)<=0.00005))
-  if(matches()) return true
-  if(checkOnly) return false
-  // User explicitly loads the requested physical measurements; no tariff or selling price is assigned here.
-  for(const group of requested) group.unitWeightsKg.forEach((kg,index)=>setFclUnitWeight(group.equipmentTypeId,index,kg))
+  if(checkOnly) return matches()
+  if(!matches()) {
+    fclUnitWeightsKg.value = Object.fromEntries(allocations.map(row => [
+      row.containerTypeId, [...requested.find(group => group.equipmentTypeId === row.containerTypeId)!.unitWeightsKg],
+    ]))
+  }
   form.cargoWeightKg=requested.flatMap(group=>group.unitWeightsKg).reduce((sum,kg)=>sum+kg,0)
+  const cargo = pricingOperationsEquipmentCargo()
+  if (cargo.length) form.cargoPackages = cargo.reduce((sum, line) => sum + line.packages, 0)
   return matches()
 }`)
   }
@@ -283,7 +287,7 @@ watch(
   // Validación también cuando se edita, ruta que tradicionalmente omitía canNext.
   const next = 'async function next() {'
   if (code.includes(next))
-    code = code.replace(next, next + '\n  if (step.value === 3 && fclMissingUnitCount.value > 0) {\n    toastStore.error("Indique el peso en kg de cada contenedor o furgón antes de continuar.")\n    return\n  }')
+    code = code.replace(next, next + '\n  if (step.value === 3 && missingRequiredEquipmentWeights().length > 0) {\n    toastStore.error("Indique el peso en kg de cada contenedor o furgón antes de continuar.")\n    return\n  }')
 
   // Todos los importes de sobrepeso se multiplican solo por los equipos afectados.
   const quantity = 'function quantityForRateLine(line: RateLine) {'

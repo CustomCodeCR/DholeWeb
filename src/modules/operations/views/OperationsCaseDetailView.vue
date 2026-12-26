@@ -187,11 +187,19 @@ const openingData = computed<Record<string, unknown>>(() => {
           const raw = sharedOperationalCase(value as Record<string, unknown>)
           const merged = record.value?.apertureType === 'MANUAL' ? { ...raw } : mergeCommercialOpening(raw, workspace.value?.commercialData, supplemental.value)
           // Quoted measurements are estimates, not proof of real cargo weight.
-          merged.estimatedWeightValue = raw.estimatedWeightValue ?? raw.quotedWeightKg ?? (record.value?.apertureType === 'AUTOMATIC' ? merged.weightValue : undefined)
-          merged.estimatedWeightUnit = raw.estimatedWeightUnit ?? (merged.estimatedWeightValue != null ? 'KG' : undefined)
-          merged.actualWeightValue = raw.actualWeightValue
-          merged.actualWeightUnit = raw.actualWeightUnit
-          merged.actualWeightKg = raw.actualWeightKg
+          const commercialWeight = Number(workspace.value?.commercialData?.weightValue)
+          merged.estimatedWeightValue = commercialWeight > 0 ? commercialWeight
+            : raw.estimatedWeightValue ?? raw.quotedWeightKg ?? (record.value?.apertureType === 'AUTOMATIC' ? merged.weightValue : undefined)
+          merged.estimatedWeightUnit = commercialWeight > 0 ? 'KG' : raw.estimatedWeightUnit ?? (merged.estimatedWeightValue != null ? 'KG' : undefined)
+          const cargo = workspace.value?.cargoTotals
+          merged.actualWeightValue = cargo?.grossKg ?? raw.actualWeightValue
+          merged.actualWeightUnit = cargo?.grossKg != null ? 'KG' : raw.actualWeightUnit
+          merged.actualWeightKg = cargo?.grossKg ?? raw.actualWeightKg
+          if (cargo?.volumeCbm != null) {
+            merged.volumeValue = cargo.volumeCbm
+            merged.volumeUnit = 'CBM'
+          }
+          if (cargo) merged.packageCount = cargo.packages
           return merged
         })() : {}
   } catch { return {} }

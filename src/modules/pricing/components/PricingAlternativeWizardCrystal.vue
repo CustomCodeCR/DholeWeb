@@ -9,7 +9,7 @@ import { computed, nextTick as nextTickForPoe, onMounted, reactive, ref, watch }
 import { useRouter } from 'vue-router'
 import { operationsApi, type OperationsCaseRow } from '@/modules/operations/services/operationsApi'
 import { DhCard } from '@/shared/components/molecules'
-import { normalizeOperationsShipment, operationsTransportForShipment } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { normalizeOperationsShipment, operationsTransportForShipment, operationsEquipmentCargoLines } from '@/modules/pricing/utils/pricingReviewEvidence'
 import type { OperationsCostDraftChange, OperationsWeightDraftChange, OperationsExwDraftChange, OperationsFieldDraftChange, OperationsAdditionalCostDraft, OperationsMeasurementChange } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { unresolvedIdtraSearch, pricingIdtraMode } from '@/modules/pricing/utils/pricingIdtraSearchPolicy'
 import { changePricingIdtra, reservePricingIdtra, usePricingIdtraLookup, pricingIdtraLinkError } from '@/modules/pricing/utils/usePricingIdtraLookup'
@@ -3833,9 +3833,24 @@ watch(
   { immediate: true },
 )
 
+function pricingOperationsEquipmentCargo() {
+  if (!['Fcl', 'Ftl'].includes(shipmentModeForApi.value)) return []
+  if (props.operationsEquipmentWeightDraft.length) return operationsEquipmentCargoLines(props.operationsEquipmentWeightDraft)
+  const rate = editingRate.value
+  if (!rate || rate.shipmentMode !== shipmentModeForApi.value || number(rate.totalWeightKg) !== number(form.cargoWeightKg)) return []
+  const allocations = shipmentModeForApi.value === 'Fcl' ? fclContainerAllocations.value : landEquipmentAllocations.value
+  if (allocations.length !== rate.containers.length || allocations.some(group => !rate.containers.some(row =>
+    row.containerTypeId === group.containerTypeId && row.quantity === group.quantity))) return []
+  return rate.cargoLines.length && rate.cargoLines.every(line => line.operationsCargo)
+    ? rate.cargoLines : []
+}
+
 function operationsFullVolumeCbm() {
-  return props.operationsReviewId && ['Fcl', 'Ftl'].includes(shipmentModeForApi.value)
-    ? cargoMeasurements.value.physicalVolumeCbm ?? editingRate.value?.totalVolumeCbm ?? null : null
+  if (!props.operationsReviewId || !['Fcl', 'Ftl'].includes(shipmentModeForApi.value)) return null
+  const units = props.operationsEquipmentWeightDraft.flatMap(group => group.units ?? [])
+  const volume = units.length && units.every(unit => typeof unit.volumeCbm === 'number')
+    ? units.reduce((sum, unit) => sum + unit.volumeCbm!, 0) : null
+  return volume ?? cargoMeasurements.value.physicalVolumeCbm ?? editingRate.value?.totalVolumeCbm ?? null
 }
 
 function cargoPhysicalVolumeCbm() {
