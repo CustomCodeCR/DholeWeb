@@ -95,13 +95,8 @@ async function loadOwnLclCrcMasterCosts391() {
     // Backend-applicable is authoritative. For legacy own-LCL profiles whose
     // optional agent differs, only a globally unscoped exact service master
     // may be considered from the same bundle catalog.
-    const extras = bundle.catalog.filter((cost) =>
-      !cost.agentId && !cost.agents?.length && !cost.carrierId && !cost.carriers?.length
-      && !cost.polId && !cost.pols?.length
-      && !cost.poeId && !cost.poes?.length && !cost.podId && !cost.pods?.length
-      && ownLclCustomsCostApplies(cost, service.id))
-    ownLclCrcMasterCosts391.value = [...bundle.applicable, ...extras]
-      .filter((cost, index, rows) => rows.findIndex((item) => item.id === cost.id) === index)
+    ownLclCrcMasterCosts391.value = bundle.applicable
+      .filter((cost) => ownLclCustomsCostApplies(cost, service.id))
     syncOwnLclCrcAgencyLine()
   } catch (error) {
     if (request === ownLclCrcMasterRequest391)
@@ -146,6 +141,7 @@ function syncOwnLclCrcAgencyLine(forceReprice = false) {
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
     containerTypeId: selectedEquipment.value?.id ?? null,
   })
+  if (!price) return
   const selectedCurrencyForCost = findById(catalogs.currencies, configured.currencyId)
     ?? catalogs.currencies.find((item) =>
       String(item.code ?? '').toUpperCase() === String(configured.currencyCode ?? '').toUpperCase())

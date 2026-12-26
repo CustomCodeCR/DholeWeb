@@ -1,3 +1,7 @@
+## [7.45.2] - 2026-12-25
+
+- Simplifica las decisiones por diferencia, conserva el borrador y usa los costos del catálogo según el contexto vigente.
+
 ## [7.45.1] - 2026-12-25
 
 - Revierte la Fase 7 en producción y restaura el comportamiento comercial y operativo de la versión anterior.

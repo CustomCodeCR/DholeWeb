@@ -265,6 +265,7 @@ const props = withDefaults(defineProps<{
   modificationRequestId?: string | null
   sellerEditRequestId?: string | null
   operationsReviewId?: string | null
+  operationsChoiceFields?: string[]
   operationsCostOnly?: boolean
   operationsCostDraft?: OperationsCostDraftChange[]
   operationsFieldDraft?: OperationsFieldDraftChange[]
@@ -289,6 +290,7 @@ const props = withDefaults(defineProps<{
   modificationRequestId: null,
   sellerEditRequestId: null,
   operationsReviewId: null,
+  operationsChoiceFields: () => [],
   operationsCostOnly: false,
   operationsCostDraft: () => [],
   operationsFieldDraft: () => [],
@@ -1168,6 +1170,8 @@ function activeCostContextKey(): string {
     // Recovering/reselecting its CRM identity cannot invalidate a physical lookup.
     ...(props.rateId ? ['', ''] : [form.crmClientKind, form.clientId]),
     quotationOperationalConditions().join(','), lclDimensionalCbm.value,
+    form.equipmentId, form.equipmentQuantity, form.cargoWeightKg, form.cargoPackages,
+    form.cargoPallets, form.storageDays, JSON.stringify(cargoMeasurements.value),
   ].join('|')
 }
 
@@ -2219,32 +2223,26 @@ function removeEmptyCrcCustomsFallback(lines: RateLine[], serviceId: string) {
   }
 }
 
-function ensureCrcCustomsLine(lines: RateLine[], currency: CatalogItemSelectDto) {
+function ensureCrcCustomsLine(lines: RateLine[], _currency: CatalogItemSelectDto) {
   const service = selectedCrcCustomsService.value
   if (!service || !crcImportContext.value || !visibleSections.value.includes('destination_charges')) return
-  removeEmptyCrcCustomsFallback(lines, service.id)
-  if (lines.some((line) => isCrcCustomsLine(line, service.id))) return
-
-  // No inventar un precio: el rubro faltante exige un importe antes de guardar.
-  const chargeCurrency = crcCurrency.value ?? currency
-  lines.push({
-    key: 'service:customs-cr',
-    section: 'destination_charges',
-    name: 'Servicio de aduanas (Costa Rica)',
-    costDetailType: 'CustomsCharge',
-    costType: 'Variable',
-    chargeBasis: 'PerService',
-    contextLabel: 'Servicio seleccionado sin costo configurado: ingrese costo y venta.',
-    serviceIds: [service.id],
-    currencyId: chargeCurrency.id,
-    currencyName: displayValue(chargeCurrency),
-    currencyCode: chargeCurrency.code,
-    costAmount: 0,
-    saleAmount: 0,
-    included: true,
-    optional: false,
-    manual: false,
-  })
+  for (const cost of applicableConfiguredCosts().filter(item => item.costType === 'Fixed' &&
+      item.services?.some(related => related.id === service.id))) {
+    if (lines.some(line => line.costId === cost.id)) continue
+    const price = resolvedConditionalCost(cost)
+    if (!price) continue
+    lines.push({
+      key: 'cost:' + cost.id, section: sectionForCost(cost), name: cost.name, costId: cost.id,
+      costDetailType: cost.costDetailType, costType: cost.costType, chargeBasis: cost.chargeBasis,
+      currencyId: cost.currencyId, currencyName: cost.currencyName, currencyCode: cost.currencyCode,
+      amountCurrencyCode: cost.currencyCode, costAmount: price.costAmount, saleAmount: price.saleAmount,
+      contextLabel: costContextLabel(cost), notes: cost.notes, serviceIds: cost.services?.map(related => related.id),
+      included: true, optional: false, manual: false,
+    })
+  }
+  const fallback = lines.findIndex(line => line.key === 'service:customs-cr' && !line.detailId &&
+    !line.costId && !line.manual && !line.costAmount && !line.saleAmount)
+  if (fallback >= 0) lines.splice(fallback, 1)
 }
 
 // These services can be requested with any Incoterm; they are independent of EXW/FCA.
@@ -3860,7 +3858,8 @@ function applyOperationsMeasurements(checkOnly: boolean) {
   if (!checkOnly) {
     const next = { ...cargoMeasurements.value }
     for (const change of props.operationsMeasurementDraft)
-      next[change.key] = change.manual ? change.value : null
+      next[change.key] = change.manual || Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) > 0.00005
+        ? change.value : null
     cargoMeasurements.value = next
   }
   return props.operationsMeasurementDraft.every(change =>
@@ -3979,6 +3978,7 @@ function resolvedConditionalCost(cost: CostSelectDto) {
   const cargo = {
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : null,
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
+    volumeCbm: consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : lclDimensionalCbm.value,
     packages: number(form.cargoPackages) > 0
       ? Math.trunc(number(form.cargoPackages))
       : consolidatedCargoMode.value && number(form.cargoPallets) > 0
@@ -3988,7 +3988,8 @@ function resolvedConditionalCost(cost: CostSelectDto) {
     teuQuantity: Math.max(1, number(form.equipmentQuantity)) *
       (/20/.test(String(selectedEquipment.value?.code ?? '')) ? 1 : 2),
   }
-  const base = resolveCostPricing(cost, cargo)
+  const base = cost.tierUnitResolved ? { costAmount: cost.costAmount, saleAmount: cost.saleAmount } :
+    resolveCostPricing(cost, cargo)
   if (!base || props.rateId || customerPreferentialAccountId.value !== form.clientId) return base
   // CRM's service qualifiers describe the quotation, not only the supplier's
   // Cost.services (a document surcharge may have no overlap with selected services).
@@ -4190,6 +4191,7 @@ const activeCatalogValidatedContexts = new Set<string>()
 let applicableCostRequestSerial = 0
 const loadingScreenSevenCosts = ref(false)
 
+const wizardMissingCostRules = ref<import('@/core/interfaces/pricing').WizardCostRuleGap[]>([])
 let verifySavedOperationsReview = false
 async function loadApplicableCosts(): Promise<boolean> {
   const requestContext = activeCostContextKey()
@@ -4223,6 +4225,7 @@ async function loadApplicableCosts(): Promise<boolean> {
       throw new Error('Pricing no devolvió el catálogo activo completo de cargos.')
     }
     allCosts.value = bundle.catalog
+    wizardMissingCostRules.value = bundle.missingCostRules ?? []
     activeCatalogValidatedContexts.add(requestContext)
     await loadCustomerPreferentialRates()
     if (serial !== applicableCostRequestSerial || requestContext !== activeCostContextKey()) return false
@@ -5678,7 +5681,6 @@ async function hydrateExistingRate() {
   }
 }
 
-const allowPendingOperationsChanges = ref(false)
 const operationsDraftApplied = ref(false)
 const operationsDraftApplying = ref(false)
 const operationsFieldPending = ref<string[]>([])
@@ -5779,10 +5781,18 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
     const term = (value: string) => value.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] || ''
     const requested = term(change.requested)
     const options = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === requested)
-    if (!requested || requested === 'EXW' || options.length !== 1) return false
+    if (!requested || options.length !== 1) return false
     if (selectedIncotermCode.value === requested) return true
     if (checkOnly || selectedIncotermCode.value !== term(change.original)) return false
     form.incotermId = options[0]!.id
+    return true
+  }
+  if (change.field === 'pickupAddress') {
+    if (!inlandPickupServiceSelected.value || !change.requested.trim()) return false
+    const address = form.inlandPickupLocations[0]?.address || form.pickupAddress
+    if (same(address, change.requested)) return true
+    if (checkOnly || form.inlandPickupLocations.length > 1 || !same(address, change.original)) return false
+    syncExwPickupFromService([{ address: change.requested.trim(), latitude: null, longitude: null, cargoCondition: null }])
     return true
   }
   if (change.field === 'destinationAddress') {
@@ -5904,10 +5914,50 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   syncExwPickupFromService([point])
   return operationsExwMatches(change)
 }
+function operationsDraftSnapshot() {
+  return JSON.parse(JSON.stringify({
+    form, measurements: cargoMeasurements.value, cargo: consolidatedCargoLines.value, lines: rateLines.value,
+  })) as {
+    form: Record<string, unknown>; measurements: CargoMeasurementOverrides;
+    cargo: ConsolidatedCargoLineUi[]; lines: RateLine[]
+  }
+}
+type OperationsDraftSnapshot = ReturnType<typeof operationsDraftSnapshot>
+const operationsGeneratedDraft = ref<{ fields: string[]; before: OperationsDraftSnapshot; after: OperationsDraftSnapshot } | null>(null)
+const sameDraftValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+
+function undoRevokedOperationsChoices() {
+  const generated = operationsGeneratedDraft.value
+  if (!generated || generated.fields.every(field => props.operationsChoiceFields.includes(field))) return
+  const { before, after } = generated
+  for (const [key, value] of Object.entries(after.form)) {
+    const current = form as unknown as Record<string, unknown>
+    if (!sameDraftValue(before.form[key], value) && sameDraftValue(current[key], value)) current[key] = before.form[key]
+  }
+  for (const key of Object.keys(after.measurements) as Array<keyof CargoMeasurementOverrides>) {
+    if (before.measurements[key] !== after.measurements[key] && cargoMeasurements.value[key] === after.measurements[key])
+      cargoMeasurements.value[key] = before.measurements[key]
+  }
+  if (!sameDraftValue(before.cargo, after.cargo) && sameDraftValue(consolidatedCargoLines.value, after.cargo))
+    consolidatedCargoLines.value = before.cargo
+  const originals = new Map(before.lines.map(line => [line.key, line]))
+  const applied = new Map(after.lines.map(line => [line.key, line]))
+  rateLines.value = rateLines.value.flatMap(line => {
+    if (!sameDraftValue(line, applied.get(line.key))) return [line]
+    const original = originals.get(line.key)
+    return original ? [original] : []
+  })
+  for (const original of before.lines)
+    if (!applied.has(original.key) && !rateLines.value.some(line => line.key === original.key))
+      rateLines.value.push(original)
+  operationsGeneratedDraft.value = null
+}
+
 async function applyOperationsCostDraft() {
   if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value || operationsDraftApplying.value) return
   const reviewId = props.operationsReviewId
   operationsDraftApplying.value = true
+  const before = operationsGeneratedDraft.value?.before ?? operationsDraftSnapshot()
   try {
   const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
   if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
@@ -5958,11 +6008,13 @@ async function applyOperationsCostDraft() {
   }
   unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
-  } finally { operationsDraftApplying.value = false }
+  } finally {
+    operationsGeneratedDraft.value = { fields: [...props.operationsChoiceFields], before, after: operationsDraftSnapshot() }
+    operationsDraftApplying.value = false
+  }
 }
 watch(() => [props.operationsMeasurementDraft, props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsCostDraft, props.operationsWeightDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft], () => {
   operationsDraftApplied.value = false
-  allowPendingOperationsChanges.value = false
 })
 function operationsKnownChangesMatch() {
   if (!props.operationsReviewId) return true
@@ -6848,35 +6900,11 @@ async function saveRate() {
     return
   }
   costValidationIssues.value = []
-  const allOperationsChangesMatch = operationsKnownChangesMatch()
-  if (!allOperationsChangesMatch && !allowPendingOperationsChanges.value) {
-    toastStore.warning('Cambios solicitados pendientes', 'Revise las diferencias y confirme en Pantalla 8 si desea guardar los cambios comerciales preparados.')
-    return
-  }
   if (props.operationsReviewId && !props.operationsLeaseValid) {
     toastStore.warning('Reserva requerida', 'Recupere la reserva de Operations antes de guardar.')
     return
   }
-  if (props.operationsReviewId && props.operationsFieldDraft.some(change =>
-    change.field.startsWith('service:') || ['shipmentType', 'transportType', 'equipment', 'pol', 'poe', 'pod', 'carrierReference', 'agentReference', 'incoterm'].includes(change.field))) {
-    if (operationsDraftApplying.value) return
-    operationsDraftApplying.value = true
-    const context = activeCostContextKey()
-    activeCatalogValidatedContexts.delete(context)
-    let verified = false
-    try {
-      // Scope the one-time lookup to this invocation, without enabling watchers
-      // to reconstruct an already accepted quote from the active catalog.
-      verifySavedOperationsReview = true
-      const request = loadApplicableCosts()
-      verifySavedOperationsReview = false
-      verified = await request
-    } finally { verifySavedOperationsReview = false; operationsDraftApplying.value = false }
-    if (!verified || context !== activeCostContextKey() || !activeCatalogValidatedContexts.has(context) || (allOperationsChangesMatch && !operationsKnownChangesMatch())) {
-      toastStore.warning('Costos pendientes de verificar', 'No se pudo verificar el catálogo comercial para la nueva configuración.')
-      return
-    }
-  }
+  const allOperationsChangesMatch = operationsKnownChangesMatch()
   if (saveIdtraBusy.value) return
   const chosenIdtra = saveIdtraChosen.value
   if (saveIdtraSelection.value && (!canSelectSaveIdtra.value || !chosenIdtra)) {
@@ -9667,12 +9695,6 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="step === 8" class="space-y-6">
-          <section v-if="operationsReviewId && !viewOnly && !operationsKnownChangesMatch()"
-            class="space-y-2 rounded-xl border border-[var(--dh-border)] p-4">
-            <p class="text-sm">Al aceptar esta revisión, Operations comparará la QUO con el trámite vigente. Las diferencias sin conciliar seguirán abiertas.</p>
-            <DhCheckbox v-model="allowPendingOperationsChanges" label="Guardar los cambios comerciales preparados"
-              :disabled="saving || !operationsLeaseValid" />
-          </section>
           <DhCargoMeasurements v-if="consolidatedCargoMode && (operationsReviewId || modificationRequestId)" v-model="cargoMeasurements"
             class="rounded-xl border border-[var(--dh-border)] p-4" :automatic="effectiveCargoMeasurements"
             :disabled="viewOnly || saving || (!!operationsReviewId && !operationsLeaseValid)" />
