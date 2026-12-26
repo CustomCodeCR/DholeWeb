@@ -691,7 +691,13 @@ async function load(quiet = false) {
           decision.value = ''
           reason.value = ''
         }
+        const awaitingFields = pendingNoApply.value
         selected.value = updated
+        if (awaitingFields.length && updated.workStatus !== 'AwaitingOperations') {
+          for (const field of awaitingFields)
+            if (evidence.value.rows.some(row => row.field === field))
+              fieldErrors.value[field] = updated.decisionReason || 'La diferencia cambió. Revise los valores vigentes.'
+        }
         if (lease.value && updated.lockedByUserId !== auth.userId) clearLocalLease()
         if (!appliedFields.value.length && !pendingNoApply.value.length && showWizard.value && !needsHistoricalEvidence(updated)) {
           void nextTick(() => {

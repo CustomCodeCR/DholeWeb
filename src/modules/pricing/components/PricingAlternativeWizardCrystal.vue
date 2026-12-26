@@ -3823,6 +3823,11 @@ watch(
   { immediate: true },
 )
 
+function operationsFullVolumeCbm() {
+  return props.operationsReviewId && ['Fcl', 'Ftl'].includes(shipmentModeForApi.value)
+    ? cargoMeasurements.value.physicalVolumeCbm ?? editingRate.value?.totalVolumeCbm ?? null : null
+}
+
 function cargoPhysicalVolumeCbm() {
   return cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value
 }
@@ -3884,6 +3889,12 @@ function quantityForRateLine(line: RateLine) {
       return Math.max(0.001, cargoBillingVolumeCbm() * 35.31466672148859)
   }
 
+  const fullVolume = operationsFullVolumeCbm()
+  if (fullVolume != null && fullVolume > 0) {
+    const basis = effectiveChargeBasisForLine(line)
+    if (basis === 'PerCbm' || basis === 'PerChargeableCbm') return fullVolume
+    if (basis === 'PerCft' || basis === 'PerChargeableCft') return fullVolume * 35.31466672148859
+  }
   const explicitQuantity = number((line as RateLine & { quantityOverride?: number | null }).quantityOverride)
 
   // Only synthetic mixed-FCL freight rows own an explicit quantity. Persisted details
@@ -3980,7 +3991,7 @@ function resolvedConditionalCost(cost: CostSelectDto) {
   const cargo = {
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : null,
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
-    volumeCbm: consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : lclDimensionalCbm.value,
+    volumeCbm: consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : operationsFullVolumeCbm() ?? lclDimensionalCbm.value,
     packages: number(form.cargoPackages) > 0
       ? Math.trunc(number(form.cargoPackages))
       : consolidatedCargoMode.value && number(form.cargoPallets) > 0
@@ -5611,7 +5622,8 @@ async function hydrateExistingRate() {
     hydratePersistedCargoDescription(rate.cargoLines?.[0]?.description)
     form.cargoWeightKg = resolvePersistedCargoWeightKg(rate.shipmentMode, rate.totalWeightKg, rate.cargoLines)
     form.cargoPallets = Math.max(1, Number(rate.cargoLines?.[0]?.pallets ?? rate.totalPallets ?? 1))
-    form.cargoPackages = Math.max(0, Number(rate.cargoLines?.[0]?.packages ?? rate.totalPackages ?? 0))
+    form.cargoPackages = Math.max(0, Number(props.operationsReviewId && rate.totalPackages != null
+      ? rate.totalPackages : rate.cargoLines?.[0]?.packages ?? rate.totalPackages ?? 0))
     form.storageDays = Math.max(0, Number(rate.storageDays ?? 0))
     form.cargoLengthCm = Number(rate.cargoLines?.[0]?.lengthCm ?? 0)
     form.cargoWidthCm = Number(rate.cargoLines?.[0]?.widthCm ?? 0)
@@ -5806,6 +5818,15 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
     const next = { ...point, address: change.requested.trim(), latitude: null, longitude: null }
     form.inlandDeliveryLocations = [next]
     form.inlandDeliveryLocation = { address: next.address, latitude: null, longitude: null }
+    return true
+  }
+  if (change.field === 'volumeValue' && operationsFullVolumeCbm() !== null) {
+    const amount = (value: string) => /^\d+(?:\.\d+)? CBM$/i.test(value) ? Number.parseFloat(value) : NaN
+    const requested = amount(change.requested)
+    if (!Number.isFinite(requested)) return false
+    if (Math.abs(operationsFullVolumeCbm()! - requested) <= 0.00005) return true
+    if (checkOnly || !(Math.abs(operationsFullVolumeCbm()! - amount(change.original)) <= 0.00005)) return false
+    cargoMeasurements.value.physicalVolumeCbm = requested
     return true
   }
   if (['cargoLengthCm', 'cargoWidthCm', 'cargoHeightCm', 'volumeValue'].includes(change.field))
@@ -7336,6 +7357,7 @@ async function saveRate() {
       totalPallets: consolidatedCargoMode.value ? Math.max(1, Math.trunc(number(form.cargoPallets))) : 0,
       totalWeightKg: Math.max(0, number(form.cargoWeightKg)),
       totalVolumeCbm: consolidatedCargoMode.value ? lclDimensionalCbm.value : 0,
+      ...(operationsFullVolumeCbm() != null ? { totalVolumeCbm: operationsFullVolumeCbm()! } : {}),
       cargoMeasurements: cargoMeasurementsPayload(),
       kgPerCbm: consolidatedCargoMode.value ? consolidatedKgPerCbm.value : undefined,
       cargoLines: form.cargoDescription || form.cargoObservations || form.cabysCode || supportSummaryText() || consolidatedCargoMode.value
