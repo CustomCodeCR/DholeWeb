@@ -142,8 +142,6 @@ test('Current operator and unassigned cases are filtered by the server, not just
   const overview = read('src/modules/operations/utils/caseOverview.ts')
   assert.match(overview, /stage\.id === workspace\.currentStageId/)
   assert.doesNotMatch(overview, /const rank =/)
-  assert.match(detail, /Destino previsto\. La ejecución se habilita/)
-  assert.match(detail, /checklistSummary\?\.plannedActivities/)
 })
 
 

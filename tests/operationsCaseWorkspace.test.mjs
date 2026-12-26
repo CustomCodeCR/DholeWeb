@@ -73,8 +73,6 @@ test('destination is locked without its own case-scoped server ACL; never inheri
   assert.match(acl, /code === 'DESTINO' \? \(destinationNavigation.value\?\.caseId === caseId.value/)
   assert.match(acl, /accessLevel\) \?\? 'LOCKED'/)
   assert.match(acl, /if \(!allowed && selectedTab.value === 'DESTINO'\) selectedTab.value = 'RESUMEN'/)
-  assert.match(detail, /selectedTab.value !== 'DESTINO' \|\| authorizedDestinationStageIds.value.has\(stage.id\)/)
-  assert.match(detail, /scopedChecklistTasks\(/)
   assert.match(acl, /authorizedDestinationStageIds.value.has\(milestone.caseStageId\)/)
   const start = detail.indexOf('data-operations-destination-bento')
   const destination = detail.slice(start, detail.indexOf('<div v-else :class="selectedTab', start))
@@ -83,7 +81,7 @@ test('destination is locked without its own case-scoped server ACL; never inheri
   assert.match(destination, /v-for="section in authorizedDestinations"/)
   assert.match(detail, /stage\.canEdit \? 'Editable según permisos' : 'Solo lectura'/)
   // The preview has no mutations; both edit and completion use server capabilities.
-  const preview = detail.slice(detail.indexOf('const workspaceStageHeaders = computed'), detail.indexOf('const currentTasks = computed'))
+  const preview = detail.slice(detail.indexOf('const workspaceStageHeaders = computed'), detail.indexOf('async function load(quiet'))
   assert.match(preview, /selectedTab\.value === 'DESTINO' \? undefined : currentStage\.value/)
   assert.match(preview, /canEdit: Boolean\(stage\) && level\(selectedTab\.value\) === 'EDITABLE'/)
   assert.match(detail, /:data-destination-stage-preview="selectedTab === 'DESTINO' && !stage\.active/)

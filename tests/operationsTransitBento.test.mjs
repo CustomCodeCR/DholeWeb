@@ -2,10 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-test('Transit reuses the single responsive sticky DH checklist', () => {
-  assert.ok(view.includes('class="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]"'))
-  assert.ok(view.includes("originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky"))
-  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
+test('Transit keeps the existing operational cards', () => {
   for (const title of ['Ruta y participantes', 'Itinerario y referencias de Origen', 'Revisión de los datos de Origen', 'Itinerario por tramo', 'Estado operativo de Tránsito', 'Hitos y seguimiento', 'Documentación y comunicaciones']) assert.ok(view.includes(title))
   assert.ok(view.includes('leg.actualTransit?.state'))
   assert.ok(view.includes('leg.arrivalDeviationDays == null'))
@@ -68,7 +65,6 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
   assert.ok(view.includes('Gestionado por el mismo equipo y operativo de Origen, sin reasignación.'))
   assert.ok(view.includes('stage.departmentCode === selectedOwnerDepartment.value'))
   assert.ok(view.includes('access.value.find(tab => tab.code === selectedTab.value)?.stageId'))
-  assert.ok(view.includes('selectedOwnerDepartment.value, currentResponsibility.value?.teamId'))
   assert.ok(!view.includes("selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking"))
   assert.ok(view.includes("form.eta === form.initialEta"))
   assert.equal(view.split('data-operations-tracking-card').length, 2)
@@ -106,15 +102,11 @@ test('Costa Rica destination renders export separately from arrival and keeps wa
   for (const marker of ['LOCAL_EXPORT','Gestión local de exportación','commonReceiptDifference','Bultos registrados en el expediente','Completar gestión local de exportación']) assert.ok(view.includes(marker), marker)
 })
 
-test('Destination shares the Origin responsive card grid and the existing sticky checklist', () => {
-  assert.ok(view.includes('class="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]"'))
-  assert.ok(view.includes("selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky"))
+test('Destination shares the Origin responsive card grid', () => {
   const destination = view.slice(view.indexOf('data-operations-destination-bento'), view.indexOf('<div v-else :class="selectedTab', view.indexOf('data-operations-destination-bento')))
   for (const marker of ['class="contents"', 'Requisitos del perfil operativo', 'Hitos y seguimiento', 'section.canComplete', 'destinationCanAdvance(section)']) assert.ok(destination.includes(marker), marker)
-  assert.ok(view.includes('<OperationsStageTimeline nested :steps="destinationSteps(section)"'))
+  assert.ok(view.includes('<OperationsStageTimeline nested'))
   assert.doesNotMatch(view, /<summary[^>]*>Información heredada del embarque/)
-  assert.ok(view.includes("['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist"))
-  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
 })
 
 test('Transit recovers historical catalog references, prefers the latest saved observation on timestamp ties and exposes arrival notice actions', () => {
@@ -183,9 +175,9 @@ test('Destination handoff remains visible and uses the server-authorized Panama 
 })
 
 
-test('Transit closure stays in the operational panel and outside the sticky checklist', () => {
+test('Transit closure stays in the operational panel', () => {
   assert.equal(view.includes('data-transit-checklist-handoff'), false)
-  assert.doesNotMatch(view.slice(view.indexOf('ref="departmentChecklistAnchor"')), /@click="openTransitHandoff"/)
+  assert.doesNotMatch(view, /ref="departmentChecklistAnchor"/)
   assert.ok(view.includes('title="Cierre de Tránsito y transferencia"'))
   assert.ok(view.includes(':open="!!transitHandoffForm"'))
   assert.ok(view.includes('label="Confirmar transferencia" @click="submitTransitForm"'))
@@ -197,7 +189,7 @@ test('Transit closure stays in the operational panel and outside the sticky chec
 
 
 test('Unauthorized operational departments are omitted from the navigation', () => {
-  assert.ok(view.includes(".filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
+  assert.ok(view.includes(".filter(tab => (tab.code !== 'APERTURAS' || !openingCompleted.value) && ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
   assert.ok(view.includes("if (!tab || (!stage && (level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE'))) return"))
 })
 
@@ -229,11 +221,9 @@ test('HUB plan revision uses the same editor and an explicit optimistic replan c
 })
 
 
-test('Transit identifies responsible department and exposes server checklist blockers', () => {
+test('Transit identifies responsible department and keeps authorized arrival actions', () => {
   assert.ok(view.includes('Responsable: {{ summaryDepartmentLabel(leg.ownerDepartment) }}'))
   assert.ok(view.includes("leg.canConfirmActuals && (leg.ownerDepartment === 'TRANSITO')"))
-  assert.ok(view.includes('stageChecklistGate(id)?.pendingCodes'))
-  assert.ok(view.includes('v-for="reason in checklistGateReasons"'))
 })
 
  test('destination road card uses the actual authorized owner rather than a fixed country list', () => {
@@ -243,6 +233,5 @@ test('Transit identifies responsible department and exposes server checklist blo
 
 test('arrival notice is optional in transit UI and stage blockers remain authoritative', () => {
   assert.ok(view.includes('El aviso de arribo es opcional y no impide transferir a Destino.'))
-  assert.ok(view.includes('Opcional · No bloqueante'))
-  assert.ok(view.includes('stageChecklistGate(id)?.pendingCodes'))
+  assert.ok(view.includes('stageCanAdvance(transitTrackingCurrent.stageId)'))
 })

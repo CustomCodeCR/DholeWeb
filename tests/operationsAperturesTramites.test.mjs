@@ -56,6 +56,6 @@ test('private log is shared by stage, never the summary, with instance-scoped pe
   assert.match(detail, /caseId\.value \+ ':' \+ selectedNoteStage\.value/)
   assert.equal((detail.match(/title="Bitácora interna"/g) || []).length, 1)
   assert.match(detail, /selectedTab\.value === 'RESUMEN' \|\| selectedTab\.value === 'QUO' \? false/)
-  assert.match(detail, /filter\(tab => \['READ_ONLY', 'EDITABLE'\]\.includes\(level\(tab\.code\)\)\)/)
+  assert.match(detail, /filter\(tab => \(tab.code !== 'APERTURAS' \|\| !openingCompleted.value\) && \['READ_ONLY', 'EDITABLE'\]\.includes\(level\(tab\.code\)\)\)/)
   assert.match(api, /stageNoteAccess\?:/)
 })

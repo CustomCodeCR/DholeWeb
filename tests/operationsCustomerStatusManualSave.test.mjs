@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import vm from 'node:vm'
 
 const source = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
-const block = source.slice(source.indexOf("const customerStatusDraft = ref('')"), source.indexOf('const cancellationTarget'))
+const block = source.slice(source.indexOf("const customerStatusDraft = ref('')"), source.indexOf('const collaborationTasks'))
 function fixture() {
   const calls = [], watchers = [], guards = {}, listeners = new Map()
   const ref = value => ({ value })
