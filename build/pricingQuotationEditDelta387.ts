@@ -540,7 +540,9 @@ function quoteEditMissingServiceRules387() {
   const selected = new Set(form.serviceIds.map(quoteEditId387))
   return (typeof wizardMissingCostRules === 'undefined' ? [] : wizardMissingCostRules.value).filter(gap =>
     gap.costType === 'Fixed' && gap.serviceIds.some(id => selected.has(quoteEditId387(id))) &&
-    !rateLines.value.some(line => line.included && line.costId === gap.costId) &&
+    !rateLines.value.some(line => line.included && (line.costId === gap.costId ||
+      (line.key === 'operations-extra:pickup:unquoted' &&
+        line.serviceIds?.some(id => gap.serviceIds.includes(id))))) &&
     !costs.value.some(cost => cost.costType === 'Fixed' &&
       cost.services?.some(service => gap.serviceIds.includes(service.id))))
 }
@@ -680,6 +682,7 @@ function quoteEditCommercialReviewedSave387(): boolean {
       : Boolean(line.detailId || line.manual || Number(line.costAmount) > 0 || Number(line.saleAmount) > 0))))
 }
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
+  if (quoteEditOperationsDraftBusy387()) return false
   for (let attempt = 0; attempt < 3; attempt++) {
     await nextTickForPoe()
     const before = JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])
@@ -690,7 +693,13 @@ async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
       if (ok) return true
       // This is a save-only fallback. Cancel stale work and preserve the exact
       // reviewed rows; the existing PUT and commercial validation still run.
-      if (quoteEditAirManualSave387() || quoteEditCommercialReviewedSave387()) {
+      const manualEquipmentEdit = props.operationsReviewId && form.manualRate &&
+        shipmentModeForApi.value === 'Fcl' && hasInternationalTransportService.value &&
+        (operationsPendingFclFreight?.().length ?? 1) === 0 &&
+        !quoteEditMissingServiceRules387().length &&
+        [...quoteEditChangedKeys387()].every(key => ['equipmentId', 'equipmentQuantity', 'importRateId',
+          'cargoWeightKg', 'cargoVolumeCbm', 'measurements', 'cargoPackages', 'cargoPallets'].includes(key))
+      if (manualEquipmentEdit || quoteEditAirManualSave387() || quoteEditCommercialReviewedSave387()) {
         quoteEditRequest387++
         quoteEditPending387 = null
         quoteEditCatalogRecoveryBusy387.value = false
@@ -1117,7 +1126,8 @@ export function patchPricingQuotationEditDelta387(source: string): string {
   const before = '  if (step.value === 6) {\n    try {'
   next = replaceSingle(next, before,
     '  if (step.value === 6 && props.rateId && editingRate.value) {\n'
-      + '    if (!(await quoteEditApplyDelta387())) return\n'
+      + '    const verify = props.operationsReviewId && form.manualRate && shipmentModeForApi.value === "Fcl" ? quoteEditVerifyBeforeSave387 : quoteEditApplyDelta387\n'
+      + '    if (!(await verify())) return\n'
       + '    step.value = 7\n    return\n  }\n'
       + before, 'edit navigation')
   s = s.slice(0, nextStart) + next + s.slice(nextEnd)
@@ -1132,6 +1142,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '    toastStore.warning("Costos pendientes", contextFailure)\n'
       + '    return\n  }\n'
       + (s.includes('function syncPanamaOverweightLines() {') ? '  syncPanamaOverweightLines()\n' : '')
+      + "  if (form.manualRate && shipmentModeForApi.value === 'Fcl') operationsReconcileFclFreight?.()\n"
       + '\n' + snapshotAnchor,
     'save-side request delta before immutable snapshot')
 
