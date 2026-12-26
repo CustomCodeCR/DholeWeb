@@ -124,7 +124,8 @@ function currentCostContextKey() {
     costContextImportRateId(),
     [...form.serviceIds].sort().join(','),
     form.equipmentId, form.equipmentQuantity, form.cargoWeightKg,
-    form.cargoPackages, form.cargoPallets, form.storageDays,
+    form.cargoPackages, form.cargoPallets, form.storageDays, lclDimensionalCbm.value,
+    JSON.stringify(cargoMeasurements.value),
     quotationOperationalConditions().filter(flag => flag !== 'CarrierHaulage' && flag !== 'MerchantHaulage').join(','),
     // Price overrides depend on CRM account identity as well as route.
     ...(typeof props !== 'undefined' && props.rateId ? ['', ''] : [form.crmClientKind, form.clientId]),
@@ -341,8 +342,8 @@ async function loadApplicableCosts() {
       serviceIds: form.serviceIds.join(',') || undefined,
       importRateId: importRateId || undefined,
       containerTypeId: form.equipmentId || selectedEquipment.value?.id || undefined,
-      weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : undefined,
-      volumeCbm: lclDimensionalCbm.value > 0 ? lclDimensionalCbm.value : undefined,
+      weightKg: (consolidatedCargoMode.value ? cargoPhysicalWeightKg() : number(form.cargoWeightKg)) || undefined,
+      volumeCbm: (consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : lclDimensionalCbm.value) || undefined,
       operationalConditions: quotationOperationalConditions().join(',') || 'None',
       compareHaulageAlternatives: ['Maritime', 'Multimodal'].includes(String(form.modality)) && costShipmentModeForApi() === 'Fcl',
       packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages))
@@ -369,6 +370,7 @@ async function loadApplicableCosts() {
     // selectWizardCosts validates both arrays. Empty is an authoritative result,
     // not a transport error; manual/persisted charges do not require a master.
     allCosts.value = fullCatalog
+    if (typeof wizardMissingCostRules !== 'undefined') wizardMissingCostRules.value = bundle.missingCostRules ?? []
     if (typeof historicalCatalogVerified !== 'undefined') historicalCatalogVerified.value = true
     activeCatalogValidatedContexts.add(activeContext)
     costs.value = [...mergedCosts.values()].map((cost) => ({

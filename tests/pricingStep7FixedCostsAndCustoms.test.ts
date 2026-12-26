@@ -41,7 +41,7 @@ test('selected customs is independent from the maritime coloader', () => {
   assert.match(result, /customsCode === 'CUSTOMS_FOREIGN'/)
   assert.match(result, /if \(!configured\)/)
   assert.match(result, /ensureCrcCustomsLine\(rateLines\.value, currency\)/)
-  assert.match(result, /costId: null/)
+  assert.match(result, /costId: configured.id/)
   assert.match(result, /form\.serviceIds\.join\('\|'\)/)
 })
 

@@ -1,3 +1,7 @@
+## [7.45.2] - 2026-12-25
+
+- Simplifica las decisiones por diferencia, conserva el borrador y usa los costos del catálogo según el contexto vigente.
+
 ## [7.45.0] - 2026-12-25
 
 - Explica los bloqueos por costos exigibles y por asignación operativa pendiente en las transferencias.

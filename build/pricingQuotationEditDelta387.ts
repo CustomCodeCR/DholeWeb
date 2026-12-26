@@ -9,7 +9,8 @@ interface QuoteEditContext387 {
   equipmentId: string; importRateId: string; services: string[]
   merchant: boolean; carrier: boolean; dangerous: boolean; overweight: boolean
   nonStackable: boolean; storageDays: number; cargoValue: number; portHandlingMode: string; cargoWeightKg: number
-  cargoPackages: number; cargoPallets: number; equipmentQuantity: number
+  cargoPackages: number; cargoPallets: number; equipmentQuantity: number; cargoVolumeCbm: number
+  measurements: string
   operation: string; pickupConditions: string[]
 }
 const quoteEditOriginalContext387 = ref<QuoteEditContext387 | null>(null)
@@ -75,7 +76,11 @@ function quoteEditContext387(): QuoteEditContext387 {
     dangerous: Boolean(form.dangerousCargo), overweight: Boolean(form.overweight),
     nonStackable: Boolean(form.nonStackable), storageDays: number(form.storageDays),
     cargoValue: number(form.cargoValue), portHandlingMode: String(form.portHandlingMode ?? ''),
-    cargoWeightKg: number(form.cargoWeightKg),
+    cargoWeightKg: typeof consolidatedCargoMode !== 'undefined' && consolidatedCargoMode.value
+      ? cargoPhysicalWeightKg() : number(form.cargoWeightKg),
+    cargoVolumeCbm: typeof consolidatedCargoMode !== 'undefined' && consolidatedCargoMode.value
+      ? cargoPhysicalVolumeCbm() : typeof lclDimensionalCbm !== 'undefined' ? number(lclDimensionalCbm.value) : 0,
+    measurements: typeof cargoMeasurements === 'undefined' ? '' : JSON.stringify(cargoMeasurements.value),
     cargoPackages: number(form.cargoPackages), cargoPallets: number(form.cargoPallets),
     equipmentQuantity: number(form.equipmentQuantity),
     operation: typeof operationType !== 'undefined' ? String(operationType.value) : '',
@@ -138,7 +143,7 @@ function quoteEditCargoOnlyReviewed387() {
   if (!props.rateId || props.viewOnly || !editingRate.value || hydratingExistingRate.value
       || !quoteEditOriginalContext387.value) return false
   const changed = quoteEditChangedKeys387()
-  const physical = new Set(['cargoWeightKg', 'cargoPackages', 'cargoPallets'])
+  const physical = new Set(['cargoWeightKg', 'cargoPackages', 'cargoPallets', 'cargoVolumeCbm', 'measurements'])
   if (!changed.size || [...changed].some(key => !physical.has(key))) return false
   if (![form.cargoWeightKg, form.cargoPackages, form.cargoPallets]
       .every(value => value == null || value === '' || (Number.isFinite(Number(value)) && Number(value) >= 0))) return false
@@ -153,6 +158,7 @@ function quoteEditCargoOnlyReviewed387() {
   const dimensionChanged = (dimension: string) =>
     (dimension === 'WeightKg' && changed.has('cargoWeightKg'))
     || (dimension === 'Packages' && (changed.has('cargoPackages') || changed.has('cargoPallets')))
+    || (dimension === 'VolumeCbm' && changed.has('cargoVolumeCbm'))
   // If the available catalog identifies a dependent price band, retain its
   // authoritative reconciliation instead of treating it as an ordinary unit price.
   for (const line of rateLines.value) {
@@ -501,7 +507,17 @@ function quoteEditEnsureRequestedServices387() {
 // Wait for the final Vue update and reconcile again only when the physical
 // context actually changed while a request was in flight. A stable failed
 // request remains a failure, rather than permitting unverified new charges.
+function quoteEditMissingServiceRules387() {
+  const selected = new Set(form.serviceIds.map(quoteEditId387))
+  return (typeof wizardMissingCostRules === 'undefined' ? [] : wizardMissingCostRules.value).filter(gap =>
+    gap.costType === 'Fixed' && gap.serviceIds.some(id => selected.has(quoteEditId387(id))) &&
+    !rateLines.value.some(line => line.included && line.costId === gap.costId) &&
+    !costs.value.some(cost => cost.costType === 'Fixed' &&
+      cost.services?.some(service => gap.serviceIds.includes(service.id))))
+}
 function quoteEditCostFailureMessage387(): string {
+  const missing = quoteEditMissingServiceRules387()
+  if (missing.length) return 'Falta una regla tarifaria aplicable para ' + missing.map(item => item.name).join(', ') + '.'
   if (!quoteEditOriginalContext387.value) return 'No se pudo recuperar el contexto original de esta tarifa.'
   const labels: Record<string, string> = {
     modality: 'modalidad', shipmentMode: 'tipo de embarque', originId: 'POL',
@@ -827,7 +843,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
   // P7 has already reconciled this exact physical context. Do not require a
   // second live catalog round-trip at P8 just to persist the same edited lines.
   if (quoteEditVerifiedSignature387 === signature && !quoteEditPending387
-      && (!recoverMissing || quoteEditRecoveredSignature387 === signature)) return true
+      && (!recoverMissing || quoteEditRecoveredSignature387 === signature)) return !quoteEditMissingServiceRules387().length
   // Keep a successful verification while an optional recovery of that very
   // same context runs. A different context always invalidates the old result.
   if (quoteEditVerifiedSignature387 !== signature) quoteEditVerifiedSignature387 = ''
@@ -876,6 +892,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     }
     quoteEditEnsureRequestedServices387()
     quoteEditRecoverDeclaredInsurance387()
+    if (quoteEditMissingServiceRules387().length) return false
     quoteEditVerifiedSignature387 = signature
     return true
   })()
@@ -963,7 +980,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
     'tier pricing')
   append = replaceSingle(append,
     '      || shouldIncludeOptionalCost(cost),',
-    '      || shouldIncludeOptionalCost(cost)\n      || Boolean(cost.services?.some(service => quoteEditAddedServices387().has(service.id)))\n      || (cost.costDetailType === "Insurance" && cargoInsuranceSelected.value),',
+    '      || shouldIncludeOptionalCost(cost)\n      || (cost.costType !== "Optional" && Boolean(cost.services?.some(service => quoteEditAddedServices387().has(service.id))))\n      || (cost.costDetailType === "Insurance" && cargoInsuranceSelected.value),',
     'newly requested service inclusion')
   s = s.slice(0, appendStart) + append + s.slice(appendEnd)
 
