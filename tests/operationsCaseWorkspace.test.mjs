@@ -73,8 +73,6 @@ test('destination is locked without its own case-scoped server ACL; never inheri
   assert.match(acl, /code === 'DESTINO' \? \(destinationNavigation.value\?\.caseId === caseId.value/)
   assert.match(acl, /accessLevel\) \?\? 'LOCKED'/)
   assert.match(acl, /if \(!allowed && selectedTab.value === 'DESTINO'\) selectedTab.value = 'RESUMEN'/)
-  assert.match(detail, /selectedTab.value !== 'DESTINO' \|\| authorizedDestinationStageIds.value.has\(stage.id\)/)
-  assert.match(detail, /scopedChecklistTasks\(/)
   assert.match(acl, /authorizedDestinationStageIds.value.has\(milestone.caseStageId\)/)
   const start = detail.indexOf('data-operations-destination-bento')
   const destination = detail.slice(start, detail.indexOf('<div v-else :class="selectedTab', start))

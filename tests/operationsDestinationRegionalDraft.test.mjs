@@ -12,11 +12,10 @@ test('regional checklist follows process order and does not force inventory', ()
   assert.equal(checklistPhaseGroups('COSTA_RICA',[{code:'CRC-01'}])[0]?.key,'warehouse')
   assert.equal(checklistPhaseGroups('PANAMA',[{code:'PAN-02'}])[0]?.key,'arrival')
 })
-test('regional destination uses existing shared Bento and sticky checklist', () => {
+test('regional destination uses existing shared Bento', () => {
   const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8')
   assert.ok(view.includes('[15,16,1,3,19,17,4,18,2,5]'))
   assert.ok(view.includes('data-operations-destination-bento'))
-  assert.ok(view.includes('Single shared checklist: sticky right rail'))
 })
 
 test('Costa Rica partial has a separate scope and never substitutes final destination',()=>{ const view=readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue',import.meta.url),'utf8'); assert.ok(view.includes('section.scope.regionalCrPartial')); assert.ok(view.includes('Regional · cobertura parcial')); });

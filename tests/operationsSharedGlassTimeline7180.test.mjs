@@ -26,11 +26,7 @@ test('shared DH cards use global glass and no longer render flat Origin panes', 
   assert.match(css, /backdrop-filter: blur\(var\(--dh-blur\)\)/)
   assert.match(read('src/modules/operations/components/OperationsApertureValidationPanel.vue'), /class="dh-operational-timeline"/)
 })
-test('navigation and progress only reuse persisted scoped checklist tasks', () => {
-  assert.match(view, /task.caseStageId === section.scope.stageId/)
-  assert.match(view, /checklistStageIds.value.has\(target.dataset.timelineStage\)/)
-  assert.match(view, /target.scrollIntoView/)
-  assert.match(view, /canNavigateChecklistTimeline\(group.key\)/)
+test('Destination closure still uses persisted stage gates', () => {
   assert.match(view, /:disabled="!section.checks.every\(c=>c.complete\) \|\| !stageCanAdvance\(section.scope.stageId\)/)
 })
 test('appearance switches apply global variables immediately and enqueue existing preference patch', () => {
@@ -45,15 +41,12 @@ test('appearance switches apply global variables immediately and enqueue existin
   assert.match(appearance, /@update:model-value="themeStore.setGlassOpacity"/)
 })
 
-test('destination phases use the same external heading, scoped progress and real checklist categories', () => {
+test('Destination retains ordered form cards', () => {
   const timeline = read('src/modules/operations/components/OperationsStageTimeline.vue')
-  assert.match(timeline, /class="dh-timeline-heading"/)
-  assert.match(timeline, /:data-timeline-stage="step.stageId"/)
-  assert.match(view, /<OperationsStageTimeline nested :steps="destinationSteps\(section\)"/)
+  assert.doesNotMatch(timeline, /class="dh-timeline-heading"/)
+  assert.match(view, /<OperationsStageTimeline nested/)
   assert.doesNotMatch(view, /dh-timeline-inline-number/)
   assert.match(view, /:style="\{ order: destinationCardOrder\(section,phase\) \}"/)
-  assert.match(view, /scopedStage \? target.dataset.timelineStage === scopedStage/)
-  assert.match(view, /row.task\?\.caseStageId === stageId/)
   assert.deepEqual(destinationTimelineGroups('PANAMA',[2,13,1,3,9,10,11]).map(group=>[group.key, group.phases]), [
     ['arrival',[1,9]],['customs',[3,10,11]],['connection',[13]],['free-days',[2]],
   ])

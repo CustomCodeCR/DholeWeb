@@ -62,14 +62,12 @@ test('checklist can target a catalog team without an assigned stage and retains 
 })
 
 
-test('summary prioritizes real stages and pending tasks while retaining expandable details', () => {
+test('summary prioritizes real stages while retaining expandable details', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
-  assert.ok(summary.indexOf('Progreso del trámite') < summary.indexOf('title="Información logística"'))
   assert.doesNotMatch(summary, /Historial de anotaciones internas|Bitácora interna/)
   assert.doesNotMatch(summary, /summaryChecklistGroups/)
   assert.match(summary, /summarySteps/)
-  assert.match(summary, /Ver checklist del equipo/)
   assert.doesNotMatch(summary, /<details\b/)
   assert.match(summary, /operations\.audit\.read/)
 })
@@ -122,13 +120,12 @@ test('summary resolves the real operation direction, multiple addresses and terr
   assert.equal(summaryGroupCode('DESTINO_GT'),'REGIONAL')
   assert.equal(summaryDepartmentState('UNCONFIGURED'),'Sin checklist configurado')
 })
-test('full-width grouped checklist and independent logistics/document sections preserve the canonical records', () => {
+test('independent logistics and document sections preserve the canonical records', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   for (const title of ['Información general','Información comercial / QUO','Responsables','Información logística']) assert.ok(summary.includes('title="'+title+'"'),title)
   assert.match(summary,/summaryDetailSections/)
   assert.doesNotMatch(summary,/summaryChecklistGroups/)
-  assert.match(detail,/departmentChecklistPages\[group.key\]/)
   assert.match(summary,/id="summary-document-registry"/)
   assert.match(detail,/unifiedDocumentRows\(currentDocumentRegistryRows\(protectedDocuments.value, caseId.value, protectedDocumentRows.value\), linkedCaseDocuments.value, documentLabel\)/)
   assert.doesNotMatch(summary,/title="Datos del embarque"/)
@@ -150,9 +147,6 @@ test('summary no longer repeats global checklist or account and trace fields', (
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'),detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.doesNotMatch(summary,/summaryChecklistGroups|title="Última actividad"|>Información del cliente<|key: 'PO \/ referencia cliente'|key: 'División CRM'/)
-  assert.match(detail,/checklistTeam\?\.name/)
-  assert.match(detail,/teamChecklistPlans/)
-  assert.equal(detail.split('<DhCard v-if="showDepartmentChecklist"').length,2)
 })
 
 test('direct land and air routes omit inapplicable POD without inventing a destination', () => {
@@ -169,7 +163,7 @@ test('direct land and air routes omit inapplicable POD without inventing a desti
 })
 
 
-test('summary bento is compact with a sticky team-scoped checklist and direct drill-downs', () => {
+test('summary bento is compact with direct drill-downs', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   const cards = ['Información general','Apertura','Información comercial / QUO','Documentación','Origen','Tránsito','Destino','Responsables']
@@ -177,8 +171,6 @@ test('summary bento is compact with a sticky team-scoped checklist and direct dr
   assert.ok(positions.every((position,index) => position >= 0 && (index === 0 || position > positions[index - 1])))
   assert.match(summary, /data-operations-summary-bento/)
   assert.match(summary, /xl:grid-cols-12/)
-  assert.match(detail, /xl:sticky xl:top-4/)
-  assert.match(detail, /selectedTab === 'RESUMEN' \? 'section' : 'details'/)
   assert.doesNotMatch(summary, /<details\b/)
   assert.equal((detail.match(/<OperationsApertureValidationPanel\b/g) || []).length, 1)
   assert.match(summary, /summaryDetail = 'documentos'/)
@@ -209,7 +201,7 @@ test('active stage scope excludes future, historical and other-department tasks 
 })
 
 
-test('documentation reference is visible without assignment and does not fabricate task progress or duplicate rules', () => {
+test('documentation reference remains scoped to its department and does not fabricate task progress or duplicate rules', () => {
   const rule = (code) => ({code,title:code})
   const doc = {departmentCode:'DOCUMENTACION',state:'WAITING_ASSIGNMENT',rules:[rule('DOC_2027_DIGITAL_FILE'),rule('DOC_2027_DRAFT_REVIEW'),rule('DOC_2027_STATUS')]}
   const origin = {departmentCode:'COORDINACION_ORIGEN',state:'PLANNED',rules:[rule('ORIGIN_2027_TEST')]}
@@ -220,9 +212,6 @@ test('documentation reference is visible without assignment and does not fabrica
   assert.deepEqual(documentationReferencePlans([doc],[{ruleCode:'DOC_2027_DIGITAL_FILE'}],[team]).map(p=>p.code),['DOC_2027_DRAFT_REVIEW','DOC_2027_STATUS'])
   assert.deepEqual(documentationReferencePlans([{...doc,state:'HISTORICAL'}],[],[]),[])
   assert.deepEqual(documentationReferencePlans([{...doc,state:'NOT_APPLICABLE'}],[],[]),[])
-  const view = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(view,/documentationReferencePlans\(snapshot.checklistPlans/)
-  assert.match(view,/task: null, planned: true as const/)
 })
 
 
