@@ -79,7 +79,7 @@ interface OperationsReview {
   lockedByUserId?: string | null
   lockedByName?: string | null
   lockExpiresAtUtc?: string | null
-  workStatus?: 'Working' | 'RequestedFromProvider' | null
+  workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingCommercial' | null
   serviceCode: string
   quotedContext?: {
     clientName?: string | null; executiveName?: string | null; polName?: string | null
@@ -139,7 +139,7 @@ function projectOperationsReview(review: OperationsReview): UnifiedRequest {
     id: review.id, kind: 'Modification', status: 'Open', priority: review.priority ?? (integral ? 'Red' : 'Yellow'),
     requestedAtUtc: review.requestedAtUtc, dueAtUtc: review.dueAtUtc || '',
     lockedByUserId: review.lockedByUserId, lockedByName: review.lockedByName,
-    lockExpiresAtUtc: review.lockExpiresAtUtc, workStatus: review.workStatus,
+    lockExpiresAtUtc: review.lockExpiresAtUtc, workStatus: review.workStatus === 'AwaitingCommercial' ? null : review.workStatus,
     rateId: review.acceptedOptionId, clientName: quote?.clientName, executiveName: quote?.executiveName,
     equipmentType: quote?.containerTypeName, shipmentMode: mode,
     originName: quote?.polName, poeName: quote?.poeName, podName: quote?.podName,
@@ -809,7 +809,8 @@ onBeforeUnmount(() => {
                 :variant="request.workStatus === 'Working' ? 'success' : request.workStatus === 'RequestedFromProvider' ? 'warning' : 'neutral'" />
             </div></template>
         <template #cell-field10="{ row: request, index: rowIndex }"><div>
-              <span v-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
+              <span v-if="request.operationsReview?.workStatus === 'AwaitingCommercial'" class="font-semibold text-[var(--dh-text-muted)]">Pendiente de aprobación comercial</span>
+              <span v-else-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
                 {{ request.lockedByName || 'Otro usuario' }}
                 <span class="block text-xs font-medium">{{ isOwnLock(request) ? 'Reservada por usted · Puede retomarla' : 'En proceso · Bloqueada' }}</span>
               </span>
@@ -829,7 +830,7 @@ onBeforeUnmount(() => {
                 <DhButton v-if="authStore.hasScope('pricing.rate.update')" :disabled="isLocked(request) && !isOwnLock(request)" @click="openOperationsReview(request.operationsReview)">
                   <PlayCircle class="h-4 w-4" /> {{ isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : 'Revisar cambios' }}
                 </DhButton>
-                <template v-if="authStore.hasScope('pricing.rate.update')">
+                <template v-if="authStore.hasScope('pricing.rate.update') && request.operationsReview.workStatus !== 'AwaitingCommercial'">
                   <DhButton v-if="request.operationsReview.serviceCode === 'QUOTE_DISCREPANCY'" variant="secondary"
                     :disabled="(isLocked(request) && !isOwnLock(request)) || !!returningRequestId || !!cancellingRequestId" @click="openReturn(request)">
                     <Undo2 class="h-4 w-4" /> Devolver solicitud

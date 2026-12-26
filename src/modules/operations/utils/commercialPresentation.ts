@@ -142,7 +142,7 @@ export function useCommercialLabels() {
   }
   function currency(code: unknown, name?: unknown): string {
     const item = catalogMatch(currencies.value, code)
-    for (const candidate of [name, item?.label, item?.value, item?.slug, code]) {
+    for (const candidate of [item?.value, name, item?.label, item?.slug, code]) {
       const value = readable(candidate)
       if (!value) continue
       const normalized = value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
