@@ -1,3 +1,7 @@
+## [7.45.6] - 2026-12-26
+
+- Conserva la captura manual y los fletes por contenedor. Aplica EXW y recolecta al contexto del wizard y presenta decisiones confirmadas.
+
 ## [7.45.5] - 2026-12-26
 
 - Aplica los cambios de Incoterm y de composición FCL en el borrador comercial y recupera decisiones cuando solo cambió la versión de la solicitud.
