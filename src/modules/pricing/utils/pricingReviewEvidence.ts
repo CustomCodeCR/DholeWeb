@@ -575,7 +575,7 @@ export function buildOperationsFieldDraft(
       return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested }]
     }
     if (row.field === 'pickupAddress' && !empty(row.requested) &&
-        text(originalSnapshot.PickupAddress) === row.original && rows.filter(other => other.field === row.field).length === 1)
+        (empty(row.original) ? empty(text(originalSnapshot.PickupAddress)) : text(originalSnapshot.PickupAddress) === row.original) && rows.filter(other => other.field === row.field).length === 1)
       return [{ field: row.field, original: row.original, requested: row.requested }]
     if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []
     if (catalogFields.has(row.field)) {
@@ -624,7 +624,7 @@ export function buildOperationsFieldDraft(
       const deliveries = inland.deliveries ?? inland.Deliveries
       const point = Array.isArray(deliveries) ? (deliveries.length === 1 ? record(deliveries[0]) : {}) : record(inland.delivery ?? inland.Delivery)
       if (text(point.address ?? point.Address) !== row.original.trim() || !row.requested.trim()) return []
-    } else if (!simpleFields.has(row.field) || (row.field === 'incoterm' && row.requested === 'EXW')) return []
+    } else if (!simpleFields.has(row.field)) return []
     return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested,
       ...(row.catalogChange ? { catalogChange: row.catalogChange } : {}) }]
   })

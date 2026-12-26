@@ -32,7 +32,7 @@ test('QUO uses responsive DH bento without losing actions or permissions', () =>
 
 test('QUO defaults to actionable differences and separates cost and optional details', () => {
   assert.match(source, /const comparisonFilter = ref\('ATTENTION'\)/)
-  assert.match(source, /row.status !== 'MATCH'/)
+  assert.match(source, /\['UNCONFIRMED', 'CHANGED'\]\.includes\(row.status\)/)
   assert.match(source, /<DhTabs v-model="quoSection"/)
   assert.match(source, /quoSection === 'costs'/)
   assert.match(source, /quoSection === 'detail'/)

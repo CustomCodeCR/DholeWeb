@@ -37,7 +37,7 @@ interface PricingOperationsReview {
   lockedByUserId?: string | null
   lockedByName?: string | null
   lockExpiresAtUtc?: string | null
-  workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingOperations' | 'CorrectionRequested' | null
+  workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingOperations' | 'CorrectionRequested' | 'AwaitingCommercial' | null
   decidedAtUtc: string | null
   decidedBy?: string | null
   decisionReason: string | null
@@ -198,8 +198,24 @@ const pendingSavedRevision = ref<{ rateId: string; revisionNumber: number } | nu
 const currencyLabels = ref<Record<string, string>>({})
 const evidence = computed(() => parseReviewEvidence(selected.value?.evidenceJson))
 const fieldHistory = computed(() => parsePricingFieldDecisions(selected.value?.evidenceJson))
-const fieldBusy = ref<string | null>(null)
-const pendingNoApply = ref<string | null>(null)
+type FieldAction = 'APPLY' | 'DOES_NOT_APPLY'
+const fieldBusy = ref<Record<string, FieldAction>>({})
+const fieldErrors = ref<Record<string, string>>({})
+let decisionRunning = false
+const decisionEvidence = computed(() => {
+  try { return JSON.parse(selected.value?.evidenceJson || '{}') }
+  catch { return {} }
+})
+const pendingNoApply = computed<string[]>(() => decisionEvidence.value.pricingPendingNoApply ?? [])
+const noApplyFields = computed(() => new Set([
+  ...pendingNoApply.value,
+  ...Object.keys(fieldBusy.value).filter(field => fieldBusy.value[field] === 'DOES_NOT_APPLY'),
+]))
+const pendingFields = computed(() => evidence.value.rows.filter(row =>
+  !appliedFields.value.includes(row.field) && !noApplyFields.value.has(row.field)).map(row => row.field))
+const noApplyCount = computed(() => new Set([...noApplyFields.value,
+  ...fieldHistory.value.filter(item => !evidence.value.rows.some(row => row.field === item.field) &&
+    ['NO_PRICE_CHANGE_REQUIRED', 'PARTIAL_VALIDATION'].includes(item.outcome)).map(item => item.field)]).size)
 const actorNames = ref<Record<string, string>>({})
 watch([evidence, fieldHistory, () => auth.userId], async ([current, historical, user]) => {
   if (!user || !auth.hasScope('operations.audit.read')) return
@@ -217,11 +233,8 @@ watch([evidence, fieldHistory, () => auth.userId], async ([current, historical, 
   } catch { /* Stable actor IDs remain available when the directory cannot resolve names. */ }
 })
 const actorName = (id: string) => actorNames.value[id] || id || 'Sin registro'
-watch(() => selected.value?.id, () => { pendingNoApply.value = null })
-const appliedFields = computed(() => {
-  try { return Object.keys(JSON.parse(selected.value?.evidenceJson || '{}').pricingApplications || {}) }
-  catch { return [] }
-})
+watch(() => selected.value?.id, () => { fieldBusy.value = {}; fieldErrors.value = {} })
+const appliedFields = computed(() => Object.keys(decisionEvidence.value.pricingApplications || {}))
 
 const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseLegacyReviewCosts(selected.value?.reason) : [])
 const historicalRevisions = ref<Awaited<ReturnType<typeof PricingService.getRateRevisions>>>([])
@@ -257,6 +270,7 @@ const operationsOtherChanges = computed(() => appliedChanges.value
     !(operationsEquipmentWeightDraft.value.length && row.field === "cargoOverweightUnits") &&
     !operationsMeasurementDraft.value.some(change => change.field === row.field) &&
     !operationsFieldDraft.value.some(change => change.field === row.field)).map(row => row.label))
+const operationsDraftMounted = computed(() => Boolean(wizardAnchor.value))
 const referenceLoading = ref(false)
 const referenceError = ref('')
 let referenceGeneration = 0
@@ -507,7 +521,7 @@ function isAwaitingCommercialDecision(review: PricingOperationsReview | null) {
 }
 function openPreparedRevision(review: PricingOperationsReview) {
   if (!review.acceptedOptionId) return
-  void router.push({ name: 'pricing-rate-wizard', params: { rateId: review.acceptedOptionId }, query: { mode: 'view' } })
+  void router.push({ name: 'pricing-rate-wizard', params: { rateId: review.acceptedOptionId }, query: { mode: 'view', operationsReview: review.id } })
 }
 function reviewStatus(review: PricingOperationsReview) {
   if (review.workStatus === 'CorrectionRequested') return 'Corrección solicitada'
@@ -557,35 +571,70 @@ const fieldActionLabels: Record<string, string> = {
   CORRECTION_REQUESTED: 'Corrección solicitada',
 }
 const fieldActionLabel = (outcome: string) => fieldActionLabels[outcome] || outcome
-const canDecideFields = computed(() => Boolean(selected.value && canEditReview(selected.value) &&
+const canDecideFields = computed(() => Boolean(selected.value &&
+  canEditReview({ ...selected.value, workStatus: selected.value.workStatus === 'AwaitingOperations' ? 'Working' : selected.value.workStatus }) &&
   !selected.value.preparedRevisionNumber && evidence.value.structured && evidence.value.rows.length))
-async function decideField(field: string, action: 'APPLY' | 'DOES_NOT_APPLY') {
+function decideFields(fields: string[], action: FieldAction) {
+  if (!canDecideFields.value || !validLease.value) return
+  for (const field of fields) {
+    if (fieldBusy.value[field] || pendingNoApply.value.includes(field)) continue
+    delete fieldErrors.value[field]
+    fieldBusy.value[field] = action
+  }
+  void flushFieldDecisions()
+}
+async function flushFieldDecisions() {
+  if (decisionRunning) return
   const review = selected.value
   const currentLease = lease.value
-  if (!review || !currentLease || !canDecideFields.value || !validLease.value || fieldBusy.value || pendingNoApply.value) return
-  fieldBusy.value = field
-  error.value = ''
-  if (action === 'DOES_NOT_APPLY') pendingNoApply.value = field
+  if (!review || !currentLease || !canDecideFields.value || !validLease.value ||
+      review.workStatus === 'AwaitingOperations') return
+  const action = Object.values(fieldBusy.value)[0]
+  if (!action) return
+  const fields = Object.keys(fieldBusy.value).filter(field => fieldBusy.value[field] === action)
+  decisionRunning = true
   try {
-    const result = await fetchClient<{ version: number; evidenceJson?: string }>(
+    const result = await fetchClient<Pick<PricingOperationsReview, 'version' | 'workStatus' | 'workVersion' | 'evidenceJson'>>(
       '/api/pricing/operations-reviews/' + review.id + '/decision', { method: 'POST',
-        body: { outcome: action, fields: [field], expectedVersion: review.version, leaseToken: currentLease.token } })
+        body: { outcome: action, fields, expectedVersion: review.version, leaseToken: currentLease.token } })
     if (selected.value?.id !== review.id) return
-    if (action === 'APPLY') {
-      selected.value = { ...selected.value, version: result.version, evidenceJson: result.evidenceJson }
-      await openWizard()
-    } else {
-      clearLocalLease()
-      selected.value = { ...selected.value, version: result.version, workStatus: 'AwaitingOperations' }
-      await load()
-    }
+    if (result.version >= selected.value.version) selected.value = { ...selected.value, ...result }
+    if (action === 'APPLY') showWizard.value = true
+    else await load(true)
   } catch (cause) {
-    if (selected.value?.id !== review.id) return
-    pendingNoApply.value = null
-    error.value = cause instanceof Error ? cause.message : 'No se pudo guardar la decisión.'
-    await load()
-  } finally { fieldBusy.value = null }
+    if (selected.value?.id === review.id) {
+      const message = cause instanceof Error ? cause.message : 'No se pudo guardar la decisión.'
+      for (const field of fields) fieldErrors.value[field] = message
+      await load(true)
+    }
+  } finally {
+    if (selected.value?.id === review.id) for (const field of fields) delete fieldBusy.value[field]
+    decisionRunning = false
+    void flushFieldDecisions()
+  }
 }
+const differenceRows = computed(() => {
+  const active = evidence.value.rows.map(row => ({
+    field: row.field, label: row.label, original: row.original, requested: row.requested,
+    change: row.change, measurementManual: row.measurementManual, validated: false,
+  }))
+  const handled = new Set(active.map(row => row.field))
+  for (const item of [...fieldHistory.value].reverse()) {
+    if (handled.has(item.field) || !['NO_PRICE_CHANGE_REQUIRED', 'PARTIAL_VALIDATION'].includes(item.outcome)) continue
+    handled.add(item.field)
+    active.push({ field: item.field, label: item.label, original: item.quoted, requested: item.current,
+      change: item.change, measurementManual: undefined, validated: true })
+  }
+  return active
+})
+const differenceColumns: DhTableColumn<(typeof differenceRows.value)[number]>[] = [
+  { key: 'label', label: 'Campo modificado' },
+  { key: 'original', label: 'Valor QUO' },
+  { key: 'requested', label: 'Valor Operations' },
+  { key: 'actor', label: 'Operativo' },
+  { key: 'date', label: 'Fecha' },
+  { key: 'actions', label: 'Decisión' },
+]
 const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const canSubmit = computed(() => canReview.value && selected.value && !isQuoteModification(selected.value) && !isLegacyExwPickup(selected.value) && !showWizard.value &&
   !pendingSavedRevision.value && Boolean(decision.value) && reason.value.trim().length >= 10 && reason.value.trim().length <= 2000 && !saving.value)
@@ -620,12 +669,11 @@ function status(value: string) {
   } as Record<string, string>)[value] || value.replaceAll('_', ' ')
 }
 let loadSequence = 0
-async function load() {
+async function load(quiet = false) {
   const generation = ++loadSequence
   const user = auth.userId
   if (!canReview.value) { rows.value = []; total.value = 0; loading.value = false; return }
-  loading.value = true
-  error.value = ''
+  if (!quiet) { loading.value = true; error.value = '' }
   try {
     const data = await fetchClient<PagedReview>(
       `/api/pricing/operations-reviews?page=${page.value}&pageSize=${pageSize}${targetReviewId.value ? '&reviewId=' + encodeURIComponent(targetReviewId.value) : ''}`,
@@ -637,22 +685,28 @@ async function load() {
       const updated = rows.value.find(row => row.id === selected.value?.id)
       // A historical reservation may receive its evidence through realtime.
       // Do not replace an already verified, actively edited commercial draft.
-      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus) && !saving.value && (!showWizard.value || needsHistoricalEvidence(selected.value) || pendingNoApply.value)) {
+      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus) && updated.version >= selected.value.version && !saving.value) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         if (updated.version !== selected.value.version) {
           decision.value = ''
           reason.value = ''
         }
+        const awaitingFields = pendingNoApply.value
         selected.value = updated
-        if (pendingNoApply.value && updated.workStatus !== 'AwaitingOperations') {
-          const field = pendingNoApply.value
-          if (canEditReview(updated)) void claimReview()
-          // Keep the editor mounted until it has undone the removed choice.
+        if (awaitingFields.length && updated.workStatus !== 'AwaitingOperations') {
+          for (const field of awaitingFields)
+            if (evidence.value.rows.some(row => row.field === field))
+              fieldErrors.value[field] = updated.decisionReason || 'La diferencia cambió. Revise los valores vigentes.'
+        }
+        if (lease.value && updated.lockedByUserId !== auth.userId) clearLocalLease()
+        if (!appliedFields.value.length && !pendingNoApply.value.length && showWizard.value && !needsHistoricalEvidence(updated)) {
           void nextTick(() => {
-            if (selected.value?.id !== updated.id || pendingNoApply.value !== field) return
-            pendingNoApply.value = null
-            if (!appliedFields.value.length) showWizard.value = false
+            if (selected.value?.id === updated.id && !appliedFields.value.length) showWizard.value = false
           })
+        }
+        if (updated.workStatus !== 'AwaitingOperations' && Object.keys(fieldBusy.value).length) {
+          if (!validLease.value && canEditReview(updated)) await claimReview()
+          void flushFieldDecisions()
         }
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
         if (recovered) {
@@ -669,7 +723,7 @@ async function load() {
       if (target) openReview(target)
     }
   } catch (cause) {
-    if (generation === loadSequence) {
+    if (generation === loadSequence && !quiet) {
       rows.value = []; total.value = 0
       error.value = cause instanceof Error ? cause.message : 'No fue posible cargar revisiones.'
     }
@@ -713,7 +767,7 @@ async function handoffSavedRevision() {
       if (result.preparedRevisionNumber !== saved.revisionNumber) throw new Error('No se verificó la revisión preparada.')
       pendingSavedRevision.value = null
       toast.success('Revisión preparada', 'Envíe la QUO por el flujo comercial existente. Operations conserva las diferencias hasta la nueva aceptación.')
-      await router.replace({ name: 'pricing-rate-wizard', params: { rateId: saved.rateId }, query: { mode: 'view' } })
+      await router.replace({ name: 'pricing-rate-wizard', params: { rateId: saved.rateId }, query: { mode: 'view', operationsReview: review.id } })
       return
     }
     if (result.status !== 'RESOLVED_MODIFIED') {
@@ -731,10 +785,11 @@ async function handoffSavedRevision() {
   } finally { saving.value = false }
 }
 function onOperationsRevisionSaved(result: { rateId: string; revisionNumber: number }) {
-  if (!selected.value || result.rateId !== selected.value.acceptedOptionId) return
-  pendingSavedRevision.value = result
-  showWizard.value = false
-  void handoffSavedRevision()
+  const review = selected.value
+  if (!review || result.rateId !== review.acceptedOptionId) return
+  toast.success('Revisión guardada', 'Complete la aprobación de margen si corresponde y envíe la QUO.')
+  void router.replace({ name: 'pricing-rate-wizard', params: { rateId: result.rateId },
+    query: { mode: 'view', operationsReview: review.id } })
 }
 async function recoverExistingRevision() {
   const review = selected.value
@@ -786,12 +841,14 @@ async function changePage(next: number) {
   page.value = Math.min(Math.max(1, next), pages.value)
   await load()
 }
-watch(showWizard, (current, previous) => { if (!current && previous) void load() })
-useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'], refresh: load,
-  isEditing: () => (showWizard.value && !needsHistoricalEvidence(selected.value) && !pendingNoApply.value) || Boolean(reason.value.trim()) || saving.value })
-function recoverReviews() { if ((!showWizard.value || needsHistoricalEvidence(selected.value) || pendingNoApply.value) && !reason.value.trim() && !saving.value) void load() }
+useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'],
+  refresh: () => load(true), isEditing: () => Boolean(reason.value.trim()) || saving.value })
+function recoverReviews() { if (!reason.value.trim() && !saving.value) void load(true) }
 onMounted(() => {
-  leaseTimer = window.setInterval(() => { void renewReviewLease() }, 30000)
+  leaseTimer = window.setInterval(() => {
+    void renewReviewLease()
+    if (pendingNoApply.value.length || selected.value?.workStatus === 'AwaitingOperations') void load(true)
+  }, 30000)
   // Realtime is authoritative; polling only covers a missed invalidation while
   // the same historical request is being recovered. Retry once, then stop waiting.
   recoveryTimer = window.setInterval(() => {
@@ -850,7 +907,7 @@ watch(selected, (current, previous) => {
         <DhButton variant="secondary" :icon="ArrowLeft" :label="targetReviewId ? 'Volver al dashboard' : 'Volver a Pricing'" @click="router.push(targetReviewId ? '/home' : '/pricing/rates')" />
         <DhButton v-if="targetReviewId" variant="secondary" label="Ver todas" @click="router.replace({ name: 'pricing-operations-reviews', query: {} })" />
 
-        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load" :disabled="showWizard" />
+        <DhButton variant="secondary" :icon="RefreshCw" label="Actualizar" :loading="loading" @click="load()" :disabled="showWizard" />
       </template>
     </DhPageHeader>
     <div v-if="error" role="alert" class="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">{{ error }}</div>
@@ -887,7 +944,7 @@ watch(selected, (current, previous) => {
         equipment-label="" service-labels="" origin-label="" destination-label="" pod-label="" incoterm-label=""
         :is-land="false" :workflow-only="true"
         :workflow="{ source: 'Operations', ownerName: validLease ? lease?.ownerName : undefined, warning: leaseWarning,
-          status: selected.workStatus === 'AwaitingOperations' || selected.workStatus === 'CorrectionRequested' ? null : selected.workStatus, canSetStatus: validLease,
+          status: selected.workStatus === 'Working' || selected.workStatus === 'RequestedFromProvider' ? selected.workStatus : null, canSetStatus: validLease,
           canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
         @work-status="setOperationsWorkStatus" @claim="claimReview(true)"
@@ -982,38 +1039,48 @@ watch(selected, (current, previous) => {
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
         </div>
       </section>
-      <DhCard v-if="isQuoteModification(selected) && evidence.structured && evidence.rows.length"
+      <DhCard v-if="isQuoteModification(selected) && evidence.structured && differenceRows.length"
         title="Diferencias de la solicitud">
-        <p v-if="selected.decisionReason" class="mb-3 text-sm" role="status">{{ selected.decisionReason }}</p>
-        <p v-if="selected.workStatus === 'AwaitingOperations'" class="mb-3 text-sm" role="status">Operations está verificando la decisión.</p>
-        <p v-if="selected.workStatus === 'CorrectionRequested'" class="mb-3 text-sm" role="status">Operations recibió la solicitud de corrección.</p>
-        <ul class="divide-y divide-[var(--dh-border)]">
-          <li v-for="row in evidence.rows" :key="row.field" class="grid gap-2 py-3 lg:grid-cols-[1fr_2fr]"
-            :class="{ 'bg-emerald-500/10': pendingNoApply === row.field }">
-            <div class="space-y-2">
-              <p class="text-sm font-semibold">{{ row.label }}</p>
-              <div v-if="pendingNoApply === row.field" role="status">
-                <DhBadge variant="success"><Check class="mr-1 inline h-4 w-4" aria-hidden="true" /> No aplica</DhBadge>
-              </div>
-              <div v-else-if="canDecideFields" class="flex flex-wrap gap-2">
-                <DhButton size="sm" :variant="appliedFields.includes(row.field) ? 'primary' : 'secondary'"
-                  :disabled="!validLease || !!fieldBusy || !!pendingNoApply" label="Aplica"
-                  :aria-pressed="appliedFields.includes(row.field)" @click="decideField(row.field, 'APPLY')" />
-                <DhButton size="sm" variant="secondary" :disabled="!validLease || !!fieldBusy || !!pendingNoApply"
-                  label="No aplica" @click="decideField(row.field, 'DOES_NOT_APPLY')" />
-              </div>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-2" aria-live="polite">
+            <DhBadge variant="neutral">{{ pendingFields.length }} pendientes</DhBadge>
+            <DhBadge variant="primary">{{ appliedFields.filter(field => !noApplyFields.has(field)).length }} aplica</DhBadge>
+            <DhBadge variant="success">{{ noApplyCount }} no aplica</DhBadge>
+          </div>
+          <div v-if="canDecideFields && pendingFields.length" class="flex flex-wrap gap-2">
+            <DhButton size="sm" variant="secondary" :disabled="!validLease" label="Aplica a pendientes" @click="decideFields(pendingFields, 'APPLY')" />
+            <DhButton size="sm" variant="secondary" :disabled="!validLease" label="No aplica a pendientes" @click="decideFields(pendingFields, 'DOES_NOT_APPLY')" />
+          </div>
+        </div>
+        <DhDataTable :rows="differenceRows" :columns="differenceColumns" row-key="field" compact
+          :row-clickable="false" :sticky-actions="false" table-min-width="54rem"
+          :row-class="row => row.validated || noApplyFields.has(row.field) ? 'bg-emerald-500/10' : appliedFields.includes(row.field) ? 'bg-violet-500/10' : undefined">
+          <template #cell-original="{ row }">{{ row.original || 'Sin valor' }}</template>
+          <template #cell-requested="{ row }">
+            {{ row.requested || 'Sin valor' }}
+            <span v-if="row.measurementManual !== undefined" class="block text-xs text-[var(--dh-text-muted)]">{{ row.measurementManual ? 'Manual' : 'Automático' }}</span>
+          </template>
+          <template #cell-actor="{ row }">
+            {{ row.change?.actorName || actorName(row.change?.actorId || '') }}
+            <span v-if="row.change" class="block text-xs text-[var(--dh-text-muted)]">{{ [row.change.team, row.change.stage].filter(Boolean).join(' · ') }}</span>
+          </template>
+          <template #cell-date="{ row }">{{ date(row.change?.atUtc) }}</template>
+          <template #cell-actions="{ row }">
+            <DhBadge v-if="row.validated || noApplyFields.has(row.field)" variant="success" role="status">
+              <Check class="mr-1 inline h-4 w-4" aria-hidden="true" /> No aplica
+            </DhBadge>
+            <div v-else-if="canDecideFields" class="flex flex-wrap gap-2" :aria-busy="!!fieldBusy[row.field]">
+              <DhButton size="sm" :variant="appliedFields.includes(row.field) ? 'primary' : 'secondary'"
+                :loading="fieldBusy[row.field] === 'APPLY'" :disabled="!validLease || !!fieldBusy[row.field]"
+                label="Aplica" :aria-pressed="appliedFields.includes(row.field)" @click="decideFields([row.field], 'APPLY')" />
+              <DhButton size="sm" variant="secondary" :disabled="!validLease || !!fieldBusy[row.field]"
+                label="No aplica" @click="decideFields([row.field], 'DOES_NOT_APPLY')" />
             </div>
-            <div class="min-w-0 break-words text-sm">
-              <p>QUO {{ row.original || 'Sin valor' }} → Operations {{ row.requested || 'Sin valor' }}
-                <span v-if="row.measurementManual !== undefined"> · {{ row.measurementManual ? 'Manual' : 'Automático' }}</span>
-              </p>
-              <p v-if="row.change" class="mt-1 text-xs text-[var(--dh-text-muted)]">
-                {{ [row.change.actorName || actorName(row.change.actorId), row.change.team, row.change.stage, row.change.country, row.change.segment, row.change.service, date(row.change.atUtc)].filter(Boolean).join(' · ') }}
-                <span v-if="row.change.previous"> · Valor operativo anterior {{ row.change.previous }}</span>
-              </p>
-            </div>
-          </li>
-        </ul>
+            <DhBadge v-else-if="appliedFields.includes(row.field)" variant="primary">Aplica</DhBadge>
+            <span v-else class="text-[var(--dh-text-muted)]">Pendiente</span>
+            <p v-if="fieldErrors[row.field]" class="mt-1 text-xs text-[var(--dh-danger)]" role="alert">{{ fieldErrors[row.field] }}</p>
+          </template>
+        </DhDataTable>
       </DhCard>
       <DhCard v-if="fieldHistory.length" title="Historial de decisiones">
         <ul class="divide-y divide-[var(--dh-border)]">
@@ -1044,7 +1111,7 @@ watch(selected, (current, previous) => {
         <p>{{ referenceLoading ? 'Cargando revisión aceptada y cambios solicitados…' : referenceError || 'No se encontró la revisión aceptada exacta. No se sustituirá por otra revisión.' }}</p>
         <DhButton v-if="!referenceLoading" class="mt-2" variant="secondary" label="Reintentar" @click="loadOriginalReference" />
       </section>
-      <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && (appliedChanges.length > 0 || pendingNoApply) && originalReference" ref="wizardAnchor" class="scroll-mt-4">
+      <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && (appliedChanges.length > 0 || pendingNoApply.length || !!operationsDraftMounted) && originalReference" ref="wizardAnchor" class="scroll-mt-4">
       <PricingAlternativeWizardCrystal
         :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-choice-fields="appliedFields" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-cargo-draft="operationsCargoDraft" :operations-measurement-draft="operationsMeasurementDraft" :operations-equipment-weight-draft="operationsEquipmentWeightDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && appliedChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>

@@ -1558,8 +1558,10 @@ const canAcceptOrReject = computed(() => {
   const status = currentCommercialStatus.value
   const regularDecision =
     (authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) || authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.clientDecision)) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
-  const privilegedDecision =
-    canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status)
+  const operationsReapproval = editingRate.value?.pendingReapproval &&
+    (editingRate.value.reapprovalReason === 'Solicitado por operativo' || Boolean(router.currentRoute.value.query.operationsReview))
+  const privilegedDecision = canApproveLowMargin.value &&
+    (operationsReapproval ? ['Sent', 'RequestedByClient', 'Expired'] : ['Open', 'Sent', 'RequestedByClient', 'Expired']).includes(status)
 
   return regularDecision || privilegedDecision
 })
@@ -3821,6 +3823,11 @@ watch(
   { immediate: true },
 )
 
+function operationsFullVolumeCbm() {
+  return props.operationsReviewId && ['Fcl', 'Ftl'].includes(shipmentModeForApi.value)
+    ? cargoMeasurements.value.physicalVolumeCbm ?? editingRate.value?.totalVolumeCbm ?? null : null
+}
+
 function cargoPhysicalVolumeCbm() {
   return cargoMeasurements.value.physicalVolumeCbm ?? lclDimensionalCbm.value
 }
@@ -3882,6 +3889,12 @@ function quantityForRateLine(line: RateLine) {
       return Math.max(0.001, cargoBillingVolumeCbm() * 35.31466672148859)
   }
 
+  const fullVolume = operationsFullVolumeCbm()
+  if (fullVolume != null && fullVolume > 0) {
+    const basis = effectiveChargeBasisForLine(line)
+    if (basis === 'PerCbm' || basis === 'PerChargeableCbm') return fullVolume
+    if (basis === 'PerCft' || basis === 'PerChargeableCft') return fullVolume * 35.31466672148859
+  }
   const explicitQuantity = number((line as RateLine & { quantityOverride?: number | null }).quantityOverride)
 
   // Only synthetic mixed-FCL freight rows own an explicit quantity. Persisted details
@@ -3978,7 +3991,7 @@ function resolvedConditionalCost(cost: CostSelectDto) {
   const cargo = {
     weightKg: number(form.cargoWeightKg) > 0 ? number(form.cargoWeightKg) : null,
     storageDays: number(form.storageDays) > 0 ? Math.trunc(number(form.storageDays)) : null,
-    volumeCbm: consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : lclDimensionalCbm.value,
+    volumeCbm: consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : operationsFullVolumeCbm() ?? lclDimensionalCbm.value,
     packages: number(form.cargoPackages) > 0
       ? Math.trunc(number(form.cargoPackages))
       : consolidatedCargoMode.value && number(form.cargoPallets) > 0
@@ -5609,7 +5622,8 @@ async function hydrateExistingRate() {
     hydratePersistedCargoDescription(rate.cargoLines?.[0]?.description)
     form.cargoWeightKg = resolvePersistedCargoWeightKg(rate.shipmentMode, rate.totalWeightKg, rate.cargoLines)
     form.cargoPallets = Math.max(1, Number(rate.cargoLines?.[0]?.pallets ?? rate.totalPallets ?? 1))
-    form.cargoPackages = Math.max(0, Number(rate.cargoLines?.[0]?.packages ?? rate.totalPackages ?? 0))
+    form.cargoPackages = Math.max(0, Number(props.operationsReviewId && rate.totalPackages != null
+      ? rate.totalPackages : rate.cargoLines?.[0]?.packages ?? rate.totalPackages ?? 0))
     form.storageDays = Math.max(0, Number(rate.storageDays ?? 0))
     form.cargoLengthCm = Number(rate.cargoLines?.[0]?.lengthCm ?? 0)
     form.cargoWidthCm = Number(rate.cargoLines?.[0]?.widthCm ?? 0)
@@ -5683,6 +5697,7 @@ async function hydrateExistingRate() {
 
 const operationsDraftApplied = ref(false)
 const operationsDraftApplying = ref(false)
+let refreshOperationsDraftCatalog: (() => Promise<boolean>) | undefined
 const operationsFieldPending = ref<string[]>([])
 const operationsExtraPending = ref<string[]>([])
 const operationsFieldKeys = {
@@ -5805,6 +5820,15 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
     form.inlandDeliveryLocation = { address: next.address, latitude: null, longitude: null }
     return true
   }
+  if (change.field === 'volumeValue' && operationsFullVolumeCbm() !== null) {
+    const amount = (value: string) => /^\d+(?:\.\d+)? CBM$/i.test(value) ? Number.parseFloat(value) : NaN
+    const requested = amount(change.requested)
+    if (!Number.isFinite(requested)) return false
+    if (Math.abs(operationsFullVolumeCbm()! - requested) <= 0.00005) return true
+    if (checkOnly || !(Math.abs(operationsFullVolumeCbm()! - amount(change.original)) <= 0.00005)) return false
+    cargoMeasurements.value.physicalVolumeCbm = requested
+    return true
+  }
   if (['cargoLengthCm', 'cargoWidthCm', 'cargoHeightCm', 'volumeValue'].includes(change.field))
     return applyOperationsConsolidatedMeasurement(change, checkOnly)
   if (change.field === 'cargoDescription') {
@@ -5859,12 +5883,12 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   const amounts = resolvedConditionalCost(cost)
   if (!currency || !amounts || displayValue(currency).toUpperCase() !== change.currencyCode) return false
   const sameCost = rateLines.value.filter(line => line.costId === cost.id)
-  if (sameCost.length > 1 || sameCost.some(line => line.detailId || line.included)) return false
+  if (sameCost.length > 1 || sameCost.some(line => line.detailId)) return false
   const line: RateLine = {
     key, section: sectionForCost(cost), name: change.name, costDetailType: cost.costDetailType,
     costType: cost.costType, chargeBasis: cost.chargeBasis, costId: cost.id,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
-    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: amounts.saleAmount,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts.saleAmount,
     contextLabel: 'Costo informado por Operations · ' + change.supplier,
     notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
     included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
@@ -5897,7 +5921,7 @@ function operationsExwMatches(change: OperationsExwDraftChange): boolean {
 }
 function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   if (operationsExwMatches(change)) return true
-  if (selectedIncotermCode.value !== change.originalIncoterm) return false
+  if (![change.originalIncoterm, 'EXW'].includes(selectedIncotermCode.value)) return false
   const exw = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === 'EXW')
   const service = requiredExwPickupService.value
   const currentAddress = form.inlandPickupLocations[0]?.address.trim() || form.inlandPickupLocation.address.trim() || form.pickupAddress.trim()
@@ -5960,13 +5984,17 @@ function undoRevokedOperationsChoices() {
 async function applyOperationsCostDraft() {
   if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value || operationsDraftApplying.value) return
   const reviewId = props.operationsReviewId
+  const choiceFields = [...props.operationsChoiceFields]
   operationsDraftApplying.value = true
   const before = operationsGeneratedDraft.value?.before ?? operationsDraftSnapshot()
   try {
   const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
   if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
-  const priority = (field: string) => field === 'shipmentType' ? -2 : field === 'transportType' ? -1 : Number(field === 'volumeValue')
-  const fields = [...props.operationsFieldDraft].sort((a, b) => priority(a.field) - priority(b.field))
+  const priority = (field: string) => field === 'shipmentType' ? -3 : field === 'transportType' ? -2 :
+    field === 'incoterm' || field.startsWith('service:') ? -1 : Number(field === 'volumeValue' || field === 'pickupAddress')
+  const fields = props.operationsFieldDraft.filter(change =>
+    !props.operationsExwDraft || !['incoterm', 'pickupAddress'].includes(change.field))
+    .sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
   let unresolved = !cargoApplied || !applyOperationsMeasurements(false) || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
@@ -5981,6 +6009,10 @@ async function applyOperationsCostDraft() {
     toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
     unresolved = true
   }
+  // Let route, Incoterm and service dependencies settle before overlaying the requested costs.
+  await nextTickForPoe()
+  if (refreshOperationsDraftCatalog) await refreshOperationsDraftCatalog()
+  if (props.operationsReviewId !== reviewId || JSON.stringify(choiceFields) !== JSON.stringify(props.operationsChoiceFields)) return
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
   const matches: { line: RateLine; requested: number }[] = []
   for (const change of props.operationsCostDraft) {
@@ -6020,7 +6052,7 @@ async function applyOperationsCostDraft() {
   unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
   } finally {
-    operationsGeneratedDraft.value = { fields: [...props.operationsChoiceFields], before, after: operationsDraftSnapshot() }
+    operationsGeneratedDraft.value = { fields: choiceFields, before, after: operationsDraftSnapshot() }
     operationsDraftApplying.value = false
   }
 }
@@ -6116,7 +6148,7 @@ async function markCurrentRateSent() {
       await PricingService.resendRateRevision(rate.id, rate.revisionNumber || 1)
       toastStore.success('Reenvío solicitado.', 'Se preparó otro correo con el PDF de la revisión para el vendedor.')
     } else {
-      await PricingService.setRateStatus(rate.id, { status: 'Sent' })
+      await PricingService.setRateStatus(rate.id, { status: 'Sent', expectedRevisionNumber: rate.revisionNumber })
       toastStore.success('Tarifa marcada como enviada.', 'Se preparó el correo con el PDF para el vendedor.')
     }
     await hydrateExistingRate()
@@ -6238,6 +6270,7 @@ async function submitCommercialDecision() {
       }
       await PricingService.setRateStatus(rateId, {
         status: 'AcceptedByClient',
+        expectedRevisionNumber: rateId === editingRate.value.id ? editingRate.value.revisionNumber : undefined,
         otherReferences: commercialOtherReferences.value.trim(),
         expectedOperationalIdtraCaseId: manualReservedCaseId.value,
       })
@@ -6271,7 +6304,7 @@ async function approveCurrentRate() {
   if (!editingRate.value || !canApproveCurrentRate.value || commercialStatusSaving.value) return
   try {
     commercialStatusSaving.value = true
-    await PricingService.approveRateMargin(editingRate.value.id)
+    await PricingService.approveRateMargin(editingRate.value.id, editingRate.value.revisionNumber)
     await hydrateExistingRate()
     toastStore.success('Margen aprobado', savedQuoteGroup.value
       ? 'Se aprobaron todas las alternativas pendientes de esta QUO.'
@@ -7324,6 +7357,7 @@ async function saveRate() {
       totalPallets: consolidatedCargoMode.value ? Math.max(1, Math.trunc(number(form.cargoPallets))) : 0,
       totalWeightKg: Math.max(0, number(form.cargoWeightKg)),
       totalVolumeCbm: consolidatedCargoMode.value ? lclDimensionalCbm.value : 0,
+      ...(operationsFullVolumeCbm() != null ? { totalVolumeCbm: operationsFullVolumeCbm()! } : {}),
       cargoMeasurements: cargoMeasurementsPayload(),
       kgPerCbm: consolidatedCargoMode.value ? consolidatedKgPerCbm.value : undefined,
       cargoLines: form.cargoDescription || form.cargoObservations || form.cabysCode || supportSummaryText() || consolidatedCargoMode.value

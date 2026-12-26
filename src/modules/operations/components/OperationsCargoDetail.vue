@@ -1067,11 +1067,10 @@ function canReorder(id: string, direction: -1 | 1) {
             @update:model-value="teamId = String($event || '') || null"
           />
           <DhButton
-            v-if="!managed"
-            label="Guardar medidas"
+            :label="managed ? 'Aplicar medidas' : 'Guardar medidas'"
             :disabled="!canMutate || !pendingMeasurements()"
             :loading="saving"
-            @click="save(allLines)"
+            @click="managed ? applyDetails() : save(allLines)"
           />
         </div>
         <div v-if="equipmentDraft && managed && isFull" class="grid gap-3 sm:grid-cols-3 mb-3">
