@@ -1558,8 +1558,10 @@ const canAcceptOrReject = computed(() => {
   const status = currentCommercialStatus.value
   const regularDecision =
     (authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.rateStatus) || authStore.hasScope(PRICING_SCOPES.granularConditionalLcl.clientDecision)) && ['Sent', 'RequestedByClient', 'Expired'].includes(status)
-  const privilegedDecision =
-    canApproveLowMargin.value && ['Open', 'Sent', 'RequestedByClient', 'Expired'].includes(status)
+  const operationsReapproval = editingRate.value?.pendingReapproval &&
+    (editingRate.value.reapprovalReason === 'Solicitado por operativo' || Boolean(router.currentRoute.value.query.operationsReview))
+  const privilegedDecision = canApproveLowMargin.value &&
+    (operationsReapproval ? ['Sent', 'RequestedByClient', 'Expired'] : ['Open', 'Sent', 'RequestedByClient', 'Expired']).includes(status)
 
   return regularDecision || privilegedDecision
 })
@@ -5683,6 +5685,7 @@ async function hydrateExistingRate() {
 
 const operationsDraftApplied = ref(false)
 const operationsDraftApplying = ref(false)
+let refreshOperationsDraftCatalog: (() => Promise<boolean>) | undefined
 const operationsFieldPending = ref<string[]>([])
 const operationsExtraPending = ref<string[]>([])
 const operationsFieldKeys = {
@@ -5859,12 +5862,12 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   const amounts = resolvedConditionalCost(cost)
   if (!currency || !amounts || displayValue(currency).toUpperCase() !== change.currencyCode) return false
   const sameCost = rateLines.value.filter(line => line.costId === cost.id)
-  if (sameCost.length > 1 || sameCost.some(line => line.detailId || line.included)) return false
+  if (sameCost.length > 1 || sameCost.some(line => line.detailId)) return false
   const line: RateLine = {
     key, section: sectionForCost(cost), name: change.name, costDetailType: cost.costDetailType,
     costType: cost.costType, chargeBasis: cost.chargeBasis, costId: cost.id,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
-    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: amounts.saleAmount,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts.saleAmount,
     contextLabel: 'Costo informado por Operations · ' + change.supplier,
     notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
     included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
@@ -5897,7 +5900,7 @@ function operationsExwMatches(change: OperationsExwDraftChange): boolean {
 }
 function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   if (operationsExwMatches(change)) return true
-  if (selectedIncotermCode.value !== change.originalIncoterm) return false
+  if (![change.originalIncoterm, 'EXW'].includes(selectedIncotermCode.value)) return false
   const exw = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === 'EXW')
   const service = requiredExwPickupService.value
   const currentAddress = form.inlandPickupLocations[0]?.address.trim() || form.inlandPickupLocation.address.trim() || form.pickupAddress.trim()
@@ -5960,13 +5963,17 @@ function undoRevokedOperationsChoices() {
 async function applyOperationsCostDraft() {
   if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value || operationsDraftApplying.value) return
   const reviewId = props.operationsReviewId
+  const choiceFields = [...props.operationsChoiceFields]
   operationsDraftApplying.value = true
   const before = operationsGeneratedDraft.value?.before ?? operationsDraftSnapshot()
   try {
   const cargoApplied = applyVerifiedOperationsCargo(false) && applyVerifiedOperationsEquipmentWeights(false)
   if (!cargoApplied) toastStore.warning('Carga pendiente de verificar','No se pudo aplicar el detalle sin alterar datos comerciales no verificados.')
-  const priority = (field: string) => field === 'shipmentType' ? -2 : field === 'transportType' ? -1 : Number(field === 'volumeValue')
-  const fields = [...props.operationsFieldDraft].sort((a, b) => priority(a.field) - priority(b.field))
+  const priority = (field: string) => field === 'shipmentType' ? -3 : field === 'transportType' ? -2 :
+    field === 'incoterm' || field.startsWith('service:') ? -1 : Number(field === 'volumeValue' || field === 'pickupAddress')
+  const fields = props.operationsFieldDraft.filter(change =>
+    !props.operationsExwDraft || !['incoterm', 'pickupAddress'].includes(change.field))
+    .sort((a, b) => priority(a.field) - priority(b.field))
   operationsFieldPending.value = fields.filter(change => !applyOperationsField(change)).map(change => change.field)
   let unresolved = !cargoApplied || !applyOperationsMeasurements(false) || props.operationsOtherChanges.length > 0 || operationsFieldPending.value.length > 0
   if (props.operationsExwDraft && !applyOperationsExwDraft(props.operationsExwDraft)) {
@@ -5981,6 +5988,10 @@ async function applyOperationsCostDraft() {
     toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
     unresolved = true
   }
+  // Let route, Incoterm and service dependencies settle before overlaying the requested costs.
+  await nextTickForPoe()
+  if (refreshOperationsDraftCatalog) await refreshOperationsDraftCatalog()
+  if (props.operationsReviewId !== reviewId || JSON.stringify(choiceFields) !== JSON.stringify(props.operationsChoiceFields)) return
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
   const matches: { line: RateLine; requested: number }[] = []
   for (const change of props.operationsCostDraft) {
@@ -6020,7 +6031,7 @@ async function applyOperationsCostDraft() {
   unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
   } finally {
-    operationsGeneratedDraft.value = { fields: [...props.operationsChoiceFields], before, after: operationsDraftSnapshot() }
+    operationsGeneratedDraft.value = { fields: choiceFields, before, after: operationsDraftSnapshot() }
     operationsDraftApplying.value = false
   }
 }
@@ -6116,7 +6127,7 @@ async function markCurrentRateSent() {
       await PricingService.resendRateRevision(rate.id, rate.revisionNumber || 1)
       toastStore.success('Reenvío solicitado.', 'Se preparó otro correo con el PDF de la revisión para el vendedor.')
     } else {
-      await PricingService.setRateStatus(rate.id, { status: 'Sent' })
+      await PricingService.setRateStatus(rate.id, { status: 'Sent', expectedRevisionNumber: rate.revisionNumber })
       toastStore.success('Tarifa marcada como enviada.', 'Se preparó el correo con el PDF para el vendedor.')
     }
     await hydrateExistingRate()
@@ -6238,6 +6249,7 @@ async function submitCommercialDecision() {
       }
       await PricingService.setRateStatus(rateId, {
         status: 'AcceptedByClient',
+        expectedRevisionNumber: rateId === editingRate.value.id ? editingRate.value.revisionNumber : undefined,
         otherReferences: commercialOtherReferences.value.trim(),
         expectedOperationalIdtraCaseId: manualReservedCaseId.value,
       })
@@ -6271,7 +6283,7 @@ async function approveCurrentRate() {
   if (!editingRate.value || !canApproveCurrentRate.value || commercialStatusSaving.value) return
   try {
     commercialStatusSaving.value = true
-    await PricingService.approveRateMargin(editingRate.value.id)
+    await PricingService.approveRateMargin(editingRate.value.id, editingRate.value.revisionNumber)
     await hydrateExistingRate()
     toastStore.success('Margen aprobado', savedQuoteGroup.value
       ? 'Se aprobaron todas las alternativas pendientes de esta QUO.'

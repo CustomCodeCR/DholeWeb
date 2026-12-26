@@ -27,7 +27,7 @@ test('Commercial and additional-service decisions preserve their own permissions
   assert.match(view, /NO_PRICE_CHANGE_REQUIRED/)
   assert.match(view, /REVISION_REQUIRED/)
   assert.match(view, /REJECTED/)
-  assert.match(view, /fields: \[field\], expectedVersion: review\.version, leaseToken: currentLease\.token/)
+  assert.match(view, /fields, expectedVersion: review\.version, leaseToken: currentLease\.token/)
   assert.match(view, /label="Aplica"/)
   assert.match(view, /label="No aplica"/)
   assert.doesNotMatch(view, /Registrar decisión|Validar parcialmente/)

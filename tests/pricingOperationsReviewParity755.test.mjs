@@ -59,7 +59,7 @@ test('reserved historical EXW opens the shared wizard only after evidence recove
   assert.match(operations, /if \(legacy && needsHistoricalEvidence\(selected.value\)\) \{[\s\S]*?showWizard.value = true[\s\S]*?return/)
   assert.match(operations, /label="Modificar QUO"[^\n]*@click="openWizard"/)
   assert.match(operations, /async function openWizard\(\)[\s\S]*?canRecoverLegacyExw\(review\)[\s\S]*?validLease.value[\s\S]*?scrollIntoView/)
-  assert.match(operations, /!showWizard.value \|\| needsHistoricalEvidence\(selected.value\)/)
+  assert.match(operations, /updated\.version >= selected\.value\.version && !saving\.value/)
   assert.match(operations, /updated.serviceCode !== selected.value.serviceCode/)
   assert.match(operations, /:key="'operations:' \+ selected.id" :rate-id="selected.acceptedOptionId"/)
   assert.match(operations, /:operations-evidence-ready="isQuoteModification\(selected\) && evidence.structured && appliedChanges.length > 0 && Boolean\(originalReference\)"/)
@@ -141,7 +141,7 @@ test('Operations measurements use the consolidated runtime without undeclared na
 })
 
 test('historical wizard never presents the unchanged quote as a recovered modification', () => {
-  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && \(appliedChanges\.length > 0 \|\| pendingNoApply\) && originalReference"/)
+  assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured && \(appliedChanges\.length > 0 \|\| pendingNoApply\.length \|\| !!operationsDraftMounted\) && originalReference"/)
   assert.doesNotMatch(operations, /v-show="!evidence\.structured \|\| Boolean\(originalReference\)"/)
 })
 

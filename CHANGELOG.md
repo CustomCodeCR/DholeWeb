@@ -1,3 +1,7 @@
+## [7.45.3] - 2026-12-26
+
+- Compacta las diferencias en una tabla y aplica cambios verificados al borrador con seguimiento por fila.
+
 ## [7.45.2] - 2026-12-25
 
 - Simplifica las decisiones por diferencia, conserva el borrador y usa los costos del catálogo según el contexto vigente.

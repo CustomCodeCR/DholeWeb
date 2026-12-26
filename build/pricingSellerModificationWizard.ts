@@ -503,12 +503,13 @@ onMounted(() => {
   }
   // Same hydration/draft readiness gate as the seller modification. Wait for
   // historical evidence and catalog verification before applying it once.
+  if (typeof quoteEditApplyDelta387 === 'function') refreshOperationsDraftCatalog = quoteEditApplyDelta387
   let lastOperationsProposal = ''
   let initialOperationsCostStepSet = false
   watch(() => [props.operationsReviewId, props.operationsMeasurementDraft, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
     props.operationsHasWeightChange, props.operationsExpectedCostChanges, props.operationsFieldDraft, props.operationsAdditionalCostDraft,
     props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsChoiceFields,
-    props.operationsLeaseValid, editingRate.value?.id,
+    props.operationsLeaseValid, operationsDraftApplying.value, editingRate.value?.id,
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, async () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value || operationsDraftApplying.value) return
@@ -522,7 +523,6 @@ onMounted(() => {
     if (signature === lastOperationsProposal) return
     lastOperationsProposal = signature
     await applyOperationsCostDraft()
-    if (typeof quoteEditApplyDelta387 === 'function') await quoteEditApplyDelta387()
     if (props.operationsCostOnly && !initialOperationsCostStepSet) {
       initialOperationsCostStepSet = true
       step.value = 7

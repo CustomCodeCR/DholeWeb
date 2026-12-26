@@ -1384,7 +1384,7 @@ const comparisonFilters = computed(() => [
   { key: 'UNCONFIRMED', label: `Por confirmar (${unconfirmedCount.value})` },
   { key: 'CHANGED', label: `Diferencias (${discrepancyCount.value})` },
 ])
-const visibleComparisonRows = computed(() => comparisonRows.value.filter(row => comparisonFilter.value === 'ALL' || (comparisonFilter.value === 'ATTENTION' ? row.status !== 'MATCH' : row.status === comparisonFilter.value)))
+const visibleComparisonRows = computed(() => comparisonRows.value.filter(row => comparisonFilter.value === 'ALL' || (comparisonFilter.value === 'ATTENTION' ? ['UNCONFIRMED', 'CHANGED'].includes(row.status) : row.status === comparisonFilter.value)))
 const confirmedHold = computed(() => isOperationsCaseOnHold(record.value?.status))
 const canOpenComparison = computed(() => ['EDITABLE', 'READ_ONLY'].includes(level('QUO')))
 const selectedContacts = computed(() => new Set(Array.isArray(openingData.value.contactIds) ? openingData.value.contactIds.map(String) : []))
