@@ -2918,9 +2918,7 @@ watch(
 const selectableOptionalLines = computed(() =>
   rateLines.value.filter((line) => {
     if (line.costDetailType === 'Insurance' && shipmentModeForApi.value !== 'Ltl') return false
-    if (!line.optional) return false
-    if (line.detailId) return true
-    if (!lineMatchesPickupCargoCondition(line)) return false
+    if (!line.optional || !lineMatchesPickupCargoCondition(line)) return false
     const association = haulageAssociation(line)
     if (!association) return true
     if (form.merchantHaulage) return association === 'merchant'
@@ -4790,7 +4788,7 @@ function chooseShipmentMode(value: string) {
 
 function syncHaulageOptionalLines() {
   rateLines.value.forEach((line) => {
-    if (!line.optional || line.detailId) return
+    if (!line.optional) return
     const association = haulageAssociation(line)
     if (!association) return
 
@@ -5696,7 +5694,6 @@ async function hydrateExistingRate() {
       return {
         key: `existing:${detail.id}`,
         detailId: detail.id,
-        quantityOverride: detail.quantity,
         section: sectionForDetail(detail.costDetailType, detail.name),
         name: detail.name,
         costDetailType: detail.costDetailType,

@@ -124,7 +124,7 @@ function shouldIncludeOptionalCost(line: {
   rateLines.value.filter((line) =>
     line.optional
     && line.costDetailType !== 'Insurance'
-    && lineMatchesPickupCargoCondition(line),
+    && (Boolean(line.detailId) || lineMatchesPickupCargoCondition(line)),
   ),
 )
 const optionalChargeOptions = computed`,
