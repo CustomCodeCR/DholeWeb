@@ -159,16 +159,14 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         throw new Error('[pricingRequiredFieldFinalFeedback] Missing step 4/5 boundary')
       code = code.replace(stepFiveAnchor, [
         '  if (step.value === 3 && (shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl")) {',
-        "    add(fclMissingUnitCount.value > 0, 'cargoWeightKg', 'Peso en kg de cada contenedor o furgón')",
+        "    add(missingRequiredEquipmentWeights().length > 0, 'cargoWeightKg', 'Peso en kg de cada contenedor o furgón')",
         '  }',
         '  if (step.value === 4 && consolidatedCargoMode.value) {',
         '    consolidatedCargoLines.value.forEach((line, index) => {',
         "      const row = index + 1",
         "      add(!(Number(line.quantity) > 0), 'cargoLineQuantity', 'Cantidad en línea ' + row)",
         "      add(!(Number(line.weightKg) > 0), 'cargoWeightKg', 'Peso en línea ' + row)",
-        "      add(!(Number(line.length) > 0), 'cargoLineLength', 'Largo en línea ' + row)",
-        "      add(!(Number(line.width) > 0), 'cargoLineWidth', 'Ancho en línea ' + row)",
-        "      add(!(Number(line.height) > 0), 'cargoLineHeight', 'Alto en línea ' + row)",
+        "      add(!hasConsolidatedCargoVolume(line), 'cargoLineLength', 'Volumen o dimensiones en línea ' + row)",
         '    })',
         '  }',
         stepFiveAnchor,
@@ -181,11 +179,9 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
       code = code.replace(cargoSaveGuard, [
         cargoSaveGuard,
         '  const missingWeights = missingRequiredEquipmentWeights()',
-        '  if (missingWeights.length) return reportSaveRequirement(3, "Peso individual (kg): " + missingWeights.join(", "))',
-        '  if (consolidatedCargoMode.value && consolidatedCargoLines.value.some((line) =>',
-        '    !(Number(line.quantity) > 0) || !(Number(line.weightKg) > 0)',
-        '    || !(Number(line.length) > 0) || !(Number(line.width) > 0) || !(Number(line.height) > 0))) {',
-        '    return reportSaveRequirement(4, "Cantidad, peso y dimensiones de cada línea de carga")',
+        '  if (missingWeights.length) return reportSaveRequirement(3, "Peso bruto por equipo (kg): " + missingWeights.join(", "))',
+        '  if (consolidatedCargoMode.value && !consolidatedCargoLinesReady.value) {',
+        '    return reportSaveRequirement(4, "Bultos, peso bruto y volumen o dimensiones de cada mercancía")',
         '  }',
       ].join('\n'))
 

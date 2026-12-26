@@ -43,7 +43,7 @@ test('Origin actual weight is independently captured and commercial reviews requ
   assert.match(detail, /patch\.actualWeightValue = Number\(originWeightValue\.value\)/)
   assert.match(detail, /patch\.actualWeightUnit = originWeightUnit\.value/)
   assert.match(detail, /level\('COORDINACION_ORIGEN'\) === 'EDITABLE'/)
-  assert.match(detail, /merged\.actualWeightValue = raw\.actualWeightValue/)
+  assert.match(detail, /merged\.actualWeightValue = cargo\?\.grossKg \?\? raw\.actualWeightValue/)
   assert.match(detail, /!reviewComment\.trim\(\)/)
   assert.match(api, /origin\/actual-weight/)
 })

@@ -152,11 +152,12 @@ function projectOperationsReview(review: OperationsReview): UnifiedRequest {
 const now = ref(Date.now())
 let timer: number | undefined
 
+const activeRequests = computed<UnifiedRequest[]>(() => [...requests.value, ...operationsReviews.value.map(projectOperationsReview)])
+const modificationCount = computed(() => activeRequests.value.filter(isModification).length)
 const sortedRequests = computed(() => {
   // Urgentes primero. Dentro de una prioridad, FIFO por fecha de recepción.
   const order: Record<Priority, number> = { Red: 0, Yellow: 1, Green: 2 }
-  const merged: UnifiedRequest[] = [...requests.value, ...operationsReviews.value.map(projectOperationsReview)]
-  return merged.filter(request => requestFilter.value === 'all' ||
+  return activeRequests.value.filter(request => requestFilter.value === 'all' ||
     (requestFilter.value === 'modifications' && isModification(request)) ||
     (requestFilter.value === 'sales' && !request.operationsReview) ||
     (requestFilter.value === 'operations' && Boolean(request.operationsReview))).sort((left, right) =>
@@ -742,7 +743,7 @@ onBeforeUnmount(() => {
 
     <div class="mt-4 flex flex-wrap items-center gap-2">
       <DhButton size="sm" :variant="requestFilter === 'all' ? 'primary' : 'secondary'" label="Todas" @click="requestFilter = 'all'" />
-      <DhButton size="sm" :variant="requestFilter === 'modifications' ? 'primary' : 'secondary'" label="Modificaciones" @click="requestFilter = 'modifications'" />
+      <DhButton size="sm" :variant="requestFilter === 'modifications' ? 'primary' : 'secondary'" :label="`Modificaciones (${modificationCount})`" @click="requestFilter = 'modifications'" />
       <DhButton v-if="sellerAccess" size="sm" :variant="requestFilter === 'sales' ? 'primary' : 'secondary'" :label="`Ventas (${requests.length})`" @click="requestFilter = 'sales'" />
       <DhButton v-if="operationsAccess" size="sm" :variant="requestFilter === 'operations' ? 'primary' : 'secondary'" :label="`Operations (${operationsReviews.length})`" @click="requestFilter = 'operations'" />
     </div>
