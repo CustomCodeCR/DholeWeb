@@ -291,12 +291,13 @@ const operationsEquipmentWeightDraft = computed(() => {
   const review = selected.value
   const comparison = liveComparison.value
   const open = comparison?.openReview
-  const groups = open && open.id === review?.operationsRequestId && open.matchesCurrentComparison &&
+  const sameRequest = open && open.id === review?.operationsRequestId &&
     open.commercialRevision === originalRevision.value && comparison?.costReferenceRevision === originalRevision.value
   const rows = appliedChanges.value.map(row => {
-    if (!groups || row.equipmentWeightDraft?.some(group => group.units?.length)) return row
-    const live = comparison?.rows.find(item => item.field === row.field && item.status === 'CHANGED' &&
-      item.quoted === row.original && item.current === row.requested)
+    if (!sameRequest || row.equipmentWeightDraft?.some(group => group.units?.length)) return row
+    const submitted = open.rows?.find(item => item.field === row.field && item.quoted === row.original && item.current === row.requested)
+    const live = submitted && comparison?.rows.find(item => item.field === row.field && item.status === 'CHANGED' &&
+      item.quoted === submitted.quoted && item.current === submitted.current)
     const weightDraft = verifiedEquipmentWeights(live?.equipmentWeightDraft)
     return weightDraft ? { ...row, equipmentWeightDraft: weightDraft } : row
   })

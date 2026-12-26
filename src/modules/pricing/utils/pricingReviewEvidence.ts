@@ -596,9 +596,10 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   if(!operationsHandoffReference(revisions,revision,rateId)) return []
   const original=record(JSON.parse(revisions.find(r=>r.revisionNumber===revision)!.snapshotJson))
   if(!['FCL','FTL'].includes(normalizeOperationsShipment(original.ShipmentMode)||'')) return []
-  const sources=rows.filter(r=>r.equipmentWeightDraft?.length)
-  if(sources.length!==1||!['equipment','weightValue','cargoOverweightUnits'].includes(sources[0]!.field)) return []
-  const weights=sources[0]!.equipmentWeightDraft!
+  const equipmentSource = rows.find(row => row.field === 'equipment' && row.equipmentWeightDraft?.length)
+  const sources = equipmentSource ? [equipmentSource] : rows.filter(row => row.equipmentWeightDraft?.length)
+  if (sources.length !== 1 || !['equipment', 'weightValue', 'cargoOverweightUnits'].includes(sources[0]!.field)) return []
+  const weights = sources[0]!.equipmentWeightDraft!
   const groups=Array.isArray(original.Containers)?original.Containers.map(record):[]
   const equipment = rows.some(row => row.field === 'equipment')
     ? buildOperationsFieldDraft(rows, revisions, revision, rateId).find(change => change.fclEquipmentChange)?.fclEquipmentChange
