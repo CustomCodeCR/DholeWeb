@@ -632,7 +632,7 @@ async function confirmReturn() {
 }
 
 function openCancellation(request: UnifiedRequest) {
-  if (request.status !== 'Open' || isLocked(request)
+  if (request.status !== 'Open' || (isLocked(request) && (!request.operationsReview || !isOwnLock(request)))
     || claimingRequestId.value || completingRequestId.value || cancellingRequestId.value) return
   cancellationTarget.value = request
   cancellationReason.value = ''
@@ -646,7 +646,8 @@ function closeCancellation() {
 
 async function confirmCancellation() {
   const request = cancellationTarget.value
-  if (!request || request.status !== 'Open' || cancellingRequestId.value || isLocked(request)) return
+  if (!request || request.status !== 'Open' || cancellingRequestId.value ||
+      (isLocked(request) && (!request.operationsReview || !isOwnLock(request)))) return
   const details = cancellationDetails.value.trim()
   if (!cancellationReason.value) {
     toast.warning('Motivo requerido', 'Seleccione un motivo para cancelar la solicitud.')
@@ -834,7 +835,7 @@ onBeforeUnmount(() => {
                     <Undo2 class="h-4 w-4" /> Devolver solicitud
                   </DhButton>
                   <DhButton variant="secondary" class="!text-red-600 dark:!text-red-400"
-                    :disabled="isLocked(request) || !!returningRequestId || !!cancellingRequestId" @click="openCancellation(request)">
+                    :disabled="(isLocked(request) && !isOwnLock(request)) || !!returningRequestId || !!cancellingRequestId" @click="openCancellation(request)">
                     <Ban class="h-4 w-4" /> Cancelar solicitud
                   </DhButton>
                 </template>
@@ -894,7 +895,9 @@ onBeforeUnmount(() => {
               {{ returnTarget.clientName || 'Cliente sin definir' }} · {{ returnTarget.originName || 'Origen' }} → {{ returnTarget.destinationName || 'Destino' }}
             </p>
             <p class="mt-2 text-sm text-[var(--dh-text-muted)]">
-              El vendedor recibirá una notificación interna y un correo con el motivo. La solicitud quedará disponible para corregir y reenviar.
+              {{ returnTarget.operationsReview
+                ? 'El equipo operativo recibirá una notificación y podrá corregir y reenviar la solicitud.'
+                : 'El vendedor recibirá una notificación interna y un correo con el motivo. La solicitud quedará disponible para corregir y reenviar.' }}
             </p>
             <label for="rate-request-return-reason" class="mt-5 block text-sm font-bold">Motivo de devolución <span class="text-red-500">*</span></label>
             <textarea id="rate-request-return-reason" v-model="returnReason"

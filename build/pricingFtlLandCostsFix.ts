@@ -343,7 +343,8 @@ async function loadApplicableCosts() {
       importRateId: importRateId || undefined,
       containerTypeId: form.equipmentId || selectedEquipment.value?.id || undefined,
       weightKg: (consolidatedCargoMode.value ? cargoPhysicalWeightKg() : number(form.cargoWeightKg)) || undefined,
-      volumeCbm: (consolidatedCargoMode.value ? cargoPhysicalVolumeCbm() : lclDimensionalCbm.value) || undefined,
+      volumeCbm: (consolidatedCargoMode.value ? cargoPhysicalVolumeCbm()
+        : (typeof operationsFullVolumeCbm === 'function' ? operationsFullVolumeCbm() : null) ?? lclDimensionalCbm.value) || undefined,
       operationalConditions: quotationOperationalConditions().join(',') || 'None',
       compareHaulageAlternatives: ['Maritime', 'Multimodal'].includes(String(form.modality)) && costShipmentModeForApi() === 'Fcl',
       packages: number(form.cargoPackages) > 0 ? Math.trunc(number(form.cargoPackages))
