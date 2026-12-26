@@ -546,8 +546,9 @@ function quoteEditMissingServiceRules387() {
     !rateLines.value.some(line => line.included && (line.costId === gap.costId ||
       ((line.manual || line.detailId || line.key.startsWith('operations-extra:')) &&
         quoteEditValidReviewedAmount387(line) && Boolean(line.currencyId) && quantityForRateLine(line) > 0 &&
-        (line.serviceIds?.some(id => gap.serviceIds.includes(id)) ||
-          normalizeCatalogValue(line.name) === normalizeCatalogValue(gap.name))))) &&
+        (normalizeCatalogValue(line.name) === normalizeCatalogValue(gap.name) ||
+          (line.key === 'operations-extra:pickup:unquoted' &&
+            line.serviceIds?.some(id => gap.serviceIds.includes(id))))))) &&
     !costs.value.some(cost => cost.costType === 'Fixed' &&
       cost.services?.some(service => gap.serviceIds.includes(service.id))))
 }
