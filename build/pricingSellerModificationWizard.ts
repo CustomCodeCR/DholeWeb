@@ -599,11 +599,34 @@ onMounted(() => {
       const sources = { ...fclSelectedImportRateIds.value }
       const manual = form.manualRate
       await searchApprovedRates()
-      // Search loads the available alternatives. Selecting new freight is a
-      // separate commercial choice; preserve the existing compatible selection.
-      form.selectedImportRateId = primarySource
+      // Fill only new equipment from an unambiguous approved rate matching
+      // the existing provider and currency. Existing negotiated amounts stay.
+      const original = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange?.original ?? []
+      for (const group of fclContainerAllocations.value) {
+        const id = group.containerTypeId
+        if (original.some(row => row.id.toLowerCase() === id.toLowerCase()) || sources[id] ||
+            group.freightCostAmount !== 0 || group.freightSaleAmount !== 0) continue
+        const exact = (fclRatesByContainer.value[id] ?? []).filter(rate =>
+          rate.status === 'Approved' && rate.containerTypeId === id &&
+          rate.carrierId === form.carrierId && rate.agentId === form.agentId && rate.currencyId === form.currencyId &&
+          rate.totalSale != null && Number.isFinite(Number(rate.totalSale)) && Number.isFinite(Number(rate.freight)))
+        if (exact.length !== 1) continue
+        const rate = exact[0]!
+        sources[id] = rate.id
+        if (id === form.equipmentId) {
+          form.freightCost = number(rate.freight)
+          form.freightSale = number(rate.totalSale)
+        } else {
+          const extra = fclExtraContainers.value.find(row => row.containerTypeId === id)
+          if (extra) {
+            extra.freightCostAmount = number(rate.freight)
+            extra.freightSaleAmount = number(rate.totalSale)
+          }
+        }
+      }
+      form.selectedImportRateId = sources[form.equipmentId] ?? primarySource
       fclSelectedImportRateIds.value = sources
-      form.manualRate = manual || !primarySource
+      form.manualRate = !form.selectedImportRateId || (manual && form.selectedImportRateId === primarySource)
       queriedEquipmentContext = context
       reconcileFclFreightLines()
     }
