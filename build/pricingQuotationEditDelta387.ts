@@ -540,7 +540,9 @@ function quoteEditMissingServiceRules387() {
   const selected = new Set(form.serviceIds.map(quoteEditId387))
   return (typeof wizardMissingCostRules === 'undefined' ? [] : wizardMissingCostRules.value).filter(gap =>
     gap.costType === 'Fixed' && gap.serviceIds.some(id => selected.has(quoteEditId387(id))) &&
-    !rateLines.value.some(line => line.included && line.costId === gap.costId) &&
+    !rateLines.value.some(line => line.included && (line.costId === gap.costId ||
+      (line.key === 'operations-extra:pickup:unquoted' &&
+        line.serviceIds?.some(id => gap.serviceIds.includes(id))))) &&
     !costs.value.some(cost => cost.costType === 'Fixed' &&
       cost.services?.some(service => gap.serviceIds.includes(service.id))))
 }

@@ -5914,15 +5914,16 @@ function applyOperationsUnlistedCost(change: OperationsAdditionalCostDraft, key:
   if (!currency || !basis || !category) return false
   const candidates = rateLines.value.filter(line => !line.detailId && line.costDetailType === change.category &&
     (pickup ? line.section === 'pickup_origin' : normalizeCatalogValue(line.name) === normalizeCatalogValue(change.name)) &&
-    line.currencyId === currency.id && effectiveChargeBasisForLine(line) === change.basis)
+    line.currencyId === currency.id && (pickup || effectiveChargeBasisForLine(line) === change.basis))
   if (candidates.length > 1) return false
   const existing = candidates[0]
   const line: RateLine = {
-    ...existing, key, name: change.name, section: pickup ? 'pickup_origin' : sectionForDetail(category, change.name),
+    ...existing, key, costId: null, name: change.name, section: pickup ? 'pickup_origin' : sectionForDetail(category, change.name),
     costDetailType: category, costType: existing?.costType ?? 'Fixed', chargeBasis: basis,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
-    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: existing?.saleAmount ?? 0,
-    included: true, optional: false, manual: !existing?.costId,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost,
+    saleAmount: existing ? existing.saleAmount * (pickup ? quantityForRateLine(existing) : 1) : 0,
+    included: true, optional: false, manual: true,
     notes: ['Operations', change.supplier, change.reason].filter(Boolean).join(' · '),
     serviceIds: pickup && requiredExwPickupService.value ? [requiredExwPickupService.value.id] : existing?.serviceIds,
   }
