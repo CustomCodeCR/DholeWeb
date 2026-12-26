@@ -3590,6 +3590,8 @@ const requiredStepIssues = computed<RequiredFieldIssue[]>(() => {
     add(!form.currencyId, 'currencyId', 'Moneda')
     add(!(form.freightCost >= 0), 'freightCost', 'Flete: costo')
     add(!(form.freightSale >= 0), 'freightSale', 'Flete: venta')
+    for (const equipment of operationsPendingFclFreight?.() ?? [])
+      add(true, 'fclFreight:' + equipment, 'Flete: costo y venta de ' + equipment)
   }
   if (step.value === 7) {
     add(!(Number(exchangeRatePurchase.value) > 0), 'exchangeRatePurchase', 'Tipo de cambio: compra')
@@ -5933,7 +5935,7 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   // Historical evidence includes the verified address, not coordinates or cargo condition.
   // Keep metadata only when the physical address already matches; do not invent it.
   const point: RateInlandServiceLocation = existing ? { ...existing } : {
-    address: change.requestedAddress, latitude: null, longitude: null, cargoCondition: null,
+    address: change.requestedAddress, latitude: null, longitude: null, cargoCondition: pickupCargoCondition.value || null,
   }
   form.incotermId = exw[0]!.id
   if (!form.serviceIds.includes(service.id)) form.serviceIds = [...form.serviceIds, service.id]

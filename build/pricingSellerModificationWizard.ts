@@ -535,9 +535,16 @@ onMounted(() => {
     operationsPendingFclFreight = () => {
       const change = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange
       if (!change || !hasInternationalTransportService.value) return []
-      return fclContainerAllocations.value.filter(row => !change.original.some(original => original.id === row.containerTypeId) &&
-        !(row.freightCostAmount > 0 || row.freightSaleAmount > 0) && !fclSelectedImportRateIds.value[row.containerTypeId])
-        .map(row => row.containerTypeName)
+      return fclContainerAllocations.value.filter(row => {
+        const cost = row.containerTypeId === form.equipmentId ? form.freightCost :
+          fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightCostAmount
+        const sale = row.containerTypeId === form.equipmentId ? form.freightSale :
+          fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightSaleAmount
+        return cost == null || sale == null || String(cost).trim() === '' || String(sale).trim() === '' ||
+          !Number.isFinite(Number(cost)) || !Number.isFinite(Number(sale)) || Number(cost) < 0 || Number(sale) < 0 ||
+          (!change.original.some(original => original.id.toLowerCase() === row.containerTypeId.toLowerCase()) &&
+            !(Number(cost) > 0 || Number(sale) > 0) && !fclSelectedImportRateIds.value[row.containerTypeId])
+      }).map(row => row.containerTypeName)
     }
     operationsApplyFclEquipment = (change, checkOnly) => {
       if (shipmentModeForApi.value !== 'Fcl' || savedQuoteGroup.value) return false
@@ -583,10 +590,8 @@ onMounted(() => {
       fclUnitWeightsKg.value = draftWeights
       fclSelectedImportRateIds.value = Object.fromEntries(Object.entries(fclSelectedImportRateIds.value).filter(([id]) => groupIds.has(id)))
       selectedFclBundleKey.value = ''
-      if (previousPrimary !== primary.id) {
-        form.selectedImportRateId = fclSelectedImportRateIds.value[primary.id] ?? ''
-        form.manualRate = !form.selectedImportRateId
-      }
+      if (previousPrimary !== primary.id) form.selectedImportRateId = fclSelectedImportRateIds.value[primary.id] ?? ''
+      form.manualRate = order.some(row => !fclSelectedImportRateIds.value[row.options[0]!.id])
       if (![...groupIds].some(id => allocations.has(id))) form.cargoWeightKg = 0
       return true
     }
@@ -595,10 +600,11 @@ onMounted(() => {
       const context = JSON.stringify([form.originId, form.destinationId, form.podId, form.loadDate,
         fclContainerAllocations.value.map(row => [row.containerTypeId, row.quantity])])
       if (context === queriedEquipmentContext) return
-      const primarySource = form.selectedImportRateId
-      const sources = { ...fclSelectedImportRateIds.value }
-      const manual = form.manualRate
       await searchApprovedRates()
+      const currentContext = JSON.stringify([form.originId, form.destinationId, form.podId, form.loadDate,
+        fclContainerAllocations.value.map(row => [row.containerTypeId, row.quantity])])
+      if (currentContext !== context) return
+      const sources = { ...fclSelectedImportRateIds.value }
       // Fill only new equipment from an unambiguous approved rate matching
       // the existing provider and currency. Existing negotiated amounts stay.
       const original = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange?.original ?? []
@@ -624,9 +630,9 @@ onMounted(() => {
           }
         }
       }
-      form.selectedImportRateId = sources[form.equipmentId] ?? primarySource
       fclSelectedImportRateIds.value = sources
-      form.manualRate = !form.selectedImportRateId || (manual && form.selectedImportRateId === primarySource)
+      if (!form.manualRate) form.selectedImportRateId = sources[form.equipmentId] ?? ''
+      form.manualRate ||= fclContainerAllocations.value.some(row => !sources[row.containerTypeId])
       queriedEquipmentContext = context
       reconcileFclFreightLines()
     }
