@@ -149,7 +149,7 @@ test('DH-391: saved quote overweight is a requested delta, not an implicit repri
   const delta = readFileSync(new URL('../build/pricingQuotationEditDelta387.ts', import.meta.url), 'utf8')
   const excess = readFileSync(new URL('../build/pricingPanamaFclOverweight.ts', import.meta.url), 'utf8')
   assert.match(delta, /changed\.has\('overweight'\) && form\.overweight/)
-  assert.match(delta, /cargoWeightKg: number\(form\.cargoWeightKg\)/)
+  assert.match(delta, /cargoWeightKg: typeof consolidatedCargoMode[\s\S]*?cargoPhysicalWeightKg\(\) : number\(form\.cargoWeightKg\)/)
   assert.match(excess, /quoteEditChangedKeys387\(\)\.has\(key\)/)
   assert.match(excess, /detailId: original\?\.detailId/)
 })

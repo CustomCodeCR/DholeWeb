@@ -85,7 +85,7 @@ test('Operations cost draft verifies historical IDs, currency and quantities bef
       Current: 'USD 150 (diferencia -100; motivo: ajuste)', Status: 'CHANGED' }],
     costs: [{ lineId, CurrencyCode: 'USD', Quantity: 2 }] }))
   const rows = evidence.rows
-  assert.deepEqual(buildOperationsCostDraft(rows, revisions, 1, rateId, {}), [{ detailId: lineId, currencyId, quantity: 2, originalUnitCost: 125, requestedUnitCost: 75 }])
+  assert.deepEqual(buildOperationsCostDraft(rows, revisions, 1, rateId, {}), [{ detailId: lineId, currencyId, quantity: 2, originalUnitCost: 125, requestedUnitCost: 75, requestedTotal: 150 }])
   assert.deepEqual(buildOperationsCostDraft([...rows, { ...rows[0], field: 'pickupAddress' }], revisions, 1, rateId, {}), [])
   assert.deepEqual(buildOperationsCostDraft([{ ...rows[0], currencyCode: 'CRC' }], revisions, 1, rateId, {}), [])
   assert.deepEqual(buildOperationsCostDraft([{ ...rows[0], quantity: 1 }], revisions, 1, rateId, {}), [])
@@ -152,7 +152,7 @@ test('mixed Operations requests preserve verified existing lines without inventi
       AdditionalCost: { CurrencyCode: 'USD', Quantity: 1, UnitCost: 100 } },
   ], costs: [{ lineId, CurrencyCode: 'USD', Quantity: 2 }] })).rows
   const draft = buildVerifiedOperationsCostDraft(rows, revisions, 1, rateId, {})
-  assert.deepEqual(draft, [{ detailId: lineId, currencyId, quantity: 2, originalUnitCost: 125, requestedUnitCost: 75 }])
+  assert.deepEqual(draft, [{ detailId: lineId, currencyId, quantity: 2, originalUnitCost: 125, requestedUnitCost: 75, requestedTotal: 150 }])
   assert.deepEqual(buildVerifiedOperationsCostDraft([...rows, rows[0]], revisions, 1, rateId, {}), [])
   assert.deepEqual(buildVerifiedOperationsCostDraft(rows, revisions, 2, rateId, {}), [])
   assert.deepEqual(buildVerifiedOperationsCostDraft([{ ...rows[0], currencyCode: 'CRC' }, rows[1]], revisions, 1, rateId, {}), [])

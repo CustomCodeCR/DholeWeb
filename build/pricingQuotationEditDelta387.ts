@@ -79,7 +79,7 @@ function quoteEditContext387(): QuoteEditContext387 {
     cargoWeightKg: typeof consolidatedCargoMode !== 'undefined' && consolidatedCargoMode.value
       ? cargoPhysicalWeightKg() : number(form.cargoWeightKg),
     cargoVolumeCbm: typeof consolidatedCargoMode !== 'undefined' && consolidatedCargoMode.value
-      ? cargoPhysicalVolumeCbm() : number(lclDimensionalCbm.value),
+      ? cargoPhysicalVolumeCbm() : typeof lclDimensionalCbm !== 'undefined' ? number(lclDimensionalCbm.value) : 0,
     measurements: typeof cargoMeasurements === 'undefined' ? '' : JSON.stringify(cargoMeasurements.value),
     cargoPackages: number(form.cargoPackages), cargoPallets: number(form.cargoPallets),
     equipmentQuantity: number(form.equipmentQuantity),
