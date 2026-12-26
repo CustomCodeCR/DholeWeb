@@ -1,3 +1,7 @@
+## [7.45.15] - 2026-12-26
+
+- Usa el estado comercial de Operations y retira la transferencia basada en el checklist obsoleto.
+
 ## [7.45.14] - 2026-12-26
 
 - Restablece los campos de Cargue, retira el checklist visual y reserva Aperturas para el flujo de apertura.

@@ -21,7 +21,7 @@ import {
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
   type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
-  type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsOriginTransitionChecklist, type OperationsOriginTransferRequest, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
+  type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsDestinationSection, type DestinationCommonWorkspace, type DestinationCommonSection, type DestinationCommonField, type DestinationCommonUnit, type DestinationCommonOptions, type DestinationOption, type OperationsTransitTracking, type TransitTrackingInput,
   type OperationsContact, type OperationsQuoteComparison, type OperationsQuoteComparisonRow,
@@ -57,7 +57,6 @@ import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, h
 import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegCalendarDate, estimateDraft, buildLegEstimatePatch, hubLegLabel, buildPolCorrectionPayload, buildStandardHubLegs, type PolCorrectionDraft, type LegEstimateDraft } from '../utils/itineraryPresentation'
-import { currentTransitionChecklist, buildOriginTransferRequest, transitionChecklistLabel } from '../utils/originTransitionChecklist'
 import { operationalDocumentRows, isLatestOperationalDocumentVersion, operationalDepartmentLabel, mergeQuoteDocumentReferences, roadEvidenceStatus, unifiedDocumentRows, filterDocumentRegistry, currentDocumentRegistryRows, type DocumentRegistryRow, type OperationalDocumentRow } from '../utils/operationalDocumentRows'
 import { StorageService } from '@/core/services/storageService'
 import StorageFileViewer from '@/modules/storage/components/StorageFileViewer.vue'
@@ -82,7 +81,6 @@ const canEditOriginPlanning = computed(() => level('COORDINACION_ORIGEN') === 'E
 const canEditOriginProgress = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
 const canResolveDestinationProfiles = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.destinationProfilesResolve))
 const canResolveRouteLocations = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.routeLocationsResolve))
-const canReadTransitionRules = computed(() => auth.hasScope('operations.case.read') && auth.hasScope(OPERATIONS_CONFIG_SCOPES.transitionRulesView))
 const caseId = computed(() => String(route.params.id ?? ''))
 const loading = ref(false)
 const saving = ref(false)
@@ -1335,12 +1333,7 @@ function comparisonStatusLabel(status: string) {
 function comparisonStatusVariant(status: string) {
   return status === 'MATCH' || status === 'AUTHORIZED' ? 'success' as const : status === 'CHANGED' ? 'danger' as const : status === 'INFORMATIONAL' ? 'neutral' as const : 'warning' as const
 }
-const commercialSeverity = computed(() => {
-  const severity = comparison.value?.severity || 'UNKNOWN'
-  if (pendingCommercialAlerts.value.some(x => x.severity === 'RED') || severity === 'RED') return 'RED'
-  if (pendingCommercialAlerts.value.length || severity === 'YELLOW') return 'YELLOW'
-  return severity
-})
+const commercialSeverity = computed(() => comparison.value?.severity || 'UNKNOWN')
 const commercialLabel = computed(() => {
   if (confirmedHold.value) return 'HOLD · Trámite en espera'
   if (comparisonError.value) return 'No se pudo comparar'
@@ -1349,7 +1342,7 @@ const commercialLabel = computed(() => {
   if (commercialSeverity.value === 'RED') return comparison.value.currentReview?.status === 'REVIEWING'
     ? 'Recotización requerida' : comparison.value.currentReview?.status === 'REJECTED'
       ? 'Revisión rechazada · requiere atención' : 'Diferencias comerciales detectadas'
-  if (commercialSeverity.value === 'YELLOW') return !!comparison.value.openReview || pendingCommercialAlerts.value.length
+  if (commercialSeverity.value === 'YELLOW') return comparison.value.pricingPending
     ? 'Pendiente de Pricing' : 'QUO · Datos por confirmar'
   if (commercialSeverity.value === 'GREEN') return comparison.value.currentReview?.status === 'RESOLVED_NO_PRICE_CHANGE' ? 'Conciliado por Pricing' : 'Sin diferencias en campos comparados'
   return 'Pendiente de comparación'
@@ -1360,42 +1353,6 @@ const pendingCommercialAlerts = computed(() =>
   commercialReviews.value?.alerts.filter(x =>
     x.severity !== 'GREEN' && x.status !== 'RESOLVED') ?? [])
 const origin = ref<OperationsOriginProgress | null>(null)
-const transitionChecklist = ref<OperationsOriginTransitionChecklist | null>(null)
-const transitionError = ref('')
-const transferRequest = ref<OperationsOriginTransferRequest | null>(null)
-const transferBusy = ref(false)
-const currentTransition = computed(() => currentTransitionChecklist(canReadTransitionRules.value ? transitionChecklist.value : null,
-  record.value?.id, record.value?.version, record.value?.stages.find(s => s.departmentCode === 'COORDINACION_ORIGEN')?.version))
-const canStartTransfer = computed(() => departmentCanAdvance('COORDINACION_ORIGEN') && Boolean(buildOriginTransferRequest(currentTransition.value, 'preview')) &&
-  level('COORDINACION_ORIGEN') === 'EDITABLE' && !originPlanningDirty.value && !weightDirty.value &&
-  !editing.value && !saving.value && !originPlanningSaving.value && !originWeightSaving.value)
-function prepareTransfer() {
-  if (!canStartTransfer.value || transferBusy.value) return
-  transferRequest.value = buildOriginTransferRequest(currentTransition.value, crypto.randomUUID())
-  transitionError.value = ''
-}
-async function confirmTransfer() {
-  const pending = transferRequest.value
-  const id = record.value?.id
-  if (!pending || !id || transferBusy.value || !canStartTransfer.value ||
-    JSON.stringify(pending) !== JSON.stringify(buildOriginTransferRequest(currentTransition.value, pending.requestId))) return
-  const actor = auth.userId
-  transferBusy.value = true
-  transitionError.value = ''
-  try {
-    await operationsApi.transferOrigin(id, pending)
-    if (caseId.value === id && auth.userId === actor) {
-      transferRequest.value = null
-      await leaveApprovedCase()
-    }
-  } catch (cause) {
-    if (caseId.value === id && auth.userId === actor) {
-      transitionError.value = workflowFailure(cause)
-      transitionChecklist.value = null
-      transferRequest.value = null
-    }
-  } finally { if (caseId.value === id && auth.userId === actor) transferBusy.value = false }
-}
 const carrierSyncStatus = ref<OperationsCarrierSyncStatus | null>(null)
 const carrierSyncUnavailable = ref(false)
 const carrierStatus = computed(() => carrierStatusPresentation(carrierSyncStatus.value,
@@ -2185,7 +2142,6 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
       operationsApi.caseOriginProfile(id, selectedRoutingId.value).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
-      ...(canReadTransitionRules.value ? [operationsApi.originTransitionChecklist(id).then(x => { if (versionCurrent() && canReadTransitionRules.value && x.caseId === id) { transitionChecklist.value = x; transitionError.value = '' } }).catch(() => { if (versionCurrent() && canReadTransitionRules.value) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } })] : []),
       operationsApi.caseOriginProgress(id, selectedRoutingId.value).then(x => { if (versionCurrent()) { const dirty = originStatusDirty.value; origin.value = x; if (!dirty) originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
@@ -2721,7 +2677,7 @@ const summaryRoute = computed(() => summaryRoutePoints(
 const summaryMilestone = computed(() => nextSummaryMilestone(workspace.value?.milestones ?? []))
 const summarySemaphore = computed(() => !completeness.value ? 'Sin consultar' :
   isOperationsCaseOnHold(record.value?.status) ? 'En espera' :
-  completeness.value.missingFields.length || transitionChecklist.value?.evaluation.checks.some(check => check.blocks) || commercialSeverity.value === 'RED' ? 'Atención requerida' :
+  completeness.value.missingFields.length || commercialSeverity.value === 'RED' ? 'Atención requerida' :
   completeness.value.fields.some(field => field.completionStatus === 'PENDIENTE_PERMITIDO') || commercialSeverity.value === 'YELLOW' ? 'Datos por confirmar' : 'Sin bloqueantes conocidos')
 const summaryGeneral = computed(() => [
   {label:'Estado del expediente',value:operationsLabel(record.value?.status)},
@@ -3274,7 +3230,7 @@ const workflowErrorLabels: Record<string, string> = {
   OPERATIONS_OPENING_NOT_VALIDATED: 'La apertura del expediente todavía no está validada.',
   OPERATIONS_HUB_REPLAN_BLOCKED: 'La ruta tiene movimientos, evidencias o vinculaciones protegidas. No se puede reescribir la planificación existente.',
 
-  OPERATIONS_ORIGIN_NOT_COMPLETED: 'Coordinación Origen todavía no ha finalizado. Completa su checklist y transferencia antes de confirmar la salida del tramo.',
+  OPERATIONS_ORIGIN_NOT_COMPLETED: 'Coordinación Origen todavía no ha finalizado. Finaliza su transferencia antes de confirmar la salida del tramo.',
   OPERATIONS_PREVIOUS_ARRIVAL_REQUIRED: 'Confirma primero la llegada del tramo anterior.',
   OPERATIONS_PREVIOUS_DESTINATION_REQUIRED: 'Completa la gestión de destino del tramo anterior antes de confirmar esta salida.',
   OPERATIONS_ACTUAL_BEFORE_PREVIOUS_ARRIVAL: 'La salida no puede ser anterior al arribo del tramo anterior.',
@@ -3579,12 +3535,6 @@ async function prepareDirectItinerary() {
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => { connectionDraft.value = null; workflowAction.value = null; workflowBusy.value = false; workflowError.value = '' })
-watch(canReadTransitionRules, allowed => {
-  transitionChecklist.value = null
-  transferRequest.value = null
-  transitionError.value = allowed ? '' : 'No tenés permiso para consultar las reglas de transición.'
-  if (allowed && record.value && selectedTab.value === 'COORDINACION_ORIGEN') void load(true)
-}, { flush: 'sync' })
 watch(canResolveDestinationProfiles, allowed => {
   // The itinerary itself remains readable under Operations case/department policies.
   // Reconcile the server projection rather than hiding transit or documentation.
@@ -4643,11 +4593,11 @@ async function confirmOriginDeparture() {
     if (caseId.value !== id || auth.userId !== actor) return
     originDepartureDate.value = ''; originDepartureEventId.value = ''
     await load(true)
-    if (caseId.value === id && auth.userId === actor) message.value = 'Salida confirmada. La prealerta y la transferencia a Tránsito se procesan automáticamente según el checklist.'
+    if (caseId.value === id && auth.userId === actor) message.value = 'Salida confirmada. El trámite continúa según su ruta operativa.'
   } catch (cause) {
     if (caseId.value !== id || auth.userId !== actor) return
     const code = cause instanceof ApiError ? cause.code : ''
-    originDepartureError.value = code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de salida válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Completa las demás actividades del checklist antes de confirmar la salida y transferir.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : 'No se pudo confirmar la salida. Verifica los datos y la versión del expediente.'
+    originDepartureError.value = code === 'DEPARTURE_DATE_INVALID' ? 'Selecciona una fecha de salida válida, no futura.' : code === 'OPERATIONS_STAGE_CHECKLIST_INCOMPLETE' ? 'Hay requisitos operativos pendientes. Revísalos antes de confirmar la salida.' : code === 'OPERATIONS_BOOKING_REQUIRED' ? 'Completa primero el booking.' : 'No se pudo confirmar la salida. Verifica los datos y la versión del expediente.'
   } finally { if (caseId.value === id && auth.userId === actor) originDepartureBusy.value = false }
 }
 const linkedCaseDocuments = computed(() => {
@@ -5241,10 +5191,9 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
       .catch(() => { if (current === sequence) { comparison.value = null; comparisonError.value = true } }))
     else comparison.value = null
     const canReadOrigin = auth.hasScope('operations.origin.read') && ['READ_ONLY','EDITABLE'].includes(level('COORDINACION_ORIGEN'))
-    if (!retain || !canReadOrigin) { origin.value = null; carrierSyncStatus.value = null; originProfile.value = null; transitionChecklist.value = null }
-    carrierSyncUnavailable.value = false; originProfileError.value = false; transitionError.value = ''
-    transferRequest.value = null
-    if (!retain) protectedDocuments.value = null
+    if (!retain || !canReadOrigin) { origin.value = null; carrierSyncStatus.value = null; originProfile.value = null }
+    carrierSyncUnavailable.value = false; originProfileError.value = false
+      if (!retain) protectedDocuments.value = null
     protectedDocumentsError.value = false
     protectedDownloadError.value = ''
     optional.push(operationsApi.caseDocumentsV2(detail.id)
@@ -5279,10 +5228,6 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
       operationsApi.caseOriginProfile(detail.id, selectedRoutingId.value)
         .then(x => { if (current === sequence && x.caseId === detail.id) originProfile.value = x })
         .catch(() => { if (current === sequence) { originProfile.value = null; originProfileError.value = true } }))
-    if (canReadOrigin && canReadTransitionRules.value) optional.push(
-      operationsApi.originTransitionChecklist(detail.id)
-        .then(x => { if (current === sequence && canReadTransitionRules.value && x.caseId === detail.id) transitionChecklist.value = x })
-        .catch(() => { if (current === sequence) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } }))
     if (canReadOrigin) optional.push(
       operationsApi.originCarrierSyncStatus(detail.id)
         .then(x => { if (current === sequence && x.caseId === detail.id) carrierSyncStatus.value = x })
@@ -5587,7 +5532,7 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''
     commercialReviews.value = null; comparison.value = null; reviewComment.value = ''
     ++documentProjectionSequence; closeCargoDocument(); closeDocumentPreview(); documentHistoryTarget.value = null; masterLinkTarget.value = null; protectedDocuments.value = null; resetRoadDocument(); origin.value = null; originProfile.value = null
-    itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null; transitionChecklist.value = null; transferRequest.value = null
+    itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; legDraft.value = null
     notificationHistory.value = []; responsibleNames.value = {}; clientExecutiveName.value = ''
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false; generalEditing.value = false; canEditGeneral.value = false
     caseEditContext.value = null; associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = []; associatedTeamsEditing.value = false; associatedTeamsBusy.value = false
@@ -5607,10 +5552,6 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   if (transitBusy.value) return
   if (legSaving.value || workflowBusy.value) return
   if (legDirty.value || standardHubDraft.value) return load(true)
-  // Invalidation cancels a stale confirmation before the next manual request.
-  transitionChecklist.value = null
-  if (transferBusy.value) return
-  transferRequest.value = null
   if (associatedTeamsBusy.value) return
   if (associatedTeamsEditing.value) {
     // SignalR carries invalidations (including duplicates). Only a different persisted
@@ -5706,7 +5647,7 @@ onBeforeRouteLeave(canLeaveCaseEdit)
 onBeforeRouteUpdate(canLeaveCaseEdit)
 onBeforeUnmount(() => { ++reviewGeneration })
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
-watch([caseId, () => auth.userId], () => { reviewCargoOpen.value = false; reviewRouteOpen.value = false; ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; transitionChecklist.value = null; transitionError.value = ''; transferRequest.value = null; transferBusy.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
+watch([caseId, () => auth.userId], () => { reviewCargoOpen.value = false; reviewRouteOpen.value = false; ++reviewGeneration; requestingReview.value = false; reviewFeedback.value = ''; leaving = false; ++sequence; access.value = []; record.value = null; workspace.value = null; originProfile.value = null; originProfileError.value = false; carrierSyncStatus.value = null; carrierSyncUnavailable.value = false; itinerary.value = null; destinationNavigation.value = null; destinationNavigationError.value = false; itineraryError.value = ''; legDraft.value = null; legSaving.value = false; legStale.value = false; protectedDocuments.value = null; protectedDocumentsError.value = false; protectedDownloadBusy.value = null; protectedDownloadError.value = ''; selectedTab.value = returnedPricingReviewId.value || route.query.commercialReview === '1' ? 'QUO' : 'RESUMEN'; comparisonFilter.value = 'ATTENTION'; quoSection.value = 'summary'; reviewComment.value = ''; reviewDraftChanged.value = false; void load() }, { immediate: true })
 watch(() => route.query.commercialReview, value => {
   if (value === '1') {
     selectedTab.value = 'QUO'
@@ -5993,8 +5934,8 @@ watch(() => route.query.commercialReview, value => {
     </div>
     <DhCard v-if="route.query.openingApproved === 'assigned' || route.query.openingApproved === 'pending'" padding="sm" role="status">{{ route.query.openingApproved === 'assigned' ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.' }}</DhCard>
     <div v-if="message" role="status" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-400">{{ message }}</div>
-    <div v-if="pendingCommercialAlerts.length || comparison?.openReview" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
-      <strong>Revisión comercial pendiente:</strong> {{ discrepancyCount ? discrepancyCount + ' diferencia(s) comercial(es)' : pendingCommercialAlerts.length + ' servicio(s)' }} requieren seguimiento en Pricing.
+    <div v-if="comparison?.pricingPending" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
+      <strong>Revisión comercial pendiente:</strong> {{ discrepancyCount ? discrepancyCount + ' diferencia(s) comercial(es) requieren seguimiento en Pricing.' : comparison.pendingServices ? comparison.pendingServices + ' servicio(s) requieren seguimiento en Pricing.' : 'La solicitud está pendiente de resolución o confirmación.' }}
     </div>
     <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
@@ -6882,7 +6823,7 @@ watch(() => route.query.commercialReview, value => {
                   <p v-if="managementError" role="alert" class="text-sm">{{ managementError }}</p>
                   <DhButton v-if="originRegularStatusEditable && !managementPending(stage.stageId) && !canEditOriginPlanning" :icon="Save" label="Cambiar estado operativo" :loading="savingOrigin"
                     :disabled="originEditing || cargoEdit !== null || !canEditOriginProgress || originPlanningDirty || weightDirty || originPlanningSaving || originStatus === (origin.progress?.statusCode || 'ORIGIN_COORDINATION')" @click="saveOriginStatus" />
-                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La transición a Tránsito se gestiona con la confirmación de salida real y el checklist.' }}</p>
+                  <p class="text-xs text-[var(--dh-text-muted)]">{{ directOriginTracking ? 'Al confirmar la salida, continúa el seguimiento en la pestaña Tránsito con el mismo operativo.' : 'La ruta operativa define el siguiente equipo tras confirmar la salida real.' }}</p>
                 </div>
               </div>
 
@@ -8051,50 +7992,29 @@ watch(() => route.query.commercialReview, value => {
         <div v-if="selectedTab !== 'DOCUMENTACION'" :class="originBento || selectedTab === 'TRANSITO' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'contents' : 'min-w-0 space-y-4'">
 
           <DhCard v-if="originBento" title="Validación comercial" padding="compact" class="min-w-0 order-[90]">
-            <DhBadge :variant="currentTransition?.commercialReady === true ? 'success' : 'warning'">{{ currentTransition?.commercialReady === true ? 'Conciliada' : 'Pendiente de verificar' }}</DhBadge>
+            <DhBadge :variant="comparison?.commercialReady === true ? 'success' : 'warning'">{{ comparison?.commercialReady === true ? 'Conciliada' : 'Pendiente de verificar' }}</DhBadge>
             <DhButton v-if="level('QUO') === 'EDITABLE' || level('QUO') === 'READ_ONLY'" class="mt-2" size="sm" variant="secondary" label="Consultar QUO" @click="selectCaseTab('QUO')" />
           </DhCard>
           <DhCard v-if="originBento && origin" :title="originMaritimeBento ? 'Confirmación de salida y zarpe' : 'Confirmación de salida'" padding="sm" class="min-w-0 order-[94] 2xl:col-span-2" subtitle="Registra la fecha real de salida, no la estimada.">
             <div v-if="origin.progress?.actualDepartureAtUtc" class="space-y-2">
               <DhBadge variant="success">{{ originMaritimeBento ? 'Zarpe confirmado' : 'Salida confirmada' }}</DhBadge>
               <p class="text-sm font-semibold">{{ originCutoffLocal(origin.progress.actualDepartureAtUtc).slice(0,10).split('-').reverse().join('/') }}</p>
-              <p class="text-xs text-[var(--dh-text-muted)]">La salida fue confirmada por el operativo. El sistema envía la prealerta y transfiere el trámite cuando se completan las demás actividades.</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">La salida fue confirmada por el operativo. El equipo responsable se determina según la ruta.</p>
             </div>
             <div v-else-if="canRecordOriginDeparture" class="space-y-3">
               <div class="grid gap-3 sm:grid-cols-2">
                 <DhInput v-model="originDepartureDate" type="date" :label="'Fecha real de ' + originDepartureLabel" :disabled="originDepartureBusy" />
               </div>
-              <p class="text-xs text-[var(--dh-text-muted)]">Al confirmar la fecha se registra automáticamente la salida real y se actualiza el checklist. No se requiere adjuntar evidencia.</p>
+              <p class="text-xs text-[var(--dh-text-muted)]">Al confirmar la fecha se registra la salida real. No se requiere adjuntar evidencia.</p>
               <p v-if="originPlanningDirty || weightDirty" class="text-xs text-[var(--dh-text-muted)]">Guarda los cambios de planificación antes de confirmar.</p>
               <p v-if="originDepartureError" role="alert" class="text-sm">{{ originDepartureError }}</p>
               <div class="flex justify-end"><DhButton :icon="originMaritimeBento ? Ship : originAirBento ? Plane : Truck" :label="originMaritimeBento ? 'Confirmar zarpe' : 'Confirmar salida'" :loading="originDepartureBusy" :disabled="!originDepartureCanSubmit" @click="confirmOriginDeparture" /></div>
             </div>
             <p v-else class="text-sm text-[var(--dh-text-muted)]">La confirmación corresponde al equipo de Origen autorizado.</p>
           </DhCard>
-          <DhCard v-if="originBento && origin" title="Transferencia automática a Tránsito" class="order-[99] min-w-0 2xl:col-span-2" padding="sm">
+          <DhCard v-if="originBento && origin" title="Transferencia operativa" class="order-[99] min-w-0 2xl:col-span-2" padding="sm">
             <DhBadge :variant="origin.stage.status === 'COMPLETED' ? 'success' : 'neutral'">{{ origin.stage.status === 'COMPLETED' ? 'Origen completado' : origin.progress?.actualDepartureAtUtc ? 'Salida confirmada · transferencia pendiente' : 'Pendiente de confirmar salida' }}</DhBadge>
-            <p v-if="origin.stage.status !== 'COMPLETED' && currentTransition?.transferBlocker" role="status" class="mt-2 text-sm font-semibold text-[var(--dh-text-muted)]">{{ routingTransferReason(currentTransition.transferBlocker) }}</p>
-            <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La prealerta se registra para los miembros de Documentación y Tránsito. Si falta un equipo o no tiene miembros, debe configurarse su destinatario. El trámite pasa a Tránsito cuando el checklist operativo está completo{{ origin.commercialBlockingEnabled === false ? '.' : ' y la QUO aceptada está conciliada y actualizada.' }}</p>
-          </DhCard>
-           <DhCard v-if="!directOriginTracking && !originBento && selectedTab === 'COORDINACION_ORIGEN' && currentStage && (currentTransition || transitionError)" title="Transferencia a Tránsito" :class="originBento ? 'order-[99] min-w-0 2xl:col-span-2' : undefined" subtitle="Checklist de la regla vigente, independiente de la confirmación de salida.">
-            <div v-if="currentTransition" class="space-y-3" aria-live="polite">
-              <div class="flex flex-wrap items-center gap-2">
-                <DhBadge :variant="currentTransition.evaluation.canTransfer ? 'success' : 'warning'">{{ transitionChecklistLabel(currentTransition.evaluation.state) }}</DhBadge>
-                <DhBadge v-if="!currentTransition.executionEnabled" variant="neutral">Solo consulta · ejecución deshabilitada</DhBadge>
-                <DhBadge v-if="currentTransition.evaluation.ruleVersion" variant="neutral">Revisión {{ currentTransition.evaluation.ruleVersion }}</DhBadge>
-              </div>
-              <p v-if="currentTransition.transferBlocker" role="status" class="text-sm">{{ routingTransferReason(currentTransition.transferBlocker) }}</p>
-              <p v-if="!departmentCanAdvance('COORDINACION_ORIGEN')" role="status" class="text-sm text-[var(--dh-text-muted)]">Completa todas las actividades aplicables de Origen antes de transferir.</p>
-              <div v-if="canStartTransfer && !transferRequest" class="flex justify-end"><DhButton label="Preparar transferencia" :disabled="transferBusy" @click="prepareTransfer" /></div>
-              <div v-if="transferRequest" class="space-y-2 rounded-xl border border-[var(--dh-border)] p-3">
-                <p class="text-sm">Confirma el cierre de Origen y la entrega al pool de Tránsito.</p>
-                <div class="flex flex-wrap justify-end gap-2">
-                  <DhButton variant="secondary" label="Cancelar" :disabled="transferBusy" @click="transferRequest = null" />
-                  <DhButton label="Confirmar transferencia" :loading="transferBusy" :disabled="!canStartTransfer || transferBusy" @click="confirmTransfer" />
-                </div>
-              </div>
-            </div>
-            <p v-if="transitionError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ transitionError }}</p>
+            <p class="mt-2 text-sm text-[var(--dh-text-muted)]">La ruta operativa determina el equipo que recibe el trámite tras validar la salida y los requisitos aplicables.{{ origin.commercialBlockingEnabled === false ? '' : ' La transferencia requiere conciliar la QUO aceptada.' }}</p>
           </DhCard>
           <DhCard v-if="selectedTab === 'COORDINACION_ORIGEN' && currentStage && carrierStatus && originCarrierApplicable(originRouteBase, originDetailsBase.values.consolidationType)" title="Integración de naviera" :class="originBento ? 'min-w-0 order-[86] 2xl:col-span-2 [&>header]:mb-3' : undefined" subtitle="Estado de disponibilidad; no sustituye la coordinación manual.">
             <div class="space-y-2" aria-live="polite">

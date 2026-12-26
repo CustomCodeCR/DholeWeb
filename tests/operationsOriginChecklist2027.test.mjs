@@ -33,14 +33,14 @@ test('same revision realtime reconciliation retains the checklist and avoids res
 test('active checklist only uses exact assigned stage and gates handoff using authoritative server counts', () => {
   assert.match(view,/isActiveChecklistStage\(stage.status\)/)
   assert.match(view,/stageChecklistGates\?\.find/)
-  assert.match(view,/departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
+  assert.doesNotMatch(view,/departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
   assert.match(view,/:checklist-ready="departmentCanAdvance\('APERTURAS'\)"/)
   assert.match(view,/stageCanAdvance\(section.stageId\)/)
 })
 
 test('maritime Origin uses one sticky right rail and places transfer after operational data', () => {
   assert.match(view, /const originMaritimeBento = computed\(\(\) => selectedTab.value === 'COORDINACION_ORIGEN' && \['FCL', 'LCL'\]\.includes\(record.value\?\.modalityCode \|\| ''\) && originMaritimeProfile.value\)/)
-  assert.match(view, /title="Transferencia a Tránsito" :class="originBento \? 'order-\[99\]/)
+  assert.match(view, /title="Transferencia operativa" class="order-\[99\]/)
   assert.match(view, /data-stage-route-card[^\n]*title="Ruta y participantes"[^\n]*order-\[0\]/)
 })
 
@@ -110,9 +110,10 @@ test('FCL exposes date-only departure and automatic handoff', () => {
   assert.match(view, /operationsApi.confirmOriginDeparture\(/)
   assert.doesNotMatch(view, /originDepartureEvidenceOptions/)
   assert.match(view, /actualDepartureDate: originDepartureDate.value/)
-  assert.match(view, /Transferencia automática a Tránsito/)
+  assert.match(view, /Transferencia operativa/)
+  assert.doesNotMatch(view, /checklist operativo está completo|operationsApi\.originTransitionChecklist/)
   assert.match(view, /origin.commercialBlockingEnabled/)
-  assert.match(view, /departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
+  assert.doesNotMatch(view, /departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
   assert.match(view, /patch.status = \{expectedVersion: origin.value.progress\?\.version \?\? 0,statusCode:originStatus.value\}/)
 })
 
