@@ -1,3 +1,7 @@
+## [7.45.4] - 2026-12-26
+
+- Permite corregir decisiones durante la edición y actualiza los cargos de la alternativa de transporte vigente. Restituye las acciones de la bandeja de Operations.
+
 ## [7.45.3] - 2026-12-26
 
 - Compacta las diferencias en una tabla y aplica cambios verificados al borrador con seguimiento por fila.

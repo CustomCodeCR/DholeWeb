@@ -158,7 +158,7 @@ function dholeFullInlandQuantity(cost: CostSelectDto, rows: readonly CostSelectD
 }
 
 function dholeFullInlandLineQuantity(line: RateLine) {
-  if (props.rateId || shipmentModeForApi.value !== 'Fcl' || !line.costId
+  if ((props.rateId && !props.operationsReviewId) || shipmentModeForApi.value !== 'Fcl' || !line.costId
     || String(line.key ?? '').startsWith('fcl-inland:')) return undefined
   const cost = dholeHaulageContextCosts.value.find(item => item.id === line.costId)
   if (!cost || !dholeHaulageOptionalAssociation(cost)) return undefined

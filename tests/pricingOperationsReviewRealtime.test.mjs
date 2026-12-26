@@ -22,7 +22,7 @@ test('Operations modification opens its own save flow and never uses seller comp
   const view = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
   const inbox = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
   assert.match(view, /params: \{ requestId: review\.id \}, query: \{ source: 'operations' \}/)
-  assert.match(view, /v-if="request\.operationsReview" class="flex items-center justify-end gap-2"/)
+  assert.match(view, /v-if="request\.operationsReview" class="flex flex-wrap items-center justify-end gap-2"/)
   assert.match(view, /v-else class="flex items-center justify-end gap-2">\s*<DhButton :disabled="\(isLocked\(request\)/)
   assert.doesNotMatch(view, /Sin SLA definido/)
   assert.match(view, /dueAtUtc: review\.dueAtUtc/)

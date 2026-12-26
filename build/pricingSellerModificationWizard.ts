@@ -503,7 +503,7 @@ onMounted(() => {
   }
   // Same hydration/draft readiness gate as the seller modification. Wait for
   // historical evidence and catalog verification before applying it once.
-  if (typeof quoteEditApplyDelta387 === 'function') refreshOperationsDraftCatalog = quoteEditApplyDelta387
+  if (typeof quoteEditApplyDelta387 === 'function') refreshOperationsDraftCatalog = () => quoteEditApplyDeltaWithRecovery387(false, true)
   let lastOperationsProposal = ''
   let initialOperationsCostStepSet = false
   watch(() => [props.operationsReviewId, props.operationsMeasurementDraft, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft,
@@ -513,11 +513,15 @@ onMounted(() => {
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, async () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value || operationsDraftApplying.value) return
-    undoRevokedOperationsChoices()
-    if (!props.operationsLeaseValid ||
+    if (!props.operationsLeaseValid) return
+    const revoked = undoRevokedOperationsChoices()
+    if (!revoked && (
         (!props.operationsCostOnly && !props.operationsWeightDraft && !props.operationsCostDraft.length && !props.operationsExwDraft &&
           !props.operationsFieldDraft.length && !props.operationsAdditionalCostDraft.length && !props.operationsCargoDraft.length &&
-          !props.operationsEquipmentWeightDraft.length && !props.operationsMeasurementDraft.length)) return
+          !props.operationsEquipmentWeightDraft.length && !props.operationsMeasurementDraft.length))) {
+      lastOperationsProposal = ''
+      return
+    }
     const signature = JSON.stringify([props.operationsReviewId, props.operationsMeasurementDraft, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft, props.operationsCargoDraft, props.operationsEquipmentWeightDraft,
       props.operationsChoiceFields])
     if (signature === lastOperationsProposal) return

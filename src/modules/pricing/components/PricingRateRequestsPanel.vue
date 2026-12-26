@@ -102,12 +102,12 @@ const authStore = useAuthStore()
 const pricingCatalogs = usePricingCatalogs()
 const loading = ref(false)
 const completingRequestId = ref<string | null>(null)
-const cancellationTarget = ref<RateRequestDto | null>(null)
+const cancellationTarget = ref<UnifiedRequest | null>(null)
 const cancellationReason = ref<CancellationReason | ''>('')
 const cancellationDetails = ref('')
 const cancellingRequestId = ref<string | null>(null)
 const returningRequestId = ref<string | null>(null)
-const returnTarget = ref<RateRequestDto | null>(null)
+const returnTarget = ref<UnifiedRequest | null>(null)
 const returnReason = ref('')
 const claimingRequestId = ref<string | null>(null)
 const releasingRequestId = ref<string | null>(null)
@@ -575,8 +575,22 @@ function cancellationReasonLabel(reason?: CancellationReason | null) {
   return cancellationReasons.find((item) => item.value === reason)?.label ?? 'Sin motivo'
 }
 
-function openReturn(request: RateRequestDto) {
-  if (request.status !== 'Open' || request.rateId
+async function decideOperationsRequest(request: UnifiedRequest, outcome: 'RETURN_REQUEST' | 'CANCEL_REQUEST', reason: string) {
+  const path = '/api/pricing/operations-reviews/' + request.id
+  const lease = await fetchClient<{ token: string; version: number }>(path + '/claim', {
+    method: 'POST', body: { recoverOwnLease: isOwnLock(request) },
+  })
+  try {
+    await fetchClient(path + '/decision', {
+      method: 'POST', body: { outcome, reason, expectedVersion: lease.version, leaseToken: lease.token },
+    })
+  } finally {
+    await fetchClient(path + '/release', { method: 'POST', body: { token: lease.token } }).catch(() => undefined)
+  }
+}
+
+function openReturn(request: UnifiedRequest) {
+  if (request.status !== 'Open' || (request.rateId && !request.operationsReview)
     || (isLocked(request) && !isOwnLock(request)) || returningRequestId.value) return
   returnReason.value = ''
   returnTarget.value = request
@@ -598,22 +612,26 @@ async function confirmReturn() {
   }
   returningRequestId.value = request.id
   try {
-    await RateRequestLeaseService.claim(request.id, { recoverOwnLease: isOwnLock(request) })
-    await RateRequestLeaseService.returnToSeller(request.id, reason)
+    if (request.operationsReview) await decideOperationsRequest(request, 'RETURN_REQUEST', reason)
+    else {
+      await RateRequestLeaseService.claim(request.id, { recoverOwnLease: isOwnLock(request) })
+      await RateRequestLeaseService.returnToSeller(request.id, reason)
+    }
     returnTarget.value = null
     returnReason.value = ''
-    toast.success('Tarifa devuelta a Ventas', 'La solicitud quedó devuelta por Pricing. Se notificó al vendedor por sistema y se programó el correo.')
+    if (request.operationsReview) toast.success('Solicitud devuelta a Operations')
+    else toast.success('Tarifa devuelta a Ventas', 'La solicitud quedó devuelta por Pricing. Se notificó al vendedor por sistema y se programó el correo.')
     await load()
   } catch (error) {
     toast.backendError(error, 'No fue posible devolver la solicitud. Verifique su reserva y vuelva a intentarlo.')
     await load()
   } finally {
-    await RateRequestLeaseService.release(request.id).catch(() => undefined)
+    if (!request.operationsReview) await RateRequestLeaseService.release(request.id).catch(() => undefined)
     returningRequestId.value = null
   }
 }
 
-function openCancellation(request: RateRequestDto) {
+function openCancellation(request: UnifiedRequest) {
   if (request.status !== 'Open' || isLocked(request)
     || claimingRequestId.value || completingRequestId.value || cancellingRequestId.value) return
   cancellationTarget.value = request
@@ -643,8 +661,12 @@ async function confirmCancellation() {
   try {
     // The same exclusive lease used to continue a request prevents cancellation
     // while another pricing operator is preparing the quote.
-    await RateRequestLeaseService.claim(request.id)
-    await RateRequestLeaseService.cancel(request.id, { reason: cancellationReason.value as CancellationReason, details, confirmation: isModification(request) ? 'CancelSellerModification' : undefined })
+    if (request.operationsReview)
+      await decideOperationsRequest(request, 'CANCEL_REQUEST', [cancellationReasonLabel(cancellationReason.value as CancellationReason), details].filter(Boolean).join('. '))
+    else {
+      await RateRequestLeaseService.claim(request.id)
+      await RateRequestLeaseService.cancel(request.id, { reason: cancellationReason.value as CancellationReason, details, confirmation: isModification(request) ? 'CancelSellerModification' : undefined })
+    }
     cancellationTarget.value = null
     toast.success('Solicitud cancelada', 'Se conservó en el historial con su motivo de cancelación.')
     await load()
@@ -652,7 +674,7 @@ async function confirmCancellation() {
     toast.backendError(error, 'No se pudo cancelar la solicitud. Compruebe si está siendo atendida.')
     await load()
   } finally {
-    await RateRequestLeaseService.release(request.id).catch(() => undefined)
+    if (!request.operationsReview) await RateRequestLeaseService.release(request.id).catch(() => undefined)
     cancellingRequestId.value = null
   }
 }
@@ -802,10 +824,20 @@ onBeforeUnmount(() => {
               </template>
             </div></template>
         <template #cell-actions="{ row: request, index: rowIndex }"><div class="text-right">
-              <div v-if="request.operationsReview" class="flex items-center justify-end gap-2">
+              <div v-if="request.operationsReview" class="flex flex-wrap items-center justify-end gap-2">
                 <DhButton v-if="authStore.hasScope('pricing.rate.update')" :disabled="isLocked(request) && !isOwnLock(request)" @click="openOperationsReview(request.operationsReview)">
                   <PlayCircle class="h-4 w-4" /> {{ isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : 'Revisar cambios' }}
                 </DhButton>
+                <template v-if="authStore.hasScope('pricing.rate.update')">
+                  <DhButton v-if="request.operationsReview.serviceCode === 'QUOTE_DISCREPANCY'" variant="secondary"
+                    :disabled="(isLocked(request) && !isOwnLock(request)) || !!returningRequestId || !!cancellingRequestId" @click="openReturn(request)">
+                    <Undo2 class="h-4 w-4" /> Devolver solicitud
+                  </DhButton>
+                  <DhButton variant="secondary" class="!text-red-600 dark:!text-red-400"
+                    :disabled="isLocked(request) || !!returningRequestId || !!cancellingRequestId" @click="openCancellation(request)">
+                    <Ban class="h-4 w-4" /> Cancelar solicitud
+                  </DhButton>
+                </template>
                 <span v-else class="text-xs text-[var(--dh-text-muted)]">Solo consulta</span>
               </div>
               <div v-else class="flex items-center justify-end gap-2">
@@ -856,7 +888,7 @@ onBeforeUnmount(() => {
           class="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-[28px] border border-[var(--dh-border)] bg-white shadow-2xl dark:bg-[#14211d]">
           <div class="dh-scrollbar min-h-0 overflow-y-auto p-4 sm:p-6">
             <h3 id="return-rate-request-title" class="flex items-center gap-2 text-xl font-black">
-              <Undo2 class="h-5 w-5 text-amber-500" /> Devolver tarifa
+              <Undo2 class="h-5 w-5 text-amber-500" /> {{ returnTarget.operationsReview ? 'Devolver solicitud a Operations' : 'Devolver tarifa' }}
             </h3>
             <p class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">
               {{ returnTarget.clientName || 'Cliente sin definir' }} · {{ returnTarget.originName || 'Origen' }} → {{ returnTarget.destinationName || 'Destino' }}
@@ -897,7 +929,7 @@ onBeforeUnmount(() => {
           <div class="dh-scrollbar min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
             <div class="flex items-center gap-3">
               <Ban class="h-6 w-6 text-red-500" />
-              <h3 id="cancel-rate-request-title" class="text-xl font-black">Cancelar solicitud de tarifa</h3>
+              <h3 id="cancel-rate-request-title" class="text-xl font-black">{{ cancellationTarget.operationsReview ? 'Cancelar solicitud de modificación' : 'Cancelar solicitud de tarifa' }}</h3>
             </div>
             <p class="mt-3 text-sm font-semibold text-[var(--dh-text-muted)]">
               {{ cancellationTarget.clientName || 'Cliente sin definir' }} ·
