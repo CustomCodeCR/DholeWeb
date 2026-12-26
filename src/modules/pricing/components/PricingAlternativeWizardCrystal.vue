@@ -5850,20 +5850,21 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   const current = rateLines.value.find(line => line.key === key)
   if (current) return operationsExtraMatches(change, current)
   const context = activeCostContextKey()
-  const cost = await PricingService.getCost(change.sourceCostId).catch(() => null)
+  const cost = costs.value.find(item => item.id === change.sourceCostId)
   if (props.operationsReviewId !== reviewId || context !== activeCostContextKey() ||
       !props.operationsAdditionalCostDraft.some(item => JSON.stringify(item) === JSON.stringify(change))) return false
   if (!cost || cost.id !== change.sourceCostId || cost.isActive === false || cost.name !== change.name ||
       cost.costDetailType !== change.category || cost.chargeBasis !== change.basis || cost.costDetailType === 'Insurance') return false
   const currency = findById(catalogs.currencies, cost.currencyId)
-  if (!currency || displayValue(currency).toUpperCase() !== change.currencyCode) return false
+  const amounts = resolvedConditionalCost(cost)
+  if (!currency || !amounts || displayValue(currency).toUpperCase() !== change.currencyCode) return false
   const sameCost = rateLines.value.filter(line => line.costId === cost.id)
   if (sameCost.length > 1 || sameCost.some(line => line.detailId || line.included)) return false
   const line: RateLine = {
     key, section: sectionForCost(cost), name: change.name, costDetailType: cost.costDetailType,
     costType: cost.costType, chargeBasis: cost.chargeBasis, costId: cost.id,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
-    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: 0,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: amounts.saleAmount,
     contextLabel: 'Costo informado por Operations · ' + change.supplier,
     notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
     included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
@@ -5977,32 +5978,39 @@ async function applyOperationsCostDraft() {
     toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
     unresolved = true
   }
-  const simpleBases = ['PerShipment', 'PerContainer', 'PerTruck', 'PerService', 'PerDocument']
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
   const matches: { line: RateLine; requested: number }[] = []
   for (const change of props.operationsCostDraft) {
     const lines = rateLines.value.filter(line => line.detailId?.toLowerCase() === change.detailId.toLowerCase())
     const line = lines[0]
     const persisted = editingRate.value.rateDetails.find(detail => detail.id.toLowerCase() === change.detailId.toLowerCase())
+    const quantity = line ? quantityForRateLine(line) : 0
+    const requested = quantity > 0 ? Math.round(change.requestedTotal / quantity * 10000) / 10000 : NaN
     if (lines.length !== 1 || !line || !persisted || !line.included ||
         line.currencyId.toLowerCase() !== change.currencyId.toLowerCase() ||
-        !simpleBases.includes(line.chargeBasis) || effectiveChargeBasisForLine(line) !== line.chargeBasis ||
+        !Number.isFinite(requested) || Math.abs(requested * quantity - change.requestedTotal) >= 0.01 ||
+        effectiveChargeBasisForLine(line) !== line.chargeBasis ||
         line.chargeBasis !== persisted.chargeBasis || line.costDetailType === 'Insurance' ||
-        !same(quantityForRateLine(line), change.quantity) ||
         !same(persisted.commercialQuantity ?? persisted.quantity, change.quantity) ||
         !same(persisted.commercialUnitCost ?? persisted.costAmount, persisted.costAmount) ||
-        (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, change.requestedUnitCost))) {
+        (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, requested))) {
       toastStore.warning('Cambios pendientes de verificar', 'Este rubro no se modificó automáticamente. Revise su identidad, cantidad y moneda en la comparación.')
       unresolved = true
       continue
     }
-    matches.push({ line, requested: change.requestedUnitCost })
+    matches.push({ line, requested })
   }
   // Only independently verified rows are applied. Preserve sale prices and IDs.
   for (const match of matches) match.line.costAmount = match.requested
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
   operationsExtraPending.value = []
+  if (props.operationsAdditionalCostDraft.length) {
+    verifySavedOperationsReview = true
+    const lookup = loadApplicableCosts()
+    verifySavedOperationsReview = false
+    await lookup
+  }
   for (const change of props.operationsAdditionalCostDraft) {
     if (!await applyOperationsExtra(change, reviewId)) operationsExtraPending.value.push(change.name)
   }
@@ -6036,7 +6044,7 @@ function operationsKnownChangesMatch() {
   return props.operationsCostDraft.every(change => {
     const matches = rateLines.value.filter(line => line.detailId?.toLowerCase() === change.detailId.toLowerCase() && line.included)
     return matches.length === 1 && matches[0]!.currencyId.toLowerCase() === change.currencyId.toLowerCase() &&
-      Math.abs(matches[0]!.costAmount * quantityForRateLine(matches[0]!) - change.requestedUnitCost * change.quantity) <= 0.01
+      Math.abs(matches[0]!.costAmount * quantityForRateLine(matches[0]!) - change.requestedTotal) <= 0.01
   })
 }
 
