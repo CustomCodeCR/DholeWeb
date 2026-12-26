@@ -306,14 +306,14 @@ function patchWizard(source: string) {
     )
   }
 
-  // Pantalla 7 edits RateLine.saleAmount, while the mixed-FCL preview and
+  // Pantalla 7 edits RateLine monetary amounts, while the mixed-FCL preview and
   // persistence reconcile freight from fclContainerAllocations. Keep the
   // per-equipment source values in sync BEFORE the step 7 -> 8 watcher runs.
   // Otherwise the preview silently rolls user-entered sales back to tariff values.
-  const screen7SaleSyncWatcher = `watch(
+  const screen7FreightSyncWatcher = `watch(
   () => rateLines.value
     .filter((line) => line.costDetailType === 'Freight' && line.included)
-    .map((line) => [line.key, line.saleAmount].join(':')).join('|'),
+    .map((line) => [line.key, line.costAmount, line.saleAmount].join(':')).join('|'),
   () => {
     if (hydratingExistingRate.value || props.viewOnly
       || shipmentModeForApi.value !== 'Fcl' || step.value !== 7) return
@@ -322,12 +322,15 @@ function patchWizard(source: string) {
       if (!line.included || line.costDetailType !== 'Freight') continue
       const allocation = allocations.find((row) => fclFreightLineMatchesAllocation(line, row))
       if (!allocation) continue
+      const cost = Math.max(0, number(line.costAmount))
       const sale = Math.max(0, number(line.saleAmount))
       if (allocation.containerTypeId === form.equipmentId) {
+        if (number(form.freightCost) !== cost) form.freightCost = cost
         if (number(form.freightSale) !== sale) form.freightSale = sale
       } else {
         const extra = fclExtraContainers.value.find((row) => row.containerTypeId === allocation.containerTypeId)
-        if (extra && number(extra.freightSaleAmount) !== sale) {
+        if (extra && (number(extra.freightCostAmount) !== cost || number(extra.freightSaleAmount) !== sale)) {
+          extra.freightCostAmount = cost
           extra.freightSaleAmount = sale
           extra.freightTouched = true
         }
@@ -341,7 +344,7 @@ function patchWizard(source: string) {
   code = replaceRequired(
     code,
     "watch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>",
-    screen7SaleSyncWatcher + "watch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>",
+    screen7FreightSyncWatcher + "watch(\n  () => [step.value, fclContainerAllocations.value.map((row) =>",
     'Screen 7 mixed-FCL unit sale synchronization',
   )
 
