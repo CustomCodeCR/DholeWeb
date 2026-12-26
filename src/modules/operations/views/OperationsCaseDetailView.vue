@@ -173,7 +173,8 @@ async function refreshDocumentationDraft(): Promise<boolean> {
   if (caseId.value !== id || auth.userId !== actor || !documentationEditing.value ||
       !record.value || detail.version < record.value.version || cargo.version !== detail.version) return false
   if (detail.version === documentationVersion.value) return cargo.canEdit
-  if (cargoBusy.value || !cargoUnchanged(cargo, cargoBase)) {
+  if (cargoBusy.value) return false
+  if (!cargoUnchanged(cargo, cargoBase)) {
     error.value = 'Cambió la mercancía de Documentación. Se conservaron sus cambios locales.'
     return false
   }
@@ -2365,12 +2366,15 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
       ? await operationsApi.caseOriginProgress(id, selectedRoutingId.value) : null
     if (!active() || detail.version < (record.value?.version ?? 0) || cargoBusy.value ||
         originPlanningSaving.value && !retry || persistedCargo && persistedCargo.version !== detail.version) return false
+    const savedStatus = persistedProgress?.progress?.statusCode || 'ORIGIN_COORDINATION'
+    const previousStatus = origin.value?.progress?.statusCode || 'ORIGIN_COORDINATION'
     if (persistedCargo && !cargoUnchanged(persistedCargo, cargoBase) ||
-        persistedProgress && persistedProgress.progress?.version !== origin.value?.progress?.version) {
+        persistedProgress && savedStatus !== previousStatus && savedStatus !== originStatus.value) {
       originPlanningStale.value = true
       error.value = 'Otro usuario cambió un dato que está editando. Se conservaron sus cambios locales.'
       return false
     }
+    if (persistedProgress) origin.value = persistedProgress
     const draft = originEditing.value ? captureOriginDraft() : null
     const invoiceDraft = { from: invoiceEditFrom.value, to: invoiceEditTo.value, dirty: invoiceEditDirty.value }
     const gcfDraft = { requested: originGcfRequested.value, mode: originGcfMode.value, value: originGcfManual.value }
@@ -2388,9 +2392,9 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
       hydrateOriginWeight()
       if (draft) {
         const server = captureOriginDraft()
-        const baseWeight = { weight: base.weight, unit: base.unit }
-        const draftWeight = { weight: draft.weight, unit: draft.unit }
-        const serverWeight = { weight: server.weight, unit: server.unit }
+        const baseWeight = { measurement: { value: base.weight, unit: base.unit } }
+        const draftWeight = { measurement: { value: draft.weight, unit: draft.unit } }
+        const serverWeight = { measurement: { value: server.weight, unit: server.unit } }
         originPlanningStale.value = originFieldsConflict(server.planning, base.planning, draft.planning) ||
           originFieldsConflict(server.route, base.route, draft.route) ||
           originFieldsConflict(server.details.values, base.details.values, draft.details.values) ||
@@ -2419,9 +2423,9 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
           cargoBase = persistedCargo
           rebaseCargoVersion(detail.version)
         }
-        const weight = rebaseOriginFields(serverWeight, baseWeight, draftWeight)
-        originWeightValue.value = weight.weight
-        originWeightUnit.value = weight.unit
+        const { measurement } = rebaseOriginFields(serverWeight, baseWeight, draftWeight)
+        originWeightValue.value = measurement.value
+        originWeightUnit.value = measurement.unit
         if (originPlanningStale.value) error.value = 'Otro usuario cambió un dato que está editando. Se conservaron sus cambios locales.'
       }
       captureEdit(detail)
@@ -2448,7 +2452,6 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
       originEditing.value = false
       await load(true)
     } else {
-      originPlanningStale.value = true
       error.value = 'No se pudo verificar la versión del expediente. Se conservaron los cambios locales.'
     }
     return false
