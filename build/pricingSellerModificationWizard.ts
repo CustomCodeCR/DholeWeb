@@ -535,13 +535,19 @@ onMounted(() => {
     operationsReconcileFclFreight = reconcileFclFreightLines
     operationsPendingFclFreight = () => {
       const change = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange
-      if ((!change && !form.manualRate) || shipmentModeForApi.value !== 'Fcl' || !hasInternationalTransportService.value) return []
+      if (shipmentModeForApi.value !== 'Fcl' || !hasInternationalTransportService.value ||
+          (!change && !form.manualRate && fclContainerAllocations.value.length < 2)) return []
       return fclContainerAllocations.value.filter(row => {
         const cost = row.containerTypeId === form.equipmentId ? form.freightCost :
           fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightCostAmount
         const sale = row.containerTypeId === form.equipmentId ? form.freightSale :
           fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightSaleAmount
-        return cost == null || sale == null || String(cost).trim() === '' || String(sale).trim() === '' ||
+        const provider = fclFreightProvider(row.containerTypeId)
+        const carrier = fclCarrierForType(row.containerTypeId)
+        return !catalogs.agents.some(agent => agent.id === provider.agentId) ||
+          !catalogs.currencies.some(currency => currency.id === provider.currencyId) ||
+          !catalogs.carriers.some(item => item.id === carrier.id) ||
+          cost == null || sale == null || String(cost).trim() === '' || String(sale).trim() === '' ||
           !Number.isFinite(Number(cost)) || !Number.isFinite(Number(sale)) || Number(cost) < 0 || Number(sale) < 0 ||
           (change && !change.original.some(original => original.id.toLowerCase() === row.containerTypeId.toLowerCase()) &&
             !(Number(cost) > 0 || Number(sale) > 0) && !fclSelectedImportRateIds.value[row.containerTypeId])

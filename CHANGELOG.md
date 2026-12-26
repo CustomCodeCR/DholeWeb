@@ -1,3 +1,7 @@
+## [7.45.8] - 2026-12-26
+
+- Conserva decisiones comerciales, costos históricos y fletes por equipo al revisar cotizaciones de Operations.
+
 ## [7.45.7] - 2026-12-26
 
 - Guarda fletes FCL manuales por equipo y aplica EXW y los costos operativos al contexto comercial.

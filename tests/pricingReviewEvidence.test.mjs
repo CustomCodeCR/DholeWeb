@@ -416,3 +416,14 @@ test('FOB to EXW can enter the draft before Pricing decides on the Ningbo pickup
   assert.deepEqual(buildOperationsFieldDraft([rows[0]], revisions, 2, rateId).map(row => row.requested), ['EXW'])
   assert.deepEqual(buildOperationsFieldDraft(rows, revisions, 2, rateId).map(row => row.requested), ['EXW', 'Ningbo', '9 CBM'])
 })
+
+test('commercial decisions ignore formatting and cost evidence property order', async () => {
+  const { commercialDecisionValue } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const cargo = { Field: 'volumeValue', Quoted: '101 CBM', Current: '119.408 CBM' }
+  assert.equal(commercialDecisionValue(cargo), commercialDecisionValue({ ...cargo, Current: ' 119,4080 m³ ' }))
+  assert.notEqual(commercialDecisionValue(cargo), commercialDecisionValue({ ...cargo, Current: '119.409 CBM' }))
+  const cost = { Field: 'cost:freight-40NOR', CostValue: { CurrencyCode: 'USD', Quoted: 9100, Actual: 9250 } }
+  assert.equal(commercialDecisionValue(cost), commercialDecisionValue({
+    ...cost, CostValue: { Actual: 9250, Quoted: 9100, CurrencyCode: 'usd' }, Change: { AtUtc: '2026-12-26' },
+  }))
+})

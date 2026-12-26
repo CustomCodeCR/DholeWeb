@@ -18,6 +18,38 @@ const STATE = String.raw`
 type CarrierForUnit = { id: string; name: string }
 const fclCarrierOverrides = ref<Record<string, string>>({})
 const fclSavedCarrierLookup = ref<Record<string, CarrierForUnit>>({})
+const fclProviderOverrides = ref<Record<string, { agentId?: string; currencyId?: string }>>({})
+
+function fclFreightProvider(typeId: string) {
+  const allocation = fclContainerAllocations.value.find(row => row.containerTypeId === typeId)
+  const line = allocation && rateLines.value.find(row => row.detailId && row.costDetailType === 'Freight' &&
+    fclFreightLineMatchesAllocation(row, allocation))
+  const source = (fclRatesByContainer.value[typeId] ?? []).find(rate => rate.id === fclSelectedImportRateIds.value[typeId])
+  const override = fclProviderOverrides.value[typeId]
+  const historicalAgent = String(line?.notes ?? '').match(/AgenteId:\s*([0-9a-f-]{36})/i)?.[1]
+  return {
+    agentId: override?.agentId ?? source?.agentId ?? historicalAgent ?? form.agentId,
+    currencyId: override?.currencyId ?? source?.currencyId ?? line?.currencyId ?? form.currencyId,
+  }
+}
+
+function setFclFreightProvider(typeId: string, field: 'agentId' | 'currencyId', value: string) {
+  const current = fclFreightProvider(typeId)
+  if (current[field] === value) return
+  fclProviderOverrides.value = { ...fclProviderOverrides.value, [typeId]: { ...current, [field]: value } }
+  fclSelectedImportRateIds.value = { ...fclSelectedImportRateIds.value, [typeId]: '' }
+  if (typeId === form.equipmentId) form[field] = value
+}
+
+function fclFreightDisplayTotal(field: 'freightCostAmount' | 'freightSaleAmount') {
+  const totals = new Map<string, number>()
+  for (const allocation of fclContainerAllocations.value) {
+    const currency = findById(catalogs.currencies, fclFreightProvider(allocation.containerTypeId).currencyId)
+    const code = currency?.code || displayValue(currency) || '—'
+    totals.set(code, (totals.get(code) ?? 0) + number(allocation[field]) * allocation.quantity)
+  }
+  return [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')
+}
 
 function fclCarrierForType(typeId: string): CarrierForUnit {
   const id = fclSelectedImportRateIds.value[typeId]
@@ -31,7 +63,7 @@ function fclCarrierForType(typeId: string): CarrierForUnit {
   const savedName = notes.match(/Naviera:\s*([^·\r\n]+)/i)?.[1]?.trim()
   const recovered = fclSavedCarrierLookup.value[typeId]
   const carrierId = fclCarrierOverrides.value[typeId] || source?.carrierId || savedId
-    || recovered?.id || (typeId === form.equipmentId ? form.carrierId : '')
+    || recovered?.id || form.carrierId
   const name = source?.carrier || savedName || recovered?.name || ''
   const catalog = catalogs.carriers.find((item) => item.id === carrierId)
     ?? catalogs.carriers.find((item) => name
@@ -65,7 +97,10 @@ function fclCostCarrierQuantity(cost: CostSelectDto): number | null {
 function setFclEquipmentCarrier(typeId: string, id: string) {
   const prior = fclCarrierForType(typeId).id
   fclCarrierOverrides.value = { ...fclCarrierOverrides.value, [typeId]: id }
-  if (prior !== id) fclSelectedImportRateIds.value = { ...fclSelectedImportRateIds.value, [typeId]: '' }
+  if (prior !== id) {
+    fclProviderOverrides.value = { ...fclProviderOverrides.value, [typeId]: fclFreightProvider(typeId) }
+    fclSelectedImportRateIds.value = { ...fclSelectedImportRateIds.value, [typeId]: '' }
+  }
   if (typeId === form.equipmentId) form.carrierId = id
 }
 
@@ -249,6 +284,8 @@ const FREIGHT = `
                 <div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-sm">{{ allocation.quantity }} × {{ allocation.containerTypeName }}</strong><span class="text-[10px] font-bold uppercase text-[var(--dh-text-muted)]">{{ index === 0 ? 'Principal' : 'Adicional ' + index }}</span></div>
                 <DhSelect :model-value="fclCarrierForType(allocation.containerTypeId).id" label="Naviera" :options="carrierOptions" @update:model-value="(value) => setFclEquipmentCarrier(allocation.containerTypeId, String(value))" />
                 <div class="grid gap-3 sm:grid-cols-2">
+                  <DhSelect :model-value="fclFreightProvider(allocation.containerTypeId).agentId" label="Agente" :options="agentOptions" @update:model-value="(value) => setFclFreightProvider(allocation.containerTypeId, 'agentId', String(value || ''))" />
+                  <DhSelect :model-value="fclFreightProvider(allocation.containerTypeId).currencyId" label="Moneda" :options="currencyOptions" @update:model-value="(value) => setFclFreightProvider(allocation.containerTypeId, 'currencyId', String(value || ''))" />
                   <DhInput :model-value="allocation.freightCostAmount" type="number" min="0" step="0.01" label="Costo unitario" @update:model-value="(value) => setFclEquipmentFreight(allocation.containerTypeId, 'cost', Number(value))" />
                   <DhInput :model-value="allocation.freightSaleAmount" type="number" min="0" step="0.01" label="Venta unitaria" @update:model-value="(value) => setFclEquipmentFreight(allocation.containerTypeId, 'sale', Number(value))" />
                 </div>
@@ -256,8 +293,8 @@ const FREIGHT = `
               </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-4 border-t border-[var(--dh-border)] pt-3 text-xs">
-              <span>Costo total: <strong>{{ formatMoney(providerFreightCost, displayValue(selectedCurrency) || 'USD') }}</strong></span>
-              <span>Venta total: <strong>{{ formatMoney(providerFreightSale, displayValue(selectedCurrency) || 'USD') }}</strong></span>
+              <span>Costo total: <strong>{{ fclFreightDisplayTotal('freightCostAmount') }}</strong></span>
+              <span>Venta total: <strong>{{ fclFreightDisplayTotal('freightSaleAmount') }}</strong></span>
             </div>
           </div>
 `
@@ -309,18 +346,36 @@ export function patchFclMultiCarrierCosts(source: string): string {
   }`)
   code = editFn(code, 'function reconcileFclFreightLines() {', (s) => {
     let result = swap(s, '!/^Tarifa importada:/i.test(part)',
-      '!/^Tarifa importada:/i.test(part) && !/^NavieraId:/i.test(part) && !/^Naviera:/i.test(part)')
+      '!/^Tarifa importada:/i.test(part) && !/^NavieraId:/i.test(part) && !/^Naviera:/i.test(part) && !/^AgenteId:/i.test(part) && !/^Origen de costo:/i.test(part)')
     result = swap(result, "    if (importId) noteParts.push('Tarifa importada: ' + importId)",
       `    if (importId) noteParts.push('Tarifa importada: ' + importId)
     const carrier = fclCarrierForType(allocation.containerTypeId)
     if (carrier.id) noteParts.push('NavieraId: ' + carrier.id)
-    if (carrier.id && carrier.name) noteParts.push('Naviera: ' + carrier.name)`)
+    if (carrier.id && carrier.name) noteParts.push('Naviera: ' + carrier.name)
+    const provider = fclFreightProvider(allocation.containerTypeId)
+    if (provider.agentId) noteParts.push('AgenteId: ' + provider.agentId)
+    const operationsCost = matching?.detailId && props.operationsCostDraft.some(row => row.detailId === matching.detailId)
+    const priorOrigin = String(matching?.notes ?? '').match(/Origen de costo: ([^·]+)/i)?.[1]?.trim()
+    const overridden = Boolean(fclProviderOverrides.value[allocation.containerTypeId] || fclCarrierOverrides.value[allocation.containerTypeId])
+    noteParts.push('Origen de costo: ' + (operationsCost ? 'Operations' : importId ? 'Tarifario' :
+      overridden ? 'Manual' : priorOrigin || (matching?.detailId ? 'Histórico' : 'Manual')))
+    const unitCurrency = findById(catalogs.currencies, provider.currencyId)`)
+    result = swap(result, 'currencyId: matching?.currencyId ??', 'currencyId: unitCurrency?.id ?? matching?.currencyId ??')
+    result = swap(result, 'currencyName: matching?.currencyName ??', 'currencyName: unitCurrency ? displayValue(unitCurrency) : matching?.currencyName ??')
+    result = swap(result, "currencyCode: matching?.currencyCode ?? currency?.code ?? '',",
+      "currencyCode: unitCurrency?.code ?? matching?.currencyCode ?? currency?.code ?? '',\n      amountCurrencyCode: unitCurrency?.code ?? matching?.amountCurrencyCode,")
     return result
   })
   code = swap(code, 'function chooseFclRateBundle(bundle: FclRateBundle) {',
-    'function chooseFclRateBundle(bundle: FclRateBundle) {\n  fclCarrierOverrides.value = {}')
+    'function chooseFclRateBundle(bundle: FclRateBundle) {\n  fclCarrierOverrides.value = {}\n  fclProviderOverrides.value = {}')
   code = swap(code, 'function resetWizard() {',
-    'function resetWizard() {\n  fclCarrierOverrides.value = {}\n  fclSavedCarrierLookup.value = {}')
+    'function resetWizard() {\n  fclCarrierOverrides.value = {}\n  fclSavedCarrierLookup.value = {}\n  fclProviderOverrides.value = {}')
+  code = swap(code, '    selectedFclBundleKey: selectedFclBundleKey.value,',
+    '    fclCarrierOverrides: fclCarrierOverrides.value,\n    fclProviderOverrides: fclProviderOverrides.value,\n    selectedFclBundleKey: selectedFclBundleKey.value,')
+  code = swap(code, '    pricingDraftLastSnapshot = raw',
+    '    fclCarrierOverrides.value = draft.fclCarrierOverrides ?? {}\n    fclProviderOverrides.value = draft.fclProviderOverrides ?? {}\n    pricingDraftLastSnapshot = raw')
+  code = swap(code, '    fclSelectedImportRateIds,',
+    '    fclCarrierOverrides,\n    fclProviderOverrides,\n    fclSelectedImportRateIds,')
   // Reuse any v-if previously inserted by visual/pricing transforms.
   // Adding another v-if creates a Vue "Duplicate attribute" build error.
   const hideOriginalFieldForMixedFcl = (input: string, component: string, fieldName: string) => {
