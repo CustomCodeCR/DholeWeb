@@ -20,6 +20,7 @@ import { useLocale } from '@/core/stores/locale'
 import { PricingService } from '@/core/services/pricingService'
 import { UsersService } from '@/core/services/usersService'
 import { useToastStore } from '@/core/stores/toastStore'
+import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
 import type {
   PricingRateDashboardDto,
   PricingRateDashboardQuery,
@@ -249,6 +250,7 @@ function downloadAcceptedModeReport() {
   URL.revokeObjectURL(url)
 }
 
+useRealtimeListRefresh({ prefixes: ['/api/pricing'], refresh: loadDashboard, isEditing: () => loading.value })
 onMounted(loadDashboard)
 </script>
 

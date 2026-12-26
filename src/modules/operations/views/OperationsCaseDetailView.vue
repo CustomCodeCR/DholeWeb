@@ -53,7 +53,7 @@ import { activeCommercialReview, submitCommercialReview } from '../utils/commerc
 import { OPERATIONS_CONFIG_SCOPES, SRM_CONFIG_SCOPES, OPERATIONS_SCOPES } from '@/core/auth/scopes'
 import { SrmApi } from '@/modules/srm/services/srmApi'
 import { useRealtimeListRefresh } from '@/core/realtime/useRealtimeListRefresh'
-import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
+import { buildOriginDetailsPatch, openingEquipmentTypes, hydrateOriginDetails, hydrateSharedOriginDetails, sharedOperationalCase, originRouteSeed, originShipmentSeed, originShipmentOptions, originTransportOptions, originFieldGroups, originPartyRoles, originCarrierApplicable, originFieldsConflict, rebaseOriginFields, originVolumeEquivalence, originTransitPreview, originInstantFields, originInstantLocal, originInstantOffset, originInstantWithLocal, originInstantWithOffset, originInstantOffsetOptions, originCutoffLocal, originCutoffValue, type OriginPartyKey, type OriginField } from '../utils/originOperationalFields'
 import { packageTypeChoices, originLayoutGroup, originLclPricingDefaults, originLclPricingDimensions, seedSingleFtlCargoDescription } from '../utils/originOperationalFields'
 import { carrierStatusPresentation } from '../utils/carrierStatusPresentation'
 import { currentItinerary, destinationSections, destinationFieldGroups, destinationFieldType, destinationFreeDayStatus, formatLegCalendarDate, estimateDraft, buildLegEstimatePatch, hubLegLabel, buildPolCorrectionPayload, buildStandardHubLegs, type PolCorrectionDraft, type LegEstimateDraft } from '../utils/itineraryPresentation'
@@ -128,15 +128,24 @@ const documentationEditing = ref(false)
 const documentationSaving = ref(false)
 const documentationVersion = ref<number | null>(null)
 const documentationCargoEditable = ref(false)
-function applyCargoDraft(edit: CargoEdit, snapshot: CargoSnapshot) {
+let cargoBase: CargoSnapshot | null = null
+function cargoUnchanged(latest: CargoSnapshot, base: CargoSnapshot | null) {
+  return base !== null && latest.canEdit && JSON.stringify({ ...latest, version: base.version }) === JSON.stringify(base)
+}
+function rebaseCargoVersion(version: number) {
+  if (cargoEdit.value) cargoEdit.value = { ...cargoEdit.value, expectedVersion: version }
+  if (cargoApplied.value) cargoApplied.value = { ...cargoApplied.value, version }
+}
+function applyCargoDraft(edit: CargoEdit, snapshot: CargoSnapshot, base: CargoSnapshot) {
   if (!record.value || edit.expectedVersion !== record.value.version) {
     error.value = 'El expediente cambió. Cancela y revisa la versión vigente.'
     return
   }
+  cargoBase ??= base
   cargoEdit.value = edit
   cargoApplied.value = snapshot
 }
-function resetCargoDraft() { cargoEdit.value = null; cargoApplied.value = null; cargoRefreshKey.value++ }
+function resetCargoDraft() { cargoBase = null; cargoEdit.value = null; cargoApplied.value = null; cargoRefreshKey.value++ }
 function cancelDocumentationEdit() {
   if (documentationSaving.value) return
   documentationEditing.value = false
@@ -151,18 +160,47 @@ async function startDocumentationEdit() {
     const snapshot = await operationsApi.cargoDetail(id, 'DOCUMENTACION')
     if (record.value?.id !== id || record.value.version !== version || selectedTab.value !== 'DOCUMENTACION') return
     if (!snapshot.canEdit || snapshot.version !== version) return
+    cargoBase = snapshot
     documentationVersion.value = version
     documentationEditing.value = true
   } catch { error.value = 'No se pudo consultar el permiso de edición de mercancías.' }
 }
+async function refreshDocumentationDraft(): Promise<boolean> {
+  const id = caseId.value, actor = auth.userId
+  const [{ detail, workspace: work }, cargo] = await Promise.all([
+    readOperationsCaseSnapshot(id), operationsApi.cargoDetail(id, 'DOCUMENTACION'),
+  ])
+  if (caseId.value !== id || auth.userId !== actor || !documentationEditing.value ||
+      !record.value || detail.version < record.value.version || cargo.version !== detail.version) return false
+  if (detail.version === documentationVersion.value) return cargo.canEdit
+  if (cargoBusy.value) return false
+  if (!cargoUnchanged(cargo, cargoBase)) {
+    error.value = 'Cambió la mercancía de Documentación. Se conservaron sus cambios locales.'
+    return false
+  }
+  cargoBase = cargo
+  rebaseCargoVersion(detail.version)
+  documentationVersion.value = detail.version
+  record.value = detail
+  workspace.value = work
+  return true
+}
+
 async function saveDocumentationEdit() {
   if (!record.value || !documentationEditing.value || documentationSaving.value || cargoBusy.value || !cargoEdit.value) return
-  if (documentationVersion.value !== record.value.version) { error.value = 'Conflicto de concurrencia. Cancela y revisa el expediente.'; return }
-  const id = record.value.id
+  const id = record.value.id, actor = auth.userId
   documentationSaving.value = true
   try {
-    await operationsApi.saveCargoDetail(id, { ...cargoEdit.value, stage: 'DOCUMENTACION' })
-    if (record.value?.id === id) {
+    try {
+      await operationsApi.saveCargoDetail(id, { ...cargoEdit.value, stage: 'DOCUMENTACION' })
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT') throw cause
+      const version = cargoEdit.value?.expectedVersion
+      if (!await refreshDocumentationDraft()) return
+      if (caseId.value !== id || auth.userId !== actor || !cargoEdit.value || cargoEdit.value.expectedVersion === version) throw cause
+      await operationsApi.saveCargoDetail(id, { ...cargoEdit.value, stage: 'DOCUMENTACION' })
+    }
+    if (record.value?.id === id && auth.userId === actor) {
       documentationEditing.value = false
       documentationVersion.value = null
       resetCargoDraft()
@@ -2297,56 +2335,109 @@ function captureOriginDraft() {
 type OriginDraftSnapshot = ReturnType<typeof captureOriginDraft>
 // Refresh the authorized case and Origin projections without clearing the workspace
 // or recreating form controls. The committed server revision remains authoritative.
-async function refreshOriginSnapshot(expectedVersion?: number, submitted?: OriginDraftSnapshot): Promise<boolean> {
+async function refreshOriginSnapshot(retry = false): Promise<boolean> {
   const id = caseId.value, actor = auth.userId, generation = sequence
   const active = () => id === caseId.value && actor === auth.userId && generation === sequence && record.value?.id === id
   try {
-    const [detail, work, tabs] = await Promise.all([
-      operationsApi.caseDetail(id), operationsApi.caseWorkspace(id), operationsApi.caseTabs(id),
+    const [{ detail, workspace: work }, tabs] = await Promise.all([
+      readOperationsCaseSnapshot(id), operationsApi.caseTabs(id),
     ])
     if (!active()) return false
     canEditGeneral.value = detail.status !== 'CANCELLED' && tabs.canEditGeneral === true
-    if (JSON.stringify(access.value) !== JSON.stringify(tabs.tabs)) {
-      originEditing.value = false
-      await load(true)
-      return false
-    }
     if (detail.version < (record.value?.version ?? 0)) return false
-    if ((expectedVersion !== undefined && detail.version !== expectedVersion) ||
-        (expectedVersion === undefined && detail.version !== record.value?.version && (originPlanningDirty.value || weightDirty.value))) {
-      originPlanningStale.value = true
-      originWeightStale.value = true
-      error.value = 'El expediente cambió. Se conservaron los cambios locales; revise la versión antes de guardar.'
+    if (originPlanningSaving.value && !retry) { originRealtimePending = true; return false }
+    if (JSON.stringify(access.value) !== JSON.stringify(tabs.tabs)) {
+      if (!originEditing.value) {
+        await load(true)
+        return false
+      }
+      access.value = tabs.tabs
+    }
+    if (originEditing.value && !originSavePermission.value) {
+      error.value = 'Cambió su acceso a la etapa. Se conservaron sus cambios locales.'
       return false
     }
     const changed = detail.version !== record.value?.version
-    const latestDraft = submitted ? captureOriginDraft() : null
-    if (changed || submitted) {
+    if (changed && originEditing.value && originPlanningStale.value) return false
+    if (changed && originEditing.value && cargoBusy.value) return false
+    const persistedCargo = changed && originEditing.value && cargoEdit.value
+      ? await operationsApi.cargoDetail(id, 'COORDINACION_ORIGEN') : null
+    const persistedProgress = changed && originStatusDirty.value
+      ? await operationsApi.caseOriginProgress(id, selectedRoutingId.value) : null
+    if (!active() || detail.version < (record.value?.version ?? 0) || cargoBusy.value ||
+        originPlanningSaving.value && !retry || persistedCargo && persistedCargo.version !== detail.version) return false
+    const savedStatus = persistedProgress?.progress?.statusCode || 'ORIGIN_COORDINATION'
+    const previousStatus = origin.value?.progress?.statusCode || 'ORIGIN_COORDINATION'
+    if (persistedCargo && !cargoUnchanged(persistedCargo, cargoBase) ||
+        persistedProgress && savedStatus !== previousStatus && savedStatus !== originStatus.value) {
+      originPlanningStale.value = true
+      error.value = 'Otro usuario cambió un dato que está editando. Se conservaron sus cambios locales.'
+      return false
+    }
+    if (persistedProgress) origin.value = persistedProgress
+    const draft = originEditing.value ? captureOriginDraft() : null
+    const invoiceDraft = { from: invoiceEditFrom.value, to: invoiceEditTo.value, dirty: invoiceEditDirty.value }
+    const gcfDraft = { requested: originGcfRequested.value, mode: originGcfMode.value, value: originGcfManual.value }
+    const gcfDirty = originGcfDirty.value
+    const storedGcf = openingData.value.gcf
+    const base = {
+      planning: originPlanningBase.value, route: originRouteBase.value, details: originDetailsBase.value,
+      weight: String(openingData.value.actualWeightValue ?? ''), unit: String(openingData.value.actualWeightUnit ?? 'KG'),
+    }
+    if (changed) {
       record.value = detail
       workspace.value = work
       access.value = tabs.tabs
       hydrateOriginPlanning()
       hydrateOriginWeight()
-      if (submitted && latestDraft) {
-        originPlanning.value = rebaseOriginFields(originPlanning.value, submitted.planning, latestDraft.planning)
-        originRouteDraft.value = rebaseOriginFields(originRouteDraft.value, submitted.route, latestDraft.route)
-        originDetailsDraft.value.values = rebaseOriginFields(originDetailsDraft.value.values, submitted.details.values, latestDraft.details.values)
-        originDetailsDraft.value.parties = rebaseOriginFields(originDetailsDraft.value.parties, submitted.details.parties, latestDraft.details.parties)
-        if (JSON.stringify(latestDraft.details.equipment) !== JSON.stringify(submitted.details.equipment)) originDetailsDraft.value.equipment = latestDraft.details.equipment
-        if (latestDraft.weight !== submitted.weight) originWeightValue.value = latestDraft.weight
-        if (latestDraft.unit !== submitted.unit) originWeightUnit.value = latestDraft.unit
+      if (draft) {
+        const server = captureOriginDraft()
+        const baseWeight = { measurement: { value: base.weight, unit: base.unit } }
+        const draftWeight = { measurement: { value: draft.weight, unit: draft.unit } }
+        const serverWeight = { measurement: { value: server.weight, unit: server.unit } }
+        originPlanningStale.value = originFieldsConflict(server.planning, base.planning, draft.planning) ||
+          originFieldsConflict(server.route, base.route, draft.route) ||
+          originFieldsConflict(server.details.values, base.details.values, draft.details.values) ||
+          originFieldsConflict(server.details.parties, base.details.parties, draft.details.parties) ||
+          originFieldsConflict({ equipment: server.details.equipment }, { equipment: base.details.equipment }, { equipment: draft.details.equipment }) ||
+          originFieldsConflict(serverWeight, baseWeight, draftWeight)
+        originPlanning.value = rebaseOriginFields(server.planning, base.planning, draft.planning)
+        originRouteDraft.value = rebaseOriginFields(server.route, base.route, draft.route)
+        originDetailsDraft.value.values = rebaseOriginFields(server.details.values, base.details.values, draft.details.values)
+        originDetailsDraft.value.parties = rebaseOriginFields(server.details.parties, base.details.parties, draft.details.parties)
+        originDetailsDraft.value.equipment = rebaseOriginFields(
+          { equipment: server.details.equipment }, { equipment: base.details.equipment }, { equipment: draft.details.equipment },
+        ).equipment
+        if (invoiceDraft.dirty) {
+          originPlanningStale.value ||= server.planning.invoiceReference !== base.planning.invoiceReference
+          invoiceEditFrom.value = invoiceDraft.from
+          invoiceEditTo.value = invoiceDraft.to
+        }
+        if (gcfDirty) {
+          originPlanningStale.value ||= openingData.value.gcf !== storedGcf
+          originGcfRequested.value = gcfDraft.requested
+          originGcfMode.value = gcfDraft.mode
+          originGcfManual.value = gcfDraft.value
+        }
+        if (persistedCargo) {
+          cargoBase = persistedCargo
+          rebaseCargoVersion(detail.version)
+        }
+        const { measurement } = rebaseOriginFields(serverWeight, baseWeight, draftWeight)
+        originWeightValue.value = measurement.value
+        originWeightUnit.value = measurement.unit
+        if (originPlanningStale.value) error.value = 'Otro usuario cambió un dato que está editando. Se conservaron sus cambios locales.'
       }
       captureEdit(detail)
     } else {
       workspace.value = work
-      if (!originPlanningDirty.value && !weightDirty.value) { originPlanningStale.value = false; originWeightStale.value = false }
     }
     originPartialSnapshot = true
     const versionCurrent = () => active() && record.value?.version === detail.version
     await Promise.all([
       operationsApi.caseOriginProfile(id, selectedRoutingId.value).then(x => { if (versionCurrent() && x.caseId === id && x.version === detail.version) { originProfile.value = x; originProfileError.value = false } }).catch(() => { if (versionCurrent()) originProfileError.value = true }),
       ...(canReadTransitionRules.value ? [operationsApi.originTransitionChecklist(id).then(x => { if (versionCurrent() && canReadTransitionRules.value && x.caseId === id) { transitionChecklist.value = x; transitionError.value = '' } }).catch(() => { if (versionCurrent() && canReadTransitionRules.value) { transitionChecklist.value = null; transitionError.value = 'No se pudo consultar el checklist de transición.' } })] : []),
-      operationsApi.caseOriginProgress(id, selectedRoutingId.value).then(x => { if (versionCurrent()) { origin.value = x; originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
+      operationsApi.caseOriginProgress(id, selectedRoutingId.value).then(x => { if (versionCurrent()) { const dirty = originStatusDirty.value; origin.value = x; if (!dirty) originStatus.value = x.progress?.statusCode || 'ORIGIN_COORDINATION' } }).catch(() => {}),
       operationsApi.originCarrierSyncStatus(id).then(x => { if (versionCurrent() && x.caseId === id) { carrierSyncStatus.value = x; carrierSyncUnavailable.value = false } }).catch(() => { if (versionCurrent()) carrierSyncUnavailable.value = true }),
       operationsApi.collaboration(id).then(x => { if (versionCurrent() && x.caseId === id) { collaboration.value = x; collaborationError.value = '' } }).catch(() => { if (versionCurrent()) { collaboration.value = null; collaborationError.value = 'No se pudo consultar la colaboración del trámite.' } }),
       operationsApi.caseDocumentsV2(id).then(x => { if (versionCurrent() && x.caseId === id) { protectedDocuments.value = x; protectedDocumentsError.value = false } }).catch(() => { if (versionCurrent()) { protectedDocuments.value = null; protectedDocumentsError.value = true } }),
@@ -2354,26 +2445,26 @@ async function refreshOriginSnapshot(expectedVersion?: number, submitted?: Origi
       ...(auth.hasScope('operations.cost.read') ? [operationsApi.caseCostChecks(id).then(x => { if (versionCurrent() && x.caseId === id) { costChecks.value = x; costChecksError.value = false } }).catch(() => { if (versionCurrent()) { costChecks.value = null; costChecksError.value = true } })] : []),
       ...(detail.sourceQuoteId ? [operationsApi.caseQuoteComparison(id).then(x => { if (versionCurrent()) { comparison.value = x; comparisonError.value = false } }).catch(() => { if (versionCurrent()) { comparison.value = null; comparisonError.value = true } })] : []),
     ])
-    return versionCurrent()
+    return versionCurrent() && !originPlanningStale.value
   } catch (cause) {
     if (!active()) return false
     if (cause instanceof ApiError && [401,403,404].includes(cause.status ?? 0)) {
       originEditing.value = false
       await load(true)
     } else {
-      originPlanningStale.value = true
       error.value = 'No se pudo verificar la versión del expediente. Se conservaron los cambios locales.'
     }
     return false
   }
 }
-async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
+async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
   const isGeneral = generalEditing.value
   if (isGeneral ? !canEditGeneral.value : !canEditOriginPlanning.value) return
   const detail = record.value
   if (!detail || !originEditing.value || (!isGeneral && level('COORDINACION_ORIGEN') !== 'EDITABLE') || (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   if (!originPickupSaveReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   const actor = auth.userId
+  let retrySave = false
   originPlanningSaving.value = true
   originAutosaveFailed.value = false
   error.value = ''
@@ -2488,19 +2579,21 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL') {
         code === 'OPERATIONS_ORIGIN_ASSIGNMENT_INVALID' ? 'El equipo seleccionado no dispone de un operativo válido o no corresponde a la etapa.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ROUTE_REQUIRED' ? 'Seleccione POL y POE compatibles con el nuevo transporte.' :
         cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'
-      if (code === 'OPERATIONS_CASE_VERSION_CONFLICT') originPlanningStale.value = true
+      if (code === 'OPERATIONS_CASE_VERSION_CONFLICT' && !retry)
+        retrySave = await refreshOriginSnapshot(true) && record.value?.version !== detail.version
+      if (code === 'OPERATIONS_CASE_VERSION_CONFLICT' && retry)
+        error.value = 'El expediente volvió a cambiar. Sus cambios siguen disponibles para guardar.'
     }
   } finally {
     originPlanningSaving.value = false
     if (caseId.value === detail.id && auth.userId === actor) {
       if (originRealtimePending) {
         originRealtimePending = false
-        if (isGeneral && generalEditing.value) originPlanningStale.value = true
-        else if (isGeneral) void load(true)
-        else void refreshOriginSnapshot()
+        if (!retrySave) void refreshOriginSnapshot()
       }
     }
   }
+  if (retrySave) await saveOriginPlanning(gcfMode, true)
 }
 const weightUnitOptions = [{ label: 'KG', value: 'KG' }, { label: 'LB', value: 'LB' }]
 function weightKg(value: unknown, unit: unknown): number | null {
@@ -5716,16 +5809,24 @@ const routingLocationLabel = (id: string) => routing.state.locations.find(item=>
 const activeRouting = computed(() => routing.state.execution && routing.state.execution.state !== 'PREPARED')
 const routingOperationalTabs: WorkspaceTabCode[] = ['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA']
 function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
+  if (stage.kind === 'REGIONAL' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
   if (stage.kind === 'TRANSIT' || stage.kind === 'REGIONAL') return 'TRANSITO'
   if (stage.kind === 'ORIGIN' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
   return 'DESTINO'
 }
-const routingTabItems = computed(() => routing.stages.value.map(stage => ({
-  key: stage.id,
-  label: `${routingLabel(stage.kind)} · ${stage.plan.locationLabel}`,
-  disabled: false,
-  title: operationsStageState(stage.state).label + (stage.canEdit ? ' · Editable' : ' · Solo lectura'),
-})))
+const routingTabItems = computed(() => {
+  const stages = routing.stages.value
+  const labels = stages.map(stage => stage.kind === 'HUB' ? 'HUB' :
+    tabs.find(tab => tab.code === routingWorkspaceTab(stage))!.label)
+  return stages.map((stage, index) => ({
+    key: stage.id,
+    label: labels.filter(label => label === labels[index]).length > 1
+      ? labels[index] + ' ' + stages.slice(0, index + 1).filter((_, i) => labels[i] === labels[index]).length
+      : labels[index]!,
+    disabled: false,
+    title: stage.canEdit ? 'Editable según permisos' : 'Solo lectura',
+  }))
+})
 watch([caseId, () => auth.userId, () => auth.sessionId], () => { selectedRoutingStage.value = null })
 watch(() => routing.state.execution, execution => {
   const id = selectedRoutingId.value
@@ -5801,17 +5902,8 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
   }
   if (originPlanningSaving.value) { originRealtimePending = true; return }
   if (documentationSaving.value) return
-  if (originEditing.value || documentationEditing.value) {
-    const id = caseId.value
-    return operationsApi.caseDetail(id).then(detail => {
-      if (caseId.value === id && record.value?.id === detail.id && record.value.version < detail.version && (originEditing.value || documentationEditing.value)) {
-        record.value = { ...record.value, managementValidationLabel:detail.managementValidationLabel, managementValidationStages:detail.managementValidationStages }
-        originPlanningStale.value = true
-        if (documentationEditing.value) documentationVersion.value = null
-        error.value = 'Conflicto de concurrencia: se conservaron los cambios locales. Cancela y revisa el expediente.'
-      }
-    }).catch(() => { originPlanningStale.value = true; if (documentationEditing.value) documentationVersion.value = null })
-  }
+  if (originEditing.value) return refreshOriginSnapshot().then(() => {})
+  if (documentationEditing.value) return refreshDocumentationDraft().then(() => {}).catch(() => {})
   if (selectedTab.value === 'COORDINACION_ORIGEN' && record.value && !requestingReview.value && !teamNote.value.trim() && !editing.value && !saving.value)
     return refreshOriginSnapshot().then(() => {})
   if (originPlanningDirty.value || cargoEdit.value || cargoBusy.value) { originPlanningStale.value = true; return }
@@ -6206,7 +6298,6 @@ watch(() => route.query.commercialReview, value => {
     <div v-if="message" role="status" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-400">{{ message }}</div>
     <div v-if="pendingCommercialAlerts.length || (discrepancyCount && ['PENDING_PRICING', 'REVIEWING'].includes(comparison?.currentReview?.status || ''))" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
       <strong>Revisión comercial pendiente:</strong> {{ discrepancyCount ? discrepancyCount + ' diferencia(s) comercial(es)' : pendingCommercialAlerts.length + ' servicio(s)' }} requieren seguimiento en Pricing.
-      <span class="ml-2">La QUO original permanece sin modificaciones.</span>
     </div>
     <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>
 
@@ -6363,15 +6454,8 @@ watch(() => route.query.commercialReview, value => {
           </div>
         </div>
       </DhCard>
-      <DhTabs :model-value="selectedRoutingId || selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente" @update:model-value="selectCaseTab">
-        <template #label="{ item }">
-          <span class="inline-flex items-center gap-2">
-            {{ item.label }}
-            <DhBadge v-if="routing.stages.value.some(stage => stage.id === item.key)" variant="neutral">{{ operationsStageState(routing.stages.value.find(stage => stage.id === item.key)?.state).label }}</DhBadge>
-            <span v-if="level(item.key as OperationsTabCode) === 'NOT_APPLICABLE'" class="text-xs">N/A</span>
-          </span>
-        </template>
-      </DhTabs>
+      <DhTabs :model-value="selectedRoutingId || selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente"
+        class="scroll-px-1" @update:model-value="selectCaseTab" />
 
       <p v-if="routing.state.readFailed" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ routing.state.error }}</p>
       <div v-show="routingWorkspaceAvailable" class="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]">
@@ -8407,7 +8491,7 @@ watch(() => route.query.commercialReview, value => {
         @approved="onApertureApproved"
       />
           <div v-if="selectedRoutingStage" class="min-w-0 order-[94] 2xl:col-span-2">
-            <DhCard v-for="stage in [selectedRoutingStage]" :key="stage.id" padding="compact" class="min-w-0" title="Checklist y transferencia" data-routing-stage>
+            <DhCard v-for="stage in [selectedRoutingStage]" :key="stage.id" padding="compact" class="min-w-0" title="Etapa operativa" data-routing-stage>
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="min-w-0">
                   <h3 class="font-bold break-words">{{ stage.sequence }}. {{ routingLabel(stage.kind) }} · {{ stage.plan.locationLabel }} ({{ stage.plan.country }})</h3>
@@ -8423,23 +8507,6 @@ watch(() => route.query.commercialReview, value => {
                 </div>
                 <DhBadge :variant="operationsStageState(stage.state).variant">{{ operationsStageState(stage.state).label }}</DhBadge>
               </div>
-              <div v-if="stage.checklist.length" class="mt-3 space-y-2">
-                <div v-for="check in stage.checklist" :key="check.code" class="rounded-xl border border-[var(--dh-border)] p-3" data-routing-check>
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <p class="text-sm font-semibold">{{ check.title }}</p>
-                    <DhBadge variant="neutral">{{ check.completedBy ? 'Completada' : check.transitionOnly ? 'Al transferir' : check.blocking ? 'Obligatoria' : 'Opcional' }}</DhBadge>
-                  </div>
-                  <p v-if="check.evidence" class="mt-1 text-sm break-words">{{ check.evidence }}</p>
-                  <p v-if="check.actualAt" class="text-xs text-[var(--dh-text-muted)]">Hecho registrado: {{ formatCaseLastUpdate(check.actualAt) }}</p>
-                  <p v-if="check.completedAt" class="text-xs text-[var(--dh-text-muted)]">Completada: {{ formatCaseLastUpdate(check.completedAt) }}</p>
-                  <div v-if="!check.completedBy && !check.transitionOnly && routing.canAct(stage,'CHECK') && check.code !== 'ROUTE_LOCAL_EXECUTION'" class="mt-2 grid gap-2 sm:grid-cols-2">
-                    <DhTextarea :model-value="routing.state.evidence[routing.checkKey(stage,check)] || ''" label="Evidencia o referencia" :rows="2" @update:model-value="routing.state.evidence[routing.checkKey(stage,check)] = String($event || '')" />
-                    <DhInput v-if="check.requiresActual" :model-value="routing.state.actual[routing.checkKey(stage,check)] || ''" type="datetime-local" label="Fecha y hora real (local)" @update:model-value="routing.state.actual[routing.checkKey(stage,check)] = String($event || '')" />
-                    <DhButton label="Registrar actividad" size="sm" :disabled="!routing.state.evidence[routing.checkKey(stage,check)]?.trim() || (check.requiresActual && !routing.state.actual[routing.checkKey(stage,check)])" @click="routing.command(stage,'CHECK',check)" />
-                  </div>
-                </div>
-              </div>
-              <p v-else class="mt-2 text-sm text-[var(--dh-text-muted)]">Operations no entregó actividades para esta etapa.</p>
               <p v-if="routing.state.error" role="alert" class="mt-2 text-sm">{{ routing.state.error }}</p>
               <p v-if="routing.state.execution?.requiresReview" class="mt-2 text-sm">Operations requiere revisar la ruta antes de registrar cambios.</p>
               <p v-else-if="stage.canEdit === false && ['READY', 'IN_PROGRESS'].includes(stage.state)" class="mt-2 text-sm">Tu acceso a esta etapa es de solo lectura.</p>

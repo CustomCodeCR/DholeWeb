@@ -886,11 +886,10 @@ onBeforeUnmount(() => {
               {{ claimingRequestId === request.id ? 'Abriendo…' : isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : isModification(request) ? 'Revisar cambios' : 'Continuar tarifa' }}
             </DhButton>
             <span v-else class="text-xs text-[var(--dh-text-muted)]">Solo consulta</span>
-            <DhDropdownMenu v-if="requestActions(request).length" :items="requestActions(request)" portaled
+            <DhDropdownMenu v-if="requestActions(request).length" :items="requestActions(request)" portaled class="shrink-0"
               @select="selectRequestAction(request, $event)">
-              <DhButton size="sm" variant="ghost" aria-label="Más acciones" title="Más acciones" aria-haspopup="true">
-                <Ellipsis class="h-4 w-4" aria-hidden="true" />
-              </DhButton>
+              <DhButton :icon="Ellipsis" size="sm" variant="secondary" class="min-w-9 shrink-0 max-sm:min-w-11"
+                aria-label="Más acciones" title="Más acciones" aria-haspopup="true" />
             </DhDropdownMenu>
           </div>
         </template>

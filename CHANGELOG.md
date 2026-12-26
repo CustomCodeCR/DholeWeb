@@ -1,3 +1,7 @@
+## [7.45.13] - 2026-12-26
+
+- Restaura acciones y pestañas operativas, retira el checklist duplicado y concilia ediciones concurrentes de Origen.
+
 ## [7.45.12] - 2026-12-26
 
 - Compacta las acciones de solicitudes, muestra modalidad y equipos, y conserva los rubros históricos al editar cotizaciones.
