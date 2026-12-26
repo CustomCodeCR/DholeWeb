@@ -29,6 +29,8 @@ export function patchPricingWizardEditBundle389(source: string): string {
   loader = loader.replace(beforeGuard,
     'if (props.rateId && !allowCatalogRefreshForSavedQuote.value && !forQuoteEditContext && !explicitOperationsLookup) return true')
   loader = loader.replace('      isActive: true,', '      isActive: true,\n      refreshCatalog: forQuoteEditContext || explicitOperationsLookup,')
+  loader = loader.replace('JSON.stringify([rateId, activeContext, contextKey])',
+    'JSON.stringify([rateId, activeContext, contextKey, forQuoteEditContext || explicitOperationsLookup])')
   code = code.slice(0, loaderStart) + loader + code.slice(loaderEnd)
 
   // The P6 Merchant/Carrier comparison must consult the SAME endpoint,
