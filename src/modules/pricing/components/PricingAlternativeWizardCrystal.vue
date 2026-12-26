@@ -5977,7 +5977,7 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
 let operationsApplyFclEquipment: ((change: NonNullable<OperationsFieldDraftChange['fclEquipmentChange']>, checkOnly: boolean) => boolean) | undefined
 let operationsFclContext: (() => unknown) | undefined
 let operationsRestoreFclContext: ((before: unknown, after: unknown) => void) | undefined
-let operationsReconcileFclFreight: (() => void) | undefined
+let operationsReconcileFclFreight: ((preserveReviewed?: boolean) => void) | undefined
 let operationsPendingFclFreight: (() => string[]) | undefined
 let operationsRefreshFclFreight: (() => Promise<void>) | undefined
 let operationsSyncFclLineCost: ((line: RateLine) => void) | undefined

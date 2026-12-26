@@ -1147,7 +1147,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '    toastStore.warning("Costos pendientes", contextFailure)\n'
       + '    return\n  }\n'
       + (s.includes('function syncPanamaOverweightLines() {') ? '  syncPanamaOverweightLines()\n' : '')
-      + "  if (form.manualRate && shipmentModeForApi.value === 'Fcl') operationsReconcileFclFreight?.()\n"
+      + "  if (form.manualRate && shipmentModeForApi.value === 'Fcl') operationsReconcileFclFreight?.(true)\n"
       + '\n' + snapshotAnchor,
     'save-side request delta before immutable snapshot')
 
