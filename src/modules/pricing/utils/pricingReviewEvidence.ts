@@ -48,8 +48,9 @@ export function commercialDecisionValue(row: Record<string, unknown>): string {
   const quantity = (value: unknown) => {
     const label = normalize(value)
     const match = /^([0-9]+(?:[.,][0-9]+)?)\s+(BULTOS?|CBM|M³|M3|KG|LBS?)$/.exec(label)
-    if (!match) return label
-    const [, amount, unit] = match
+    const amount = match?.[1]
+    const unit = match?.[2]
+    if (!amount || !unit) return label
     const factor = unit.startsWith('LB') ? 0.45359237 : 1
     return [Number((Number(amount.replace(',', '.')) * factor).toFixed(6)),
       unit.startsWith('LB') ? 'KG' : unit.startsWith('M') ? 'CBM' : unit === 'BULTO' ? 'BULTOS' : unit]

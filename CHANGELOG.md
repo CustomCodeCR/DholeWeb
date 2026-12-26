@@ -1,3 +1,7 @@
+## [7.45.9] - 2026-12-26
+
+- Corrige la validación de tipos y recupera las regresiones de costos comerciales de Operations.
+
 ## [7.45.8] - 2026-12-26
 
 - Conserva decisiones comerciales, costos históricos y fletes por equipo al revisar cotizaciones de Operations.

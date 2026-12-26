@@ -418,8 +418,8 @@ function quoteEditRemoveInvalidDetails387() {
   // authorize removal. Unknown old CostIds, manual prices and unrelated rows stay.
   const outdated = (line: RateLine) => {
     if (line.key.startsWith('operations-extra:') || (props.operationsReviewId && line.detailId &&
-        (props.operationsConfirmedCostIds.includes(line.detailId) ||
-          props.operationsCostDraft.some(change => change.detailId === line.detailId)))) return false
+        (props.operationsConfirmedCostIds?.includes(line.detailId) ||
+          props.operationsCostDraft?.some(change => change.detailId === line.detailId)))) return false
     if (quoteEditOppositeHaulage387(line)) return true
     if (!line.costId || line.manual) return false
     // A changed muellaje mode explicitly removes the opposite persisted line.
@@ -949,8 +949,8 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean, fromO
             }
           }
           const price = line.detailId && cost.pricingRulesJson &&
-            !props.operationsConfirmedCostIds.includes(line.detailId) &&
-            !props.operationsCostDraft.some(change => change.detailId === line.detailId) ? resolvedConditionalCost(cost) : null
+            !props.operationsConfirmedCostIds?.includes(line.detailId) &&
+            !props.operationsCostDraft?.some(change => change.detailId === line.detailId) ? resolvedConditionalCost(cost) : null
           if (price) {
             const original = quoteEditOriginalContext387.value!
             const previousCost = allCosts.value.find(item => item.id === cost.id)
