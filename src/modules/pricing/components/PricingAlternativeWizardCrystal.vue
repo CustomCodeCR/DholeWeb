@@ -768,6 +768,13 @@ const cabysResults = ref<CabysItem[]>([])
 // Preserve the values visible when the quote was opened. Catalog refreshes must
 // not overwrite a manual adjustment made by Pricing during the current edit.
 const persistedRateLineBaselines = new Map<string, string>()
+let persistedBillingContext = ''
+
+function billingContext() {
+  return JSON.stringify([shipmentModeForApi.value, form.equipmentId, form.equipmentQuantity,
+    form.cargoWeightKg, form.cargoPackages, form.cargoPallets, form.cargoLengthCm,
+    form.cargoWidthCm, form.cargoHeightCm, form.storageDays, cargoMeasurements.value])
+}
 
 function rateLineEditableSignature(line: RateLine) {
   return JSON.stringify([
@@ -2911,7 +2918,9 @@ watch(
 const selectableOptionalLines = computed(() =>
   rateLines.value.filter((line) => {
     if (line.costDetailType === 'Insurance' && shipmentModeForApi.value !== 'Ltl') return false
-    if (!line.optional || !lineMatchesPickupCargoCondition(line)) return false
+    if (!line.optional) return false
+    if (line.detailId) return true
+    if (!lineMatchesPickupCargoCondition(line)) return false
     const association = haulageAssociation(line)
     if (!association) return true
     if (form.merchantHaulage) return association === 'merchant'
@@ -2945,17 +2954,27 @@ const selectedOptionalChargeKeys = computed<string[]>({
       .map((line) => line.key),
   set: (keys) => {
     const selected = new Set(keys)
-    rateLines.value.forEach((line) => {
-      if (!line.optional) return
-      const selectable = selectableOptionalLines.value.some((candidate) => candidate.key === line.key)
-      const manuallyChosen = selectable && selected.has(line.key)
-      if (isAutomaticOutsideIncoterm(line)) {
-        rememberExplicitOutsideIncoterm(line, manuallyChosen)
-      }
-      line.included = manuallyChosen
-    })
+    for (const line of selectableOptionalLines.value) {
+      const manuallyChosen = selected.has(line.key)
+      if (isAutomaticOutsideIncoterm(line)) rememberExplicitOutsideIncoterm(line, manuallyChosen)
+      setQuotedLineIncluded(line, manuallyChosen)
+    }
   },
 })
+function setQuotedLineIncluded(line: RateLine, included: boolean) {
+  line.included = included
+  if (!line.detailId) return
+  if (included) explicitlyRemovedPersistedDetailIds.value.delete(line.detailId)
+  else explicitlyRemovedPersistedDetailIds.value.add(line.detailId)
+}
+
+const incompatiblePersistedCharges = computed(() => {
+  const previous = editingRate.value
+  if (!previous || previous.shipmentMode === shipmentModeForApi.value ||
+    !['Lcl', 'Ltl', 'Air', 'AirConsol'].includes(shipmentModeForApi.value)) return []
+  return includedLines.value.filter(line => line.detailId && line.chargeBasis === 'PerContainer')
+})
+
 function persistedLineInFullView(line: RateLine) {
   return props.viewOnly && step.value === 9 && Boolean(line.detailId)
 }
@@ -3904,7 +3923,10 @@ function applyOperationsMeasurements(checkOnly: boolean) {
 function quantityForRateLine(line: RateLine) {
   const operationsQuantity = props.operationsAdditionalCostDraft.find(change => line.key === 'operations-extra:' + change.lineId)?.quantity
   if (operationsQuantity != null) return operationsQuantity
-  if (props.operationsCostOnly && line.detailId && line.quantityOverride != null) return line.quantityOverride
+  if (line.detailId && line.quantityOverride != null &&
+    (props.operationsCostOnly || (persistedBillingContext === billingContext() &&
+      editingRate.value?.rateDetails.find(detail => detail.id === line.detailId)?.chargeBasis === line.chargeBasis)))
+    return line.quantityOverride
   // LCL/non-FCL catalog pickup remains flat; FCL uses container quantity.
   if (pickupUsesFlatQuantity(shipmentModeForApi.value, isFlatPickupLine(line), Boolean(line.manual))) return 1
 
@@ -4768,7 +4790,7 @@ function chooseShipmentMode(value: string) {
 
 function syncHaulageOptionalLines() {
   rateLines.value.forEach((line) => {
-    if (!line.optional) return
+    if (!line.optional || line.detailId) return
     const association = haulageAssociation(line)
     if (!association) return
 
@@ -5674,6 +5696,7 @@ async function hydrateExistingRate() {
       return {
         key: `existing:${detail.id}`,
         detailId: detail.id,
+        quantityOverride: detail.quantity,
         section: sectionForDetail(detail.costDetailType, detail.name),
         name: detail.name,
         costDetailType: detail.costDetailType,
@@ -5693,11 +5716,13 @@ async function hydrateExistingRate() {
         optional: detail.costType === 'Optional',
         manual: !detail.costId,
         applyDestinationTax:
-          Boolean(detail.applyDestinationTax) || /IVA\s+\d+/i.test(String(detail.notes ?? '')),
+          detail.applyDestinationTax ?? /IVA\s+\d+/i.test(String(detail.notes ?? '')),
         destinationTaxRate: Number(detail.destinationTaxRate || 0),
       } as RateLine
     })
     // An existing RateDetail is authoritative: opening edit must never reprice it from Costos y recargos.
+    persistedBillingContext = billingContext()
+    explicitlyRemovedPersistedDetailIds.value.clear()
     persistedRateLineBaselines.clear()
     for (const line of rateLines.value) {
       if (line.detailId) persistedRateLineBaselines.set(line.detailId, rateLineEditableSignature(line))
@@ -7076,7 +7101,12 @@ async function saveRate() {
   }
   if (!props.viewOnly && selectedIncotermCode.value === 'FCA' && shipmentModeForApi.value === 'Lcl') {
     // Drop only the erroneous automatic matrix pickup, not independent manual charges.
-    rateLines.value = rateLines.value.filter(line => !String(line.notes ?? '').includes('LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA'))
+    rateLines.value = rateLines.value.filter(line => line.detailId || !String(line.notes ?? '').includes('LCL ORIGEN SIN TARIFA · RECOLECTA OBLIGATORIA'))
+  }
+  if (incompatiblePersistedCharges.value.length) {
+    step.value = 7
+    toastStore.warning('Revise la base de cobro', incompatiblePersistedCharges.value.map(line => line.name).join(' · '))
+    return
   }
   if (!validateRequiredFields() || !validateWizardReferences()) return
   // Los POL sin matriz propia utilizan la tarifa Guangzhou más alta,
@@ -7495,8 +7525,29 @@ async function saveRate() {
         id: orderedCompleteRateLines.value[index]?.detailId ?? null,
       }))
       const { sourceImportFclRateId: _sourceImportFclRateId, details: _details, ...baseUpdate } = createPayload
+      const termKey = (name: string) => commercialTermKey(name) || normalizeCatalogValue(name)
+      const quotedKeys = new Set(extraDetails.map(detail => termKey(detail.name)))
+      const newlyQuoted = new Set(extraDetails.filter(detail => !detail.id).map(detail => termKey(detail.name)))
+      const removedNames = editingRate.value.rateDetails
+        .filter(detail => removedExtraDetailIds.includes(detail.id) && !quotedKeys.has(termKey(detail.name)))
+        .map(detail => detail.name)
+      const removedKeys = new Set(removedNames.map(termKey))
+      const keepHistoricalExclusions = editingRate.value.incotermId === incoterm!.id &&
+        editingRate.value.shipmentMode === shipmentModeForApi.value &&
+        editingRate.value.polId === origin!.id && editingRate.value.poeId === poe!.id &&
+        (editingRate.value.podId ?? null) === (pod?.id ?? null) &&
+        (editingRate.value.services?.length ?? 0) === effectiveServices.value.length &&
+        effectiveServices.value.every(service => editingRate.value?.services?.some(saved => saved.id === service.id))
+      const historicalExclusions = uniqueTermLines(keepHistoricalExclusions ? [editingRate.value.excludes] : [])
+        .filter(text => !newlyQuoted.has(termKey(text)))
+      const historicalExcludeKeys = new Set(historicalExclusions.map(termKey))
+      const retainTerm = (text: string) => !removedKeys.has(termKey(text)) && !historicalExcludeKeys.has(termKey(text))
       const updatePayload = {
         ...baseUpdate,
+        includes: uniqueTermLines([baseUpdate.includes]).filter(retainTerm).join('\n') || null,
+        subjectTo: uniqueTermLines([baseUpdate.subjectTo]).filter(retainTerm).join('\n') || null,
+        excludes: uniqueTermLines([baseUpdate.excludes, ...historicalExclusions, ...removedNames])
+          .filter(text => !newlyQuoted.has(termKey(text))).join('\n') || null,
         agentId: agent!.id,
         agentName: displayValue(agent),
         agentCode: agent!.code,
@@ -7593,7 +7644,7 @@ async function saveRate() {
       // omitted by the complete final snapshot (e.g. a duplicate VGM).
       const requestedDetailIds = new Set(updatePayload.extraDetails.map((detail) => detail.id).filter(Boolean))
       const staleSavedDetails = persistedRate.rateDetails.filter((detail) =>
-        previousDetailsById.has(detail.id) && !requestedDetailIds.has(detail.id),
+        removedExtraDetailIds.includes(detail.id) && !requestedDetailIds.has(detail.id),
       )
       if (staleSavedDetails.length > 0) {
         throw new Error(
@@ -9757,6 +9808,18 @@ onMounted(async () => {
           </div>
 
           <div class="crystal-bottom-charges space-y-4 p-4">
+            <div v-if="incompatiblePersistedCharges.length" role="alert" class="space-y-2">
+              <p class="text-sm font-semibold text-[var(--dh-danger)]">La modalidad seleccionada no admite cobros por contenedor.</p>
+              <div v-for="line in incompatiblePersistedCharges" :key="line.key" class="flex items-center justify-between gap-3">
+                <span>{{ line.name }}</span>
+                <DhButton size="sm" variant="secondary" label="Excluir rubro" @click="setQuotedLineIncluded(line, false)" />
+              </div>
+            </div>
+            <div v-for="line in rateLines.filter(item => item.detailId && !item.included && !item.optional && explicitlyRemovedPersistedDetailIds.has(item.detailId))"
+              :key="line.key" class="flex items-center justify-between gap-3">
+              <span>{{ line.name }} · Excluido</span>
+              <DhButton size="sm" variant="ghost" label="Restaurar rubro" @click="setQuotedLineIncluded(line, true)" />
+            </div>
             <div v-if="optionalChargeOptions.length">
               <div class="crystal-group-header mb-3">
                 <p class="text-xs font-black uppercase tracking-[0.15em] text-[var(--dh-text-muted)]">Cargos opcionales · seleccione los que se cotizan</p>
@@ -9832,7 +9895,9 @@ onMounted(async () => {
                     @update:model-value="(enabled) => setLineDestinationTax(line, enabled)"
                   />
                 </div>
-                <button v-if="line.manual" type="button" class="h-10 px-2 text-xs font-black text-red-500" @click="rateLines = rateLines.filter((item) => item.key !== line.key)">Eliminar</button>
+                <button v-if="line.manual && !line.detailId" type="button" class="h-10 px-2 text-xs font-black text-red-500" @click="rateLines = rateLines.filter((item) => item.key !== line.key)">Eliminar</button>
+                <DhButton v-if="line.detailId && line.manual && !line.optional" size="sm" variant="ghost" label="Excluir"
+                  @click="setQuotedLineIncluded(line, false)" />
                 <span v-else />
               </div>
             </div>

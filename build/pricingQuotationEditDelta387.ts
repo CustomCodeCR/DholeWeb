@@ -233,14 +233,14 @@ function quoteEditRestoreUnchangedRequiredDetails() {
   if (!rate || (quoteEditChangedKeys387().size && !quoteEditAirReviewedAmounts387() && !quoteEditFtlAgentOnly387() && !quoteEditCargoOnlyReviewed387())) return
   const removed = explicitlyRemovedPersistedDetailIds.value
   for (const detail of rate.rateDetails) {
-    if (!detail.id || removed.has(detail.id) || detail.costType === 'Optional') continue
+    if (!detail.id || removed.has(detail.id)) continue
     const name = normalizeCatalogValue(detail.name)
     // Panama road and excess have their own route/provenance-aware reconciliation.
     if ((typeof isPanamaHistoricalRoad === 'function' && isPanamaHistoricalRoad(detail))
         || /sobrepeso|overweight|excedente/.test(name)) continue
     const existing = rateLines.value.find(line => line.detailId === detail.id)
     if (existing) {
-      if (!existing.included && !existing.optional) existing.included = true
+      if (!existing.included) existing.included = true
       continue
     }
     const sameIdentity = (line: { name: string; costId?: string | null; costDetailType?: string | null; chargeBasis?: string | null }) =>
@@ -1149,6 +1149,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
       + '    return\n  }\n'
       + (s.includes('function syncPanamaOverweightLines() {') ? '  syncPanamaOverweightLines()\n' : '')
       + "  if (form.manualRate && shipmentModeForApi.value === 'Fcl') operationsReconcileFclFreight?.()\n"
+      + '  if (props.rateId && editingRate.value) quoteEditRestoreUnchangedRequiredDetails()\n'
       + '\n' + snapshotAnchor,
     'save-side request delta before immutable snapshot')
 

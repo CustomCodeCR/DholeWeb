@@ -100,7 +100,7 @@ function shouldIncludeOptionalCost(line: {
   if (props.viewOnly && props.rateId) return
 
   rateLines.value.forEach((line) => {
-    if (!line.optional || !line.costId) return
+    if (!line.optional || line.detailId || !line.costId) return
     const configured = costs.value.find((cost) => cost.id === line.costId)
     if (!configured) return
 

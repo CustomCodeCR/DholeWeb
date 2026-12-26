@@ -1,3 +1,7 @@
+## [7.45.12] - 2026-12-26
+
+- Compacta las acciones de solicitudes, muestra modalidad y equipos, y conserva los rubros históricos al editar cotizaciones.
+
 ## [7.45.10] - 2026-12-26
 
 ## [7.45.11] - 2026-12-26
