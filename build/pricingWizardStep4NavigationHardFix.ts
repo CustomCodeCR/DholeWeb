@@ -84,6 +84,7 @@ function persistedRateLineForEdit(detail: RateDto['rateDetails'][number]): RateL
   return {
     key: \`existing:\${detail.id}\`,
     detailId: detail.id,
+    quantityOverride: detail.quantity,
     section: isLclPickup ? 'pickup_origin' : sectionForDetail(detailType, detail.name),
     name: detail.name,
     costDetailType: detailType,

@@ -182,7 +182,7 @@ test('saved variable Merchant Inland with null CostId survives edit and repeated
   assert.equal(q.root.rateLines.value.some((l: any) => l.detailId === 'INLAND'), false)
 })
 
-test('unchanged revision restores required historical IDs without duplicating exact generated charges', async () => {
+test('unchanged revision restores historical IDs and honors explicit optional exclusion', async () => {
   const q = fixture()
   const saved = { id: 'FIXED', detailId: 'FIXED', key: 'existing:FIXED',
     name: 'Cargo destino contratado', costId: 'COST-1', costType: 'Fixed',
@@ -198,7 +198,13 @@ test('unchanged revision restores required historical IDs without duplicating ex
   assert.equal(matching.length, 1)
   assert.equal(matching[0].detailId, 'FIXED')
   assert.equal(matching[0].saleAmount, 120)
-  assert.equal(q.root.rateLines.value.find((l: any) => l.detailId === 'OPT').included, false)
+  const savedOptional = q.root.rateLines.value.find((l: any) => l.detailId === 'OPT')
+  assert.equal(savedOptional.included, true)
+  assert.equal(savedOptional.saleAmount, 120)
+  savedOptional.included = false
+  q.root.explicitlyRemovedPersistedDetailIds.value.add('OPT')
+  await q.apply()
+  assert.equal(savedOptional.included, false)
   matching[0].saleAmount = 135
   await q.apply()
   assert.equal(matching[0].saleAmount, 135)
