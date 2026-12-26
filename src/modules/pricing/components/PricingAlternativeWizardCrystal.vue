@@ -3833,16 +3833,20 @@ watch(
   { immediate: true },
 )
 
-function pricingOperationsEquipmentCargo() {
-  if (!['Fcl', 'Ftl'].includes(shipmentModeForApi.value)) return []
-  if (props.operationsEquipmentWeightDraft.length) return operationsEquipmentCargoLines(props.operationsEquipmentWeightDraft)
+function pricingOperationsEquipmentCargo(allocations?: { containerTypeId: string; quantity: number }[]) {
+  if (!['Fcl', 'Ftl'].includes(shipmentModeForApi.value)) return
+  if (props.operationsEquipmentWeightDraft.length) {
+    const cargo = operationsEquipmentCargoLines(props.operationsEquipmentWeightDraft)
+    return cargo.length ? cargo : undefined
+  }
   const rate = editingRate.value
-  if (!rate || rate.shipmentMode !== shipmentModeForApi.value || number(rate.totalWeightKg) !== number(form.cargoWeightKg)) return []
-  const allocations = shipmentModeForApi.value === 'Fcl' ? fclContainerAllocations.value : landEquipmentAllocations.value
-  if (allocations.length !== rate.containers.length || allocations.some(group => !rate.containers.some(row =>
-    row.containerTypeId === group.containerTypeId && row.quantity === group.quantity))) return []
+  if (!allocations || !rate || rate.shipmentMode !== shipmentModeForApi.value ||
+      number(rate.totalWeightKg) !== number(form.cargoWeightKg)) return
+  const containers = rate.containers ?? []
+  if (allocations.length !== containers.length || allocations.some(group => !containers.some(row =>
+    row.containerTypeId === group.containerTypeId && row.quantity === group.quantity))) return
   return rate.cargoLines.length && rate.cargoLines.every(line => line.operationsCargo)
-    ? rate.cargoLines : []
+    ? rate.cargoLines : undefined
 }
 
 function operationsFullVolumeCbm() {

@@ -74,7 +74,7 @@ function patchPayloads(source: string) {
         ? 'supportText'
         : "''"
 
-    const replacement = '      cargoLines: pricingOperationsEquipmentCargo().length ? pricingOperationsEquipmentCargo() : consolidatedCargoPayload(' + commonText + '),\n'
+    const replacement = '      cargoLines: pricingOperationsEquipmentCargo(shipmentModeForApi.value === "Fcl" ? fclContainerAllocations.value : landEquipmentAllocations.value) ?? consolidatedCargoPayload(' + commonText + '),\n'
     code = code.slice(0, start) + replacement + code.slice(end)
     cursor = start + replacement.length
     payloadIndex += 1
