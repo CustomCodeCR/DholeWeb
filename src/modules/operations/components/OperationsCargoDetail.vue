@@ -45,7 +45,7 @@ const emit = defineEmits<{
   saved: [version: number]
   busy: [busy: boolean]
   draftSaved: [lines: CargoLine[]]
-  apply: [edit: CargoEdit, snapshot: CargoSnapshot]
+  apply: [edit: CargoEdit, snapshot: CargoSnapshot, base: CargoSnapshot]
 }>()
 const snapshot = ref<CargoSnapshot | null>(null)
 const loading = ref(false),
@@ -518,6 +518,7 @@ async function applyDetails() {
         : {}),
     },
     next,
+    modalBase.value,
   )
   modalBase.value = null
   pendingConfirmation.value = false

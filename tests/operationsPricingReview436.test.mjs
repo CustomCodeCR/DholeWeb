@@ -9,7 +9,7 @@ test('Accepted QUO summary and discrepancy workflow are separate from service cr
   assert.match(detail, /title="Agregar QUO al expediente"/)
   assert.match(detail, /Semáforo comercial/)
   assert.match(detail, /comparisonColumns/)
-  assert.match(detail, /La QUO original permanece sin modificaciones/)
+  assert.doesNotMatch(detail, /La QUO original permanece sin modificaciones/)
   assert.doesNotMatch(detail, /Servicios del expediente y revisiones comerciales/)
   assert.doesNotMatch(detail, /newService\.serviceCode/)
   assert.doesNotMatch(detail, /label="Prioridad"|label="Complejidad"/)

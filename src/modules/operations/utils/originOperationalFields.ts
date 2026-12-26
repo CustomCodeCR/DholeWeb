@@ -295,6 +295,14 @@ export function rebaseOriginFields<T extends object>(server: T, submitted: T, cu
     if (JSON.stringify(current[key]) !== JSON.stringify(submitted[key])) merged[key] = current[key]
   return merged
 }
+export function originFieldsConflict<T extends object>(server: T, base: T, draft: T): boolean {
+  return (Object.keys(draft) as (keyof T)[]).some(key => {
+    const current = JSON.stringify(draft[key])
+    const previous = JSON.stringify(base[key])
+    const latest = JSON.stringify(server[key])
+    return current !== previous && latest !== previous && latest !== current
+  })
+}
 export function originVolumeEquivalence(raw: string, unit: string) {
   const amount = Number(raw)
   if (!raw?.trim() || !Number.isFinite(amount) || amount < 0 || !['CBM','CFT'].includes(unit)) return null
