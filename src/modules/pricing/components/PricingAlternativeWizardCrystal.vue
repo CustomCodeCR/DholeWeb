@@ -3786,7 +3786,7 @@ function isFlatPickupLine(line: Pick<RateLine, 'name'>) {
 }
 
 function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {
-  if (line.key === 'operations-extra:pickup:unquoted') return line.chargeBasis
+  if (line.key.startsWith('operations-extra:') || (props.operationsReviewId && line.detailId)) return line.chargeBasis
   // Own-LCL CFS is billable CBM, including legacy quotations stored as PerCbm.
   if (form.modality === 'Maritime' && shipmentModeForApi.value === 'Lcl'
     && !isMiamiLcl.value && normalizeCatalogValue(line.name) === 'cfs'
@@ -3819,7 +3819,7 @@ watch(
   () => {
     if (props.viewOnly || shipmentModeForApi.value !== 'Fcl') return
     rateLines.value.forEach((line) => {
-      if (line.key !== 'operations-extra:pickup:unquoted' && isFlatPickupLine(line) && line.chargeBasis !== 'PerContainer') {
+      if (!line.key.startsWith('operations-extra:') && !(props.operationsReviewId && line.detailId) && isFlatPickupLine(line) && line.chargeBasis !== 'PerContainer') {
         line.chargeBasis = 'PerContainer'
       }
     })
@@ -3877,6 +3877,9 @@ function applyOperationsMeasurements(checkOnly: boolean) {
     Math.abs(Number(effectiveCargoMeasurements.value[change.key]) - change.value) <= 0.00005)
 }
 function quantityForRateLine(line: RateLine) {
+  const operationsQuantity = props.operationsAdditionalCostDraft.find(change => line.key === 'operations-extra:' + change.lineId)?.quantity
+  if (operationsQuantity != null) return operationsQuantity
+  if (props.operationsCostOnly && line.detailId && line.quantityOverride != null) return line.quantityOverride
   // LCL/non-FCL catalog pickup remains flat; FCL uses container quantity.
   if (pickupUsesFlatQuantity(shipmentModeForApi.value, isFlatPickupLine(line), Boolean(line.manual))) return 1
 
@@ -5878,7 +5881,7 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   const key = 'operations-extra:' + change.lineId
   const current = rateLines.value.find(line => line.key === key)
   if (current) return operationsExtraMatches(change, current)
-  const cost = costs.value.find(item => item.id === change.sourceCostId)
+  const cost = allCosts.value.find(item => item.id === change.sourceCostId)
   if (props.operationsReviewId !== reviewId ||
       !props.operationsAdditionalCostDraft.some(item => JSON.stringify(item) === JSON.stringify(change))) return false
   if (!change.sourceCostId) return applyOperationsUnlistedCost(change, key)
@@ -5886,14 +5889,14 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
       cost.costDetailType !== change.category || cost.chargeBasis !== change.basis || cost.costDetailType === 'Insurance') return false
   const currency = findById(catalogs.currencies, cost.currencyId)
   const amounts = resolvedConditionalCost(cost)
-  if (!currency || !amounts || canonicalCurrencyCode({ currencyId: currency.id, currencyCode: currency.code, currencyName: displayValue(currency) }) !== change.currencyCode) return false
+  if (!currency || canonicalCurrencyCode({ currencyId: currency.id, currencyCode: currency.code, currencyName: displayValue(currency) }) !== change.currencyCode) return false
   const sameCost = rateLines.value.filter(line => line.costId === cost.id)
   if (sameCost.length > 1 || sameCost.some(line => line.detailId)) return false
   const line: RateLine = {
     key, section: sectionForCost(cost), name: change.name, costDetailType: cost.costDetailType,
     costType: cost.costType, chargeBasis: cost.chargeBasis, costId: cost.id,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
-    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts.saleAmount,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts?.saleAmount ?? 0,
     contextLabel: 'Costo informado por Operations · ' + change.supplier,
     notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
     included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
@@ -5922,9 +5925,9 @@ function applyOperationsUnlistedCost(change: OperationsAdditionalCostDraft, key:
     costDetailType: category, costType: existing?.costType ?? 'Fixed', chargeBasis: basis,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
     amountCurrencyCode: change.currencyCode, costAmount: change.unitCost,
-    saleAmount: existing ? existing.saleAmount * (pickup ? quantityForRateLine(existing) : 1) : 0,
+    saleAmount: existing ? existing.saleAmount * quantityForRateLine(existing) / change.quantity : 0,
     included: true, optional: false, manual: true,
-    notes: ['Operations', change.supplier, change.reason].filter(Boolean).join(' · '),
+    notes: [existing?.notes, 'Operations', change.supplier, change.reason].filter(Boolean).join(' · '),
     serviceIds: pickup && requiredExwPickupService.value ? [requiredExwPickupService.value.id] : existing?.serviceIds,
   }
   if (!operationsExtraMatches(change, line)) return false

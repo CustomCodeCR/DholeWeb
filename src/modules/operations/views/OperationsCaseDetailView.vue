@@ -1535,10 +1535,10 @@ function comparisonValue(row: OperationsQuoteComparisonRow, side: 'quoted' | 'cu
   return readable(value) || 'Por confirmar'
 }
 function comparisonStatusLabel(status: string) {
-  return ({ MATCH: 'Coincide', CHANGED: 'Cambió', UNCONFIRMED: 'Por confirmar', AUTHORIZED: 'Validado por Pricing' } as Record<string, string>)[status] || 'Por confirmar'
+  return ({ MATCH: 'Coincide', CHANGED: 'Cambió', UNCONFIRMED: 'Por confirmar', INFORMATIONAL: 'Informativo', AUTHORIZED: 'Validado por Pricing' } as Record<string, string>)[status] || 'Por confirmar'
 }
 function comparisonStatusVariant(status: string) {
-  return status === 'MATCH' || status === 'AUTHORIZED' ? 'success' as const : status === 'CHANGED' ? 'danger' as const : 'warning' as const
+  return status === 'MATCH' || status === 'AUTHORIZED' ? 'success' as const : status === 'CHANGED' ? 'danger' as const : status === 'INFORMATIONAL' ? 'neutral' as const : 'warning' as const
 }
 const commercialSeverity = computed(() => {
   const severity = comparison.value?.severity || 'UNKNOWN'

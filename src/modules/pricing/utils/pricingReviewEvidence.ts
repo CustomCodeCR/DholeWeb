@@ -39,11 +39,42 @@ function readChangeSource(value: unknown): ReviewChangeSource | undefined {
     segment: text(row.Segment), service: text(row.Service), reason: text(row.Reason) } : undefined
 }
 
+export function commercialDecisionValue(row: Record<string, unknown>): string {
+  const normalize = (value: unknown) => text(value).trim().toUpperCase()
+  const values = (obj: unknown, strings: string[], numbers: string[] = []) => {
+    const item = record(obj)
+    return obj ? [...strings.map(key => normalize(item[key])), ...numbers.map(key => Number(item[key]))] : null
+  }
+  const quantity = (value: unknown) => {
+    const label = normalize(value)
+    const match = /^([0-9]+(?:[.,][0-9]+)?)\s+(BULTOS?|CBM|M³|M3|KG|LBS?)$/.exec(label)
+    if (!match) return label
+    const [, amount, unit] = match
+    const factor = unit.startsWith('LB') ? 0.45359237 : 1
+    return [Number((Number(amount.replace(',', '.')) * factor).toFixed(6)),
+      unit.startsWith('LB') ? 'KG' : unit.startsWith('M') ? 'CBM' : unit === 'BULTO' ? 'BULTOS' : unit]
+  }
+  const field = text(row.Field)
+  if (row.CatalogChange) return JSON.stringify(values(row.CatalogChange, ['OriginalId', 'RequestedId']))
+  if (row.ReferenceFingerprint) return text(row.ReferenceFingerprint)
+  if (['packageCount', 'volumeValue', 'weightValue', 'cargoChargeableKg', 'cargoChargeableCbm'].includes(field))
+    return JSON.stringify([quantity(row.Quoted), quantity(row.Current)])
+  if (field.startsWith('service:')) return JSON.stringify([Boolean(row.Quoted), Boolean(row.Current)])
+  return JSON.stringify([
+    values(row.CostValue, ['CurrencyCode'], ['Quoted', 'Actual']) ??
+      [normalize(row.Quoted), normalize(row.Current).split('; MOTIVO:', 1)[0]],
+    values(row.AdditionalCost, ['Description', 'SupplierName', 'Area', 'CurrencyCode', 'CostDetailType', 'ChargeBasis'],
+      ['Quantity', 'UnitCost']),
+    normalize(row.SourceCostId),
+  ])
+}
+
 export function parsePricingFieldDecisions(json?: string | null): ReviewFieldDecision[] {
   try {
     const rows = record(JSON.parse(json || 'null')).pricingDecisions
     if (!Array.isArray(rows)) return []
-    return rows.map(record).map(row => ({
+    return rows.map(record).sort((left, right) =>
+      Number(left.pricingDecisionVersion ?? 0) - Number(right.pricingDecisionVersion ?? 0)).map(row => ({
       field: text(row.Field), label: text(row.Label), quoted: text(row.Quoted), current: text(row.Current),
       outcome: text(row.outcome), decidedBy: text(row.DecidedBy), decidedAtUtc: text(row.DecidedAtUtc),
       reason: text(row.reason), change: readChangeSource(row.Change),

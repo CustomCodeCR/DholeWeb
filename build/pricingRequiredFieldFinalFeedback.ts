@@ -28,6 +28,7 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         'const canNext = computed(() => {',
         [
           'const canNext = computed(() => {',
+          "  if (step.value === 5 && shipmentModeForApi.value === 'Fcl' && form.manualRate && !multiCarrierSelectionMode.value) return true",
           // Run the land guard before legacy carrier-dependent branches, which
           // still reject LTL/FTL even though no naviera is shown.
           "  if (step.value === 6 && form.modality === 'Land') {",

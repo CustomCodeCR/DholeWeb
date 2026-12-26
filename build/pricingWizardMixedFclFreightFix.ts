@@ -100,7 +100,7 @@ function patchWizard(source: string) {
       '      const source = sourceId(freight?.notes)',
       '      if (source) sources[container.containerTypeId] = source',
       '      return {',
-      '        key: crypto.randomUUID(),',
+      '        key: freight?.id || container.containerTypeId,',
       '        containerTypeId: container.containerTypeId,',
       '        quantity: Math.max(1, Math.trunc(number(container.quantity))),',
       '        freightCostAmount: number(freight?.costAmount),',

@@ -417,6 +417,9 @@ function quoteEditRemoveInvalidDetails387() {
   // Only metadata with a relationship to an explicitly modified dimension may
   // authorize removal. Unknown old CostIds, manual prices and unrelated rows stay.
   const outdated = (line: RateLine) => {
+    if (line.key.startsWith('operations-extra:') || (props.operationsReviewId && line.detailId &&
+        (props.operationsConfirmedCostIds.includes(line.detailId) ||
+          props.operationsCostDraft.some(change => change.detailId === line.detailId)))) return false
     if (quoteEditOppositeHaulage387(line)) return true
     if (!line.costId || line.manual) return false
     // A changed muellaje mode explicitly removes the opposite persisted line.
@@ -541,8 +544,10 @@ function quoteEditMissingServiceRules387() {
   return (typeof wizardMissingCostRules === 'undefined' ? [] : wizardMissingCostRules.value).filter(gap =>
     gap.costType === 'Fixed' && gap.serviceIds.some(id => selected.has(quoteEditId387(id))) &&
     !rateLines.value.some(line => line.included && (line.costId === gap.costId ||
-      (line.key === 'operations-extra:pickup:unquoted' &&
-        line.serviceIds?.some(id => gap.serviceIds.includes(id))))) &&
+      ((line.manual || line.detailId || line.key.startsWith('operations-extra:')) &&
+        quoteEditValidReviewedAmount387(line) && Boolean(line.currencyId) && quantityForRateLine(line) > 0 &&
+        (line.serviceIds?.some(id => gap.serviceIds.includes(id)) ||
+          normalizeCatalogValue(line.name) === normalizeCatalogValue(gap.name))))) &&
     !costs.value.some(cost => cost.costType === 'Fixed' &&
       cost.services?.some(service => gap.serviceIds.includes(service.id))))
 }
@@ -693,7 +698,7 @@ async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
       if (ok) return true
       // This is a save-only fallback. Cancel stale work and preserve the exact
       // reviewed rows; the existing PUT and commercial validation still run.
-      const manualEquipmentEdit = props.operationsReviewId && form.manualRate &&
+      const manualEquipmentEdit = props.rateId && form.manualRate &&
         shipmentModeForApi.value === 'Fcl' && hasInternationalTransportService.value &&
         (operationsPendingFclFreight?.().length ?? 1) === 0 &&
         !quoteEditMissingServiceRules387().length &&
@@ -942,7 +947,9 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean, fromO
               }
             }
           }
-          const price = line.detailId && cost.pricingRulesJson ? resolvedConditionalCost(cost) : null
+          const price = line.detailId && cost.pricingRulesJson &&
+            !props.operationsConfirmedCostIds.includes(line.detailId) &&
+            !props.operationsCostDraft.some(change => change.detailId === line.detailId) ? resolvedConditionalCost(cost) : null
           if (price) {
             const original = quoteEditOriginalContext387.value!
             const previousCost = allCosts.value.find(item => item.id === cost.id)
@@ -952,8 +959,7 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean, fromO
               containerTypeId: original.equipmentId, containerQuantity: original.equipmentQuantity,
             })
             if (previous && line.costAmount === previous.costAmount) line.costAmount = price.costAmount
-            if (previous && line.saleAmount === previous.saleAmount) line.saleAmount = price.saleAmount
-            else if (previous && previous.saleAmount !== price.saleAmount && line.saleAmount !== price.saleAmount)
+            if (previous && previous.saleAmount !== price.saleAmount && line.saleAmount !== price.saleAmount)
               line.contextLabel = 'Venta negociada · Revise el nuevo tramo'
           }
         }
@@ -1126,8 +1132,7 @@ export function patchPricingQuotationEditDelta387(source: string): string {
   const before = '  if (step.value === 6) {\n    try {'
   next = replaceSingle(next, before,
     '  if (step.value === 6 && props.rateId && editingRate.value) {\n'
-      + '    const verify = props.operationsReviewId && form.manualRate && shipmentModeForApi.value === "Fcl" ? quoteEditVerifyBeforeSave387 : quoteEditApplyDelta387\n'
-      + '    if (!(await verify())) return\n'
+      + '    if (!(await quoteEditVerifyBeforeSave387())) return\n'
       + '    step.value = 7\n    return\n  }\n'
       + before, 'edit navigation')
   s = s.slice(0, nextStart) + next + s.slice(nextEnd)

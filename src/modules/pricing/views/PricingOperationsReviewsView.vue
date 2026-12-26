@@ -9,7 +9,7 @@ import PricingAlternativeWizardCrystal from '@/modules/pricing/components/Pricin
 import PricingSellerHandoffPreview from '@/modules/pricing/components/PricingSellerHandoffPreview.vue'
 import { usePricingWarehouseLabels } from '@/modules/pricing/composables/usePricingWarehouseLabels'
 import { CatalogItemsService } from '@/core/services/catalogItemsService'
-import { buildOperationsMeasurementDraft, parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
+import { commercialDecisionValue, buildOperationsMeasurementDraft, parsePricingFieldDecisions, parseReviewEvidence, projectOperationsHandoff, parseLegacyReviewCosts, recoverLegacyCostEvidence, costDisplay, isWarehouseField, operationsHandoffReference, buildVerifiedOperationsCostDraft, buildOperationsWeightDraft, buildOperationsExwDraft, buildOperationsFieldDraft, buildOperationsAdditionalCostDraft, buildVerifiedOperationsCargoDraft, buildVerifiedOperationsEquipmentWeightDraft, operationsCargoDraftFields } from '@/modules/pricing/utils/pricingReviewEvidence'
 import { costCategoryLabel, chargeBasisLabel } from '@/modules/operations/utils/costCheckPresentation'
 import { fetchClient } from '@/core/api/fetchConfig'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -190,8 +190,9 @@ async function setOperationsWorkStatus(workStatus: 'Working' | 'RequestedFromPro
   try {
     const result = await fetchClient<{ workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number }>(
       '/api/pricing/operations-reviews/' + current.reviewId + '/work-status', { method: 'PATCH', body: { token: current.token, workStatus } })
-    if (selected.value?.id === current.reviewId && lease.value?.token === current.token)
-      selected.value = { ...selected.value, workStatus: result.workStatus, version: result.version, workVersion: result.workVersion }
+    if (selected.value?.id === current.reviewId && lease.value?.token === current.token &&
+        result.version === selected.value.version && result.workVersion >= (selected.value.workVersion ?? 0))
+      selected.value = { ...selected.value, workStatus: result.workStatus, workVersion: result.workVersion }
   } catch (cause) { toast.backendError(cause, 'No se pudo actualizar el estado de trabajo.') }
   finally { workStatusSaving.value = false }
 }
@@ -594,12 +595,9 @@ const canDecideFields = computed(() => Boolean(selected.value &&
 function decisionValue(field: string) {
   const current = evidence.value.rows.find(row => row.field === field)
   const raw = (decisionEvidence.value.rows as Record<string, unknown>[] | undefined)?.find(row => row.Field === field)
-  if (current && raw) return JSON.stringify([
-    raw.ReferenceFingerprint ?? current.catalogChange ?? [current.original.toUpperCase(), current.requested.toUpperCase()],
-    raw.CostValue, raw.AdditionalCost, raw.SourceCostId, raw.MeasurementValue,
-  ])
+  if (current && raw) return commercialDecisionValue(raw)
   const historical = [...fieldHistory.value].reverse().find(row => row.field === field)
-  return historical && JSON.stringify([historical.quoted.toUpperCase(), historical.current.toUpperCase()])
+  return historical && commercialDecisionValue({ Field: field, Quoted: historical.quoted, Current: historical.current })
 }
 
 function decideFields(fields: string[], action: FieldAction) {

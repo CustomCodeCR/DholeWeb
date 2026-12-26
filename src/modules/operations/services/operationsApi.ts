@@ -485,7 +485,7 @@ export type OperationsQuoteComparisonRow = {
   field: string; label: string; quoted: string | null; current: string | null
   change?: { actorId: string; actorName?: string | null; team?: string | null; stage?: string | null;
     atUtc: string; previous?: string | null; reason?: string | null }
-  status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED'
+  status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED' | 'INFORMATIONAL'
 }
 export type OperationsQuoteDiscrepancyReview = {
   id: string; fingerprint: string; status: string; reason: string
