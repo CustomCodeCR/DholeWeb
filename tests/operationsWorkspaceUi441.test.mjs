@@ -93,6 +93,6 @@ test('origin consolidates logistics fields and places controls beside the main w
   assert.match(detail, /data-unified-document-registry title="Documentación"/)
   assert.match(detail, /@click="finishOriginEditing"/)
   assert.match(detail, /@click="openDocumentAction\('upload'\)"/)
-  assert.match(detail, /@click="confirmTransfer"/)
+  assert.match(detail, /routing.command\(stage,'ADVANCE'\)/)
 })
 
