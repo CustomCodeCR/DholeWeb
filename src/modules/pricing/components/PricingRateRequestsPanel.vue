@@ -317,7 +317,7 @@ async function readOperationsReviews(): Promise<OperationsReview[]> {
   let lastPage = 1
   do {
     const response = await fetchClient<OperationsReviewPage>(
-      `/api/pricing/operations-reviews/?activeOnly=true&page=${page}&pageSize=100`, { method: 'GET' })
+      `/api/pricing/operations-reviews/?activeOnly=true&pendingWorkOnly=true&page=${page}&pageSize=100`, { method: 'GET' })
     if (!Array.isArray(response.items) || !Number.isFinite(response.total) || response.pageSize <= 0)
       throw new Error('Respuesta inválida de revisiones de Operations.')
     for (const item of response.items) {
