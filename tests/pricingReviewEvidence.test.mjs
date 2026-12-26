@@ -378,3 +378,18 @@ test('full equipment overweight draft verifies each group against accepted quote
   assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows.map(r=>({...r,requested:'2 equipos'})),revisions,2,rateId),[])
   assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows.map(r=>({...r,equipmentWeightDraft:[{equipmentTypeId:equipment,unitWeightsKg:[41000]}]})),revisions,2,rateId),[])
 })
+
+
+test('FOB to EXW can enter the draft before Pricing decides on the Ningbo pickup address', async () => {
+  const { parseReviewEvidence, buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = '749b311c-f5d1-442a-b985-c8b9015ce142'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2,
+    ShipmentMode: 'Fcl', IncotermCode: 'FOB', TotalVolumeCbm: 8 }) }]
+  const { rows } = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field: 'incoterm', Label: 'Incoterm', Quoted: 'FOB', Current: 'EXW', Status: 'CHANGED' },
+    { Field: 'pickupAddress', Label: 'Recolecta', Quoted: null, Current: 'Ningbo', Status: 'CHANGED' },
+    { Field: 'volumeValue', Label: 'Volumen', Quoted: '8 CBM', Current: '9 CBM', Status: 'CHANGED' },
+  ] }))
+  assert.deepEqual(buildOperationsFieldDraft([rows[0]], revisions, 2, rateId).map(row => row.requested), ['EXW'])
+  assert.deepEqual(buildOperationsFieldDraft(rows, revisions, 2, rateId).map(row => row.requested), ['EXW', 'Ningbo', '9 CBM'])
+})

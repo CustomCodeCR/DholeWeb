@@ -772,8 +772,11 @@ export const PricingService = {
     return unwrapApiResponse<string>(response as never)
   },
 
-  approveRateMargin(rateId: string): Promise<NoContent> {
-    return callEndpoint<NoContent>(Endpoints.approveRateMargin, { params: { rateId } })
+  approveRateMargin(rateId: string, expectedRevisionNumber?: number): Promise<NoContent> {
+    const endpoint = Endpoints.approveRateMargin
+    return callEndpoint<NoContent>(expectedRevisionNumber == null ? endpoint : {
+      ...endpoint, path: endpoint.path + '?expectedRevisionNumber=' + encodeURIComponent(expectedRevisionNumber),
+    }, { params: { rateId } })
   },
 
   rejectRateMargin(rateId: string, payload: RejectRateMarginRequest): Promise<NoContent> {
