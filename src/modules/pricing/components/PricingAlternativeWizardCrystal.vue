@@ -5945,9 +5945,10 @@ let operationsRestoreCargoDraft: ((draft: unknown[]) => void) | undefined
 function operationsDraftSnapshot() {
   return JSON.parse(JSON.stringify({
     form, measurements: cargoMeasurements.value, cargo: operationsCargoForDraft?.() ?? [], lines: rateLines.value,
+    removed: [...explicitlyRemovedPersistedDetailIds.value],
   })) as {
     form: Record<string, unknown>; measurements: CargoMeasurementOverrides;
-    cargo: unknown[]; lines: RateLine[]
+    cargo: unknown[]; lines: RateLine[]; removed?: string[]
   }
 }
 type OperationsDraftSnapshot = ReturnType<typeof operationsDraftSnapshot>
@@ -5971,14 +5972,24 @@ function undoRevokedOperationsChoices() {
   const originals = new Map(before.lines.map(line => [line.key, line]))
   const applied = new Map(after.lines.map(line => [line.key, line]))
   rateLines.value = rateLines.value.flatMap(line => {
-    if (!sameDraftValue(line, applied.get(line.key))) return [line]
+    const updated = applied.get(line.key)
     const original = originals.get(line.key)
-    return original ? [original] : []
+    if (!updated) return [line]
+    if (!original) return sameDraftValue(line, updated) ? [] : [line]
+    const restored = { ...line }
+    for (const key of Object.keys(updated) as (keyof RateLine)[]) {
+      if (!sameDraftValue(original[key], updated[key]) && sameDraftValue(line[key], updated[key]))
+        Object.assign(restored, { [key]: original[key] })
+    }
+    return [restored]
   })
   for (const original of before.lines)
     if (!applied.has(original.key) && !rateLines.value.some(line => line.key === original.key))
       rateLines.value.push(original)
+  for (const id of after.removed ?? [])
+    if (!before.removed?.includes(id)) explicitlyRemovedPersistedDetailIds.value.delete(id)
   operationsGeneratedDraft.value = null
+  return true
 }
 
 async function applyOperationsCostDraft() {
@@ -6011,7 +6022,7 @@ async function applyOperationsCostDraft() {
   }
   // Let route, Incoterm and service dependencies settle before overlaying the requested costs.
   await nextTickForPoe()
-  if (refreshOperationsDraftCatalog) await refreshOperationsDraftCatalog()
+  if (refreshOperationsDraftCatalog && !await refreshOperationsDraftCatalog()) unresolved = true
   if (props.operationsReviewId !== reviewId || JSON.stringify(choiceFields) !== JSON.stringify(props.operationsChoiceFields)) return
   const same = (a: number, b: number) => Math.abs(a - b) <= 0.000001
   const matches: { line: RateLine; requested: number }[] = []

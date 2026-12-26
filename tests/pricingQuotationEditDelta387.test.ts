@@ -53,6 +53,7 @@ function fixture() {
     dismissedAutomaticOptionalCostIds: { value: new Set<string>() },
     dholeHaulageOptionalAssociation: (cost: any) => cost.mode ?? null,
     applicableConfiguredCosts: () => root.costs.value,
+    dholeFullInlandLineQuantity: () => undefined,
     loadApplicableCosts: async () => { root.costs.value = [customs, insurance]; return true },
     appendConfiguredCostToPersistedEdit: (cost: any) => {
       if (root.rateLines.value.some((line: any) => line.costId === cost.id)) return
@@ -72,7 +73,7 @@ function fixture() {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
   const ctx = vm.createContext(root)
-  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, recover: () => quoteEditApplyDeltaWithRecovery387(true), verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387, recordFcaPickup: quoteEditRecordExcludedFcaPickup784 })', ctx) as any
+  const operations = vm.runInContext(js + '\n({ snapshot: quoteEditContext387, original: quoteEditOriginalContext387, apply: quoteEditApplyDelta387, applyOperations: () => quoteEditApplyDeltaWithRecovery387(false, true), recover: () => quoteEditApplyDeltaWithRecovery387(true), verify: quoteEditVerifyBeforeSave387, requested: quoteEditRequestedCosts387, choose: quoteEditRecordHaulage387, recordFcaPickup: quoteEditRecordExcludedFcaPickup784 })', ctx) as any
   operations.original.value = operations.snapshot()
   return { root, ...operations }
 }
@@ -1081,4 +1082,42 @@ test('required insurance cannot be waived by a zero-sale reviewed line when cata
     costDetailType: 'Insurance', costAmount: 95, saleAmount: 0, included: true, serviceIds: ['SEGURO'] })
   q.root.loadApplicableCosts = async () => false
   assert.equal(await q.verify(), false)
+})
+
+
+test('Operations reprices the selected Inland variant in both directions and keeps independent charges', async () => {
+  const q = fixture()
+  q.root.props.operationsReviewId = 'review-inland'
+  q.root.operationsDraftApplying = { value: true }
+  q.root.form.cargoWeightKg = 18000
+  const standard = { id: 'NORMAL', name: 'Inland Caldera a GAM (Naviera)', mode: 'carrier',
+    costDetailType: 'InlandTransport', chargeBasis: 'PerContainer', costType: 'Optional', services: [],
+    costAmount: 505, saleAmount: 695 }
+  const heavy = { ...standard, id: 'HEAVY', name: standard.name + ' con sobrepeso',
+    operationalConditions: ['CarrierHaulage', 'Overweight'], costAmount: 590, saleAmount: 855 }
+  const vip = { id: 'VIP', name: 'Pase VIP', mode: 'carrier', services: [], costDetailType: 'DestinationCharge',
+    costType: 'Fixed', costAmount: 40, saleAmount: 40 }
+  const historical = { ...standard, id: 'R-INLAND', costId: standard.id, detailId: 'R-INLAND',
+    key: 'existing:R-INLAND', included: true }
+  q.root.editingRate.value.rateDetails.push(historical)
+  q.root.rateLines.value.push({ ...historical })
+  q.root.allCosts.value = [standard, heavy, vip]
+  q.original.value = q.snapshot()
+  q.root.loadApplicableCosts = async () => {
+    q.root.costs.value = q.root.form.overweight ? [standard, heavy, vip] : [standard, vip]
+    q.root.dholeSelectedHaulageCosts.value = q.root.form.overweight ? [heavy, vip] : [standard, vip]
+    return true
+  }
+  const charges = () => q.root.rateLines.value.filter((line: any) => line.included && line.costDetailType === 'InlandTransport')
+    .map((line: any) => [line.costId, line.costAmount, line.saleAmount])
+  Object.assign(q.root.form, { cargoWeightKg: 23000, overweight: true })
+  assert.equal(await q.applyOperations(), true)
+  assert.deepEqual(charges(), [['HEAVY', 590, 855]])
+  assert.equal(q.root.rateLines.value.find((line: any) => line.costId === 'VIP')?.costAmount, 40)
+  assert.equal(q.root.rateLines.value.find((line: any) => line.detailId === 'F')?.saleAmount, 5800)
+  Object.assign(q.root.form, { cargoWeightKg: 18000, overweight: false })
+  q.root.costs.value = [standard, vip]
+  q.root.dholeSelectedHaulageCosts.value = [standard, vip]
+  assert.equal(await q.applyOperations(), true)
+  assert.deepEqual(charges(), [['NORMAL', 505, 695]])
 })
