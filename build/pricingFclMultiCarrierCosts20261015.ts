@@ -44,15 +44,30 @@ function setFclFreightProvider(typeId: string, field: 'agentId' | 'currencyId', 
   if (typeId === form.equipmentId) form[field] = value
 }
 
-function fclFreightDisplayTotal(field: 'freightCostAmount' | 'freightSaleAmount') {
-  const totals = new Map<string, number>()
-  for (const allocation of fclContainerAllocations.value) {
-    const currency = findById(catalogs.currencies, fclFreightProvider(allocation.containerTypeId).currencyId)
-    const code = currency?.code || displayValue(currency) || '—'
-    totals.set(code, (totals.get(code) ?? 0) + number(allocation[field]) * allocation.quantity)
-  }
-  return [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')
+function fclUsesEquipmentFreight() {
+  return shipmentModeForApi.value === 'Fcl' && hasInternationalTransportService.value && !multiCarrierSelectionMode.value &&
+    (form.manualRate || Boolean(props.rateId && fclContainerAllocations.value.length) || Boolean(selectedFclBundleKey.value))
 }
+
+function fclMoney(amount: number, currencyId: string) {
+  const value = displayValue(findById(catalogs.currencies, currencyId))
+  return (value || 'Moneda pendiente') + ' ' + new Intl.NumberFormat('es-ES', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always',
+  }).format(amount)
+}
+const fclFreightTotals = computed(() => {
+  const totals = new Map<string, { cost: number; sale: number }>()
+  for (const row of fclContainerAllocations.value) {
+    const currencyId = fclFreightProvider(row.containerTypeId).currencyId
+    const total = totals.get(currencyId) ?? { cost: 0, sale: 0 }
+    total.cost += number(row.freightCostAmount) * row.quantity
+    total.sale += number(row.freightSaleAmount) * row.quantity
+    totals.set(currencyId, total)
+  }
+  return [...totals].map(([currencyId, { cost, sale }]) => ({
+    currencyId, cost, sale, utility: sale - cost, margin: sale > 0 ? (sale - cost) * 100 / sale : 0,
+  }))
+})
 
 function fclCarrierForType(typeId: string): CarrierForUnit {
   const id = fclSelectedImportRateIds.value[typeId]
@@ -283,22 +298,28 @@ const FREIGHT = `
               <span class="rounded-full border border-[var(--dh-border)] px-2.5 py-1 text-xs font-semibold">{{ fclContainerTotal }} contenedores</span>
             </div>
             <div class="grid gap-3 lg:grid-cols-2">
-              <div v-for="(allocation, index) in fclContainerAllocations" :key="'fcl-unit-price:' + allocation.containerTypeId" class="space-y-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-3">
-                <div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-sm">{{ allocation.quantity }} × {{ allocation.containerTypeName }}</strong><span class="text-[10px] font-bold uppercase text-[var(--dh-text-muted)]">{{ index === 0 ? 'Principal' : 'Adicional ' + index }}</span></div>
-                <DhSelect :model-value="fclCarrierForType(allocation.containerTypeId).id" label="Naviera" :options="carrierOptions" @update:model-value="(value) => setFclEquipmentCarrier(allocation.containerTypeId, String(value))" />
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <DhSelect :model-value="fclFreightProvider(allocation.containerTypeId).agentId" label="Agente" :options="agentOptions" @update:model-value="(value) => setFclFreightProvider(allocation.containerTypeId, 'agentId', String(value || ''))" />
-                  <DhSelect :model-value="fclFreightProvider(allocation.containerTypeId).currencyId" label="Moneda" :options="currencyOptions" @update:model-value="(value) => setFclFreightProvider(allocation.containerTypeId, 'currencyId', String(value || ''))" />
-                  <DhInput :model-value="allocation.freightCostAmount" type="number" min="0" step="0.01" label="Costo unitario" @update:model-value="(value) => setFclEquipmentFreight(allocation.containerTypeId, 'cost', Number(value))" />
-                  <DhInput :model-value="allocation.freightSaleAmount" type="number" min="0" step="0.01" label="Venta unitaria" @update:model-value="(value) => setFclEquipmentFreight(allocation.containerTypeId, 'sale', Number(value))" />
+              <div v-for="allocation in fclContainerAllocations" :key="'fcl-unit-price:' + allocation.containerTypeId" class="grid min-w-0 content-start gap-3 rounded-xl border border-[var(--dh-border)] bg-[var(--dh-card)] p-4">
+                <strong class="text-sm">{{ allocation.quantity }} × {{ allocation.containerTypeName }}</strong>
+                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+                  <DhSelect class="xl:col-span-2" :model-value="fclCarrierForType(allocation.containerTypeId).id" label="Naviera" :options="carrierOptions" @update:model-value="(value) => setFclEquipmentCarrier(allocation.containerTypeId, String(value || ''))" />
+                  <DhSelect class="xl:col-span-2" :model-value="fclFreightProvider(allocation.containerTypeId).agentId" label="Agente" :options="agentOptions" @update:model-value="(value) => setFclFreightProvider(allocation.containerTypeId, 'agentId', String(value || ''))" />
+                  <DhSelect class="xl:col-span-2" :model-value="fclFreightProvider(allocation.containerTypeId).currencyId" label="Moneda" :options="currencyOptions" @update:model-value="(value) => setFclFreightProvider(allocation.containerTypeId, 'currencyId', String(value || ''))" />
+                  <DhInput class="xl:col-span-3" :model-value="allocation.freightCostAmount" type="number" min="0" step="0.01" label="Costo unitario" @update:model-value="(value) => setFclEquipmentFreight(allocation.containerTypeId, 'cost', Number(value))" />
+                  <DhInput class="xl:col-span-3" :model-value="allocation.freightSaleAmount" type="number" min="0" step="0.01" label="Venta unitaria" @update:model-value="(value) => setFclEquipmentFreight(allocation.containerTypeId, 'sale', Number(value))" />
                 </div>
+                <dl class="grid grid-cols-2 gap-2 border-t border-[var(--dh-border)] pt-2 text-sm tabular-nums">
+                  <div><dt class="text-xs text-[var(--dh-text-muted)]">Subtotal costo</dt><dd class="font-semibold">{{ fclMoney(allocation.freightCostAmount * allocation.quantity, fclFreightProvider(allocation.containerTypeId).currencyId) }}</dd></div>
+                  <div><dt class="text-xs text-[var(--dh-text-muted)]">Subtotal venta</dt><dd class="font-semibold">{{ fclMoney(allocation.freightSaleAmount * allocation.quantity, fclFreightProvider(allocation.containerTypeId).currencyId) }}</dd></div>
+                </dl>
                 <p v-if="fclGroupOverweightUnits(allocation.containerTypeId, allocation.quantity)" class="text-xs font-semibold text-[var(--dh-primary)]">{{ fclGroupOverweightUnits(allocation.containerTypeId, allocation.quantity) }} con sobrepeso</p>
               </div>
             </div>
-            <div class="flex flex-wrap items-center justify-end gap-4 border-t border-[var(--dh-border)] pt-3 text-xs">
-              <span>Costo total: <strong>{{ fclFreightDisplayTotal('freightCostAmount') }}</strong></span>
-              <span>Venta total: <strong>{{ fclFreightDisplayTotal('freightSaleAmount') }}</strong></span>
-            </div>
+            <dl v-for="total in fclFreightTotals" :key="total.currencyId" class="grid grid-cols-2 gap-3 border-t border-[var(--dh-border)] pt-3 text-sm tabular-nums sm:grid-cols-4">
+              <div><dt>Costo total</dt><dd class="font-bold">{{ fclMoney(total.cost, total.currencyId) }}</dd></div>
+              <div><dt>Venta total</dt><dd class="font-bold">{{ fclMoney(total.sale, total.currencyId) }}</dd></div>
+              <div><dt>Utilidad</dt><dd class="font-bold">{{ fclMoney(total.utility, total.currencyId) }}</dd></div>
+              <div><dt>Margen de fletes</dt><dd class="font-bold">{{ total.margin.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} %</dd></div>
+            </dl>
           </div>
 `
 
@@ -381,25 +402,24 @@ export function patchFclMultiCarrierCosts(source: string): string {
     '    fclCarrierOverrides.value = draft.fclCarrierOverrides ?? {}\n    fclProviderOverrides.value = draft.fclProviderOverrides ?? {}\n    pricingDraftLastSnapshot = raw')
   code = swap(code, '    fclSelectedImportRateIds,',
     '    fclCarrierOverrides,\n    fclProviderOverrides,\n    fclSelectedImportRateIds,')
-  // Reuse any v-if previously inserted by visual/pricing transforms.
-  // Adding another v-if creates a Vue "Duplicate attribute" build error.
-  const hideOriginalFieldForMixedFcl = (input: string, component: string, fieldName: string) => {
-    const regex = new RegExp(
-      '<' + component + '(?=[\\s>])(?=[^>]*v-model(?:\\.number)?="form\\.' + fieldName + '")[^>]*>',
-    )
-    const matched = input.match(regex)?.[0]
-    if (!matched) return input
-    const condition = "shipmentModeForApi !== 'Fcl' || fclContainerAllocations.length <= 1"
-    const current = matched.match(/\bv-if="([^"]*)"/)
-    const updated = current
-      ? matched.replace(current[0], 'v-if="(' + current[1] + ') && (' + condition + ')"')
-      : matched.replace('<' + component, '<' + component + ' v-if="' + condition + '"')
-    return input.replace(matched, updated)
-  }
-  code = hideOriginalFieldForMixedFcl(code, 'DhSelect', 'carrierId')
-  for (const field of ['freightCost', 'freightSale']) {
-    code = hideOriginalFieldForMixedFcl(code, 'DhInput', field)
-  }
+  const providerStep = code.indexOf('<div v-else-if="step === 6"')
+  const providerEnd = code.indexOf('<div v-else-if="step === 7"', providerStep)
+  if (providerStep < 0 || providerEnd < 0) throw new Error('[multiCarrierCosts] Missing provider screen')
+  const mixed = "shipmentModeForApi === 'Fcl' && fclContainerAllocations.length > 1"
+  let provider = code.slice(providerStep, providerEnd)
+  provider = provider.replace(/<div\b[^>]*data-required-field="(?:agentId|carrierId|freightCost|freightSale)"[^>]*>/g, tag =>
+    tag.replace('<div', '<div v-show="!(' + mixed + ')"'))
+  provider = provider.replace(/<DhSelect\b[^>]*v-model="form.currencyId"[^>]*>/,
+    tag => tag.replace('<DhSelect','<DhSelect v-show="!(' + mixed + ')"'))
+  provider = provider.replace('v-if="form.originId && !agentOptions.length"', 'v-if="!(' + mixed + ') && form.originId && !agentOptions.length"')
+  provider = provider.replace(/<div class="crystal-route-summary grid gap-3 md:grid-cols-4">/,
+    '<div v-if="!(' + mixed + ')" class="crystal-route-summary grid gap-3 md:grid-cols-4">')
+  const general = provider.indexOf('<DhInput v-if="form.modality !== \'Land\' && shipmentModeForApi !== \'Lcl\'" v-model.number="form.freeDays"')
+  if (general < 0) throw new Error('[multiCarrierCosts] Missing schedule fields')
+  provider = provider.slice(0, general) + `<DhInput v-if="${mixed}" v-model="form.loadDate" type="date" label="Fecha de carga o embarque" />
+            <DhInput v-if="${mixed}" v-model="form.validTo" type="date" :min="form.loadDate || undefined" label="Vencimiento de la cotización" />
+            ` + provider.slice(general)
+  code = code.slice(0, providerStep) + provider + code.slice(providerEnd)
   // Add a compact visual association to the editable lines and final preview,
   // without widening the cost table or changing the underlying CostId.
   const label = '<p v-if="fclCarrierLabelForLine(line)" class="mt-1 text-[11px] font-bold text-[var(--dh-text-muted)]">{{ fclCarrierLabelForLine(line) }}</p>'

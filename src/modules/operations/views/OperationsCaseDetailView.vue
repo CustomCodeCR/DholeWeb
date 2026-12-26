@@ -1521,7 +1521,7 @@ function comparisonValue(row: OperationsQuoteComparisonRow, side: 'quoted' | 'cu
   const value = row[side]
   if (row.field.startsWith('cost:') && value) {
     const line = snapshotCosts.value.find(item => item.id === row.field.slice(5))
-    const iso = line ? currency(line.currencyCode, line.currencyName) : ''
+    const iso = line ? currency(line.currencyCode, line.currencyName) : currency(value.split(/\s+/, 1)[0])
     if (iso && /^[A-Z]{3}$/.test(iso)) {
       return value.replace(/^(?:Moneda registrada|Moneda no identificada|CUR[-_][\w-]+)(?=\s)/i, iso)
     }
@@ -6196,8 +6196,8 @@ watch(() => route.query.commercialReview, value => {
     </div>
     <DhCard v-if="route.query.openingApproved === 'assigned' || route.query.openingApproved === 'pending'" padding="sm" role="status">{{ route.query.openingApproved === 'assigned' ? 'Apertura aprobada y asignada a Coordinación Origen.' : 'Apertura aprobada. La asignación a Coordinación Origen está pendiente de confirmación del pool.' }}</DhCard>
     <div v-if="message" role="status" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-400">{{ message }}</div>
-    <div v-if="pendingCommercialAlerts.length" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
-      <strong>Revisión comercial pendiente:</strong> {{ pendingCommercialAlerts.length }} servicio(s) o diferencia(s) requieren seguimiento en Pricing.
+    <div v-if="pendingCommercialAlerts.length || (discrepancyCount && ['PENDING_PRICING', 'REVIEWING'].includes(comparison?.currentReview?.status || ''))" role="alert" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
+      <strong>Revisión comercial pendiente:</strong> {{ discrepancyCount ? discrepancyCount + ' diferencia(s) comercial(es)' : pendingCommercialAlerts.length + ' servicio(s)' }} requieren seguimiento en Pricing.
       <span class="ml-2">La QUO original permanece sin modificaciones.</span>
     </div>
     <div v-if="loading && !record" class="rounded-2xl bg-[var(--dh-input)] p-8 text-center text-[var(--dh-text-muted)]">Cargando expediente operativo…</div>

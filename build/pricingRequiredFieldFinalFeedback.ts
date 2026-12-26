@@ -28,7 +28,8 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         'const canNext = computed(() => {',
         [
           'const canNext = computed(() => {',
-          "  if (step.value === 5 && shipmentModeForApi.value === 'Fcl' && form.manualRate && !multiCarrierSelectionMode.value) return true",
+          "  if (step.value === 5 && fclUsesEquipmentFreight()) return true",
+          "  if (step.value === 6 && fclUsesEquipmentFreight()) return !operationsPendingFclFreight?.().length",
           // Run the land guard before legacy carrier-dependent branches, which
           // still reject LTL/FTL even though no naviera is shown.
           "  if (step.value === 6 && form.modality === 'Land') {",
@@ -179,17 +180,12 @@ export function pricingRequiredFieldFinalFeedback(): Plugin {
         throw new Error('[pricingRequiredFieldFinalFeedback] Missing cargo save guard')
       code = code.replace(cargoSaveGuard, [
         cargoSaveGuard,
-        '  if ((shipmentModeForApi.value === "Fcl" || shipmentModeForApi.value === "Ftl") && fclMissingUnitCount.value > 0) {',
-        '    step.value = 3',
-        '    void Promise.resolve().then(() => { validateRequiredFields() })',
-        '    return false',
-        '  }',
+        '  const missingWeights = missingRequiredEquipmentWeights()',
+        '  if (missingWeights.length) return reportSaveRequirement(3, "Peso individual (kg): " + missingWeights.join(", "))',
         '  if (consolidatedCargoMode.value && consolidatedCargoLines.value.some((line) =>',
         '    !(Number(line.quantity) > 0) || !(Number(line.weightKg) > 0)',
         '    || !(Number(line.length) > 0) || !(Number(line.width) > 0) || !(Number(line.height) > 0))) {',
-        '    step.value = 4',
-        '    void Promise.resolve().then(() => { validateRequiredFields() })',
-        '    return false',
+        '    return reportSaveRequirement(4, "Cantidad, peso y dimensiones de cada línea de carga")',
         '  }',
       ].join('\n'))
 

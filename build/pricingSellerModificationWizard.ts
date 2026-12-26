@@ -537,21 +537,22 @@ onMounted(() => {
       const change = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange
       if (shipmentModeForApi.value !== 'Fcl' || !hasInternationalTransportService.value ||
           (!change && !form.manualRate && fclContainerAllocations.value.length < 2)) return []
-      return fclContainerAllocations.value.filter(row => {
-        const cost = row.containerTypeId === form.equipmentId ? form.freightCost :
-          fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightCostAmount
-        const sale = row.containerTypeId === form.equipmentId ? form.freightSale :
-          fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightSaleAmount
+      return fclContainerAllocations.value.flatMap(row => {
         const provider = fclFreightProvider(row.containerTypeId)
         const carrier = fclCarrierForType(row.containerTypeId)
-        return !catalogs.agents.some(agent => agent.id === provider.agentId) ||
-          !catalogs.currencies.some(currency => currency.id === provider.currencyId) ||
-          !catalogs.carriers.some(item => item.id === carrier.id) ||
-          cost == null || sale == null || String(cost).trim() === '' || String(sale).trim() === '' ||
-          !Number.isFinite(Number(cost)) || !Number.isFinite(Number(sale)) || Number(cost) < 0 || Number(sale) < 0 ||
-          (change && !change.original.some(original => original.id.toLowerCase() === row.containerTypeId.toLowerCase()) &&
-            !(Number(cost) > 0 || Number(sale) > 0) && !fclSelectedImportRateIds.value[row.containerTypeId])
-      }).map(row => row.containerTypeName)
+        const cost = row.freightCostAmount
+        const sale = row.freightSaleAmount
+        const missing = [
+          !catalogs.agents.some(agent => agent.id === provider.agentId) && 'agente',
+          !catalogs.currencies.some(currency => currency.id === provider.currencyId) && 'moneda',
+          !catalogs.carriers.some(item => item.id === carrier.id) && 'naviera',
+          !(Number.isFinite(Number(cost)) && cost != null && String(cost).trim() && Number(cost) >= 0) && 'costo unitario',
+          !(Number.isFinite(Number(sale)) && sale != null && String(sale).trim() && Number(sale) >= 0) && 'venta unitaria',
+          change && !change.original.some(original => original.id.toLowerCase() === row.containerTypeId.toLowerCase()) &&
+            !(Number(cost) > 0 || Number(sale) > 0) && !fclSelectedImportRateIds.value[row.containerTypeId] && 'flete',
+        ].filter(Boolean)
+        return missing.length ? [row.containerTypeName + ': ' + missing.join(', ')] : []
+      })
     }
     operationsApplyFclEquipment = (change, checkOnly) => {
       if (shipmentModeForApi.value !== 'Fcl' || savedQuoteGroup.value) return false

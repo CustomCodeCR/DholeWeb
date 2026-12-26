@@ -126,6 +126,22 @@ const fclMissingUnitCount = computed(() => {
   return 0
 })
 
+function missingRequiredEquipmentWeights() {
+  const units = shipmentModeForApi.value === 'Fcl' ? fclContainerAllocations.value : landEquipmentAllocations.value
+  if (!fclMissingUnitCount.value) return []
+  const rate = editingRate.value
+  const original = rate?.containers ?? []
+  // Historical aggregate-only quotes can change prices without inventing unit weights.
+  const unchanged = props.operationsReviewId && rate && rate.shipmentMode === shipmentModeForApi.value &&
+    number(rate.totalWeightKg) === number(form.cargoWeightKg) && number(rate.totalWeightKg) > 0 &&
+    !form.overweight && !rate.overweightUnitCount && !rate.rateDetails.some(row => /sobrepeso|overweight/i.test(row.name)) &&
+    !props.operationsEquipmentWeightDraft.length && !props.operationsWeightDraft && original.length === units.length &&
+    units.every(unit => original.some(row => row.containerTypeId === unit.containerTypeId && row.quantity === unit.quantity &&
+      fclUnitWeightsFor(unit.containerTypeId, unit.quantity).every((kg,index) => kg === number(row.unitWeightsKg?.[index]))))
+  return unchanged ? [] : units.filter(unit => fclUnitWeightsFor(unit.containerTypeId,unit.quantity).some(kg => kg <= 0))
+    .map(unit => unit.containerTypeName)
+}
+
 function restoreFclUnitWeights(
   value: Array<{ containerTypeId: string; quantity?: number; unitWeightsKg?: number[] | null }>,
   aggregateWeightKg = 0,
@@ -263,11 +279,6 @@ watch(
       "  }",
     ].join('\n'))
   }
-
-  // Pantalla 8 puede guardar directamente una revisión: no admitir unidades sin peso.
-  const saveRateAnchor = 'async function saveRate() {'
-  if (code.includes(saveRateAnchor))
-    code = code.replace(saveRateAnchor, saveRateAnchor + '\n  if (fclMissingUnitCount.value > 0) {\n    step.value = 3\n    toastStore.error("Indique el peso en kg de cada contenedor o furgón antes de guardar la tarifa.")\n    return\n  }')
 
   // Validación también cuando se edita, ruta que tradicionalmente omitía canNext.
   const next = 'async function next() {'

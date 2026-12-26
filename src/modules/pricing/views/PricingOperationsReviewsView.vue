@@ -272,8 +272,16 @@ const operationsDraftFields = computed(() => operationsExwDraft.value
   ? [...new Set([...appliedFields.value, 'pickupAddress', ...requestedCostRows.value.map(row => row.field)])] : appliedFields.value)
 const operationsFieldDraft = computed(() => evidence.value.structured ? buildOperationsFieldDraft(appliedChanges.value,
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : [])
-const operationsAdditionalCostDraft = computed(() => evidence.value.structured ? buildOperationsAdditionalCostDraft(requestedCostRows.value,
+const operationsAdditionalCostDraft = computed(() => evidence.value.structured ? buildOperationsAdditionalCostDraft(
+  requestedCostRows.value.map(row => ({ ...row, currencyCode: currencyLabels.value[row.currencyCode.toLowerCase()] || row.currencyCode })),
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : [])
+const operationsUnverifiedCosts = computed(() => {
+  const verified = new Set([
+    ...operationsCostDraft.value.map(row => 'cost:' + row.detailId.toLowerCase()),
+    ...operationsAdditionalCostDraft.value.map(row => 'cost:' + row.lineId.toLowerCase()),
+  ])
+  return requestedCostRows.value.filter(row => !verified.has(row.field.toLowerCase()))
+})
 const operationsConfirmedCostIds = computed(() => evidence.value.structured && originalReference.value
   ? [...new Set(appliedChanges.value.flatMap(row => row.confirmedCostIds ?? []))] : [])
 const operationsCargoDraft = computed(() => evidence.value.structured ? buildVerifiedOperationsCargoDraft(
@@ -1196,6 +1204,13 @@ watch(selected, (current, previous) => {
         <DhButton v-if="!referenceLoading" class="mt-2" variant="secondary" label="Reintentar" @click="loadOriginalReference" />
       </section>
       <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && (appliedChanges.length > 0 || pendingNoApply.length || !!operationsDraftMounted) && originalReference" ref="wizardAnchor" class="scroll-mt-4">
+      <DhCard v-if="showWizard && operationsUnverifiedCosts.length" padding="sm" role="status">
+        <p class="font-semibold">Costos con evidencia pendiente</p>
+        <ul class="mt-1 list-inside list-disc">
+          <li v-for="row in operationsUnverifiedCosts" :key="row.field">{{ row.label }}</li>
+        </ul>
+        <p class="mt-1 text-sm text-[var(--dh-text-muted)]">Revise el dato en la comparación y solicite la corrección a Operations si falta cantidad, moneda o referencia.</p>
+      </DhCard>
       <PricingAlternativeWizardCrystal
         :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-choice-fields="operationsDraftFields" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-cargo-draft="operationsCargoDraft" :operations-measurement-draft="operationsMeasurementDraft" :operations-equipment-weight-draft="operationsEquipmentWeightDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && appliedChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>

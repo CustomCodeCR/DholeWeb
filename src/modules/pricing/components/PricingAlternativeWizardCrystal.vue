@@ -3615,16 +3615,22 @@ const { fieldError, isInvalid, missingFields, validationAttempted, resetValidati
 function validateCargoBeforeSaving() {
   if (number(form.cargoWeightKg) > 0 &&
       (!cargoInsuranceSelected.value || number(form.cargoValue) > 0)) return true
-  step.value = 4
-  void Promise.resolve().then(() => { validateRequiredFields() })
+  return reportSaveRequirement(4, number(form.cargoWeightKg) <= 0 ? 'Peso total de la carga (kg)' : 'Valor declarado para Seguro de carga')
+}
+
+function reportSaveRequirement(screen: number, fields: string) {
+  if (!props.operationsReviewId) {
+    step.value = screen
+    void Promise.resolve().then(() => { validateRequiredFields() })
+  }
+  saveButtonFeedback.value = 'No se envió la tarifa al backend. Pantalla ' + screen + ': ' + fields + '.'
+  toastStore.warning('Datos obligatorios', fields)
   return false
 }
 
 function validateMaritimePodBeforeSaving() {
   if (!maritimePodRequired.value || String(form.podId ?? '').trim()) return true
-  step.value = 3
-  void Promise.resolve().then(() => { validateRequiredFields() })
-  return false
+  return reportSaveRequirement(3, 'POD (destino final)')
 }
 
 function detailTypeForService(service: CatalogItemSelectDto): CostDetailType {
@@ -5898,7 +5904,7 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
     amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: sameCost[0]?.saleAmount ?? amounts?.saleAmount ?? 0,
     contextLabel: 'Costo informado por Operations · ' + change.supplier,
-    notes: [cost.notes, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
+    notes: [cost.notes, 'Rubro Operations: ' + change.lineId, 'Proveedor Operations: ' + change.supplier, 'Operations: ' + change.reason].filter(Boolean).join(' · '),
     included: true, optional: false, manual: false, serviceIds: cost.services?.map(service => service.id) ?? [],
   }
   if (!operationsExtraMatches(change, line)) return false
@@ -5927,7 +5933,8 @@ function applyOperationsUnlistedCost(change: OperationsAdditionalCostDraft, key:
     amountCurrencyCode: change.currencyCode, costAmount: change.unitCost,
     saleAmount: existing ? existing.saleAmount * quantityForRateLine(existing) / change.quantity : 0,
     included: true, optional: false, manual: true,
-    notes: [existing?.notes, 'Operations', change.supplier, change.reason].filter(Boolean).join(' · '),
+    notes: [existing?.notes, 'Operations', change.supplier, change.reason,
+      'Rubro Operations: ' + change.lineId, change.supplier && 'Proveedor Operations: ' + change.supplier].filter(Boolean).join(' · '),
     serviceIds: pickup && requiredExwPickupService.value ? [requiredExwPickupService.value.id] : existing?.serviceIds,
   }
   if (!operationsExtraMatches(change, line)) return false
@@ -6066,7 +6073,6 @@ async function applyOperationsCostDraft() {
     unresolved = true
   }
   if (props.operationsExpectedCostChanges !== props.operationsCostDraft.length + props.operationsAdditionalCostDraft.length) {
-    toastStore.warning('Costos pendientes de verificar', 'Los costos existentes verificados se cargarán. Los cargos nuevos o no verificados siguen pendientes.')
     unresolved = true
   }
   // Let route, Incoterm and service dependencies settle before overlaying the requested costs.
@@ -6091,7 +6097,8 @@ async function applyOperationsCostDraft() {
         !same(persisted.commercialQuantity ?? persisted.quantity, change.quantity) ||
         !same(persisted.commercialUnitCost ?? persisted.costAmount, persisted.costAmount) ||
         (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, requested))) {
-      toastStore.warning('Cambios pendientes de verificar', 'Este rubro no se modificó automáticamente. Revise su identidad, cantidad y moneda en la comparación.')
+      toastStore.warning('Costo pendiente de verificar', (persisted?.name || line?.name || change.detailId) +
+        ': revise su identidad, cantidad y moneda en la comparación.')
       unresolved = true
       continue
     }
@@ -6108,6 +6115,8 @@ async function applyOperationsCostDraft() {
   for (const change of props.operationsAdditionalCostDraft) {
     if (!await applyOperationsExtra(change, reviewId)) operationsExtraPending.value.push(change.name)
   }
+  if (operationsExtraPending.value.length)
+    toastStore.warning('Cargos pendientes de verificar', operationsExtraPending.value.join(' · '))
   unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
   } finally {
@@ -7010,7 +7019,7 @@ async function saveRate() {
   const missingFreight = operationsPendingFclFreight?.() ?? []
   if (missingFreight.length) {
     step.value = 6
-    toastStore.warning('Flete pendiente', 'Seleccione una tarifa o complete costo y venta para ' + missingFreight.join(', ') + '.')
+    reportSaveRequirement(6, missingFreight.join(' · '))
     return
   }
   const allOperationsChangesMatch = operationsKnownChangesMatch()
@@ -7491,6 +7500,23 @@ async function saveRate() {
       // A successful HTTP status is not enough: edited prices must be readable
       // from the persisted quotation, otherwise don't show a false success toast.
       const persistedRate = await PricingService.getRate(editingRate.value.id)
+      const requestedContainers = createPayload.containers ?? []
+      if (props.operationsReviewId && shipmentModeForApi.value === 'Fcl' && requestedContainers.length > 1) {
+        const savedContainers = persistedRate.containers ?? []
+        const freight = updatePayload.extraDetails.filter(detail =>
+          detail.costDetailType === 'Freight' && detail.chargeBasis === 'PerContainer')
+        const missing = requestedContainers.filter(container =>
+          !savedContainers.some(saved => saved.containerTypeId === container.containerTypeId && saved.quantity === container.quantity))
+        const unmatchedFreight = freight.filter(detail => !persistedRate.rateDetails.some(saved =>
+          (detail.id ? saved.id === detail.id : saved.name === detail.name && saved.notes === detail.notes) &&
+          saved.costDetailType === 'Freight' && saved.chargeBasis === 'PerContainer' && saved.currencyId === detail.currencyId &&
+          number(saved.quantity) === number(detail.quantity) &&
+          Math.abs(number(saved.costAmount) - number(detail.costAmount)) < 0.0001 &&
+          Math.abs(number(saved.saleAmount) - number(detail.saleAmount)) < 0.0001))
+        if (savedContainers.length !== requestedContainers.length || missing.length || unmatchedFreight.length)
+          throw new Error('Revise la revisión guardada antes de reintentar. Pricing no devolvió todo el equipo o los fletes enviados: ' +
+            [...missing.map(container => container.containerTypeName), ...unmatchedFreight.map(detail => detail.name)].join(', '))
+      }
       const savedDetailsById = new Map(persistedRate.rateDetails.map((detail) => [detail.id, detail] as const))
       // In an air LCL quotation, the price entered per KG must persist as the
       // actual freight detail unit cost/sale. Never report success just because
@@ -9652,7 +9678,7 @@ onMounted(async () => {
                   <DhBadge v-if="line.costType === 'Variable'" variant="warning">Variable</DhBadge>
                 </div>
                 <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">
-                  Rubro: {{ detailTypeLabel(line.costDetailType) }} · Moneda: {{ line.currencyName }} · {{ chargeBasisLabel(effectiveChargeBasisForLine(line)) }}
+                  Rubro: {{ detailTypeLabel(line.costDetailType) }} · Moneda: {{ detailCurrencyValue(line) }} · {{ chargeBasisLabel(effectiveChargeBasisForLine(line)) }}
                 </p>
                 <DhSelect v-if="line.manual" v-model="line.chargeBasis" :disabled="shipmentModeForApi === 'Fcl' && isFlatPickupLine(line)" class="mt-2" label="Base de cobro" :options="manualChargeBasisOptions" />
                 <p v-if="line.contextLabel" class="mt-1 text-[11px] font-semibold text-[var(--dh-text-muted)]">{{ line.contextLabel }}</p>

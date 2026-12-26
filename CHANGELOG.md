@@ -1,3 +1,7 @@
+## [7.45.10] - 2026-12-26
+
+- Corrige el guardado de FCL histórico con fletes manuales, presenta importes por moneda y actualiza las solicitudes activas.
+
 ## [7.45.9] - 2026-12-26
 
 - Corrige la validación de tipos y recupera las regresiones de costos comerciales de Operations.
