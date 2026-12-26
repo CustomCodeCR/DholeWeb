@@ -202,6 +202,7 @@ const fieldHistory = computed(() => parsePricingFieldDecisions(selected.value?.e
 type FieldAction = 'APPLY' | 'DOES_NOT_APPLY'
 const fieldBusy = ref<Record<string, FieldAction>>({})
 const fieldErrors = ref<Record<string, string>>({})
+const fieldDecisionValues = new Map<string, string>()
 let decisionRunning = false
 const decisionEvidence = computed(() => {
   try { return JSON.parse(selected.value?.evidenceJson || '{}') }
@@ -233,7 +234,10 @@ watch([evidence, fieldHistory, () => auth.userId], async ([current, historical, 
   } catch { /* Stable actor IDs remain available when the directory cannot resolve names. */ }
 })
 const actorName = (id: string) => actorNames.value[id] || id || 'Sin registro'
-watch(() => selected.value?.id, () => { fieldBusy.value = {}; fieldErrors.value = {}; awaitingApply.value = [] })
+watch(() => selected.value?.id, () => {
+  fieldBusy.value = {}; fieldErrors.value = {}; awaitingApply.value = []
+  fieldDecisionValues.clear()
+})
 const appliedFields = computed(() => Object.keys(decisionEvidence.value.pricingApplications || {}))
 
 const legacyRows = computed(() => !selected.value?.evidenceJson?.trim() ? parseLegacyReviewCosts(selected.value?.reason) : [])
@@ -603,7 +607,10 @@ function decideFields(fields: string[], action: FieldAction) {
   for (const field of fields) {
     if (fieldBusy.value[field] || awaitingApply.value.includes(field) || pendingNoApply.value.includes(field) ||
         (action === 'APPLY' ? appliedFields.value.includes(field) : differenceRows.value.some(row => row.field === field && row.validated))) continue
+    const value = decisionValue(field)
+    if (!value) continue
     delete fieldErrors.value[field]
+    fieldDecisionValues.set(field, value)
     fieldBusy.value[field] = action
   }
   void flushFieldDecisions()
@@ -616,8 +623,19 @@ async function flushFieldDecisions() {
       review.workStatus === 'AwaitingOperations') return
   const action = Object.values(fieldBusy.value)[0]
   if (!action) return
-  const fields = Object.keys(fieldBusy.value).filter(field => fieldBusy.value[field] === action)
-  const fingerprints = new Map(fields.map(field => [field, decisionValue(field)]))
+  const fields = Object.keys(fieldBusy.value).filter(field => {
+    if (fieldBusy.value[field] !== action) return false
+    if (fieldDecisionValues.get(field) === decisionValue(field)) return true
+    fieldErrors.value[field] = 'Los valores de esta diferencia cambiaron. Revise los valores vigentes.'
+    fieldDecisionValues.delete(field)
+    delete fieldBusy.value[field]
+    return false
+  })
+  if (!fields.length) {
+    void flushFieldDecisions()
+    return
+  }
+  const fingerprints = new Map(fields.map(field => [field, fieldDecisionValues.get(field)]))
   const submit = (version: number, selectedFields: string[]) =>
     fetchClient<Pick<PricingOperationsReview, 'version' | 'workStatus' | 'workVersion' | 'evidenceJson'>>(
       '/api/pricing/operations-reviews/' + review.id + '/decision', { method: 'POST',
@@ -659,7 +677,10 @@ async function flushFieldDecisions() {
       await load(true)
     }
   } finally {
-    if (selected.value?.id === review.id) for (const field of fields) delete fieldBusy.value[field]
+    if (selected.value?.id === review.id) for (const field of fields) {
+      fieldDecisionValues.delete(field)
+      delete fieldBusy.value[field]
+    }
     decisionRunning = false
     void flushFieldDecisions()
   }
