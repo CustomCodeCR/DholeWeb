@@ -3786,6 +3786,7 @@ function isFlatPickupLine(line: Pick<RateLine, 'name'>) {
 }
 
 function effectiveChargeBasisForLine(line: RateLine): ChargeBasis {
+  if (line.key === 'operations-extra:pickup:unquoted') return line.chargeBasis
   // Own-LCL CFS is billable CBM, including legacy quotations stored as PerCbm.
   if (form.modality === 'Maritime' && shipmentModeForApi.value === 'Lcl'
     && !isMiamiLcl.value && normalizeCatalogValue(line.name) === 'cfs'
@@ -3818,7 +3819,7 @@ watch(
   () => {
     if (props.viewOnly || shipmentModeForApi.value !== 'Fcl') return
     rateLines.value.forEach((line) => {
-      if (isFlatPickupLine(line) && line.chargeBasis !== 'PerContainer') {
+      if (line.key !== 'operations-extra:pickup:unquoted' && isFlatPickupLine(line) && line.chargeBasis !== 'PerContainer') {
         line.chargeBasis = 'PerContainer'
       }
     })
@@ -5921,7 +5922,7 @@ function applyOperationsUnlistedCost(change: OperationsAdditionalCostDraft, key:
     costDetailType: category, costType: existing?.costType ?? 'Fixed', chargeBasis: basis,
     currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
     amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: existing?.saleAmount ?? 0,
-    quantityOverride: change.quantity, included: true, optional: false, manual: !existing?.costId,
+    included: true, optional: false, manual: !existing?.costId,
     notes: ['Operations', change.supplier, change.reason].filter(Boolean).join(' · '),
     serviceIds: pickup && requiredExwPickupService.value ? [requiredExwPickupService.value.id] : existing?.serviceIds,
   }

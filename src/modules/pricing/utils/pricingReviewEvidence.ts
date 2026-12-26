@@ -725,6 +725,7 @@ export function buildOperationsExwDraft(
   const requestedAddress = pickup ? pickup.requested.trim() : text(term.confirmedPickupAddress)
   if (!originalIncoterm || originalIncoterm === 'EXW' || code(term.original) !== originalIncoterm ||
       code(term.requested) !== 'EXW' || !requestedAddress || requestedAddress === '—' ||
-      (pickup && !empty(pickup.original) && originalAddress && pickup.original.toLowerCase() !== originalAddress.toLowerCase())) return null
+      (pickup ? !empty(pickup.original) && originalAddress && pickup.original.toLowerCase() !== originalAddress.toLowerCase()
+        : requestedAddress.toLowerCase() !== originalAddress.toLowerCase())) return null
   return { originalIncoterm, originalAddress, requestedAddress }
 }

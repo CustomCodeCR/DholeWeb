@@ -680,7 +680,7 @@ function quoteEditCommercialReviewedSave387(): boolean {
       : Boolean(line.detailId || line.manual || Number(line.costAmount) > 0 || Number(line.saleAmount) > 0))))
 }
 async function quoteEditVerifyBeforeSave387(): Promise<boolean> {
-  if (operationsDraftApplying.value) return false
+  if (quoteEditOperationsDraftBusy387()) return false
   for (let attempt = 0; attempt < 3; attempt++) {
     await nextTickForPoe()
     const before = JSON.stringify([props.rateId, quoteEditContext387(), [...quoteEditOperationsAddedServices387()].sort()])
