@@ -30,6 +30,7 @@ test('No out-of-term line is included without explicitly scoped acceptance',()=>
  assert.match(wizard,/function quoteOutsideIncotermByAgreement\(line: RateLine\)/)
  assert.match(wizard,/rememberExplicitOutsideIncoterm\(line, true\)/)
  assert.match(wizard,/Cotizar por acuerdo/)
- assert.match(wizard,/const manuallyChosen = selectable && selected\.has\(line\.key\)/)
+ assert.match(wizard,/for \(const line of selectableOptionalLines\.value\) \{\s+const manuallyChosen = selected\.has\(line\.key\)/)
  assert.match(wizard,/rememberExplicitOutsideIncoterm\(line, manuallyChosen\)/)
+ assert.match(wizard,/setQuotedLineIncluded\(line, manuallyChosen\)/)
 })
