@@ -370,7 +370,7 @@ async function loadApplicableCosts() {
     // selectWizardCosts validates both arrays. Empty is an authoritative result,
     // not a transport error; manual/persisted charges do not require a master.
     allCosts.value = fullCatalog
-    wizardMissingCostRules.value = bundle.missingCostRules ?? []
+    if (typeof wizardMissingCostRules !== 'undefined') wizardMissingCostRules.value = bundle.missingCostRules ?? []
     if (typeof historicalCatalogVerified !== 'undefined') historicalCatalogVerified.value = true
     activeCatalogValidatedContexts.add(activeContext)
     costs.value = [...mergedCosts.values()].map((cost) => ({
