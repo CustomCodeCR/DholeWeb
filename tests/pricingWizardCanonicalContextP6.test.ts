@@ -33,9 +33,13 @@ test('P6: unchanged MSC Caldera context accepts returned Merchant and Carrier ro
   }
   let poe = 'caldera'
   let flags: string[] = []
+  const lclDimensionalCbm = { value: 0 }
+  const cargoMeasurements = { value: { billableWeightKg: null as number | null } }
   const key = new Function('form', 'costShipmentModeForApi', 'costContextPoeId',
-    'costContextAgentId', 'costContextImportRateId', 'quotationOperationalConditions', source + '\nreturn currentCostContextKey()')
-  const current = () => key(form, () => 'Fcl', () => poe, () => 'WWL', () => '', () => flags)
+    'costContextAgentId', 'costContextImportRateId', 'quotationOperationalConditions',
+    'lclDimensionalCbm', 'cargoMeasurements', source + '\nreturn currentCostContextKey()')
+  const current = () => key(form, () => 'Fcl', () => poe, () => 'WWL', () => '', () => flags,
+    lclDimensionalCbm, cargoMeasurements)
   const captured = current()
   const rows = [
     { id: '66b0460d-ef01-4123-b5b6-4d78d6bc5361', name: 'Inland Caldera a GAM (Merchant)', costAmount: 590 },
@@ -51,6 +55,12 @@ test('P6: unchanged MSC Caldera context accepts returned Merchant and Carrier ro
     assert.equal(accepted().length, 0, field)
     Reflect.set(form, field, original)
   }
+  lclDimensionalCbm.value = 2
+  assert.equal(accepted().length, 0, 'changed volume invalidates candidates')
+  lclDimensionalCbm.value = 0
+  cargoMeasurements.value.billableWeightKg = 13000
+  assert.equal(accepted().length, 0, 'changed billable weight invalidates candidates')
+  cargoMeasurements.value.billableWeightKg = null
   flags = ['MerchantHaulage']
   assert.equal(accepted().length, 2, 'changing selected mode does not discard comparison candidates')
   flags = ['CarrierHaulage', 'Overweight']
