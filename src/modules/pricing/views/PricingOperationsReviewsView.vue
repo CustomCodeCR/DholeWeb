@@ -640,7 +640,7 @@ async function flushFieldDecisions() {
     if (!result) return
     if (selected.value?.id !== review.id) return
     if (result.version > selected.value.version ||
-        (result.version === selected.value.version && result.workVersion >= selected.value.workVersion))
+        (result.version === selected.value.version && (result.workVersion ?? 0) >= (selected.value.workVersion ?? 0)))
       selected.value = { ...selected.value, ...result }
     if (action === 'APPLY') {
       showWizard.value = true
@@ -736,7 +736,7 @@ async function load(quiet = false) {
       // A historical reservation may receive its evidence through realtime.
       // Do not replace an already verified, actively edited commercial draft.
       if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus) && (updated.version > selected.value.version || (updated.version === selected.value.version &&
-          updated.workVersion >= selected.value.workVersion)) && !saving.value) {
+          (updated.workVersion ?? 0) >= (selected.value.workVersion ?? 0))) && !saving.value) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         if (updated.version !== selected.value.version) {
           decision.value = ''
