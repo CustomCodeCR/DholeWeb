@@ -505,11 +505,22 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   if(sources.length!==1||!['weightValue','cargoOverweightUnits'].includes(sources[0]!.field)) return []
   const weights=sources[0]!.equipmentWeightDraft!
   const groups=Array.isArray(original.Containers)?original.Containers.map(record):[]
-  if(groups.length!==weights.length || groups.some(g=>!weights.some(w=>w.equipmentTypeId.toLowerCase()===text(g.ContainerTypeId).toLowerCase() &&
+  const equipment = rows.some(row => row.field === 'equipment')
+    ? buildOperationsFieldDraft(rows, revisions, revision, rateId).find(change => change.fclEquipmentChange)?.fclEquipmentChange
+    : undefined
+  if (equipment) {
+    // The wizard validates each measured group against the applied catalog
+    // IDs before writing. Here the request must cover the exact unit counts.
+    const counts = (values: number[]) => values.sort((a, b) => a - b).join(',')
+    if (counts(equipment.requested.map(row => row.quantity)) !== counts(weights.map(row => row.unitWeightsKg.length))) return []
+  } else if(groups.length!==weights.length || groups.some(g=>!weights.some(w=>w.equipmentTypeId.toLowerCase()===text(g.ContainerTypeId).toLowerCase() &&
     w.unitWeightsKg.length===Number(g.Quantity)))) return []
   const before=groups.flatMap(g=>Array.isArray(g.UnitWeightsKg)?g.UnitWeightsKg:[])
   const after=weights.flatMap(w=>w.unitWeightsKg)
-  if(before.length!==after.length||before.some(w=>typeof w!=='number'||!Number.isFinite(w)||w<=0)) return []
+  const recordedWeightsValid = before.every(weight => typeof weight === 'number' && Number.isFinite(weight) && weight > 0)
+  if (!equipment && (before.length !== after.length || !recordedWeightsValid)) return []
+  if (rows.some(row => row.field === 'cargoOverweightUnits') &&
+      (!recordedWeightsValid || before.length !== groups.reduce((total, group) => total + Number(group.Quantity), 0))) return []
   const n=(v:number)=>Number(v.toFixed(4)).toString()
   const poe=text(original.PoeName).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
   const eligible=!poe.includes('panama')&&['costa rica','nicaragua','guatemala','honduras','el salvador','belice','belize'].some(x=>poe.includes(x))

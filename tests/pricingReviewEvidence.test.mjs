@@ -386,6 +386,23 @@ test('full equipment overweight draft verifies each group against accepted quote
 })
 
 
+test('verified weights follow the requested equipment counts without distributing shipment weight', async () => {
+  const { buildVerifiedOperationsEquipmentWeightDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
+  const dv = 'c1300000-0000-4000-8000-000000000001', nor = 'c1300000-0000-4000-8000-000000000015'
+  const revisions = [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, ShipmentMode: 'Fcl',
+    TotalWeightKg: 18000, Containers: [{ ContainerTypeId: lineId, ContainerTypeCode: '40HC', Quantity: 1, UnitWeightsKg: [18000] }] }) }]
+  const evidence = { schemaVersion: 1, commercialRevision: 2, rows: [
+    { Field: 'equipment', Label: 'Equipo', Quoted: '1 × 40HC', Current: '1 × 20DV, 1 × 40NOR', Status: 'CHANGED' },
+    { Field: 'weightValue', Label: 'Peso', Quoted: '18000 kg', Current: '31000 kg', Status: 'CHANGED',
+      EquipmentWeightDraft: [{ EquipmentTypeId: dv, UnitWeightsKg: [8000] }, { EquipmentTypeId: nor, UnitWeightsKg: [23000] }] },
+  ] }
+  const { rows } = parseReviewEvidence(JSON.stringify(evidence))
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows, revisions, 2, rateId),
+    [{ equipmentTypeId: dv, unitWeightsKg: [8000] }, { equipmentTypeId: nor, unitWeightsKg: [23000] }])
+  assert.deepEqual(buildVerifiedOperationsEquipmentWeightDraft(rows.slice(1), revisions, 2, rateId), [])
+})
+
 test('FOB to EXW can enter the draft before Pricing decides on the Ningbo pickup address', async () => {
   const { parseReviewEvidence, buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
   const rateId = '749b311c-f5d1-442a-b985-c8b9015ce142'
