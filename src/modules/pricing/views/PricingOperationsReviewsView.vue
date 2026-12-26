@@ -645,10 +645,14 @@ async function load() {
         }
         selected.value = updated
         if (pendingNoApply.value && updated.workStatus !== 'AwaitingOperations') {
-          pendingNoApply.value = null
+          const field = pendingNoApply.value
           if (canEditReview(updated)) void claimReview()
-          // Keep the editor mounted through one tick so its draft can undo the removed choice.
-          if (!appliedFields.value.length) void nextTick(() => { showWizard.value = false })
+          // Keep the editor mounted until it has undone the removed choice.
+          void nextTick(() => {
+            if (selected.value?.id !== updated.id || pendingNoApply.value !== field) return
+            pendingNoApply.value = null
+            if (!appliedFields.value.length) showWizard.value = false
+          })
         }
         notice.value = recovered ? 'Solicitud recuperada con la comparación comercial verificada.' : 'La solicitud se actualizó.'
         if (recovered) {
@@ -1040,7 +1044,7 @@ watch(selected, (current, previous) => {
         <p>{{ referenceLoading ? 'Cargando revisión aceptada y cambios solicitados…' : referenceError || 'No se encontró la revisión aceptada exacta. No se sustituirá por otra revisión.' }}</p>
         <DhButton v-if="!referenceLoading" class="mt-2" variant="secondary" label="Reintentar" @click="loadOriginalReference" />
       </section>
-      <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && originalReference" ref="wizardAnchor" class="scroll-mt-4">
+      <div v-if="showWizard && selected.acceptedOptionId && isQuoteModification(selected) && evidence.structured && (appliedChanges.length > 0 || pendingNoApply) && originalReference" ref="wizardAnchor" class="scroll-mt-4">
       <PricingAlternativeWizardCrystal
         :key="'operations:' + selected.id" :rate-id="selected.acceptedOptionId" :operations-review-id="selected.id" :operations-choice-fields="appliedFields" :operations-cost-only="operationsCostOnly" :operations-cost-draft="operationsCostDraft" :operations-field-draft="operationsFieldDraft" :operations-cargo-draft="operationsCargoDraft" :operations-measurement-draft="operationsMeasurementDraft" :operations-equipment-weight-draft="operationsEquipmentWeightDraft" :operations-additional-cost-draft="operationsAdditionalCostDraft" :operations-confirmed-cost-ids="operationsConfirmedCostIds" :operations-weight-draft="operationsWeightDraft" :operations-exw-draft="operationsExwDraft" :operations-has-weight-change="operationsHasWeightChange" :operations-expected-cost-changes="requestedCostRows.length" :operations-other-changes="operationsOtherChanges" :operations-lease-valid="validLease" :operations-evidence-ready="isQuoteModification(selected) && evidence.structured && appliedChanges.length > 0 && Boolean(originalReference)" :operations-lease-token="lease?.token ?? null" @operations-revision-saved="onOperationsRevisionSaved" />
       </div>
