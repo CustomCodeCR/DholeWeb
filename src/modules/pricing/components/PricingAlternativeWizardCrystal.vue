@@ -6097,7 +6097,8 @@ async function applyOperationsCostDraft() {
         !same(persisted.commercialQuantity ?? persisted.quantity, change.quantity) ||
         !same(persisted.commercialUnitCost ?? persisted.costAmount, persisted.costAmount) ||
         (!same(line.costAmount, change.originalUnitCost) && !same(line.costAmount, requested))) {
-      toastStore.warning('Cambios pendientes de verificar', 'Este rubro no se modificó automáticamente. Revise su identidad, cantidad y moneda en la comparación.')
+      toastStore.warning('Costo pendiente de verificar', (persisted?.name || line?.name || change.detailId) +
+        ': revise su identidad, cantidad y moneda en la comparación.')
       unresolved = true
       continue
     }
@@ -6114,6 +6115,8 @@ async function applyOperationsCostDraft() {
   for (const change of props.operationsAdditionalCostDraft) {
     if (!await applyOperationsExtra(change, reviewId)) operationsExtraPending.value.push(change.name)
   }
+  if (operationsExtraPending.value.length)
+    toastStore.warning('Cargos pendientes de verificar', operationsExtraPending.value.join(' · '))
   unresolved ||= operationsExtraPending.value.length > 0
   operationsDraftApplied.value = !unresolved
   } finally {
@@ -7497,6 +7500,23 @@ async function saveRate() {
       // A successful HTTP status is not enough: edited prices must be readable
       // from the persisted quotation, otherwise don't show a false success toast.
       const persistedRate = await PricingService.getRate(editingRate.value.id)
+      const requestedContainers = updatePayload.containers ?? []
+      if (props.operationsReviewId && shipmentModeForApi.value === 'Fcl' && requestedContainers.length > 1) {
+        const savedContainers = persistedRate.containers ?? []
+        const freight = updatePayload.extraDetails.filter(detail =>
+          detail.costDetailType === 'Freight' && detail.chargeBasis === 'PerContainer')
+        const missing = requestedContainers.filter(container =>
+          !savedContainers.some(saved => saved.containerTypeId === container.containerTypeId && saved.quantity === container.quantity))
+        const unmatchedFreight = freight.filter(detail => !persistedRate.rateDetails.some(saved =>
+          (detail.id ? saved.id === detail.id : saved.name === detail.name && saved.notes === detail.notes) &&
+          saved.costDetailType === 'Freight' && saved.chargeBasis === 'PerContainer' && saved.currencyId === detail.currencyId &&
+          number(saved.quantity) === number(detail.quantity) &&
+          Math.abs(number(saved.costAmount) - number(detail.costAmount)) < 0.0001 &&
+          Math.abs(number(saved.saleAmount) - number(detail.saleAmount)) < 0.0001))
+        if (savedContainers.length !== requestedContainers.length || missing.length || unmatchedFreight.length)
+          throw new Error('Revise la revisión guardada antes de reintentar. Pricing no devolvió todo el equipo o los fletes enviados: ' +
+            [...missing.map(container => container.containerTypeName), ...unmatchedFreight.map(detail => detail.name)].join(', '))
+      }
       const savedDetailsById = new Map(persistedRate.rateDetails.map((detail) => [detail.id, detail] as const))
       // In an air LCL quotation, the price entered per KG must persist as the
       // actual freight detail unit cost/sale. Never report success just because

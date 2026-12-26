@@ -134,7 +134,7 @@ function missingRequiredEquipmentWeights() {
   // Historical aggregate-only quotes can change prices without inventing unit weights.
   const unchanged = props.operationsReviewId && rate && rate.shipmentMode === shipmentModeForApi.value &&
     number(rate.totalWeightKg) === number(form.cargoWeightKg) && number(rate.totalWeightKg) > 0 &&
-    !form.overweight && !rate.rateDetails.some(row => /sobrepeso|overweight/i.test(row.name)) &&
+    !form.overweight && !rate.overweightUnitCount && !rate.rateDetails.some(row => /sobrepeso|overweight/i.test(row.name)) &&
     !props.operationsEquipmentWeightDraft.length && !props.operationsWeightDraft && original.length === units.length &&
     units.every(unit => original.some(row => row.containerTypeId === unit.containerTypeId && row.quantity === unit.quantity &&
       fclUnitWeightsFor(unit.containerTypeId, unit.quantity).every((kg,index) => kg === number(row.unitWeightsKg?.[index]))))
