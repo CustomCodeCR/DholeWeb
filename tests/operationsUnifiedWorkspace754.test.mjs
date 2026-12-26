@@ -36,7 +36,7 @@ test('QUO and Documentation prioritize grouped information and retain cost and d
   assert.equal(view.split('data-unified-document-registry').length,2)
   assert.ok(view.includes('label="Completar documentación"'))
   assert.match(view, /data-transit-route-card[^\n]*padding="compact"/)
-  assert.equal(view.split('<DhCard v-if="showDepartmentChecklist"').length, 2)
+  assert.doesNotMatch(view, /showDepartmentChecklist/)
   assert.doesNotMatch(view, /setInterval\(/)
 })
 
