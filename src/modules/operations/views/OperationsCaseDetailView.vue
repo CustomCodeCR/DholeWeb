@@ -8393,7 +8393,6 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
       </Teleport>
-      </div>
     </template>
             <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
               <div v-if="previewImageIndex >= 0 && previewImageRows.length > 1" class="flex flex-wrap items-center justify-between gap-2 mb-3">

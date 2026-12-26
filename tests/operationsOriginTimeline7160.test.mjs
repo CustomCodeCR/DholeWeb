@@ -11,8 +11,8 @@ test('ten origin timeline phases are ordered and use exactly the same distinct c
   const groups = checklistPhaseGroups('COORDINACION_ORIGEN', codes.map(code => ({code})))
   assert.deepEqual(groups.map(g => g.key), originTimelinePhases.map(p => p.key))
   assert.equal(groups.flatMap(g => g.rows).length, codes.length)
-  assert.match(view, /originTimelinePhases.map/)
-  assert.match(view, /operationsChecklistProgress\(tasks\)/)
+  assert.doesNotMatch(view, /originTimelinePhases.map|operationsChecklistProgress\(tasks\)/)
+  assert.match(view, /stageChecklistGates/)
 })
 test('summary edits send only team IDs; realtime invalidation compares persisted version', () => {
   assert.match(view, /teams:associatedTeamsDraft.value.map\(\(\{teamId\}\) => \(\{teamId\}\)\)/)

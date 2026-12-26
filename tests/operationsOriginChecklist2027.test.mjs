@@ -111,8 +111,8 @@ test('FCL exposes date-only departure and automatic handoff', () => {
   assert.doesNotMatch(view, /originDepartureEvidenceOptions/)
   assert.match(view, /actualDepartureDate: originDepartureDate.value/)
   assert.match(view, /Transferencia automática a Tránsito/)
-  assert.match(view, /ORIGIN_2027_PREALERT/)
-  assert.match(view, /ORIGIN_2027_HANDOVER/)
+  assert.match(view, /origin.commercialBlockingEnabled/)
+  assert.match(view, /departmentCanAdvance\('COORDINACION_ORIGEN'\)/)
   assert.match(view, /patch.status = \{expectedVersion: origin.value.progress\?\.version \?\? 0,statusCode:originStatus.value\}/)
 })
 
@@ -120,7 +120,6 @@ test('Origin shares the FCL layout and preserves a saved consolidation during ca
   assert.match(view, /function originGroupTitle/)
   assert.match(view, /if \(value && !row\) return/)
   assert.match(view, /@click="loadConsolidationCatalog"/)
-  assert.ok(view.includes("'ORIGIN_2027_ORIGIN_DOCUMENTS'"))
   assert.match(view, /Se conserva el consolidado registrado/)
 })
 

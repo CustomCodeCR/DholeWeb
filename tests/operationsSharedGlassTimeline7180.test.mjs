@@ -18,7 +18,7 @@ test('origin and transit timelines are ordered using the same checklist rule cat
 test('shared DH cards use global glass and no longer render flat Origin panes', () => {
   assert.match(read('src/shared/components/molecules/DhCard.vue'), /dh-glass dh-liquid/)
   assert.doesNotMatch(view, /surface: 'flat'|originBento \? 'flat'/)
-  assert.match(view, /class="dh-operational-surface"/)
+  assert.match(view, /<div v-show="routingWorkspaceAvailable" class="min-w-0">/)
   assert.match(view, /<OperationsStageTimeline/ )
   assert.match(read('src/modules/operations/components/OperationsStageTimeline.vue'), /dh-operational-timeline/)
   assert.match(css, /\.dh-operational-timeline \.dh-glass \.dh-glass \{[\s\S]*?backdrop-filter: none/)

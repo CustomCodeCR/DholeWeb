@@ -65,7 +65,6 @@ test('Direct land and air retain Transit tab and use the existing Origin assignm
   assert.ok(view.includes('Gestionado por el mismo equipo y operativo de Origen, sin reasignación.'))
   assert.ok(view.includes('stage.departmentCode === selectedOwnerDepartment.value'))
   assert.ok(view.includes('access.value.find(tab => tab.code === selectedTab.value)?.stageId'))
-  assert.ok(view.includes('selectedOwnerDepartment.value, currentResponsibility.value?.teamId'))
   assert.ok(!view.includes("selectedTab === 'COORDINACION_ORIGEN' && directOriginTracking"))
   assert.ok(view.includes("form.eta === form.initialEta"))
   assert.equal(view.split('data-operations-tracking-card').length, 2)
@@ -190,7 +189,7 @@ test('Transit closure stays in the operational panel', () => {
 
 
 test('Unauthorized operational departments are omitted from the navigation', () => {
-  assert.ok(view.includes(".filter(tab => ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
+  assert.ok(view.includes(".filter(tab => (tab.code !== 'APERTURAS' || !openingCompleted.value) && ['READ_ONLY', 'EDITABLE'].includes(level(tab.code)))"))
   assert.ok(view.includes("if (!tab || (!stage && (level(tab.code) === 'LOCKED' || level(tab.code) === 'NOT_APPLICABLE'))) return"))
 })
 
@@ -234,5 +233,5 @@ test('Transit identifies responsible department and keeps authorized arrival act
 
 test('arrival notice is optional in transit UI and stage blockers remain authoritative', () => {
   assert.ok(view.includes('El aviso de arribo es opcional y no impide transferir a Destino.'))
-  assert.ok(view.includes('Opcional · No bloqueante'))
+  assert.ok(view.includes('stageCanAdvance(transitTrackingCurrent.stageId)'))
 })

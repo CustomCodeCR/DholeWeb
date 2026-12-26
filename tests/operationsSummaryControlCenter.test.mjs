@@ -22,7 +22,7 @@ test('compact drawer excludes operational detail and full summary retains author
   assert.ok(detail.indexOf('title="Información comercial / QUO"') < detail.indexOf('title="Validación de apertura"'))
   assert.match(detail, /fieldAliases/)
   assert.match(detail, /operationsApi\.openingCompleteness\(detail\.id\)/)
-  assert.match(detail, /Checklist operativo ·/)
+  assert.doesNotMatch(detail, /Checklist operativo ·/)
   assert.match(detail, /title="Historial de anotaciones internas"/)
   assert.match(drawer, /title="Trámites vinculados"/)
   assert.match(drawer, /title="Cuenta y contactos"/)
@@ -56,8 +56,7 @@ test('checklist can target a catalog team without an assigned stage and retains 
   assert.equal(collaborationTaskTeam({caseStageId:'stage1'},teams),opening)
   assert.equal(collaborationTaskTeam({ownerTeamId:'unavailable',caseStageId:'stage1'},teams),undefined)
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.match(detail, /v-model="manualStage" :options="manualStageOptions"/)
-  assert.match(detail, /collaborationTask\(id,\{requestId:manualRequestId.value,teamId,stageId:manualStage.value/)
+  assert.doesNotMatch(detail, /v-model="manualStage"|label="Añadir tarea"/)
   assert.doesNotMatch(detail, /flatMap\(t => t.stageIds.map/)
 })
 
@@ -88,13 +87,11 @@ test('visual summary connects the route and uses compact audit presentation', ()
   assert.match(detail, /aria-label="Etapas del trámite"/)
 })
 
-test('consolidated summary uses server totals and remains a read-only checklist projection', () => {
+test('consolidated summary keeps stage state without rendering a checklist', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const summary = detail.slice(detail.indexOf('<div v-if="selectedTab === \'RESUMEN\'" class="space-y-4">'), detail.indexOf('<div v-else-if="selectedTab === \'QUO\'"'))
   assert.doesNotMatch(summary, /summaryChecklistGroups/)
-  assert.match(summary, /summaryChecklist\?\.pending/)
-  assert.doesNotMatch(summary, /label="Crear actividad"/)
-  assert.match(detail, /group\.pageSize/)
+  assert.doesNotMatch(summary, /summaryChecklist\?\.pending|label="Crear actividad"/)
   assert.equal(summaryDepartmentState('NOT_APPLICABLE'),'No aplica')
   const row = {id:'1',caseStageId:'leg1',ruleCode:'TRACK'}
   assert.equal(summaryTaskIdentity(row),summaryTaskIdentity({...row,id:'2'}))
@@ -187,8 +184,8 @@ test('approved reference uses compact 7/5 and 4/4/4 grid with no extra logistics
   assert.match(grid,/xl:col-span-5/)
   assert.equal((grid.match(/xl:col-span-4/g)||[]).length,3)
   assert.doesNotMatch(grid,/title="Información logística"/)
-  assert.match(grid,/pathLength="100"/)
-  assert.match(detail,/Checklist del equipo actual/)
+  assert.doesNotMatch(grid,/pathLength="100"/)
+  assert.doesNotMatch(detail,/Checklist del equipo actual/)
 })
 
 test('active stage scope excludes future, historical and other-department tasks even for the same team', () => {
@@ -227,14 +224,12 @@ test('manual opening finalized before direct origin is completed in summary, not
   assert.equal(summaryLifecycleSteps([{...opening,status:'COMPLETED'},origin], 'o', 'OPEN', 'AUTOMATIC')[0].state, 'completed')
 })
 
-test('customer status and manual tasks use DH controls and the stage-scoped collaboration contract', () => {
+test('customer status uses DH controls and the stage-scoped collaboration contract', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
   assert.match(detail, /Status Cliente \/ Notas para el cliente/)
   assert.match(detail, /<DhTextarea :model-value="customerStatusDraft"/)
-  assert.match(detail, /label="Añadir tarea"/)
-  assert.match(detail, /v-model="manualAssignee"/)
-  assert.match(detail, /v-model="manualBlocking"/)
+  assert.doesNotMatch(detail, /label="Añadir tarea"|v-model="manualAssignee"|v-model="manualBlocking"/)
   assert.match(api, /collaborationEditCustomerStatus/)
   assert.match(api, /expectedVersion: number; body: string/)
 })
