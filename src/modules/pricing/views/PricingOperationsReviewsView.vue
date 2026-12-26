@@ -44,6 +44,7 @@ interface PricingOperationsReview {
   decisionReason: string | null
   preparedRevisionNumber?: number | null
   rateStatus?: string | null
+  preparedRevisionAccepted?: boolean
   version: number
   workVersion?: number
   preferredPricingStep?: 5 | 7 | null
@@ -568,8 +569,8 @@ function openPreparedRevision(review: PricingOperationsReview) {
 }
 function reviewStatus(review: PricingOperationsReview) {
   if (review.workStatus === 'CorrectionRequested') return 'Corrección solicitada'
+  if (review.status === 'REVISION_REQUIRED' && review.preparedRevisionAccepted) return 'En revisión · conciliación pendiente'
   if (isAwaitingCommercialDecision(review)) {
-    if (review.rateStatus === 'AcceptedByClient') return 'En revisión · conciliación pendiente'
     if (review.rateStatus === 'PendingApproval') return 'Pendiente de aceptación · aprobación de margen'
     if (review.rateStatus === 'Sent' || review.rateStatus === 'RequestedByClient' || review.rateStatus === 'Expired')
       return 'Pendiente de aceptación'
@@ -783,7 +784,7 @@ async function load(quiet = false) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
       // A historical reservation may receive its evidence through realtime.
       // Do not replace an already verified, actively edited commercial draft.
-      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus) && updated.version >= selected.value.version && !saving.value &&
+      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus || updated.preparedRevisionAccepted !== selected.value.preparedRevisionAccepted) && updated.version >= selected.value.version && !saving.value &&
           (updated.version > selected.value.version || (updated.workVersion ?? 0) >= (selected.value.workVersion ?? 0))) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         if (updated.version !== selected.value.version) {

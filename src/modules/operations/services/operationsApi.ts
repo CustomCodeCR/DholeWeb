@@ -499,6 +499,9 @@ export interface OperationsQuoteComparison {
   costOnlyFingerprint?: string
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
+  pricingPending?: boolean
+  pendingServices?: number
+  commercialReady?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
   openReview?: { id: string; status: string; requestedAtUtc: string; commercialRevision: number; decisionReason?: string | null; matchesCurrentComparison: boolean; costOnly?: boolean; amendmentVersion?: number
     rows?: OperationsQuoteComparisonRow[]
