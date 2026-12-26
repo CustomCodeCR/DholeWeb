@@ -3,7 +3,8 @@ import DhDataTable from '@/shared/components/molecules/DhDataTable.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLocale } from '@/core/stores/locale'
-import { Ban, CheckCircle2, Clock3, PlayCircle, RefreshCcw, Undo2 } from 'lucide-vue-next'
+import { Ban, CheckCircle2, Clock3, Ellipsis, RefreshCcw, Undo2 } from 'lucide-vue-next'
+import { DhDropdownMenu, type DhDropdownItem } from '@/shared/components/molecules'
 import { DhBadge, DhButton } from '@/shared/components/atoms'
 import { callEndpoint } from '@/core/api/callEndpoint'
 import { fetchClient } from '@/core/api/fetchConfig'
@@ -87,6 +88,7 @@ interface OperationsReview {
     incotermCode?: string | null; containerTypeName?: string | null
     containerQuantity?: number | null; shipmentMode?: string | number | null
   } | null
+  containers?: Array<{ containerTypeName: string; quantity: number }>
 }
 interface OperationsReviewPage { items: OperationsReview[]; total: number; page: number; pageSize: number }
 // UI projection only. An Operations review is not a seller RateRequest and must
@@ -229,10 +231,12 @@ function requestFclAllocation(request: RateRequestDto) {
   return resolveRequestFclAllocation(request.payload?.requestContext, request.payload?.form, pricingCatalogs.containerTypes.value)
 }
 
-function equipmentLabel(request: RateRequestDto) {
+function equipmentLabel(request: UnifiedRequest) {
   if (isConsolidated(request)) {
     return shipmentMode(request) === 'LTL' ? 'LTL · Consolidado terrestre' : 'LCL · Consolidado'
   }
+  const containers = request.operationsReview?.containers
+  if (containers?.length) return [...new Set(containers.map(row => row.containerTypeName))].join(' / ')
   const allocation = requestFclAllocation(request)
   if (allocation.length) return allocation.map(row => `${row.quantity} × ${row.label}`).join(' + ')
   const catalogs = [
@@ -253,17 +257,24 @@ function equipmentLabel(request: RateRequestDto) {
   ], catalogs)
 }
 
-function equipmentQuantity(request: RateRequestDto) {
+function equipmentQuantity(request: UnifiedRequest) {
   if (isConsolidated(request)) return '—'
   const allocation = requestFclAllocation(request)
   if (allocation.length) return allocation.reduce((total, row) => total + row.quantity, 0)
+  const quote = request.operationsReview?.quotedContext
+  const containers = request.operationsReview?.containers
+  if (containers?.length) return containers.reduce((sum, row) => sum + row.quantity, 0)
+  if (request.operationsReview) return quote?.containerQuantity || '—'
   const raw = objectValue(request, 'equipmentQuantity')
   const value = Number(raw)
   return Number.isFinite(value) && value > 0 ? value : 1
 }
 
 function modalityLabel(request: RateRequestDto) {
-  return stringValue(request, 'modality') || request.shipmentMode || 'Sin definir'
+  const modality = stringValue(request, 'modality') || shipmentMode(request)
+  return ({ FCL: 'Marítimo · FCL', LCL: 'Marítimo · LCL', FTL: 'Terrestre · FTL', LTL: 'Terrestre · LTL',
+    AIR: 'Aéreo', AIRCONSOL: 'Aéreo · Consolidado', MARITIME: 'Marítimo', LAND: 'Terrestre' } as Record<string, string>)[modality.toUpperCase()]
+    || modality || 'Sin definir'
 }
 
 function incotermLabel(request: RateRequestDto) {
@@ -303,13 +314,50 @@ function podLabel(request: RateRequestDto) {
 
 function podOptionalForAirLcl(request: RateRequestDto) {
   return request.shipmentMode?.toUpperCase() === 'LCL'
-    && modalityLabel(request).trim().toUpperCase() === 'AIR'
+    && stringValue(request, 'modality').toUpperCase() === 'AIR'
 }
 
 function podMissing(request: RateRequestDto) {
   return request.shipmentMode?.toUpperCase() === 'LCL'
     && !podOptionalForAirLcl(request)
     && podLabel(request) === 'No indicado'
+}
+
+function requestActions(request: UnifiedRequest): DhDropdownItem[] {
+  const blocked = isLocked(request) && !isOwnLock(request)
+  const busy = Boolean(claimingRequestId.value || returningRequestId.value || cancellingRequestId.value)
+  if (request.operationsReview) {
+    if (!authStore.hasScope('pricing.rate.update') || request.operationsReview.workStatus === 'AwaitingCommercial') return []
+    const items: DhDropdownItem[] = [{ action: 'cancel', label: 'Cancelar solicitud', icon: Ban, danger: true, disabled: blocked || busy }]
+    if (request.operationsReview.serviceCode === 'QUOTE_DISCREPANCY')
+      items.unshift({ action: 'return', label: 'Devolver solicitud', icon: Undo2, disabled: blocked || busy })
+    return items
+  }
+
+  const finishing = Boolean(completingRequestId.value || claimingRequestId.value || cancellingRequestId.value)
+  const releasing = Boolean(releasingRequestId.value || claimingRequestId.value)
+  const items: DhDropdownItem[] = []
+  if (!request.rateId) items.push({ action: 'return', label: 'Devolver tarifa', icon: Undo2, disabled: blocked || busy })
+  if (isStaleLock(request)) items.push({ action: 'release-stale', label: 'Liberar reserva inactiva', disabled: releasing })
+  if (isOwnLock(request)) items.push({ action: 'release-own', label: 'Liberar mi reserva', disabled: releasing || Boolean(cancellingRequestId.value) })
+  if (!isModification(request) && !request.rateId)
+    items.push({ action: 'recover', label: 'Vincular existente', disabled: blocked || finishing })
+  if (isModification(request))
+    items.push({ action: 'send', label: canSendModification(request) ? 'Reintentar envío' : 'Guardar revisión primero',
+      icon: CheckCircle2, disabled: !canSendModification(request) || isLocked(request) || finishing })
+  items.push({ action: 'cancel', label: 'Cancelar solicitud', icon: Ban, danger: true, disabled: isLocked(request) || finishing })
+  return items
+}
+
+function selectRequestAction(request: UnifiedRequest, action: string) {
+  switch (action) {
+    case 'return': return openReturn(request)
+    case 'cancel': return openCancellation(request)
+    case 'release-stale': return releaseStaleRequest(request)
+    case 'release-own': return releaseOwnRequest(request)
+    case 'recover': return openRecovery(request)
+    case 'send': return completeRequest(request)
+  }
 }
 
 async function readOperationsReviews(): Promise<OperationsReview[]> {
@@ -754,7 +802,7 @@ onBeforeUnmount(() => {
     <div v-else-if="!sortedRequests.length" class="mt-4 rounded-2xl border border-dashed border-[var(--dh-border)] p-6 text-center text-sm font-semibold text-[var(--dh-text-muted)]">
       No hay solicitudes abiertas pendientes de atender.
     </div>
-    <div v-else class="mt-4 overflow-x-auto rounded-2xl border border-[var(--dh-border)]">
+    <div v-else class="mt-4 min-w-0">
       <DhDataTable compact :rows="sortedRequests"
         :columns="[
           { key: 'field0', label: 'Solicitante / origen', group: 'Solicitud' },
@@ -771,7 +819,7 @@ onBeforeUnmount(() => {
           { key: 'field11', label: 'Incoterm' },
           { key: 'field12', label: 'Tiempo', group: 'SLA' },
           { key: 'field13', label: 'Límite', group: 'SLA' },
-          { key: 'actions', label: 'Acción', align: 'right' }
+          { key: 'actions', label: 'Acciones', align: 'right', width: '1%' }
         ]" :row-key="(request, rowIndex) => (request.operationsReview ? 'operations:' : 'sales:') + request.id" :row-clickable="false">
         <template #cell-field0="{ row: request, index: rowIndex }"><div>
               <template v-if="request.operationsReview">
@@ -795,8 +843,8 @@ onBeforeUnmount(() => {
               </div>
             </div></template>
         <template #cell-field2="{ row: request, index: rowIndex }"><div><strong>{{ equipmentLabel(request) }}</strong></div></template>
-        <template #cell-field3="{ row: request, index: rowIndex }"><div class="font-black">{{ request.operationsReview ? (isConsolidated(request) ? '—' : request.operationsReview.quotedContext?.containerQuantity ?? '—') : equipmentQuantity(request) }}</div></template>
-        <template #cell-field4="{ row: request, index: rowIndex }"><div class="font-bold">{{ request.operationsReview ? '—' : modalityLabel(request) }}</div></template>
+        <template #cell-field3="{ row: request, index: rowIndex }"><div class="font-black">{{ equipmentQuantity(request) }}</div></template>
+        <template #cell-field4="{ row: request, index: rowIndex }"><div class="font-bold">{{ modalityLabel(request) }}</div></template>
         <template #cell-field5="{ row: request, index: rowIndex }"><div class="font-bold">{{ request.originName || 'Origen no indicado' }}</div></template>
         <template #cell-field6="{ row: request, index: rowIndex }"><div class="font-bold">{{ poeLabel(request) }}</div></template>
         <template #cell-field7="{ row: request, index: rowIndex }"><div>
@@ -804,7 +852,7 @@ onBeforeUnmount(() => {
               <DhBadge v-else-if="!podMissing(request)" :label="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'POD opcional' : podLabel(request)" :variant="podOptionalForAirLcl(request) && podLabel(request) === 'No indicado' ? 'neutral' : 'primary'" />
               <DhBadge v-else label="POD no indicado" variant="danger" />
             </div></template>
-        <template #cell-field8="{ row: request, index: rowIndex }"><div class="border-l-4" :class="request.priority === 'Red' ? 'border-red-500' : request.priority === 'Yellow' ? 'border-amber-500' : 'border-emerald-500'"><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></div></template>
+        <template #cell-field8="{ row: request, index: rowIndex }"><div ><DhBadge :label="priorityLabel(request.priority)" :variant="priorityVariant(request.priority)" /></div></template>
         <template #cell-field9="{ row: request, index: rowIndex }"><div>
               <DhBadge :label="request.workStatus === 'RequestedFromProvider' ? 'Solicitado a proveedor' : request.workStatus === 'Working' ? 'Trabajando' : 'Pendiente'"
                 :variant="request.workStatus === 'Working' ? 'success' : request.workStatus === 'RequestedFromProvider' ? 'warning' : 'neutral'" />
@@ -826,61 +874,26 @@ onBeforeUnmount(() => {
               <p class="mt-1 text-xs font-semibold text-[var(--dh-text-muted)]">{{ new Date(request.dueAtUtc).toLocaleString((localeStore.locale === 'en' ? 'en-US' : 'es-CR')) }}</p>
               </template>
             </div></template>
-        <template #cell-actions="{ row: request, index: rowIndex }"><div class="text-right">
-              <div v-if="request.operationsReview" class="flex flex-wrap items-center justify-end gap-2">
-                <DhButton v-if="authStore.hasScope('pricing.rate.update')" :disabled="isLocked(request) && !isOwnLock(request)" @click="openOperationsReview(request.operationsReview)">
-                  <PlayCircle class="h-4 w-4" /> {{ isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : 'Revisar cambios' }}
-                </DhButton>
-                <template v-if="authStore.hasScope('pricing.rate.update') && request.operationsReview.workStatus !== 'AwaitingCommercial'">
-                  <DhButton v-if="request.operationsReview.serviceCode === 'QUOTE_DISCREPANCY'" variant="secondary"
-                    :disabled="(isLocked(request) && !isOwnLock(request)) || !!returningRequestId || !!cancellingRequestId" @click="openReturn(request)">
-                    <Undo2 class="h-4 w-4" /> Devolver solicitud
-                  </DhButton>
-                  <DhButton variant="secondary" class="!text-red-600 dark:!text-red-400"
-                    :disabled="(isLocked(request) && !isOwnLock(request)) || !!returningRequestId || !!cancellingRequestId" @click="openCancellation(request)">
-                    <Ban class="h-4 w-4" /> Cancelar solicitud
-                  </DhButton>
-                </template>
-                <span v-else class="text-xs text-[var(--dh-text-muted)]">Solo consulta</span>
-              </div>
-              <div v-else class="flex items-center justify-end gap-2">
-                <DhButton :disabled="(isLocked(request) && !isOwnLock(request)) || Boolean(claimingRequestId) || Boolean(cancellingRequestId)" @click="continueRequest(request)">
-                  <PlayCircle class="h-4 w-4" />
-                  {{ claimingRequestId === request.id ? 'Abriendo…' : isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : isModification(request) ? 'Revisar cambios' : 'Continuar tarifa' }}
-                </DhButton>
-                <DhButton v-if="!request.rateId" variant="secondary"
-                  :disabled="(isLocked(request) && !isOwnLock(request)) || Boolean(claimingRequestId) || Boolean(returningRequestId) || Boolean(cancellingRequestId)"
-                  @click="openReturn(request)">
-                  <Undo2 class="h-4 w-4" /> Devolver tarifa
-                </DhButton>
-                <DhButton v-if="isStaleLock(request)" variant="secondary"
-                  :disabled="Boolean(releasingRequestId) || Boolean(claimingRequestId)"
-                  @click="releaseStaleRequest(request)">
-                  {{ releasingRequestId === request.id ? 'Liberando…' : 'Liberar reserva inactiva' }}
-                </DhButton>
-                <DhButton v-if="isOwnLock(request)" variant="secondary"
-                  :disabled="Boolean(releasingRequestId) || Boolean(claimingRequestId) || Boolean(cancellingRequestId)"
-                  @click="releaseOwnRequest(request)">
-                  {{ releasingRequestId === request.id ? 'Liberando…' : 'Liberar mi reserva' }}
-                </DhButton>
-                <DhButton v-if="!isModification(request) && !request.rateId" variant="secondary"
-                  :disabled="(isLocked(request) && !isOwnLock(request)) || Boolean(completingRequestId) || Boolean(claimingRequestId) || Boolean(cancellingRequestId)"
-                  @click="openRecovery(request)">
-                  Vincular existente
-                </DhButton>
-                <DhButton v-if="isModification(request)" variant="secondary" :disabled="!canSendModification(request) || isLocked(request) || Boolean(completingRequestId) || Boolean(claimingRequestId) || Boolean(cancellingRequestId)" @click="completeRequest(request)">
-                  <CheckCircle2 class="h-4 w-4" /> {{ completingRequestId === request.id ? 'Enviando…' : canSendModification(request) ? 'Reintentar envío' : 'Guardar revisión primero' }}
-                </DhButton>
-                <DhButton
-                  variant="secondary"
-                  class="!text-red-600 dark:!text-red-400"
-                  :disabled="isLocked(request) || Boolean(claimingRequestId) || Boolean(completingRequestId) || Boolean(cancellingRequestId)"
-                  @click="openCancellation(request)"
-                >
-                  <Ban class="h-4 w-4" /> Cancelar
-                </DhButton>
-              </div>
-            </div></template>
+        <template #cell-actions="{ row: request }">
+          <div class="flex items-center justify-end gap-1 whitespace-nowrap">
+            <DhButton v-if="request.operationsReview && authStore.hasScope('pricing.rate.update')" size="sm"
+              :disabled="isLocked(request) && !isOwnLock(request)" @click="openOperationsReview(request.operationsReview)">
+              {{ isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : 'Revisar cambios' }}
+            </DhButton>
+            <DhButton v-else-if="!request.operationsReview" size="sm"
+              :disabled="(isLocked(request) && !isOwnLock(request)) || Boolean(claimingRequestId) || Boolean(cancellingRequestId)"
+              @click="continueRequest(request)">
+              {{ claimingRequestId === request.id ? 'Abriendo…' : isOwnLock(request) ? 'Retomar mi trabajo' : isLocked(request) ? 'En proceso' : isModification(request) ? 'Revisar cambios' : 'Continuar tarifa' }}
+            </DhButton>
+            <span v-else class="text-xs text-[var(--dh-text-muted)]">Solo consulta</span>
+            <DhDropdownMenu v-if="requestActions(request).length" :items="requestActions(request)" portaled
+              @select="selectRequestAction(request, $event)">
+              <DhButton size="sm" variant="ghost" aria-label="Más acciones" title="Más acciones" aria-haspopup="true">
+                <Ellipsis class="h-4 w-4" aria-hidden="true" />
+              </DhButton>
+            </DhDropdownMenu>
+          </div>
+        </template>
       </DhDataTable>
     </div>
     <Teleport to="body">

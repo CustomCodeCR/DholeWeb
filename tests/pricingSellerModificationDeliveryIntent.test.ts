@@ -21,7 +21,7 @@ test('delivery confirmation is emitted only by explicit send actions', () => {
   assert.match(service, /confirmSellerModification\?: boolean/)
   assert.match(service, /options\?\.confirmSellerModification === true \? 'SendSellerModification' : null/)
   assert.match(panel, /RateRequestLeaseService\.completeRate\(request\.id, request\.rateId, \{ confirmSellerModification: true \}\)/)
-  assert.match(panel, /isModification\(request\) && !canSendModification\(request\)/)
+  assert.match(panel, /if \(isModification\(request\)\)\s*items\.push\(\{ action: 'send',[\s\S]*?disabled: !canSendModification\(request\)/)
 })
 
 test('pricing step grid is optional, so a visual class cannot break production Vite build', () => {

@@ -81,7 +81,14 @@ export function pricingWizardFixedAutomaticCostEditFix(): Plugin {
           ? line.detailId
           : null
       const proposedExtraDetails = buildRateUpdateExtraDetails(
-        createPayload.details,
+        createPayload.details.map((detail, index) => {
+          const line = normalizedIncludedLines[index]!
+          const saved = line.detailId && editingRate.value!.rateDetails.find(item => item.id === line.detailId)
+          if (!saved || persistedRateLineBaselines.get(saved.id) !== rateLineEditableSignature(line)) return detail
+          return { ...detail, name: saved.name, chargeBasis: saved.chargeBasis, notes: saved.notes ?? null,
+            billToClient: saved.billToClient ?? null, applyDestinationTax: saved.applyDestinationTax,
+            destinationTaxRate: saved.destinationTaxRate }
+        }),
         orderedCompleteRateLines.value.map((line) => ({ detailId: persistedDetailIdForLine(line) })),
         editingRate.value!.rateDetails,
       )

@@ -16,7 +16,7 @@ test('opening a seller modification cannot enable delivery without a saved revis
 test('pricing queue disables send action until preparation is persisted', () => {
   const panel = read('src/modules/pricing/components/PricingRateRequestsPanel.vue')
   assert.match(panel, /function canSendModification/)
-  assert.match(panel, /isModification\(request\) && !canSendModification\(request\)/)
+  assert.match(panel, /if \(isModification\(request\)\)\s*items\.push\(\{ action: 'send',[\s\S]*?disabled: !canSendModification\(request\)/)
 })
 
 test('wizard prepares exact persisted revision only after successful save', () => {

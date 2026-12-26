@@ -100,7 +100,7 @@ function shouldIncludeOptionalCost(line: {
   if (props.viewOnly && props.rateId) return
 
   rateLines.value.forEach((line) => {
-    if (!line.optional || !line.costId) return
+    if (!line.optional || line.detailId || !line.costId) return
     const configured = costs.value.find((cost) => cost.id === line.costId)
     if (!configured) return
 
@@ -124,7 +124,7 @@ function shouldIncludeOptionalCost(line: {
   rateLines.value.filter((line) =>
     line.optional
     && line.costDetailType !== 'Insurance'
-    && lineMatchesPickupCargoCondition(line),
+    && (Boolean(line.detailId) || lineMatchesPickupCargoCondition(line)),
   ),
 )
 const optionalChargeOptions = computed`,
