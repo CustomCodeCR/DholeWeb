@@ -51,15 +51,8 @@ test('Destination uses the existing protected upload flow and conditional reexpo
   assert.doesNotMatch(view, /const documentTypeLabels:/)
 })
 
-test('Future Transit uses generic plans and Destination uses stage-scoped read-only rules', () => {
-  assert.ok(view.includes('snapshot.checklistSummary?.plannedActivities'))
-  assert.ok(view.includes("stageId: 'reference:' + plan.departmentCode, teamId: ''"))
-  assert.ok(view.includes("if (checklistTeam.value || !['TRANSITO','DESTINO'].includes(selectedTab.value)) return teamPlans"))
-  assert.ok(view.includes('row.task && canCompleteTask(row.task)'))
-  assert.ok(view.includes('destinationReferencePlans(destinationCommonRows.value'))
+test('Transit and Destination keep their authorized operational data', () => {
   assert.ok(view.includes("authorizedDestinationStageIds.value.has(section.scope.stageId)"))
-  assert.ok(view.includes("key: 'destination:' + stageId + ':' + group.key"))
-  assert.ok(view.includes('target.dataset.timelineStage === scopedStage'))
   assert.match(view, /data-transit-arrival-card[^\n]*order-\[95\]/)
   assert.match(view, /data-operations-tracking-card[^\n]*order-\[20\]/)
   assert.match(view, /data-destination-route-card[^\n]*padding="compact"/)

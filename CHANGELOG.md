@@ -1,3 +1,7 @@
+## [7.45.14] - 2026-12-26
+
+- Restablece los campos de Cargue, retira el checklist visual y reserva Aperturas para el flujo de apertura.
+
 ## [7.45.13] - 2026-12-26
 
 - Restaura acciones y pestañas operativas, retira el checklist duplicado y concilia ediciones concurrentes de Origen.

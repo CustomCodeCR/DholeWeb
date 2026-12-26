@@ -83,7 +83,7 @@ test('destination is locked without its own case-scoped server ACL; never inheri
   assert.match(destination, /v-for="section in authorizedDestinations"/)
   assert.match(detail, /stage\.canEdit \? 'Editable según permisos' : 'Solo lectura'/)
   // The preview has no mutations; both edit and completion use server capabilities.
-  const preview = detail.slice(detail.indexOf('const workspaceStageHeaders = computed'), detail.indexOf('const currentTasks = computed'))
+  const preview = detail.slice(detail.indexOf('const workspaceStageHeaders = computed'), detail.indexOf('async function load(quiet'))
   assert.match(preview, /selectedTab\.value === 'DESTINO' \? undefined : currentStage\.value/)
   assert.match(preview, /canEdit: Boolean\(stage\) && level\(selectedTab\.value\) === 'EDITABLE'/)
   assert.match(detail, /:data-destination-stage-preview="selectedTab === 'DESTINO' && !stage\.active/)
