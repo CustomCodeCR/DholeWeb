@@ -25,10 +25,10 @@ export function patchPricingWizardEditBundle389(source: string): string {
     throw new Error('[DH-389] Saved quotation catalog guard changed')
   }
   loader = loader.replace('async function loadApplicableCosts() {',
-    'async function loadApplicableCosts(forQuoteEditContext = false) {')
+    'async function loadApplicableCosts(forQuoteEditContext = false) {\n  const explicitOperationsLookup = typeof verifySavedOperationsReview !== "undefined" && verifySavedOperationsReview')
   loader = loader.replace(beforeGuard,
-    'if (props.rateId && !allowCatalogRefreshForSavedQuote.value && !forQuoteEditContext) return true')
-  loader = loader.replace('      isActive: true,', '      isActive: true,\n      refreshCatalog: forQuoteEditContext,')
+    'if (props.rateId && !allowCatalogRefreshForSavedQuote.value && !forQuoteEditContext && !explicitOperationsLookup) return true')
+  loader = loader.replace('      isActive: true,', '      isActive: true,\n      refreshCatalog: forQuoteEditContext || explicitOperationsLookup,')
   code = code.slice(0, loaderStart) + loader + code.slice(loaderEnd)
 
   // The P6 Merchant/Carrier comparison must consult the SAME endpoint,

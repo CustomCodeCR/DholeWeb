@@ -357,7 +357,7 @@ export function projectOperationsHandoff(reference: NonNullable<ReturnType<typeo
 }
 
 export type OperationsCostDraftChange = {
-  detailId: string; currencyId: string; quantity: number; originalUnitCost: number; requestedUnitCost: number
+  detailId: string; currencyId: string; quantity: number; originalUnitCost: number; requestedUnitCost: number; requestedTotal: number
 }
 // Only apply an entire cost-only proposal verified against its exact original revision.
 export function buildOperationsCostDraft(
@@ -395,8 +395,7 @@ export function buildOperationsCostDraft(
           Math.abs(originalUnitCost * quantity - before) > 0.000001 ||
           !row.difference || Math.abs(after - before - delta) > 0.000001) return []
       const requestedUnitCost = Math.round(after / quantity * 10000) / 10000
-      if (Math.abs(requestedUnitCost * quantity - after) > 0.000001) return []
-      result.push({ detailId, currencyId, quantity, originalUnitCost, requestedUnitCost })
+      result.push({ detailId, currencyId, quantity, originalUnitCost, requestedUnitCost, requestedTotal: after })
     }
     return result
   } catch { return [] }

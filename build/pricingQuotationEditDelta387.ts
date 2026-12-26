@@ -892,8 +892,9 @@ async function quoteEditApplyDeltaWithRecovery387(recoverMissing: boolean): Prom
     }
     quoteEditEnsureRequestedServices387()
     quoteEditRecoverDeclaredInsurance387()
+    if (quoteEditMissingServiceRules387().length) return false
     quoteEditVerifiedSignature387 = signature
-    return !quoteEditMissingServiceRules387().length
+    return true
   })()
   quoteEditPending387 = { signature, promise }
   try {
