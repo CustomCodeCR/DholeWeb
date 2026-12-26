@@ -61,5 +61,5 @@ test('DH-421: new quotes still validate provider and saving still validates carg
   assert.match(result, /const ltlSourceReady =/)
   assert.match(result, /!props\.rateId && !props\.viewOnly && !validateRequiredFields\(\)/)
   assert.match(result, /async function saveRate\(\) \{\n  if \(!validateMaritimePodBeforeSaving\(\) \|\| !validateCargoBeforeSaving\(\)\) return/)
-  assert.match(result, /function validateCargoBeforeSaving\(\) \{[\s\S]*fclMissingUnitCount/)
+  assert.match(result, /function validateCargoBeforeSaving\(\) \{[\s\S]*missingRequiredEquipmentWeights/)
 })
