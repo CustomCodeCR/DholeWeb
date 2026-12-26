@@ -108,6 +108,6 @@ export function resolveCostPricing(
       ? Math.max(0, Number(cargo.storageDays) - Number(matched.includedStorageDays))
       : 1
   if (matched.calculationMode === 'PerExtraDay' && multiplier <= 0) return null
-  if (matched.calculationMode === 'PerExtraDay' && cost.chargeBasis === 'PerDay') multiplier /= Number(cargo.storageDays)
+  if (matched.calculationMode === 'PerExtraDay' && String(cost.chargeBasis) === 'PerDay') multiplier /= Number(cargo.storageDays)
   return { costAmount: Number(matched.costAmount) * multiplier, saleAmount: Number(matched.saleAmount) * multiplier }
 }

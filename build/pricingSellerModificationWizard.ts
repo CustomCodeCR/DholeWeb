@@ -497,6 +497,10 @@ watch(() => [step.value, pricingModificationApplied.value, hydratingExistingRate
   () => { if (step.value === 7) syncSellerModificationInsurance() }, { flush: 'post' })
 onMounted(() => {
   void loadPricingModificationWorkItem()
+  if (typeof operationsCargoForDraft !== 'undefined' || typeof operationsDraftSnapshot === 'function') {
+    operationsCargoForDraft = () => consolidatedCargoLines.value
+    operationsRestoreCargoDraft = draft => { consolidatedCargoLines.value = draft as ConsolidatedCargoLineUi[] }
+  }
   // Same hydration/draft readiness gate as the seller modification. Wait for
   // historical evidence and catalog verification before applying it once.
   let lastOperationsProposal = ''

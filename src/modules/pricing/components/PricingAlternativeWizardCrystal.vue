@@ -5915,12 +5915,15 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   syncExwPickupFromService([point])
   return operationsExwMatches(change)
 }
+let operationsCargoForDraft: (() => unknown[]) | undefined
+let operationsRestoreCargoDraft: ((draft: unknown[]) => void) | undefined
+
 function operationsDraftSnapshot() {
   return JSON.parse(JSON.stringify({
-    form, measurements: cargoMeasurements.value, cargo: consolidatedCargoLines.value, lines: rateLines.value,
+    form, measurements: cargoMeasurements.value, cargo: operationsCargoForDraft?.() ?? [], lines: rateLines.value,
   })) as {
     form: Record<string, unknown>; measurements: CargoMeasurementOverrides;
-    cargo: ConsolidatedCargoLineUi[]; lines: RateLine[]
+    cargo: unknown[]; lines: RateLine[]
   }
 }
 type OperationsDraftSnapshot = ReturnType<typeof operationsDraftSnapshot>
@@ -5939,8 +5942,8 @@ function undoRevokedOperationsChoices() {
     if (before.measurements[key] !== after.measurements[key] && cargoMeasurements.value[key] === after.measurements[key])
       cargoMeasurements.value[key] = before.measurements[key]
   }
-  if (!sameDraftValue(before.cargo, after.cargo) && sameDraftValue(consolidatedCargoLines.value, after.cargo))
-    consolidatedCargoLines.value = before.cargo
+  if (!sameDraftValue(before.cargo, after.cargo) && sameDraftValue(operationsCargoForDraft?.(), after.cargo))
+    operationsRestoreCargoDraft?.(before.cargo)
   const originals = new Map(before.lines.map(line => [line.key, line]))
   const applied = new Map(after.lines.map(line => [line.key, line]))
   rateLines.value = rateLines.value.flatMap(line => {
