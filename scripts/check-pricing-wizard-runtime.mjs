@@ -45,6 +45,9 @@ try {
   for (const [label, props] of [
     ['read-only existing quotation', { rateId: 'a51881a7-a0d4-49fe-9498-67144d2bab2c', viewOnly: true }],
     ['create quotation', { viewOnly: false }],
+    ['Operations commercial draft', { rateId: 'a51881a7-a0d4-49fe-9498-67144d2bab2c',
+      operationsReviewId: '35450607-2922-4ab3-b490-ba362a8f8cc4', operationsLeaseValid: true,
+      operationsChoiceFields: ['incoterm', 'equipment'] }],
   ]) {
     const app = createSSRApp({ render: () => h(Wizard, props) })
     app.use(createPinia())

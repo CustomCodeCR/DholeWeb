@@ -314,7 +314,7 @@ test('direct shipment and transport changes require a consistent pair and exact 
   assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'LCL'}], revisions, 2, rateId).map(row => row.field), ['shipmentType'])
 })
 
-test('equipment changes require one historical group and matching quantity and label', async () => {
+test('FCL equipment changes verify the accepted groups and allow a replacement with two catalog labels', async () => {
   const { buildOperationsFieldDraft } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
   const rateId = 'a7a8fa3a-48c6-4c6c-b729-5dedc0cf495b'
   const revision = (Containers) => [{ revisionNumber: 2, snapshotJson: JSON.stringify({ Id: rateId, RevisionNumber: 2, ShipmentMode: 1, Containers }) }]
@@ -322,11 +322,17 @@ test('equipment changes require one historical group and matching quantity and l
   const rows = parseReviewEvidence(JSON.stringify({ schemaVersion: 1, commercialRevision: 2, rows: [
     { Field:'equipment', Label:'Equipos', Quoted:'2 × 40HC', Current:'3 × 20GP', Status:'CHANGED' }
   ] })).rows
-  assert.deepEqual(buildOperationsFieldDraft(rows, revision([container]), 2, rateId)[0]?.equipmentChange,
-    { originalId: lineId, originalQuantity: 2, requestedLabel: '20GP', requestedQuantity: 3 })
+  assert.deepEqual(buildOperationsFieldDraft(rows, revision([container]), 2, rateId)[0]?.fclEquipmentChange,
+    { original: [{ id: lineId, quantity: 2 }], requested: [{ label: '20GP', quantity: 3 }] })
   assert.deepEqual(buildOperationsFieldDraft(rows, revision([container, container]), 2, rateId), [])
   assert.deepEqual(buildOperationsFieldDraft(rows, revision([{...container, Quantity: 3}]), 2, rateId), [])
-  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20GP, 1 × 40HC'}], revision([container]), 2, rateId), [])
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20DV, 1 × 40NOR'}],
+    revision([container]), 2, rateId)[0]?.fclEquipmentChange, {
+    original: [{ id: lineId, quantity: 2 }],
+    requested: [{ label: '20DV', quantity: 1 }, { label: '40NOR', quantity: 1 }],
+  })
+  assert.deepEqual(buildOperationsFieldDraft([{...rows[0], requested:'1 × 20DV, 3 × 20DV'}],
+    revision([container]), 2, rateId), [])
 })
 
 test('consolidated cargo handoff requires exact accepted revision and complete independent physical evidence', async () => {

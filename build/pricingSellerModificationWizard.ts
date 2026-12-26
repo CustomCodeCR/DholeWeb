@@ -503,6 +503,122 @@ onMounted(() => {
   }
   // Same hydration/draft readiness gate as the seller modification. Wait for
   // historical evidence and catalog verification before applying it once.
+  if (typeof fclContainerAllocations !== 'undefined') {
+    const fclDraftContext = () => ({
+      extras: fclExtraContainers.value, sources: fclSelectedImportRateIds.value, weights: fclUnitWeightsKg.value,
+      bundle: selectedFclBundleKey.value,
+    })
+    operationsFclContext = fclDraftContext
+    operationsRestoreFclContext = (beforeValue, afterValue) => {
+      const before = beforeValue as ReturnType<typeof fclDraftContext> | undefined
+      const after = afterValue as ReturnType<typeof fclDraftContext> | undefined
+      if (!before || !after) return
+      const restore = <T,>(previous: Record<string, T>, applied: Record<string, T>, current: Record<string, T>) => {
+        const next = { ...current }
+        for (const id of new Set([...Object.keys(previous), ...Object.keys(applied)])) {
+          if (sameDraftValue(previous[id], applied[id]) || !sameDraftValue(applied[id], current[id])) continue
+          if (id in previous) next[id] = previous[id]!
+          else delete next[id]
+        }
+        return next
+      }
+      const byType = (rows: typeof fclExtraContainers.value) => Object.fromEntries(rows.map(row => [row.containerTypeId, row]))
+      const beforeRows = byType(before.extras)
+      const afterRows = byType(after.extras)
+      const currentRows = byType(fclExtraContainers.value)
+      for (const id of Object.keys(afterRows)) if (!(id in beforeRows)) delete currentRows[id]
+      fclExtraContainers.value = Object.values(restore(beforeRows, afterRows, currentRows))
+      fclSelectedImportRateIds.value = restore(before.sources, after.sources, fclSelectedImportRateIds.value)
+      fclUnitWeightsKg.value = restore(before.weights, after.weights, fclUnitWeightsKg.value)
+      if (selectedFclBundleKey.value === after.bundle) selectedFclBundleKey.value = before.bundle
+    }
+    operationsPendingFclFreight = () => {
+      const change = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange
+      if (!change || !hasInternationalTransportService.value) return []
+      return fclContainerAllocations.value.filter(row => !change.original.some(original => original.id === row.containerTypeId) &&
+        !(row.freightCostAmount > 0 || row.freightSaleAmount > 0) && !fclSelectedImportRateIds.value[row.containerTypeId])
+        .map(row => row.containerTypeName)
+    }
+    operationsApplyFclEquipment = (change, checkOnly) => {
+      if (shipmentModeForApi.value !== 'Fcl' || savedQuoteGroup.value) return false
+      const find = (label: string) => catalogs.containers.filter(item => item.isActive !== false &&
+        [item.code, item.label, displayValue(item)].some(name => String(name).trim().toUpperCase() === label))
+      const requested = change.requested.map(row => ({ ...row, options: find(row.label) }))
+      if (requested.some(row => row.options.length !== 1) ||
+          new Set(requested.map(row => row.options[0]!.id)).size !== requested.length) return false
+      const current = fclContainerAllocations.value
+      const matches = (groups: { id: string; quantity: number }[]) => groups.length === current.length &&
+        groups.every(row => current.some(item => item.containerTypeId.toLowerCase() === row.id.toLowerCase() && item.quantity === row.quantity))
+      if (matches(requested.map(row => ({ id: row.options[0]!.id, quantity: row.quantity })))) return true
+      if (checkOnly || !matches(change.original)) return false
+      const order = [...requested].sort((a, b) => Number(b.options[0]!.id === form.equipmentId) - Number(a.options[0]!.id === form.equipmentId))
+      const primary = order[0]!.options[0]!
+      const extras = new Map(fclExtraContainers.value.map(row => [row.containerTypeId, row]))
+      const allocations = new Map(current.map(row => [row.containerTypeId, row]))
+      const groupIds = new Set(order.map(row => row.options[0]!.id))
+      const meta = metadata(primary)
+      if (equipmentHasSizes.value && (!meta?.size || !meta.kind ||
+          equipmentSource.value.filter(item => metadata(item)?.size === meta.size && metadata(item)?.kind === meta.kind).length !== 1)) return false
+      const previousPrimary = form.equipmentId
+      const draftWeights = Object.fromEntries(order.flatMap(row => {
+        const id = row.options[0]!.id
+        const previous = allocations.get(id)
+        return previous ? [[id, fclUnitWeightsFor(id, Math.min(row.quantity, previous.quantity))] as const] : []
+      }))
+      for (const line of rateLines.value.filter(line => line.detailId && line.costDetailType === 'Freight'))
+        if (current.some(row => !groupIds.has(row.containerTypeId) &&
+            (fclFreightLineMatchesAllocation(line, row) || (current.length === 1 && !line.costId))))
+          explicitlyRemovedPersistedDetailIds.value.add(line.detailId!)
+      form.equipmentSize = meta?.size ?? ''
+      form.equipmentType = equipmentHasSizes.value ? meta!.kind! : primary.id
+      form.equipmentId = primary.id
+      form.equipmentQuantity = order[0]!.quantity
+      form.freightCost = allocations.get(primary.id)?.freightCostAmount ?? 0
+      form.freightSale = allocations.get(primary.id)?.freightSaleAmount ?? 0
+      fclExtraContainers.value = order.slice(1).map(({ options: [item], quantity }) => {
+        const previous = allocations.get(item!.id)
+        return { key: extras.get(item!.id)?.key ?? crypto.randomUUID(), containerTypeId: item!.id, quantity,
+          freightCostAmount: previous?.freightCostAmount ?? 0, freightSaleAmount: previous?.freightSaleAmount ?? 0, freightTouched: true }
+      })
+      fclUnitWeightsKg.value = draftWeights
+      fclSelectedImportRateIds.value = Object.fromEntries(Object.entries(fclSelectedImportRateIds.value).filter(([id]) => groupIds.has(id)))
+      selectedFclBundleKey.value = ''
+      if (previousPrimary !== primary.id) {
+        form.selectedImportRateId = fclSelectedImportRateIds.value[primary.id] ?? ''
+        form.manualRate = !form.selectedImportRateId
+      }
+      if (![...groupIds].some(id => allocations.has(id))) form.cargoWeightKg = 0
+      return true
+    }
+    let queriedEquipmentContext = ''
+    operationsRefreshFclFreight = async () => {
+      const context = JSON.stringify([form.originId, form.destinationId, form.podId, form.loadDate,
+        fclContainerAllocations.value.map(row => [row.containerTypeId, row.quantity])])
+      if (context === queriedEquipmentContext) return
+      const primarySource = form.selectedImportRateId
+      const sources = { ...fclSelectedImportRateIds.value }
+      const manual = form.manualRate
+      await searchApprovedRates()
+      // Search loads the available alternatives. Selecting new freight is a
+      // separate commercial choice; preserve the existing compatible selection.
+      form.selectedImportRateId = primarySource
+      fclSelectedImportRateIds.value = sources
+      form.manualRate = manual || !primarySource
+      queriedEquipmentContext = context
+      reconcileFclFreightLines()
+    }
+    operationsSyncFclLineCost = (line) => {
+      if (shipmentModeForApi.value !== 'Fcl') return
+      const groups = fclContainerAllocations.value
+      const group = groups.find(row => fclFreightLineMatchesAllocation(line, row)) ??
+        (groups.length === 1 && (!line.costId || line.key === 'freight') ? groups[0] : undefined)
+      if (group?.containerTypeId === form.equipmentId) form.freightCost = line.costAmount
+      else {
+        const extra = fclExtraContainers.value.find(row => row.containerTypeId === group?.containerTypeId)
+        if (extra) extra.freightCostAmount = line.costAmount
+      }
+    }
+  }
   if (typeof quoteEditApplyDelta387 === 'function') refreshOperationsDraftCatalog = () => quoteEditApplyDeltaWithRecovery387(false, true)
   let lastOperationsProposal = ''
   let initialOperationsCostStepSet = false
@@ -510,6 +626,7 @@ onMounted(() => {
     props.operationsHasWeightChange, props.operationsExpectedCostChanges, props.operationsFieldDraft, props.operationsAdditionalCostDraft,
     props.operationsCargoDraft, props.operationsEquipmentWeightDraft, props.operationsChoiceFields,
     props.operationsLeaseValid, operationsDraftApplying.value, editingRate.value?.id,
+    catalogs.containers.length, catalogs.incoterms.length, catalogs.services.length,
     loadingExistingRate.value, hydratingExistingRate.value, pricingDraftReady.value, pricingDraftRestoring.value] as const, async () => {
     if (!props.operationsReviewId || !editingRate.value || loadingExistingRate.value || hydratingExistingRate.value ||
         !pricingDraftReady.value || pricingDraftRestoring.value || operationsDraftApplying.value) return
@@ -523,7 +640,7 @@ onMounted(() => {
       return
     }
     const signature = JSON.stringify([props.operationsReviewId, props.operationsMeasurementDraft, props.operationsCostOnly, props.operationsWeightDraft, props.operationsCostDraft, props.operationsExwDraft, props.operationsFieldDraft, props.operationsAdditionalCostDraft, props.operationsCargoDraft, props.operationsEquipmentWeightDraft,
-      props.operationsChoiceFields])
+      props.operationsChoiceFields, catalogs.containers.length, catalogs.incoterms.length, catalogs.services.length])
     if (signature === lastOperationsProposal) return
     lastOperationsProposal = signature
     await applyOperationsCostDraft()
