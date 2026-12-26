@@ -7500,7 +7500,7 @@ async function saveRate() {
       // A successful HTTP status is not enough: edited prices must be readable
       // from the persisted quotation, otherwise don't show a false success toast.
       const persistedRate = await PricingService.getRate(editingRate.value.id)
-      const requestedContainers = updatePayload.containers ?? []
+      const requestedContainers = createPayload.containers ?? []
       if (props.operationsReviewId && shipmentModeForApi.value === 'Fcl' && requestedContainers.length > 1) {
         const savedContainers = persistedRate.containers ?? []
         const freight = updatePayload.extraDetails.filter(detail =>
