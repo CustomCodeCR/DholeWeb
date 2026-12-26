@@ -542,7 +542,7 @@ export function buildOperationsMeasurementDraft(rows: ReviewChange[]): Operation
 }
 
 export type OperationsFieldDraftChange = {
-  field: 'shipmentType' | 'transportType' | 'equipment' | 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
+  field: 'shipmentType' | 'transportType' | 'equipment' | 'pol' | 'poe' | 'pod' | 'warehouseId' | 'carrierReference' | 'agentReference' | 'incoterm' | 'cargoDescription' | 'packageCount' | 'overweight' | 'pickupAddress' | 'destinationAddress' | 'cargoLengthCm' | 'cargoWidthCm' | 'cargoHeightCm' | 'volumeValue' | `service:${string}`
   original: string; requested: string; catalogChange?: { originalId: string; requestedId: string }
   equipmentChange?: { originalId: string; originalQuantity: number; requestedLabel: string; requestedQuantity: number }
 }
@@ -575,6 +575,9 @@ export function buildOperationsFieldDraft(
           existing.some(item => text(item.ServiceId).toLowerCase() === id.toLowerCase()) !== (row.action === 'Eliminar')) return []
       return [{ field: row.field as OperationsFieldDraftChange['field'], original: row.original, requested: row.requested }]
     }
+    if (row.field === 'pickupAddress' && !empty(row.requested) &&
+        text(originalSnapshot.PickupAddress) === row.original && rows.filter(other => other.field === row.field).length === 1)
+      return [{ field: row.field, original: row.original, requested: row.requested }]
     if (row.action !== 'Modificar' || rows.filter(other => other.field === row.field).length !== 1) return []
     if (catalogFields.has(row.field)) {
       if (!row.catalogChange || text(originalSnapshot[snapshotKeys[row.field]!]).toLowerCase() !== row.catalogChange.originalId.toLowerCase()) return []

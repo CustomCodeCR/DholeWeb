@@ -28,6 +28,7 @@ export function patchPricingWizardEditBundle389(source: string): string {
     'async function loadApplicableCosts(forQuoteEditContext = false) {')
   loader = loader.replace(beforeGuard,
     'if (props.rateId && !allowCatalogRefreshForSavedQuote.value && !forQuoteEditContext) return true')
+  loader = loader.replace('      isActive: true,', '      isActive: true,\n      refreshCatalog: forQuoteEditContext,')
   code = code.slice(0, loaderStart) + loader + code.slice(loaderEnd)
 
   // The P6 Merchant/Carrier comparison must consult the SAME endpoint,
