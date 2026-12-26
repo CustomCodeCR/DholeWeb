@@ -13,12 +13,15 @@ function editFn(s: string, signature: string, edit: (s: string) => string): stri
   return s.slice(0, i) + edit(s.slice(i, j + 2)) + s.slice(j + 2)
 }
 
-const STATE = String.raw`
+const REFS = String.raw`
 // dhole-fcl-multi-carrier-costs-20261015
 type CarrierForUnit = { id: string; name: string }
 const fclCarrierOverrides = ref<Record<string, string>>({})
 const fclSavedCarrierLookup = ref<Record<string, CarrierForUnit>>({})
 const fclProviderOverrides = ref<Record<string, { agentId?: string; currencyId?: string }>>({})
+`
+
+const STATE = String.raw`
 
 function fclFreightProvider(typeId: string) {
   const allocation = fclContainerAllocations.value.find(row => row.containerTypeId === typeId)
@@ -316,7 +319,9 @@ function replaceFreightPanel(s: string): string {
 
 export function patchFclMultiCarrierCosts(source: string): string {
   if (source.includes(MARK) || !source.includes('const fclContainerAllocations = computed(')) return source
-  let code = source
+  // Draft autosave reads these refs during setup.
+  const stateStart = 'const fclSelectedImportRateIds = ref<Record<string, string>>({})'
+  let code = swap(source, stateStart, REFS + '\n' + stateStart)
   code = editFn(code, 'function maritimeFclCostMatchesCurrentContext(cost: CostSelectDto)', (s) =>
     swap(s, 'maritimeFclRelationMatches(cost.carriers, cost.carrierId, form.carrierId)',
       'fclMatchesCarrierSet(cost.carriers, cost.carrierId)'))
