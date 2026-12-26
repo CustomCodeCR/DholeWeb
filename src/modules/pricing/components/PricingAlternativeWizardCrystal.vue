@@ -255,6 +255,7 @@ interface RateLine {
   applyDestinationTax?: boolean
   destinationTaxRate?: number
   detailId?: string | null
+  quantityOverride?: number | null
 }
 
 const props = withDefaults(defineProps<{
