@@ -5865,10 +5865,10 @@ function applyOperationsField(change: OperationsFieldDraftChange, checkOnly = fa
 }
 function operationsExtraMatches(change: OperationsAdditionalCostDraft, line: RateLine) {
   const currency = findById(catalogs.currencies, line.currencyId)
-  return line.included && !line.detailId && line.costId === change.sourceCostId &&
+  return line.included && !line.detailId && (!change.sourceCostId || line.costId === change.sourceCostId) &&
     line.name === change.name && line.costDetailType === change.category &&
     effectiveChargeBasisForLine(line) === change.basis &&
-    displayValue(currency).toUpperCase() === change.currencyCode &&
+    canonicalCurrencyCode({ currencyId: line.currencyId, currencyCode: currency?.code ?? line.currencyCode, currencyName: displayValue(currency) }) === change.currencyCode &&
     Math.abs(quantityForRateLine(line) - change.quantity) <= 0.0001 &&
     Math.abs(line.costAmount - change.unitCost) <= 0.0001
 }
@@ -5876,15 +5876,15 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   const key = 'operations-extra:' + change.lineId
   const current = rateLines.value.find(line => line.key === key)
   if (current) return operationsExtraMatches(change, current)
-  const context = activeCostContextKey()
   const cost = costs.value.find(item => item.id === change.sourceCostId)
-  if (props.operationsReviewId !== reviewId || context !== activeCostContextKey() ||
+  if (props.operationsReviewId !== reviewId ||
       !props.operationsAdditionalCostDraft.some(item => JSON.stringify(item) === JSON.stringify(change))) return false
-  if (!cost || cost.id !== change.sourceCostId || cost.isActive === false || cost.name !== change.name ||
+  if (!change.sourceCostId) return applyOperationsUnlistedCost(change, key)
+  if (!cost || cost.isActive === false || cost.name !== change.name ||
       cost.costDetailType !== change.category || cost.chargeBasis !== change.basis || cost.costDetailType === 'Insurance') return false
   const currency = findById(catalogs.currencies, cost.currencyId)
   const amounts = resolvedConditionalCost(cost)
-  if (!currency || !amounts || displayValue(currency).toUpperCase() !== change.currencyCode) return false
+  if (!currency || !amounts || canonicalCurrencyCode({ currencyId: currency.id, currencyCode: currency.code, currencyName: displayValue(currency) }) !== change.currencyCode) return false
   const sameCost = rateLines.value.filter(line => line.costId === cost.id)
   if (sameCost.length > 1 || sameCost.some(line => line.detailId)) return false
   const line: RateLine = {
@@ -5898,6 +5898,34 @@ async function applyOperationsExtra(change: OperationsAdditionalCostDraft, revie
   }
   if (!operationsExtraMatches(change, line)) return false
   rateLines.value = [...rateLines.value.filter(item => !sameCost.includes(item)), line]
+  return true
+}
+function applyOperationsUnlistedCost(change: OperationsAdditionalCostDraft, key: string): boolean {
+  const pickup = change.lineId === 'pickup:unquoted'
+  if (pickup && selectedIncotermCode.value !== 'EXW') return false
+  const currency = catalogs.currencies.find(item => canonicalCurrencyCode({
+    currencyId: item.id, currencyCode: item.code, currencyName: displayValue(item),
+  }) === change.currencyCode)
+  const basis = manualChargeBasisOptions.value.find(option => option.value === change.basis)?.value
+  const category = (['OriginCharge', 'DestinationCharge', 'Freight', 'InlandTransport', 'PortCharge', 'AgentCharge',
+    'CustomsCharge', 'Documentation', 'Other'] as const).find(value => value === change.category)
+  if (!currency || !basis || !category) return false
+  const candidates = rateLines.value.filter(line => !line.detailId && line.costDetailType === change.category &&
+    (pickup ? line.section === 'pickup_origin' : normalizeCatalogValue(line.name) === normalizeCatalogValue(change.name)) &&
+    line.currencyId === currency.id && effectiveChargeBasisForLine(line) === change.basis)
+  if (candidates.length > 1) return false
+  const existing = candidates[0]
+  const line: RateLine = {
+    ...existing, key, name: change.name, section: pickup ? 'pickup_origin' : sectionForDetail(category, change.name),
+    costDetailType: category, costType: existing?.costType ?? 'Fixed', chargeBasis: basis,
+    currencyId: currency.id, currencyName: displayValue(currency), currencyCode: currency.code,
+    amountCurrencyCode: change.currencyCode, costAmount: change.unitCost, saleAmount: existing?.saleAmount ?? 0,
+    quantityOverride: change.quantity, included: true, optional: false, manual: !existing?.costId,
+    notes: ['Operations', change.supplier, change.reason].filter(Boolean).join(' · '),
+    serviceIds: pickup && requiredExwPickupService.value ? [requiredExwPickupService.value.id] : existing?.serviceIds,
+  }
+  if (!operationsExtraMatches(change, line)) return false
+  rateLines.value = [...rateLines.value.filter(item => item !== existing), line]
   return true
 }
 function operationsCostStatus(line: RateLine): string {
@@ -5927,17 +5955,15 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
   if (![change.originalIncoterm, 'EXW'].includes(selectedIncotermCode.value)) return false
   const exw = catalogs.incoterms.filter(item => normalizeIncotermCode(item.code, displayValue(item)) === 'EXW')
   const service = requiredExwPickupService.value
-  const currentAddress = form.inlandPickupLocations[0]?.address.trim() || form.inlandPickupLocation.address.trim() || form.pickupAddress.trim()
-  if (exw.length !== 1 || !service ||
-      form.inlandPickupLocations.length > 1 ||
-      (currentAddress && currentAddress !== change.originalAddress && currentAddress !== change.requestedAddress)) return false
+  if (exw.length !== 1) return false
+  form.incotermId = exw[0]!.id
+  if (!service || form.inlandPickupLocations.length > 1) return false
   const existing = form.inlandPickupLocations.find(point => point.address.trim() === change.requestedAddress)
   // Historical evidence includes the verified address, not coordinates or cargo condition.
   // Keep metadata only when the physical address already matches; do not invent it.
   const point: RateInlandServiceLocation = existing ? { ...existing } : {
     address: change.requestedAddress, latitude: null, longitude: null, cargoCondition: pickupCargoCondition.value || null,
   }
-  form.incotermId = exw[0]!.id
   if (!form.serviceIds.includes(service.id)) form.serviceIds = [...form.serviceIds, service.id]
   syncExwPickupFromService([point])
   return operationsExwMatches(change)
@@ -5945,6 +5971,7 @@ function applyOperationsExwDraft(change: OperationsExwDraftChange): boolean {
 let operationsApplyFclEquipment: ((change: NonNullable<OperationsFieldDraftChange['fclEquipmentChange']>, checkOnly: boolean) => boolean) | undefined
 let operationsFclContext: (() => unknown) | undefined
 let operationsRestoreFclContext: ((before: unknown, after: unknown) => void) | undefined
+let operationsReconcileFclFreight: (() => void) | undefined
 let operationsPendingFclFreight: (() => string[]) | undefined
 let operationsRefreshFclFreight: (() => Promise<void>) | undefined
 let operationsSyncFclLineCost: ((line: RateLine) => void) | undefined
@@ -5954,10 +5981,10 @@ let operationsRestoreCargoDraft: ((draft: unknown[]) => void) | undefined
 function operationsDraftSnapshot() {
   return JSON.parse(JSON.stringify({
     form, measurements: cargoMeasurements.value, cargo: operationsCargoForDraft?.() ?? [], lines: rateLines.value,
-    removed: [...explicitlyRemovedPersistedDetailIds.value], fcl: operationsFclContext?.(),
+    removed: [...explicitlyRemovedPersistedDetailIds.value], fcl: operationsFclContext?.(), pickups: pickupLocations.value,
   })) as {
     form: Record<string, unknown>; measurements: CargoMeasurementOverrides;
-    cargo: unknown[]; lines: RateLine[]; removed?: string[]; fcl?: unknown
+    cargo: unknown[]; lines: RateLine[]; removed?: string[]; fcl?: unknown; pickups?: RatePickupLocationDto[]
   }
 }
 type OperationsDraftSnapshot = ReturnType<typeof operationsDraftSnapshot>
@@ -5976,6 +6003,7 @@ function undoRevokedOperationsChoices() {
       form.serviceIds = [...new Set([...form.serviceIds.filter(id => !added.has(id)), ...prior.filter(id => !value.includes(id))])]
     } else if (!sameDraftValue(before.form[key], value) && sameDraftValue(current[key], value)) current[key] = before.form[key]
   }
+  if (before.pickups && sameDraftValue(pickupLocations.value, after.pickups)) pickupLocations.value = before.pickups
   for (const key of Object.keys(after.measurements) as Array<keyof CargoMeasurementOverrides>) {
     if (before.measurements[key] !== after.measurements[key] && cargoMeasurements.value[key] === after.measurements[key])
       cargoMeasurements.value[key] = before.measurements[key]
@@ -6071,12 +6099,6 @@ async function applyOperationsCostDraft() {
   const freight = rateLines.value.filter(line => line.included && line.costDetailType === 'Freight')
   if (freight.length === 1 && matches.some(match => match.line === freight[0])) form.freightCost = freight[0]!.costAmount
   operationsExtraPending.value = []
-  if (props.operationsAdditionalCostDraft.length) {
-    verifySavedOperationsReview = true
-    const lookup = loadApplicableCosts()
-    verifySavedOperationsReview = false
-    await lookup
-  }
   for (const change of props.operationsAdditionalCostDraft) {
     if (!await applyOperationsExtra(change, reviewId)) operationsExtraPending.value.push(change.name)
   }

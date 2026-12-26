@@ -14,7 +14,8 @@ export type ReviewChange = {
   quantity: number | null
   supplier: string
   catalogChange?: { originalId: string; requestedId: string }
-  additionalCost?: { sourceCostId: string; description: string; unitCost: number; area: string }
+  additionalCost?: { sourceCostId: string | null; description: string; unitCost: number; area: string }
+  costValue?: { quoted: number; actual: number }
   confirmedCostIds?: string[]
   confirmedPickupAddress?: string
   cargoDraft?: OperationsCargoDraftLine[]
@@ -96,6 +97,7 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const field = text(raw.Field), label = text(raw.Label)
   const original = text(raw.Quoted), current = text(raw.Current)
   const detail = field.startsWith('cost:') ? /^(.*) \(diferencia ([+-]?[\d.]+); motivo: ([\s\S]*)\)$/.exec(current) : null
+  const value = record(raw.CostValue)
   const catalog = record(raw.CatalogChange)
   const originalId = text(catalog.OriginalId), requestedId = text(catalog.RequestedId)
   const sourceCostId = text(raw.SourceCostId), description = text(cost.Description)
@@ -103,15 +105,17 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const cargoDraft = verifiedCargoDraft(raw.CargoDraft)
   const equipmentWeightDraft=verifiedEquipmentWeights(raw.EquipmentWeightDraft)
   return { ...(equipmentWeightDraft ? {equipmentWeightDraft} : {}), ...(cargoDraft ? { cargoDraft } : {}), ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
-    ...(raw.AdditionalCost && isUuid(sourceCostId) && description && typeof cost.UnitCost === 'number'
-      ? { additionalCost: { sourceCostId, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
+    ...(raw.AdditionalCost && (!sourceCostId || isUuid(sourceCostId)) && description && typeof cost.UnitCost === 'number'
+      ? { additionalCost: { sourceCostId: sourceCostId || null, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
+    ...(typeof value.Quoted === 'number' && typeof value.Actual === 'number'
+      ? { costValue: { quoted: value.Quoted, actual: value.Actual } } : {}),
     ...(confirmedCostIds.length ? { confirmedCostIds } : {}),
     ...(field === 'incoterm' && text(raw.ConfirmedPickupAddress) ? { confirmedPickupAddress: text(raw.ConfirmedPickupAddress) } : {}),
     ...(typeof raw.MeasurementManual === 'boolean' ? { measurementManual: raw.MeasurementManual } : {}),
     ...(typeof raw.MeasurementValue === 'number' ? { measurementValue: raw.MeasurementValue } : {}),
     change: readChangeSource(raw.Change), field, label, action: empty(original) ? 'Agregar' : empty(current) ? 'Eliminar' : 'Modificar',
     original, requested: detail?.[1] ?? current, difference: detail?.[2] ?? (field === 'weightValue' && Number.isFinite(weightKg(original)) && Number.isFinite(weightKg(current)) ? `${weightKg(current) >= weightKg(original) ? '+' : ''}${Number((weightKg(current) - weightKg(original)).toFixed(4))} kg` : ''), reason: detail?.[3] ?? text(record(raw.Change).Reason),
-    currencyCode: text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
+    currencyCode: text(value.CurrencyCode) || text(cost.CurrencyCode) || text(cost.CurrencyName), category: text(cost.CostDetailType),
     unit: text(cost.ChargeBasis), quantity: typeof cost.Quantity === 'number' ? cost.Quantity : null, supplier: text(cost.SupplierName) }
 }
 export function parseReviewEvidence(json: string | null | undefined): ReviewEvidence {
@@ -388,13 +392,15 @@ export function buildOperationsCostDraft(
       const currency = iso(row.currencyCode)
       if (!isUuid(currencyId) || !currency || currencies.size !== 1 || !currencies.has(currency)) return []
       const quantity = d.Quantity, originalUnitCost = d.CostAmount
-      const before = amount(row.original), after = amount(row.requested), delta = Number(row.difference)
+      const before = row.costValue?.quoted ?? amount(row.original)
+      const after = row.costValue?.actual ?? amount(row.requested)
+      const delta = row.costValue ? after - before : Number(row.difference)
       if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0 ||
           typeof originalUnitCost !== 'number' || !Number.isFinite(originalUnitCost) || originalUnitCost < 0 ||
           !Number.isFinite(before) || !Number.isFinite(after) || !Number.isFinite(delta) ||
           (row.quantity !== null && row.quantity !== quantity) ||
           Math.abs(originalUnitCost * quantity - before) > 0.000001 ||
-          !row.difference || Math.abs(after - before - delta) > 0.000001) return []
+          (!row.costValue && !row.difference) || Math.abs(after - before - delta) > 0.000001) return []
       const requestedUnitCost = Math.round(after / quantity * 10000) / 10000
       result.push({ detailId, currencyId, quantity, originalUnitCost, requestedUnitCost, requestedTotal: after })
     }
@@ -658,7 +664,7 @@ export function buildOperationsFieldDraft(
   })
 }
 export type OperationsAdditionalCostDraft = {
-  lineId: string; sourceCostId: string; name: string; supplier: string; category: string; basis: string;
+  lineId: string; sourceCostId: string | null; name: string; supplier: string; category: string; basis: string;
   currencyCode: string; quantity: number; unitCost: number; area: string; reason: string
 }
 export function buildOperationsAdditionalCostDraft(
@@ -668,9 +674,14 @@ export function buildOperationsAdditionalCostDraft(
   if (!operationsHandoffReference(revisions, revision, rateId)) return []
   return rows.flatMap(row => {
     const extra = row.additionalCost, lineId = row.field.slice(5)
-    const total = /(?:^|\s)(\d+(?:\.\d+)?)$/.exec(row.requested)?.[1]
+    if (row.field === 'cost:pickup:unquoted' && row.costValue?.quoted === 0 &&
+        Number.isFinite(row.costValue.actual) && row.costValue.actual > 0 && /^[A-Z]{3}$/.test(row.currencyCode))
+      return [{ lineId, sourceCostId: null, name: 'Recolecta de origen', supplier: '', category: 'InlandTransport',
+        basis: 'PerShipment', currencyCode: row.currencyCode, quantity: 1, unitCost: row.costValue.actual,
+        area: 'ORIGIN', reason: row.reason }]
+    const total = row.costValue?.actual ?? Number(/(?:^|\s)(\d+(?:\.\d+)?)$/.exec(row.requested)?.[1])
     if (!row.field.startsWith('cost:') || row.action !== 'Agregar' || !isUuid(lineId) || !extra ||
-        rows.filter(other => other.field === row.field || other.additionalCost?.sourceCostId === extra.sourceCostId).length !== 1 ||
+        rows.filter(other => other.field === row.field || (extra.sourceCostId && other.additionalCost?.sourceCostId === extra.sourceCostId)).length !== 1 ||
         !row.quantity || !Number.isFinite(row.quantity) || row.quantity <= 0 || !Number.isFinite(extra.unitCost) || extra.unitCost <= 0 ||
         !/^[A-Z]{3}$/.test(row.currencyCode) || !row.supplier || !row.category || !row.unit || !row.reason ||
         !['ORIGIN','TRANSIT','DESTINATION'].includes(extra.area) || !total ||
@@ -709,11 +720,11 @@ export function buildOperationsExwDraft(
   const term = terms[0]!, pickup = pickups[0]
   const code = (value: string) => value.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] || ''
   const originalIncoterm = code(reference.incotermLabel)
-  const originalAddress = text(reference.snapshot.form.pickupAddress)
+  const originalAddress = text(record(reference.snapshot.form.inlandPickupLocation).address) ||
+    text(reference.snapshot.form.pickupAddress)
   const requestedAddress = pickup ? pickup.requested.trim() : text(term.confirmedPickupAddress)
   if (!originalIncoterm || originalIncoterm === 'EXW' || code(term.original) !== originalIncoterm ||
       code(term.requested) !== 'EXW' || !requestedAddress || requestedAddress === '—' ||
-      (pickup ? (!empty(pickup.original) ? pickup.original.trim() !== originalAddress : Boolean(originalAddress)) :
-        !originalAddress || requestedAddress.toLowerCase() !== originalAddress.toLowerCase())) return null
+      (pickup && !empty(pickup.original) && originalAddress && pickup.original.toLowerCase() !== originalAddress.toLowerCase())) return null
   return { originalIncoterm, originalAddress, requestedAddress }
 }

@@ -532,9 +532,10 @@ onMounted(() => {
       fclUnitWeightsKg.value = restore(before.weights, after.weights, fclUnitWeightsKg.value)
       if (selectedFclBundleKey.value === after.bundle) selectedFclBundleKey.value = before.bundle
     }
+    operationsReconcileFclFreight = reconcileFclFreightLines
     operationsPendingFclFreight = () => {
       const change = props.operationsFieldDraft.find(row => row.fclEquipmentChange)?.fclEquipmentChange
-      if (!change || !hasInternationalTransportService.value) return []
+      if ((!change && !form.manualRate) || shipmentModeForApi.value !== 'Fcl' || !hasInternationalTransportService.value) return []
       return fclContainerAllocations.value.filter(row => {
         const cost = row.containerTypeId === form.equipmentId ? form.freightCost :
           fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightCostAmount
@@ -542,7 +543,7 @@ onMounted(() => {
           fclExtraContainers.value.find(extra => extra.containerTypeId === row.containerTypeId)?.freightSaleAmount
         return cost == null || sale == null || String(cost).trim() === '' || String(sale).trim() === '' ||
           !Number.isFinite(Number(cost)) || !Number.isFinite(Number(sale)) || Number(cost) < 0 || Number(sale) < 0 ||
-          (!change.original.some(original => original.id.toLowerCase() === row.containerTypeId.toLowerCase()) &&
+          (change && !change.original.some(original => original.id.toLowerCase() === row.containerTypeId.toLowerCase()) &&
             !(Number(cost) > 0 || Number(sale) > 0) && !fclSelectedImportRateIds.value[row.containerTypeId])
       }).map(row => row.containerTypeName)
     }
@@ -757,7 +758,7 @@ onMounted(() => {
   } else if (props.operationsReviewId && editingRate.value) {
     updateReason.value = automaticModificationReason.value
     editReasonConfirmed.value = true
-    step.value = props.operationsCostOnly ? 7 : 5
+    if (step.value === 8 && !pricingDraftSavedAt.value) step.value = props.operationsCostOnly ? 7 : 5
   }`,
     'start modification at pricing handoff')
 

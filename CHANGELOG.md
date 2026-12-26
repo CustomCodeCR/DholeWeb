@@ -1,3 +1,7 @@
+## [7.45.7] - 2026-12-26
+
+- Guarda fletes FCL manuales por equipo y aplica EXW y los costos operativos al contexto comercial.
+
 ## [7.45.6] - 2026-12-26
 
 - Conserva la captura manual y los fletes por contenedor. Aplica EXW y recolecta al contexto del wizard y presenta decisiones confirmadas.

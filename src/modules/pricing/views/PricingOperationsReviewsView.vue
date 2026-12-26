@@ -243,7 +243,10 @@ const comparisonChanges = computed(() => evidence.value.structured ? evidence.va
 const appliedChanges = computed(() => comparisonChanges.value.filter(row =>
   appliedFields.value.includes(row.field)))
 const originalRevision = computed(() => evidence.value.revision ?? recoveredEvidence.value.revision)
-const requestedCostRows = computed(() => appliedChanges.value.filter(row => row.field.startsWith('cost:')))
+const requestedCostRows = computed(() => comparisonChanges.value.filter(row => row.field.startsWith('cost:') &&
+  (appliedFields.value.includes(row.field) || (operationsExwDraft.value &&
+    (row.field === 'cost:pickup:unquoted' || row.category === 'Freight' || row.category === 'OriginCharge' ||
+      row.additionalCost?.area === 'ORIGIN') && !noApplyFields.value.has(row.field)))))
 const operationsCostDraft = computed(() => buildVerifiedOperationsCostDraft(requestedCostRows.value,
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId, currencyLabels.value))
 const operationsMeasurementDraft = computed(() => buildOperationsMeasurementDraft(appliedChanges.value))
@@ -261,7 +264,7 @@ const operationsExwDraft = computed(() => {
   return buildOperationsExwDraft(fields, historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId)
 })
 const operationsDraftFields = computed(() => operationsExwDraft.value
-  ? [...new Set([...appliedFields.value, 'pickupAddress'])] : appliedFields.value)
+  ? [...new Set([...appliedFields.value, 'pickupAddress', ...requestedCostRows.value.map(row => row.field)])] : appliedFields.value)
 const operationsFieldDraft = computed(() => evidence.value.structured ? buildOperationsFieldDraft(appliedChanges.value,
   historicalRevisions.value, originalRevision.value, selected.value?.acceptedOptionId) : [])
 const operationsAdditionalCostDraft = computed(() => evidence.value.structured ? buildOperationsAdditionalCostDraft(requestedCostRows.value,
@@ -643,7 +646,7 @@ async function flushFieldDecisions() {
         (result.version === selected.value.version && (result.workVersion ?? 0) >= (selected.value.workVersion ?? 0)))
       selected.value = { ...selected.value, ...result }
     if (action === 'APPLY') {
-      showWizard.value = true
+      if (appliedFields.value.length) showWizard.value = true
       if (selected.value.workStatus === 'AwaitingOperations') {
         awaitingApply.value = submittedFields
         await load(true)
@@ -753,6 +756,7 @@ async function load(quiet = false) {
           for (const field of awaitingApply.value)
             if (!appliedFields.value.includes(field)) fieldErrors.value[field] = updated.decisionReason || 'No se pudo reabrir la diferencia.'
           awaitingApply.value = []
+          if (appliedFields.value.length && validLease.value) showWizard.value = true
         }
         if (lease.value && updated.lockedByUserId !== auth.userId) clearLocalLease()
         if (!canEditReview(updated) && updated.workStatus !== 'AwaitingOperations' && showWizard.value && !needsHistoricalEvidence(updated)) {
