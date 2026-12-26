@@ -441,8 +441,23 @@ function quoteEditRemoveInvalidDetails387() {
       if (mode && dholeSelectedHaulageCosts.value.length && ['cargoWeightKg', 'equipmentId', 'equipmentQuantity',
           'overweight', 'dangerous', 'merchant', 'carrier', 'portHandlingMode'].some(key => changed.has(key)))
         return !dholeSelectedHaulageCosts.value.some(cost => cost.id === master.id)
-      if (!applicable.has(line.costId) && (master.operationalConditions?.length || master.pricingRulesJson))
-        return true
+      if (!applicable.has(line.costId)) {
+        const flags = master.operationalConditions ?? []
+        const changedRequirement = (flags.includes('Overweight') && changed.has('overweight'))
+          || (flags.includes('DangerousCargo') && changed.has('dangerous'))
+          || (flags.includes('CarrierHaulage') && changed.has('carrier'))
+          || (flags.includes('MerchantHaulage') && changed.has('merchant'))
+          || (flags.includes(original.portHandlingMode) && changed.has('portHandlingMode'))
+          || original.pickupConditions.some(flag => flags.includes(flag) && changed.has('pickupConditions'))
+        const changedTier = master.pricingRulesJson && ['cargoWeightKg', 'cargoPackages', 'cargoPallets',
+          'cargoVolumeCbm', 'measurements', 'equipmentId', 'storageDays'].some(key => changed.has(key))
+          && resolveCostPricing(master, {
+            weightKg: original.cargoWeightKg, volumeCbm: original.cargoVolumeCbm,
+            packages: original.cargoPackages || original.cargoPallets, containerTypeId: original.equipmentId,
+            storageDays: original.storageDays,
+          })
+        if (changedRequirement || changedTier || (!line.detailId && quoteEditAutoRemovedIds387.size > 0)) return true
+      }
     }
     if (!master || applicable.has(line.costId)) return false
     return (changed.has('carrierId') && (Boolean(master.carrierId) || Boolean(master.carriers?.length)))
