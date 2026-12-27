@@ -1502,6 +1502,28 @@ const comparisonColumns: DhTableColumn<OperationsQuoteComparisonRow>[] = [
 const comparisonCounts = computed(() => commercialComparisonCounts(comparisonRows.value))
 const discrepancyCount = computed(() => comparisonCounts.value.changed)
 const pendingReviewRows = computed(() => comparison.value?.draft?.rows ?? [])
+const reviewSubmissionBlocked = computed(() => {
+  const current = comparison.value
+  if (!current?.canRequest) return 'Solicita el envío a un responsable autorizado del trámite.'
+  if (current.pendingServiceReview) return 'Hay una revisión de servicio abierta. Resuélvela en Pricing antes de enviar el borrador.'
+  if (openCommercialReview.value || current.currentReview || current.pricingPending)
+    return 'Hay una solicitud abierta. Concluye su revisión en Pricing para enviar los cambios nuevos.'
+  if (current.costPermissionRequired) return 'El borrador incluye costos. Solicita el envío a un responsable con acceso a costos.'
+  if (!current.draft || !pendingReviewRows.value.length) return 'Guarda al menos un cambio comercial para enviarlo.'
+  if (checkBusy.value || extraBusy.value) return 'Espera a que termine el guardado de costos.'
+  if (reviewComment.value.trim().length > 300) return 'Acorta el motivo opcional a 300 caracteres.'
+  return ''
+})
+function draftCostDifference(row: OperationsQuoteComparisonRow) {
+  const cost = row.costValue
+  if (!cost) return '—'
+  const line = snapshotCosts.value.find(item => item.id.toLowerCase() === row.field.slice(5).toLowerCase())
+  const code = currencyValue(cost.currencyCode, line?.currencyCode === cost.currencyCode ? line.currencyName : undefined)
+  if (cost.quotedCurrencyCode) return code || 'Moneda por identificar'
+  const delta = cost.actual - cost.quoted
+  return [code || 'Moneda por identificar', (delta > 0 ? '+' : '') + amountLabel(delta)].join(' ')
+}
+
 const draftQuoteNumber = computed(() => workspace.value?.quotes.find(quote =>
   quote.quoteOptionId === comparison.value?.draft?.acceptedOptionId)?.quoteNumber || 'QUO vinculada')
 const draftColumns = [
@@ -5911,8 +5933,7 @@ async function requestCommercialReview() {
   const selected = comparison.value
   const id = record.value?.id
   const comment = reviewComment.value.trim()
-  if (!id || !selected?.canRequest || selected.currentReview || selected.pricingPending || openCommercialReview.value || !pendingReviewRows.value.length ||
-      requestingReview.value || checkBusy.value || extraBusy.value || comment.length > 300) return
+  if (!id || !selected || requestingReview.value || reviewSubmissionBlocked.value) return
   const generation = ++reviewGeneration
   const actor = auth.userId
   const active = () => generation === reviewGeneration && !leaving && caseId.value === id &&
@@ -5926,7 +5947,7 @@ async function requestCommercialReview() {
       read: () => operationsApi.caseQuoteComparison(id),
       send: selected => operationsApi.requestQuoteReview(id, {
         expectedVersion: selected.version, fingerprint: selected.fingerprint, comment, costOnly: false,
-      }, record.value?.sourceQuoteOptionId ?? null),
+      }, selected.draft?.acceptedOptionId ?? record.value?.sourceQuoteOptionId ?? null),
       isAlreadyOpen: cause => cause instanceof ApiError && cause.code === 'OPERATIONS_PRICING_REVIEW_ALREADY_OPEN',
       isConflict: cause => cause instanceof ApiError &&
         ['OPERATIONS_CASE_VERSION_CONFLICT', 'OPERATIONS_DISCREPANCY_CHANGED'].includes(cause.code ?? ''),
@@ -5937,7 +5958,7 @@ async function requestCommercialReview() {
     if (result.kind === 'open') {
       reviewFeedback.value = activeCommercialReview(result.comparison)?.matchesCurrentComparison
         ? 'Ya existe una solicitud abierta para esta comparación.'
-        : 'Ya existe una solicitud abierta en Pricing. Las diferencias nuevas aún no se han enviado. Se conservó su justificación.'
+        : reviewSubmissionBlocked.value || 'Ya existe una solicitud abierta en Pricing. Se conservó el borrador.'
       return
     }
     if (result.kind === 'changed') {
@@ -5945,16 +5966,16 @@ async function requestCommercialReview() {
       return
     }
     if (result.kind === 'blocked') {
-      reviewFeedback.value = 'La comparación ya no permite solicitar una revisión.'
+      reviewFeedback.value = reviewSubmissionBlocked.value || 'Actualiza la comparación y verifica la referencia comercial.'
       return
     }
     if (result.kind === 'contended') {
       reviewFeedback.value = 'El trámite sigue actualizándose. Intente enviar nuevamente; se conservó su justificación.'
       return
     }
-    reviewComment.value = ''
     const refreshed = await operationsApi.caseQuoteComparison(id)
     if (active()) {
+      reviewComment.value = ''
       comparison.value = refreshed
       if (auth.hasScope('operations.cost.read')) await refreshCostProjection()
     }
@@ -7207,10 +7228,7 @@ watch(() => route.query.commercialReview, value => {
                 <p class="text-sm">{{ draftQuoteNumber }} · Revisión {{ comparison.draft.commercialRevision }} · {{ pendingReviewRows.length }} cambios pendientes</p>
                 <DhDataTable :columns="draftColumns" :rows="pendingReviewRows" :sticky-actions="false">
                   <template #cell-changeType="{ row }">{{ row.status === 'MATCH' ? 'Reversión' : row.quoted == null ? 'Alta' : row.current == null ? 'Retiro' : 'Cambio' }}</template>
-                  <template #cell-amount="{ row }">
-                    <span v-if="row.costValue">{{ row.costValue.currencyCode }}<template v-if="!row.costValue.quotedCurrencyCode"> · {{ (row.costValue.actual - row.costValue.quoted).toLocaleString('es-CR', { maximumFractionDigits: 4 }) }}</template></span>
-                    <span v-else>—</span>
-                  </template>
+                  <template #cell-amount="{ row }">{{ draftCostDifference(row) }}</template>
                   <template #cell-reason="{ row }">{{ row.change?.reason || '—' }}</template>
                 </DhDataTable>
               </div>
@@ -7261,12 +7279,11 @@ watch(() => route.query.commercialReview, value => {
                   :disabled="originEditing || checkBusy || cargoBusy || !!cargoEdit || selectedMatchIds.length > 0 ||
                     reviewComment.trim().length > 300 || !reviewComment.trim()" @click="refreshCommercialReview" />
               </template>
-              <template v-else-if="comparison.canRequest && comparison.draft">
-                <DhTextarea v-if="!comparison.pricingPending" v-model="reviewComment" :disabled="requestingReview" label="Motivo del envío (opcional)" :rows="2" />
-                <p v-if="comparison.pricingPending" class="text-sm text-[var(--dh-text-muted)]">Podrás enviar el borrador al concluir la revisión en curso.</p>
+              <template v-else-if="comparison.draft">
+                <DhTextarea v-if="comparison.canRequest && !comparison.pricingPending" v-model="reviewComment" :disabled="requestingReview" label="Motivo del envío (opcional)" :rows="2" />
+                <p v-if="reviewSubmissionBlocked" class="text-sm text-[var(--dh-text-muted)]">{{ reviewSubmissionBlocked }}</p>
                 <DhButton :label="`Enviar cambios a Pricing (${pendingReviewRows.length})`" :loading="requestingReview"
-                  :disabled="comparison.pricingPending || originEditing || checkBusy || extraBusy || cargoBusy || !!cargoEdit ||
-                    selectedMatchIds.length > 0 || reviewComment.trim().length > 300" @click="requestCommercialReview()" />
+                  :disabled="!!reviewSubmissionBlocked" @click="requestCommercialReview()" />
               </template>
               <DhButton v-if="comparison.canRetryDelivery && comparison.canRequest && auth.hasScope('operations.cost.read')"
                 size="sm" variant="secondary" label="Reintentar envío a Pricing" :loading="requestingReview" @click="retryCommercialReviewDelivery" />

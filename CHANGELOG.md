@@ -1,3 +1,7 @@
+## [7.46.2] - 2026-12-27
+
+- Habilita el envío del borrador consolidado según el estado comercial y muestra la diferencia con el Value de Currency.
+
 ## [7.46.1] - 2026-12-27
 
 - Muestra Coincide, No coincide y la asignación autorizada en la columna Validación. Reconcilia el rubro cambiado mediante SignalR.

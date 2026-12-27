@@ -505,6 +505,8 @@ export interface OperationsQuoteComparison {
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
   pricingPending?: boolean
+  pendingServiceReview?: boolean
+  costPermissionRequired?: boolean
   canRetryDelivery?: boolean
   draft?: { idtra: string; quoteId: string; acceptedOptionId: string; commercialRevision: number; rows: OperationsQuoteComparisonRow[] } | null
   pendingServices?: number
