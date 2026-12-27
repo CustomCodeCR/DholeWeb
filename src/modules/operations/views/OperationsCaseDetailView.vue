@@ -8459,6 +8459,7 @@ watch(() => route.query.commercialReview, value => {
           </DhCard>
         </OperationsStageTimeline>
       </div>
+        <DhButton v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist) || (selectedTab === 'FINANZAS' && showDepartmentChecklist)" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
       </div>
       <Teleport v-if="selectedTab === 'DOCUMENTACION' || (['APERTURAS','COORDINACION_ORIGEN','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && (protectedDocuments?.enabled || protectedDocumentsError)) || (selectedTab === 'RESUMEN' && summaryDetail === 'documentos')" :to="selectedTab === 'RESUMEN' ? '#summary-document-registry' : '#operations-document-registry'" defer>
 <DhCard v-show="['DOCUMENTACION','DESTINO','RESUMEN'].includes(selectedTab) || ['APERTURAS','FINANZAS'].includes(selectedTab) || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || originBento || protectedDocumentsError || registryHasRows || canUploadCaseDocuments || documentAction || previewFile || protectedDownloadError" data-unified-document-registry title="Documentación" padding="sm" class="min-w-0 [&>header]:mb-3">
@@ -8625,9 +8626,7 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
       </Teleport>
-      </div>
       <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit, Destination and applicable Origin profiles. -->
-       <DhButton v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist) || (selectedTab === 'FINANZAS' && showDepartmentChecklist)" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
       <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
         aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
       <DhCard v-if="showDepartmentChecklist" :key="selectedRoutingId || checklistTeam?.id || checklistDepartment" padding="sm" class="dh-operational-surface">
