@@ -6057,7 +6057,7 @@ function routingStageTabLabel(stage: RoutingStage) {
   return [stageType,
     [role === stageType ? '' : role, stage.plan.locationLabel].filter(Boolean).join(' ') + (stage.plan.country ? ' (' + stage.plan.country + ')' : '')].join(' · ')
 }
-const routingTabStages = computed(() => routing.stages.value.filter(stage => stage.state !== 'SKIPPED'))
+const routingTabStages = computed(() => routing.stages.value.filter(stage => !['SKIPPED', 'SUPERSEDED'].includes(stage.state)))
 const routingTabDetails = computed(() => new Map(routingTabStages.value.map(stage =>
   [stage.id, [stage.plan.teamName, operationsStageState(stage.state).label].filter(Boolean).join(' · ')])))
 const routingTabItems = computed(() => routingTabStages.value.map(stage => ({
@@ -7402,8 +7402,6 @@ watch(() => route.query.commercialReview, value => {
                     <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                     <DhButton v-if="row.costAmount != null && row.costAmount > 0" size="sm" variant="ghost" label="No aplica" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'NOT_APPLICABLE')" />
                   </div>
-                  <DhButton v-else-if="row.validation.canAssign" size="sm" variant="secondary" label="Asignar a este IDTRA"
-                    :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'ASSIGN_IDTRA')" />
                   <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.allocated === false ? 'Sin asignación a este IDTRA' : row.validation?.area && !row.validation.ambiguous ? 'Solo consulta' : 'Responsabilidad por confirmar' }}</span>
                 </div>
                 <span v-else>—</span>

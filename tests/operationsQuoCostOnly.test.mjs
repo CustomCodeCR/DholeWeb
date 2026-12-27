@@ -74,7 +74,7 @@ test('validation cells expose the assignment action even when every row is unass
   assert.match(cell, /label="Coincide"/)
   assert.match(cell, /label="No coincide"/)
   assert.match(cell, /v-else-if="row\.validation\.canAssign"/)
-  assert.match(cell, /label="Asignar a este IDTRA"/)
+  assert.doesNotMatch(cell, /label="Asignar a este IDTRA"/)
   const eligibility = source.match(/const canSelectMatch = .*?(?=\nconst costWorkspaceRows)/s)[0]
   assert.doesNotMatch(eligibility, /costChecks\.value\?\.state/)
 })
