@@ -5516,9 +5516,11 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
         canEditGeneral.value = detail.status !== 'CANCELLED' && tabResponse.canEditGeneral === true
         return
       }
-      // Show authoritative management state even when unrelated edits prevent a full refresh.
+      if (originEditing.value) {
+        await refreshOriginSnapshot()
+        return
+      }
       record.value = { ...record.value, managementValidationLabel:detail.managementValidationLabel, managementValidationStages:detail.managementValidationStages }
-      originPlanningStale.value = true
       if (documentationEditing.value) documentationVersion.value = null
       error.value = 'Conflicto de concurrencia: los cambios locales se conservaron. Cancela y revisa la versión vigente.'
       return
