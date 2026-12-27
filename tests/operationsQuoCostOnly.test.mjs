@@ -61,7 +61,7 @@ test('cost workspace keeps real values, extra registration and Pricing submissio
 
 test('cost validation selects matching lines locally with DH checkboxes and a single explicit save', () => {
   assert.match(source, /<DhCheckbox[^>]+label="Marcar todos los pendientes"/)
-  assert.match(source, /<DhCheckbox[^>]+label="Coincide"/)
+  assert.match(source, /<DhCheckbox[^>]+label="Sí coincide"/)
   assert.match(source, /@click="saveSelectedCostChecks"/)
   assert.doesNotMatch(source, /openCostCheck\(row, row.validation, 'MATCH'\)/)
   const selection = source.slice(source.indexOf('function toggleCostMatch'), source.indexOf('async function saveSelectedCostChecks'))
