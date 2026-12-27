@@ -74,7 +74,7 @@ import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData
 const route = useRoute()
 const router = useRouter()
 const workspaceTabs = useWorkspaceTabsStore()
-const { openingField, currency, serviceLabels } = useCommercialLabels()
+const { openingField, currency, currencyOptions, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
 const hasGranularOperationsScope = (scope: string) => auth.hasScope(scope) || auth.hasRole('SuperAdmin')
@@ -994,6 +994,7 @@ const checkDraft = ref<{ caseId: string; lineId: string; description: string; cu
 const checkActual = ref('')
 const checkReason = ref('')
 const checkSupplier = ref('')
+const checkCurrency = ref('')
 type ExtraCostRow = NonNullable<OperationsCostChecks['additionalCosts']>[number]
 type ExtraCostForm = { supplierNeedsSelection: boolean; supplierChoiceId: string; key: string; lineId: string; description: string; supplierName: string; area: string; chargeBasis: string; quantity: string; unitCost: string; currencyCode: string; reason: string; sourceCostId: string | null; costDetailType: string | null }
 const extraDraft = ref<{ caseId: string; lineId: string; snapshotId: string; commercialRevision: number; expectedVersion: number; editing: boolean } | null>(null)
@@ -1183,7 +1184,7 @@ const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[num
 ]
 const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId.toLowerCase(), item])))
 const costCheckBaseline = (item: OperationsCostCheck) =>
-  JSON.stringify([item.stageId, item.status, item.actualAmount, item.reason, item.supplierName, item.checkedAtUtc])
+  JSON.stringify([item.stageId, item.status, item.actualAmount, item.requestedCurrency, item.reason, item.supplierName, item.checkedAtUtc])
 function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null; supplierName: string | null; quantity: number | null; chargeBasis?: string | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED' | 'NOT_APPLICABLE') {
   const detail = record.value, context = costChecks.value
   if (!detail || !context?.snapshotId || context.commercialRevision == null || !item.canValidate || row.costAmount == null || !row.currencyCode || checkBusy.value) return
@@ -1192,14 +1193,18 @@ function openCostCheck(row: { id: string; description: string | null; currencyCo
   checkActual.value = String(status === 'NOT_APPLICABLE' ? 0 : item.actualAmount ?? row.costAmount)
   checkReason.value = status === 'NOT_APPLICABLE' ? '' : item.reason || ''
   checkSupplier.value = item.supplierName ?? row.supplierName ?? ''
+  checkCurrency.value = currency(status === 'CHANGED' ? item.requestedCurrency || row.currencyCode : row.currencyCode,
+    status === 'CHANGED' && item.requestedCurrency && item.requestedCurrency !== row.currencyCode ? undefined : row.currencyName)
   checkError.value = ''; checkMessage.value = ''
 }
 const actualCheckAmount = computed(() => /^\d+(?:[.,]\d+)?$/.test(checkActual.value.trim()) ? Number(checkActual.value.trim().replace(',', '.')) : null)
-const checkDifference = computed(() => checkDraft.value && actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value)
+const checkCurrencyChanged = computed(() => checkDraft.value?.status === 'CHANGED' && !!checkCurrency.value &&
+  checkCurrency.value !== currency(checkDraft.value.currencyCode, checkDraft.value.currencyName))
+const checkDifference = computed(() => checkDraft.value && !checkCurrencyChanged.value && actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value)
   ? actualCheckAmount.value - checkDraft.value.quoted : null)
 const checkDraftValid = computed(() => !!checkDraft.value && (checkDraft.value.status === 'MATCH' ||
   (actualCheckAmount.value !== null && Number.isFinite(actualCheckAmount.value) && actualCheckAmount.value >= 0 &&
-    actualCheckAmount.value <= 1000000000 && checkDifference.value !== 0 && !!checkReason.value.trim() &&
+    actualCheckAmount.value <= 1000000000 && (checkCurrencyChanged.value ? currencyOptions.value.some(option => option.value === checkCurrency.value) : checkDifference.value !== 0) && !!checkReason.value.trim() &&
     checkReason.value.trim().length <= (checkDraft.value.status === 'NOT_APPLICABLE' ? 1989 : 2000))))
 async function saveCostCheck() {
   const draft = checkDraft.value
@@ -1212,6 +1217,7 @@ async function saveCostCheck() {
       status: draft.status === 'NOT_APPLICABLE' ? 'CHANGED' : draft.status, actualAmount: draft.status === 'MATCH' ? null : actualCheckAmount.value,
       reason: draft.status === 'NOT_APPLICABLE' ? 'No aplica: ' + checkReason.value.trim() : draft.status === 'CHANGED' ? checkReason.value.trim() : null,
       supplierName: draft.status === 'CHANGED' ? checkSupplier.value.trim() : undefined,
+      requestedCurrency: checkCurrencyChanged.value ? checkCurrency.value : undefined,
     })
     let saved
     try {
@@ -1355,13 +1361,13 @@ const costGroups = computed(() => {
   return [...groups.values()]
 })
 const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>(() => [
-  { key: 'description', label: 'Rubro', width: '14rem' },
+  { key: 'description', label: 'Rubro', width: '18rem' },
   { key: 'costDetailType', label: 'Categoría', width: '8rem' },
   { key: 'unitCost', label: 'Cálculo', width: '8rem' },
-  { key: 'supplierName', label: 'Proveedor', width: '10rem' },
-  { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
-  { key: 'actual', label: 'Costo confirmado', align: 'right' },
-  { key: 'request', label: 'Costo solicitado', align: 'right' },
+  { key: 'supplierName', label: 'Proveedor', width: '12rem' },
+  { key: 'costAmount', label: 'Costo cotizado', align: 'right', width: '10rem' },
+  { key: 'actual', label: 'Costo confirmado', align: 'right', width: '10rem' },
+  { key: 'request', label: 'Costo solicitado', align: 'right', width: '10rem' },
   ...(auth.hasScope('operations.finance.manage') ? [{ key: 'commercial', label: 'Venta y rentabilidad' }] : []),
   { key: 'validation', label: 'Validación', width: '10rem' },
   { key: 'actions', label: 'Acciones', width: '10rem' },
@@ -1381,8 +1387,9 @@ const costValidationTotals = computed(() => {
     const validation = row.validation
     if (validation?.confirmedAmount != null) item.confirmed = (item.confirmed ?? 0) + validation.confirmedAmount
     if (validation?.requestedAmount != null && !['MATCH', 'UPDATED'].includes(validation.status)) {
-      item.requested = (item.requested ?? 0) + validation.requestedAmount
-      item.delta += validation.difference ?? 0
+      const requested = group(currency(validation.requestedCurrency) || code)
+      requested.requested = (requested.requested ?? 0) + validation.requestedAmount
+      if (requested === item) item.delta += validation.difference ?? 0
     }
     if (!validation || !['MATCH', 'UPDATED'].includes(validation.status)) item.pending++
   }
@@ -1989,6 +1996,7 @@ const routeEditorHost = computed(() => reviewRouteOpen.value ? reviewRouteHost.v
   generalEditing.value ? generalRouteHost.value : originRouteHost.value)
 const originPlanningSaving = ref(false)
 const originPlanningStale = ref(false)
+let originDraftVersion: number | undefined
 const originAutosaveFailed = ref(false)
 let originRealtimePending = false
 let originPartialSnapshot = false
@@ -2239,6 +2247,7 @@ function selectOriginConsolidation(value: string | number) {
   originDetailsDraft.value.values.consolidationCutoffDate = row?.cutoff?.slice(0, 10) || ''
 }
 function hydrateOriginPlanning() {
+  originDraftVersion = record.value?.version
   const data = openingData.value
   const date = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 10) : ''
   originPlanningBase.value = { etd: date(data.etm), eta: date(data.eta), consolidationReference: originConsolidationApplicable.value ? String(data.consolidationReference ?? '') : '', consolidationId: String(data.consolidationId ?? ''), itineraryId: String(data.sharedItineraryId || data.consolidationId || ''), consolidationNumber: typeof data.consolidationNumber === 'number' ? data.consolidationNumber : null, clientPoReference: String(data.clientPoReference ?? ''), invoiceReference: String(data.invoiceReference ?? ''), bookingNumber: String(data.bookingNumber ?? ''), bookingConfirmedDate: date(data.bookingConfirmedDate), shippingOrderDate: date(data.shippingOrderDate) }
@@ -2340,12 +2349,12 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
       error.value = 'Cambió su acceso a la etapa. Se conservaron sus cambios locales.'
       return false
     }
-    const changed = detail.version !== record.value?.version
+    const changed = detail.version !== (originEditing.value ? originDraftVersion : record.value?.version)
     if (changed && originEditing.value && originPlanningStale.value) return false
     if (changed && originEditing.value && cargoBusy.value) return false
-    const persistedCargo = changed && originEditing.value && cargoEdit.value
+    const persistedCargo = originEditing.value && cargoEdit.value && cargoEdit.value.expectedVersion !== detail.version
       ? await operationsApi.cargoDetail(id, 'COORDINACION_ORIGEN') : null
-    const persistedProgress = changed && originStatusDirty.value
+    const persistedProgress = (changed || retry) && originStatusDirty.value
       ? await operationsApi.caseOriginProgress(id, selectedRoutingId.value) : null
     if (!active() || detail.version < (record.value?.version ?? 0) || cargoBusy.value ||
         originPlanningSaving.value && !retry || persistedCargo && persistedCargo.version !== detail.version) return false
@@ -2358,6 +2367,10 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
       return false
     }
     if (persistedProgress) origin.value = persistedProgress
+    if (persistedCargo) {
+      cargoBase = persistedCargo
+      rebaseCargoVersion(detail.version)
+    }
     const draft = originEditing.value ? captureOriginDraft() : null
     const invoiceDraft = { from: invoiceEditFrom.value, to: invoiceEditTo.value, dirty: invoiceEditDirty.value }
     const gcfDraft = { requested: originGcfRequested.value, mode: originGcfMode.value, value: originGcfManual.value }
@@ -2402,10 +2415,6 @@ async function refreshOriginSnapshot(retry = false): Promise<boolean> {
           originGcfMode.value = gcfDraft.mode
           originGcfManual.value = gcfDraft.value
         }
-        if (persistedCargo) {
-          cargoBase = persistedCargo
-          rebaseCargoVersion(detail.version)
-        }
         const { measurement } = rebaseOriginFields(serverWeight, baseWeight, draftWeight)
         originWeightValue.value = measurement.value
         originWeightUnit.value = measurement.unit
@@ -2446,10 +2455,19 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
   if (!detail || !originEditing.value || (!isGeneral && level('COORDINACION_ORIGEN') !== 'EDITABLE') || (!originPlanningDirty.value && !weightDirty.value && !cargoEdit.value && !gcfMode) || originPlanningStale.value || originPlanningSaving.value || originWeightStale.value) return
   if (!originPickupSaveReady.value) { error.value = 'EXW requiere un punto de recolección y el servicio de recolección del catálogo.'; return }
   const actor = auth.userId
+  const stageId = selectedRoutingId.value
+  const progressVersion = origin.value?.progress?.version ?? 0
   let retrySave = false
   originPlanningSaving.value = true
   originAutosaveFailed.value = false
   error.value = ''
+  if (originDraftVersion !== detail.version || (cargoEdit.value && cargoEdit.value.expectedVersion !== detail.version)) {
+    try {
+      retrySave = !retry && await refreshOriginSnapshot(true) && selectedRoutingId.value === stageId
+    } finally { originPlanningSaving.value = false }
+    if (retrySave) await saveOriginPlanning(gcfMode, true)
+    return
+  }
   try {
     const patch: Parameters<typeof operationsApi.updateOriginPlanning>[1] = isGeneral ? { expectedVersion: detail.version, generalEdit: true } : buildOriginPlanningPatch(originPlanning.value, originPlanningBase.value,
       detail.version, detail.modalityCode, originHasShippingReferences.value)
@@ -2550,7 +2568,7 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
       }
     }
   } catch (cause) {
-    if (caseId.value === detail.id && auth.userId === actor) {
+    if (caseId.value === detail.id && auth.userId === actor && selectedRoutingId.value === stageId) {
       originAutosaveFailed.value = true
       const code = cause instanceof ApiError ? cause.code : ''
       error.value = code === 'OPERATIONS_GCF_REFERENCE_CONFLICT' ? 'El GCF ya está asignado o pertenece a un consolidado propio.' :
@@ -2563,10 +2581,15 @@ async function saveOriginPlanning(gcfMode?: 'AUTO' | 'MANUAL', retry = false) {
         code === 'OPERATIONS_ORIGIN_ASSIGNMENT_INVALID' ? 'El equipo seleccionado no dispone de un operativo válido o no corresponde a la etapa.' :
         code === 'OPERATIONS_ORIGIN_CLASSIFICATION_ROUTE_REQUIRED' ? 'Seleccione POL y POE compatibles con el nuevo transporte.' :
         code === 'OPERATIONS_CARGO_DETAIL_EQUIPMENT_REVIEW_REQUIRED' ? 'El cambio de equipo requiere conciliar las mercancías asignadas.' :
+        code === 'ROUTING_PLAN_REVIEW_REQUIRED' ? 'El cambio altera una ruta que requiere revisión. Sus datos siguen en el formulario.' :
+        code === 'OPERATIONS_RELATIONAL_CARGO_NOT_RECONCILED' ? 'La mercancía requiere conciliación antes de editarla.' :
+        cause instanceof ApiError && cause.status === 409 && code ? cause.message + ' (' + code + ')' :
         cause instanceof Error ? cause.message : 'No se pudo guardar la planificación.'
-      if (code === 'OPERATIONS_CASE_VERSION_CONFLICT' && !retry)
-        retrySave = await refreshOriginSnapshot(true) && record.value?.version !== detail.version
-      if (code === 'OPERATIONS_CASE_VERSION_CONFLICT' && retry)
+      const recoverable = code === 'OPERATIONS_CASE_VERSION_CONFLICT' || code === 'ORIGIN_VERSION_CONFLICT'
+      if (recoverable && !retry)
+        retrySave = await refreshOriginSnapshot(true) && selectedRoutingId.value === stageId &&
+          (record.value?.version !== detail.version || (origin.value?.progress?.version ?? 0) !== progressVersion)
+      if (recoverable && retry)
         error.value = 'El expediente volvió a cambiar. Sus cambios siguen disponibles para guardar.'
     }
   } finally {
@@ -5493,9 +5516,11 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
         canEditGeneral.value = detail.status !== 'CANCELLED' && tabResponse.canEditGeneral === true
         return
       }
-      // Show authoritative management state even when unrelated edits prevent a full refresh.
+      if (originEditing.value) {
+        await refreshOriginSnapshot()
+        return
+      }
       record.value = { ...record.value, managementValidationLabel:detail.managementValidationLabel, managementValidationStages:detail.managementValidationStages }
-      originPlanningStale.value = true
       if (documentationEditing.value) documentationVersion.value = null
       error.value = 'Conflicto de concurrencia: los cambios locales se conservaron. Cancela y revisa la versión vigente.'
       return
@@ -6317,9 +6342,11 @@ watch(() => route.query.commercialReview, value => {
           <p v-if="checkDraft.status === 'NOT_APPLICABLE'" class="text-sm">Solicita a Pricing que revise el rubro con costo de cero.</p>
           <template v-else>
             <DhInput v-model="checkActual" label="Nuevo costo solicitado (total del rubro)" :disabled="checkBusy" />
+            <DhSelect v-if="currencyOptions.length" v-model="checkCurrency" label="Moneda del costo informado" :options="currencyOptions" :disabled="checkBusy" />
             <DhInput v-model="checkSupplier" label="Proveedor" :maxlength="200" :disabled="checkBusy" />
           </template>
-          <p class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
+          <p v-if="checkCurrencyChanged" class="text-sm">Cambio de moneda. Pricing conciliará los importes en sus respectivas monedas.</p>
+          <p v-else class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
           <DhTextarea v-model="checkReason" :label="checkDraft.status === 'NOT_APPLICABLE' ? 'Justificación obligatoria' : 'Motivo de la diferencia'" :rows="3" :disabled="checkBusy" />
           <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations y se incluirá en la comparación comercial para la solicitud consolidada a Pricing.</p>
         </template>
@@ -7196,23 +7223,25 @@ watch(() => route.query.commercialReview, value => {
               <h3 class="font-semibold">{{ group.title }}</h3>
               <p v-if="group.context" class="text-sm text-[var(--dh-text-muted)]">{{ group.context }}</p>
             </header>
-            <DhDataTable :columns="costColumns" :rows="group.rows" table-min-width="70rem" :row-clickable="false">
+            <DhDataTable :columns="costColumns" :rows="group.rows" :table-min-width="auth.hasScope('operations.finance.manage') ? '106rem' : '96rem'" :row-clickable="false"
+              class="[&_.dh-data-table-desktop_th]:whitespace-nowrap [&_.dh-data-table-desktop_td]:[overflow-wrap:normal]">
               <template #cell-description="{ row }">
-                <p class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
+                <p class="font-semibold [overflow-wrap:normal] sm:min-w-56">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
                 <p v-if="row.validation?.service && row.validation.service !== row.costDetailType" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.service }}</p>
               </template>
-              <template #cell-supplierName="{ row }"><span>{{ readable(row.validation?.supplierName ?? row.supplierName) || 'Proveedor pendiente' }}</span></template>
+              <template #cell-supplierName="{ row }"><span class="block [overflow-wrap:normal] sm:min-w-36">{{ readable(row.validation?.supplierName ?? row.supplierName) || 'Proveedor pendiente' }}</span></template>
               <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
               <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
-              <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
+              <template #cell-costAmount="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
               <template #cell-actual="{ row }">
                 <span v-if="row.validation?.confirmedAmount != null" class="tabular-nums">{{ amountLabel(row.validation.confirmedAmount) }}</span>
                 <span v-else>—</span>
               </template>
               <template #cell-request="{ row }">
                 <template v-if="row.validation?.requestedAmount != null">
-                  <p class="font-semibold tabular-nums">{{ amountLabel(row.validation.requestedAmount) }}</p>
-                  <p class="text-xs tabular-nums">Diferencia {{ amountLabel(row.validation.difference) }}</p>
+                  <p class="whitespace-nowrap font-semibold tabular-nums">{{ currency(row.validation.requestedCurrency) || currency(row.currencyCode, row.currencyName) }} {{ amountLabel(row.validation.requestedAmount) }}</p>
+                  <p v-if="row.validation.difference != null" class="text-xs tabular-nums">Diferencia {{ amountLabel(row.validation.difference) }}</p>
+                  <p v-else class="text-xs">Cambio de moneda</p>
                   <p v-if="row.validation.reason" class="max-w-64 break-words text-xs text-[var(--dh-text-muted)]">{{ row.validation.reason }}</p>
                 </template>
                 <span v-else>—</span>
@@ -7235,11 +7264,13 @@ watch(() => route.query.commercialReview, value => {
                 <span v-else>—</span>
               </template>
               <template #cell-actions="{ row }">
-                  <div v-if="row.validation?.canValidate" class="flex flex-wrap items-center gap-2">
+                  <div v-if="row.validation?.canValidate" class="flex flex-wrap items-start gap-2 sm:min-w-36 sm:flex-col">
+                    <DhButton v-if="canSelectMatch(row)" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" size="sm" variant="secondary" label="Coincide" @click="openCostCheck(row, row.validation, 'MATCH')" />
                     <DhCheckbox :model-value="['MATCH', 'UPDATED'].includes(row.validation.status) || selectedMatchIds.includes(row.id)" label="Sí coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
                     <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                     <DhButton v-if="row.costAmount != null && row.costAmount > 0" size="sm" variant="ghost" label="No aplica" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'NOT_APPLICABLE')" />
                   </div>
+                  <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.stageId ? 'Solo consulta' : 'Por asignar' }}</span>
               </template>
             </DhDataTable>
           </section>

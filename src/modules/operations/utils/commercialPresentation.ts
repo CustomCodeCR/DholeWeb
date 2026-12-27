@@ -180,5 +180,7 @@ export function useCommercialLabels() {
     }
     return [...labels]
   }
-  return { openingField, currency, serviceLabels }
+  const currencyOptions = computed(() => [...new Set(currencies.value.filter(item => item.isActive)
+    .map(item => item.value.trim().toUpperCase()).filter(value => /^[A-Z]{3}$/.test(value)))].map(value => ({ value, label: value })))
+  return { openingField, currency, currencyOptions, serviceLabels }
 }

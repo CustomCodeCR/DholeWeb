@@ -29,6 +29,15 @@ test('actions rely on server permission and save against snapshot revision', () 
 test('cost check modal uses same currency resolver as QUO table', () => {
   const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
   assert.match(view, /currencyName: row\.currencyName/)
-  assert.equal((view.match(/currency\(checkDraft\.currencyCode, checkDraft\.currencyName\)/g) || []).length, 2)
+  assert.ok((view.match(/currency\(checkDraft\.currencyCode, checkDraft\.currencyName\)/g) || []).length >= 2)
   assert.doesNotMatch(view, /\{\{ checkDraft\.currency \}\}/)
+})
+
+test('Origin refresh reconciles the editable baseline and the nested cargo revision independently', () => {
+  const view = readFileSync(new URL('../src/modules/operations/views/OperationsCaseDetailView.vue', import.meta.url), 'utf8')
+  assert.match(view, /originDraftVersion = record\.value\?\.version/)
+  assert.match(view, /cargoEdit\.value\.expectedVersion !== detail\.version/)
+  assert.match(view, /cargoUnchanged\(persistedCargo, cargoBase\)/)
+  assert.match(view, /rebaseCargoVersion\(detail\.version\)/)
+  assert.match(view, /code === 'OPERATIONS_CASE_VERSION_CONFLICT' \|\| code === 'ORIGIN_VERSION_CONFLICT'/)
 })
