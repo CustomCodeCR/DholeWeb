@@ -31,7 +31,7 @@ export interface RoutingPlan {
 }
 export interface RoutingCheck {
   code: string; title: string; blocking: boolean; transitionOnly: boolean; requiresActual: boolean
-  evidence?: string | null; completedBy?: string | null; completedAt?: string | null; actualAt?: string | null
+  automatic?: boolean; evidence?: string | null; completedBy?: string | null; completedAt?: string | null; actualAt?: string | null
 }
 export interface RoutingStage {
   id: string; planStageId: string; sequence: number; kind: string; department: string
@@ -85,7 +85,8 @@ export function routingTransferReason(code: string, title?: string): string {
   if (code === 'OPERATIONS_COST_ASSIGNMENT_REQUIRED') return 'Hay costos operativos sin una etapa o un equipo responsable verificado.'
   if (code === 'OPERATIONS_COMMERCIAL_REVIEW_REQUIRED') return 'Completa la revisión comercial antes de transferir.'
   if (code === 'OPERATIONS_MANAGEMENT_VALIDATION_PENDING') return 'La etapa tiene una validación de gerencia pendiente.'
-  return title || code
+  if (code === 'TEAM_NOT_ASSIGNED') return 'Asignar equipo responsable'
+  return title || 'Revisa los requisitos pendientes de la etapa.'
 }
 
 const routingReviewLabel: Record<string, string> = {

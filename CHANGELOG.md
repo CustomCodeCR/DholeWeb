@@ -1,3 +1,7 @@
+## [7.45.19] - 2026-12-27
+
+- Recupera el timeline horizontal y unifica los contadores del checklist. Mejora las acciones de costos y conserva la edición de Destino ante conflictos de versión.
+
 ## [7.45.18] - 2026-12-27
 
 - Restaura el checklist lateral de cada etapa, los tabs de ruta y las acciones de decisión de Pricing.
