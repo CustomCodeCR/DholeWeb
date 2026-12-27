@@ -241,6 +241,7 @@ export interface OperationsSnapshotCost {
   taxAmount?: number | null; saleTotal?: number | null; utility?: number | null; margin?: number | null
 }
 export interface OperationsCostCheck {
+  allocated?: boolean
   lineId: string; area: 'ORIGIN' | 'DESTINATION' | null; canValidate: boolean
   ambiguous?: boolean
   stageKind?: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null
