@@ -165,6 +165,6 @@ test('legacy entry automatically continues the exact existing commercial request
   assert.match(operations, /if \(Date\.now\(\) >= existingLookupDeadline\)/)
   assert.match(operations, /existingLookupPending\.value && !liveRecoveryBusy\.value/)
   assert.match(sales, /<PricingOperationsReviewsView v-if="operationsReviewId" :key="operationsReviewId"/)
-  assert.match(operations, /if \(canEditReview\(review\) && !isAwaitingCommercialDecision\(review\)\) \{\s*if \(appliedFields\.value\.length\) showWizard\.value = true\s*void claimReview\(\)/)
+  assert.match(operations, /if \(canEvaluatePendingFields.value \|\| \(canEditReview\(review\) && !isAwaitingCommercialDecision\(review\)\)\) \{[\s\S]*?void claimReview\(\)/)
   assert.match(operations, /v-if="showWizard && selected\.acceptedOptionId && isQuoteModification\(selected\) && evidence\.structured/)
 })

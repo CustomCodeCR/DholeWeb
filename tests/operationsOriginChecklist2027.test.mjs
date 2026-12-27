@@ -191,5 +191,5 @@ test('opening navigation and equipment rendering use operational state', () => {
   assert.match(view, /openingCompleted \? summaryDetail = 'validacion'/)
   assert.equal((view.match(/v-if="record\?\.modalityCode === 'FCL' \|\| originFtlProfile" v-bind=/g) || []).length, 2)
   assert.match(view, /label="Fecha de cargue"/)
-  assert.doesNotMatch(view, /Checklist operativo|Checklist del equipo|Ir a la fase|Añadir tarea|Avance bloqueado/)
+  assert.match(view, /aria-label="Checklist del equipo"[\s\S]*?label="Añadir tarea"/)
 })

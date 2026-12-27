@@ -1,3 +1,7 @@
+## [7.45.18] - 2026-12-27
+
+- Restaura el checklist lateral de cada etapa, los tabs de ruta y las acciones de decisión de Pricing.
+
 ## [7.45.17] - 2026-12-27
 
 - Restaura las secciones operativas numeradas y las acciones de validación de costos y decisión comercial.

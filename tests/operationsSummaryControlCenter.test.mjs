@@ -22,7 +22,7 @@ test('compact drawer excludes operational detail and full summary retains author
   assert.ok(detail.indexOf('title="Información comercial / QUO"') < detail.indexOf('title="Validación de apertura"'))
   assert.match(detail, /fieldAliases/)
   assert.match(detail, /operationsApi\.openingCompleteness\(detail\.id\)/)
-  assert.doesNotMatch(detail, /Checklist operativo ·/)
+  assert.equal(detail.split('aria-label="Checklist del equipo"').length, 2)
   assert.match(detail, /title="Historial de anotaciones internas"/)
   assert.match(drawer, /title="Trámites vinculados"/)
   assert.match(drawer, /title="Cuenta y contactos"/)
@@ -56,7 +56,8 @@ test('checklist can target a catalog team without an assigned stage and retains 
   assert.equal(collaborationTaskTeam({caseStageId:'stage1'},teams),opening)
   assert.equal(collaborationTaskTeam({ownerTeamId:'unavailable',caseStageId:'stage1'},teams),undefined)
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
-  assert.doesNotMatch(detail, /v-model="manualStage"|label="Añadir tarea"/)
+  assert.match(detail, /label="Añadir tarea"/)
+  assert.match(detail, /options="manualStageOptions"/)
   assert.doesNotMatch(detail, /flatMap\(t => t.stageIds.map/)
 })
 
@@ -185,7 +186,7 @@ test('approved reference uses compact 7/5 and 4/4/4 grid with no extra logistics
   assert.equal((grid.match(/xl:col-span-4/g)||[]).length,3)
   assert.doesNotMatch(grid,/title="Información logística"/)
   assert.doesNotMatch(grid,/pathLength="100"/)
-  assert.doesNotMatch(detail,/Checklist del equipo actual/)
+  assert.doesNotMatch(grid,/Checklist del equipo actual/)
 })
 
 test('active stage scope excludes future, historical and other-department tasks even for the same team', () => {
@@ -229,7 +230,8 @@ test('customer status uses DH controls and the stage-scoped collaboration contra
   const api = read('src/modules/operations/services/operationsApi.ts')
   assert.match(detail, /Status Cliente \/ Notas para el cliente/)
   assert.match(detail, /<DhTextarea :model-value="customerStatusDraft"/)
-  assert.doesNotMatch(detail, /label="Añadir tarea"|v-model="manualAssignee"|v-model="manualBlocking"/)
+  assert.match(detail, /v-model="manualAssignee"/)
+  assert.match(detail, /v-model="manualBlocking"/)
   assert.match(api, /collaborationEditCustomerStatus/)
   assert.match(api, /expectedVersion: number; body: string/)
 })

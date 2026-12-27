@@ -33,6 +33,7 @@ const routingTabItems=computed(()=>routing.stages.value.map((stage,index)=>({key
 const selectedRoutingStage=computed(()=>routing.selectedStage.value)
 const selectedRoutingId=computed(()=>selectedRoutingStage.value?.id)
 const caseTabItems=routingTabItems
+const routingTabDetails=computed(()=>new Map(routing.stages.value.map(stage=>[stage.id,stage.plan.teamName])))
 const level=()=> 'READ_ONLY'
 const LockKeyhole=Check
 function selectCaseTab(id){routing.state.stageId=id}
@@ -54,7 +55,7 @@ function routingSetLegIdentity(index, value) {
 }
 function expect(value,label){if(!value)throw Error(label)}
 async function waitFor(predicate,label){for(let i=0;i<100;i++){await nextTick();if(predicate())return;await new Promise(r=>setTimeout(r,10))}throw Error(label)}
-const button=(label)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===label || (label.endsWith(' HUB') && b.textContent.trim().startsWith(label)))
+const button=(label)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===label || b.querySelector('span')?.textContent.trim()===label)
 async function click(label){await waitFor(()=>button(label)&&!button(label).disabled,'missing '+label);button(label).click();await nextTick()}
 onMounted(async()=>{
  try{
