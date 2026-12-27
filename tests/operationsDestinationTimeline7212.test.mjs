@@ -22,7 +22,7 @@ test('historical stages do not acquire new planned tasks; missing stage only sho
   assert.deepEqual(checklistPhaseGroups('COSTA_RICA', refs.filter(x=>x.departmentCode==='COSTA_RICA')).map(g=>g.key),['arrival'])
 })
 
-test('the shared Vue layout renders operational forms without checklist headings', async () => {
+test('the shared Vue layout renders numbered forms without checklist progress', async () => {
   const {readFileSync,writeFileSync,unlinkSync} = await import('node:fs')
   const {parse,compileScript} = await import('vue/compiler-sfc')
   const {transpileModule,ModuleKind,ScriptTarget} = await import('typescript')
@@ -37,8 +37,9 @@ test('the shared Vue layout renders operational forms without checklist headings
   try {
     writeFileSync(file,code)
     const component=(await import(file.href)).default
-    const html=await renderToString(createSSRApp({render:()=>h(component,{}, {default:()=>h('form', 'Arribo y descarga')})}))
+    const html=await renderToString(createSSRApp({render:()=>h(component,{idPrefix:'HUB-1',steps:[{key:'arrival',id:'01',title:'Arribo',order:10}]}, {default:()=>h('form', 'Arribo y descarga')})}))
     assert.match(html,/<form>Arribo y descarga<\/form>/)
-    assert.doesNotMatch(html,/timeline-heading|previstas|progressbar/)
+    assert.match(html,/HUB-1-timeline-01/)
+    assert.doesNotMatch(html,/previstas|progressbar|Sin tareas registradas/)
   } finally { unlinkSync(file) }
 })

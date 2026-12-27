@@ -45,7 +45,7 @@ import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../co
 import { useDynamicRouting } from '../composables/useDynamicRouting'
 import { orderedRoutingStages, routingAssignmentPendingMessage, routingReviewMessage, routingTransferReason, type RoutingStage } from '../utils/routingContract'
 import { effectiveOperationsStatus, operationsStageState, operationsLabel, summaryMeasure, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, isActiveChecklistStage, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
-import { orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
+import { destinationTimelineGroups, operationalTimelinePhases, orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -743,6 +743,7 @@ async function requestQuoteLink() {
 }
 const access = ref<OperationsCaseTab[]>([])
 const costs = ref<OperationsCaseCost[]>([])
+const costWorkspaceStageId = ref<string>()
 const snapshotCosts = ref<OperationsSnapshotCost[]>([])
 const commercialConditions = ref<OperationsCommercialConditions | null>(null)
 const costError = ref(false)
@@ -760,6 +761,7 @@ onBeforeUnmount(() => { ++costBatchGeneration })
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
+const checkSupplier = ref('')
 type ExtraCostRow = NonNullable<OperationsCostChecks['additionalCosts']>[number]
 type ExtraCostForm = { supplierNeedsSelection: boolean; supplierChoiceId: string; key: string; lineId: string; description: string; supplierName: string; area: string; chargeBasis: string; quantity: string; unitCost: string; currencyCode: string; reason: string; sourceCostId: string | null; costDetailType: string | null }
 const extraDraft = ref<{ caseId: string; lineId: string; snapshotId: string; commercialRevision: number; expectedVersion: number; editing: boolean } | null>(null)
@@ -947,14 +949,15 @@ const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[num
   { key: 'supplierName', label: 'Proveedor' }, { key: 'amount', label: 'Costo real', align: 'right' },
   { key: 'actions', label: 'Acción' },
 ]
-const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId, item])))
-function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
+const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId.toLowerCase(), item])))
+function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null; supplierName: string | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
   const detail = record.value, context = costChecks.value
   if (!detail || !context?.snapshotId || context.commercialRevision == null || !item.canValidate || row.costAmount == null || !row.currencyCode || checkBusy.value) return
   checkDraft.value = { caseId: detail.id, lineId: row.id, description: row.description || 'Rubro', currencyCode: row.currencyCode, currencyName: row.currencyName, quoted: row.costAmount,
     snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version, status }
   checkActual.value = String(item.actualAmount ?? row.costAmount)
   checkReason.value = item.reason || ''
+  checkSupplier.value = item.supplierName ?? row.supplierName ?? ''
   checkError.value = ''; checkMessage.value = ''
 }
 const actualCheckAmount = computed(() => checkActual.value.trim() === '' ? null : Number(checkActual.value.trim().replace(',', '.')))
@@ -970,7 +973,8 @@ async function saveCostCheck() {
   try {
     await operationsApi.saveCostCheck(draft.caseId, draft.lineId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
       commercialRevision: draft.commercialRevision, status: draft.status, actualAmount: draft.status === 'MATCH' ? null : actualCheckAmount.value,
-      reason: draft.status === 'CHANGED' ? checkReason.value.trim() : null })
+      reason: draft.status === 'CHANGED' ? checkReason.value.trim() : null,
+      supplierName: draft.status === 'CHANGED' ? checkSupplier.value.trim() : undefined })
     if (caseId.value !== draft.caseId) return
     checkDraft.value = null
     await load(true)
@@ -981,17 +985,21 @@ async function saveCostCheck() {
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
+  costWorkspaceStageId.value = undefined
   changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
   ++costBatchGeneration
   selectedMatchIds.value = []; costBatchError.value = ''
   costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
 })
-const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null, utility: null, margin: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id) })))
+const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null, utility: null, margin: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id.toLowerCase()) })))
 type CostValidationRow = (typeof costRows.value)[number]
 const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === 'AVAILABLE' &&
   !!row.validation?.canValidate && !['MATCH', 'UPDATED'].includes(row.validation.status) &&
   row.costAmount != null && Number.isFinite(row.costAmount) && !!row.currencyCode
-const pendingMatchIds = computed(() => costRows.value.filter(row => canSelectMatch(row) && row.validation?.status === 'PENDING').map(row => row.id))
+const costWorkspaceRows = computed(() => costWorkspaceStageId.value
+  ? costRows.value.filter(row => row.validation?.stageId === costWorkspaceStageId.value)
+  : costRows.value)
+const pendingMatchIds = computed(() => costWorkspaceRows.value.filter(row => canSelectMatch(row) && row.validation?.status === 'PENDING').map(row => row.id))
 const allPendingSelected = computed(() => pendingMatchIds.value.length > 0 && pendingMatchIds.value.every(id => selectedMatchIds.value.includes(id)))
 const costSelectionBlocked = computed(() => checkBusy.value || extraBusy.value || requestingReview.value || !!checkDraft.value)
 function toggleCostMatch(row: CostValidationRow, checked: boolean) {
@@ -1075,7 +1083,7 @@ const costStatusLabels: Record<OperationsCostCheck['status'], string> = {
 }
 const costGroups = computed(() => {
   const groups = new Map<string, { key: string; title: string; context: string; rows: CostValidationRow[] }>()
-  for (const row of costRows.value) {
+  for (const row of costWorkspaceRows.value) {
     const owner = row.validation
     const key = owner?.stageId ? owner.stageId + ':' + (owner.segmentId ?? '') : 'unassigned'
     let group = groups.get(key)
@@ -1092,7 +1100,7 @@ const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>((
   { key: 'description', label: 'Rubro' },
   { key: 'costDetailType', label: 'Categoría' },
   { key: 'unitCost', label: 'Cálculo' },
-  ...(costRows.value.some(row => readable(row.supplierName)) ? [{ key: 'supplierName', label: 'Proveedor' }] : []),
+  { key: 'supplierName', label: 'Proveedor' },
   { key: 'costAmount', label: 'Costo cotizado', align: 'right' },
   { key: 'actual', label: 'Costo confirmado', align: 'right' },
   { key: 'request', label: 'Costo solicitado', align: 'right' },
@@ -3066,8 +3074,13 @@ const crPhaseTitles: Record<number,string> = {1:'Arribo y descarga',6:'Almacén 
 const paPhaseTitles: Record<number,string> = {1:'Arribo, puerto y almacenes',9:'Zona Libre de Colón',10:'Tránsito interno (TI)',11:'DMC de entrada',3:'Aduanas y liberaciones',4:'Transporte local y retiro',12:'Traspasos',13:'Transferencia y conexión multimodal',2:'Días libres y devolución de equipo',5:'Incidencias y sobrecostos',14:'Liquidación operativa',8:'Gestión local de exportación y transferencia'}
 const regionalPhaseTitles: Record<number,string> = {8:'Gestión local de exportación',19:'Pago de impuestos',15:'Cobertura y coordinación regional',16:'Control fronterizo',1:'Arribo y descarga',3:'Aduanas y liberaciones',17:'Almacenaje',4:'Transporte local y entrega',18:'Seguimiento y conexión con Tránsito',2:'Días libres y devolución de equipo',5:'Incidencias y cierre'}
 const commonPhaseTitle = (section:DestinationCommonSection,phase:number) => isRegionalDestination(section) ? (commonPhases(section).indexOf(phase)+1)+'. '+regionalPhaseTitles[phase] : section.scope.country==='CR' ? (commonPhases(section).indexOf(phase)+1)+'. '+crPhaseTitles[phase] : section.scope.country==='PA' ? (commonPhases(section).indexOf(phase)+1)+'. '+paPhaseTitles[phase] : commonPhaseTitles[phase]
-const destinationCardOrder = (section: DestinationCommonSection, phase: number) =>
-  commonPhases(section).indexOf(phase) * 10 + 11
+const destinationSteps = (section: DestinationCommonSection) =>
+  destinationTimelineGroups(isRegionalDestination(section) ? 'REGIONAL' : section.scope.country === 'PA' ? 'PANAMA' : section.scope.country === 'CR' ? 'COSTA_RICA' : 'DESTINO', commonPhases(section))
+    .map((group, index) => ({ ...group, id: String(index + 1).padStart(2, '0'), order: index * 100 + 10, stageId: section.scope.stageId }))
+const destinationCardOrder = (section: DestinationCommonSection, phase: number) => {
+  const group = destinationSteps(section).find(step => step.phases.includes(phase))
+  return group ? group.order + 1 + group.phases.indexOf(phase) : 999
+}
 
 function commonFieldOptions(section:DestinationCommonSection,field:DestinationCommonField):DestinationOption[] {
   const blank={value:'',label:'Por confirmar'}
@@ -4983,12 +4996,21 @@ function selectCaseTab(key: string) {
   selectedRoutingStage.value = stage ?? null
   if (stage) routing.state.stageId = stage.id
   selectedTab.value = tab.code
+  costWorkspaceStageId.value = undefined
   if (instanceChanged && stage) {
     if (tab.code === 'DESTINO') void loadDestinationCommon()
     else void load(true)
   }
   editing.value = false
   if (needsFullSnapshot) { originPartialSnapshot = false; void load(true) }
+}
+function openStageCosts() {
+  const stageId = selectedRoutingId.value || (selectedTab.value === 'DESTINO' || selectedTab.value === 'FINANZAS'
+    ? undefined : access.value.find(tab => tab.code === selectedTab.value)?.stageId)
+  selectCaseTab('QUO')
+  if (selectedTab.value !== 'QUO') return
+  costWorkspaceStageId.value = selectedMatchIds.value.length ? undefined : stageId || undefined
+  quoSection.value = 'costs'
 }
 const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && level('RESUMEN') === 'EDITABLE')
 const currentStage = computed(() =>
@@ -5504,6 +5526,13 @@ watch(() => routing.state.execution, execution => {
   selectedRoutingStage.value = stage ?? null
   if (!stage) selectedTab.value = 'RESUMEN'
 })
+const operationalTimelineSteps = computed(() => {
+  const tab = selectedTab.value
+  if (tab !== 'TRANSITO' && (tab !== 'COORDINACION_ORIGEN' || !originBento.value)) return []
+  return operationalTimelinePhases(tab).map(({ key, title, order }, index) => ({
+    key, title, order, id: String(index + 1).padStart(2, '0'),
+  }))
+})
 const routingWorkspaceAvailable = computed(() =>
   !!selectedRoutingId.value || (!activeRouting.value && !routing.state.readFailed && !routing.state.loading) ||
   !routingOperationalTabs.includes(selectedTab.value))
@@ -5847,6 +5876,7 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="checkDraft.status === 'MATCH'" class="text-sm text-[var(--dh-text-muted)]">Se confirmará que el costo real coincide con la QUO aceptada.</p>
         <template v-else>
           <DhInput v-model="checkActual" label="Nuevo costo solicitado (total del rubro)" />
+          <DhInput v-model="checkSupplier" label="Proveedor" :maxlength="200" :disabled="checkBusy" />
           <p class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
           <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" />
           <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations y se incluirá en la comparación comercial para la solicitud consolidada a Pricing.</p>
@@ -6109,7 +6139,7 @@ watch(() => route.query.commercialReview, value => {
       <DhCard v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'].includes(selectedTab) || selectedTab === 'FINANZAS') && record?.sourceQuoteId && auth.hasScope('operations.cost.read') && ['EDITABLE','READ_ONLY'].includes(level('QUO'))" title="Costos y revisión comercial" padding="sm" class="mb-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm text-[var(--dh-text-muted)]">Registra el costo informado por el proveedor y las diferencias respecto a la QUO. El expediente comparte una sola referencia comercial.</p>
-          <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="selectCaseTab('QUO'); if (selectedTab === 'QUO') quoSection = 'costs'" />
+          <DhButton size="sm" variant="secondary" label="Validar costos / registrar diferencias" @click="openStageCosts" />
         </div>
         <div v-if="selectedTab === 'FINANZAS' && quoteTotals.length" data-finance-cost-summary class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div v-for="group in quoteTotals" :key="group.code" class="min-w-0 rounded-xl bg-[var(--dh-input)] p-3"><p class="text-xs text-[var(--dh-text-muted)]">{{ group.code }} · Costo cotizado</p><p class="font-bold tabular-nums">{{ group.completeCost ? amountLabel(group.cost) : 'Incompleto' }}</p></div>
@@ -6692,8 +6722,10 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
         <DhCard v-if="auth.hasScope('operations.cost.read') && quoSection === 'costs'" class="col-span-full min-w-0" padding="sm" title="Costos de la QUO" :subtitle="comparison?.costReferenceRevision ? 'Referencia comercial vigente · revisión ' + comparison.costReferenceRevision : 'Consulta los costos y proveedores registrados.'">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <p class="text-sm text-[var(--dh-text-muted)]">{{ costRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
+            <p class="text-sm text-[var(--dh-text-muted)]">{{ costWorkspaceRows.length }} rubros {{ snapshotCosts.length ? (comparison?.lastReconciledReview ? 'de la referencia operativa conciliada' : 'de la QUO aceptada') : 'registrados' }}</p>
             <div class="flex flex-wrap items-center gap-2">
+              <DhButton v-if="costWorkspaceStageId" size="sm" variant="secondary" label="Ver costos de todas las etapas"
+                :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="costWorkspaceStageId = undefined" />
               <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
               <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost()" />
             </div>
@@ -6702,6 +6734,7 @@ watch(() => route.query.commercialReview, value => {
           <p v-else-if="snapshotCosts.length && costs.length !== snapshotCosts.length" class="mb-3 text-xs text-[var(--dh-text-muted)]">La tabla incluye todos los rubros de la referencia comercial vigente, incluso los pendientes de validación.</p>
           <p v-if="costChecksError" role="alert" class="mb-2 text-sm text-[var(--dh-text-muted)]">No se pudieron cargar las validaciones. Actualiza el expediente.</p>
           <p v-if="costChecks?.state === 'ALLOCATION_REVIEW_REQUIRED'" class="mb-2 text-sm text-[var(--dh-text-muted)]">La QUO requiere asignación de costos por IDTRA antes de validar.</p>
+          <p v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE' && costWorkspaceRows.length && !costWorkspaceRows.some(row => row.validation?.canValidate)" class="mb-2 text-sm text-[var(--dh-text-muted)]">Las acciones se habilitan en los rubros asignados a una etapa que puedes validar.</p>
           <p v-if="checkMessage" role="status" class="mb-2 text-sm">{{ checkMessage }}</p>
           <p v-if="costBatchError" role="alert" class="mb-2 text-sm">{{ costBatchError }}</p>
           <div v-if="pendingMatchIds.length || selectedMatchIds.length" class="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -6733,6 +6766,7 @@ watch(() => route.query.commercialReview, value => {
             <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
           </div>
           <p v-if="!costError && !costRows.length" class="text-sm text-[var(--dh-text-muted)]">No hay rubros disponibles en la cotización aceptada.</p>
+          <p v-if="!costError && costWorkspaceStageId && !costWorkspaceRows.length" class="mb-3 text-sm text-[var(--dh-text-muted)]">La referencia vigente no tiene rubros asignados a esta etapa.</p>
           <section v-for="group in costError ? [] : costGroups" :key="group.key" class="mb-5 min-w-0 space-y-2">
             <header>
               <h3 class="font-semibold">{{ group.title }}</h3>
@@ -6743,7 +6777,7 @@ watch(() => route.query.commercialReview, value => {
                 <p class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
                 <p v-if="row.validation?.service && row.validation.service !== row.costDetailType" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.service }}</p>
               </template>
-              <template #cell-supplierName="{ row }"><span>{{ readable(row.supplierName) || 'Proveedor pendiente' }}</span></template>
+              <template #cell-supplierName="{ row }"><span>{{ readable(row.validation?.supplierName ?? row.supplierName) || 'Proveedor pendiente' }}</span></template>
               <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
               <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
               <template #cell-costAmount="{ row }"><span class="font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
@@ -6804,7 +6838,7 @@ watch(() => route.query.commercialReview, value => {
       <div v-else data-operational-workspace>
 
 
-        <OperationsStageTimeline :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','DOCUMENTACION','APERTURAS','FINANZAS'].includes(selectedTab)">
+        <OperationsStageTimeline :steps="operationalTimelineSteps" :id-prefix="selectedRoutingId || selectedTab" :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','DOCUMENTACION','APERTURAS','FINANZAS'].includes(selectedTab)">
 
           <template v-if="['APERTURAS','COORDINACION_ORIGEN','DOCUMENTACION','TRANSITO','DESTINO','FINANZAS'].includes(selectedTab) && level(selectedTab) !== 'LOCKED' && level(selectedTab) !== 'NOT_APPLICABLE'">
           <DhCard v-for="stage in workspaceStageHeaders" :key="'stage-header:' + stage.stageId" data-stage-identity-card :data-destination-stage-header="selectedTab === 'DESTINO' && stage.active ? '' : undefined" :data-destination-stage-preview="selectedTab === 'DESTINO' && !stage.active ? '' : undefined" :icon="Layers3" :title="stage.title" padding="sm" class="min-w-0 order-[1] 2xl:col-span-2 [&>header]:mb-3" subtitle="Información de la etapa y trabajo de los equipos autorizados.">
@@ -7013,7 +7047,7 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="destinationCommonLoading" class="order-[20] 2xl:col-span-2 text-sm text-[var(--dh-text-muted)]">Cargando datos comunes de Destino…</p>
         <p v-if="destinationCommonError" role="alert" class="order-[20] 2xl:col-span-2 text-sm">{{ destinationCommonError }}</p>
         <template v-for="section in destinationCommonRows" :key="commonIdentity(section)">
-          <OperationsStageTimeline nested data-destination-scope :data-destination-country="section.scope.country" :data-hub-owner-stage="section.scope.stageId" :aria-label="destinationCountryName(section.scope.country)" class="min-w-0 order-[20] col-span-full rounded-xl border border-[var(--dh-border)] p-2 sm:p-3">
+          <OperationsStageTimeline nested :steps="destinationSteps(section)" :id-prefix="'DESTINO-' + commonIdentity(section)" data-destination-scope :data-destination-country="section.scope.country" :data-hub-owner-stage="section.scope.stageId" :aria-label="destinationCountryName(section.scope.country)" class="min-w-0 order-[20] col-span-full rounded-xl border border-[var(--dh-border)] p-2 sm:p-3">
           <DhCard data-destination-state-card padding="sm" class="min-w-0 order-[0] 2xl:col-span-2 [&>header]:mb-3" :title="'Estado operativo · ' + destinationCountryName(section.scope.country)" :subtitle="section.scope.regionalCrPartial ? 'Regional · cobertura parcial' : section.scope.kind === 'LOCAL_EXPORT' ? 'Gestión local de exportación' : section.scope.kind === 'FINAL' ? 'Destino final' : 'Entrada / transferencia'">
             <template #actions>
               <DhButton v-if="section.canEdit && !commonEditing(section)" :icon="Pencil" variant="secondary" size="sm" label="Modificar datos" :disabled="!!commonDraft || !!destinationDraft || commonSaveBusy || destinationCommon?.caseVersion !== record.version" @click="editDestinationCommon(section)" />

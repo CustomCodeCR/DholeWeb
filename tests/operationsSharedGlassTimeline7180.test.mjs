@@ -43,7 +43,8 @@ test('appearance switches apply global variables immediately and enqueue existin
 
 test('Destination retains ordered form cards', () => {
   const timeline = read('src/modules/operations/components/OperationsStageTimeline.vue')
-  assert.doesNotMatch(timeline, /class="dh-timeline-heading"/)
+  assert.match(timeline, /class="dh-timeline-heading"/)
+  assert.doesNotMatch(timeline, /Sin tareas registradas|previstas|progressbar/)
   assert.match(view, /<OperationsStageTimeline nested/)
   assert.doesNotMatch(view, /dh-timeline-inline-number/)
   assert.match(view, /:style="\{ order: destinationCardOrder\(section,phase\) \}"/)

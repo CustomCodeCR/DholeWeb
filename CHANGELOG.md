@@ -1,3 +1,7 @@
+## [7.45.17] - 2026-12-27
+
+- Restaura las secciones operativas numeradas y las acciones de validación de costos y decisión comercial.
+
 ## [7.45.16] - 2026-12-27
 
 - Sincroniza la versión del release de confirmaciones comerciales de staging.
