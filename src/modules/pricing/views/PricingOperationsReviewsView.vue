@@ -312,13 +312,13 @@ const operationsEquipmentWeightDraft = computed(() => {
     const index = rows.findIndex(row => row.field.startsWith('overweight:'))
     if (projection && index >= 0) rows[index] = { ...rows[index]!, equipmentWeightDraft: projection }
   }
-  return buildVerifiedOperationsEquipmentWeightDraft(rows, historicalRevisions.value, originalRevision.value, review?.acceptedOptionId)
+  return buildVerifiedOperationsEquipmentWeightDraft(rows, historicalRevisions.value, originalRevision.value, review?.acceptedOptionId, comparisonChanges.value)
 })
 const operationsOtherChanges = computed(() => appliedChanges.value
   .filter(row => row.field !== 'weightValue' && !row.field.startsWith('cost:') &&
     (!operationsExwDraft.value || !['incoterm', 'pickupAddress'].includes(row.field)) &&
     !(operationsCargoDraft.value.length && operationsCargoDraftFields.includes(row.field)) &&
-    !(operationsEquipmentWeightDraft.value.length && (row.field === "cargoOverweightUnits" || row.field.startsWith("overweight:"))) &&
+    !(operationsEquipmentWeightDraft.value.length && (row.field === "cargoOverweightUnits" || row.field.startsWith("overweight:") || row.field.startsWith("equipment-unit:"))) &&
     !operationsMeasurementDraft.value.some(change => change.field === row.field) &&
     !operationsFieldDraft.value.some(change => change.field === row.field)).map(row => row.label))
 const operationsDraftMounted = computed(() => Boolean(wizardAnchor.value))

@@ -442,3 +442,18 @@ test('confirmed cargo retains separate merchandise and totals for 40NOR and 20DV
   assert.notEqual(lines[0].operationsCargo.id, lines[1].operationsCargo.id)
   assert.equal(lines.reduce((sum, line) => sum + line.weightKg, 0), 28758.8)
 })
+
+test('weight-only evidence keeps separate IDs and saves each FCL or FTL weight without creating merchandise', async () => {
+  const { operationsEquipmentCargoLines, verifiedEquipmentWeights } = await import('../src/modules/pricing/utils/pricingReviewEvidence.ts')
+  const equipmentTypeId = crypto.randomUUID()
+  const weights = [14000, 22500, 14000, 16000]
+  const units = weights.map((GrossKg, index) => ({ Id: crypto.randomUUID(), GrossKg, WeightUnit: 'KG',
+    Type: '40HC', Size: '40', Overweight: index === 1, Goods: [] }))
+  const groups = verifiedEquipmentWeights([{ EquipmentTypeId: equipmentTypeId, UnitWeightsKg: weights, Units: units }])
+  assert.ok(groups)
+  const lines = operationsEquipmentCargoLines(groups)
+  assert.deepEqual(lines.map(line => line.weightKg), weights)
+  assert.deepEqual(lines.map(line => line.operationsCargo.id), units.map(unit => unit.Id))
+  assert.deepEqual(lines.map(line => line.operationsCargo.overweight), [false, true, false, false])
+  assert.ok(lines.every(line => line.packages === 0 && line.operationsCargo.equipmentOnly && line.operationsCargo.weightUnit === 'KG'))
+})

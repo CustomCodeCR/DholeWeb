@@ -252,15 +252,38 @@ watch(
   const requested=props.operationsEquipmentWeightDraft
   if(!requested.length) return true
   if(!['Fcl','Ftl'].includes(shipmentModeForApi.value)) return false
-  const allocations=shipmentModeForApi.value==='Fcl'?fclContainerAllocations.value:landEquipmentAllocations.value
-  if(allocations.length!==requested.length||allocations.some(row=>!requested.some(group=>
-    group.equipmentTypeId===row.containerTypeId&&group.unitWeightsKg.length===row.quantity))) return false
+  const fcl = shipmentModeForApi.value === 'Fcl'
+  const allocations = fcl ? fclContainerAllocations.value : landEquipmentAllocations.value
+  if (allocations.length !== requested.length || allocations.some(row => !requested.some(group =>
+    group.equipmentTypeId === row.containerTypeId && group.unitWeightsKg.length === row.quantity))) {
+    if (checkOnly || !requested.every(group => group.individual)) return false
+    if (fcl) {
+      const targets = requested.map(group => ({ group, item: catalogs.containers.find(item => item.id === group.equipmentTypeId) }))
+      if (targets.some(target => !target.item) || !operationsApplyFclEquipment?.({
+        original: allocations.map(row => ({ id: row.containerTypeId, quantity: row.quantity })),
+        requested: targets.map(({ group, item }) => ({
+          label: displayValue(item!).trim().toUpperCase(), quantity: group.unitWeightsKg.length,
+        })),
+      }, false)) return false
+    } else {
+      const targets = requested.map(group => ({ group, item: landEquipmentItem(group.equipmentTypeId) }))
+      if (targets.some(target => !target.item || target.item.isActive === false)) return false
+      const [primary, ...extras] = targets.sort((a, b) =>
+        Number(b.group.equipmentTypeId === form.equipmentId) - Number(a.group.equipmentTypeId === form.equipmentId))
+      form.equipmentId = primary!.group.equipmentTypeId
+      form.equipmentType = primary!.group.equipmentTypeId
+      form.equipmentQuantity = primary!.group.unitWeightsKg.length
+      landExtraEquipment.value = extras.map(({ group }) => ({
+        key: group.equipmentTypeId, containerTypeId: group.equipmentTypeId, quantity: group.unitWeightsKg.length,
+      }))
+    }
+  }
   const matches=()=>requested.every(group=>fclUnitWeightsFor(group.equipmentTypeId,group.unitWeightsKg.length)
     .every((value,index)=>Math.abs(value-group.unitWeightsKg[index]!)<=0.00005))
   if(checkOnly) return matches()
   if(!matches()) {
-    fclUnitWeightsKg.value = Object.fromEntries(allocations.map(row => [
-      row.containerTypeId, [...requested.find(group => group.equipmentTypeId === row.containerTypeId)!.unitWeightsKg],
+    fclUnitWeightsKg.value = Object.fromEntries(requested.map(group => [
+      group.equipmentTypeId, [...group.unitWeightsKg],
     ]))
   }
   form.cargoWeightKg=requested.flatMap(group=>group.unitWeightsKg).reduce((sum,kg)=>sum+kg,0)
