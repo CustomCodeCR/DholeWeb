@@ -1,3 +1,7 @@
+## [7.46.3] - 2026-12-27
+
+- Envía cambios adicionales a la misma solicitud y muestra el sobrepeso por contenedor en la conciliación.
+
 ## [7.46.2] - 2026-12-27
 
 - Habilita el envío del borrador consolidado según el estado comercial y muestra la diferencia con el Value de Currency.

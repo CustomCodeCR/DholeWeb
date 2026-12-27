@@ -1506,8 +1506,6 @@ const reviewSubmissionBlocked = computed(() => {
   const current = comparison.value
   if (!current?.canRequest) return 'Solicita el envío a un responsable autorizado del trámite.'
   if (current.pendingServiceReview) return 'Hay una revisión de servicio abierta. Resuélvela en Pricing antes de enviar el borrador.'
-  if (openCommercialReview.value || current.currentReview || current.pricingPending)
-    return 'Hay una solicitud abierta. Concluye su revisión en Pricing para enviar los cambios nuevos.'
   if (current.costPermissionRequired) return 'El borrador incluye costos. Solicita el envío a un responsable con acceso a costos.'
   if (!current.draft || !pendingReviewRows.value.length) return 'Guarda al menos un cambio comercial para enviarlo.'
   if (checkBusy.value || extraBusy.value) return 'Espera a que termine el guardado de costos.'
@@ -5947,6 +5945,7 @@ async function requestCommercialReview() {
       read: () => operationsApi.caseQuoteComparison(id),
       send: selected => operationsApi.requestQuoteReview(id, {
         expectedVersion: selected.version, fingerprint: selected.fingerprint, comment, costOnly: false,
+        expectedAmendmentVersion: selected.openReview?.amendmentVersion,
       }, selected.draft?.acceptedOptionId ?? record.value?.sourceQuoteOptionId ?? null),
       isAlreadyOpen: cause => cause instanceof ApiError && cause.code === 'OPERATIONS_PRICING_REVIEW_ALREADY_OPEN',
       isConflict: cause => cause instanceof ApiError &&
@@ -7279,8 +7278,8 @@ watch(() => route.query.commercialReview, value => {
                   :disabled="originEditing || checkBusy || cargoBusy || !!cargoEdit || selectedMatchIds.length > 0 ||
                     reviewComment.trim().length > 300 || !reviewComment.trim()" @click="refreshCommercialReview" />
               </template>
-              <template v-else-if="comparison.draft">
-                <DhTextarea v-if="comparison.canRequest && !comparison.pricingPending" v-model="reviewComment" :disabled="requestingReview" label="Motivo del envío (opcional)" :rows="2" />
+              <template v-if="comparison.draft">
+                <DhTextarea v-if="comparison.canRequest && !openCommercialReview?.correction" v-model="reviewComment" :disabled="requestingReview" label="Motivo del envío (opcional)" :rows="2" />
                 <p v-if="reviewSubmissionBlocked" class="text-sm text-[var(--dh-text-muted)]">{{ reviewSubmissionBlocked }}</p>
                 <DhButton :label="`Enviar cambios a Pricing (${pendingReviewRows.length})`" :loading="requestingReview"
                   :disabled="!!reviewSubmissionBlocked" @click="requestCommercialReview()" />
