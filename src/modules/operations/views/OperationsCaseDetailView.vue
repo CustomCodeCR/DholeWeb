@@ -7381,7 +7381,7 @@ watch(() => route.query.commercialReview, value => {
                     <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                     <DhButton v-if="row.costAmount != null && row.costAmount > 0" size="sm" variant="ghost" label="No aplica" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'NOT_APPLICABLE')" />
                   </div>
-                  <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.area && !row.validation.ambiguous ? 'Solo consulta' : 'Responsabilidad por confirmar' }}</span>
+                  <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.allocated === false ? 'Sin asignación a este IDTRA' : row.validation?.area && !row.validation.ambiguous ? 'Solo consulta' : 'Responsabilidad por confirmar' }}</span>
               </template>
               </DhDataTable>
             </div>

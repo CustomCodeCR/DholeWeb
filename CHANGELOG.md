@@ -1,3 +1,7 @@
+## [7.45.24] - 2026-12-27
+
+- Identifica los rubros sin asignación al IDTRA y conserva las acciones disponibles en los rubros asignados.
+
 ## [7.45.23] - 2026-12-27
 
 - Reintenta el guardado de servicios con la versión vigente y actualiza su estado comercial en el expediente.
