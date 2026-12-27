@@ -89,7 +89,7 @@ test('batch confirmations chain server versions and coalesce realtime invalidati
 
 test('stage workspaces share commercial cost validation, EXW pickup and equipment measurements', () => {
   assert.match(source, /title="Costos y revisión comercial"/)
-  assert.match(source, /\['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA'\]\.includes\(selectedTab\)/)
+  assert.match(source, /\['COORDINACION_ORIGEN','DESTINO','PANAMA','COSTA_RICA','FINANZAS'\]\.includes\(selectedTab\)/)
   assert.match(source, /label="Validar costos \/ registrar diferencias"/)
   assert.match(source, /<PricingInlandServiceLocation[^>]*kind="pickup"/)
   assert.match(source, /patch\.pickupLocations = originPickupPoints\.value/)

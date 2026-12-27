@@ -12,7 +12,7 @@ test('Transit keeps the existing operational cards', () => {
 test('Transit exposes stage status, authorized itinerary setup and transport-specific arrival actions', () => {
   for (const label of ['Estado operativo de Tránsito', 'Confirmar aterrizaje', 'Confirmar arribo', 'Confirmar llegada', 'Editar datos del tramo', 'El servicio de itinerarios está deshabilitado']) assert.ok(view.includes(label))
   assert.ok(view.includes('transitArrivalLabel(leg.transportCode)'))
-  assert.ok(view.includes('v-if="itineraryCurrent?.canPrepare"'))
+  assert.ok(view.includes('v-if="!routing.state.execution && itineraryCurrent?.canPrepare"'))
   const itinerary = view.slice(view.indexOf('data-transit-itinerary-card'), view.indexOf('data-operations-tracking-card'))
   assert.ok(itinerary.includes('data-transit-connection-plan'))
   assert.ok(itinerary.includes('@click="saveConnectionPlan"'))
@@ -155,7 +155,7 @@ test('Panama owns the terrestrial leg and reuses the versioned workflow and trac
   assert.ok(view.includes('Validar gestión local y habilitar salida terrestre'))
   assert.ok(view.includes('Confirmar llegada y transferir a destino'))
   assert.ok(view.includes("operationsApi.caseTransitTracking(detail.id, 'PANAMA')"))
-  assert.ok(view.includes("transitTrackingCurrent.value?.ownerDepartment === 'PANAMA'"))
+  assert.ok(view.includes("current.ownerDepartment === 'PANAMA'"))
   assert.ok(view.includes('v-for="leg in sharedItineraryLegs"'))
   assert.ok(view.includes('v-if="selectedTab === \'TRANSITO\' && !selectedRoutingId" data-transit-arrival-card'))
   assert.ok(!view.includes('!itineraryCurrent?.panamaHandoff" data-transit-arrival-card'))

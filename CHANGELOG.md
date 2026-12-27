@@ -1,3 +1,7 @@
+## [7.45.20] - 2026-12-27
+
+- Integra las actividades de ruta en el checklist por fases, alinea el Resumen y conserva los borradores durante la conciliación de versiones.
+
 ## [7.45.19] - 2026-12-27
 
 - Recupera el timeline horizontal y unifica los contadores del checklist. Mejora las acciones de costos y conserva la edición de Destino ante conflictos de versión.

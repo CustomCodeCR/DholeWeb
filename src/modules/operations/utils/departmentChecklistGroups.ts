@@ -2,15 +2,14 @@
 export interface ChecklistPhase { key: string; title: string; codes: readonly string[] }
 export const originTimelinePhases: readonly (ChecklistPhase & { order: number })[] = [
   { key: 'nomination', title: 'Nominación', order: -10, codes: ["ORIGIN_2027_NOMINATION", "ORIGIN_2027_CONTACT", "ORIGIN_2027_ROUTE", "ORIGIN_2027_TER_01", "ORIGIN_2027_INSTRUCTIONS"] },
-  { key: 'preparation', title: 'Preparación', order: 8, codes: ["ORIGIN_2027_CRD", "ORIGIN_2027_TER_03", "ORIGIN_2027_AER_01", "ORIGIN_2027_AER_05", "ORIGIN_2027_AER_10", "ORIGIN_2027_DG_ACCEPTANCE", "ORIGIN_2027_PICKUP_TRANSPORT", "PICKUP", "IMO", "OVERWEIGHT"] },
+  { key: 'preparation', title: 'Preparación', order: 8, codes: ["ORIGIN_2027_CRD", "ORIGIN_2027_TER_03", "ORIGIN_2027_AER_01", "ORIGIN_2027_AER_05", "ORIGIN_2027_AER_10", "ORIGIN_2027_DG_ACCEPTANCE", "ORIGIN_2027_PICKUP_TRANSPORT", "PICKUP", "IMO", "OVERWEIGHT", "ORIGIN_2027_MEASUREMENTS", "ORIGIN_2027_TER_04", "ORIGIN_2027_WAREHOUSE", "ORIGIN_2027_STACKABILITY", "ORIGIN_2027_CHARGEABLE_WEIGHT", "ORIGIN_2027_LCL_CHARGEABLE_WEIGHT", "ORIGIN_2027_USA_RECEIPT", "ORIGIN_2027_USA_CONSOL_PENDING", "ORIGIN_2027_LCL_CAPACITY", "ORIGIN_WEIGHT", "EQUIPMENT", "NON_STACKABLE"] },
   { key: 'booking', title: 'Reserva', order: 19, codes: ["ORIGIN_2027_SPACE", "ORIGIN_2027_FLIGHT", "ORIGIN_2027_ROAD_CARRIER", "ORIGIN_BOOKING"] },
-  { key: 'cargo', title: 'Cargue', order: 29, codes: ["ORIGIN_2027_MEASUREMENTS", "ORIGIN_2027_TER_04", "ORIGIN_2027_STUFFING", "ORIGIN_2027_WAREHOUSE", "ORIGIN_2027_CONSOLIDATION_CLOSE", "ORIGIN_2027_STACKABILITY", "ORIGIN_2027_CHARGEABLE_WEIGHT", "ORIGIN_2027_LCL_CHARGEABLE_WEIGHT", "ORIGIN_2027_USA_RECEIPT", "ORIGIN_2027_USA_CONSOL_PENDING", "ORIGIN_2027_LCL_CAPACITY", "ORIGIN_WEIGHT", "EQUIPMENT", "CONSOLIDATION", "NON_STACKABLE"] },
   { key: 'cutoffs', title: 'Cutoffs', order: 49, codes: ["ORIGIN_2027_CUTOFF", "ORIGIN_2027_SI", "ORIGIN_2027_VGM", "ORIGIN_2027_CY", "ORIGIN_2027_AER_08"] },
   { key: 'itinerary', title: 'Itinerario', order: 59, codes: ["ORIGIN_2027_TER_08", "ORIGIN_2027_AER_11", "ORIGIN_2027_USA_PRO", "ORIGIN_2027_USA_TRACKING", "ORIGIN_PLANNING"] },
-  { key: 'documentation', title: 'Documentación', order: 79, codes: ["ORIGIN_2027_ORIGIN_DOCUMENTS", "ORIGIN_2027_DRAFT", "ORIGIN_2027_TER_07", "ORIGIN_2027_EXPORT_CUSTOMS", "ORIGIN_2027_USA_POD", "AIR_DOCS", "LAND_DOCS"] },
+  { key: 'documentation', title: 'Documentación', order: 79, codes: ["ORIGIN_2027_ORIGIN_DOCUMENTS", "ORIGIN_2027_DRAFT", "ORIGIN_2027_TER_07", "ORIGIN_2027_EXPORT_CUSTOMS", "ORIGIN_2027_USA_POD", "AIR_DOCS", "LAND_DOCS", "ORIGIN_2027_STUFFING", "ORIGIN_2027_CONSOLIDATION_CLOSE", "CONSOLIDATION"] },
   { key: 'commercial', title: 'Revisión comercial', order: 89, codes: ["ORIGIN_2027_COSTS", "ORIGIN_2027_FREE_DAYS"] },
   { key: 'departure', title: 'Salida', order: 93, codes: ["ORIGIN_2027_ON_BOARD", "ORIGIN_DEPARTURE"] },
-  { key: 'handover', title: 'Transferencia', order: 98, codes: ["ORIGIN_2027_PREALERT", "ORIGIN_2027_HANDOVER", "ORIGIN_2027_TER_11"] },
+  { key: 'handover', title: 'Transferencia', order: 98, codes: ["ORIGIN_2027_PREALERT", "ORIGIN_2027_HANDOVER", "ORIGIN_2027_TER_11", "ROUTING_HANDOFF"] },
 ]
 const phases: Record<string, readonly ChecklistPhase[]> = {
   APERTURAS: [
@@ -22,14 +21,14 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
   TRANSITO: [
     { key: 'handover', title: 'Recepción e itinerario', codes: ['TRANSIT_2027_HANDOVER','TRANSIT_2027_ESTIMATES','TRANSIT_2027_ITINERARY','TRANSIT_2027_BIMODAL_BOOKING'] },
     { key: 'tracking', title: 'Seguimiento e incidencias', codes: ['TRANSIT_TRACKING','TRANSIT_2027_INCIDENTS','TRANSIT_2027_ROLLOVERS','TRANSIT_2027_CONNECTIONS','TRANSIT_2027_CONNECTION_REVIEW','TRANSIT_2027_TER_10','TRANSIT_2027_DELAY_NOTICE'] },
-    { key: 'arrival', title: 'Arribo y transferencia', codes: ['TRANSIT_2027_ARRIVAL_NOTICE','TRANSIT_2027_DESTINATION_HANDOVER'] },
+    { key: 'arrival', title: 'Arribo y transferencia', codes: ['ROUTE_ARRIVAL','ROUTING_HANDOFF','TRANSIT_2027_ARRIVAL_NOTICE','TRANSIT_2027_DESTINATION_HANDOVER'] },
   ],
   DESTINO: [
     { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-13','DES-14','DES-15','DES-16','DES-17','DES-01','DES-02','DES-03','CRC-01','CRC-02'] },
     { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09','CRC-05'] },
     { key: 'customs', title: 'Aduanas y liberaciones', codes: ['DES-05','DES-18','DES-06','CRC-03'] },
     { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','CRC-04','DELIVERY','DESTINATION_FTL_TER_12'] },
-    { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','DES-19','CRC-06','CRC-07','CRC-08','DES-12'] },
+    { key: 'closure', title: 'Incidencias y transferencia', codes: ['ROUTE_LOCAL_EXECUTION','ROUTING_HANDOFF','DES-10','DES-11','DES-19','CRC-06','CRC-07','CRC-08','DES-12'] },
   ],
   REGIONAL: [
     { key: 'coordination', title: 'Cobertura y coordinación regional', codes: ['REG-01','REG-02','REG-03'] },
@@ -40,7 +39,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'delivery', title: 'Recolección, transporte y entrega', codes: ['REG-04','DES-07','DES-08','REG-08','DELIVERY','DESTINATION_FTL_TER_12'] },
     { key: 'connection', title: 'Seguimiento y conexión regional', codes: ['REG-09','REG-10'] },
     { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09'] },
-    { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','DES-19','REG-11','DES-12'] },
+    { key: 'closure', title: 'Incidencias y transferencia', codes: ['ROUTE_LOCAL_EXECUTION','ROUTING_HANDOFF','DES-10','DES-11','DES-19','REG-11','DES-12'] },
   ],
   PANAMA: [
     { key: 'arrival', title: 'Arribo, puerto y almacenes', codes: ['DES-13','DES-14','DES-15','DES-16','DES-17','DES-01','DES-02','DES-03','PAN-02'] },
@@ -48,7 +47,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'delivery', title: 'Transporte local y traspasos', codes: ['DES-07','PAN-01','PAN-05','DELIVERY','DESTINATION_FTL_TER_12'] },
     { key: 'connection', title: 'Entrega o conexión multimodal', codes: ['DES-08','PAN-07','PAN-10'] },
     { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09','PAN-09'] },
-    { key: 'closure', title: 'Incidencias y liquidación operativa', codes: ['DES-10','DES-11','DES-19','PAN-11','PAN-08','DES-12'] },
+    { key: 'closure', title: 'Incidencias y liquidación operativa', codes: ['ROUTE_LOCAL_EXECUTION','ROUTING_HANDOFF','DES-10','DES-11','DES-19','PAN-11','PAN-08','DES-12'] },
   ],
   COSTA_RICA: [
     { key: 'arrival', title: 'Arribo y descarga', codes: ['DES-13','DES-14','DES-15','DES-16','DES-17','DES-01','DES-02','DES-03'] },
@@ -56,7 +55,7 @@ const phases: Record<string, readonly ChecklistPhase[]> = {
     { key: 'customs', title: 'Aduanas y liberaciones', codes: ['DES-05','DES-18','DES-06','CRC-03'] },
     { key: 'delivery', title: 'Transporte local y entrega', codes: ['DES-07','DES-08','CRC-04','DELIVERY','DESTINATION_FTL_TER_12'] },
     { key: 'free-days', title: 'Días libres y equipo', codes: ['DES-04','DES-09','CRC-05'] },
-    { key: 'closure', title: 'Incidencias y transferencia', codes: ['DES-10','DES-11','DES-19','CRC-06','CRC-07','CRC-08','DES-12'] },
+    { key: 'closure', title: 'Incidencias y transferencia', codes: ['ROUTE_LOCAL_EXECUTION','ROUTING_HANDOFF','DES-10','DES-11','DES-19','CRC-06','CRC-07','CRC-08','DES-12'] },
   ],
   DOCUMENTACION: [
     { key: 'drafts', title: 'Confección y revisión de documentos', codes: ['DOC_2027_SEA_DRAFT','DOC_2027_AIR_DRAFT','DOC_2027_ROAD_DRAFT','DOC_2027_DRAFT_REVIEW','DOC_2027_SEA_ORIGINAL','DOC_2027_AIR_ORIGINAL','DOC_2027_ROAD_ORIGINAL'] },
