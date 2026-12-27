@@ -5444,7 +5444,8 @@ async function load(quiet = Boolean(record.value), managementWrite?: {baseVersio
     if (record.value?.id === detail.id && record.value.version > detail.version) return
     // Retain the visible snapshot on same-revision, same-access reconciliation.
     // A changed revision or permission set still invalidates version-bound data.
-    const retain = quiet && !refreshProjection && record.value?.id === detail.id && record.value.version === detail.version && JSON.stringify(access.value) === JSON.stringify(tabResponse.tabs)
+    const retain = quiet && record.value?.id === detail.id && record.value.version === detail.version &&
+      JSON.stringify(access.value) === JSON.stringify(tabResponse.tabs) && !refreshProjection
     if (!retain) supplemental.value = {}
     if (!retain || JSON.stringify(record.value) !== JSON.stringify(detail)) record.value = detail
     if (!retain || JSON.stringify(workspace.value) !== JSON.stringify(work)) workspace.value = work
@@ -7147,7 +7148,7 @@ watch(() => route.query.commercialReview, value => {
               <h3 class="font-semibold">{{ group.title }}</h3>
               <p v-if="group.context" class="text-sm text-[var(--dh-text-muted)]">{{ group.context }}</p>
             </header>
-            <DhDataTable :sticky-actions="false" table-min-width="68rem" :columns="costColumns" :rows="group.rows">
+            <DhDataTable :sticky-actions="false" :columns="costColumns" :rows="group.rows" table-min-width="68rem">
               <template #cell-description="{ row }">
                 <p class="font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
                 <p v-if="row.validation?.service && row.validation.service !== row.costDetailType" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.service }}</p>
