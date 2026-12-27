@@ -982,7 +982,7 @@ let costBatchGeneration = 0
 let costBatchRealtimePending = false
 const costBatchBusy = ref(false)
 onBeforeUnmount(() => { ++costBatchGeneration })
-const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; quantity: number | null; chargeBasis: string | null; snapshotId: string; commercialRevision: number; expectedVersion: number; status: 'MATCH' | 'CHANGED' } | null>(null)
+const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; quantity: number | null; chargeBasis: string | null; snapshotId: string; commercialRevision: number; expectedVersion: number; baseline: string; status: 'MATCH' | 'CHANGED' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
 const checkSupplier = ref('')
@@ -1174,11 +1174,13 @@ const additionalCostColumns: DhTableColumn<(typeof additionalCostRows.value)[num
   { key: 'actions', label: 'Acción' },
 ]
 const checkById = computed(() => new Map((costChecks.value?.items || []).map(item => [item.lineId.toLowerCase(), item])))
-function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null; supplierName: string | null; quantity: number | null; chargeBasis: string | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
+const costCheckBaseline = (item: OperationsCostCheck) =>
+  JSON.stringify([item.stageId, item.status, item.actualAmount, item.reason, item.supplierName, item.checkedAtUtc])
+function openCostCheck(row: { id: string; description: string | null; currencyCode: string | null; currencyName: string | null; costAmount: number | null; supplierName: string | null; quantity: number | null; chargeBasis?: string | null }, item: OperationsCostCheck, status: 'MATCH' | 'CHANGED') {
   const detail = record.value, context = costChecks.value
   if (!detail || !context?.snapshotId || context.commercialRevision == null || !item.canValidate || row.costAmount == null || !row.currencyCode || checkBusy.value) return
   checkDraft.value = { caseId: detail.id, lineId: row.id, description: row.description || 'Rubro', currencyCode: row.currencyCode, currencyName: row.currencyName, quoted: row.costAmount,
-    quantity: row.quantity, chargeBasis: row.chargeBasis, snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version, status }
+    quantity: row.quantity, chargeBasis: row.chargeBasis ?? null, baseline: costCheckBaseline(item), snapshotId: context.snapshotId, commercialRevision: context.commercialRevision, expectedVersion: detail.version, status }
   checkActual.value = String(item.actualAmount ?? row.costAmount)
   checkReason.value = item.reason || ''
   checkSupplier.value = item.supplierName ?? row.supplierName ?? ''
@@ -1196,10 +1198,27 @@ async function saveCostCheck() {
   const actor = auth.userId
   checkBusy.value = true; checkError.value = ''
   try {
-    const saved = await operationsApi.saveCostCheck(draft.caseId, draft.lineId, { expectedVersion: draft.expectedVersion, snapshotId: draft.snapshotId,
-      commercialRevision: draft.commercialRevision, status: draft.status, actualAmount: draft.status === 'MATCH' ? null : actualCheckAmount.value,
+    const save = (expectedVersion: number) => operationsApi.saveCostCheck(draft.caseId, draft.lineId, {
+      expectedVersion, snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision,
+      status: draft.status, actualAmount: draft.status === 'MATCH' ? null : actualCheckAmount.value,
       reason: draft.status === 'CHANGED' ? checkReason.value.trim() : null,
-      supplierName: draft.status === 'CHANGED' ? checkSupplier.value.trim() : undefined })
+      supplierName: draft.status === 'CHANGED' ? checkSupplier.value.trim() : undefined,
+    })
+    let saved
+    try {
+      saved = await save(draft.expectedVersion)
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT') throw cause
+      await load(true)
+      const current = record.value
+      const context = costChecks.value
+      const line = checkById.value.get(draft.lineId.toLowerCase())
+      if (caseId.value !== draft.caseId || auth.userId !== actor || checkDraft.value !== draft ||
+          current?.id !== draft.caseId || current.version <= draft.expectedVersion || context?.snapshotId !== draft.snapshotId ||
+          context.commercialRevision !== draft.commercialRevision || !line?.canValidate || costCheckBaseline(line) !== draft.baseline)
+        throw cause
+      saved = await save(current.version)
+    }
     if (caseId.value !== draft.caseId || auth.userId !== actor) return
     checkDraft.value = null
     if (record.value?.id === draft.caseId && record.value.version < saved.version)
@@ -6234,7 +6253,7 @@ watch(() => route.query.commercialReview, value => {
           <DhInput v-model="checkActual" label="Nuevo costo solicitado (total del rubro)" :disabled="checkBusy" />
           <DhInput v-model="checkSupplier" label="Proveedor" :maxlength="200" :disabled="checkBusy" />
           <p class="text-sm font-semibold">Diferencia: {{ currency(checkDraft.currencyCode, checkDraft.currencyName) || 'Moneda pendiente' }} {{ amountLabel(checkDifference) }}</p>
-          <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" />
+          <DhTextarea v-model="checkReason" label="Motivo de la diferencia" :rows="3" :disabled="checkBusy" />
           <p class="text-xs text-[var(--dh-text-muted)]">La diferencia se guardará en Operations y se incluirá en la comparación comercial para la solicitud consolidada a Pricing.</p>
         </template>
         <p v-if="checkError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ checkError }}</p>
