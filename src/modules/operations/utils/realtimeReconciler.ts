@@ -1,4 +1,4 @@
-export type RealtimeChange = { version?: number; costOnly?: boolean; commercialOnly?: boolean }
+export type RealtimeChange = { version?: number; costOnly?: boolean; commercialOnly?: boolean; costLineId?: string }
 export type RealtimeReason = 'change' | 'recovery' | 'revoked'
 
 /** At most one authorized snapshot refresh in flight. Duplicate stream IDs are

@@ -1,3 +1,7 @@
+## [7.46.1] - 2026-12-27
+
+- Muestra Coincide, No coincide y la asignación autorizada en la columna Validación. Reconcilia el rubro cambiado mediante SignalR.
+
 ## [7.46.0] - 2026-12-27
 
 - Muestra el borrador comercial y permite enviar todas las diferencias juntas a Pricing. Conserva la validación por rubro e IDTRA.
