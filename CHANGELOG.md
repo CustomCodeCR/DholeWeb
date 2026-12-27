@@ -1,3 +1,7 @@
+## [7.46.0] - 2026-12-27
+
+- Muestra el borrador comercial y permite enviar todas las diferencias juntas a Pricing. Conserva la validación por rubro e IDTRA.
+
 ## [7.45.25] - 2026-12-27
 
 - Permite asignar rubros de una QUO compartida desde el formulario de costos y guarda con la referencia vigente.

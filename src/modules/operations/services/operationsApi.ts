@@ -489,6 +489,7 @@ export type OperationsContactDirectory = { divisions: Array<{ id: string; name: 
 export type OperationsQuoteComparisonRow = {
   field: string; label: string; quoted: string | null; current: string | null
   equipmentWeightDraft?: unknown
+  costValue?: { currencyCode: string; quoted: number; actual: number; quotedCurrencyCode?: string | null }
   change?: { actorId: string; actorName?: string | null; team?: string | null; stage?: string | null;
     atUtc: string; previous?: string | null; reason?: string | null }
   status: 'MATCH' | 'CHANGED' | 'UNCONFIRMED' | 'AUTHORIZED' | 'INFORMATIONAL'
@@ -504,6 +505,8 @@ export interface OperationsQuoteComparison {
   version: number; severity: 'UNKNOWN' | 'GREEN' | 'YELLOW' | 'RED'
   requiresFullRequotation?: boolean
   pricingPending?: boolean
+  canRetryDelivery?: boolean
+  draft?: { idtra: string; quoteId: string; acceptedOptionId: string; commercialRevision: number; rows: OperationsQuoteComparisonRow[] } | null
   pendingServices?: number
   commercialReady?: boolean
   currentReview: OperationsQuoteDiscrepancyReview | null
