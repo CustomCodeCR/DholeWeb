@@ -36,7 +36,8 @@ test('Operations modification opens its own save flow and never uses seller comp
 test('Inbox refreshes following SignalR without replacing a review being edited', () => {
   const view = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
   assert.match(view, /useRealtimeListRefresh/)
-  assert.match(view, /refresh: \(\) => load\(true\), isEditing: \(\) => Boolean\(reason\.value\.trim\(\)\) \|\| saving\.value/)
+  assert.doesNotMatch(view.slice(view.indexOf('const recovered = needsHistoricalEvidence(selected.value)'), view.indexOf('if (autoOpenReviewId)')), /reason\.value = ''/)
+  assert.match(view, /refresh: \(\) => load\(true\), isEditing: \(\) => saving\.value/)
   assert.match(view, /updated\.version >= selected\.value\.version && !saving\.value/)
   assert.match(view, /const recovered = needsHistoricalEvidence\(selected\.value\) && isQuoteModification\(updated\)/)
   assert.match(view, /:key="'operations:' \+ selected\.id"/)
