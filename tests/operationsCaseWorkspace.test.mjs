@@ -57,7 +57,7 @@ test('Operations SignalR client reconnects, joins only an authorized case and fe
   assert.match(realtime, /ensureValidAccessToken/)
   assert.match(realtime, /onScopeDispose/)
   assert.match(realtime, /operationsChanged/)
-  assert.match(realtime, /onInvalidated\(id, reason\)/)
+  assert.match(realtime, /onInvalidated\(id, reason, change\)/)
   assert.match(realtime, /gate\.invalidate\('recovery'\)/)
   assert.match(realtime, /operationsaccessrevoked/)
   assert.match(details, /useOperationsCaseRealtime\(caseId/)
