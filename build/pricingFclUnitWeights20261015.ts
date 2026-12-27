@@ -266,7 +266,7 @@ watch(
         })),
       }, false)) return false
     } else {
-      const targets = requested.map(group => ({ group, item: landEquipmentItem(group.equipmentTypeId) }))
+      const targets = requested.map(group => ({ group, item: landEquipmentItem(group.equipmentTypeId) ?? equipmentSource.value.find(item => item.id === group.equipmentTypeId) }))
       if (targets.some(target => !target.item || target.item.isActive === false)) return false
       const [primary, ...extras] = targets.sort((a, b) =>
         Number(b.group.equipmentTypeId === form.equipmentId) - Number(a.group.equipmentTypeId === form.equipmentId))

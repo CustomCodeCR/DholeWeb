@@ -93,7 +93,7 @@ type OperationsGoods = {
   dimensions?: { length?: number; width?: number; height?: number; unit?: string }; stackable?: boolean
 }
 type OperationsEquipment = {
-  equipmentTypeId?: string; size?: string; weightUnit?: string
+  equipmentTypeId?: string; size?: string; weightUnit?: string; operationsCaseId?: string
   id: string; type?: string; number?: string; seal?: string; imo?: boolean; overweight?: boolean
   grossKg?: number | null; volumeCbm?: number; goods: OperationsGoods[]
 }
