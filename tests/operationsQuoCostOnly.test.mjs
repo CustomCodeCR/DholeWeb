@@ -37,13 +37,15 @@ test('QUO defaults to actionable differences and separates cost and optional det
   assert.match(source, /quoSection === 'costs'/)
   assert.match(source, /quoSection === 'detail'/)
   assert.match(source, /filter\(field => field.value !== ''\)/)
-  assert.match(source, /costRows.value.some\(row => readable\(row.supplierName\)\)/)
+  assert.match(source, /readable\(row.validation\?\.supplierName \?\? row.supplierName\)/)
 })
 
 
 test('cost workspace keeps real values, extra registration and Pricing submission accessible', () => {
   assert.match(source, /label: 'Validación de costos'/)
   assert.match(source, /label="Registrar cargo adicional"/)
+  assert.match(source, /supplierName: draft.status === 'CHANGED' \? checkSupplier.value.trim\(\) : undefined/)
+  assert.match(source, /row.validation\?\.stageId === costWorkspaceStageId.value/)
   assert.match(source, /operationsApi\.saveAdditionalCost/)
   assert.match(source, /extraAreaOptions\.value\.some/)
   for (const label of ['Costo confirmado', 'Costo solicitado', 'Diferencia solicitada']) assert.ok(source.includes(label))
