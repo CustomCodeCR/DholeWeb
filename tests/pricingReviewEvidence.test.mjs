@@ -456,4 +456,7 @@ test('weight-only evidence keeps separate IDs and saves each FCL or FTL weight w
   assert.deepEqual(lines.map(line => line.operationsCargo.id), units.map(unit => unit.Id))
   assert.deepEqual(lines.map(line => line.operationsCargo.overweight), [false, true, false, false])
   assert.ok(lines.every(line => line.packages === 0 && line.operationsCargo.equipmentOnly && line.operationsCargo.weightUnit === 'KG'))
+  const { readFileSync } = await import('node:fs')
+  const wizard = readFileSync(new URL('../build/pricingFclUnitWeights20261015.ts', import.meta.url), 'utf8')
+  assert.match(wizard, /if \(cargo.length && !cargo.some\(line => line.operationsCargo.equipmentOnly\)\)\s+form.cargoPackages/)
 })

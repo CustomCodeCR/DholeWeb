@@ -1,3 +1,7 @@
+## [7.46.5] - 2026-12-27
+
+- Conserva los bultos declarados al aplicar pesos individuales registrados sin mercancía detallada.
+
 ## [7.46.4] - 2026-12-27
 
 - Traslada los pesos individuales seleccionados al wizard y conserva la identidad de cada equipo FCL y FTL.

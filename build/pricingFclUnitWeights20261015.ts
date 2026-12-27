@@ -288,7 +288,8 @@ watch(
   }
   form.cargoWeightKg=requested.flatMap(group=>group.unitWeightsKg).reduce((sum,kg)=>sum+kg,0)
   const cargo = pricingOperationsEquipmentCargo() ?? []
-  if (cargo.length) form.cargoPackages = cargo.reduce((sum, line) => sum + line.packages, 0)
+  if (cargo.length && !cargo.some(line => line.operationsCargo.equipmentOnly))
+    form.cargoPackages = cargo.reduce((sum, line) => sum + line.packages, 0)
   return matches()
 }`)
   }
