@@ -236,7 +236,7 @@ export interface OperationsSnapshotCost {
   id: string; description: string | null; costCode: string | null; supplierName: string | null
   currencyCode: string | null; currencyName: string | null; quantity: number | null
   unitCost: number | null; costAmount: number | null; saleAmount: number | null
-  costDetailType?: string | null; chargeBasis?: string | null
+  costDetailType?: string | null; commercialCategory?: string | null; chargeBasis?: string | null
   sourceCostId?: string | null; supplierId?: string | null
   taxAmount?: number | null; saleTotal?: number | null; utility?: number | null; margin?: number | null
 }
@@ -275,7 +275,6 @@ export interface OperationsCostChecks {
 export interface OperationsOriginCostV2 {
   id: string; description: string | null; supplierName: string | null
   currencyCode: string; chargeBasis: string; quantity: number; quotedAmount: number
-  commercialCategory?: string | null
   costDetailType: 'OriginCharge' | 'Freight' | 'AgentCharge' | 'InlandTransport'
   status: 'PENDING'
 }
