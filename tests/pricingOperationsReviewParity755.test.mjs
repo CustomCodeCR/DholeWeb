@@ -75,7 +75,7 @@ test('QUO uses shared multi-select and one atomic request for all catalog servic
   assert.match(detail, /draft\.retryKeys\[catalogServiceId\] \?\?= crypto\.randomUUID\(\)/)
   assert.match(detail, /const save = \(expectedVersion: number\) => operationsApi\.proposeQuoteServices\(draft\.caseId/)
   assert.match(detail, /expectedVersion, expectedQuoteOptionId: draft\.quoteOptionId/)
-  assert.match(detail, /current\.sourceQuoteOptionId !== draft\.quoteOptionId[\s\S]*?saved = await save\(current\.version\)/)
+  assert.match(detail, /current\.sourceQuoteOptionId !== draft\.quoteOptionId[\s\S]*?await save\(current\.version\)/)
   assert.match(api, /quoteProposalItems: Array<\{ catalogServiceId: string; idempotencyKey: string; remove\?: boolean \}>/)
 })
 

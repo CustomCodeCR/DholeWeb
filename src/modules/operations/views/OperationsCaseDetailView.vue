@@ -1003,7 +1003,7 @@ let costReadSequence = 0
 const costBatchBusy = ref(false)
 onBeforeUnmount(() => { ++costBatchGeneration; delete costStore.checks[caseId.value] })
 watch(caseId, (_, previous) => { delete costStore.checks[previous] })
-async function refreshCostProjection(lineIds: string[] = [], expectedVersion?: number) {
+async function refreshCostProjection(lineIds: string[] = [], expectedVersion?: number, advanceCaseVersion = true) {
   const detail = record.value
   if (!detail || !auth.hasScope('operations.cost.read')) return
   const id = detail.id, actor = auth.userId, request = ++costReadSequence
@@ -1028,7 +1028,7 @@ async function refreshCostProjection(lineIds: string[] = [], expectedVersion?: n
   }
   costStore.apply(update, partial)
   costChecksError.value = false
-  if (record.value!.version < update.version) record.value!.version = update.version
+  if (advanceCaseVersion && record.value!.version < update.version) record.value!.version = update.version
   if (detail.sourceQuoteId) {
     const latest = await operationsApi.caseQuoteComparison(id).catch(() => null)
     if (active() && latest && latest.version >= (comparison.value?.version ?? 0)) comparison.value = latest
@@ -1599,20 +1599,18 @@ async function saveQuoteServiceProposal() {
       expectedVersion, expectedQuoteOptionId: draft.quoteOptionId,
       idempotencyKey: draft.idempotencyKey, quoteProposalItems, reason: draft.reason.trim(),
     })
-    const expectedVersion = detail.version
-    let saved
+    const expectedVersion = Math.max(detail.version, comparison.value?.version ?? 0)
     try {
-      saved = await save(expectedVersion)
+      await save(expectedVersion)
     } catch (cause) {
       if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT') throw cause
       const current = await operationsApi.caseDetail(draft.caseId)
       if (!active() || current.sourceQuoteOptionId !== draft.quoteOptionId || current.version <= expectedVersion) throw cause
-      saved = await save(current.version)
+      await save(current.version)
     }
     if (!active()) return
     if (!reviewComment.value.trim()) reviewComment.value = draft.reason.trim()
     resetQuoteServiceProposal()
-    if (record.value && record.value.version < saved.version) record.value.version = saved.version
     try {
       await refreshCommercialProjection(draft.caseId)
     } catch {
@@ -1638,7 +1636,6 @@ async function refreshCommercialProjection(id: string) {
   comparison.value = latest
   comparisonError.value = false
   commercialReviews.value = services
-  record.value.version = latest.version
 }
 const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
   ? quoteData.value.equipment.map(x => {
@@ -6104,7 +6101,7 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
       return
     }
     const id = caseId.value
-    return Promise.all([refreshCommercialProjection(id), refreshCostProjection()]).then(() => {})
+    return Promise.all([refreshCommercialProjection(id), refreshCostProjection([], undefined, false)]).then(() => {})
   }
   if ((change?.costOnly || reason === 'recovery' && selectedTab.value === 'QUO' && quoSection.value === 'costs') &&
       auth.hasScope('operations.cost.read')) {
