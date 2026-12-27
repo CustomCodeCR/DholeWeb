@@ -89,3 +89,28 @@ test('legacy response finds pending review by commercial revision, not fingerpri
   assert.equal(activeCommercialReview(current)?.matchesCurrentComparison, false)
   assert.equal(activeCommercialReview({ ...current, openReview: null }), null)
 })
+
+test('sends all seven persisted changes once with superseded history and incomplete operational work', async () => {
+  const initial = snapshot(17)
+  const rows = ['incoterm', 'equipment', 'pickupAddress', 'service:a', 'service:b', 'service:c', 'cost:freight']
+    .map(field => ({ field, label: field, quoted: null, current: field, status: 'CHANGED' as const }))
+  const current = {
+    ...snapshot(18), rows, commercialReady: false, pendingServices: 3, pricingPending: false,
+    draft: { idtra: 'IDTRA1', quoteId: 'quote', acceptedOptionId: 'option', commercialRevision: 1, rows },
+    history: [{ id: 'past', status: 'SUPERSEDED', commercialRevision: 1 } as OperationsQuoteComparison['history'][number]],
+  }
+  const { deps, versions } = make([current])
+  const send = deps.send
+  deps.send = async selected => {
+    assert.deepEqual(selected.draft?.rows, rows)
+    return send(selected)
+  }
+  assert.equal((await submitCommercialReview(initial, deps)).kind, 'sent')
+  assert.deepEqual(versions, [18])
+  const activeService = make([{ ...current, pricingPending: true, pendingServiceReview: true }])
+  assert.equal((await submitCommercialReview(initial, activeService.deps)).kind, 'open')
+  assert.deepEqual(activeService.versions, [])
+  const hiddenCosts = make([{ ...current, costPermissionRequired: true }])
+  assert.equal((await submitCommercialReview(initial, hiddenCosts.deps)).kind, 'blocked')
+  assert.deepEqual(hiddenCosts.versions, [])
+})

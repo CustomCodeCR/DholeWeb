@@ -151,3 +151,13 @@ test('additional charges reject administrative currency IDs and allow SRM select
   assert.match(source, /item.name === form.supplierName/)
   assert.match(source, /Justificación obligatoria/)
 })
+
+test('the consolidated draft uses its send guard and the Currency Value with the monetary formatter', () => {
+  const button = source.match(/<DhButton :label="`Enviar cambios a Pricing[^>]+>/)[0]
+  assert.match(button, /:disabled="!!reviewSubmissionBlocked"/)
+  const guard = source.slice(source.indexOf('const reviewSubmissionBlocked'), source.indexOf('function draftCostDifference'))
+  assert.doesNotMatch(guard, /originEditing|cargoEdit|selectedMatchIds|commercialReady/)
+  const display = source.slice(source.indexOf('function draftCostDifference'), source.indexOf('const draftQuoteNumber'))
+  assert.match(display, /currencyValue\(cost.currencyCode/)
+  assert.match(display, /\(delta > 0 \? '\+' : ''\) \+ amountLabel\(delta\)/)
+})

@@ -39,8 +39,9 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
     if (!deps.active()) return { kind: 'aborted' }
     const open = activeCommercialReview(comparison)
     if (open) return { kind: open.matchesCurrentComparison && comparison.currentReview ? 'existing' : 'open', comparison }
+    if (comparison.pricingPending) return { kind: 'open', comparison }
     if (comparison.fingerprint !== original.fingerprint) return { kind: 'changed', comparison }
-    if (!comparison.hasSnapshot || !comparison.canRequest || !comparison.rows.some(row => row.status === 'CHANGED'))
+    if (!comparison.hasSnapshot || !comparison.canRequest || comparison.costPermissionRequired || !comparison.rows.some(row => row.status === 'CHANGED'))
       return { kind: 'blocked', comparison }
     if (comparison.currentReview) return { kind: 'existing', comparison }
     if (attempt === 2) return { kind: 'contended', comparison }
@@ -52,7 +53,7 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
         // Never resubmit against a competing open business request.
         const latest = await deps.read()
         if (!deps.active()) return { kind: 'aborted' }
-        return { kind: activeCommercialReview(latest) ? 'open' : 'changed', comparison: latest }
+        return { kind: (activeCommercialReview(latest) || latest.pricingPending) ? 'open' : 'changed', comparison: latest }
       }
       if (!deps.isConflict(cause)) throw cause
     }
