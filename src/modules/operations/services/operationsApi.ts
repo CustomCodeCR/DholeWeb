@@ -236,12 +236,14 @@ export interface OperationsSnapshotCost {
   id: string; description: string | null; costCode: string | null; supplierName: string | null
   currencyCode: string | null; currencyName: string | null; quantity: number | null
   unitCost: number | null; costAmount: number | null; saleAmount: number | null
-  costDetailType?: string | null; chargeBasis?: string | null
+  costDetailType?: string | null; commercialCategory?: string | null; chargeBasis?: string | null
   sourceCostId?: string | null; supplierId?: string | null
   taxAmount?: number | null; saleTotal?: number | null; utility?: number | null; margin?: number | null
 }
 export interface OperationsCostCheck {
-  lineId: string; area: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null; canValidate: boolean
+  lineId: string; area: 'ORIGIN' | 'DESTINATION' | null; canValidate: boolean
+  ambiguous?: boolean
+  stageKind?: 'ORIGIN' | 'DESTINATION' | 'TRANSIT' | 'REGIONAL' | 'HUB' | null
   supplierName?: string | null
   stageId?: string | null; segmentId?: string | null; segment?: string | null
   country?: string | null; team?: string | null; service?: string | null
@@ -262,7 +264,7 @@ export interface OperationsAdditionalCostInput {
   sourceCostId?: string | null; costDetailType?: string | null
 }
 export interface OperationsCostChecks {
-  caseId: string; snapshotId?: string; commercialRevision?: number
+  caseId: string; version: number; snapshotId?: string; commercialRevision?: number
   state: 'NO_SNAPSHOT' | 'ALLOCATION_REVIEW_REQUIRED' | 'AVAILABLE'; items: OperationsCostCheck[]
   additionalAreas?: ('ORIGIN' | 'TRANSIT' | 'DESTINATION')[]
   additionalCosts?: OperationsAdditionalCost[]
@@ -858,9 +860,10 @@ export const operationsApi = {
     `/api/operations/cases/${id}/tabs/v2`),
   caseWorkspace: (id: string) => request<OperationsCaseWorkspace>(
     `/api/operations/cases/${id}/workspace`),
-  caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; conditions?: OperationsCommercialConditions | null }>(
+  caseCosts: (id: string) => request<{ caseId: string; items: OperationsCaseCost[]; snapshotItems?: OperationsSnapshotCost[]; costReferenceRevision?: number | null; conditions?: OperationsCommercialConditions | null }>(
     `/api/operations/cases/${id}/commercial/costs`),
-  caseCostChecks: (id: string) => request<OperationsCostChecks>(`/api/operations/cases/${id}/commercial/cost-checks`),
+  caseCostChecks: (id: string, lineIds: string[] = []) => request<OperationsCostChecks>(
+    `/api/operations/cases/${id}/commercial/cost-checks${lineIds.length ? `?lineIds=${encodeURIComponent(lineIds.join(','))}` : ''}`),
   saveCostCheck: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; status: 'MATCH' | 'CHANGED'; actualAmount: number | null; reason: string | null; supplierName?: string; requestedCurrency?: string }) =>
     request<{ version: number; duplicate: boolean }>(`/api/operations/cases/${id}/commercial/cost-checks/${lineId}`, 'PUT', body),
   saveAdditionalCost: (id: string, lineId: string, body: { expectedVersion: number; snapshotId: string; commercialRevision: number; reason: string; additional: OperationsAdditionalCostInput }) =>

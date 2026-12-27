@@ -1,3 +1,7 @@
+## [7.45.22] - 2026-12-27
+
+- Agrupa los costos por responsabilidad de Operations y conserva la selección, pestaña y tabla al validar o recibir actualizaciones.
+
 ## [7.45.21] - 2026-12-27
 
 - Concilia la versión de los borradores de Origen y recupera las acciones, moneda y lectura de la tabla de costos.

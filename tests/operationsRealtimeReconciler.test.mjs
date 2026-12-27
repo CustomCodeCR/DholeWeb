@@ -72,3 +72,17 @@ test('event dedup memory is bounded and reconnect delay includes capped jitter',
   assert.equal(reconnectDelay(1, 1), 2400)
   assert.equal(reconnectDelay(100, 1), 30000)
 })
+
+test('cost invalidations coalesce without masking other case changes', async () => {
+  const updates = []
+  const gate = createOperationsRealtimeReconciler((_, change) => updates.push(change))
+  await Promise.all([
+    gate.invalidate('change', 'cost-3', { version: 3, costOnly: true }),
+    gate.invalidate('change', 'cost-2', { version: 2, costOnly: true }),
+  ])
+  await Promise.all([
+    gate.invalidate('change', 'case-4', { version: 4 }),
+    gate.invalidate('change', 'cost-5', { version: 5, costOnly: true }),
+  ])
+  assert.deepEqual(updates, [{ version: 3, costOnly: true }, { version: 5, costOnly: false }])
+})

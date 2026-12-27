@@ -182,5 +182,9 @@ export function useCommercialLabels() {
   }
   const currencyOptions = computed(() => [...new Set(currencies.value.filter(item => item.isActive)
     .map(item => item.value.trim().toUpperCase()).filter(value => /^[A-Z]{3}$/.test(value)))].map(value => ({ value, label: value })))
-  return { openingField, currency, currencyOptions, serviceLabels }
+  function currencyValue(code: unknown, name?: unknown) {
+    return readable(catalogMatch(currencies.value, code)?.value) || readable(name) ||
+      (/^[A-Z]{3}$/.test(String(code ?? '')) ? String(code) : '')
+  }
+  return { openingField, currency, currencyValue, currencyOptions, serviceLabels }
 }

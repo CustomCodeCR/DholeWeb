@@ -12,6 +12,8 @@ import { DhCard, DhDataTable, DhTabs, DhPagination, type DhTableColumn } from '@
 import { DhPageHeader, DhModal } from '@/shared/components/organisms'
 import { consolidationItineraryApi, consolidationItinerariesForModality, itineraryOptionLabel, type ScheduleRow, type RoadManifestPreparation, type RoadManifestPreparationRow } from '../services/consolidationItineraryApi'
 import { operationsQuoteApi, type OperationsQuoteSummary, type OperationsConsolidation } from '../services/operationsQuoteApi'
+import { useToastStore } from '@/core/stores/toastStore'
+import { useOperationsCostStore } from '../stores/operationsCostStore'
 import { useAuthStore } from '@/core/stores/authStore'
 import { NotificationsService } from '@/core/services/notificationsService'
 import type { NotificationMessageDto } from '@/core/interfaces/notifications'
@@ -74,9 +76,10 @@ import { mergeCommercialOpening, useCommercialLabels, sameRevisionCommercialData
 const route = useRoute()
 const router = useRouter()
 const workspaceTabs = useWorkspaceTabsStore()
-const { openingField, currency, currencyOptions, serviceLabels } = useCommercialLabels()
+const { openingField, currency, currencyValue, currencyOptions, serviceLabels } = useCommercialLabels()
 const supplemental = ref<Record<string, unknown>>({})
 const auth = useAuthStore()
+const toast = useToastStore()
 const hasGranularOperationsScope = (scope: string) => auth.hasScope(scope) || auth.hasRole('SuperAdmin')
 const canEditOriginPlanning = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditPlanning))
 const canEditOriginProgress = computed(() => level('COORDINACION_ORIGEN') === 'EDITABLE' && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.originEditProgress))
@@ -979,7 +982,14 @@ const costWorkspaceStageId = ref<string>()
 const snapshotCosts = ref<OperationsSnapshotCost[]>([])
 const commercialConditions = ref<OperationsCommercialConditions | null>(null)
 const costError = ref(false)
-const costChecks = ref<OperationsCostChecks | null>(null)
+const costStore = useOperationsCostStore()
+const costChecks = computed<OperationsCostChecks | null>({
+  get: () => costStore.checks[caseId.value] ?? null,
+  set: value => {
+    if (value) costStore.apply(value)
+    else delete costStore.checks[caseId.value]
+  },
+})
 const costChecksError = ref(false)
 const checkBusy = ref(false)
 const checkError = ref('')
@@ -988,8 +998,64 @@ const selectedMatchIds = ref<string[]>([])
 const costBatchError = ref('')
 let costBatchGeneration = 0
 let costBatchRealtimePending = false
+let costRealtimeVersion = 0
+let costReadSequence = 0
 const costBatchBusy = ref(false)
-onBeforeUnmount(() => { ++costBatchGeneration })
+onBeforeUnmount(() => { ++costBatchGeneration; delete costStore.checks[caseId.value] })
+watch(caseId, (_, previous) => { delete costStore.checks[previous] })
+async function refreshCostProjection(lineIds: string[] = [], expectedVersion?: number) {
+  const detail = record.value
+  if (!detail || !auth.hasScope('operations.cost.read')) return
+  const id = detail.id, actor = auth.userId, request = ++costReadSequence
+  const active = () => request === costReadSequence && id === caseId.value && record.value?.id === id &&
+    actor === auth.userId && auth.hasScope('operations.cost.read')
+  let partial = lineIds.length > 0 && lineIds.length <= 100 && !!costChecks.value
+  let update = await operationsApi.caseCostChecks(id, partial ? lineIds : [])
+  if (!active() || update.version < record.value!.version) return
+  const referenceDiffers = () => update.snapshotId !== costChecks.value?.snapshotId ||
+    update.commercialRevision !== costChecks.value?.commercialRevision
+  if (partial && (referenceDiffers() || update.version !== expectedVersion)) {
+    partial = false
+    update = await operationsApi.caseCostChecks(id)
+  }
+  if (!active() || update.version < record.value!.version) return
+  if (referenceDiffers()) {
+    const reference = await operationsApi.caseCosts(id)
+    if (!active() || update.version < record.value!.version) return
+    if (reference.costReferenceRevision !== update.commercialRevision) return
+    snapshotCosts.value = reference.snapshotItems || []
+    costs.value = reference.items
+  }
+  costStore.apply(update, partial)
+  costChecksError.value = false
+  if (record.value!.version < update.version) record.value!.version = update.version
+  if (detail.sourceQuoteId) {
+    const latest = await operationsApi.caseQuoteComparison(id).catch(() => null)
+    if (active() && latest && latest.version >= (comparison.value?.version ?? 0)) comparison.value = latest
+  }
+}
+
+async function finishCostMutation(lineIds: string[], version: number) {
+  const id = caseId.value, user = auth.userId, generation = costBatchGeneration
+  const active = () => id === caseId.value && user === auth.userId && generation === costBatchGeneration
+  try {
+    await refreshCostProjection(lineIds, version)
+    if (!active()) return
+    if (costBatchRealtimePending || costRealtimeVersion > (costChecks.value?.version ?? 0)) {
+      const needsRecovery = costBatchRealtimePending
+      costBatchRealtimePending = false
+      costRealtimeVersion = 0
+      if (needsRecovery) await load(true)
+      else await refreshCostProjection()
+    }
+  } catch {
+    if (!active()) return
+    if (record.value?.id === id && record.value.version < version) record.value.version = version
+    costChecksError.value = true
+    toast.warning('Costos guardados', 'No se pudo consultar su estado. Utiliza Actualizar.')
+  }
+}
+
 const checkDraft = ref<{ caseId: string; lineId: string; description: string; currencyCode: string; currencyName: string | null; quoted: number; quantity: number | null; chargeBasis: string | null; snapshotId: string; commercialRevision: number; expectedVersion: number; baseline: string; status: 'MATCH' | 'CHANGED' | 'NOT_APPLICABLE' } | null>(null)
 const checkActual = ref('')
 const checkReason = ref('')
@@ -1104,7 +1170,7 @@ async function openAdditionalCost(row?: ExtraCostRow) {
 }
 async function saveAdditionalCost() {
   const draft = extraDraft.value
-  if (!draft || !extraValid.value || extraBusy.value || checkBusy.value || draft.caseId !== caseId.value) return
+  if (!draft || !extraValid.value || extraBusy.value || checkBusy.value || requestingReview.value || draft.caseId !== caseId.value) return
   const forms = extraForms.value.map(form => ({ ...form }))
   const generation = ++costBatchGeneration, userId = auth.userId, initialSequence = sequence
   const active = () => generation === costBatchGeneration && caseId.value === draft.caseId &&
@@ -1126,7 +1192,7 @@ async function saveAdditionalCost() {
           chargeBasis: form.chargeBasis, quantity: extraQuantity(form), unitCost: extraUnitCost(form), currencyCode: form.currencyCode,
           sourceCostId: form.sourceCostId, costDetailType: form.costDetailType } })
       saved.add(form.key)
-      if (result.version !== version + (result.duplicate ? 0 : 1)) {
+      if ((result.duplicate ? result.version !== version : result.version <= version)) {
         throw new Error('La versión del expediente cambió. Revisa los cargos pendientes.')
       }
       version = result.version
@@ -1136,12 +1202,7 @@ async function saveAdditionalCost() {
   } finally {
     try {
       if (active()) {
-        costBatchRealtimePending = false
-        await load(true)
-        if (active() && costBatchRealtimePending) {
-          costBatchRealtimePending = false
-          await load(true)
-        }
+        await finishCostMutation(failure ? [] : forms.map(form => form.lineId), version)
         if (active()) {
           // Stable UUIDs identify creates even when the server committed but its response was lost.
           if (!draft.editing && costChecks.value?.snapshotId === draft.snapshotId &&
@@ -1151,6 +1212,7 @@ async function saveAdditionalCost() {
             }
           }
           if (saved.size === forms.length) {
+            toast.success('Cargos adicionales guardados')
             resetExtraDraft()
             checkMessage.value = saved.size + ' cargo(s) adicional(es) guardado(s). Revise y envíe las diferencias a Pricing.'
           } else {
@@ -1208,9 +1270,9 @@ const checkDraftValid = computed(() => !!checkDraft.value && (checkDraft.value.s
     checkReason.value.trim().length <= (checkDraft.value.status === 'NOT_APPLICABLE' ? 1989 : 2000))))
 async function saveCostCheck() {
   const draft = checkDraft.value
-  if (!draft || !checkDraftValid.value || checkBusy.value || draft.caseId !== caseId.value) return
+  if (!draft || !checkDraftValid.value || checkBusy.value || draft.caseId !== caseId.value || extraBusy.value || requestingReview.value) return
   const actor = auth.userId
-  checkBusy.value = true; checkError.value = ''
+  checkBusy.value = true; costBatchBusy.value = true; checkError.value = ''
   try {
     const save = (expectedVersion: number) => operationsApi.saveCostCheck(draft.caseId, draft.lineId, {
       expectedVersion, snapshotId: draft.snapshotId, commercialRevision: draft.commercialRevision,
@@ -1224,7 +1286,7 @@ async function saveCostCheck() {
       saved = await save(draft.expectedVersion)
     } catch (cause) {
       if (!(cause instanceof ApiError) || !['OPERATIONS_CASE_VERSION_CONFLICT','OPERATIONS_COST_CONCURRENT_UPDATE'].includes(cause.code || '')) throw cause
-      await load(true)
+      await refreshCostProjection()
       const current = record.value
       const context = costChecks.value
       const line = checkById.value.get(draft.lineId.toLowerCase())
@@ -1236,26 +1298,25 @@ async function saveCostCheck() {
     }
     if (caseId.value !== draft.caseId || auth.userId !== actor) return
     checkDraft.value = null
-    if (record.value?.id === draft.caseId && record.value.version < saved.version)
-      record.value = { ...record.value, version: saved.version }
-    await load(true, undefined, true)
+    await finishCostMutation([draft.lineId], saved.version)
+    if (caseId.value === draft.caseId && auth.userId === actor) toast.success(draft.status === 'MATCH' ? 'Costo validado' : 'Diferencia guardada')
     if (caseId.value === draft.caseId && auth.userId === actor) checkMessage.value = draft.status === 'MATCH' ? 'Costo validado.' : 'Diferencia guardada. Consulta el estado del envío en la comparación comercial.'
   } catch (cause) {
     if (caseId.value === draft.caseId && auth.userId === actor)
       checkError.value = cause instanceof ApiError && cause.code === 'OPERATIONS_CASE_VERSION_CONFLICT'
         ? 'El expediente cambió desde que abrió el rubro. Sus datos siguen en el formulario. Revise el costo vigente antes de confirmar.'
         : cause instanceof Error ? cause.message : 'No se pudo guardar la validación.'
-  } finally { checkBusy.value = false }
+  } finally { checkBusy.value = false; costBatchBusy.value = false }
 }
 watch(() => record.value?.status, status => { if (status === "CANCELLED") { generalEditing.value = false; originEditing.value = false; editing.value = false; canEditGeneral.value = false } })
 watch([caseId, () => auth.userId], () => {
   costWorkspaceStageId.value = undefined
   changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
-  ++costBatchGeneration
+  ++costBatchGeneration; ++costReadSequence; costRealtimeVersion = 0
   selectedMatchIds.value = []; costBatchError.value = ''
   costChecks.value = null; checkDraft.value = null; checkError.value = ''; checkMessage.value = ''
 })
-const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null, utility: null, margin: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id.toLowerCase()) })))
+const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null, commercialCategory: null, utility: null, margin: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id.toLowerCase()) })))
 type CostValidationRow = (typeof costRows.value)[number]
 const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === 'AVAILABLE' &&
   !!row.validation?.canValidate && !['MATCH', 'UPDATED'].includes(row.validation.status) &&
@@ -1277,23 +1338,37 @@ function toggleAllPendingMatches(checked: boolean) {
   selectedMatchIds.value = checked ? [...new Set([...selectedMatchIds.value, ...pending])] : selectedMatchIds.value.filter(id => !pending.has(id))
   costBatchError.value = ''; checkMessage.value = ''
 }
-watch([() => record.value?.version, () => costChecks.value?.snapshotId, () => costChecks.value?.commercialRevision, () => auth.hasScope('operations.cost.read')], () => {
+watch([() => costChecks.value?.snapshotId, () => costChecks.value?.commercialRevision, () => auth.hasScope('operations.cost.read')], () => {
   if (!costBatchBusy.value && selectedMatchIds.value.length) {
     selectedMatchIds.value = []
     costBatchError.value = 'La referencia cambió. Revisa los costos y vuelve a seleccionar.'
   }
 })
+watch(checkById, (current, previous) => {
+  if (costBatchBusy.value || !selectedMatchIds.value.length) return
+  const retained = selectedMatchIds.value.filter(id => {
+    const before = previous.get(id.toLowerCase()), after = current.get(id.toLowerCase())
+    return before && after?.canValidate && costCheckBaseline(before) === costCheckBaseline(after)
+  })
+  if (retained.length !== selectedMatchIds.value.length) {
+    selectedMatchIds.value = retained
+    costBatchError.value = 'Algunos rubros seleccionados cambiaron. Revisa la selección vigente.'
+  }
+})
 async function saveSelectedCostChecks() {
   const detail = record.value, context = costChecks.value
   if (!detail || !context?.snapshotId || context.commercialRevision == null || costSelectionBlocked.value || !selectedMatchIds.value.length) return
-  const ids = [...selectedMatchIds.value]
-  if (ids.some(id => !costRows.value.some(row => row.id === id && canSelectMatch(row)))) {
-    selectedMatchIds.value = []; costBatchError.value = 'Los costos seleccionados ya no están disponibles. Revisa la referencia actual.'
+  const editable = new Set(costWorkspaceRows.value.filter(canSelectMatch).map(row => row.id))
+  const ids = selectedMatchIds.value.filter(id => editable.has(id))
+  if (ids.length !== selectedMatchIds.value.length) {
+    selectedMatchIds.value = ids
+    costBatchError.value = 'Algunos costos seleccionados cambiaron. Revisa la selección vigente.'
     return
   }
   const generation = ++costBatchGeneration, userId = auth.userId, initialSequence = sequence
   const caseIdAtStart = detail.id, snapshotId = context.snapshotId, revision = context.commercialRevision
   const active = () => generation === costBatchGeneration && caseId.value === caseIdAtStart && auth.userId === userId && auth.hasScope('operations.cost.read') && record.value?.id === caseIdAtStart
+  const savedIds = new Set<string>()
   let version = detail.version, saved = 0, failure = ''
   checkBusy.value = true; costBatchBusy.value = true; costBatchRealtimePending = false
   costBatchError.value = ''; checkMessage.value = ''
@@ -1306,10 +1381,10 @@ async function saveSelectedCostChecks() {
       const result = await operationsApi.saveCostCheck(caseIdAtStart, lineId, {
         expectedVersion: version, snapshotId, commercialRevision: revision, status: 'MATCH', actualAmount: null, reason: null,
       })
-      saved++
+      saved++; savedIds.add(lineId)
       // A duplicate response may carry a newer version from an unrelated concurrent change.
       // Do not adopt that version and overwrite a subsequently changed cost.
-      if (result.version !== version + (result.duplicate ? 0 : 1)) {
+      if ((result.duplicate ? result.version !== version : result.version <= version)) {
         throw new Error('La versión del expediente cambió. Revisa las coincidencias restantes.')
       }
       version = result.version
@@ -1319,17 +1394,11 @@ async function saveSelectedCostChecks() {
   } finally {
     try {
       if (active()) {
-        selectedMatchIds.value = []
-        costBatchRealtimePending = false
-        await load(true)
-        // Reconcile a concurrent invalidation received during the final read.
-        if (active() && costBatchRealtimePending) {
-          costBatchRealtimePending = false
-          await load(true)
-        }
+        selectedMatchIds.value = selectedMatchIds.value.filter(id => !savedIds.has(id))
+        await finishCostMutation(failure ? [] : [...savedIds], version)
         if (active()) {
           if (failure) costBatchError.value = saved + ' de ' + ids.length + ' coincidencias guardadas. ' + failure + ' Revisa los pendientes antes de reintentar.'
-          else checkMessage.value = saved + ' coincidencias guardadas. La QUO original no cambió.'
+          else toast.success(saved + ' coincidencias guardadas')
         }
       }
     } finally {
@@ -1340,69 +1409,62 @@ async function saveSelectedCostChecks() {
 function amountLabel(value: number | null | undefined) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : 'Por confirmar'
 }
-const costStageLabels = { ORIGIN: 'Origen', TRANSIT: 'Tránsito', REGIONAL: 'Transporte regional', HUB: 'HUB', DESTINATION: 'Destino' }
 const costStatusLabels: Record<OperationsCostCheck['status'], string> = {
   PENDING: 'Pendiente de validación', MATCH: 'Validado', CHANGED: 'Con discrepancia',
   SENT_TO_PRICING: 'Enviado a Pricing', IN_REVIEW: 'En revisión', UPDATED: 'Actualizado',
 }
-const costGroups = computed(() => {
-  const groups = new Map<string, { key: string; title: string; context: string; rows: CostValidationRow[] }>()
-  for (const row of costWorkspaceRows.value) {
-    const owner = row.validation
-    const key = owner?.stageId ? owner.stageId + ':' + (owner.segmentId ?? '') : 'unassigned'
-    let group = groups.get(key)
-    if (!group) {
-      group = { key, title: owner?.area ? costStageLabels[owner.area] : 'Responsabilidad por confirmar',
-        context: [owner?.country, owner?.segment, owner?.team].filter(Boolean).join(' · '), rows: [] }
-      groups.set(key, group)
-    }
-    group.rows.push(row)
+const closedCost = (status?: OperationsCostCheck['status']) => status === 'MATCH' || status === 'UPDATED'
+const costGroups = computed(() => ([
+  { key: 'ORIGIN', title: 'Origen' }, { key: 'DESTINATION', title: 'Destino' },
+  { key: 'UNKNOWN', title: 'Responsabilidad por confirmar' },
+] as const).map(group => {
+  const rows = costWorkspaceRows.value.filter(row => (row.validation?.area || 'UNKNOWN') === group.key)
+  const totals = new Map<string, { code: string; quoted: number | null; confirmed: number | null; requested: number | null }>()
+  function add(code: string, field: 'quoted' | 'confirmed' | 'requested', amount: number | null | undefined) {
+    if (amount == null || !Number.isFinite(amount)) return
+    const label = code || 'Moneda por identificar'
+    const total = totals.get(label) ?? { code: label, quoted: null, confirmed: null, requested: null }
+    total[field] = (total[field] ?? 0) + amount
+    totals.set(label, total)
   }
-  return [...groups.values()]
-})
-const costColumns = computed<DhTableColumn<(typeof costRows.value)[number]>[]>(() => [
-  { key: 'description', label: 'Rubro', width: '18rem' },
-  { key: 'costDetailType', label: 'Categoría', width: '8rem' },
+  for (const row of rows) {
+    const code = currencyValue(row.currencyCode, row.currencyName)
+    add(code, 'quoted', row.costAmount)
+    add(code, 'confirmed', row.validation?.confirmedAmount)
+    if (!closedCost(row.validation?.status)) {
+      add(currencyValue(row.validation?.requestedCurrency) || code, 'requested', row.validation?.requestedAmount)
+    }
+  }
+  if (!costWorkspaceStageId.value) {
+    for (const row of additionalCostRows.value.filter(row => row.area === group.key)) {
+      add(currencyValue(row.currencyCode), 'requested', row.amount)
+    }
+    const pickup = costChecks.value?.pickup
+    if (group.key === 'ORIGIN' && pickup) add(currencyValue(pickup.currencyCode), 'requested', pickup.amount)
+  }
+  return { ...group, rows, totals: [...totals.values()],
+    validated: rows.filter(row => closedCost(row.validation?.status)).length }
+}).filter(group => group.rows.length || group.totals.length))
+const costColumns = computed<DhTableColumn<CostValidationRow>[]>(() => [
+  { key: 'description', label: 'Rubro', width: '16rem' },
+  { key: 'costDetailType', label: 'Categoría', width: '7rem' },
   { key: 'unitCost', label: 'Cálculo', width: '8rem' },
-  { key: 'supplierName', label: 'Proveedor', width: '12rem' },
-  { key: 'costAmount', label: 'Costo cotizado', align: 'right', width: '10rem' },
-  { key: 'actual', label: 'Costo confirmado', align: 'right', width: '10rem' },
-  { key: 'request', label: 'Costo solicitado', align: 'right', width: '10rem' },
-  ...(auth.hasScope('operations.finance.manage') ? [{ key: 'commercial', label: 'Venta y rentabilidad' }] : []),
-  { key: 'validation', label: 'Validación', width: '10rem' },
-  { key: 'actions', label: 'Acciones', width: '10rem' },
+  { key: 'supplierName', label: 'Proveedor', width: '9rem' },
+  { key: 'costAmount', label: 'Cotizado', align: 'right', width: '8rem' },
+  { key: 'actual', label: 'Confirmado', align: 'right', width: '8rem' },
+  { key: 'request', label: 'Solicitado', align: 'right', width: '9rem' },
+  ...(auth.hasScope('operations.finance.manage') ? [{ key: 'commercial', label: 'Venta y rentabilidad', width: '10rem' }] : []),
+  { key: 'validation', label: 'Validación', width: '9rem' },
+  ...(costWorkspaceRows.value.some(row => row.validation?.canValidate)
+    ? [{ key: 'actions', label: 'Acciones', width: '10rem' }] : []),
 ])
-const costValidationTotals = computed(() => {
-  const groups = new Map<string, { code: string; quoted: number; confirmed: number | null; requested: number | null; delta: number; pending: number; unknownQuote: boolean }>()
-  function group(code: string) {
-    let item = groups.get(code)
-    if (!item) { item = { code, quoted: 0, confirmed: null, requested: null, delta: 0, pending: 0, unknownQuote: false }; groups.set(code, item) }
-    return item
-  }
-  for (const row of costRows.value) {
-    const code = currency(row.currencyCode, row.currencyName) || 'Moneda por identificar'
-    const item = group(code)
-    if (row.costAmount == null || !Number.isFinite(row.costAmount)) item.unknownQuote = true
-    else item.quoted += row.costAmount
-    const validation = row.validation
-    if (validation?.confirmedAmount != null) item.confirmed = (item.confirmed ?? 0) + validation.confirmedAmount
-    if (validation?.requestedAmount != null && !['MATCH', 'UPDATED'].includes(validation.status)) {
-      const requested = group(currency(validation.requestedCurrency) || code)
-      requested.requested = (requested.requested ?? 0) + validation.requestedAmount
-      if (requested === item) item.delta += validation.difference ?? 0
-    }
-    if (!validation || !['MATCH', 'UPDATED'].includes(validation.status)) item.pending++
-  }
-  for (const row of additionalCostRows.value) {
-    const item = group(row.currencyCode); item.requested = (item.requested ?? 0) + row.amount; item.delta += row.amount; item.pending++
-  }
-  if (costChecks.value?.pickup) {
-    const pickup = costChecks.value.pickup, item = group(pickup.currencyCode)
-    item.requested = (item.requested ?? 0) + pickup.amount; item.delta += pickup.amount; item.pending++
-  }
-  return [...groups.values()]
-})
-const missingCostProviders = computed(() => costRows.value.filter(cost => !readable(cost.supplierName)).length)
+const collapsedCostGroups = ref<string[]>([])
+watch(caseId, () => { collapsedCostGroups.value = [] })
+function toggleCostGroup(key: string) {
+  collapsedCostGroups.value = collapsedCostGroups.value.includes(key)
+    ? collapsedCostGroups.value.filter(group => group !== key)
+    : [...collapsedCostGroups.value, key]
+}
 const commercialReviews = ref<OperationsServiceReviewDashboard | null>(null)
 const contacts = ref<OperationsContact[]>([])
 const contactsError = ref(false)
@@ -5807,7 +5869,7 @@ async function requestCommercialReview(costOnly = false) {
   const id = record.value?.id
   const comment = reviewComment.value.trim()
   if (!id || !selected?.canRequest || selected.currentReview || openCommercialReview.value || !discrepancyCount.value ||
-      requestingReview.value || !comment || comment.length > 300 ||
+      requestingReview.value || checkBusy.value || extraBusy.value || !comment || comment.length > 300 ||
       (costOnly && (!auth.hasScope('operations.cost.read') || !selected.fingerprint || !costReviewRows.value.length))) return
   const generation = ++reviewGeneration
   const actor = auth.userId
@@ -5853,7 +5915,8 @@ async function requestCommercialReview(costOnly = false) {
       return
     }
     reviewComment.value = ''
-    await load(true)
+    if (costOnly) { await refreshCostProjection(); if (active()) toast.success('Solicitud a Pricing registrada') }
+    else await load(true)
     if (active()) message.value = result.kind === 'existing' || result.kind === 'sent' && result.response.duplicate
       ? 'La revisión ya está registrada. No se creó otra solicitud.'
       : 'Diferencias registradas; solicitud registrada para envío a Pricing.'
@@ -5973,12 +6036,12 @@ const routingWorkspaceAvailable = computed(() =>
   !routingOperationalTabs.includes(selectedTab.value))
 
 
-useOperationsCaseRealtime(caseId, (_id, reason) => {
+useOperationsCaseRealtime(caseId, (_id, reason, change) => {
   if (reason === 'revoked') {
     routing.reset()
     // A former assignment cannot retain a visible private workspace or edit
     // after a server revocation. Invalidate in-flight reads before clearing.
-    ++sequence
+    ++sequence; ++costReadSequence
     changeCustomerOpen.value = false; changeCustomerDraft.value = null; ++customerLookupGeneration; changeCustomerOptions.value = []
     record.value = null; workspace.value = null; access.value = []
     try {
@@ -6001,6 +6064,13 @@ useOperationsCaseRealtime(caseId, (_id, reason) => {
     selectedTab.value = 'RESUMEN'; editing.value = false; originEditing.value = false; generalEditing.value = false; canEditGeneral.value = false
     caseEditContext.value = null; associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = []; associatedTeamsEditing.value = false; associatedTeamsBusy.value = false
     return load()
+  }
+  if ((change?.costOnly || reason === 'recovery' && selectedTab.value === 'QUO' && quoSection.value === 'costs') &&
+      auth.hasScope('operations.cost.read')) {
+    const version = change?.version ?? 0
+    if (version && version <= (costChecks.value?.version ?? 0)) return
+    if (costBatchBusy.value || requestingReview.value) { costRealtimeVersion = Math.max(costRealtimeVersion, version); return }
+    return refreshCostProjection()
   }
   if (routingViewAllowed.value) void routing.refresh()
   cargoRefreshKey.value++
@@ -7177,7 +7247,6 @@ watch(() => route.query.commercialReview, value => {
             <div class="flex flex-wrap items-center gap-2">
               <DhButton v-if="costWorkspaceStageId" size="sm" variant="secondary" label="Ver costos de todas las etapas"
                 :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="costWorkspaceStageId = undefined" />
-              <DhBadge v-if="missingCostProviders" variant="warning">{{ missingCostProviders }} rubros sin proveedor registrado</DhBadge>
               <DhButton v-if="extraAreaOptions.length" :icon="Plus" label="Registrar cargo adicional" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost()" />
             </div>
           </div>
@@ -7199,19 +7268,10 @@ watch(() => route.query.commercialReview, value => {
               <DhButton size="sm" :icon="Check" :label="'Guardar coincidencias (' + selectedMatchIds.length + ')'" :loading="costBatchBusy" :disabled="costSelectionBlocked || !selectedMatchIds.length" @click="saveSelectedCostChecks" />
             </div>
           </div>
-          <div v-if="!costError && !costChecksError && costChecks?.state === 'AVAILABLE'" class="mb-4 space-y-2">
-            <div v-for="group in costValidationTotals" :key="group.code" class="grid gap-3 rounded-xl border border-[var(--dh-border)] p-3 sm:grid-cols-3 lg:grid-cols-5">
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Referencia cotizada · {{ group.code }}</p><p class="font-semibold tabular-nums">{{ group.unknownQuote || group.code === 'Moneda por identificar' ? 'Por confirmar' : amountLabel(group.quoted) }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Costo confirmado</p><p class="font-semibold tabular-nums">{{ group.confirmed != null && group.code !== 'Moneda por identificar' ? amountLabel(group.confirmed) : '—' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Costo solicitado</p><p class="font-semibold tabular-nums">{{ group.requested != null && group.code !== 'Moneda por identificar' ? amountLabel(group.requested) : '—' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Diferencia solicitada</p><p class="font-semibold tabular-nums">{{ group.requested != null && group.code !== 'Moneda por identificar' ? amountLabel(group.delta) : '—' }}</p></div>
-              <div><p class="text-xs text-[var(--dh-text-muted)]">Rubros pendientes</p><p class="font-semibold tabular-nums">{{ group.pending }}</p></div>
-            </div>
-          </div>
           <div v-if="costChecks?.pickup" class="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[var(--dh-border)] p-3">
             <div>
               <p class="font-semibold">Recolecta · costo adicional de origen</p>
-              <p class="text-sm tabular-nums">{{ costChecks.pickup.currencyCode }} {{ amountLabel(costChecks.pickup.amount) }}</p>
+              <p class="text-sm tabular-nums">{{ currencyValue(costChecks.pickup.currencyCode) }} {{ amountLabel(costChecks.pickup.amount) }}</p>
               <p v-if="costChecks.pickup.reason" class="text-xs text-[var(--dh-text-muted)]">{{ costChecks.pickup.reason }}</p>
             </div>
             <DhBadge variant="warning">Pendiente de incorporar a la QUO</DhBadge>
@@ -7219,27 +7279,41 @@ watch(() => route.query.commercialReview, value => {
           <p v-if="!costError && !costRows.length" class="text-sm text-[var(--dh-text-muted)]">No hay rubros disponibles en la cotización aceptada.</p>
           <p v-if="!costError && costWorkspaceStageId && !costWorkspaceRows.length" class="mb-3 text-sm text-[var(--dh-text-muted)]">La referencia vigente no tiene rubros asignados a esta etapa.</p>
           <section v-for="group in costError ? [] : costGroups" :key="group.key" class="mb-5 min-w-0 space-y-2">
-            <header>
-              <h3 class="font-semibold">{{ group.title }}</h3>
-              <p v-if="group.context" class="text-sm text-[var(--dh-text-muted)]">{{ group.context }}</p>
+            <header class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold">
+                <DhButton variant="ghost" size="sm" :icon="ChevronDown" :label="group.title"
+                  :aria-expanded="!collapsedCostGroups.includes(group.key)" @click="toggleCostGroup(group.key)" />
+              </h3>
+              <span class="text-xs tabular-nums text-[var(--dh-text-muted)]">
+                {{ group.rows.length }} rubros · {{ group.validated }} de {{ group.rows.length }} validados
+              </span>
             </header>
-            <DhDataTable :columns="costColumns" :rows="group.rows" :table-min-width="auth.hasScope('operations.finance.manage') ? '106rem' : '96rem'" :row-clickable="false"
-              class="[&_.dh-data-table-desktop_th]:whitespace-nowrap [&_.dh-data-table-desktop_td]:[overflow-wrap:normal]">
+            <div v-show="!collapsedCostGroups.includes(group.key)" class="min-w-0 space-y-2">
+              <dl v-for="total in group.totals" :key="total.code"
+                class="grid grid-cols-3 gap-2 rounded-xl border border-[var(--dh-border)] px-3 py-2 text-xs tabular-nums">
+                <div v-for="metric in [{ label: 'Cotizado', value: total.quoted }, { label: 'Confirmado', value: total.confirmed }, { label: 'Solicitado', value: total.requested }]" :key="metric.label">
+                  <dt class="text-[var(--dh-text-muted)]">{{ metric.label }}</dt>
+                  <dd class="font-semibold">{{ metric.value == null ? '—' : total.code + ' ' + amountLabel(metric.value) }}</dd>
+                </div>
+              </dl>
+              <DhDataTable v-if="group.rows.length" compact :sticky-actions="false" :columns="costColumns" :rows="group.rows" row-key="id"
+                :row-clickable="false" class="[&_.dh-data-table-desktop_td]:py-2 [&_.dh-data-table-desktop_th]:py-2">
               <template #cell-description="{ row }">
-                <p class="font-semibold [overflow-wrap:normal] sm:min-w-56">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
+                <p class="break-words font-semibold">{{ readable(row.description) || 'Rubro pendiente de identificar' }}</p>
+                <p v-if="row.validation?.stageKind === 'HUB' || row.validation?.ambiguous" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.ambiguous ? 'Tramo por confirmar' : [row.validation.segment, row.validation.team].filter(Boolean).join(' · ') }}</p>
                 <p v-if="row.validation?.service && row.validation.service !== row.costDetailType" class="text-xs text-[var(--dh-text-muted)]">{{ row.validation.service }}</p>
               </template>
-              <template #cell-supplierName="{ row }"><span class="block [overflow-wrap:normal] sm:min-w-36">{{ readable(row.validation?.supplierName ?? row.supplierName) || 'Proveedor pendiente' }}</span></template>
-              <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.costDetailType) }}</template>
+              <template #cell-supplierName="{ row }"><span class="block break-words">{{ readable(row.validation?.supplierName ?? row.supplierName) || '—' }}</span></template>
+              <template #cell-costDetailType="{ row }">{{ costCategoryLabel(row.commercialCategory ?? row.costDetailType) }}</template>
               <template #cell-unitCost="{ row }"><span>{{ row.quantity ?? '—' }} × {{ amountLabel(row.unitCost) }}</span><p class="text-xs text-[var(--dh-text-muted)]">{{ chargeBasisLabel(row.chargeBasis) }}</p></template>
-              <template #cell-costAmount="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums">{{ currency(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
+              <template #cell-costAmount="{ row }"><span class="whitespace-nowrap font-semibold tabular-nums">{{ currencyValue(row.currencyCode, row.currencyName) || 'Moneda pendiente' }} {{ amountLabel(row.costAmount) }}</span></template>
               <template #cell-actual="{ row }">
-                <span v-if="row.validation?.confirmedAmount != null" class="tabular-nums">{{ amountLabel(row.validation.confirmedAmount) }}</span>
+                <span v-if="row.validation?.confirmedAmount != null" class="tabular-nums">{{ currencyValue(row.currencyCode, row.currencyName) }} {{ amountLabel(row.validation.confirmedAmount) }}</span>
                 <span v-else>—</span>
               </template>
               <template #cell-request="{ row }">
                 <template v-if="row.validation?.requestedAmount != null">
-                  <p class="whitespace-nowrap font-semibold tabular-nums">{{ currency(row.validation.requestedCurrency) || currency(row.currencyCode, row.currencyName) }} {{ amountLabel(row.validation.requestedAmount) }}</p>
+                  <p class="whitespace-nowrap font-semibold tabular-nums">{{ currencyValue(row.validation.requestedCurrency) || currencyValue(row.currencyCode, row.currencyName) }} {{ amountLabel(row.validation.requestedAmount) }}</p>
                   <p v-if="row.validation.difference != null" class="text-xs tabular-nums">Diferencia {{ amountLabel(row.validation.difference) }}</p>
                   <p v-else class="text-xs">Cambio de moneda</p>
                   <p v-if="row.validation.reason" class="max-w-64 break-words text-xs text-[var(--dh-text-muted)]">{{ row.validation.reason }}</p>
@@ -7255,7 +7329,7 @@ watch(() => route.query.commercialReview, value => {
                 <span v-else>—</span>
               </template>
               <template #cell-validation="{ row }">
-                <div v-if="row.validation" class="min-w-40 space-y-1">
+                <div v-if="row.validation" class="space-y-1">
                   <DhBadge :variant="['MATCH', 'UPDATED'].includes(row.validation.status) ? 'success' : row.validation.status === 'CHANGED' ? 'warning' : 'neutral'">
                     {{ selectedMatchIds.includes(row.id) ? 'Por guardar' : costStatusLabels[row.validation.status] }}
                   </DhBadge>
@@ -7264,22 +7338,23 @@ watch(() => route.query.commercialReview, value => {
                 <span v-else>—</span>
               </template>
               <template #cell-actions="{ row }">
-                  <div v-if="row.validation?.canValidate" class="flex flex-wrap items-start gap-2 sm:min-w-36 sm:flex-col">
+                  <div v-if="row.validation?.canValidate" class="flex flex-col items-start gap-1">
                     <DhButton v-if="canSelectMatch(row)" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" size="sm" variant="secondary" label="Coincide" @click="openCostCheck(row, row.validation, 'MATCH')" />
                     <DhCheckbox :model-value="['MATCH', 'UPDATED'].includes(row.validation.status) || selectedMatchIds.includes(row.id)" label="Sí coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
                     <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                     <DhButton v-if="row.costAmount != null && row.costAmount > 0" size="sm" variant="ghost" label="No aplica" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'NOT_APPLICABLE')" />
                   </div>
-                  <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.stageId ? 'Solo consulta' : 'Por asignar' }}</span>
+                  <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.area && !row.validation.ambiguous ? 'Solo consulta' : 'Responsabilidad por confirmar' }}</span>
               </template>
-            </DhDataTable>
+              </DhDataTable>
+            </div>
           </section>
           <div v-if="additionalCostRows.length" class="mt-4 space-y-2">
             <p class="font-semibold">Cargos adicionales registrados</p>
             <DhDataTable :sticky-actions="false" :columns="additionalCostColumns" :rows="additionalCostRows">
               <template #cell-description="{ row }"><p class="font-semibold">{{ row.description }}</p><p class="text-xs text-[var(--dh-text-muted)]">{{ row.reason }}</p></template>
               <template #cell-area="{ row }">{{ extraAreaLabel(row.area) }}</template>
-              <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ row.currencyCode }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
+              <template #cell-amount="{ row }"><p class="font-semibold tabular-nums">{{ currencyValue(row.currencyCode) }} {{ amountLabel(row.amount) }}</p><p class="text-xs">{{ row.quantity }} × {{ amountLabel(row.unitCost) }} · {{ chargeBasisLabel(row.chargeBasis) }}</p></template>
               <template #cell-actions="{ row }"><DhBadge variant="warning">Cargo adicional</DhBadge><DhButton v-if="row.canEdit" class="mt-1" variant="secondary" size="sm" :icon="Pencil" label="Editar" :disabled="extraBusy || requestingReview || checkBusy || selectedMatchIds.length > 0" @click="openAdditionalCost(row)" /></template>
             </DhDataTable>
           </div>
