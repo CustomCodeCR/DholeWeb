@@ -114,3 +114,25 @@ test('sends all seven persisted changes once with superseded history and incompl
   assert.equal((await submitCommercialReview(initial, hiddenCosts.deps)).kind, 'blocked')
   assert.deepEqual(hiddenCosts.versions, [])
 })
+
+test('sends the new draft to the same open review and retries a concurrent amendment', async () => {
+  const initial = snapshot(18)
+  const current = {
+    ...initial,
+    pricingPending: true,
+    openReview: { id: 'open', status: 'REVIEWING', requestedAtUtc: '2026-12-27', commercialRevision: 2,
+      matchesCurrentComparison: false, amendmentVersion: 3 },
+    draft: { idtra: 'IDTRA12971', quoteId: 'quote', acceptedOptionId: 'option', commercialRevision: 2, rows: initial.rows },
+  }
+  const next = { ...current, version: 19, openReview: { ...current.openReview, amendmentVersion: 4 } }
+  const { deps, versions } = make([current, next], 1)
+  const amendments: (number | undefined)[] = []
+  const send = deps.send
+  deps.send = comparison => {
+    amendments.push(comparison.openReview?.amendmentVersion)
+    return send(comparison)
+  }
+  assert.equal((await submitCommercialReview(current, deps)).kind, 'sent')
+  assert.deepEqual(versions, [18, 19])
+  assert.deepEqual(amendments, [3, 4])
+})

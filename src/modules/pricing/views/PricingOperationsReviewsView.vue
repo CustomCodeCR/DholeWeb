@@ -307,13 +307,18 @@ const operationsEquipmentWeightDraft = computed(() => {
     const weightDraft = verifiedEquipmentWeights(live?.equipmentWeightDraft)
     return weightDraft ? { ...row, equipmentWeightDraft: weightDraft } : row
   })
+  if (rows.some(row => row.field.startsWith('overweight:')) && !rows.some(row => row.equipmentWeightDraft?.length)) {
+    const projection = comparisonChanges.value.find(row => row.equipmentWeightDraft?.length)?.equipmentWeightDraft
+    const index = rows.findIndex(row => row.field.startsWith('overweight:'))
+    if (projection && index >= 0) rows[index] = { ...rows[index]!, equipmentWeightDraft: projection }
+  }
   return buildVerifiedOperationsEquipmentWeightDraft(rows, historicalRevisions.value, originalRevision.value, review?.acceptedOptionId)
 })
 const operationsOtherChanges = computed(() => appliedChanges.value
   .filter(row => row.field !== 'weightValue' && !row.field.startsWith('cost:') &&
     (!operationsExwDraft.value || !['incoterm', 'pickupAddress'].includes(row.field)) &&
     !(operationsCargoDraft.value.length && operationsCargoDraftFields.includes(row.field)) &&
-    !(operationsEquipmentWeightDraft.value.length && row.field === "cargoOverweightUnits") &&
+    !(operationsEquipmentWeightDraft.value.length && (row.field === "cargoOverweightUnits" || row.field.startsWith("overweight:"))) &&
     !operationsMeasurementDraft.value.some(change => change.field === row.field) &&
     !operationsFieldDraft.value.some(change => change.field === row.field)).map(row => row.label))
 const operationsDraftMounted = computed(() => Boolean(wizardAnchor.value))
@@ -798,7 +803,6 @@ async function load(quiet = false) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         if (updated.version !== selected.value.version) {
           decision.value = ''
-          reason.value = ''
         }
         const awaitingFields = pendingNoApply.value
         selected.value = updated
@@ -816,7 +820,7 @@ async function load(quiet = false) {
         if (lease.value && updated.lockedByUserId !== auth.userId) clearLocalLease()
         if (!canEditReview(updated) && updated.workStatus !== 'AwaitingOperations' && showWizard.value && !needsHistoricalEvidence(updated)) {
           void nextTick(() => {
-            if (selected.value?.id === updated.id && !appliedFields.value.length) showWizard.value = false
+            if (selected.value?.id === updated.id && !appliedFields.value.length && !validLease.value) showWizard.value = false
           })
         }
         if (updated.workStatus !== 'AwaitingOperations' && Object.keys(fieldBusy.value).length) {
@@ -957,7 +961,7 @@ async function changePage(next: number) {
   await load()
 }
 useRealtimeListRefresh({ prefixes: ['/api/pricing', '/api/pricing/rates'],
-  refresh: () => load(true), isEditing: () => Boolean(reason.value.trim()) || saving.value })
+  refresh: () => load(true), isEditing: () => saving.value })
 function recoverReviews() { if (!reason.value.trim() && !saving.value) void load(true) }
 onMounted(() => {
   leaseTimer = window.setInterval(() => {

@@ -598,7 +598,7 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   if(!['FCL','FTL'].includes(normalizeOperationsShipment(original.ShipmentMode)||'')) return []
   const equipmentSource = rows.find(row => row.field === 'equipment' && row.equipmentWeightDraft?.length)
   const sources = equipmentSource ? [equipmentSource] : rows.filter(row => row.equipmentWeightDraft?.length)
-  if (sources.length !== 1 || !['equipment', 'weightValue', 'cargoOverweightUnits'].includes(sources[0]!.field)) return []
+  if (sources.length !== 1 || !(['equipment', 'weightValue', 'cargoOverweightUnits'].includes(sources[0]!.field) || sources[0]!.field.startsWith('overweight:'))) return []
   const weights = sources[0]!.equipmentWeightDraft!
   const groups=Array.isArray(original.Containers)?original.Containers.map(record):[]
   const equipment = rows.some(row => row.field === 'equipment')
@@ -614,12 +614,20 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   const before=groups.flatMap(g=>Array.isArray(g.UnitWeightsKg)?g.UnitWeightsKg:[])
   const after=weights.flatMap(w=>w.unitWeightsKg)
   const recordedWeightsValid = before.every(weight => typeof weight === 'number' && Number.isFinite(weight) && weight > 0)
-  if (!equipment && (before.length !== after.length || !recordedWeightsValid)) return []
+  const equipmentOverweight = rows.filter(row => row.field.startsWith('overweight:'))
+  if (!equipment && !equipmentOverweight.length && (before.length !== after.length || !recordedWeightsValid)) return []
   if (rows.some(row => row.field === 'cargoOverweightUnits') &&
       (!recordedWeightsValid || before.length !== groups.reduce((total, group) => total + Number(group.Quantity), 0))) return []
   const n=(v:number)=>Number(v.toFixed(4)).toString()
   const poe=text(original.PoeName).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase()
   const eligible=!poe.includes('panama')&&['costa rica','nicaragua','guatemala','honduras','el salvador','belice','belize'].some(x=>poe.includes(x))
+  const units = weights.flatMap(group => group.units ?? [])
+  for (const row of equipmentOverweight) {
+    const unit = units.find(unit => unit.id === row.field.slice('overweight:'.length))
+    if (!unit || !['Sí', 'No'].includes(row.requested ?? '')) return []
+    const measured = typeof unit.overweight === 'boolean' ? unit.overweight : eligible ? unit.grossKg > 21500 : null
+    if (measured === null || (measured ? 'Sí' : 'No') !== row.requested) return []
+  }
   for(const row of rows) {
     if(row.field==='weightValue' && (row.original!==n(Number(original.TotalWeightKg))+' kg'||row.requested!==n(after.reduce((a,b)=>a+b,0))+' kg')) return []
     if(row.field==='cargoOverweightUnits' && (!eligible || row.original!==before.filter(w=>Number(w)>21500).length+' equipos'||row.requested!==after.filter(w=>w>21500).length+' equipos')) return []

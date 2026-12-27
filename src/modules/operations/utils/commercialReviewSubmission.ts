@@ -38,12 +38,13 @@ export async function submitCommercialReview(original: OperationsQuoteComparison
     const comparison = await deps.read()
     if (!deps.active()) return { kind: 'aborted' }
     const open = activeCommercialReview(comparison)
-    if (open) return { kind: open.matchesCurrentComparison && comparison.currentReview ? 'existing' : 'open', comparison }
-    if (comparison.pricingPending) return { kind: 'open', comparison }
+    if (comparison.pendingServiceReview || (!open && comparison.pricingPending)) return { kind: 'open', comparison }
+    if (open && !comparison.draft?.rows.length)
+      return { kind: open.matchesCurrentComparison && comparison.currentReview ? 'existing' : 'open', comparison }
     if (comparison.fingerprint !== original.fingerprint) return { kind: 'changed', comparison }
-    if (!comparison.hasSnapshot || !comparison.canRequest || comparison.costPermissionRequired || !comparison.rows.some(row => row.status === 'CHANGED'))
+    if (!comparison.hasSnapshot || !comparison.canRequest || comparison.costPermissionRequired || !(comparison.draft?.rows.length || comparison.rows.some(row => row.status === 'CHANGED')))
       return { kind: 'blocked', comparison }
-    if (comparison.currentReview) return { kind: 'existing', comparison }
+    if (comparison.currentReview && !comparison.draft?.rows.length) return { kind: 'existing', comparison }
     if (attempt === 2) return { kind: 'contended', comparison }
     try {
       const response = await deps.send(comparison)
