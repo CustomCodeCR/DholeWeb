@@ -1326,8 +1326,7 @@ watch([caseId, () => auth.userId], () => {
 })
 const costRows = computed(() => (snapshotCosts.value.length ? snapshotCosts.value.map(cost => ({ ...cost })) : costs.value.map(cost => ({ ...cost, currencyName: null, quantity: null, unitCost: null, taxAmount: null, saleTotal: null, chargeBasis: null, costDetailType: null, commercialCategory: null, utility: null, margin: null }))).map(cost => ({ ...cost, validation: checkById.value.get(cost.id.toLowerCase()) })))
 type CostValidationRow = (typeof costRows.value)[number]
-const canSelectMatch = (row: CostValidationRow) => costChecks.value?.state === 'AVAILABLE' &&
-  !!row.validation?.canValidate && !['MATCH', 'UPDATED'].includes(row.validation.status) &&
+const canSelectMatch = (row: CostValidationRow) => !!row.validation?.canValidate && !['MATCH', 'UPDATED'].includes(row.validation.status) &&
   row.costAmount != null && Number.isFinite(row.costAmount) && !!row.currencyCode
 const costWorkspaceRows = computed(() => costWorkspaceStageId.value
   ? costRows.value.filter(row => row.validation?.stageId === costWorkspaceStageId.value)
@@ -1463,8 +1462,6 @@ const costColumns = computed<DhTableColumn<CostValidationRow>[]>(() => [
   { key: 'request', label: 'Solicitado', align: 'right', width: '9rem' },
   ...(auth.hasScope('operations.finance.manage') ? [{ key: 'commercial', label: 'Venta y rentabilidad', width: '10rem' }] : []),
   { key: 'validation', label: 'Validación', width: '9rem' },
-  ...(costWorkspaceRows.value.some(row => row.validation?.canValidate)
-    ? [{ key: 'actions', label: 'Acciones', width: '10rem' }] : []),
 ])
 const collapsedCostGroups = ref<string[]>([])
 watch(caseId, () => { collapsedCostGroups.value = [] })
@@ -6122,7 +6119,9 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
     const version = change?.version ?? 0
     if (version && version <= (costChecks.value?.version ?? 0)) return
     if (costBatchBusy.value || requestingReview.value) { costRealtimeVersion = Math.max(costRealtimeVersion, version); return }
-    return refreshCostProjection()
+    const lineIds = change?.costLineId && costChecks.value && version === costChecks.value.version + 1
+      ? [change.costLineId] : []
+    return refreshCostProjection(lineIds, version)
   }
   if (routingViewAllowed.value) void routing.refresh()
   cargoRefreshKey.value++
@@ -7381,19 +7380,17 @@ watch(() => route.query.commercialReview, value => {
                     {{ selectedMatchIds.includes(row.id) ? 'Por guardar' : costStatusLabels[row.validation.status] }}
                   </DhBadge>
                   <p v-if="row.validation.checkedAtUtc" class="text-xs text-[var(--dh-text-muted)]">{{ [row.validation.actorName || row.validation.checkedBy && (actors.find(actor => actor.id === row.validation?.checkedBy)?.displayName || responsibleNames[row.validation.checkedBy] || row.validation.checkedBy), new Date(row.validation.checkedAtUtc).toLocaleString('es-CR')].filter(Boolean).join(' · ') }}</p>
-                </div>
-                <span v-else>—</span>
-              </template>
-              <template #cell-actions="{ row }">
-                  <div v-if="row.validation?.canValidate" class="flex flex-col items-start gap-1">
+                  <div v-if="row.validation.canValidate" class="flex flex-col items-start gap-1">
                     <DhButton v-if="canSelectMatch(row)" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" size="sm" variant="secondary" label="Coincide" @click="openCostCheck(row, row.validation, 'MATCH')" />
                     <DhCheckbox :model-value="['MATCH', 'UPDATED'].includes(row.validation.status) || selectedMatchIds.includes(row.id)" label="Sí coincide" :disabled="costSelectionBlocked || !canSelectMatch(row)" @update:model-value="toggleCostMatch(row, $event)" />
                     <DhButton size="sm" variant="secondary" label="No coincide" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'CHANGED')" />
                     <DhButton v-if="row.costAmount != null && row.costAmount > 0" size="sm" variant="ghost" label="No aplica" :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'NOT_APPLICABLE')" />
                   </div>
-                  <DhButton v-else-if="row.validation?.canAssign" size="sm" variant="secondary" label="Asignar a este IDTRA"
+                  <DhButton v-else-if="row.validation.canAssign" size="sm" variant="secondary" label="Asignar a este IDTRA"
                     :disabled="costSelectionBlocked || selectedMatchIds.length > 0" @click="openCostCheck(row, row.validation, 'ASSIGN_IDTRA')" />
                   <span v-else class="text-xs text-[var(--dh-text-muted)]">{{ row.validation?.allocated === false ? 'Sin asignación a este IDTRA' : row.validation?.area && !row.validation.ambiguous ? 'Solo consulta' : 'Responsabilidad por confirmar' }}</span>
+                </div>
+                <span v-else>—</span>
               </template>
               </DhDataTable>
             </div>
