@@ -81,6 +81,7 @@ interface OperationsReview {
   lockedByName?: string | null
   lockExpiresAtUtc?: string | null
   rateStatus?: string | null
+  preparedRevisionAccepted?: boolean
   workStatus?: 'Working' | 'RequestedFromProvider' | 'AwaitingCommercial' | null
   serviceCode: string
   quotedContext?: {
@@ -859,7 +860,7 @@ onBeforeUnmount(() => {
                 :variant="request.workStatus === 'Working' ? 'success' : request.workStatus === 'RequestedFromProvider' ? 'warning' : 'neutral'" />
             </div></template>
         <template #cell-field10="{ row: request, index: rowIndex }"><div>
-              <span v-if="request.operationsReview?.workStatus === 'AwaitingCommercial'" class="font-semibold text-[var(--dh-text-muted)]"> {{ request.operationsReview.rateStatus === 'AcceptedByClient' ? 'Pendiente de conciliación' : 'Pendiente de aprobación comercial' }}</span>
+              <span v-if="request.operationsReview?.workStatus === 'AwaitingCommercial'" class="font-semibold text-[var(--dh-text-muted)]"> {{ request.operationsReview.preparedRevisionAccepted ? 'Aceptada · conciliación pendiente' : 'Pendiente de aprobación comercial' }}</span>
               <span v-else-if="isLocked(request)" class="font-bold text-amber-600 dark:text-amber-300">
                 {{ request.lockedByName || 'Otro usuario' }}
                 <span class="block text-xs font-medium">{{ isOwnLock(request) ? 'Reservada por usted · Puede retomarla' : 'En proceso · Bloqueada' }}</span>

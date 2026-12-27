@@ -1,3 +1,7 @@
+## [7.46.7] - 2026-12-27
+
+- Presenta las etapas vigentes y el estado comercial real y elimina la asignación manual de rubros en la validación.
+
 ## [7.46.6] - 2026-12-27
 
 - Sincroniza las decisiones del wizard con Pricing y señala las diferencias pendientes sin perder el borrador.

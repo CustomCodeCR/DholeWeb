@@ -591,7 +591,7 @@ function openPreparedRevision(review: PricingOperationsReview) {
 }
 function reviewStatus(review: PricingOperationsReview) {
   if (review.workStatus === 'CorrectionRequested') return 'Corrección solicitada'
-  if (review.status === 'REVISION_REQUIRED' && review.preparedRevisionAccepted) return 'En revisión · conciliación pendiente'
+  if (review.status === 'REVISION_REQUIRED' && review.preparedRevisionAccepted) return 'Aceptada · conciliación pendiente'
   if (isAwaitingCommercialDecision(review)) {
     if (review.rateStatus === 'PendingApproval') return 'Pendiente de aceptación · aprobación de margen'
     if (review.rateStatus === 'Sent' || review.rateStatus === 'RequestedByClient' || review.rateStatus === 'Expired')
@@ -1163,7 +1163,7 @@ watch(selected, (current, previous) => {
         <div class="flex flex-wrap gap-2">
           <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Verificar revisión preparada" @click="handoffSavedRevision" />
           <DhButton v-else-if="validLease && hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Verificar revisión preparada" @click="recoverExistingRevision" />
-          <DhButton v-if="isAwaitingCommercialDecision(selected) && selected.acceptedOptionId" variant="primary" label="Abrir revisión para envío / reaprobación" @click="openPreparedRevision(selected)" />
+          <DhButton v-if="isAwaitingCommercialDecision(selected) && !selected.preparedRevisionAccepted && selected.acceptedOptionId" variant="primary" label="Abrir revisión para envío / reaprobación" @click="openPreparedRevision(selected)" />
           <DhButton v-if="((canModifyQuote(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Modificar QUO" @click="openWizard" />
           <DhButton v-if="showWizard" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
           <DhButton variant="secondary" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
