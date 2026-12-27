@@ -1,3 +1,7 @@
+## [7.46.4] - 2026-12-27
+
+- Traslada los pesos individuales seleccionados al wizard y conserva la identidad de cada equipo FCL y FTL.
+
 ## [7.46.3] - 2026-12-27
 
 - Envía cambios adicionales a la misma solicitud y muestra el sobrepeso por contenedor en la conciliación.

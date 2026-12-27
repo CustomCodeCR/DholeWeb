@@ -20,6 +20,8 @@ export type ReviewChange = {
   confirmedPickupAddress?: string
   cargoDraft?: OperationsCargoDraftLine[]
   equipmentWeightDraft?: OperationsEquipmentWeightGroup[]
+  equipmentBefore?: OperationsEquipment
+  equipmentAfter?: OperationsEquipment
   change?: ReviewChangeSource
   measurementManual?: boolean
   measurementValue?: number
@@ -91,32 +93,45 @@ type OperationsGoods = {
   dimensions?: { length?: number; width?: number; height?: number; unit?: string }; stackable?: boolean
 }
 type OperationsEquipment = {
+  equipmentTypeId?: string; size?: string; weightUnit?: string; operationsCaseId?: string
   id: string; type?: string; number?: string; seal?: string; imo?: boolean; overweight?: boolean
-  grossKg: number; volumeCbm?: number; goods: OperationsGoods[]
+  grossKg?: number | null; volumeCbm?: number; goods: OperationsGoods[]
 }
-export type OperationsEquipmentWeightGroup = { equipmentTypeId: string; unitWeightsKg: number[]; units?: OperationsEquipment[] }
+export type OperationsEquipmentWeightGroup = { equipmentTypeId: string; unitWeightsKg: number[]; units?: OperationsEquipment[]; individual?: boolean }
+
+const equipmentFields = (input: unknown) => Object.fromEntries(Object.entries(record(input))
+  .map(([key, value]) => [key[0]!.toLowerCase() + key.slice(1), value]))
+
+function readEquipmentUnit(input: unknown): OperationsEquipment | undefined {
+  const unit = equipmentFields(input)
+  if (!isUuid(text(unit.id)) || !isUuid(text(unit.equipmentTypeId)) ||
+      (unit.grossKg != null && (typeof unit.grossKg !== 'number' || !Number.isFinite(unit.grossKg) || unit.grossKg <= 0)) ||
+      (unit.weightUnit != null && unit.weightUnit !== 'KG')) return undefined
+  return { ...unit, goods: Array.isArray(unit.goods) ? unit.goods : [] } as OperationsEquipment
+}
 
 export function verifiedEquipmentWeights(raw: unknown): OperationsEquipmentWeightGroup[] | undefined {
   if (!Array.isArray(raw) || !raw.length || raw.length > 100) return undefined
-  const fields = (input: unknown) => Object.fromEntries(Object.entries(record(input))
-    .map(([key, value]) => [key[0]!.toLowerCase() + key.slice(1), value]))
+  const fields = equipmentFields
   const data = raw.map(fields)
   const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
   const ids = new Set<string>()
   for (const group of data) {
     if (!isUuid(text(group.equipmentTypeId)) || !Array.isArray(group.unitWeightsKg) ||
-        !group.unitWeightsKg.length || group.unitWeightsKg.some(value => !positive(value) || value > 100000)) return undefined
+        !group.unitWeightsKg.length || group.unitWeightsKg.some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0)) return undefined
     if (group.units == null) continue
     if (!Array.isArray(group.units) || group.units.length !== group.unitWeightsKg.length) return undefined
     const units = group.units.map(fields)
     for (const [index, unit] of units.entries()) {
       const id = text(unit.id)
-      if (!isUuid(id) || ids.has(id) || unit.grossKg !== group.unitWeightsKg[index] || !Array.isArray(unit.goods)) return undefined
+      if (!isUuid(id) || ids.has(id) || (unit.grossKg ?? 0) !== group.unitWeightsKg[index] || !Array.isArray(unit.goods)) return undefined
       ids.add(id)
       const goods = unit.goods.map(fields)
       if (goods.some(line => !isUuid(text(line.id)) || !Number.isSafeInteger(line.quantity) ||
           Number(line.quantity) <= 0 || !positive(line.grossKg)) ||
-          Math.abs(goods.reduce((sum, line) => sum + Number(line.grossKg), 0) - Number(unit.grossKg)) > 0.00005) return undefined
+          goods.length && Math.abs(goods.reduce((sum, line) => sum + Number(line.grossKg), 0) - Number(unit.grossKg)) > 0.00005) return undefined
+      if (!readEquipmentUnit({ ...unit, equipmentTypeId: group.equipmentTypeId })) return undefined
+      unit.equipmentTypeId = group.equipmentTypeId
       unit.goods = goods.map(line => ({ ...line, dimensions: line.dimensions == null ? undefined : fields(line.dimensions) }))
     }
     group.units = units
@@ -129,19 +144,36 @@ export function verifiedEquipmentWeights(raw: unknown): OperationsEquipmentWeigh
 export function operationsEquipmentCargoLines(groups: OperationsEquipmentWeightGroup[]) {
   if (!groups.length || groups.some(group => !group.units?.length)) return []
   const factor: Record<string, number> = { M: 100, CM: 1, MM: 0.1, IN: 2.54, FT: 30.48 }
-  return groups.flatMap(group => group.units!.flatMap(({ goods, ...unit }) => goods.map(line => {
-    const dimensionFactor = factor[line.dimensions?.unit ?? ''] ?? 0
-    return {
-      description: line.description || null, packages: line.quantity, pallets: 0, weightKg: line.grossKg,
-      lengthCm: (line.dimensions?.length ?? 0) * dimensionFactor,
-      widthCm: (line.dimensions?.width ?? 0) * dimensionFactor,
-      heightCm: (line.dimensions?.height ?? 0) * dimensionFactor,
-      isStackable: line.stackable ?? null,
-      recordedVolumeCbm: line.volumeCbm,
-      operationsCargo: { ...unit, equipmentTypeId: group.equipmentTypeId, goodsId: line.id,
-        cabysCode: line.cabysCode, packageTypeId: line.packageTypeId, packageCode: line.packageCode, packageName: line.packageName },
+  type EquipmentCargoLine = {
+    description: string | null; packages: number; pallets: number; weightKg: number
+    lengthCm: number; widthCm: number; heightCm: number; isStackable: boolean | null
+    recordedVolumeCbm?: number; operationsCargo: Omit<OperationsEquipment, 'goods'> & {
+      goodsId: string; equipmentOnly: boolean; cabysCode?: string; packageTypeId?: string; packageCode?: string; packageName?: string
     }
-  })))
+  }
+  return groups.flatMap(group => group.units!.flatMap<EquipmentCargoLine>(({ goods, ...unit }) => {
+    const identity = { ...unit, equipmentTypeId: group.equipmentTypeId, weightUnit: 'KG' }
+    if (!goods.length || goods.some(line => line.grossKg <= 0) ||
+        Math.abs(goods.reduce((sum, line) => sum + line.grossKg, 0) - (unit.grossKg ?? 0)) > 0.00005) return [{
+      description: null, packages: 0, pallets: 0, weightKg: unit.grossKg ?? 0,
+      lengthCm: 0, widthCm: 0, heightCm: 0, isStackable: null,
+      recordedVolumeCbm: unit.volumeCbm,
+      operationsCargo: { ...identity, goodsId: unit.id, equipmentOnly: true },
+    }]
+    return goods.map(line => {
+      const dimensionFactor = factor[line.dimensions?.unit ?? ''] ?? 0
+      return {
+        description: line.description || null, packages: line.quantity, pallets: 0, weightKg: line.grossKg,
+        lengthCm: (line.dimensions?.length ?? 0) * dimensionFactor,
+        widthCm: (line.dimensions?.width ?? 0) * dimensionFactor,
+        heightCm: (line.dimensions?.height ?? 0) * dimensionFactor,
+        isStackable: line.stackable ?? null, recordedVolumeCbm: line.volumeCbm,
+        operationsCargo: { ...identity, goodsId: line.id, cabysCode: line.cabysCode, packageTypeId: line.packageTypeId,
+          packageCode: line.packageCode, packageName: line.packageName, equipmentOnly: false },
+      }
+    })
+  }))
+
 }
 export type OperationsCargoDraftLine = {
   quantity: number; grossKg: number; lengthCm: number; widthCm: number; heightCm: number
@@ -190,7 +222,10 @@ function makeRow(raw: Record<string, unknown>, cost: Record<string, unknown>): R
   const confirmedCostIds = Array.isArray(raw.ConfirmedCostIds) ? raw.ConfirmedCostIds.map(text).filter(isUuid) : []
   const cargoDraft = verifiedCargoDraft(raw.CargoDraft)
   const equipmentWeightDraft=verifiedEquipmentWeights(raw.EquipmentWeightDraft)
-  return { ...(equipmentWeightDraft ? {equipmentWeightDraft} : {}), ...(cargoDraft ? { cargoDraft } : {}), ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
+  const equipmentBefore = readEquipmentUnit(raw.EquipmentBefore)
+  const equipmentAfter = readEquipmentUnit(raw.EquipmentAfter)
+  return { ...(equipmentBefore ? { equipmentBefore } : {}), ...(equipmentAfter ? { equipmentAfter } : {}),
+    ...(equipmentWeightDraft ? {equipmentWeightDraft} : {}), ...(cargoDraft ? { cargoDraft } : {}), ...(isUuid(originalId) && isUuid(requestedId) ? { catalogChange: { originalId, requestedId } } : {}),
     ...(raw.AdditionalCost && (!sourceCostId || isUuid(sourceCostId)) && description && typeof cost.UnitCost === 'number'
       ? { additionalCost: { sourceCostId: sourceCostId || null, description, unitCost: cost.UnitCost, area: text(cost.Area) } } : {}),
     ...(typeof value.Quoted === 'number' && typeof value.Actual === 'number'
@@ -592,10 +627,62 @@ export function buildVerifiedOperationsCargoDraft(rows: ReviewChange[], revision
 // Match the exact accepted quote equipment groups. Do not infer a distribution
 // from aggregate weights or automatically add equipment.
 export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[], revisions:{revisionNumber:number;snapshotJson:string}[],
-  revision:number|null,rateId:string|null|undefined):OperationsEquipmentWeightGroup[] {
+  revision:number|null,rateId:string|null|undefined, allRows = rows):OperationsEquipmentWeightGroup[] {
   if(!operationsHandoffReference(revisions,revision,rateId)) return []
   const original=record(JSON.parse(revisions.find(r=>r.revisionNumber===revision)!.snapshotJson))
   if(!['FCL','FTL'].includes(normalizeOperationsShipment(original.ShipmentMode)||'')) return []
+  const individual = allRows.filter(row => row.field.startsWith('equipment-unit:'))
+  const selectedUnits = rows.filter(row => row.field.startsWith('equipment-unit:'))
+  if (individual.length && selectedUnits.length) {
+    const current = allRows.find(row => row.equipmentWeightDraft?.length)?.equipmentWeightDraft
+    const actual = new Map(current?.flatMap(group => (group.units ?? []).map(unit => [unit.id, unit] as const)))
+    const accepted = new Map<string, OperationsEquipment>()
+    try {
+      const lines: unknown = JSON.parse(text(original.CargoLinesJson) || '[]')
+      if (Array.isArray(lines)) for (const line of lines) {
+        const raw = equipmentFields(line)
+        const cargo = equipmentFields(raw.operationsCargo)
+        const unit = readEquipmentUnit(cargo)
+        if (!unit) continue
+        const previous = accepted.get(unit.id) ?? unit
+        if (!cargo.equipmentOnly) previous.goods.push({
+          id: text(cargo.goodsId), description: text(raw.description), cabysCode: text(cargo.cabysCode),
+          packageTypeId: text(cargo.packageTypeId) || undefined, packageCode: text(cargo.packageCode), packageName: text(cargo.packageName),
+          quantity: Number(raw.packages), grossKg: Number(raw.weightKg),
+          volumeCbm: typeof raw.recordedVolumeCbm === 'number' ? raw.recordedVolumeCbm : undefined,
+          dimensions: { length: Number(raw.lengthCm), width: Number(raw.widthCm), height: Number(raw.heightCm), unit: 'CM' },
+          stackable: Boolean(raw.isStackable),
+        })
+        accepted.set(unit.id, previous)
+      }
+    } catch { return [] }
+    const originalCount = Array.isArray(original.Containers)
+      ? original.Containers.reduce((sum, group) => sum + Number(record(group).Quantity), 0) : 0
+    const legacy = accepted.size !== originalCount
+    if (legacy && individual.some(row => !row.equipmentBefore && !selectedUnits.some(selected => selected.field === row.field))) return []
+    for (const row of selectedUnits) {
+      const id = row.field.slice('equipment-unit:'.length)
+      if (!isUuid(id) || (row.equipmentBefore && (!accepted.has(id) || accepted.get(id)?.grossKg !== row.equipmentBefore.grossKg ||
+          accepted.get(id)?.equipmentTypeId !== row.equipmentBefore.equipmentTypeId))) return []
+      if (row.equipmentAfter) {
+        if (row.equipmentAfter.id !== id || !actual.has(id)) return []
+        const before = accepted.get(id)
+        accepted.set(id, { ...row.equipmentAfter,
+          overweight: before ? before.overweight : row.equipmentAfter.overweight, goods: actual.get(id)!.goods })
+      } else if (row.equipmentBefore) accepted.delete(id)
+      else return []
+    }
+    const groups = new Map<string, OperationsEquipmentWeightGroup>()
+    for (const unit of accepted.values()) {
+      const id = unit.equipmentTypeId!
+      const flag = rows.find(row => row.field === 'overweight:' + unit.id)?.requested
+      const group = groups.get(id) ?? { equipmentTypeId: id, unitWeightsKg: [], units: [], individual: true }
+      group.units!.push({ ...unit, overweight: flag === 'Sí' ? true : flag === 'No' ? false : unit.overweight })
+      group.unitWeightsKg.push(unit.grossKg ?? 0)
+      groups.set(id, group)
+    }
+    return [...groups.values()]
+  }
   const equipmentSource = rows.find(row => row.field === 'equipment' && row.equipmentWeightDraft?.length)
   const sources = equipmentSource ? [equipmentSource] : rows.filter(row => row.equipmentWeightDraft?.length)
   if (sources.length !== 1 || !(['equipment', 'weightValue', 'cargoOverweightUnits'].includes(sources[0]!.field) || sources[0]!.field.startsWith('overweight:'))) return []
@@ -625,7 +712,7 @@ export function buildVerifiedOperationsEquipmentWeightDraft(rows:ReviewChange[],
   for (const row of equipmentOverweight) {
     const unit = units.find(unit => unit.id === row.field.slice('overweight:'.length))
     if (!unit || !['Sí', 'No'].includes(row.requested ?? '')) return []
-    const measured = typeof unit.overweight === 'boolean' ? unit.overweight : eligible ? unit.grossKg > 21500 : null
+    const measured = typeof unit.overweight === 'boolean' ? unit.overweight : eligible && unit.grossKg != null ? unit.grossKg > 21500 : null
     if (measured === null || (measured ? 'Sí' : 'No') !== row.requested) return []
   }
   for(const row of rows) {

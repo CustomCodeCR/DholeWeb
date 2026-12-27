@@ -505,7 +505,7 @@ onMounted(() => {
   // historical evidence and catalog verification before applying it once.
   if (typeof fclContainerAllocations !== 'undefined') {
     const fclDraftContext = () => ({
-      extras: fclExtraContainers.value, sources: fclSelectedImportRateIds.value, weights: fclUnitWeightsKg.value,
+      extras: fclExtraContainers.value, land: landExtraEquipment.value, sources: fclSelectedImportRateIds.value, weights: fclUnitWeightsKg.value,
       bundle: selectedFclBundleKey.value,
     })
     operationsFclContext = fclDraftContext
@@ -528,6 +528,9 @@ onMounted(() => {
       const currentRows = byType(fclExtraContainers.value)
       for (const id of Object.keys(afterRows)) if (!(id in beforeRows)) delete currentRows[id]
       fclExtraContainers.value = Object.values(restore(beforeRows, afterRows, currentRows))
+      const landByType = (rows: typeof landExtraEquipment.value) => Object.fromEntries(rows.map(row => [row.containerTypeId, row]))
+      if (before.land && after.land)
+        landExtraEquipment.value = Object.values(restore(landByType(before.land), landByType(after.land), landByType(landExtraEquipment.value)))
       fclSelectedImportRateIds.value = restore(before.sources, after.sources, fclSelectedImportRateIds.value)
       fclUnitWeightsKg.value = restore(before.weights, after.weights, fclUnitWeightsKg.value)
       if (selectedFclBundleKey.value === after.bundle) selectedFclBundleKey.value = before.bundle
