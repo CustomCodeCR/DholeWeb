@@ -130,7 +130,7 @@ function useOperationsRealtime(
           if (packet) {
             try {
               const message = JSON.parse(packet) as {
-                type?: number; target?: string; arguments?: Array<{ caseId?: string; eventId?: string; version?: number; costOnly?: boolean }>
+                type?: number; target?: string; arguments?: Array<{ caseId?: string; eventId?: string; version?: number; costOnly?: boolean; commercialOnly?: boolean }>
                 error?: string; invocationId?: string
               }
               if (!handshaken) {

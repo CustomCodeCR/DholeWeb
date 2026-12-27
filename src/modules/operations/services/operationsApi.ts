@@ -843,7 +843,7 @@ export const operationsApi = {
   },
   caseServicesAndReviews: (id: string) =>
     request<OperationsServiceReviewDashboard>(`/api/operations/cases/${id}/services-and-reviews`),
-  proposeQuoteServices: (id: string, input: { idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string; remove?: boolean }>; reason: string; expectedVersion: number }) =>
+  proposeQuoteServices: (id: string, input: { expectedQuoteOptionId: string; idempotencyKey: string; quoteProposalItems: Array<{ catalogServiceId: string; idempotencyKey: string; remove?: boolean }>; reason: string; expectedVersion: number }) =>
     request<{ serviceId: string; serviceIds: string[]; version: number; duplicate: boolean }>(
       `/api/operations/cases/${id}/services`, 'POST', { ...input, serviceCode: '', serviceName: '', quoteProposal: true }),
   proposeQuoteService: (id: string, input: { idempotencyKey: string; catalogServiceId: string; reason: string; expectedVersion: number }) =>
