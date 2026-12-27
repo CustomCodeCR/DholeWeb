@@ -1,3 +1,7 @@
+## [7.45.25] - 2026-12-27
+
+- Permite asignar rubros de una QUO compartida desde el formulario de costos y guarda con la referencia vigente.
+
 ## [7.45.24] - 2026-12-27
 
 - Identifica los rubros sin asignación al IDTRA y conserva las acciones disponibles en los rubros asignados.
