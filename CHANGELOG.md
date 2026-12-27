@@ -1,3 +1,7 @@
+## [7.45.23] - 2026-12-27
+
+- Reintenta el guardado de servicios con la versión vigente y actualiza su estado comercial en el expediente.
+
 ## [7.45.22] - 2026-12-27
 
 - Agrupa los costos por responsabilidad de Operations y conserva la selección, pestaña y tabla al validar o recibir actualizaciones.

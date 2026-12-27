@@ -1046,7 +1046,7 @@ async function finishCostMutation(lineIds: string[], version: number) {
       costBatchRealtimePending = false
       costRealtimeVersion = 0
       if (needsRecovery) await load(true)
-      else await refreshCostProjection()
+      else await Promise.all([refreshCostProjection(), refreshCommercialProjection(id)])
     }
   } catch {
     if (!active()) return
@@ -1538,7 +1538,7 @@ const quoteRouteFields = computed(() => [['POL · Origen', 'pol'], ['POE · Entr
 const quoteServices = computed(() => serviceLabels(quoteData.value))
 const quoteServiceProposals = computed(() => (commercialReviews.value?.services ?? []).filter(service => service.source === 'QUOTE_PROPOSAL'))
 const canProposeQuoteService = computed(() => !!record.value?.sourceQuoteId && !!comparison.value?.hasSnapshot && !!comparison.value?.canRequest && commercialReviews.value !== null)
-const quoteServiceDraft = ref<{ caseId: string; expectedVersion: number; idempotencyKey: string; catalogServiceIds: string[]; remove: boolean; retryKeys: Record<string, string>; reason: string } | null>(null)
+const quoteServiceDraft = ref<{ caseId: string; quoteOptionId: string; idempotencyKey: string; catalogServiceIds: string[]; remove: boolean; retryKeys: Record<string, string>; reason: string } | null>(null)
 const quoteServiceCatalog = ref<CatalogItemSelectDto[]>([])
 const quoteServiceLoading = ref(false)
 const quoteServiceBusy = ref(false)
@@ -1555,8 +1555,8 @@ const quoteServiceOptions = computed(() => {
     return removing ? included : item.isActive && !included
   }).map(item => ({ value: item.id, label: item.label || item.value }))
 })
-const quoteServiceStale = computed(() => !!quoteServiceDraft.value && record.value?.version !== quoteServiceDraft.value.expectedVersion)
-const quoteServiceValid = computed(() => !!quoteServiceDraft.value && canProposeQuoteService.value && !quoteServiceStale.value &&
+const quoteServiceValid = computed(() => !!quoteServiceDraft.value && canProposeQuoteService.value &&
+  record.value?.sourceQuoteOptionId === quoteServiceDraft.value.quoteOptionId &&
   quoteServiceDraft.value.catalogServiceIds.length > 0 && quoteServiceDraft.value.catalogServiceIds.length <= 50 &&
   new Set(quoteServiceDraft.value.catalogServiceIds).size === quoteServiceDraft.value.catalogServiceIds.length &&
   quoteServiceDraft.value.catalogServiceIds.every(id => quoteServiceOptions.value.some(item => item.value === id)) &&
@@ -1569,10 +1569,10 @@ watch(() => record.value?.status, status => { if (status === "CANCELLED") { gene
 watch([caseId, () => auth.userId], resetQuoteServiceProposal)
 async function openQuoteServiceProposal(remove = false) {
   const detail = record.value
-  if (!detail || !canProposeQuoteService.value || quoteServiceBusy.value) return
+  if (!detail?.sourceQuoteOptionId || !canProposeQuoteService.value || quoteServiceBusy.value) return
   resetQuoteServiceProposal()
   const idempotencyKey = crypto.randomUUID()
-  quoteServiceDraft.value = { caseId: detail.id, expectedVersion: detail.version, idempotencyKey, catalogServiceIds: [], remove, retryKeys: {}, reason: '' }
+  quoteServiceDraft.value = { caseId: detail.id, quoteOptionId: detail.sourceQuoteOptionId, idempotencyKey, catalogServiceIds: [], remove, retryKeys: {}, reason: '' }
   quoteServiceLoading.value = true
   const active = () => quoteServiceDraft.value?.idempotencyKey === idempotencyKey
   try {
@@ -1586,7 +1586,8 @@ async function openQuoteServiceProposal(remove = false) {
 }
 async function saveQuoteServiceProposal() {
   const draft = quoteServiceDraft.value
-  if (!draft || !quoteServiceValid.value || quoteServiceBusy.value) return
+  const detail = record.value
+  if (!draft || !detail || !quoteServiceValid.value || quoteServiceBusy.value) return
   const actor = auth.userId
   const active = () => caseId.value === draft.caseId && auth.userId === actor && quoteServiceDraft.value?.idempotencyKey === draft.idempotencyKey
   quoteServiceBusy.value = true; quoteServiceError.value = ''
@@ -1594,18 +1595,50 @@ async function saveQuoteServiceProposal() {
     const quoteProposalItems = draft.catalogServiceIds.map(catalogServiceId => ({
       catalogServiceId, remove: draft.remove, idempotencyKey: (draft.retryKeys[catalogServiceId] ??= crypto.randomUUID()),
     }))
-    await operationsApi.proposeQuoteServices(draft.caseId, { expectedVersion: draft.expectedVersion,
-      idempotencyKey: draft.idempotencyKey, quoteProposalItems, reason: draft.reason.trim() })
-    if (active()) {
-      if (!reviewComment.value.trim()) reviewComment.value = draft.reason.trim()
-      resetQuoteServiceProposal()
-      await load(true)
+    const save = (expectedVersion: number) => operationsApi.proposeQuoteServices(draft.caseId, {
+      expectedVersion, expectedQuoteOptionId: draft.quoteOptionId,
+      idempotencyKey: draft.idempotencyKey, quoteProposalItems, reason: draft.reason.trim(),
+    })
+    const expectedVersion = detail.version
+    let saved
+    try {
+      saved = await save(expectedVersion)
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.code !== 'OPERATIONS_CASE_VERSION_CONFLICT') throw cause
+      const current = await operationsApi.caseDetail(draft.caseId)
+      if (!active() || current.sourceQuoteOptionId !== draft.quoteOptionId || current.version <= expectedVersion) throw cause
+      saved = await save(current.version)
+    }
+    if (!active()) return
+    if (!reviewComment.value.trim()) reviewComment.value = draft.reason.trim()
+    resetQuoteServiceProposal()
+    if (record.value && record.value.version < saved.version) record.value.version = saved.version
+    try {
+      await refreshCommercialProjection(draft.caseId)
+    } catch {
+      if (caseId.value === draft.caseId && auth.userId === actor)
+        toast.warning('Servicios guardados', 'No se pudo actualizar el estado comercial. Utiliza Actualizar.')
     }
   } catch (cause) {
     if (active()) quoteServiceError.value = cause instanceof Error ? cause.message : 'No se pudieron registrar los servicios.'
   } finally {
     if (active()) quoteServiceBusy.value = false
   }
+}
+let commercialProjectionSequence = 0
+async function refreshCommercialProjection(id: string) {
+  const actor = auth.userId
+  const sequence = ++commercialProjectionSequence
+  const [latest, services] = await Promise.all([
+    operationsApi.caseQuoteComparison(id),
+    operationsApi.caseServicesAndReviews(id),
+  ])
+  if (sequence !== commercialProjectionSequence || caseId.value !== id || auth.userId !== actor ||
+      record.value?.id !== id || latest.version < Math.max(record.value.version, comparison.value?.version ?? 0)) return
+  comparison.value = latest
+  comparisonError.value = false
+  commercialReviews.value = services
+  record.value.version = latest.version
 }
 const quoteEquipment = computed(() => Array.isArray(quoteData.value.equipment)
   ? quoteData.value.equipment.map(x => {
@@ -6065,6 +6098,14 @@ useOperationsCaseRealtime(caseId, (_id, reason, change) => {
     caseEditContext.value = null; associatedTeamsSnapshot.value = null; associatedTeamsDraft.value = []; associatedTeamsEditing.value = false; associatedTeamsBusy.value = false
     return load()
   }
+  if (change?.commercialOnly) {
+    if (costBatchBusy.value || requestingReview.value) {
+      costRealtimeVersion = Math.max(costRealtimeVersion, change.version ?? 0)
+      return
+    }
+    const id = caseId.value
+    return Promise.all([refreshCommercialProjection(id), refreshCostProjection()]).then(() => {})
+  }
   if ((change?.costOnly || reason === 'recovery' && selectedTab.value === 'QUO' && quoSection.value === 'costs') &&
       auth.hasScope('operations.cost.read')) {
     const version = change?.version ?? 0
@@ -6368,7 +6409,6 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="!quoteServiceLoading && !quoteServiceOptions.length && !quoteServiceError" class="text-xs text-[var(--dh-text-muted)]">No hay servicios adicionales disponibles en el catálogo.</p>
         <DhTextarea v-model="quoteServiceDraft.reason" label="Motivo de la solicitud" :rows="3" :disabled="quoteServiceBusy" />
         <p class="text-xs text-[var(--dh-text-muted)]">{{ quoteServiceDraft.reason.trim().length }} / 300 caracteres · Mínimo 10. Los servicios seleccionados se guardan juntos y se incorporan a las diferencias para enviar a Pricing sin modificar la QUO aceptada.</p>
-        <p v-if="quoteServiceStale" role="alert" class="text-sm text-[var(--dh-text-muted)]">El expediente cambió. Cierra y vuelve a abrir el registro.</p>
         <p v-if="quoteServiceError" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ quoteServiceError }}</p>
       </div>
       <template #footer><DhButton :label="'Guardar servicios (' + (quoteServiceDraft?.catalogServiceIds.length || 0) + ')'" :loading="quoteServiceBusy" :disabled="!quoteServiceValid" @click="saveQuoteServiceProposal" /></template>

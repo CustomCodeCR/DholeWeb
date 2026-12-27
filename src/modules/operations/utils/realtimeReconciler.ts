@@ -1,4 +1,4 @@
-export type RealtimeChange = { version?: number; costOnly?: boolean }
+export type RealtimeChange = { version?: number; costOnly?: boolean; commercialOnly?: boolean }
 export type RealtimeReason = 'change' | 'recovery' | 'revoked'
 
 /** At most one authorized snapshot refresh in flight. Duplicate stream IDs are
@@ -22,6 +22,8 @@ export function createOperationsRealtimeReconciler(run: (reason: RealtimeReason,
     if (reason === 'change') {
       queuedChange = queued === 'change' ? {
         costOnly: !!queuedChange?.costOnly && !!change?.costOnly,
+        ...(queuedChange?.commercialOnly && (change?.commercialOnly || change?.costOnly) ||
+          change?.commercialOnly && queuedChange?.costOnly ? { commercialOnly: true } : {}),
         version: queuedChange?.version != null && change?.version != null
           ? Math.max(queuedChange.version, change.version) : undefined,
       } : change
