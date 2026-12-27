@@ -45,7 +45,7 @@ interface PricingOperationsReview {
   preparedRevisionNumber?: number | null
   rateStatus?: string | null
   preparedRevisionAccepted?: boolean
-  acceptedRateRevision?: number | null
+  canContinuePreparedRevision?: boolean
   version: number
   workVersion?: number
   preferredPricingStep?: 5 | 7 | null
@@ -123,7 +123,7 @@ async function claimReview(recoverOwnLease = false) {
   leaseWarning.value = ''
   try {
     const result = await fetchClient<{ token: string; ownerName: string; expiresAtUtc: string; workStatus: 'Working' | 'RequestedFromProvider'; version: number; workVersion: number; recoveryPending?: boolean; resumedDecisions?: boolean }>(
-      '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key), recoverOwnLease, expectedVersion: canResumeDecisions.value ? review.version : undefined } })
+      '/api/pricing/operations-reviews/' + review.id + '/claim', { method: 'POST', body: { token: sessionStorage.getItem(key), recoverOwnLease } })
     if (generation !== claimGeneration || selected.value?.id !== review.id || auth.userId !== user) {
       if (auth.userId === user) void fetchClient('/api/pricing/operations-reviews/' + review.id + '/release', { method: 'POST', body: { token: result.token } }).catch(() => undefined)
       return
@@ -160,7 +160,7 @@ async function claimReview(recoverOwnLease = false) {
       await load(true)
       return
     }
-    if (isAwaitingCommercialDecision(selected.value)) return
+    if (isAwaitingCommercialDecision(selected.value) && !canEvaluatePendingFields.value) return
     if (hasSavedRevision(review) && !pendingSavedRevision.value &&
         /^Revisión \d+ guardada; conciliación operativa pendiente\.$/i.test(review.decisionReason || '')) {
       // An in-flight handoff is recoverable without another save. A confirmed
@@ -605,7 +605,7 @@ async function openWizard() {
   const review = selected.value
   if (!review || (!canEditReview(review) && !canRecoverLegacyExw(review))) return
   if (isQuoteModification(review) && evidence.value.structured && !appliedFields.value.length) return
-  if (isAwaitingCommercialDecision(review)) { openPreparedRevision(review); return }
+  if (!canModifyQuote(review) && !canRecoverLegacyExw(review)) return
   if (!validLease.value) await claimReview(true)
   if (selected.value?.id !== review.id || !validLease.value) return
   showWizard.value = true
@@ -623,7 +623,11 @@ const fieldActionLabels: Record<string, string> = {
 const fieldActionLabel = (outcome: string) => fieldActionLabels[outcome] || outcome
 const canDecideFields = computed(() => Boolean(selected.value &&
   canEditReview({ ...selected.value, workStatus: selected.value.workStatus === 'AwaitingOperations' ? 'Working' : selected.value.workStatus }) &&
-  !selected.value.preparedRevisionNumber && evidence.value.structured && differenceRows.value.length))
+  evidence.value.structured && differenceRows.value.length))
+const canEvaluatePendingFields = computed(() => canDecideFields.value && (pendingFields.value.length > 0 || decisionEvidence.value.pricingRevisionNeedsUpdate === true || !!selected.value?.canContinuePreparedRevision))
+function canModifyQuote(review: PricingOperationsReview) {
+  return canEditReview(review) && (!review.preparedRevisionNumber || review.canContinuePreparedRevision === true)
+}
 function decisionValue(field: string) {
   const current = evidence.value.rows.find(row => row.field === field)
   const raw = (decisionEvidence.value.rows as Record<string, unknown>[] | undefined)?.find(row => row.Field === field)
@@ -694,7 +698,7 @@ async function flushFieldDecisions() {
         (result.version === selected.value.version && (result.workVersion ?? 0) >= (selected.value.workVersion ?? 0)))
       selected.value = { ...selected.value, ...result }
     if (action === 'APPLY') {
-      if (appliedFields.value.length) showWizard.value = true
+      if (canModifyQuote(selected.value) && appliedFields.value.length) showWizard.value = true
       if (selected.value.workStatus === 'AwaitingOperations') {
         awaitingApply.value = submittedFields
         await load(true)
@@ -789,7 +793,7 @@ async function load(quiet = false) {
       const updated = rows.value.find(row => row.id === selected.value?.id)
       // A historical reservation may receive its evidence through realtime.
       // Do not replace an already verified, actively edited commercial draft.
-      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus || updated.preparedRevisionAccepted !== selected.value.preparedRevisionAccepted || updated.acceptedRateRevision !== selected.value.acceptedRateRevision || updated.preparedRevisionNumber !== selected.value.preparedRevisionNumber) && updated.version >= selected.value.version && !saving.value &&
+      if (updated && (updated.serviceCode !== selected.value.serviceCode || updated.version !== selected.value.version || updated.workVersion !== selected.value.workVersion || updated.rateStatus !== selected.value.rateStatus || updated.preparedRevisionAccepted !== selected.value.preparedRevisionAccepted || updated.canContinuePreparedRevision !== selected.value.canContinuePreparedRevision || updated.preparedRevisionNumber !== selected.value.preparedRevisionNumber) && updated.version >= selected.value.version && !saving.value &&
           (updated.version > selected.value.version || (updated.workVersion ?? 0) >= (selected.value.workVersion ?? 0))) {
         const recovered = needsHistoricalEvidence(selected.value) && isQuoteModification(updated) && Boolean(updated.evidenceJson?.trim())
         if (updated.version !== selected.value.version) {
@@ -842,13 +846,6 @@ async function load(quiet = false) {
     if (generation === loadSequence) loading.value = false
   }
 }
-const canResumeDecisions = computed(() => {
-  const review = selected.value
-  const baseline = evidence.value.revision
-  return Boolean(review && canEditReview(review) && review.status === 'REVISION_REQUIRED' &&
-    review.preparedRevisionNumber && baseline != null && review.acceptedRateRevision != null &&
-    baseline >= review.preparedRevisionNumber && baseline <= review.acceptedRateRevision && pendingFields.value.length)
-})
 function openReview(review: PricingOperationsReview) {
   if (!canReview.value) return
   if (!props.reviewId) {
@@ -862,9 +859,8 @@ function openReview(review: PricingOperationsReview) {
   decision.value = ''
   reason.value = ''
   error.value = ''
-  if (canResumeDecisions.value) void claimReview()
-  else if (canEditReview(review) && !isAwaitingCommercialDecision(review)) {
-    if (appliedFields.value.length) showWizard.value = true
+  if (canEvaluatePendingFields.value || (canEditReview(review) && !isAwaitingCommercialDecision(review))) {
+    if (canModifyQuote(review) && !review.preparedRevisionNumber && appliedFields.value.length) showWizard.value = true
     void claimReview()
   }
   else if (canRecoverLegacyExw(review)) void claimReview()
@@ -1064,7 +1060,7 @@ watch(selected, (current, previous) => {
         :is-land="false" :workflow-only="true"
         :workflow="{ source: 'Operations', ownerName: validLease ? lease?.ownerName : undefined, warning: leaseWarning,
           status: selected.workStatus === 'Working' || selected.workStatus === 'RequestedFromProvider' ? selected.workStatus : null, canSetStatus: validLease,
-          canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canResumeDecisions || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
+          canClaim: (canEditReview(selected) && !isAwaitingCommercialDecision(selected)) || canEvaluatePendingFields || canRecoverLegacyExw(selected), claiming, saving: workStatusSaving,
           detail: 'Límite SLA: ' + date(selected.dueAtUtc) }"
         @work-status="setOperationsWorkStatus" @claim="claimReview(true)"
       />
@@ -1101,7 +1097,7 @@ watch(selected, (current, previous) => {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <DhBadge :variant="selected.status === 'REJECTED' ? 'danger' : ['NO_PRICE_CHANGE_REQUIRED', 'RESOLVED_MODIFIED'].includes(selected.status) ? 'success' : 'warning'">{{ reviewStatus(selected) }}</DhBadge>
             <div class="flex flex-wrap gap-2">
-              <DhButton v-if="((canEditReview(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)) && !pendingSavedRevision && !isAwaitingCommercialDecision(selected)" label="Modificar QUO" :loading="claiming" @click="openWizard" />
+              <DhButton v-if="((canModifyQuote(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)) && !pendingSavedRevision" label="Modificar QUO" :loading="claiming" @click="openWizard" />
               <DhButton variant="secondary" label="Cerrar revisión" :disabled="showWizard" @click="selected = null" />
             </div>
           </div>
@@ -1152,7 +1148,7 @@ watch(selected, (current, previous) => {
           <DhButton v-if="validLease && pendingSavedRevision" :loading="saving" label="Verificar revisión preparada" @click="handoffSavedRevision" />
           <DhButton v-else-if="validLease && hasSavedRevision(selected)" variant="secondary" size="sm" :loading="saving" label="Verificar revisión preparada" @click="recoverExistingRevision" />
           <DhButton v-if="isAwaitingCommercialDecision(selected) && selected.acceptedOptionId" variant="primary" label="Abrir revisión para envío / reaprobación" @click="openPreparedRevision(selected)" />
-          <DhButton v-else-if="((canEditReview(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Modificar QUO" @click="openWizard" />
+          <DhButton v-if="((canModifyQuote(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)) && !showWizard && !pendingSavedRevision" :disabled="claiming" label="Modificar QUO" @click="openWizard" />
           <DhButton v-if="showWizard" variant="secondary" size="sm" :icon="ArrowLeft" label="Volver a la solicitud" @click="showWizard = false" />
           <DhButton variant="secondary" label="Volver al trámite" @click="router.push({ path: '/operations/cases/' + selected.caseId, query: { pricingReview: selected.operationsRequestId } })" />
           <DhButton variant="secondary" label="Volver al dashboard" @click="router.push('/home')" />
@@ -1166,9 +1162,8 @@ watch(selected, (current, previous) => {
             <DhBadge variant="primary">{{ appliedFields.length }} aplica</DhBadge>
             <DhBadge variant="success">{{ noApplyCount }} no aplica</DhBadge>
           </div>
-          <DhButton v-if="canResumeDecisions" size="sm" variant="secondary" :loading="claiming" label="Continuar evaluación" @click="claimReview(true)" />
-          <div v-else-if="canDecideFields" class="flex flex-wrap gap-2">
-            <DhButton size="sm" variant="secondary" :disabled="!validLease" label="Aplica a todas las diferencias" @click="decideFields(differenceRows.map(row => row.field), 'APPLY')" />
+          <div v-if="canDecideFields" class="flex flex-wrap gap-2">
+            <DhButton size="sm" variant="secondary" :disabled="!validLease" label="Aplica a todas las diferencias" @click="decideFields(differenceRows.filter(row => !selected?.preparedRevisionNumber || !row.validated).map(row => row.field), 'APPLY')" />
             <DhButton size="sm" variant="secondary" :disabled="!validLease" label="No aplica a todas las diferencias" @click="decideFields(differenceRows.map(row => row.field), 'DOES_NOT_APPLY')" />
           </div>
         </div>
@@ -1186,7 +1181,7 @@ watch(selected, (current, previous) => {
           </template>
           <template #cell-date="{ row }">{{ date(row.change?.atUtc) }}</template>
           <template #cell-actions="{ row }">
-            <div v-if="canDecideFields" class="flex flex-wrap gap-2" :aria-busy="!!fieldBusy[row.field] || awaitingApply.includes(row.field) || pendingNoApply.includes(row.field)">
+            <div v-if="canDecideFields && (!selected.preparedRevisionNumber || !row.validated)" class="flex flex-wrap gap-2" :aria-busy="!!fieldBusy[row.field] || awaitingApply.includes(row.field) || pendingNoApply.includes(row.field)">
               <DhButton size="sm" :variant="appliedFields.includes(row.field) ? 'primary' : 'secondary'"
                 :loading="fieldBusy[row.field] === 'APPLY' || awaitingApply.includes(row.field)" :disabled="!validLease || !!fieldBusy[row.field] || awaitingApply.includes(row.field) || pendingNoApply.includes(row.field)"
                 label="Aplica" :aria-pressed="appliedFields.includes(row.field)" @click="decideFields([row.field], 'APPLY')" />
@@ -1228,7 +1223,7 @@ watch(selected, (current, previous) => {
       <section v-if="needsHistoricalEvidence(selected)" class="dh-glass rounded-xl p-4 text-sm" role="status">
         <p>{{ otherOpenReview ? (existingLookupPending ? 'Abriendo la solicitud comercial existente y su wizard de Pricing…' : 'No se pudo abrir la solicitud comercial existente. Reintente la apertura en la comparación.') : recoveringLegacy || claiming ? 'Recuperando comparación histórica…' : 'No se ha recuperado la comparación original. No se guardará una revisión sin evidencia.' }}</p>
         <div v-if="!otherOpenReview && !recoveringLegacy && !claiming" class="mt-2 flex flex-wrap gap-2">
-          <DhButton v-if="(canEditReview(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview(true)" />
+          <DhButton v-if="(canModifyQuote(selected) && (!evidence.structured || appliedFields.length > 0)) || canRecoverLegacyExw(selected)" size="sm" label="Verificar solicitud" @click="claimReview(true)" />
           <DhButton variant="secondary" size="sm" label="Ver comparación del trámite" @click="openCommercialComparison(selected)" />
         </div>
       </section>

@@ -15,6 +15,7 @@ export interface RoutingProposal {
 }
 export interface RoutingPlanStage {
   id: string; sequence: number; kind: string; locationId: string; locationLabel: string; country: string
+  locationRole?: string | null
   legId: string | null; transport: string; shipment: string | null; department: string
   teamId: string | null; teamName: string | null; state: string
   plannedStart: string | null; plannedEnd: string | null; actualStart: string | null; actualEnd: string | null

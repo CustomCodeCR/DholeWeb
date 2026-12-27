@@ -4,7 +4,7 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vu
 import { useWorkspaceTabsStore } from '@/core/stores/workspaceTabsStore'
 import { workspaceTabKey } from '@/core/stores/workspaceTabPolicy'
 import {
-  ArrowLeft, RefreshCw, Pencil, Save, FolderOpen, ClipboardList, Flag,
+  ArrowLeft, LockKeyhole, RefreshCw, Pencil, Save, FolderOpen, ClipboardList, Flag,
   FileText, MessageSquareText, Plus, Layers3, Upload, FilePlus, ChevronDown, Check, Ship, Plane, Truck, MapPin, Users, History, Eye, Download, Trash2,
 } from 'lucide-vue-next'
 import { DhBadge, DhButton, DhCheckbox, DhInput, DhSelect, DhTextarea, DhMultiSelect, DhTooltip } from '@/shared/components/atoms'
@@ -20,7 +20,7 @@ import {
   operationsApi, readOperationsCaseSnapshot, type OperationsCaseDetail, type OperationsCaseWorkspace,
   type OperationsCaseCost, type OperationsSnapshotCost, type OperationsCostCheck, type OperationsCostChecks, type OperationsCommercialConditions, type OperationsCaseTab, type OperationsTabCode, type OperationsCaseTabsV2,
   type OperationsTabLevel, type OperationsAudit, type OperationsUser, type OperationsTeam, type OperationsAssociatedTeams, type OperationsCaseEditContext,
-  type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
+  type CustomerNotificationHistory, type OperationsCollaboration, type CollaborationTask, type CollaborationInstruction, type CollaborationNote, type CollaborationAttachment,
   type OperationsOriginProgress, type SharedConsolidationTransport, type OperationsOriginProfile, type OperationsDocumentsV2, type RoadDocumentDraftSnapshot, type RoadDocumentDraftPayload, type RoadOcrResult, type RoadOcrField, type RoadOcrRow, type OperationsCarrierSyncStatus, type OperationsItinerary, type OperationsItineraryLeg,
   type OperationsOpeningEdit, type OperationsServiceReviewDashboard, type OpeningCompleteness,
   type OperationsDestinationSection, type DestinationCommonWorkspace, type DestinationCommonSection, type DestinationCommonField, type DestinationCommonUnit, type DestinationCommonOptions, type DestinationOption, type OperationsTransitTracking, type TransitTrackingInput,
@@ -44,8 +44,8 @@ import { formatCaseLastUpdate } from '../utils/caseLastUpdate'
 import { useOperationsCaseRealtime, useOperationsDashboardRealtime } from '../composables/useOperationsCaseRealtime'
 import { useDynamicRouting } from '../composables/useDynamicRouting'
 import { orderedRoutingStages, routingAssignmentPendingMessage, routingReviewMessage, routingTransferReason, type RoutingStage } from '../utils/routingContract'
-import { effectiveOperationsStatus, operationsStageState, operationsLabel, summaryMeasure, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, isActiveChecklistStage, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
-import { destinationTimelineGroups, operationalTimelinePhases, orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
+import { operationsChecklistProgress, isPendingOperationsTask, collaborationTaskTeam, assignedChecklistTeams, documentationReferencePlans, effectiveOperationsStatus, operationsStageState, operationsLabel, summaryMeasure, commercialComparisonCounts, isOperationsCaseOnHold, summaryLifecycleSteps, summaryDepartmentLabel, nextSummaryMilestone, summaryRoutePoints, summaryOperationLabel, summaryLocationLabels, isActiveChecklistStage, workspaceResponsibility, managementStatusChoices, MANAGEMENT_VALIDATION_CODE, isOwnManagementRevision } from '../utils/caseOverview'
+import { checklistPhaseGroups, checklistDisplayTitle, destinationTimelineCategory, destinationTimelineGroups, operationalTimelinePhases, orderDestinationFormPhases } from '../utils/departmentChecklistGroups'
 import { openingFieldLabel, openingStatusLabel, openingStatusVariant } from '../utils/openingFieldValidation'
 import { buildOriginPlanningPatch, requiresOriginPickupValidation, supportsPersistedOriginMaritimeBooking } from '../utils/originPlanningPatch'
 import { ApiError } from '@/core/api/apiErrorHandler'
@@ -395,6 +395,17 @@ const instructionTeams = ref<string[]>([])
 const followupTarget = ref<CollaborationInstruction | null>(null)
 const followupText = ref('')
 const followupStatus = ref('IN_PROGRESS')
+const taskOpen = ref(false)
+const taskTarget = ref<CollaborationTask | null>(null)
+const taskTeamId = ref('')
+const taskTitle = ref('')
+const taskDetails = ref('')
+const manualStage = ref('')
+const manualAssignee = ref('')
+const manualDue = ref('')
+const manualBlocking = ref(false)
+const manualRequestId = ref('')
+const manualAssigneeOptions = computed(() => (collaboration.value?.taskMembers || []).filter(m => m.teamId === taskTeamId.value).map(m => ({value:m.userId,label:collabName(m.userId)})))
 const trackingSnapshot = computed(() => collaboration.value?.caseId === caseId.value ? collaboration.value.trackingNumber : null)
 const trackingDraft = ref('')
 const trackingSaved = ref('')
@@ -553,6 +564,147 @@ const departmentCanAdvance = (department: string) => {
   const stages = (workspace.value?.stages || []).filter(stage => stage.departmentCode === department && isActiveChecklistStage(stage.status))
   return stages.length > 0 && stages.every(stage => stageCanAdvance(stage.id))
 }
+const checklistTeamChoice = ref('')
+const checklistStages = computed(() => (workspace.value?.caseId === caseId.value ? workspace.value?.stages ?? [] : []).filter(stage =>
+  selectedRoutingId.value ? stage.id === selectedRoutingId.value :
+    selectedTab.value === 'RESUMEN' ? stage.id === currentResponsibility.value?.id :
+      selectedTab.value === 'DESTINO' ? authorizedDestinationStageIds.value.has(stage.id) :
+        stage.departmentCode === selectedOwnerDepartment.value))
+const checklistTeams = computed(() => {
+  const teams = collaboration.value?.caseId === caseId.value ? collaboration.value.teams : []
+  if (selectedRoutingStage.value) return teams.filter(team => team.stageIds.includes(selectedRoutingStage.value!.id))
+  const assigned = assignedChecklistTeams(checklistStages.value, teams, selectedOwnerDepartment.value,
+    currentResponsibility.value?.teamId || null, currentResponsibility.value?.id)
+  return assigned.length ? assigned : teams.filter(team => team.canFollow && checklistStages.value.some(stage =>
+    stage.teamId === team.id && stage.status === 'COMPLETED' && team.stageIds.includes(stage.id)))
+})
+const checklistTeam = computed(() => checklistTeams.value.find(team => team.id === checklistTeamChoice.value) ||
+  checklistTeams.value.find(team => team.id === currentResponsibility.value?.teamId) || checklistTeams.value[0])
+const checklistDepartment = computed(() => checklistTeam.value?.departmentCode ||
+  (selectedTab.value === 'RESUMEN' ? currentResponsibility.value?.departmentCode || '' : selectedOwnerDepartment.value))
+const checklistStageIds = computed(() => new Set(selectedRoutingId.value ? [selectedRoutingId.value] :
+  checklistStages.value.filter(stage => checklistTeam.value?.stageIds.includes(stage.id) ||
+    (selectedTab.value === 'DOCUMENTACION' && collaboration.value?.editableStages.includes(stage.id))).map(stage => stage.id)))
+const adminDocumentStages = computed(() => new Set(selectedTab.value === 'DOCUMENTACION' ?
+  checklistStages.value.filter(stage => collaboration.value?.editableStages.includes(stage.id)).map(stage => stage.id) : []))
+const cancellationTarget = ref<CollaborationTask | null>(null)
+const hasChecklistGate = computed(() => [...checklistStageIds.value].some(id => !!stageChecklistGate(id)))
+const checklistGatePending = computed(() => [...checklistStageIds.value].reduce((total,id) => total + (stageChecklistGate(id)?.pendingCount ?? 0),0))
+const checklistGateReasons = computed(() => [...new Set([...checklistStageIds.value].flatMap(id => stageChecklistGate(id)?.pendingCodes ?? []))].map(code => collaboration.value?.tasks.find(task => (task.ruleCode === code || task.id === code) && task.caseStageId && checklistStageIds.value.has(task.caseStageId))?.title || (code === 'TEAM_NOT_ASSIGNED' ? 'Asignar equipo responsable' : code)))
+const checklistGateReady = computed(() => checklistStageIds.value.size > 0 && [...checklistStageIds.value].every(id => stageCanAdvance(id)))
+const departmentChecklistTasks = computed(() => collaboration.value?.caseId === caseId.value
+  ? collaborationTasks.value.filter(task => task.caseStageId && checklistStageIds.value.has(task.caseStageId) && !['CANCELLED','SKIPPED'].includes(task.status) &&
+    (!task.ownerTeamId || task.ownerTeamId === (selectedRoutingStage.value?.teamId || checklistTeam.value?.id)) &&
+    (!task.ruleCode || !selectedRoutingStage.value?.checklist.some(check => check.code === task.ruleCode)))
+  : [])
+const routingChecklist = computed(() => selectedRoutingStage.value?.checklist ?? [])
+const departmentChecklistProgress = computed(() => operationsChecklistProgress([
+  ...departmentChecklistTasks.value,
+  ...routingChecklist.value.map(check => ({ status: check.completedBy ? 'COMPLETED' : 'PENDING', completedAtUtc: check.completedAt || null })),
+]))
+const operationalTimelineAnchor = ref<HTMLElement | null>(null)
+function checklistTimelineTarget(key: string): HTMLElement | undefined {
+  const root = operationalTimelineAnchor.value
+  if (!root) return
+  const category = key.split(':').at(-1)
+  const scopedStage = /^(planned|destination):/.test(key) ? key.split(':')[1] : undefined
+  const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-timeline-category]'))
+  return targets.find(target => target.dataset.timelineCategory === category &&
+    (scopedStage ? target.dataset.timelineStage === scopedStage : !target.dataset.timelineStage || checklistStageIds.value.has(target.dataset.timelineStage) || !checklistTeam.value)) ??
+    (selectedTab.value === 'TRANSITO' && directOriginTracking.value ? targets.find(target => target.dataset.timelineCategory === 'tracking') : undefined)
+}
+function canNavigateChecklistTimeline(key: string): boolean {
+  const category = key.split(':').at(-1)
+  if (selectedTab.value === 'APERTURAS') return hasAperturePanel.value && checklistDepartment.value === 'APERTURAS' && ['opening','services','documents'].includes(category || '')
+  if (selectedTab.value === 'DESTINO' && !destinationCommonRows.value.length)
+    return false
+  if (selectedTab.value === 'DESTINO') return destinationCommonRows.value.some(section =>
+    (/^(planned|destination):/.test(key) ? section.scope.stageId === key.split(':')[1] : !checklistTeam.value || checklistStageIds.value.has(section.scope.stageId)) &&
+    commonPhases(section).some(phase => destinationTimelineCategory(phase) === category))
+  return (originBento.value || selectedTab.value === 'TRANSITO') &&
+    (operationalTimelineSteps.value.some(phase => phase.key === category) || (selectedTab.value === 'TRANSITO' && directOriginTracking.value))
+}
+function navigateChecklistTimeline(key: string) {
+  const target = checklistTimelineTarget(key)
+  if (!target) return
+  if (target instanceof HTMLDetailsElement) target.open = true
+  target.scrollIntoView({ block: 'start' })
+  target.focus({ preventScroll: true })
+}
+
+const showDepartmentChecklist = computed(() => ['RESUMEN','APERTURAS','COORDINACION_ORIGEN','TRANSITO','DOCUMENTACION','DESTINO','PANAMA','COSTA_RICA','FINANZAS'].includes(selectedTab.value))
+const departmentChecklistAnchor = ref<HTMLElement | null>(null)
+function scrollToDepartmentChecklist() {
+  const anchor = departmentChecklistAnchor.value
+  if (!anchor) return
+  anchor.scrollIntoView({ block: 'start' })
+  anchor.focus({ preventScroll: true })
+}
+const departmentChecklistFilter = ref<'ALL' | 'PENDING' | 'COMPLETED' | 'PLANNED'>('ALL')
+const routingCheckPlanned = (check: (typeof routingChecklist.value)[number]) => !check.completedBy &&
+  (check.transitionOnly || selectedRoutingStage.value?.state === 'PENDING')
+const routingPlannedCount = computed(() => routingChecklist.value.filter(routingCheckPlanned).length)
+const visibleRoutingChecks = computed(() => routingChecklist.value.filter(check =>
+  departmentChecklistFilter.value === 'ALL' ||
+  (departmentChecklistFilter.value === 'COMPLETED' && !!check.completedBy) ||
+  (departmentChecklistFilter.value === 'PENDING' && !check.completedBy && !routingCheckPlanned(check)) ||
+  (departmentChecklistFilter.value === 'PLANNED' && routingCheckPlanned(check))))
+const departmentChecklistPages = ref<Record<string, number>>({})
+const departmentChecklistSizes = ref<Record<string, number>>({})
+const departmentChecklistExpanded = ref<Record<string, boolean>>({})
+const departmentChecklistPlanned = computed(() => {
+  const snapshot = collaboration.value?.caseId === caseId.value ? collaboration.value : null
+  const teamPlans = (snapshot?.teamChecklistPlans || []).filter(plan => checklistStageIds.value.has(plan.stageId) &&
+    !routingChecklist.value.some(check => check.code === plan.code))
+  return selectedTab.value === 'DOCUMENTACION' && !selectedRoutingId.value
+    ? documentationReferencePlans(snapshot?.checklistPlans || [], departmentChecklistTasks.value, teamPlans)
+    : teamPlans
+})
+const departmentChecklistPending = computed(() => departmentChecklistProgress.value.total - departmentChecklistProgress.value.completed)
+const departmentChecklistFilters = computed(() => [
+  { value: 'ALL', label: 'Todas (' + (departmentChecklistProgress.value.total + departmentChecklistPlanned.value.length) + ')' },
+  { value: 'PENDING', label: 'Pendientes (' + (departmentChecklistPending.value - routingPlannedCount.value) + ')' },
+  { value: 'COMPLETED', label: 'Completadas (' + departmentChecklistProgress.value.completed + ')' },
+  { value: 'PLANNED', label: 'Previstas (' + departmentChecklistPlanned.value.length + routingPlannedCount.value + ')' },
+])
+const departmentChecklistGroups = computed(() => {
+  const tasks = departmentChecklistTasks.value.map(task => ({ id: task.id, code: task.ruleCode, title: checklistDisplayTitle(task.title), task, planned: false as const }))
+  const planned = departmentChecklistPlanned.value.map(rule => ({ id: 'plan:' + rule.stageId + ':' + rule.code, code: rule.code, title: checklistDisplayTitle(rule.title), task: null, planned: true as const }))
+  const filter = departmentChecklistFilter.value
+  const phases = checklistPhaseGroups(checklistDepartment.value, [...tasks, ...planned])
+  return phases.map((group, index) => {
+    const registered = group.rows.flatMap(row => row.task ? [row.task] : [])
+    const progress = operationsChecklistProgress(registered)
+    const visible = group.rows.filter(row => filter === 'ALL' || (filter === 'PLANNED' && row.planned) ||
+      (row.task && ((filter === 'PENDING' && isPendingOperationsTask(row.task)) || (filter === 'COMPLETED' && !isPendingOperationsTask(row.task)))))
+    const pageSize = departmentChecklistSizes.value[group.key] ?? 10
+    const page = Math.min(departmentChecklistPages.value[group.key] ?? 1, Math.max(1, Math.ceil(visible.length / pageSize)))
+    return { ...group, progress, plannedCount: group.rows.length - registered.length, visibleCount: visible.length, pageSize, page,
+      pageRows: visible.slice((page - 1) * pageSize, page * pageSize),
+      open: departmentChecklistExpanded.value[group.key] ?? (filter !== 'ALL' || index < 2) }
+  }).filter(group => group.visibleCount > 0)
+})
+function setDepartmentChecklistOpen(key: string, event: Event) {
+  departmentChecklistExpanded.value[key] = (event.target as HTMLDetailsElement).open
+}
+function setDepartmentChecklistPageSize(key: string, size: number) {
+  departmentChecklistSizes.value[key] = size
+  departmentChecklistPages.value[key] = 1
+}
+function selectDepartmentChecklistFilter(value: string | null) {
+  if (value === 'ALL' || value === 'PENDING' || value === 'COMPLETED' || value === 'PLANNED') departmentChecklistFilter.value = value
+}
+const departmentChecklistPlanMessage = computed(() => {
+  if (selectedTab.value === 'DOCUMENTACION' && !checklistTeam.value && departmentChecklistPlanned.value.length)
+    return 'Actividades documentales pendientes.'
+  if (!checklistTeam.value && ['TRANSITO','DESTINO'].includes(selectedTab.value) && departmentChecklistPlanned.value.length)
+    return 'Actividades previstas según modalidad, ruta y servicios del expediente. Solo consulta; la ejecución requiere una etapa activa y un equipo autorizado.'
+  if (!checklistTeam.value && selectedTab.value === 'DESTINO' && (workspace.value?.stages || []).some(stage => checklistStageIds.value.has(stage.id) && stage.status === 'WAITING_ARRIVAL'))
+    return 'Destino previsto. La ejecución se habilita al confirmar el arribo y asignar el equipo autorizado.'
+  if (!checklistTeam.value) return 'No hay un equipo asignado y autorizado para consultar este checklist.'
+  if (departmentChecklistPlanned.value.length) return 'Actividades previstas del equipo, pendientes de registro.'
+  return 'No hay actividades configuradas o registradas para este equipo.'
+})
 const stageNoteOptions = computed(() => (collaboration.value?.stageNoteAccess || []).filter(stage =>
   selectedTab.value === 'RESUMEN' || selectedTab.value === 'QUO' ? false :
   selectedRoutingId.value ? selectedRoutingId.value === stage.stageId :
@@ -573,9 +725,42 @@ const canManageInstruction = (instruction: CollaborationInstruction) => record.v
 const openInstructions = computed(() => (collaboration.value?.instructions || []).filter(i => i.status !== 'COMPLETED').length)
 const collabName = (id: string | null) => id ? collaboration.value?.people[id] || 'Autor pendiente de consulta' : 'Sin registro'
 const collabTeam = (id: string | null) => collaboration.value?.teams.find(t => t.id === id)?.name || 'Origen · histórico'
+const taskTeam = (task: CollaborationTask) => collaborationTaskTeam(task,collaboration.value?.teams || [])
+const canManageTask = (task: CollaborationTask) => !!collaboration.value?.writable && !task.ruleCode && task.status === 'PENDING' && !!task.caseStageId && checklistStageActive(task.caseStageId) && checklistStageIds.value.has(task.caseStageId) && (!!taskTeam(task)?.canManage || !!collaboration.value?.editableStages.includes(task.caseStageId))
+const checklistStageActive = (id: string) => isActiveChecklistStage(selectedRoutingStage.value?.id === id
+  ? selectedRoutingStage.value.state : checklistStages.value.find(stage => stage.id === id)?.status || '')
+const canAddManualTask = computed(() => !!collaboration.value?.writable && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationCreateTask) && !!checklistTeam.value && [...checklistStageIds.value].some(id => checklistStageActive(id) && (checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(id))))
+const manualStageOptions = computed(() => [...checklistStageIds.value].filter(id => checklistStageActive(id) && (checklistTeam.value?.canManage || collaboration.value?.editableStages.includes(id))).map(id => ({value:id,label:summaryDepartmentLabel(checklistDepartment.value)})))
+const ftlEvidenceRules = ['ORIGIN_2027_TER_11','TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12']
+const ftlAutomaticRules = ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_CUTOFF','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_TER_01','ORIGIN_2027_ROAD_CARRIER','ORIGIN_2027_TER_03','EQUIPMENT','CONSOLIDATION','ORIGIN_DEPARTURE']
+const airEvidenceRules = ['ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_AER_10','ORIGIN_2027_AER_11']
+const airAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_2027_AER_01','ORIGIN_2027_FLIGHT','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_CHARGEABLE_WEIGHT','ORIGIN_2027_AER_05','ORIGIN_2027_CUTOFF','ORIGIN_2027_AER_08','ORIGIN_DEPARTURE']
+const fclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_2027_ON_BOARD','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','EQUIPMENT','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_SI','ORIGIN_2027_VGM','ORIGIN_2027_CY','ORIGIN_2027_STUFFING']
+const lclAutomaticRules = ['ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE','ORIGIN_WEIGHT','ORIGIN_PLANNING','ORIGIN_BOOKING','ORIGIN_2027_CRD','ORIGIN_2027_ROUTE','ORIGIN_2027_MEASUREMENTS','ORIGIN_2027_ORIGIN_DOCUMENTS','ORIGIN_2027_SPACE','ORIGIN_2027_CUTOFF','ORIGIN_2027_WAREHOUSE','CONSOLIDATION','ORIGIN_2027_CONSOLIDATION_CLOSE','ORIGIN_2027_STACKABILITY','ORIGIN_2027_LCL_CHARGEABLE_WEIGHT']
+const transitFactRules = ['TRANSIT_2027_ORIGIN_REVIEW','TRANSIT_2027_HANDOVER','TRANSIT_2027_ESTIMATES','TRANSIT_2027_ITINERARY','TRANSIT_2027_ARRIVAL_NOTICE','TRANSIT_2027_DESTINATION_HANDOVER']
+const isAutomaticOriginTask = (task: CollaborationTask) => transitFactRules.includes(task.ruleCode || '') || /^DES-(0[1-9]|1[0-2])$/.test(task.ruleCode || '') || (record.value?.modalityCode === 'LCL' && originMaritimeProfile.value && lclAutomaticRules.includes(task.ruleCode || '')) || (record.value?.modalityCode === 'FCL' && originMaritimeProfile.value && fclAutomaticRules.includes(task.ruleCode || '')) || task.ruleCode === 'ORIGIN_2027_USA_PRO' || (originRoadProfile.value && ftlAutomaticRules.includes(task.ruleCode || '')) || (originAirProfile.value && airAutomaticRules.includes(task.ruleCode || ''))
+const ftlChecklistEvidenceTarget = ref<CollaborationTask | null>(null)
+const ftlChecklistEvidence = ref('')
+const ftlChecklistEventDate = ref('')
+const ftlEvidenceNeedsDate = computed(() => ['TRANSIT_2027_TER_10','DESTINATION_FTL_TER_12'].includes(ftlChecklistEvidenceTarget.value?.ruleCode || ''))
+const canCompleteTask = (task: CollaborationTask) => {
+  if (!task.caseStageId || !checklistStageIds.value.has(task.caseStageId) || !auth.hasScope('dhole.operations.collaboration.complete-task')) return false
+  if (transitFactRules.includes(task.ruleCode || '')) return false
+  if (isAutomaticOriginTask(task) && (task.status !== 'COMPLETED' || originMaritimeProfile.value || ['ORIGIN_2027_TER_07','ORIGIN_2027_TER_08','ORIGIN_2027_PREALERT','ORIGIN_2027_HANDOVER','ORIGIN_DEPARTURE'].includes(task.ruleCode || ''))) return false
+  const team = taskTeam(task)
+  if (!collaboration.value?.writable || !['PENDING','IN_PROGRESS','COMPLETED'].includes(task.status)) return false
+  if (task.caseStageId && adminDocumentStages.value.has(task.caseStageId)) return true
+  if (!team?.canFollow || !checklistStageActive(task.caseStageId)) return false
+  if (team.canManage) return true
+  return team.stageIds.includes(task.caseStageId) && !!collaboration.value?.editableStages.includes(task.caseStageId)
+}
 const canFollowInstruction = (instruction: CollaborationInstruction) => !!collaboration.value?.writable && !!collaboration.value.teams.some(t => t.id === instruction.teamId && t.canFollow)
 const instructionStatusOptions = [{value:'PENDING',label:'Pendiente'},{value:'IN_PROGRESS',label:'En proceso'},{value:'COMPLETED',label:'Completada'}]
 function resetCollaborationForms() {
+  followupTarget.value = null; followupText.value = ''; taskOpen.value = false; taskTarget.value = null
+  taskTeamId.value = ''; taskTitle.value = ''; taskDetails.value = ''; cancellationTarget.value = null
+  ftlChecklistEvidenceTarget.value = null; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
+
   attachmentTarget.value = null; queuedFiles.value = []; attachmentRegistration.value = null
   noteTeam.value = ''; teamNote.value = ''; noteRequestId.value = ''; noteDraftError.value = ''; instructionOpen.value = false; instructionText.value = ''; instructionTeams.value = []; instructionEditTarget.value = null; instructionDeleteTarget.value = null; instructionRequestId.value = ''
   followupTarget.value = null; followupText.value = ''
@@ -702,6 +887,42 @@ function saveFollowup() {
   if (!target || !followupText.value.trim()) return
   const body = {requestId:crypto.randomUUID(),expectedVersion:target.version,body:followupText.value.trim(),status:followupStatus.value}
   return collaborationAction(id => operationsApi.collaborationFollowup(id,target.id,body), () => { followupTarget.value = null })
+}
+function openTask(task?: CollaborationTask) {
+  taskTarget.value = task || null
+  taskTeamId.value = task ? taskTeam(task)?.id || '' : checklistTeam.value?.id || ''
+  taskTitle.value = task?.title || ''; taskDetails.value = task?.details || ''
+  manualStage.value = task?.caseStageId || manualStageOptions.value[0]?.value || ''
+  manualAssignee.value = task?.assignedUserId || ''
+  manualDue.value = task?.dueAtUtc ? new Date(new Date(task.dueAtUtc).getTime() - new Date(task.dueAtUtc).getTimezoneOffset()*60000).toISOString().slice(0,16) : ''
+  manualBlocking.value = task?.isBlocking ?? false; manualRequestId.value = crypto.randomUUID(); taskOpen.value = true
+}
+function saveTask() {
+  const target = taskTarget.value, title = taskTitle.value.trim(), details = taskDetails.value.trim(), teamId = taskTeamId.value
+  if (!title || !teamId || !manualStage.value || !manualAssignee.value) return
+  const data = {title, details, automaticTrigger:null, assignedUserId:manualAssignee.value, dueAtUtc:manualDue.value ? new Date(manualDue.value).toISOString() : null, isBlocking:manualBlocking.value}
+  return collaborationAction(id => target ? operationsApi.editCollaborationTask(id,target.id,{expectedVersion:target.version,...data}) : operationsApi.collaborationTask(id,{requestId:manualRequestId.value,teamId,stageId:manualStage.value,...data}), () => { taskOpen.value = false })
+}
+function cancelTask() {
+  const target = cancellationTarget.value
+  if (target) return collaborationAction(id => operationsApi.cancelCollaborationTask(id,target.id,target.version), () => { cancellationTarget.value = null })
+}
+function completeTask(task: CollaborationTask) {
+  if (!canCompleteTask(task) || collaborationBusy.value) return
+  if (task.status !== 'COMPLETED' && (ftlEvidenceRules.includes(task.ruleCode || '') || (originAirProfile.value && airEvidenceRules.includes(task.ruleCode || '')))) {
+    ftlChecklistEvidenceTarget.value = task; ftlChecklistEvidence.value = ''; ftlChecklistEventDate.value = ''
+    return
+  }
+  return collaborationAction(id => operationsApi.completeCollaborationTask(id,task.id,{expectedVersion:task.version,completed:task.status !== 'COMPLETED'}))
+}
+function saveFtlChecklistEvidence() {
+  const target = ftlChecklistEvidenceTarget.value
+  if (!target || !canCompleteTask(target) || !ftlChecklistEvidence.value.trim() ||
+      (ftlEvidenceNeedsDate.value && !ftlChecklistEventDate.value)) return
+  return collaborationAction(id => operationsApi.completeCollaborationTask(id,target.id,{
+    expectedVersion:target.version, completed:true, evidence:ftlChecklistEvidence.value.trim(),
+    eventDate:ftlEvidenceNeedsDate.value ? ftlChecklistEventDate.value : undefined,
+  }), () => { ftlChecklistEvidenceTarget.value = null })
 }
 const quoteSearch = ref('')
 const quoteCandidates = ref<OperationsQuoteSummary[]>([])
@@ -4928,10 +5149,14 @@ watch(canPreviewDestination, allowed => {
   if (documentOnlyAccess.value) selectedTab.value = 'DOCUMENTACION'
 })
 const documentOnlyAccess = computed(() => access.value.length === 1 && access.value[0]?.code === 'DOCUMENTACION')
-const openingCompleted = computed(() => record.value?.stages.some(stage =>
-  stage.departmentCode === 'APERTURAS' && stage.status === 'COMPLETED' ||
-  ['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO', 'PANAMA', 'COSTA_RICA', 'REGIONAL', 'FINANZAS'].includes(stage.departmentCode) &&
-    ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(stage.status)) === true)
+const openingCompleted = computed(() => {
+  const stages = record.value?.stages ?? []
+  const opening = stages.find(stage => stage.departmentCode === 'APERTURAS' && stage.status !== 'SKIPPED')
+  if (opening) return opening.status === 'COMPLETED'
+  return stages.some(stage =>
+    ['COORDINACION_ORIGEN', 'TRANSITO', 'DESTINO', 'PANAMA', 'COSTA_RICA', 'REGIONAL', 'FINANZAS'].includes(stage.departmentCode) &&
+    ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(stage.status))
+})
 watch(openingCompleted, complete => {
   if (complete && selectedTab.value === 'APERTURAS') selectCaseTab('RESUMEN')
 })
@@ -5016,6 +5241,11 @@ const canEditSummary = computed(() => record.value?.status !== 'CANCELLED' && le
 const currentStage = computed(() =>
   workspace.value?.stages.find(s => s.id === (selectedRoutingId.value ?? access.value.find(tab => tab.code === selectedTab.value)?.stageId)))
 const workspaceStageHeaders = computed(() => {
+  const instance = selectedRoutingStage.value
+  if (instance) return [{
+    stageId: instance.id, stageStatus: instance.state, title: routingStageTabLabel(instance),
+    teamName: instance.plan.teamName, startedAtUtc: instance.startedAtUtc, active: true, canEdit: instance.canEdit === true,
+  }]
   if (selectedTab.value === 'DESTINO' && hasAuthorizedDestination.value && destinationStageHeaders.value.length) {
     return destinationStageHeaders.value.map(stage => ({
       ...stage, active: true, title: 'Destino · ' + destinationCountryName(stage.countryCode)
@@ -5025,8 +5255,7 @@ const workspaceStageHeaders = computed(() => {
   return [{
     stageId: stage?.id || selectedTab.value,
     stageStatus: stage?.status,
-    title: selectedRoutingStage.value ? routingLabel(selectedRoutingStage.value.kind) + ' · ' + selectedRoutingStage.value.plan.locationLabel :
-      tabs.find(tab => tab.code === selectedTab.value)?.label || 'Departamento',
+    title: tabs.find(tab => tab.code === selectedTab.value)?.label || 'Departamento',
     teamName: stage?.teamName,
     startedAtUtc: stage?.startedAtUtc,
     active: Boolean(stage),
@@ -5505,19 +5734,27 @@ function routingWorkspaceTab(stage: RoutingStage): WorkspaceTabCode {
   if (stage.kind === 'ORIGIN' && stage.department === 'COORDINACION_ORIGEN') return 'COORDINACION_ORIGEN'
   return 'DESTINO'
 }
-const routingTabItems = computed(() => {
-  const stages = routing.stages.value
-  const labels = stages.map(stage => stage.kind === 'HUB' ? 'HUB' :
-    tabs.find(tab => tab.code === routingWorkspaceTab(stage))!.label)
-  return stages.map((stage, index) => ({
-    key: stage.id,
-    label: labels.filter(label => label === labels[index]).length > 1
-      ? labels[index] + ' ' + stages.slice(0, index + 1).filter((_, i) => labels[i] === labels[index]).length
-      : labels[index]!,
-    disabled: false,
-    title: stage.canEdit ? 'Editable según permisos' : 'Solo lectura',
-  }))
-})
+function routingStageTabLabel(stage: RoutingStage) {
+  const kind = routingWorkspaceTab(stage)
+  const matchesPoint = (point: string) =>
+    openingData.value[point + 'CatalogId'] === stage.plan.locationId ||
+    String(openingData.value[point] || '').trim().toLowerCase() === stage.plan.locationLabel.trim().toLowerCase()
+  const role = stage.plan.locationRole || (kind === 'COORDINACION_ORIGEN' ? 'POL' :
+    stage.kind === 'HUB' ? (matchesPoint('poe') ? 'POE' : 'HUB') :
+      stage.kind === 'DESTINATION' || stage.kind === 'REGIONAL' ? (matchesPoint('pod') ? 'POD' : matchesPoint('poe') ? 'POE' : '') : '')
+  const stageType = stage.kind === 'HUB' ? 'HUB' : kind === 'COORDINACION_ORIGEN' ? 'Origen' :
+    kind === 'DESTINO' || stage.kind === 'REGIONAL' && role === 'POD' ? 'Destino' : 'Tránsito'
+  return [stageType,
+    [role === stageType ? '' : role, stage.plan.locationLabel].filter(Boolean).join(' ') + (stage.plan.country ? ' (' + stage.plan.country + ')' : '')].join(' · ')
+}
+const routingTabDetails = computed(() => new Map(routing.stages.value.map(stage =>
+  [stage.id, [stage.plan.teamName, operationsStageState(stage.state).label].filter(Boolean).join(' · ')])))
+const routingTabItems = computed(() => routing.stages.value.map(stage => ({
+  key: stage.id,
+  label: routingStageTabLabel(stage),
+  disabled: false,
+  title: [stage.plan.teamName, operationsStageState(stage.state).label, stage.canEdit ? 'Editable según permisos' : 'Solo lectura'].filter(Boolean).join(' · '),
+})))
 watch([caseId, () => auth.userId, () => auth.sessionId], () => { selectedRoutingStage.value = null })
 watch(() => routing.state.execution, execution => {
   const id = selectedRoutingId.value
@@ -5526,6 +5763,17 @@ watch(() => routing.state.execution, execution => {
   selectedRoutingStage.value = stage ?? null
   if (!stage) selectedTab.value = 'RESUMEN'
 })
+watch([caseId, selectedTab, selectedRoutingId], () => {
+  checklistTeamChoice.value = ''
+  departmentChecklistFilter.value = 'ALL'
+  departmentChecklistPages.value = {}
+  departmentChecklistSizes.value = {}
+  departmentChecklistExpanded.value = {}
+  taskOpen.value = false
+  cancellationTarget.value = null
+  ftlChecklistEvidenceTarget.value = null
+})
+watch(departmentChecklistFilter, () => { departmentChecklistPages.value = {} })
 const operationalTimelineSteps = computed(() => {
   const tab = selectedTab.value
   if (tab !== 'TRANSITO' && (tab !== 'COORDINACION_ORIGEN' || !originBento.value)) return []
@@ -5714,6 +5962,33 @@ watch(() => route.query.commercialReview, value => {
       <p class="mt-2 whitespace-pre-wrap break-words text-sm">{{ record.cancellationReason || 'Motivo no registrado' }}</p>
       <p class="mt-1 text-xs text-[var(--dh-text-muted)]">{{ record.cancelledByName || 'Usuario no registrado' }} · {{ formatCaseLastUpdate(record.cancelledAtUtc) }}</p>
     </DhCard>
+    <DhModal :open="taskOpen" :title="taskTarget ? 'Modificar actividad' : 'Crear actividad'" @close="!collaborationBusy && (taskOpen = false)">
+      <div class="space-y-3">
+        <p class="text-sm">{{ collabTeam(taskTeamId) }}</p>
+        <DhSelect v-model="manualStage" :options="manualStageOptions" :disabled="!!taskTarget" label="Etapa" />
+        <DhInput v-model="taskTitle" label="Actividad" :maxlength="200" />
+        <DhTextarea v-model="taskDetails" label="Detalle" :rows="3" />
+        <DhSelect v-model="manualAssignee" :options="manualAssigneeOptions" label="Responsable" />
+        <DhInput v-model="manualDue" type="datetime-local" label="Fecha límite (opcional)" />
+        <DhCheckbox v-model="manualBlocking" label="Bloquea el avance de etapa" />
+      </div>
+      <template #footer><DhButton :loading="collaborationBusy" :disabled="!taskTeamId || !taskTitle.trim() || !manualStage || !manualAssignee" label="Guardar actividad" @click="saveTask" /></template>
+    </DhModal>
+    <DhModal :open="!!ftlChecklistEvidenceTarget" :title="checklistDisplayTitle(ftlChecklistEvidenceTarget?.title || 'Registrar evidencia')" @close="!collaborationBusy && (ftlChecklistEvidenceTarget = null)">
+      <div class="space-y-3">
+        <DhInput v-if="ftlEvidenceNeedsDate" v-model="ftlChecklistEventDate" type="date" label="Fecha real del evento" />
+        <DhTextarea v-model="ftlChecklistEvidence" label="Resultado, referencia de evidencia y observaciones" :rows="4" />
+        <p v-if="ftlChecklistEvidenceTarget?.ruleCode === 'TRANSIT_2027_TER_10'" class="text-sm text-[var(--dh-text-muted)]">Indique cada cruce, su fecha, resultado e incidencias; no registre cruces futuros como realizados.</p>
+      </div>
+      <template #footer>
+        <DhButton variant="secondary" :disabled="collaborationBusy" @click="ftlChecklistEvidenceTarget = null">Cancelar</DhButton>
+        <DhButton :disabled="collaborationBusy || !ftlChecklistEvidence.trim() || (ftlEvidenceNeedsDate && !ftlChecklistEventDate)" @click="saveFtlChecklistEvidence">Confirmar evidencia</DhButton>
+      </template>
+    </DhModal>
+    <DhModal :open="!!cancellationTarget" title="Eliminar actividad" @close="!collaborationBusy && (cancellationTarget = null)">
+      <p class="text-sm">Se retirará del checklist aplicable y se conservará el historial de auditoría. ¿Desea continuar?</p>
+      <template #footer><DhButton :loading="collaborationBusy" label="Eliminar actividad" @click="cancelTask" /></template>
+    </DhModal>
     <DhCard v-if="record && collaboration?.caseId === record.id" data-operations-special-instructions padding="sm" title="Instrucciones especiales" :icon="ClipboardList">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <DhBadge v-if="openInstructions" variant="warning">{{ openInstructions }} instrucciones pendientes</DhBadge>
@@ -6123,10 +6398,16 @@ watch(() => route.query.commercialReview, value => {
         </div>
       </DhCard>
       <DhTabs :model-value="selectedRoutingId || selectedTab" :items="caseTabItems" aria-label="Departamentos del expediente"
-        class="scroll-px-1" @update:model-value="selectCaseTab" />
+        class="scroll-px-1" @update:model-value="selectCaseTab">
+        <template #label="{ item }">
+          <span>{{ item.label }}</span>
+          <span v-if="routingTabDetails.get(item.key)" class="block text-xs">{{ routingTabDetails.get(item.key) }}</span>
+        </template>
+      </DhTabs>
 
       <p v-if="routing.state.readFailed" role="alert" class="text-sm text-[var(--dh-text-muted)]">{{ routing.state.error }}</p>
-      <div v-show="routingWorkspaceAvailable" class="min-w-0">
+      <div v-show="routingWorkspaceAvailable" class="min-w-0" :class="showDepartmentChecklist ? 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(300px,30%)]' : 'space-y-4'">
+      <div class="min-w-0">
       <DhCard v-if="record && ['RESUMEN','FINANZAS'].includes(selectedTab) && (record.financialStatusLabel || record.financialStatusOptions?.length)" title="Avance financiero" padding="sm" class="mb-3">
         <DhBadge variant="neutral">{{ record.financialStatusLabel || 'Sin estado financiero registrado' }}</DhBadge>
         <div v-if="record.financialStatusOptions?.length" class="mt-3 grid gap-3">
@@ -6147,7 +6428,7 @@ watch(() => route.query.commercialReview, value => {
         <p v-if="originRouteBase.incoterm === 'EXW'" class="mt-2 text-sm">Recolección EXW: {{ openingField('pickupAddress', openingData) || 'Punto pendiente' }} · {{ originPickupServicePresent ? 'Servicio registrado' : 'Servicio pendiente' }}</p>
       </DhCard>
       <div v-if="selectedTab === 'RESUMEN'" class="space-y-4">
-        <div data-operations-summary-bento class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
+        <div data-operations-summary-bento ref="operationalTimelineAnchor" class="grid min-w-0 items-stretch gap-2 sm:grid-cols-2 xl:grid-cols-12">
         <DhCard class="min-w-0 sm:col-span-2 xl:col-span-12" padding="compact">
           <h2 class="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--dh-text-muted)]">Progreso del trámite</h2>
           <ol v-if="routing.state.execution" class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Instancias autorizadas de la ruta">
@@ -6835,7 +7116,7 @@ watch(() => route.query.commercialReview, value => {
         </DhCard>
       </div>
 
-      <div v-else data-operational-workspace>
+      <div v-else data-operational-workspace ref="operationalTimelineAnchor">
 
 
         <OperationsStageTimeline :steps="operationalTimelineSteps" :id-prefix="selectedRoutingId || selectedTab" :enabled="['COORDINACION_ORIGEN','TRANSITO','DESTINO','PANAMA','COSTA_RICA','DOCUMENTACION','APERTURAS','FINANZAS'].includes(selectedTab)">
@@ -8142,9 +8423,6 @@ watch(() => route.query.commercialReview, value => {
               <p v-if="routing.state.error" role="alert" class="mt-2 text-sm">{{ routing.state.error }}</p>
               <p v-if="routing.state.execution?.requiresReview" class="mt-2 text-sm">Operations requiere revisar la ruta antes de registrar cambios.</p>
               <p v-else-if="stage.canEdit === false && ['READY', 'IN_PROGRESS'].includes(stage.state)" class="mt-2 text-sm">Tu acceso a esta etapa es de solo lectura.</p>
-              <ul v-if="stage.transferBlockers?.length" class="mt-2 list-inside list-disc text-sm text-[var(--dh-text-muted)]">
-                <li v-for="code in stage.transferBlockers" :key="code">{{ routingTransferReason(code, stage.checklist.find(check => check.code === code)?.title || collaborationTasks.find(task => task.id === code)?.title) }}</li>
-              </ul>
               <p v-if="stage.canAssign && stage.assignmentOptions === null" class="mt-2 text-sm">No se pudo verificar la autorización de los operativos.</p>
               <p v-else-if="stage.canAssign && stage.assignmentOptions?.length === 0" class="mt-2 text-sm">El equipo no tiene operativos elegibles disponibles.</p>
               <div class="mt-3 flex flex-wrap items-end gap-2">
@@ -8347,6 +8625,144 @@ watch(() => route.query.commercialReview, value => {
             <p v-if="protectedDownloadError" role="alert" class="mt-2 text-sm text-[var(--dh-text-muted)]">{{ protectedDownloadError }}</p>
           </DhCard>
       </Teleport>
+      </div>
+      <!-- Single shared checklist: sticky right rail in Summary, Documentation, Transit, Destination and applicable Origin profiles. -->
+       <DhButton v-if="(['COORDINACION_ORIGEN','TRANSITO','DESTINO'].includes(selectedTab) && showDepartmentChecklist) || (selectedTab === 'FINANZAS' && showDepartmentChecklist)" class="w-full xl:hidden" size="sm" variant="secondary" :icon="ClipboardList" label="Ver checklist del equipo" @click="scrollToDepartmentChecklist" />
+      <section v-if="showDepartmentChecklist" ref="departmentChecklistAnchor" tabindex="-1"
+        aria-label="Checklist del equipo" class="min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)]" :class="selectedTab === 'DOCUMENTACION' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'RESUMEN' ? 'xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto dh-scrollbar' : selectedTab === 'DESTINO' || originBento || selectedTab === 'TRANSITO' || selectedTab === 'COORDINACION_ORIGEN' || selectedTab === 'APERTURAS' || selectedTab === 'FINANZAS' ? 'xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto dh-scrollbar' : ''">
+      <DhCard v-if="showDepartmentChecklist" :key="selectedRoutingId || checklistTeam?.id || checklistDepartment" padding="sm" class="dh-operational-surface">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-2">
+            <ClipboardList class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
+            <div class="min-w-0">
+              <h2 class="text-base font-black text-[var(--dh-text)]">{{ selectedTab === 'RESUMEN' ? 'Checklist del equipo actual' : 'Checklist operativo · ' + (selectedRoutingStage?.plan.teamName || checklistTeam?.name || summaryDepartmentLabel(checklistDepartment)) }}</h2>
+              <p v-if="selectedTab === 'RESUMEN'" class="text-xs text-[var(--dh-text-muted)]">Lista de verificación del equipo asignado.</p>
+              <p v-if="checklistTeam || selectedRoutingStage" class="text-xs text-[var(--dh-text-muted)]">{{ selectedRoutingStage ? routingStageTabLabel(selectedRoutingStage) : summaryDepartmentLabel(checklistDepartment) }}</p>
+            </div>
+          </div>
+          <span v-if="selectedTab !== 'RESUMEN' && collaboration && departmentChecklistProgress.total" class="text-sm font-semibold tabular-nums text-[var(--dh-text-soft)]">{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }}</span>
+          <DhBadge v-else-if="departmentChecklistPlanned.length" variant="neutral">{{ selectedTab === 'DOCUMENTACION' ? 'Pendiente' : 'Etapa prevista' }}</DhBadge>
+        </div>
+        <div v-if="collaboration?.caseId === caseId || selectedRoutingStage || (selectedTab === 'DESTINO' && departmentChecklistPlanned.length)" class="mt-3 space-y-3">
+          <DhSelect v-if="selectedTab !== 'RESUMEN' && checklistTeams.length > 1" :model-value="checklistTeam?.id || ''" label="Equipo asignado" :options="checklistTeams.map(team => ({value:team.id,label:team.name}))" @update:model-value="checklistTeamChoice = String($event)" />
+          <DhButton v-if="canAddManualTask" size="sm" :icon="Plus" label="Añadir tarea" :disabled="collaborationBusy" @click="openTask()" />
+          <div v-if="selectedTab === 'RESUMEN' && checklistTeam" class="dh-bg-primary-soft flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--dh-primary)]"><Users class="h-4 w-4 shrink-0" />Equipo: {{ checklistTeam.name }}</div>
+          <div v-if="selectedTab === 'RESUMEN' && departmentChecklistProgress.total" class="flex items-center gap-3"><div class="relative flex h-16 w-16 shrink-0 items-center justify-center" role="progressbar" aria-label="Progreso del equipo" :aria-valuenow="departmentChecklistProgress.percent ?? undefined" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 40 40" class="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-border)" stroke-width="4" /><circle cx="20" cy="20" r="16" fill="none" stroke="var(--dh-primary)" stroke-width="4" pathLength="100" stroke-linecap="round" :stroke-dasharray="Math.max(0, Math.min(100, departmentChecklistProgress.percent ?? 0)) + ' 100'" /></svg><span class="text-sm font-black tabular-nums">{{ departmentChecklistProgress.percent == null ? '—' : (departmentChecklistProgress.percent) + '%' }}</span></div><div class="min-w-0 flex-1"><p class="text-sm font-semibold">Progreso del equipo</p><p class="text-xs text-[var(--dh-text-muted)]">{{ departmentChecklistProgress.completed }} de {{ departmentChecklistProgress.total }} actividades</p><div class="mt-2 h-2 overflow-hidden rounded-full bg-[var(--dh-border)]"><div class="h-full rounded-full bg-[var(--dh-primary)]" :style="{ width: departmentChecklistProgress.percent + '%' }" /></div></div></div>
+          <div v-if="selectedTab !== 'RESUMEN' && departmentChecklistProgress.total" class="space-y-1">
+            <div role="progressbar" aria-label="Progreso del checklist del equipo" :aria-valuenow="departmentChecklistProgress.percent" aria-valuemin="0" aria-valuemax="100" class="h-1.5 overflow-hidden rounded-full bg-[var(--dh-border)]">
+              <div class="h-full rounded-full bg-[var(--dh-primary)] transition-all" :style="{ width: departmentChecklistProgress.percent + '%' }" />
+            </div>
+            <div class="flex justify-between gap-2 text-xs text-[var(--dh-text-muted)]">
+              <span>Progreso del equipo</span><span class="font-bold tabular-nums text-[var(--dh-text)]">{{ departmentChecklistProgress.percent }}%</span>
+            </div>
+          </div>
+          <p v-if="!selectedRoutingStage && hasChecklistGate && selectedTab !== 'DOCUMENTACION'" role="status" class="flex items-center gap-2 text-xs font-semibold"><DhBadge :variant="checklistGateReady ? 'success' : 'warning'">{{ checklistGateReady ? 'Checklist listo para avanzar' : 'Avance bloqueado' }}</DhBadge><span v-if="!checklistGateReady">{{ checklistGatePending ? checklistGatePending + ' requisitos pendientes' : 'Verificando requisitos' }}</span></p>
+          <ul v-if="!selectedRoutingStage && !checklistGateReady && checklistGateReasons.length && selectedTab !== 'DOCUMENTACION'" class="list-disc pl-5 text-xs text-[var(--dh-text-muted)]" role="status"><li v-for="reason in checklistGateReasons" :key="reason">{{ reason }}</li></ul>
+              <div v-for="stage in selectedRoutingStage?.transferBlockers?.length ? [selectedRoutingStage] : []" :key="stage.id" role="status">
+                <DhBadge variant="warning">{{ stage.transferBlockers?.length }} requisitos pendientes</DhBadge>
+              <ul class="mt-2 list-inside list-disc text-sm text-[var(--dh-text-muted)]">
+                <li v-for="code in stage.transferBlockers" :key="code">{{ routingTransferReason(code, stage.checklist.find(check => check.code === code)?.title || collaborationTasks.find(task => task.id === code)?.title) }}</li>
+              </ul>
+              </div>
+          <div :class="selectedTab === 'RESUMEN' ? 'flex flex-wrap items-center gap-1 text-xs' : 'flex flex-wrap items-center gap-1'">
+            <DhButton v-for="filter in departmentChecklistFilters" :key="filter.value" size="sm"
+              :variant="departmentChecklistFilter === filter.value ? 'secondary' : 'ghost'"
+              :aria-pressed="departmentChecklistFilter === filter.value"
+              :label="filter.label" @click="selectDepartmentChecklistFilter(filter.value)" />
+          </div>
+          <p v-if="departmentChecklistPlanned.length" class="flex items-start gap-2 text-xs text-[var(--dh-text-muted)]">
+            <LockKeyhole class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{{ departmentChecklistPlanMessage }}
+          </p>
+              <div v-for="stage in selectedRoutingStage && visibleRoutingChecks.length ? [selectedRoutingStage] : []" :key="stage.id" class="mt-3 space-y-2">
+                <div v-for="check in visibleRoutingChecks" :key="check.code" class="rounded-xl border border-[var(--dh-border)] p-3" data-routing-check>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-sm font-semibold">{{ check.title }}</p>
+                    <DhBadge variant="neutral">{{ check.completedBy ? 'Completada' : check.transitionOnly ? 'Al transferir' : routingCheckPlanned(check) ? 'Prevista' : check.blocking ? 'Obligatoria' : 'Opcional' }}</DhBadge>
+                  </div>
+                  <p v-if="check.evidence" class="mt-1 text-sm break-words">{{ check.evidence }}</p>
+                  <p v-if="check.actualAt" class="text-xs text-[var(--dh-text-muted)]">Hecho registrado: {{ formatCaseLastUpdate(check.actualAt) }}</p>
+                  <p v-if="check.completedAt" class="text-xs text-[var(--dh-text-muted)]">Completada: {{ formatCaseLastUpdate(check.completedAt) }}</p>
+                  <div v-if="!check.completedBy && !check.transitionOnly && routing.canAct(stage,'CHECK')" class="mt-2 grid gap-2 sm:grid-cols-2">
+                    <DhTextarea :model-value="routing.state.evidence[routing.checkKey(stage,check)] || ''" label="Evidencia o referencia" :rows="2" @update:model-value="routing.state.evidence[routing.checkKey(stage,check)] = String($event || '')" />
+                    <DhInput v-if="check.requiresActual" :model-value="routing.state.actual[routing.checkKey(stage,check)] || ''" type="datetime-local" label="Fecha y hora real (local)" @update:model-value="routing.state.actual[routing.checkKey(stage,check)] = String($event || '')" />
+                    <DhButton label="Registrar actividad" size="sm" :disabled="!routing.state.evidence[routing.checkKey(stage,check)]?.trim() || (check.requiresActual && !routing.state.actual[routing.checkKey(stage,check)])" @click="routing.command(stage,'CHECK',check)" />
+                  </div>
+                </div>
+              </div>
+          <div v-if="departmentChecklistGroups.length" class="min-w-0 space-y-2">
+            <component :is="selectedTab === 'RESUMEN' ? 'section' : 'details'" v-for="group in departmentChecklistGroups" :key="group.key" :open="selectedTab === 'RESUMEN' ? undefined : group.open"
+              @toggle="selectedTab !== 'RESUMEN' && setDepartmentChecklistOpen(group.key, $event)"
+              class="group min-w-0 overflow-hidden" :class="selectedTab === 'RESUMEN' ? '' : 'rounded-[var(--dh-radius-xl)] border border-[var(--dh-border)]'">
+              <summary v-if="selectedTab !== 'RESUMEN'" class="flex list-none items-center gap-3 bg-[var(--dh-input)] px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--dh-primary)] hover:bg-[var(--dh-card-hover)] [&::-webkit-details-marker]:hidden">
+                <component :is="['booking','tracking'].includes(group.key.split(':').at(-1) || '') ? Truck : ['documents','drafts','record'].includes(group.key.split(':').at(-1) || '') ? FileText : ['departure','arrival','release'].includes(group.key.split(':').at(-1) || '') ? Check : ClipboardList"
+                  class="h-5 w-5 shrink-0 text-[var(--dh-primary)]" aria-hidden="true" />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <p class="break-words text-sm font-bold text-[var(--dh-text)]">{{ group.title }}</p>
+                  <div v-if="group.progress.total" role="progressbar" :aria-label="'Progreso: ' + group.title" :aria-valuenow="group.progress.percent" aria-valuemin="0" aria-valuemax="100" class="h-1 max-w-36 overflow-hidden rounded-full bg-[var(--dh-border)]">
+                    <div class="h-full rounded-full bg-[var(--dh-primary)] transition-all" :style="{ width: group.progress.percent + '%' }" />
+                  </div>
+                </div>
+                <div class="shrink-0 text-right text-xs tabular-nums text-[var(--dh-text-muted)]">
+                  <p v-if="group.progress.total">{{ group.progress.completed }}/{{ group.progress.total }}</p>
+                  <p v-if="group.plannedCount">{{ group.plannedCount }} previstas</p>
+                </div>
+                <ChevronDown class="h-4 w-4 shrink-0 text-[var(--dh-text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div v-if="canNavigateChecklistTimeline(group.key)" class="px-3 pt-2">
+                <DhButton size="sm" variant="ghost" label="Ir a la fase" @click="navigateChecklistTimeline(group.key)" />
+              </div>
+              <ul class="min-w-0 divide-y divide-[var(--dh-border)] border-t border-[var(--dh-border)]">
+                <li v-for="row in group.pageRows" :key="row.id" class="flex min-w-0 items-start gap-2 px-1 py-2" :class="selectedTab !== 'RESUMEN' && 'px-3 py-2.5'">
+                  <DhButton v-if="row.task && canCompleteTask(row.task)" size="sm" variant="ghost" class="-ml-1 shrink-0 !min-h-9 !min-w-9 !rounded-full !p-1"
+                    :disabled="collaborationBusy"
+                    :aria-pressed="row.task.status === 'COMPLETED'"
+                    :aria-label="(row.task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + row.title"
+                    :title="(row.task.status === 'COMPLETED' ? 'Reabrir: ' : 'Completar: ') + row.title"
+                    @click="completeTask(row.task)">
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full border-2" :class="row.task.status === 'COMPLETED' ? 'border-[var(--dh-primary)] bg-[var(--dh-primary)] text-[var(--dh-on-primary)]' : 'border-[var(--dh-border-strong)]'" aria-hidden="true">
+                      <Check v-if="row.task.status === 'COMPLETED'" class="h-3.5 w-3.5" />
+                    </span>
+                  </DhButton>
+                  <span v-else class="flex h-9 w-9 shrink-0 items-center justify-center" :title="row.planned ? 'Actividad prevista' : row.task && isAutomaticOriginTask(row.task) ? 'Se completa con los datos del expediente' : 'Solo lectura'">
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--dh-border)]" :class="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task) && 'dh-bg-primary-soft text-[var(--dh-primary)]'" aria-hidden="true">
+                      <LockKeyhole v-if="row.planned" class="h-3 w-3 text-[var(--dh-text-muted)]" />
+                      <Check v-else-if="row.task && !['CANCELLED','SKIPPED'].includes(row.task.status) && !isPendingOperationsTask(row.task)" class="h-3 w-3" />
+                    </span>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <p class="break-words text-sm font-semibold" :title="selectedTab === 'RESUMEN' ? row.task?.details || undefined : undefined" :class="row.task && !isPendingOperationsTask(row.task) ? 'text-[var(--dh-text-soft)]' : 'text-[var(--dh-text)]'">{{ row.title }}</p>
+                    <template v-if="row.task">
+                      <p v-if="isPendingOperationsTask(row.task) && isAutomaticOriginTask(row.task) && row.task.isBlocking !== false" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Automático · datos o evidencia pendiente</p>
+                      <p v-if="row.task.ruleCode === 'TRANSIT_2027_ARRIVAL_NOTICE'" class="mt-0.5 text-xs text-[var(--dh-text-muted)]">Opcional · No bloqueante</p>
+                      <p v-if="!row.task.ruleCode" class="text-xs text-[var(--dh-text-muted)]">Responsable: {{ collabName(row.task.assignedUserId || null) }}<span v-if="row.task.dueAtUtc"> · Límite: {{ dateLabel(row.task.dueAtUtc) }}</span> · {{ row.task.isBlocking === false ? 'No bloqueante' : 'Bloqueante' }}</p>
+                      <p v-if="(selectedTab !== 'RESUMEN' || !row.task.ruleCode) && row.task.details" class="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--dh-text-soft)]">{{ row.task.details }}</p>
+                      <p v-if="selectedTab !== 'RESUMEN' && row.task.completedAtUtc" class="mt-0.5 break-words text-xs text-[var(--dh-text-muted)]">Cumplida: {{ dateLabel(row.task.completedAtUtc) }} · {{ collabName(row.task.completedBy) }} · {{ row.task.completionSource === 'MANUAL' ? 'Manual' : row.task.completionSource === 'AUTOMATIC' ? 'Automático' : row.task.completionSource || 'Sin origen registrado' }}</p>
+                    </template>
+                    <p class="mt-1 text-xs text-[var(--dh-text-muted)] sm:hidden">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</p>
+                  </div>
+                  <div class="flex max-w-[45%] shrink-0 flex-wrap items-center justify-end gap-1">
+                    <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationEditTask)" size="sm" variant="ghost" label="Editar" @click="openTask(row.task)" />
+                    <DhButton v-if="row.task && canManageTask(row.task) && hasGranularOperationsScope(OPERATIONS_SCOPES.granular.collaborationDeleteTask)" size="sm" variant="ghost" label="Eliminar" @click="cancellationTarget = row.task" />
+                    <DhBadge class="hidden sm:inline-flex" :variant="row.planned || !row.task || ['CANCELLED','SKIPPED'].includes(row.task.status) ? 'neutral' : !isPendingOperationsTask(row.task) ? 'success' : row.task.status === 'BLOCKED' ? 'danger' : 'warning'">{{ row.task ? statusLabel(row.task.status) : 'Prevista' }}</DhBadge>
+
+                  </div>
+                </li>
+              </ul>
+              <div v-if="group.visibleCount > 10" class="border-t border-[var(--dh-border)] px-3 py-2">
+                <DhPagination :page="group.page" :page-size="group.pageSize" :total="group.visibleCount"
+                  @update:page="departmentChecklistPages[group.key] = $event"
+                  @update:page-size="setDepartmentChecklistPageSize(group.key, $event)" />
+              </div>
+            </component>
+          </div>
+          <p v-else-if="!visibleRoutingChecks.length" class="border-t border-[var(--dh-border)] py-3 text-sm text-[var(--dh-text-muted)]">
+            {{ departmentChecklistFilter === 'ALL' ? departmentChecklistPlanMessage : 'Sin actividades en este estado.' }}
+          </p>
+        </div>
+        <p v-else class="mt-3 text-sm text-[var(--dh-text-muted)]">{{ collaborationError || 'Checklist del equipo pendiente de consulta.' }}</p>
+      </DhCard>
+      </section>
+      </div>
     </template>
             <DhModal :open="!!previewFile" title="Vista previa del documento" size="xl" surface="solid" priority @close="closeDocumentPreview">
               <div v-if="previewImageIndex >= 0 && previewImageRows.length > 1" class="flex flex-wrap items-center justify-between gap-2 mb-3">
