@@ -174,11 +174,11 @@ test('QUO registers pickup and other charges through the same contextual catalog
 })
 
 
-test('updates the same open request with latest version and rejects a stale claim', () => {
+test('responds to a requested correction on the same review and rejects a stale claim', () => {
   const detail = read('src/modules/operations/views/OperationsCaseDetailView.vue')
   const api = read('src/modules/operations/services/operationsApi.ts')
   const inbox = read('src/modules/pricing/views/PricingOperationsReviewsView.vue')
-  assert.match(detail, /Actualizar solicitud en Pricing/)
+  assert.match(detail, /Enviar corrección a Pricing/)
   assert.match(detail, /reviewId: open\.id, expectedVersion: latest\.version, fingerprint,/)
   assert.match(detail, /fingerprint !== previousFingerprint/)
   assert.match(detail, /result\.reviewId !== open\.id/)

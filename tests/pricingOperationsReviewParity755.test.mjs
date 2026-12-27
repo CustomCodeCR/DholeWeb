@@ -106,8 +106,8 @@ test('Operations uses the same completion route, exact accepted revision and a s
   assert.match(operations, /PricingService.getRateRevisions\(review.acceptedOptionId, revision\)/)
   assert.match(operations, /watch\(\[\(\) => selected.value\?\.id, \(\) => selected.value\?\.acceptedOptionId, \(\) => evidence.value.revision\]/)
   assert.match(service, /acceptedReferenceRevision=/)
-  assert.match(detail, /label="Solicitar modificación de costos"/)
-  assert.match(detail, /@click="requestCommercialReview\(true\)"/)
+  assert.match(detail, /Enviar cambios a Pricing/)
+  assert.match(detail, /@click="requestCommercialReview\(\)"/)
   assert.match(detail, /costReviewRows/)
 })
 
